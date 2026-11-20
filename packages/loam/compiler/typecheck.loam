@@ -3126,6 +3126,15 @@ fn starts(s: string, p: string) -> bool {
     return s.len >= p.len && substr(s, 0, p.len) == p
 }
 
+/** *The `fn` a call names: the type itself, or the `fn` under `&fn` / */
+/** *`&mut fn`. A `Box<fn>` stays a box; calling one is not a borrow. */
+fn called_fn(t: int) -> int {
+    if tk(t) == TK.Ptr {
+        return types.TYPES[t].elem
+    }
+    return t
+}
+
 /** *Calls: builtins, `Box::new`, `fmt.println`, methods, `mod.fn`, fn values. */
 fn check_call(n: int, expect: int) -> int {
     let nloc = ast.INFO[n].loc
@@ -3474,10 +3483,11 @@ fn check_call(n: int, expect: int) -> int {
         let found = scope_find_s(nm)
         if found.s >= 0 {
             let lt = SC_TYPES[found.i]
-            if tk(lt) == TK.Proc {
+            // `f(x)` on a `fn` or on a `&fn` / `&mut fn`: the call borrows it.
+            if tk(called_fn(lt)) == TK.Proc {
                 let ct = check_expr(cal)
                 ast.INFO[n].marks = ast.INFO[n].marks | ast.M_FN_VAL
-                return finish_proc_call(n, ct, NONE)
+                return finish_proc_call(n, called_fn(ct), NONE)
             }
         }
         f = lookup_unqualified(nm, Kind.Fn)
@@ -3492,9 +3502,9 @@ fn check_call(n: int, expect: int) -> int {
         ast.NODES[cal].ty = fn_type_of(f)
     } else if cal != NONE {
         let ct = check_expr(cal)
-        if tk(ct) == TK.Proc {
+        if tk(called_fn(ct)) == TK.Proc {
             ast.INFO[n].marks = ast.INFO[n].marks | ast.M_FN_VAL
-            return finish_proc_call(n, ct, NONE)
+            return finish_proc_call(n, called_fn(ct), NONE)
         }
         err(nloc, "invalid call")
         return types.ty_void()
