@@ -64,6 +64,24 @@ fn walk(l: &Option<Box<List>>) -> string {
     return "end"
 }
 
+/** *Moved on one path only: the other paths (the `else` arm, the early */
+/** *return) still own `b` and `buf`, and drop them. */
+fn moved_on_one_path(take: bool) -> int {
+    let b = mk(9)
+    let buf = make_ints()
+    if !take {
+        return buf.len
+    }
+    let n = if take {
+        let t = b
+        t.v
+    } else {
+        b.v
+    }
+    let kept = buf
+    return n + kept.len
+}
+
 fn main() {
     let b = mk(2)
     fmt.println(b.name)
@@ -92,6 +110,8 @@ fn main() {
         push(bs, mk(i * 10))
     }
     fmt.println("{{bs[3].name}}")
+
+    fmt.println("{{moved_on_one_path(true)}} {{moved_on_one_path(false)}}")
 
     fmt.println("{{INTS.len}} {{LIT.len}} {{WORD}}")
     INTS = []int {}
