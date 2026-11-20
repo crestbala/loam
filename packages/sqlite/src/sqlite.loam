@@ -160,7 +160,7 @@ fn c_sqlite_column_blob(stmt: i64, i: int) -> i64 {}
 fn c_sqlite_column_bytes(stmt: i64, i: int) -> int {}
 
 #[c("memcpy")]
-unsafe fn c_sqlite_memcpy(dst: []u8, src: i64, n: i64) -> i64 {}
+dicey fn c_sqlite_memcpy(dst: []u8, src: i64, n: i64) -> i64 {}
 
 /** *The SQLite library's version, such as "3.54.1". */
 fn version() -> string {
@@ -445,7 +445,7 @@ fn column_f64(st: Stmt, i: int) -> f64 {
 }
 
 /** *`n` bytes of C memory at `from`, copied into Loam. */
-unsafe fn copy_bytes(from: i64, n: int) -> []u8 {
+dicey fn copy_bytes(from: i64, n: int) -> []u8 {
     let mut out = []u8 {}
     for k in 0..n {
         out.push(u8(0))
@@ -462,7 +462,7 @@ fn column_text(st: Stmt, i: int) -> string {
     let from = c_sqlite_column_text(st.handle, i)
     let n = c_sqlite_column_bytes(st.handle, i)
     // `from` is SQLite's, valid for `n` bytes until the next step.
-    unsafe {
+    dicey {
         return string_from_bytes(copy_bytes(from, n))
     }
 }
@@ -471,7 +471,7 @@ fn column_text(st: Stmt, i: int) -> string {
 fn column_blob(st: Stmt, i: int) -> []u8 {
     let from = c_sqlite_column_blob(st.handle, i)
     let n = c_sqlite_column_bytes(st.handle, i)
-    unsafe {
+    dicey {
         return copy_bytes(from, n)
     }
 }

@@ -3777,7 +3777,7 @@ fn builtin_call(x: &Inst) -> bool {
         interp(x)
         return true
     }
-    // The raw memory ops of `unsafe` code. An address is an `int64_t`; a
+    // The raw memory ops of `dicey` code. An address is an `int64_t`; a
     // value is copied with `memcpy`, so an unaligned address is no UB.
     if name == "__loam_raw_addr" && x.nargs == 1 {
         let a = lv(arg_of(x, 0))

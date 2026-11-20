@@ -59,7 +59,7 @@ fn tick() {}
 fn calls() -> int {}
 
 #[c("memcpy")]
-unsafe fn copy_out(dst: []u8, src: i64, n: i64) -> i64 {}
+dicey fn copy_out(dst: []u8, src: i64, n: i64) -> i64 {}
 
 #[c("floor")]
 fn c_floor(x: f64) -> f64 {}
@@ -159,7 +159,7 @@ fn c_qsort(base: []i32, n: i64, size: i64, compare: fn(i64, i64) -> i32) {}
 /** *The comparator reads the two `int`s C points at. */
 #[os("posix", "windows")]
 #[c("memcpy")]
-unsafe fn load_i32s(dst: []i32, src: i64, n: i64) -> i64 {}
+dicey fn load_i32s(dst: []i32, src: i64, n: i64) -> i64 {}
 
 let mut compared: []i32 = []i32 {}
 
@@ -170,11 +170,11 @@ fn by_value(a: i64, b: i64) -> i32 {
         compared.push(0)
     }
     // qsort hands over the two elements' addresses.
-    unsafe {
+    dicey {
         load_i32s(compared, a, 4)
     }
     let x = compared[0]
-    unsafe {
+    dicey {
         load_i32s(compared, b, 4)
     }
     let y = compared[0]
@@ -227,7 +227,7 @@ fn main() {
     expect(vptr(i32(bytes.len), bytes) == 256, "borrowed buffer through variadic")
 
     let out = []u8 { 0, 0, 0, 0, 0 }
-    unsafe {
+    dicey {
         copy_out(out, blob(), 5)
     }
     let text = string_from_bytes(out)

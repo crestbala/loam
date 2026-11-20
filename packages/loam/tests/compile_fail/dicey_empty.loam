@@ -1,8 +1,8 @@
-// An `unsafe fn` that is not a `#[c]` binding has to do something unsafe.
+// A `dicey fn` that is not a `#[c]` binding has to do something dicey.
 #[c("strlen")]
 fn c_strlen(s: string) -> i64 {}
 
-unsafe fn nothing() {}
+dicey fn nothing() {}
 
 fn main() {
     let _ = c_strlen("x")

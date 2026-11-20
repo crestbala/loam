@@ -173,10 +173,10 @@ fn cur_is_word(p: &Parser, w: string) -> bool {
     return p.cur.kind == Tok.Ident && lexer.word_is(&p.lx, p.cur.start, p.cur.len, w)
 }
 
-/** *At `fn`, or at `unsafe fn` (`unsafe` is a word, not a keyword, as */
+/** *At `fn`, or at `dicey fn` (`dicey` is a word, not a keyword, as */
 /** *`async` is). */
 fn at_fn(p: &Parser) -> bool {
-    return check(p, Tok.Fn) || (p.peek.kind == Tok.Fn && cur_is_word(p, "unsafe"))
+    return check(p, Tok.Fn) || (p.peek.kind == Tok.Fn && cur_is_word(p, "dicey"))
 }
 
 // --- nodes -------------------------------------------------------------------
@@ -1722,13 +1722,13 @@ fn parse_stmt(p: &mut Parser) -> int {
         }
         return v
     }
-    // `unsafe { ... }`: a block whose statements may do raw memory
-    // operations and call unsafe fns.
-    if p.peek.kind == Tok.Lbrace && cur_is_word(p, "unsafe") {
+    // `dicey { ... }`: a block whose statements may do raw memory
+    // operations and call dicey fns.
+    if p.peek.kind == Tok.Lbrace && cur_is_word(p, "dicey") {
         bump(p)
         let blk = parse_block(p)
         if !bad(p, blk) {
-            ast.NODES[blk].flags = ast.NODES[blk].flags | ast.F_UNSAFE
+            ast.NODES[blk].flags = ast.NODES[blk].flags | ast.F_DICEY
         }
         return blk
     }
@@ -2490,10 +2490,10 @@ fn parse_program(p: &mut Parser) -> int {
         if dir_seen {
             continue
         }
-        // `unsafe fn`: may do raw memory operations and call unsafe fns; its
-        // callers must be unsafe too.
-        let is_unsafe = p.peek.kind == Tok.Fn && cur_is_word(p, "unsafe")
-        if is_unsafe {
+        // `dicey fn`: may do raw memory operations and call dicey fns; its
+        // callers must be dicey too.
+        let is_dicey = p.peek.kind == Tok.Fn && cur_is_word(p, "dicey")
+        if is_dicey {
             bump(p)
         }
         if eat(p, Tok.Fn) {
@@ -2501,8 +2501,8 @@ fn parse_program(p: &mut Parser) -> int {
             if !bad(p, f) {
                 set_doc(p, f, doc)
                 let mut bits = 0
-                if is_unsafe {
-                    bits = bits | ast.FN_UNSAFE
+                if is_dicey {
+                    bits = bits | ast.FN_DICEY
                 }
                 if is_test {
                     bits = bits | FN_TEST

@@ -35,8 +35,8 @@
   "as"
 ] @keyword
 
-(unsafe_fn_kw) @keyword
-(unsafe_block_kw) @keyword
+(dicey_fn_kw) @keyword
+(dicey_block_kw) @keyword
 
 [
   "true"

@@ -1,9 +1,9 @@
-// A region that calls no unsafe fn and does no raw op is not unsafe.
+// A region that calls no dicey fn and does no raw op is not dicey.
 #[c("strlen")]
 fn c_strlen(s: string) -> i64 {}
 
 fn main() {
-    unsafe {
+    dicey {
         let _ = c_strlen("x")
     }
 }
