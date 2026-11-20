@@ -1249,7 +1249,7 @@ fn send_completions(id: string, c: &[]Completion) {
 }
 
 let KEYWORDS: []string = []string {
-    "fn", "async", "await", "unsafe", "let", "const", "mut", "struct", "enum", "import", "if", "else", "for",
+    "fn", "async", "await", "dicey", "let", "const", "mut", "struct", "enum", "import", "if", "else", "for",
     "while", "in", "return", "break", "continue", "switch", "case", "default", "as",
 }
 let TYPE_NAMES: []string = []string {
@@ -1891,16 +1891,16 @@ fn st_ident_kind(h: &Highlight, i: int, paren: int) -> int {
     let prev = tok_at(h, i - 1)
     let next = tok_at(h, i + 1)
     let after_dot = prev == Tok.Dot || prev == Tok.ColonColon
-    // Contextual keywords: `async fn`, `unsafe fn` / `unsafe {`, and
+    // Contextual keywords: `async fn`, `dicey fn` / `dicey {`, and
     // expression-leading `await`. After a value or a dot they are plain
-    // identifiers (`async.tick()`, `let unsafe = 1`).
+    // identifiers (`async.tick()`, `let dicey = 1`).
     if w == "async" && next == Tok.Fn {
         return ST_KEYWORD
     }
-    // `unsafe fn` is always a declaration (it may follow an attribute's `]`).
-    // `unsafe {` is a block when it opens a line or follows a non-value.
+    // `dicey fn` is always a declaration (it may follow an attribute's `]`).
+    // `dicey {` is a block when it opens a line or follows a non-value.
     let starts_line = i == 0 || h.toks[i - 1].end_line < h.toks[i].line
-    if w == "unsafe" && !after_dot &&
+    if w == "dicey" && !after_dot &&
         (next == Tok.Fn || (next == Tok.Lbrace && (starts_line || !st_prev_ends_value(prev)))) {
         return ST_KEYWORD
     }

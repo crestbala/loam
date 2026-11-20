@@ -1,21 +1,21 @@
 ================================================================================
-unsafe fn, unsafe block, and unsafe as a name
+dicey fn, dicey block, and dicey as a name
 ================================================================================
 
-unsafe fn c_malloc(n: i64) -> i64 {}
+dicey fn c_malloc(n: i64) -> i64 {}
 
 fn read_one() -> int {
-    let unsafe = 1
-    unsafe { 1 }
-    unsafe.tick()
-    return unsafe
+    let dicey = 1
+    dicey { 1 }
+    dicey.tick()
+    return dicey
 }
 
 --------------------------------------------------------------------------------
 
 (source_file
   (function_item
-    unsafe: (unsafe_fn_kw)
+    dicey: (dicey_fn_kw)
     name: (identifier)
     parameters: (fn_parameters
       (defaulted_parameter
@@ -32,8 +32,8 @@ fn read_one() -> int {
       (let_statement
         name: (identifier)
         value: (number))
-      (unsafe_block
-        (unsafe_block_kw)
+      (dicey_block
+        (dicey_block_kw)
         (block
           (expression_statement
             (number))))

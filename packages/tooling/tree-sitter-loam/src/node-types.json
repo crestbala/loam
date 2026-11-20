@@ -627,6 +627,10 @@
           "named": true
         },
         {
+          "type": "dicey_block",
+          "named": true
+        },
+        {
           "type": "expression_statement",
           "named": true
         },
@@ -656,10 +660,6 @@
         },
         {
           "type": "ui_call_statement",
-          "named": true
-        },
-        {
-          "type": "unsafe_block",
           "named": true
         },
         {
@@ -1281,6 +1281,25 @@
       "types": [
         {
           "type": "parameter",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "dicey_block",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "block",
+          "named": true
+        },
+        {
+          "type": "dicey_block_kw",
           "named": true
         }
       ]
@@ -1954,6 +1973,16 @@
           }
         ]
       },
+      "dicey": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "dicey_fn_kw",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -2000,16 +2029,6 @@
           },
           {
             "type": "reference_type",
-            "named": true
-          }
-        ]
-      },
-      "unsafe": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "unsafe_fn_kw",
             "named": true
           }
         ]
@@ -3586,6 +3605,10 @@
           "named": true
         },
         {
+          "type": "dicey_block",
+          "named": true
+        },
+        {
           "type": "expression_statement",
           "named": true
         },
@@ -3615,10 +3638,6 @@
         },
         {
           "type": "ui_call_statement",
-          "named": true
-        },
-        {
-          "type": "unsafe_block",
           "named": true
         },
         {
@@ -4026,25 +4045,6 @@
     }
   },
   {
-    "type": "unsafe_block",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "block",
-          "named": true
-        },
-        {
-          "type": "unsafe_block_kw",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "update_expression",
     "named": true,
     "fields": {
@@ -4432,6 +4432,14 @@
     "named": false
   },
   {
+    "type": "dicey_block_kw",
+    "named": true
+  },
+  {
+    "type": "dicey_fn_kw",
+    "named": true
+  },
+  {
     "type": "doc_comment",
     "named": true,
     "extra": true
@@ -4499,14 +4507,6 @@
   {
     "type": "true",
     "named": false
-  },
-  {
-    "type": "unsafe_block_kw",
-    "named": true
-  },
-  {
-    "type": "unsafe_fn_kw",
-    "named": true
   },
   {
     "type": "while",

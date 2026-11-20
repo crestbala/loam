@@ -1,13 +1,13 @@
-// The raw memory ops, only inside `unsafe`, round-trip a byte, an i64 and a
+// The raw memory ops, only inside `dicey`, round-trip a byte, an i64 and a
 // plain struct through C memory. A safe wrapper is what other code calls.
 import "std:sys"
-import "../mod/unsafe_wrap.loam" as uw
+import "../mod/dicey_wrap.loam" as uw
 
 #[c("malloc")]
-unsafe fn c_malloc(n: i64) -> i64 {}
+dicey fn c_malloc(n: i64) -> i64 {}
 
 #[c("free")]
-unsafe fn c_free(p: i64) {}
+dicey fn c_free(p: i64) {}
 
 struct Pair {
     a: i64,
@@ -20,10 +20,10 @@ fn expect(good: bool) {
     }
 }
 
-/** *The first byte, read in `unsafe` so the caller stays safe. */
+/** *The first byte, read in `dicey` so the caller stays safe. */
 fn read_first(buf: []u8) -> u8 {
     let mut b = u8(0)
-    unsafe {
+    dicey {
         raw_read(raw_addr(buf), &mut b)
     }
     return b
@@ -37,7 +37,7 @@ fn main() {
     let mut word = i64(0)
     let src = Pair { a: i64(11), b: 7 }
     let mut dst = Pair { a: i64(0), b: 0 }
-    unsafe {
+    dicey {
         let base = raw_addr(buf)
         expect(base == raw_addr(&buf))
         raw_read(base + i64(2), &mut byte)

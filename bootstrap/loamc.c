@@ -2664,7 +2664,7 @@ const int32_t loam_ast_NONE = -1;
 const int32_t loam_ast_F_AWAIT = 32;
 const int32_t loam_ast_F_WRAPPED_LIT = 128;
 const int32_t loam_ast_F_IMPLICIT = 1024;
-const int32_t loam_ast_F_UNSAFE = 2048;
+const int32_t loam_ast_F_DICEY = 2048;
 const int32_t loam_ast_M_PRINTLN = 1;
 const int32_t loam_ast_M_BOX_NEW = 2;
 const int32_t loam_ast_M_VEC_PUSH = 4;
@@ -2680,7 +2680,7 @@ const int32_t loam_ast_M_EPRINTLN = 2048;
 const int32_t loam_ast_M_GLOBAL_VAR = 4096;
 const int32_t loam_ast_M_RECV_TYPED = 8192;
 const int32_t loam_ast_FN_C_FIXED_SHIFT = 8;
-const int32_t loam_ast_FN_UNSAFE = 16;
+const int32_t loam_ast_FN_DICEY = 16;
 const int32_t loam_ast_OS_MACOS = 1;
 const int32_t loam_ast_OS_LINUX = 2;
 const int32_t loam_ast_OS_WINDOWS = 4;
@@ -2776,10 +2776,10 @@ loam_vec loam_typecheck_BOX_MASKS;
 loam_vec loam_typecheck_GEN_CALLS;
 loam_vec loam_typecheck_inline_path;
 loam_vec loam_typecheck_DECL_MOD;
-int32_t loam_typecheck_UNSAFE_DEPTH = 0;
-bool loam_typecheck_UNSAFE_USED = 0;
-loam_vec loam_typecheck_UNSAFE_BLOCK_MODS;
-loam_vec loam_typecheck_UNSAFE_BLOCK_LINES;
+int32_t loam_typecheck_DICEY_DEPTH = 0;
+bool loam_typecheck_DICEY_USED = 0;
+loam_vec loam_typecheck_DICEY_BLOCK_MODS;
+loam_vec loam_typecheck_DICEY_BLOCK_LINES;
 Map__int loam_typecheck_OS_PRIMARY;
 loam_vec loam_typecheck_OS_DECLS;
 Map__int loam_typecheck_CNAMES;
@@ -3634,11 +3634,11 @@ int32_t loam_typecheck_set_ty(int32_t n, int32_t t);
 bool loam_typecheck_is_gvar(int32_t d);
 int32_t loam_typecheck_decl_mod(int32_t d);
 void loam_typecheck_check_c_private(int32_t f, Loc loc);
-bool loam_typecheck_is_unsafe_fn(int32_t f);
-void loam_typecheck_note_unsafe(Loc loc, loam_str what);
+bool loam_typecheck_is_dicey_fn(int32_t f);
+void loam_typecheck_note_dicey(Loc loc, loam_str what);
 bool loam_typecheck_module_binds_c(int32_t m);
-void loam_typecheck_unsafe_enter(Loc loc, loam_str what);
-void loam_typecheck_unsafe_leave(Loc loc, loam_str what);
+void loam_typecheck_dicey_enter(Loc loc, loam_str what);
+void loam_typecheck_dicey_leave(Loc loc, loam_str what);
 int32_t loam_typecheck_check_raw_op(int32_t n, loam_str nm, Loc nloc);
 int32_t loam_typecheck_resolve_fn_value(int32_t n, int32_t f);
 NodeView loam_typecheck_view(int32_t i);
@@ -7713,10 +7713,10 @@ bb0:;
     loam_typecheck_DECL_MOD = loam_vec_retain(&_l92);
 #line 3910
     _l93 = loam_vec_new();
-    loam_typecheck_UNSAFE_BLOCK_MODS = loam_vec_retain(&_l93);
+    loam_typecheck_DICEY_BLOCK_MODS = loam_vec_retain(&_l93);
 #line 3911
     _l94 = loam_vec_new();
-    loam_typecheck_UNSAFE_BLOCK_LINES = loam_vec_retain(&_l94);
+    loam_typecheck_DICEY_BLOCK_LINES = loam_vec_retain(&_l94);
 #line 5464
     _l96 = 1;
     _l97 = (-_l96);
@@ -11542,7 +11542,7 @@ bb2:;
     loam_str_release(&_l17);
     return _l9;
 bb3:;
-    _l17 = ((loam_str){(const char *)"unsafe", 6});
+    _l17 = ((loam_str){(const char *)"dicey", 5});
     _l16 = loam_parser_cur_is_word(p, _l17);
     _l12 = _l16;
     goto bb4;
@@ -21042,7 +21042,7 @@ bb50:;
     return _l148;
 bb51:;
 #line 1727
-    _l156 = ((loam_str){(const char *)"unsafe", 6});
+    _l156 = ((loam_str){(const char *)"dicey", 5});
     _l155 = loam_parser_cur_is_word(p, _l156);
     _l151 = _l155;
     goto bb52;
@@ -21069,7 +21069,7 @@ bb55:;
     _l162 = loam_ast_NODES.len;
     (void)loam_idx(_l158, _l162, "packages/loam/compiler/parser.loam", 1731);
     _l163 = ((Node *)(loam_ast_NODES.ptr))[_l158].flags;
-    _l165 = (_l163 | loam_ast_F_UNSAFE);
+    _l165 = (_l163 | loam_ast_F_DICEY);
     _l166 = loam_ast_NODES.len;
     (void)loam_idx(_l158, _l166, "packages/loam/compiler/parser.loam", 1731);
     ((Node *)(loam_ast_NODES.ptr))[_l158].flags = _l165;
@@ -26466,7 +26466,7 @@ bb105:;
     _l220 = _l223;
     if (_l223) goto bb106; else goto bb107;
 bb106:;
-    _l225 = ((loam_str){(const char *)"unsafe", 6});
+    _l225 = ((loam_str){(const char *)"dicey", 5});
     _l224 = loam_parser_cur_is_word(p, _l225);
     _l220 = _l224;
     goto bb107;
@@ -26565,7 +26565,7 @@ bb113:;
     goto bb1;
 bb114:;
 #line 2505
-    _l236 = (_l234 | loam_ast_FN_UNSAFE);
+    _l236 = (_l234 | loam_ast_FN_DICEY);
     _l234 = _l236;
     goto bb115;
 bb115:;
@@ -151060,18 +151060,18 @@ bb3:;
     return;
 bb4:;
 #line 3850
-    _l72 = loam_typecheck_is_unsafe_fn(f);
+    _l72 = loam_typecheck_is_dicey_fn(f);
     if (_l72) goto bb5; else goto bb6;
 bb5:;
 #line 3851
-    _l74 = ((loam_str){(const char *)"calling unsafe fn '", 19});
+    _l74 = ((loam_str){(const char *)"calling dicey fn '", 18});
     _l76 = loam_ast_INFO.len;
     (void)loam_idx(f, _l76, "packages/loam/compiler/typecheck.loam", 3851);
     _l77 = ((NodeInfo *)(loam_ast_INFO.ptr))[f].name;
     loam_str_retain(_l77);
     _l78 = ((loam_str){(const char *)"'", 1});
     { int64_t _in = 0 + _l74.len + _l77.len + _l78.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l74.len > 0) { memcpy(_ip + _io, _l74.ptr, (size_t)_l74.len); _io += _l74.len; } if (_l77.len > 0) { memcpy(_ip + _io, _l77.ptr, (size_t)_l77.len); _io += _l77.len; } if (_l78.len > 0) { memcpy(_ip + _io, _l78.ptr, (size_t)_l78.len); _io += _l78.len; } _ip[_in] = 0; _l73 = loam_str_owned(_ip, _in); }
-    loam_typecheck_note_unsafe(loc, _l73);
+    loam_typecheck_note_dicey(loc, _l73);
     goto bb6;
 bb6:;
 #line 3853
@@ -151083,7 +151083,7 @@ bb6:;
     _l79 = _l84;
     if (_l84) goto bb7; else goto bb8;
 bb7:;
-    _l85 = loam_typecheck_is_unsafe_fn(f);
+    _l85 = loam_typecheck_is_dicey_fn(f);
     _l86 = (!_l85);
     _l79 = _l86;
     goto bb8;
@@ -151144,7 +151144,7 @@ bb15:;
     loam_str_retain(_l98);
     goto bb17;
 bb16:;
-    _l103 = ((loam_str){(const char *)"unsafe fn", 9});
+    _l103 = ((loam_str){(const char *)"dicey fn", 8});
     _l98 = _l103;
     loam_str_retain(_l98);
     goto bb17;
@@ -151178,7 +151178,7 @@ bb17:;
 }
 
 #line 3880
-bool loam_typecheck_is_unsafe_fn(int32_t f) {
+bool loam_typecheck_is_dicey_fn(int32_t f) {
     bool _l66;
     bool _l67;
     bool _l68;
@@ -151208,7 +151208,7 @@ bb3:;
     _l73 = loam_ast_NODES.len;
     (void)loam_idx(f, _l73, "packages/loam/compiler/typecheck.loam", 3881);
     _l74 = ((Node *)(loam_ast_NODES.ptr))[f].op;
-    _l76 = (_l74 & loam_ast_FN_UNSAFE);
+    _l76 = (_l74 & loam_ast_FN_DICEY);
     _l77 = 0;
     _l78 = (_l76 != _l77);
     _l66 = _l78;
@@ -151218,7 +151218,7 @@ bb4:;
 }
 
 #line 3886
-void loam_typecheck_note_unsafe(Loc loc, loam_str what) {
+void loam_typecheck_note_dicey(Loc loc, loam_str what) {
     int32_t _l67;
     bool _l68;
     loam_str _l69;
@@ -151227,11 +151227,11 @@ void loam_typecheck_note_unsafe(Loc loc, loam_str what) {
 bb0:;
 #line 3887
     _l67 = 0;
-    _l68 = (loam_typecheck_UNSAFE_DEPTH == _l67);
+    _l68 = (loam_typecheck_DICEY_DEPTH == _l67);
     if (_l68) goto bb1; else goto bb2;
 bb1:;
 #line 3888
-    _l70 = ((loam_str){(const char *)" is unsafe: do it inside an `unsafe` fn or block", 48});
+    _l70 = ((loam_str){(const char *)" is dicey: do it inside a `dicey` fn or block", 45});
     { int64_t _in = 0 + what.len + _l70.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (what.len > 0) { memcpy(_ip + _io, what.ptr, (size_t)what.len); _io += what.len; } if (_l70.len > 0) { memcpy(_ip + _io, _l70.ptr, (size_t)_l70.len); _io += _l70.len; } _ip[_in] = 0; _l69 = loam_str_owned(_ip, _in); }
     loam_typecheck_err(loc, _l69);
 #line 3889
@@ -151241,7 +151241,7 @@ bb1:;
 bb2:;
 #line 3891
     _l71 = true;
-    loam_typecheck_UNSAFE_USED = _l71;
+    loam_typecheck_DICEY_USED = _l71;
     return;
 }
 
@@ -151366,7 +151366,7 @@ bb14:;
 }
 
 #line 3914
-void loam_typecheck_unsafe_enter(Loc loc, loam_str what) {
+void loam_typecheck_dicey_enter(Loc loc, loam_str what) {
     loam_str _l67;
     bool _l68;
     bool _l69;
@@ -151407,7 +151407,7 @@ void loam_typecheck_unsafe_enter(Loc loc, loam_str what) {
     bool _l104;
 bb0:;
 #line 3915
-    _l67 = ((loam_str){(const char *)"unsafe block", 12});
+    _l67 = ((loam_str){(const char *)"dicey block", 11});
     _l68 = loam_fmt_eq(what, _l67);
     if (_l68) goto bb1; else goto bb2;
 bb1:;
@@ -151416,13 +151416,13 @@ bb1:;
     _l70 = _l69;
 #line 3917
     _l71 = 0;
-    _l72 = loam_typecheck_UNSAFE_BLOCK_LINES.len;
+    _l72 = loam_typecheck_DICEY_BLOCK_LINES.len;
     _l73 = _l71;
     goto bb3;
 bb2:;
 #line 3928
     _l90 = 0;
-    _l91 = (loam_typecheck_UNSAFE_DEPTH > _l90);
+    _l91 = (loam_typecheck_DICEY_DEPTH > _l90);
     if (_l91) goto bb13; else goto bb14;
 bb3:;
 #line 3917
@@ -151430,9 +151430,9 @@ bb3:;
     if (_l74) goto bb4; else goto bb6;
 bb4:;
 #line 3918
-    _l76 = loam_typecheck_UNSAFE_BLOCK_LINES.len;
+    _l76 = loam_typecheck_DICEY_BLOCK_LINES.len;
     (void)loam_idx(_l73, _l76, "packages/loam/compiler/typecheck.loam", 3918);
-    _l77 = ((int32_t *)(loam_typecheck_UNSAFE_BLOCK_LINES.ptr))[_l73];
+    _l77 = ((int32_t *)(loam_typecheck_DICEY_BLOCK_LINES.ptr))[_l73];
     _l78 = loc.line;
     _l79 = (_l77 == _l78);
     _l75 = _l79;
@@ -151449,9 +151449,9 @@ bb6:;
     if (_l86) goto bb11; else goto bb12;
 bb7:;
 #line 3918
-    _l80 = loam_typecheck_UNSAFE_BLOCK_MODS.len;
+    _l80 = loam_typecheck_DICEY_BLOCK_MODS.len;
     (void)loam_idx(_l73, _l80, "packages/loam/compiler/typecheck.loam", 3918);
-    _l81 = ((int32_t *)(loam_typecheck_UNSAFE_BLOCK_MODS.ptr))[_l73];
+    _l81 = ((int32_t *)(loam_typecheck_DICEY_BLOCK_MODS.ptr))[_l73];
     _l82 = (_l81 == loam_typecheck_Gcur);
     _l75 = _l82;
     goto bb8;
@@ -151466,10 +151466,10 @@ bb10:;
     goto bb5;
 bb11:;
 #line 3924
-    _l87 = &loam_typecheck_UNSAFE_BLOCK_MODS;
+    _l87 = &loam_typecheck_DICEY_BLOCK_MODS;
     loam_vec_push(_l87, &loam_typecheck_Gcur, sizeof(int32_t), "packages/loam/compiler/typecheck.loam", 3924);
 #line 3925
-    _l88 = &loam_typecheck_UNSAFE_BLOCK_LINES;
+    _l88 = &loam_typecheck_DICEY_BLOCK_LINES;
     _l89 = loc.line;
     loam_vec_push(_l88, &_l89, sizeof(int32_t), "packages/loam/compiler/typecheck.loam", 3925);
     goto bb12;
@@ -151478,7 +151478,7 @@ bb12:;
 bb13:;
 #line 3929
     _l93 = ((loam_str){(const char *)"this ", 5});
-    _l94 = ((loam_str){(const char *)" is already inside unsafe code: drop the inner `unsafe`", 55});
+    _l94 = ((loam_str){(const char *)" is already inside dicey code: drop the inner `dicey`", 53});
     { int64_t _in = 0 + _l93.len + what.len + _l94.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l93.len > 0) { memcpy(_ip + _io, _l93.ptr, (size_t)_l93.len); _io += _l93.len; } if (what.len > 0) { memcpy(_ip + _io, what.ptr, (size_t)what.len); _io += what.len; } if (_l94.len > 0) { memcpy(_ip + _io, _l94.ptr, (size_t)_l94.len); _io += _l94.len; } _ip[_in] = 0; _l92 = loam_str_owned(_ip, _in); }
     loam_typecheck_err(loc, _l92);
     goto bb15;
@@ -151490,11 +151490,11 @@ bb14:;
 bb15:;
 #line 3933
     _l102 = 1;
-    _l103 = loam_add_i32(loam_typecheck_UNSAFE_DEPTH, _l102, "packages/loam/compiler/typecheck.loam", 3933);
-    loam_typecheck_UNSAFE_DEPTH = _l103;
+    _l103 = loam_add_i32(loam_typecheck_DICEY_DEPTH, _l102, "packages/loam/compiler/typecheck.loam", 3933);
+    loam_typecheck_DICEY_DEPTH = _l103;
 #line 3934
     _l104 = false;
-    loam_typecheck_UNSAFE_USED = _l104;
+    loam_typecheck_DICEY_USED = _l104;
 #line 3914
     loam_str_release(&_l101);
     loam_str_release(&_l100);
@@ -151507,7 +151507,7 @@ bb15:;
     return;
 bb16:;
 #line 3931
-    _l98 = ((loam_str){(const char *)"`unsafe` is only for the C ABI, and module '", 44});
+    _l98 = ((loam_str){(const char *)"`dicey` is only for the C ABI, and module '", 43});
     _l99 = loam_typecheck_MODS.len;
     (void)loam_idx(loam_typecheck_Gcur, _l99, "packages/loam/compiler/typecheck.loam", 3931);
     _l100 = ((Module *)(loam_typecheck_MODS.ptr))[loam_typecheck_Gcur].name;
@@ -151521,7 +151521,7 @@ bb17:;
 }
 
 #line 3938
-void loam_typecheck_unsafe_leave(Loc loc, loam_str what) {
+void loam_typecheck_dicey_leave(Loc loc, loam_str what) {
     int32_t _l67;
     int32_t _l68;
     bool _l69;
@@ -151537,15 +151537,15 @@ void loam_typecheck_unsafe_leave(Loc loc, loam_str what) {
 bb0:;
 #line 3939
     _l67 = 1;
-    _l68 = loam_sub_i32(loam_typecheck_UNSAFE_DEPTH, _l67, "packages/loam/compiler/typecheck.loam", 3939);
-    loam_typecheck_UNSAFE_DEPTH = _l68;
+    _l68 = loam_sub_i32(loam_typecheck_DICEY_DEPTH, _l67, "packages/loam/compiler/typecheck.loam", 3939);
+    loam_typecheck_DICEY_DEPTH = _l68;
 #line 3940
     _l70 = 0;
-    _l71 = (loam_typecheck_UNSAFE_DEPTH == _l70);
+    _l71 = (loam_typecheck_DICEY_DEPTH == _l70);
     _l69 = _l71;
     if (_l71) goto bb1; else goto bb2;
 bb1:;
-    _l72 = (!loam_typecheck_UNSAFE_USED);
+    _l72 = (!loam_typecheck_DICEY_USED);
     _l69 = _l72;
     goto bb2;
 bb2:;
@@ -151553,19 +151553,19 @@ bb2:;
 bb3:;
 #line 3941
     _l74 = ((loam_str){(const char *)"this ", 5});
-    _l75 = ((loam_str){(const char *)" does nothing unsafe (no raw memory op, no unsafe call): drop `unsafe`", 70});
+    _l75 = ((loam_str){(const char *)" does nothing dicey (no raw memory op, no dicey call): drop `dicey`", 67});
     { int64_t _in = 0 + _l74.len + what.len + _l75.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l74.len > 0) { memcpy(_ip + _io, _l74.ptr, (size_t)_l74.len); _io += _l74.len; } if (what.len > 0) { memcpy(_ip + _io, what.ptr, (size_t)what.len); _io += what.len; } if (_l75.len > 0) { memcpy(_ip + _io, _l75.ptr, (size_t)_l75.len); _io += _l75.len; } _ip[_in] = 0; _l73 = loam_str_owned(_ip, _in); }
     loam_typecheck_err(loc, _l73);
     goto bb4;
 bb4:;
 #line 3943
     _l76 = 0;
-    _l77 = (loam_typecheck_UNSAFE_DEPTH == _l76);
+    _l77 = (loam_typecheck_DICEY_DEPTH == _l76);
     if (_l77) goto bb5; else goto bb6;
 bb5:;
 #line 3944
     _l78 = false;
-    loam_typecheck_UNSAFE_USED = _l78;
+    loam_typecheck_DICEY_USED = _l78;
     goto bb6;
 bb6:;
 #line 3938
@@ -151723,7 +151723,7 @@ bb0:;
     loam_vec_retain(&_l70);
     _l71 = loam_vec_retain(&_l70);
 #line 3952
-    loam_typecheck_note_unsafe(nloc, nm);
+    loam_typecheck_note_dicey(nloc, nm);
 #line 3953
     _l72 = ((loam_str){(const char *)"raw_addr", 8});
     _l73 = loam_fmt_eq(nm, _l72);
@@ -152141,14 +152141,14 @@ int32_t loam_typecheck_resolve_fn_value(int32_t n, int32_t f) {
     int32_t _l132;
 bb0:;
 #line 3994
-    _l67 = loam_typecheck_is_unsafe_fn(f);
+    _l67 = loam_typecheck_is_dicey_fn(f);
     if (_l67) goto bb1; else goto bb2;
 bb1:;
 #line 3995
     _l69 = loam_ast_INFO.len;
     (void)loam_idx(n, _l69, "packages/loam/compiler/typecheck.loam", 3995);
     _l70 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l72 = ((loam_str){(const char *)"unsafe fn '", 11});
+    _l72 = ((loam_str){(const char *)"dicey fn '", 10});
     _l73 = loam_ast_INFO.len;
     (void)loam_idx(f, _l73, "packages/loam/compiler/typecheck.loam", 3995);
     _l74 = ((NodeInfo *)(loam_ast_INFO.ptr))[f].name;
@@ -158542,7 +158542,7 @@ bb14:;
     _l401 = loam_ast_NODES.len;
     (void)loam_idx(n, _l401, "packages/loam/compiler/typecheck.loam", 4896);
     _l402 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
-    _l404 = (_l402 & loam_ast_F_UNSAFE);
+    _l404 = (_l402 & loam_ast_F_DICEY);
     _l405 = 0;
     _l406 = (_l404 != _l405);
     _l407 = _l406;
@@ -159348,8 +159348,8 @@ bb158:;
 bb159:;
 #line 4898
     _l408 = _l68.loc;
-    _l409 = ((loam_str){(const char *)"unsafe block", 12});
-    loam_typecheck_unsafe_enter(_l408, _l409);
+    _l409 = ((loam_str){(const char *)"dicey block", 11});
+    loam_typecheck_dicey_enter(_l408, _l409);
     goto bb160;
 bb160:;
 #line 4900
@@ -159358,8 +159358,8 @@ bb160:;
 bb161:;
 #line 4902
     _l410 = _l68.loc;
-    _l411 = ((loam_str){(const char *)"unsafe block", 12});
-    loam_typecheck_unsafe_leave(_l410, _l411);
+    _l411 = ((loam_str){(const char *)"dicey block", 11});
+    loam_typecheck_dicey_leave(_l410, _l411);
     goto bb162;
 bb162:;
     goto bb3;
@@ -159805,7 +159805,7 @@ bb36:;
     goto bb37;
 bb37:;
 #line 4958
-    _l184 = loam_typecheck_is_unsafe_fn(f);
+    _l184 = loam_typecheck_is_dicey_fn(f);
     _l183 = _l184;
     if (_l184) goto bb38; else goto bb39;
 bb38:;
@@ -159824,8 +159824,8 @@ bb40:;
     _l191 = loam_ast_INFO.len;
     (void)loam_idx(f, _l191, "packages/loam/compiler/typecheck.loam", 4960);
     _l192 = ((NodeInfo *)(loam_ast_INFO.ptr))[f].loc;
-    _l193 = ((loam_str){(const char *)"unsafe fn", 9});
-    loam_typecheck_unsafe_enter(_l192, _l193);
+    _l193 = ((loam_str){(const char *)"dicey fn", 8});
+    loam_typecheck_dicey_enter(_l192, _l193);
     goto bb41;
 bb41:;
 #line 4962
@@ -159839,8 +159839,8 @@ bb42:;
     _l196 = loam_ast_INFO.len;
     (void)loam_idx(f, _l196, "packages/loam/compiler/typecheck.loam", 4964);
     _l197 = ((NodeInfo *)(loam_ast_INFO.ptr))[f].loc;
-    _l198 = ((loam_str){(const char *)"unsafe fn", 9});
-    loam_typecheck_unsafe_leave(_l197, _l198);
+    _l198 = ((loam_str){(const char *)"dicey fn", 8});
+    loam_typecheck_dicey_leave(_l197, _l198);
     goto bb43;
 bb43:;
 #line 4966
@@ -168309,7 +168309,7 @@ bb53:;
 bb54:;
     goto bb48;
 bb55:;
-    _l209 = loam_typecheck_is_unsafe_fn(_l147);
+    _l209 = loam_typecheck_is_dicey_fn(_l147);
     _l208 = _l209;
     if (_l209) goto bb57; else goto bb58;
 bb56:;
@@ -201624,8 +201624,8 @@ bb3:;
 bb4:;
 #line 1839
     _l129 = ((loam_str){(const char *)" #[c] bindings, ", 16});
-    _l130 = ((loam_str){(const char *)" unsafe fns, ", 13});
-    _l131 = ((loam_str){(const char *)" unsafe blocks", 14});
+    _l130 = ((loam_str){(const char *)" dicey fns, ", 12});
+    _l131 = ((loam_str){(const char *)" dicey blocks", 13});
     { uint8_t _id0[20]; int32_t _if0 = loam_decimal_fill(_id0, loam_decimal_magnitude_of((int64_t)(_l12)), (int64_t)(_l12) < 0); uint8_t _id2[20]; int32_t _if2 = loam_decimal_fill(_id2, loam_decimal_magnitude_of((int64_t)(_l14)), (int64_t)(_l14) < 0); uint8_t _id4[20]; int32_t _if4 = loam_decimal_fill(_id4, loam_decimal_magnitude_of((int64_t)(_l16)), (int64_t)(_l16) < 0); int64_t _in = 0 + (int64_t)(20 - _if0) + _l129.len + (int64_t)(20 - _if2) + _l130.len + (int64_t)(20 - _if4) + _l131.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if ((int64_t)(20 - _if0) > 0) { memcpy(_ip + _io, (const char *)_id0 + _if0, (size_t)(int64_t)(20 - _if0)); _io += (int64_t)(20 - _if0); } if (_l129.len > 0) { memcpy(_ip + _io, _l129.ptr, (size_t)_l129.len); _io += _l129.len; } if ((int64_t)(20 - _if2) > 0) { memcpy(_ip + _io, (const char *)_id2 + _if2, (size_t)(int64_t)(20 - _if2)); _io += (int64_t)(20 - _if2); } if (_l130.len > 0) { memcpy(_ip + _io, _l130.ptr, (size_t)_l130.len); _io += _l130.len; } if ((int64_t)(20 - _if4) > 0) { memcpy(_ip + _io, (const char *)_id4 + _if4, (size_t)(int64_t)(20 - _if4)); _io += (int64_t)(20 - _if4); } if (_l131.len > 0) { memcpy(_ip + _io, _l131.ptr, (size_t)_l131.len); _io += _l131.len; } _ip[_in] = 0; _l128 = loam_str_owned(_ip, _in); }
     loam_fmt_write(_l128);
     loam_fmt_writeln();
@@ -201729,7 +201729,7 @@ bb12:;
 bb13:;
 #line 1825
     _l95 = 0;
-    _l97 = loam_typecheck_UNSAFE_BLOCK_MODS.len;
+    _l97 = loam_typecheck_DICEY_BLOCK_MODS.len;
     _l98 = _l95;
     goto bb24;
 bb14:;
@@ -201739,7 +201739,7 @@ bb15:;
     _l53 = loam_ast_NODES.len;
     (void)loam_idx(_l48, _l53, "packages/loam/compiler/loamc.loam", 1813);
     _l54 = ((Node *)(loam_ast_NODES.ptr))[_l48].op;
-    _l56 = (_l54 & loam_ast_FN_UNSAFE);
+    _l56 = (_l54 & loam_ast_FN_DICEY);
     _l57 = 0;
     _l58 = (_l56 != _l57);
     _l59 = _l58;
@@ -201784,7 +201784,7 @@ bb18:;
     goto bb12;
 bb19:;
 #line 1817
-    _l72 = ((loam_str){(const char *)"  (unsafe)", 10});
+    _l72 = ((loam_str){(const char *)"  (dicey)", 9});
     _l71 = _l72;
     loam_str_retain(_l71);
     goto bb21;
@@ -201817,7 +201817,7 @@ bb21:;
 bb22:;
 #line 1821
     _l86 = &_l38;
-    _l88 = ((loam_str){(const char *)"  unsafe  fn ", 13});
+    _l88 = ((loam_str){(const char *)"  dicey  fn ", 12});
     _l89 = ((loam_str){(const char *)"  ", 2});
     _l90 = ((loam_str){(const char *)":", 1});
     { uint8_t _id5[20]; int32_t _if5 = loam_decimal_fill(_id5, loam_decimal_magnitude_of((int64_t)(_l63)), (int64_t)(_l63) < 0); int64_t _in = 0 + _l88.len + _l66.len + _l89.len + _l36.len + _l90.len + (int64_t)(20 - _if5); char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l88.len > 0) { memcpy(_ip + _io, _l88.ptr, (size_t)_l88.len); _io += _l88.len; } if (_l66.len > 0) { memcpy(_ip + _io, _l66.ptr, (size_t)_l66.len); _io += _l66.len; } if (_l89.len > 0) { memcpy(_ip + _io, _l89.ptr, (size_t)_l89.len); _io += _l89.len; } if (_l36.len > 0) { memcpy(_ip + _io, _l36.ptr, (size_t)_l36.len); _io += _l36.len; } if (_l90.len > 0) { memcpy(_ip + _io, _l90.ptr, (size_t)_l90.len); _io += _l90.len; } if ((int64_t)(20 - _if5) > 0) { memcpy(_ip + _io, (const char *)_id5 + _if5, (size_t)(int64_t)(20 - _if5)); _io += (int64_t)(20 - _if5); } _ip[_in] = 0; _l87 = loam_str_owned(_ip, _in); }
@@ -201835,7 +201835,7 @@ bb24:;
     if (_l99) goto bb25; else goto bb27;
 bb25:;
 #line 1826
-    _l100 = ((int32_t *)(loam_typecheck_UNSAFE_BLOCK_MODS.ptr))[_l98];
+    _l100 = ((int32_t *)(loam_typecheck_DICEY_BLOCK_MODS.ptr))[_l98];
     _l101 = (_l100 == _l24);
     if (_l101) goto bb28; else goto bb29;
 bb26:;
@@ -201853,11 +201853,11 @@ bb27:;
 bb28:;
 #line 1827
     _l102 = &_l38;
-    _l104 = ((loam_str){(const char *)"  unsafe  block  ", 17});
+    _l104 = ((loam_str){(const char *)"  dicey  block  ", 16});
     _l105 = ((loam_str){(const char *)":", 1});
-    _l107 = loam_typecheck_UNSAFE_BLOCK_LINES.len;
+    _l107 = loam_typecheck_DICEY_BLOCK_LINES.len;
     (void)loam_idx(_l98, _l107, "packages/loam/compiler/loamc.loam", 1827);
-    _l108 = ((int32_t *)(loam_typecheck_UNSAFE_BLOCK_LINES.ptr))[_l98];
+    _l108 = ((int32_t *)(loam_typecheck_DICEY_BLOCK_LINES.ptr))[_l98];
     { uint8_t _id3[20]; int32_t _if3 = loam_decimal_fill(_id3, loam_decimal_magnitude_of((int64_t)(_l108)), (int64_t)(_l108) < 0); int64_t _in = 0 + _l104.len + _l36.len + _l105.len + (int64_t)(20 - _if3); char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l104.len > 0) { memcpy(_ip + _io, _l104.ptr, (size_t)_l104.len); _io += _l104.len; } if (_l36.len > 0) { memcpy(_ip + _io, _l36.ptr, (size_t)_l36.len); _io += _l36.len; } if (_l105.len > 0) { memcpy(_ip + _io, _l105.ptr, (size_t)_l105.len); _io += _l105.len; } if ((int64_t)(20 - _if3) > 0) { memcpy(_ip + _io, (const char *)_id3 + _if3, (size_t)(int64_t)(20 - _if3)); _io += (int64_t)(20 - _if3); } _ip[_in] = 0; _l103 = loam_str_owned(_ip, _in); }
     loam_vec_push_take(_l102, &_l103, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/loamc.loam", 1827);
 #line 1828
@@ -203077,7 +203077,7 @@ void loam_usage(void) {
     loam_str _l11;
 bb0:;
 #line 1980
-    _l11 = ((loam_str){(const char *)"usage: loam [build] [options] <file.loam>\n  build       compile (optional; same as omitting it)\n  test        compile a runner for every `#[test]` fn and run it\n  check       typecheck only: no codegen, no cc, no output file\n  -o PATH     output binary (or .c/.ir with --emit-c/--emit-ir)\n  --emit-c    emit C99 (gnu99) instead of a binary\n  --emit-ir   emit backend-neutral IR instead of a binary\n  --target native  desktop GUI: Cocoa on macOS, X11 on Linux (default)\n  --target wasm32  Canvas2D GUI .wasm (alias: wasm; needs clang wasm32).\n  --wasm-release  with wasm32: drop the file and line from panics\n  --wasm-split-input  with wasm32: keep symbol names, skip wasm-opt, and\n              write the C beside the output, for `zeli build` to split.\n                   This is the browser *canvas host*, not a CLI target:\n                   a future CLI/WASI build is a separate target.\n  --target ios     iOS Simulator .app (same Zeus paint as Cocoa; needs Xcode)\n  --target android Gradle + JNI Canvas host (needs Android SDK/NDK to build APK)\n  --run       compile and run (Simulator for --target=ios; gradle+adb for android)\n  --int64-compat  `int` = i64 and `float` = f64 (pre-Phase-10 behavior)\n  --string-owns   `string` is owned and refcounted (default)\n  --no-string-owns  restore never-freed strings (bisecting a bug)\n  --ffi       list every #[c] binding, unsafe fn and unsafe block, and stop\n  --cost      print a cost report (fns, allocs, copies, traps, C bytes,\n              bytes per imported package) and stop\nDefault output: <source-dir>/build/<name> (.app on ios; Gradle tree on android)\n", 1610});
+    _l11 = ((loam_str){(const char *)"usage: loam [build] [options] <file.loam>\n  build       compile (optional; same as omitting it)\n  test        compile a runner for every `#[test]` fn and run it\n  check       typecheck only: no codegen, no cc, no output file\n  -o PATH     output binary (or .c/.ir with --emit-c/--emit-ir)\n  --emit-c    emit C99 (gnu99) instead of a binary\n  --emit-ir   emit backend-neutral IR instead of a binary\n  --target native  desktop GUI: Cocoa on macOS, X11 on Linux (default)\n  --target wasm32  Canvas2D GUI .wasm (alias: wasm; needs clang wasm32).\n  --wasm-release  with wasm32: drop the file and line from panics\n  --wasm-split-input  with wasm32: keep symbol names, skip wasm-opt, and\n              write the C beside the output, for `zeli build` to split.\n                   This is the browser *canvas host*, not a CLI target:\n                   a future CLI/WASI build is a separate target.\n  --target ios     iOS Simulator .app (same Zeus paint as Cocoa; needs Xcode)\n  --target android Gradle + JNI Canvas host (needs Android SDK/NDK to build APK)\n  --run       compile and run (Simulator for --target=ios; gradle+adb for android)\n  --int64-compat  `int` = i64 and `float` = f64 (pre-Phase-10 behavior)\n  --string-owns   `string` is owned and refcounted (default)\n  --no-string-owns  restore never-freed strings (bisecting a bug)\n  --ffi       list every #[c] binding, dicey fn and dicey block, and stop\n  --cost      print a cost report (fns, allocs, copies, traps, C bytes,\n              bytes per imported package) and stop\nDefault output: <source-dir>/build/<name> (.app on ios; Gradle tree on android)\n", 1608});
     loam_fmt_ewrite(_l11);
 #line 1979
     loam_str_release(&_l11);

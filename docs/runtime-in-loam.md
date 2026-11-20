@@ -81,7 +81,7 @@ Counted on 2026-11-11 (`wc -l`, comments included):
   hooks. These are the primitives safe Loam is built *from*. Checked integer
   ops and the panic path have left this header (R6.1, R6.2). R6.3 measured
   both ways the rest could leave and chose codegen emission, per type, not
-  a `std:core` module. `unsafe` is the C ABI. It
+  a `std:core` module. `dicey` is the C ABI. It
   is not how these helpers move. R6.4 moved every primitive only generated
   code calls: vec push and pop, the Box and vec moves and drops, the vec
   and string retains, copy-on-write and reserve of owning elements, and the
@@ -142,7 +142,7 @@ safely today:
   one command.
 - No inline C. A piece that cannot be written in safe Loam belongs in the
   core, and the core gets a line-count budget.
-- **`unsafe`, for the C ABI.** Landed 2026-11-16. One word, like `async`,
+- **`dicey`, for the C ABI.** Landed 2026-11-16. One word, like `async`,
   on a top-level fn or a block. The operations are `raw_addr`, `raw_read`,
   and `raw_write`: the address of a string or a
   number buffer, and a `memcpy` of one number, bool, or plain struct.
@@ -151,27 +151,27 @@ safely today:
   added: the piece below does not need one.
   It landed by deleting `loam_net_string_bytes_at` (the address of a
   string's byte, which `std:net` now gets with `raw_addr`). **Runtime:
-  5,006 → 4,992** (−14). `nob trusted` also counts the `unsafe` Loam that
+  5,006 → 4,992** (−14). `nob trusted` also counts the `dicey` Loam that
   was already the FFI surface: `std:net` 612, `crypto` 45, `sqlite` 17,
   674 in total. Those lines were trusted before and uncounted. The runtime
   budget is the C, and it only shrinks.
   The rules the compiler checks:
   - **Minimal.** The three operations above, and only in a module that
     declares a `#[c]` binding. A region that does no raw op and calls no
-    unsafe fn is an error. Regions do not nest.
-  - **Contained.** An `unsafe fn` is private to its module, as a `#[c]` fn
+    dicey fn is an error. Regions do not nest.
+  - **Contained.** A `dicey fn` is private to its module, as a `#[c]` fn
     is, and it is not a value. The module exposes a safe wrapper. The
     compiler, `nob.loam`, and the tools stay safe Loam (self-hosting §2.7);
-    `nob trusted` fails if they use `unsafe`.
+    `nob trusted` fails if they use `dicey`.
   - **Visible.** `loamc check --ffi` lists every `#[c]` binding (and whether
-    callers must be unsafe), every unsafe fn, and every unsafe block, with
+    callers must be dicey), every dicey fn, and every dicey block, with
     paths relative to the working directory. `nob trusted` counts the lines.
-  - **Checked.** `compile_pass/unsafe_raw.loam` round-trips a byte, an
+  - **Checked.** `compile_pass/dicey_raw.loam` round-trips a byte, an
     `i64`, and a plain struct through C memory, and calls another module's
-    safe wrapper. `compile_pass/unsafe_raw_name.loam` keeps a user fn named
-    `raw_read`. `compile_fail/unsafe_*.loam` rejects an empty unsafe fn, a
-    module with no binding, a region that does nothing unsafe, nesting, a
-    raw op outside `unsafe`, a safe call of an unsafe fn, an unsafe fn used
+    safe wrapper. `compile_pass/dicey_raw_name.loam` keeps a user fn named
+    `raw_read`. `compile_fail/dicey_*.loam` rejects an empty dicey fn, a
+    module with no binding, a region that does nothing dicey, nesting, a
+    raw op outside `dicey`, a safe call of a dicey fn, a dicey fn used
     as a value, a cross-module call, and `raw_addr` of an int.
 - **`#[c]` that handles C completely, so no package writes a C file or a
   header of its own** (set 2026-11-15). Rust has no C shims: `extern "C"`,
@@ -1777,7 +1777,7 @@ with R6.2).
       `c_layouts` and `watch` green; `cross-check.sh` Linux and Windows
       125/125 on both CPUs. **Runtime: 5,080 → 5,006** (−74).
 - [x] R6.3 Decide, with a measured prototype, how allocation, refcounts and
-      vec buffers leave C: the minimal `unsafe` of §4 in a `std:core`
+      vec buffers leave C: the minimal `dicey` of §4 in a `std:core`
       module, or emitted by codegen per type, with no extra memory per value
       over today's layout. Done 2026-11-16. **Codegen emits them, per type,
       as `static inline` C. Not a called `std:core`.**
@@ -1789,7 +1789,7 @@ with R6.2).
       no value grew a field.
       **Speed**, Darwin arm64, `-O0` (what a dev build uses), median of 5.
       Pushing 20,000,000 `i32`s: the C helper 32 ms, the same pushes written
-      out with `raw_write` 28 ms, a called `unsafe fn` around those ops 88 ms
+      out with `raw_write` 28 ms, a called `dicey fn` around those ops 88 ms
       (2.75×). A `std:core` fn is a call at `-O0`. It matches the C only when
       codegen emits it `static inline`, which is the integer-helper shape
       from R6.1, so the helper is not a fn in the runtime at all.
@@ -1801,7 +1801,7 @@ with R6.2).
       codegen. A new raw op for it would exist only so the emitter could
       call it.
       Trusted count: templates in `codegen.loam` delete the helpers from
-      `loam_rt.h` and add no `unsafe` lines. A `std:core` port would add
+      `loam_rt.h` and add no `dicey` lines. A `std:core` port would add
       those lines in the language library for the same behaviour. R6.4 moves
       one helper at a time this way. The runtime count is unchanged by the
       decision: **4,992**.
@@ -1960,7 +1960,7 @@ with R6.2).
 - [x] R6.6 `packages/loam/runtime/` deleted; `loader.loam` and `loamc.loam`
       no longer name it; `nob trusted` reports zero runtime lines. Done
       2026-11-17.
-      Planned 2026-11-16 as five changes, checked against AGENTS.md's
+      Planned 2026-11-16 as five changes, checked against AGENTS/Loam-Goals.md's
       filter:
       - **a** The runtime verbs move to codegen, emitted only when used.
       - **b** The pure logic in `zeus_plat.c` moves to safe Loam: the
@@ -2425,7 +2425,7 @@ with R6.2).
         (−81), `android.c` 635 → 581 (−54), `ios.m` 382 → 299 (−83),
         `zeus_host.c` 634 → 505 (−129).
       - **Count:** **Hosts: 6,319 → 5,770** (−549). Runtime stays **0** (budget 0);
-        `unsafe` stays **674**.
+        `dicey` stays **674**.
 - [x] R7.2 Then `mac.m` and `apple_draw.m`. Done 2026-11-18.
       - **`apple_draw.m` (764 → 671, −93), `apple_media.m` (313 → 306, −7),
         `zeus_apple.h` (80 → 75, −5):**
@@ -2467,4 +2467,4 @@ with R6.2).
         pixel parity pass.
       - **Count:** **Hosts: 5,770 → 4,984** (−786 in R7.2; **6,319 → 4,984,
         −1,335 lines / −21.1% across R7**). Runtime stays **0** (budget 0);
-        `unsafe` stays **674**.
+        `dicey` stays **674**.
