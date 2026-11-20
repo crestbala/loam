@@ -4125,10 +4125,13 @@ fn call_inst(x: &Inst) {
         }
         w(");\n")
     } else {
-        let ft = local_ty(x.a)
+        // A `&fn` callee is called through its pointer: the call borrows it.
+        let held = local_ty(x.a)
+        let through_ref = tkind(held) == TK.Ptr
+        let ft = if through_ref { types.TYPES[held].elem } else { held }
         let is_proc = tkind(ft) == TK.Proc
         let ret = if is_proc && types.TYPES[ft].ret != NO_TYPE { types.TYPES[ft].ret } else { types.ty_void() }
-        let fv = lv(x.a)
+        let fv = if through_ref { "(*{{lv(x.a)}})" } else { lv(x.a) }
         w("((")
         w_ctype(ret)
         w("(*)(void *")

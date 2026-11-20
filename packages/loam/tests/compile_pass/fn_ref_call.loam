@@ -1,0 +1,28 @@
+// A fn that is only called, not kept, is borrowed: `&fn` and `&mut fn`
+// parameters call through the reference, a fn local is auto-borrowed into
+// one, and a `&fn` parameter passes on as is.
+import "std:fmt"
+
+fn twice(f: &fn(int) -> int, x: int) -> int {
+    return f(f(x))
+}
+
+fn twice_mut(f: &mut fn(int) -> int, x: int) -> int {
+    return f(f(x))
+}
+
+fn four_times(f: &fn(int) -> int, x: int) -> int {
+    return twice(f, twice(f, x))
+}
+
+fn main() {
+    let k = 3
+    let mut add = fn(a: int) -> int { return a + k }
+    fmt.println(twice(&add, 1))
+    fmt.println(twice(add, 10))
+    fmt.println(twice_mut(&mut add, 100))
+    fmt.println(four_times(&add, 0))
+    let double = fn(a: int) -> int { return a * 2 }
+    fmt.println(twice(&double, 5))
+    fmt.println(add(0))
+}
