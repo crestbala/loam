@@ -607,6 +607,8 @@ fn make() -> fn() -> int {
 }
 ```
 
+A fn that is only called can be borrowed: `fn twice(f: &fn(int) -> int, x: int) -> int { return f(f(x)) }` calls through the reference, and `twice(add, 1)` borrows `add`. A handler borrowed out of a global table cannot be called: the call might rewrite the table and free what the borrow points into.
+
 `fn` values are Copy handles (shared env). They may be returned or stored. The
 env is built once on the heap, is never written again (an assignment to a
 capture does not outlive the call) and is never freed, so a stored handler,
