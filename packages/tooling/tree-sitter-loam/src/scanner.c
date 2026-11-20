@@ -1,6 +1,6 @@
 /**
  * scanner.c — the statement terminator the grammar cannot express, and the
- * contextual word `unsafe`.
+ * contextual word `dicey`.
  *
  * Loam ends a statement at a newline, but `extras` makes a newline plain
  * whitespace, so `let a = 1` then `*a = 1` would read as `let a = (1 * a)`.
@@ -15,13 +15,13 @@
  * because the operators must stay the lookahead, or precedence has nothing to
  * compare. Any other token ends the statement without help.
  *
- * `unsafe` is a keyword only as `unsafe fn` or `unsafe {`. The scanner emits
- * it in those two places. `let unsafe = 1` and `unsafe.tick()` stay names,
+ * `dicey` is a keyword only as `dicey fn` or `dicey {`. The scanner emits
+ * it in those two places. `let dicey = 1` and `dicey.tick()` stay names,
  * because a keyword token would hide the identifier.
  */
 #include "tree_sitter/parser.h"
 
-enum { LINE_BREAK, ERROR_SENTINEL, UNSAFE_FN, UNSAFE_BLOCK };
+enum { LINE_BREAK, ERROR_SENTINEL, DICEY_FN, DICEY_BLOCK };
 
 void *tree_sitter_loam_external_scanner_create(void) { return NULL; }
 void tree_sitter_loam_external_scanner_destroy(void *p) { (void)p; }
@@ -108,7 +108,7 @@ static bool take_word(TSLexer *l, const char *w) {
 
 /** Past space and comments, `{` or `fn`. 1 is `{`, 2 is `fn`, 0 is neither.
  *  Call after `mark_end`: this uses `peek`, so the keyword keeps its span. */
-static int unsafe_follower(TSLexer *l, bool brace, bool fn) {
+static int dicey_follower(TSLexer *l, bool brace, bool fn) {
     bool newline = false;
     for (;;) {
         while (l->lookahead == ' ' || l->lookahead == '\t' || l->lookahead == '\r' ||
@@ -127,8 +127,8 @@ static int unsafe_follower(TSLexer *l, bool brace, bool fn) {
     return ident_cont(l->lookahead) ? 0 : 2;
 }
 
-/** `true` when `unsafe` was emitted. Leading space is not part of the word. */
-static bool scan_unsafe(TSLexer *l, bool brace, bool fn) {
+/** `true` when `dicey` was emitted. Leading space is not part of the word. */
+static bool scan_dicey(TSLexer *l, bool brace, bool fn) {
     int which;
     bool newline = false;
     for (;;) {
@@ -140,11 +140,11 @@ static bool scan_unsafe(TSLexer *l, bool brace, bool fn) {
         skip(l);
         if (!skip_comment(l, &newline)) return false;
     }
-    if (l->lookahead != 'u' || !take_word(l, "unsafe")) return false;
+    if (l->lookahead != 'd' || !take_word(l, "dicey")) return false;
     l->mark_end(l);
-    which = unsafe_follower(l, brace, fn);
+    which = dicey_follower(l, brace, fn);
     if (which == 0) return false;
-    l->result_symbol = which == 1 ? UNSAFE_BLOCK : UNSAFE_FN;
+    l->result_symbol = which == 1 ? DICEY_BLOCK : DICEY_FN;
     return true;
 }
 
@@ -152,8 +152,8 @@ bool tree_sitter_loam_external_scanner_scan(void *p, TSLexer *l, const bool *val
     (void)p;
     /* During error recovery every symbol is valid; stay out of it. */
     if (valid[ERROR_SENTINEL]) return false;
-    if ((valid[UNSAFE_FN] || valid[UNSAFE_BLOCK]) && !valid[LINE_BREAK]) {
-        return scan_unsafe(l, valid[UNSAFE_BLOCK], valid[UNSAFE_FN]);
+    if ((valid[DICEY_FN] || valid[DICEY_BLOCK]) && !valid[LINE_BREAK]) {
+        return scan_dicey(l, valid[DICEY_BLOCK], valid[DICEY_FN]);
     }
     if (!valid[LINE_BREAK]) return false;
     l->result_symbol = LINE_BREAK;
@@ -169,10 +169,10 @@ bool tree_sitter_loam_external_scanner_scan(void *p, TSLexer *l, const bool *val
         skip(l);
         if (!skip_comment(l, &newline)) return newline && l->lookahead != '=';
     }
-    /* `unsafe {` / `unsafe fn` after a newline is the keyword, not a name
+    /* `dicey {` / `dicey fn` after a newline is the keyword, not a name
      * the line break has to separate from an operator. */
-    if ((valid[UNSAFE_FN] || valid[UNSAFE_BLOCK]) && l->lookahead == 'u') {
-        return scan_unsafe(l, valid[UNSAFE_BLOCK], valid[UNSAFE_FN]);
+    if ((valid[DICEY_FN] || valid[DICEY_BLOCK]) && l->lookahead == 'd') {
+        return scan_dicey(l, valid[DICEY_BLOCK], valid[DICEY_FN]);
     }
     if (!newline || !l->lookahead) return false;
     int32_t c = l->lookahead;
