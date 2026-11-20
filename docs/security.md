@@ -34,7 +34,7 @@ docs). Each of these traps with a message instead of corrupting memory:
 Also in place:
 
 - Ownership, moves and borrows are checked. References are second-class.
-  Safe code has no pointer type and no null. `unsafe` is the C ABI only:
+  Safe code has no pointer type and no null. `dicey` is the C ABI only:
   a module that declares a `#[c]` binding, a
   private fn or a block, and `raw_addr` / `raw_read` / `raw_write`.
 - `sys.spawn` / `sys.run` take an argument list, with no shell.
@@ -168,8 +168,8 @@ the two hid each other. Both halves are fixed, and the
       `read_stdin`. All under ASan + UBSan. The fuzzers are dev tools, not a
       suite cost; the corpus found becomes regression fixtures.
 - [ ] **S3. Mark the FFI boundary.** `loamc check --ffi` lists every `#[c]`
-      binding (and whether callers must be unsafe), every `unsafe` fn, and
-      every `unsafe` block, with the file and line. `loam.lock` does not yet
+      binding (and whether callers must be dicey), every `dicey` fn, and
+      every `dicey` block, with the file and line. `loam.lock` does not yet
       record which packages use FFI.
 - [ ] **S4. Shell-free by default.** Deprecate `sys.exec` for new code in
       favour of `sys.run` / `sys.spawn` with a stdout capture

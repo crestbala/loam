@@ -1,6 +1,6 @@
-// An unsafe fn can only be called, not used as a value.
+// An dicey fn can only be called, not used as a value.
 #[c("malloc")]
-unsafe fn c_malloc(n: i64) -> i64 {}
+dicey fn c_malloc(n: i64) -> i64 {}
 
 fn main() {
     let f = c_malloc

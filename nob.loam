@@ -3528,10 +3528,10 @@ fn trusted_runtime_lines(verbose: bool) -> int {
     return group_totals[0]
 }
 
-/** *Lines of `unsafe` Loam in `body`: each `unsafe fn` or `unsafe {` from */
+/** *Lines of `dicey` Loam in `body`: each `dicey fn` or `dicey {` from */
 /** *its first line to the `}` at its own indentation (loam-fmt's layout). A */
-/** *body-less `unsafe fn` (a `#[c]` binding) is its one line. */
-fn unsafe_line_count(body: string) -> int {
+/** *body-less `dicey fn` (a `#[c]` binding) is its one line. */
+fn dicey_line_count(body: string) -> int {
     let lines = split_lines(body)
     let mut count = 0
     let mut i = 0
@@ -3542,7 +3542,7 @@ fn unsafe_line_count(body: string) -> int {
             indent += 1
         }
         let rest = str.slice_from(line, indent)
-        if !starts_with(rest, "unsafe fn ") && rest != "unsafe {" {
+        if !starts_with(rest, "dicey fn ") && rest != "dicey {" {
             i += 1
             continue
         }
@@ -3578,10 +3578,10 @@ fn is_tool_source(path: string) -> bool {
         starts_with(path, "packages/zeus/cli/") || path == "nob.loam"
 }
 
-/** *Lines of `unsafe` Loam in tracked files outside the tests; prints the */
+/** *Lines of `dicey` Loam in tracked files outside the tests; prints the */
 /** *per-file table when `verbose`. `-1`, after saying why, when a tool uses */
-/** *`unsafe` or git cannot list the files. */
-fn trusted_unsafe_lines(verbose: bool) -> int {
+/** *`dicey` or git cannot list the files. */
+fn trusted_dicey_lines(verbose: bool) -> int {
     let listed = sys.exec("cd {{shq(ROOT)}} && git ls-files '*.loam'")
     if sys.exec_status() != 0 {
         fmt.println("nob: trusted: git ls-files failed")
@@ -3591,17 +3591,17 @@ fn trusted_unsafe_lines(verbose: bool) -> int {
     let mut total = 0
     let mut tool_use = ""
     if verbose {
-        fmt.println("unsafe (Loam):")
+        fmt.println("dicey (Loam):")
     }
     for i in 0..paths.len {
         if starts_with(paths[i], "packages/loam/tests/") {
             continue
         }
         let body = sys.read_file("{{ROOT}}/{{paths[i]}}")
-        if !contains_str(body, "unsafe") {
+        if !contains_str(body, "dicey") {
             continue
         }
-        let lines = unsafe_line_count(body)
+        let lines = dicey_line_count(body)
         if lines == 0 {
             continue
         }
@@ -3614,10 +3614,10 @@ fn trusted_unsafe_lines(verbose: bool) -> int {
         }
     }
     if verbose {
-        fmt.println("  {{right_align(total, 7)}}  total unsafe")
+        fmt.println("  {{right_align(total, 7)}}  total dicey")
     }
     if tool_use.len > 0 {
-        fmt.println("nob: trusted: {{tool_use}} uses `unsafe`; the compiler and its tools stay safe Loam")
+        fmt.println("nob: trusted: {{tool_use}} uses `dicey`; the compiler and its tools stay safe Loam")
         return -1
     }
     return total
@@ -3664,9 +3664,9 @@ fn trusted_emitted_lines() {
 }
 
 /** *`true`, after saying why, when the runtime C is over its budget or a */
-/** *tool uses `unsafe`. */
+/** *tool uses `dicey`. */
 fn trusted_over_budget() -> bool {
-    if trusted_unsafe_lines(false) < 0 {
+    if trusted_dicey_lines(false) < 0 {
         return true
     }
     let runtime_lines = trusted_runtime_lines(false)
@@ -3680,7 +3680,7 @@ fn trusted_over_budget() -> bool {
 
 fn trusted() -> int {
     let runtime_lines = trusted_runtime_lines(true)
-    if runtime_lines < 0 || trusted_unsafe_lines(true) < 0 || trusted_over_budget() {
+    if runtime_lines < 0 || trusted_dicey_lines(true) < 0 || trusted_over_budget() {
         return 1
     }
     trusted_emitted_lines()
@@ -3714,7 +3714,7 @@ fn clean() -> int {
 // then grow, reassign, or drop what they point at, across branches, loops,
 // `if` expressions, calls returning references, and `&mut` out parameters.
 // Every program `loamc` accepts is built with ASan and run: an ASan report
-// means the checker let unsafe code through. Kept out of `nob test`.
+// means the checker let dicey code through. Kept out of `nob test`.
 // `LOAM_FUZZ_LOAMC` picks the compiler under test (default bin/loamc);
 // `FUZZ_SEED` the first seed.
 //
@@ -3841,10 +3841,10 @@ fn fz_stmt(d: int, ind: string) -> string {
 
 /** *A helper returning a reference: mostly safe bodies, sometimes one that
     points into its own frame (the checker must reject the program then). */
-fn fz_frame(i: int, unsafe_ok: bool) -> string {
+fn fz_frame(i: int, dicey_ok: bool) -> string {
     let head = "fn frame{{i}}(a: &int, c: bool) -> &int {\n"
     let mut k = fz(16)
-    if !unsafe_ok && k >= 3 && k <= 8 {
+    if !dicey_ok && k >= 3 && k <= 8 {
         k = 0
     }
     let mut b = "    return a\n"

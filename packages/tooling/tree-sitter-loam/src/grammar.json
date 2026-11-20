@@ -346,10 +346,10 @@
           "members": [
             {
               "type": "FIELD",
-              "name": "unsafe",
+              "name": "dicey",
               "content": {
                 "type": "SYMBOL",
-                "name": "unsafe_fn_kw"
+                "name": "dicey_fn_kw"
               }
             },
             {
@@ -1417,12 +1417,12 @@
         }
       ]
     },
-    "unsafe_block": {
+    "dicey_block": {
       "type": "SEQ",
       "members": [
         {
           "type": "SYMBOL",
-          "name": "unsafe_block_kw"
+          "name": "dicey_block_kw"
         },
         {
           "type": "SYMBOL",
@@ -1439,7 +1439,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "unsafe_block"
+          "name": "dicey_block"
         },
         {
           "type": "SYMBOL",
@@ -4120,11 +4120,11 @@
     },
     {
       "type": "SYMBOL",
-      "name": "unsafe_fn_kw"
+      "name": "dicey_fn_kw"
     },
     {
       "type": "SYMBOL",
-      "name": "unsafe_block_kw"
+      "name": "dicey_block_kw"
     }
   ],
   "inline": [],

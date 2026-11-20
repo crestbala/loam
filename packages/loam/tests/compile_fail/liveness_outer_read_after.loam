@@ -1,6 +1,6 @@
 import "std:fmt"
 
-// `r` is read again after the block, so the push inside it is unsafe.
+// `r` is read again after the block, so the push inside it is dicey.
 fn main() {
     let mut v = []int {}
     v.push(1)

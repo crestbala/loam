@@ -1,4 +1,4 @@
-// A raw op outside `unsafe` is an error.
+// A raw op outside `dicey` is an error.
 #[c("strlen")]
 fn c_strlen(s: string) -> i64 {}
 

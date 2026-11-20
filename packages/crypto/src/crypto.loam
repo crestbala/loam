@@ -54,10 +54,10 @@ fn c_blake2b_keyed(
 fn c_verify32(a: []u8, b: []u8) -> i32 {}
 
 #[c("crypto_wipe")]
-unsafe fn c_wipe(secret: i64, size: i64) {}
+dicey fn c_wipe(secret: i64, size: i64) {}
 
 #[c("shim_crypto_argon2id")]
-unsafe fn c_argon2id(
+dicey fn c_argon2id(
     out: []u8,
     out_size: int,
     work: i64,
@@ -78,10 +78,10 @@ unsafe fn c_argon2id(
 fn c_getentropy(out: []u8, n: i64) -> i32 {}
 
 #[c("malloc")]
-unsafe fn c_malloc(n: i64) -> i64 {}
+dicey fn c_malloc(n: i64) -> i64 {}
 
 #[c("free")]
-unsafe fn c_free(p: i64) {}
+dicey fn c_free(p: i64) {}
 
 fn zeros(n: int) -> []u8 {
     let mut out = []u8 {}
@@ -191,7 +191,7 @@ fn argon2id(
     key: string,
     ad: string
 ) -> bool {
-    unsafe {
+    dicey {
         let size = i64(memory_kib) * 1024
         let work = c_malloc(size)
         if work == 0 {

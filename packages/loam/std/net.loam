@@ -9,7 +9,7 @@
 // pointers. The Android engine never sees the socket: the backend feeds it
 // records through the host's JNI shims. Where Loam hands C an address (a
 // string's bytes, an `addrinfo`, SChannel's connection block) it does so in
-// `unsafe` code, the only kind that may. The fetch, WebSocket and stream
+// `dicey` code, the only kind that may. The fetch, WebSocket and stream
 // bridges are Loam slots over the web host's imports (wasm). No HTTP parsing lives here:
 // that is `packages/http/src/http.loam`.
 
@@ -1220,7 +1220,7 @@ fn tcp_nonblock_os(fd: int) -> int {
 /** *Native `tcp_accept`: close-on-exec, a 5 s read timeout, `SIGPIPE` off. */
 #[os("posix", "windows")]
 fn tcp_accept_os(fd: int) -> int {
-    unsafe {
+    dicey {
         if fd < 0 {
             return -1
         }
@@ -1418,14 +1418,14 @@ fn e_already() -> i32 {
 /** *One `send` of `data[off..]` (`off < data.len`): bytes sent or `-1`. */
 #[os("posix", "windows")]
 fn send_bytes(fd: int, data: string, off: int) -> int {
-    unsafe {
+    dicey {
         return int(c_send_at(i32(fd), raw_addr(data) + i64(off), i64(data.len - off), msg_nosignal()))
     }
 }
 
 #[os("posix")]
 #[c("send")]
-unsafe fn c_send_at(fd: i32, bytes: i64, len: i64, flags: i32) -> i64 {}
+dicey fn c_send_at(fd: i32, bytes: i64, len: i64, flags: i32) -> i64 {}
 
 #[os("posix")]
 #[c("socket")]
@@ -1450,7 +1450,7 @@ fn c_shutdown(fd: i32, how: i32) -> i32 {}
 /** *`accept(fd, NULL, NULL)`: the two `0`s are null pointers. */
 #[os("posix")]
 #[c("accept")]
-unsafe fn c_accept(fd: i32, addr: i64, len: i64) -> i32 {}
+dicey fn c_accept(fd: i32, addr: i64, len: i64) -> i32 {}
 
 #[os("posix")]
 #[c("getsockname")]
@@ -1635,7 +1635,7 @@ fn c_listen(fd: i32, backlog: i32) -> i32 {
 }
 
 #[os("windows")]
-unsafe fn c_accept(fd: i32, addr: i64, len: i64) -> i32 {
+dicey fn c_accept(fd: i32, addr: i64, len: i64) -> i32 {
     return socket_handle(c_wsa_accept(i64(fd), addr, len))
 }
 
@@ -1674,7 +1674,7 @@ fn c_recv(fd: i32, into: &mut []u8, len: i64, flags: i32) -> i64 {
 /** *each socket could pin megabytes. Capped, it takes about what fits, as */
 /** *POSIX does. */
 #[os("windows")]
-unsafe fn c_send_at(fd: i32, bytes: i64, len: i64, flags: i32) -> i64 {
+dicey fn c_send_at(fd: i32, bytes: i64, len: i64, flags: i32) -> i64 {
     let part = if len > i64(WINSOCK_SEND_MAX) { i64(WINSOCK_SEND_MAX) } else { len }
     return i64(c_wsa_send(i64(fd), bytes, i32(part), flags))
 }
@@ -1772,7 +1772,7 @@ fn c_wsa_listen(sock: i64, backlog: i32) -> i32 {}
 /** *`accept(sock, NULL, NULL)`: the two `0`s are null pointers. */
 #[os("windows")]
 #[c("accept", "link -lws2_32")]
-unsafe fn c_wsa_accept(sock: i64, addr: i64, len: i64) -> i64 {}
+dicey fn c_wsa_accept(sock: i64, addr: i64, len: i64) -> i64 {}
 
 #[os("windows")]
 #[c("getsockname", "link -lws2_32")]
@@ -1792,7 +1792,7 @@ fn c_wsa_recv(sock: i64, into: &mut []u8, len: i32, flags: i32) -> i32 {}
 
 #[os("windows")]
 #[c("send", "link -lws2_32")]
-unsafe fn c_wsa_send(sock: i64, bytes: i64, len: i32, flags: i32) -> i32 {}
+dicey fn c_wsa_send(sock: i64, bytes: i64, len: i32, flags: i32) -> i32 {}
 
 #[os("windows")]
 #[c("shutdown", "link -lws2_32")]
@@ -1921,7 +1921,7 @@ fn connect_by_name(host: string, port: int, family: i32, blocking: bool) -> i32 
     let mut fd: i32 = -1
     let mut at = list[0]
     while fd < 0 && at != i64(0) {
-        unsafe {
+        dicey {
             c_load_words(addrinfo_cell, at, 48)
         }
         // Words: flags | family << 32, socktype | protocol << 32, addrlen,
@@ -1992,7 +1992,7 @@ fn so_sndtimeo() -> i32 {
 /** *silent peer (one that never speaks TLS) cannot block forever; or `-1`. */
 #[os("apple", "linux", "windows", "android")]
 fn blocking_socket_to(family: i32, kind: i32, protocol: i32, addr: i64, addrlen: u32) -> i32 {
-    unsafe {
+    dicey {
         let f = c_socket(family, kind, protocol)
         if f < 0 {
             return -1
@@ -2013,7 +2013,7 @@ fn blocking_socket_to(family: i32, kind: i32, protocol: i32, addr: i64, addrlen:
 /** *A non-blocking socket whose connect finished or is in progress; `-1`. */
 #[os("apple", "linux", "windows", "android")]
 fn pending_socket_to(family: i32, kind: i32, protocol: i32, addr: i64, addrlen: u32) -> i32 {
-    unsafe {
+    dicey {
         let f = c_socket(family, kind, protocol)
         if f < 0 {
             return -1
@@ -2298,7 +2298,7 @@ fn tls_shake(ctx: i64) -> int {
 /** *`-1`. */
 #[os("apple")]
 fn tls_put(ctx: i64, data: string, off: int) -> int {
-    unsafe {
+    dicey {
         processed_cell[0] = u64(0)
         let st = c_ssl_write(ctx, raw_addr(data) + i64(off), i64(data.len - off), processed_cell)
         if st == ERR_SSL_WOULD_BLOCK {
@@ -2343,7 +2343,7 @@ fn tls_free(ctx: i64) {
 /** *rides in the connection ref. A clean EOF is a graceful close. */
 #[os("apple")]
 fn tls_io_read(conn: i64, data: i64, len_at: i64) -> i32 {
-    unsafe {
+    dicey {
         if data == i64(0) || len_at == i64(0) {
             return ERR_SSL_ILLEGAL_PARAM
         }
@@ -2373,7 +2373,7 @@ fn tls_io_read(conn: i64, data: i64, len_at: i64) -> i32 {
 /** *written back through `len_at`. */
 #[os("apple")]
 fn tls_io_write(conn: i64, data: i64, len_at: i64) -> i32 {
-    unsafe {
+    dicey {
         if data == i64(0) || len_at == i64(0) {
             return ERR_SSL_ILLEGAL_PARAM
         }
@@ -2399,7 +2399,7 @@ fn tls_io_write(conn: i64, data: i64, len_at: i64) -> i32 {
 /** *Write `n` back through `len_at` and answer `status`. */
 #[os("apple")]
 fn io_done(len_at: i64, n: u64, status: i32) -> i32 {
-    unsafe {
+    dicey {
         io_word[0] = n
         c_store_words_u64(len_at, io_word, 8)
         return status
@@ -2457,7 +2457,7 @@ fn c_ssl_read(ctx: i64, into: &mut []u8, len: i64, processed: &mut []u64) -> i32
 
 #[os("apple")]
 #[c("SSLWrite", "link -framework Security")]
-unsafe fn c_ssl_write(ctx: i64, bytes: i64, len: i64, processed: &mut []u64) -> i32 {}
+dicey fn c_ssl_write(ctx: i64, bytes: i64, len: i64, processed: &mut []u64) -> i32 {}
 
 #[os("apple")]
 #[c("SSLGetBufferedReadSize", "link -framework Security")]
@@ -2595,7 +2595,7 @@ fn tls_shake(ssl: i64) -> int {
 /** *`-1`. */
 #[os("linux")]
 fn tls_put(ssl: i64, data: string, off: int) -> int {
-    unsafe {
+    dicey {
         let rest = data.len - off
         let len = if rest > SSL_WRITE_MAX { SSL_WRITE_MAX } else { rest }
         c_err_clear_error()
@@ -2641,7 +2641,7 @@ fn tls_free(ssl: i64) {
 /** *retried on `EINTR`. A full socket asks OpenSSL to retry. */
 #[os("linux")]
 fn bio_write(bio: i64, data: i64, len: i32) -> i32 {
-    unsafe {
+    dicey {
         c_bio_clear_flags(bio, BIO_FLAGS_RWS | BIO_FLAGS_SHOULD_RETRY)
         if data == i64(0) || len <= 0 {
             return 0
@@ -2669,7 +2669,7 @@ fn bio_write(bio: i64, data: i64, len: i32) -> i32 {
 /** *`0` at EOF. An empty socket asks OpenSSL to retry. */
 #[os("linux")]
 fn bio_read(bio: i64, data: i64, len: i32) -> i32 {
-    unsafe {
+    dicey {
         c_bio_clear_flags(bio, BIO_FLAGS_RWS | BIO_FLAGS_SHOULD_RETRY)
         if data == i64(0) || len <= 0 {
             return 0
@@ -2767,7 +2767,7 @@ fn c_openssl_read(ssl: i64, into: &mut []u8, len: i32) -> i32 {}
 
 #[os("linux")]
 #[c("SSL_write", "link -lssl -lcrypto")]
-unsafe fn c_openssl_write(ssl: i64, bytes: i64, len: i32) -> i32 {}
+dicey fn c_openssl_write(ssl: i64, bytes: i64, len: i32) -> i32 {}
 
 #[os("linux")]
 #[c("SSL_pending", "link -lssl -lcrypto")]
@@ -2916,37 +2916,37 @@ let mut schannel_cred: i64 = i64(0)
 let mut sc_word: []i64 = []i64 {}
 
 #[os("windows")]
-unsafe fn sc_get(at: i64) -> i64 {
+dicey fn sc_get(at: i64) -> i64 {
     c_load_words(sc_word, at, 8)
     return sc_word[0]
 }
 
 #[os("windows")]
-unsafe fn sc_set(at: i64, value: i64) {
+dicey fn sc_set(at: i64, value: i64) {
     sc_word[0] = value
     c_store_words(at, sc_word, 8)
 }
 
 /** *A `SecBuffer` at `at`: its size and type in one word, then the address. */
 #[os("windows")]
-unsafe fn sc_buffer(at: i64, size: i64, kind: i64, address: i64) {
+dicey fn sc_buffer(at: i64, size: i64, kind: i64, address: i64) {
     sc_set(at, (size & i64(4294967295)) | (kind << 32))
     sc_set(at + i64(8), address)
 }
 
 #[os("windows")]
-unsafe fn sc_buffer_size(at: i64) -> i64 {
+dicey fn sc_buffer_size(at: i64) -> i64 {
     return sc_get(at) & i64(4294967295)
 }
 
 #[os("windows")]
-unsafe fn sc_buffer_kind(at: i64) -> i64 {
+dicey fn sc_buffer_kind(at: i64) -> i64 {
     return (sc_get(at) >> 32) & i64(4294967295)
 }
 
 /** *A `SecBufferDesc` at `at` over `n` buffers at `buffers`. */
 #[os("windows")]
-unsafe fn sc_desc(at: i64, n: i64, buffers: i64) {
+dicey fn sc_desc(at: i64, n: i64, buffers: i64) {
     sc_set(at, n << 32)
     sc_set(at + i64(8), buffers)
 }
@@ -2954,7 +2954,7 @@ unsafe fn sc_desc(at: i64, n: i64, buffers: i64) {
 /** *The process credential, made once; `false` when SChannel refused. */
 #[os("windows")]
 fn schannel_ready() -> bool {
-    unsafe {
+    dicey {
         if sc_word.len == 0 {
             sc_word.push(i64(0))
         }
@@ -2997,7 +2997,7 @@ fn schannel_ready() -> bool {
 /** *A connection block for `host` over socket `fd`, or `0`. */
 #[os("windows")]
 fn tls_new(host: string, fd: i32) -> i64 {
-    unsafe {
+    dicey {
         if !schannel_ready() {
             return i64(0)
         }
@@ -3017,7 +3017,7 @@ fn tls_new(host: string, fd: i32) -> i64 {
 /** *`-1` on an error. */
 #[os("windows")]
 fn sc_flush(b: i64) -> int {
-    unsafe {
+    dicey {
         while sc_get(b + SC_OUT_LEN) > i64(0) {
             let off = sc_get(b + SC_OUT_OFF)
             let left = sc_get(b + SC_OUT_LEN)
@@ -3041,7 +3041,7 @@ fn sc_flush(b: i64) -> int {
 /** *error (or IN full), `TLS_WOULD_BLOCK`. */
 #[os("windows")]
 fn sc_receive(b: i64) -> int {
-    unsafe {
+    dicey {
         let have = sc_get(b + SC_IN_LEN)
         if have >= SC_IN_CAP {
             return 0
@@ -3068,7 +3068,7 @@ fn sc_receive(b: i64) -> int {
 /** *Queue an SSPI-allocated token in OUT and free it; `false` if too big. */
 #[os("windows")]
 fn sc_queue_token(b: i64) -> bool {
-    unsafe {
+    dicey {
         let size = sc_buffer_size(b + SC_OUT_BUFS)
         let token = sc_get(b + SC_OUT_BUFS + i64(8))
         if token == i64(0) || size == i64(0) {
@@ -3089,7 +3089,7 @@ fn sc_queue_token(b: i64) -> bool {
 /** *(`SECBUFFER_EXTRA` in input buffer 1), at the front of IN. */
 #[os("windows")]
 fn sc_keep_extra(b: i64) {
-    unsafe {
+    dicey {
         let have = sc_get(b + SC_IN_LEN)
         if sc_buffer_kind(b + SC_IN_BUFS + i64(16)) == SECBUFFER_EXTRA {
             let extra = sc_buffer_size(b + SC_IN_BUFS + i64(16))
@@ -3112,7 +3112,7 @@ const SC_CALL_CLOSE: int = 2
 /** *buffer 0. */
 #[os("windows")]
 fn sc_initialize(b: i64, mode: int) -> i32 {
-    unsafe {
+    dicey {
         sc_buffer(b + SC_OUT_BUFS, i64(0), SECBUFFER_TOKEN, i64(0))
         sc_desc(b + SC_OUT_DESC, i64(1), b + SC_OUT_BUFS)
         let mut attrs = []u32 { u32(0) }
@@ -3143,7 +3143,7 @@ fn sc_initialize(b: i64, mode: int) -> i32 {
 /** *certificate or host name included). */
 #[os("windows")]
 fn tls_shake(b: i64) -> int {
-    unsafe {
+    dicey {
         while true {
             let flushed = sc_flush(b)
             if flushed != 1 {
@@ -3207,7 +3207,7 @@ fn tls_shake(b: i64) -> int {
 /** *`StreamSizes` field `k`: header, trailer, maximum message. */
 #[os("windows")]
 fn sc_size(b: i64, k: int) -> i64 {
-    unsafe {
+    dicey {
         let pair = sc_get(b + SC_SIZES + i64((k / 2) * 8))
         return if k % 2 == 0 { pair & i64(4294967295) } else { (pair >> 32) & i64(4294967295) }
     }
@@ -3219,7 +3219,7 @@ fn sc_size(b: i64, k: int) -> i64 {
 /** *OpenSSL) finishes it and counts its bytes then. */
 #[os("windows")]
 fn tls_put(b: i64, data: string, off: int) -> int {
-    unsafe {
+    dicey {
         if sc_get(b + SC_STATE) != SC_READY {
             return -1
         }
@@ -3274,7 +3274,7 @@ fn tls_put(b: i64, data: string, off: int) -> int {
 /** *are taken, the leftover ciphertext moves to the front of IN. */
 #[os("windows")]
 fn sc_take_plain(b: i64, max: int) -> int {
-    unsafe {
+    dicey {
         let at = sc_get(b + SC_PLAIN_AT)
         let left = sc_get(b + SC_PLAIN_LEN)
         let n = if left > i64(max) { i64(max) } else { left }
@@ -3292,7 +3292,7 @@ fn sc_take_plain(b: i64, max: int) -> int {
 /** *front of IN. */
 #[os("windows")]
 fn sc_drop_record(b: i64) {
-    unsafe {
+    dicey {
         let extra = sc_get(b + SC_EXTRA_LEN)
         if extra > i64(0) {
             c_move_at(b + SC_IN, sc_get(b + SC_EXTRA_AT), extra)
@@ -3307,7 +3307,7 @@ fn sc_drop_record(b: i64) {
 /** *end or on an error), or `TLS_WOULD_BLOCK`. */
 #[os("windows")]
 fn tls_get(b: i64, max: int) -> int {
-    unsafe {
+    dicey {
         while true {
             if sc_get(b + SC_PLAIN_LEN) > i64(0) {
                 return sc_take_plain(b, max)
@@ -3368,7 +3368,7 @@ fn tls_get(b: i64, max: int) -> int {
 /** *Decrypted bytes wait, or IN holds ciphertext not yet tried. */
 #[os("windows")]
 fn tls_buffered(b: i64) -> bool {
-    unsafe {
+    dicey {
         return sc_get(b + SC_PLAIN_LEN) > i64(0) ||
             (sc_get(b + SC_IN_LEN) > i64(0) && sc_get(b + SC_NEED_MORE) == i64(0))
     }
@@ -3377,7 +3377,7 @@ fn tls_buffered(b: i64) -> bool {
 /** *A best-effort close_notify: one send attempt, not waited for. */
 #[os("windows")]
 fn tls_end(b: i64) {
-    unsafe {
+    dicey {
         if sc_get(b + SC_STATE) != SC_READY {
             return
         }
@@ -3399,7 +3399,7 @@ fn tls_end(b: i64) {
 
 #[os("windows")]
 fn tls_free(b: i64) {
-    unsafe {
+    dicey {
         if sc_get(b) != i64(0) || sc_get(b + i64(8)) != i64(0) {
             c_delete_security_context(b)
         }
@@ -3411,7 +3411,7 @@ fn tls_free(b: i64) {
 /** *key fn, key arg, credential, expiry)`. */
 #[os("windows")]
 #[c("AcquireCredentialsHandleA", "link -lsecur32")]
-unsafe fn c_acquire_credentials_handle(
+dicey fn c_acquire_credentials_handle(
     principal: i64,
     package: string,
     use: u32,
@@ -3427,7 +3427,7 @@ unsafe fn c_acquire_credentials_handle(
 /** *data rep, input, 0, new context, output, attributes, expiry)`. */
 #[os("windows")]
 #[c("InitializeSecurityContextA", "link -lsecur32")]
-unsafe fn c_initialize_security_context(
+dicey fn c_initialize_security_context(
     credential: i64,
     context: i64,
     target: i64,
@@ -3444,23 +3444,23 @@ unsafe fn c_initialize_security_context(
 
 #[os("windows")]
 #[c("QueryContextAttributesA", "link -lsecur32")]
-unsafe fn c_query_context_attributes(context: i64, attribute: u32, into: i64) -> i32 {}
+dicey fn c_query_context_attributes(context: i64, attribute: u32, into: i64) -> i32 {}
 
 #[os("windows")]
 #[c("EncryptMessage", "link -lsecur32")]
-unsafe fn c_encrypt_message(context: i64, qop: u32, message: i64, sequence: u32) -> i32 {}
+dicey fn c_encrypt_message(context: i64, qop: u32, message: i64, sequence: u32) -> i32 {}
 
 #[os("windows")]
 #[c("DecryptMessage", "link -lsecur32")]
-unsafe fn c_decrypt_message(context: i64, message: i64, sequence: u32, qop: i64) -> i32 {}
+dicey fn c_decrypt_message(context: i64, message: i64, sequence: u32, qop: i64) -> i32 {}
 
 #[os("windows")]
 #[c("ApplyControlToken", "link -lsecur32")]
-unsafe fn c_apply_control_token(context: i64, input: i64) -> i32 {}
+dicey fn c_apply_control_token(context: i64, input: i64) -> i32 {}
 
 #[os("windows")]
 #[c("FreeContextBuffer", "link -lsecur32")]
-unsafe fn c_free_context_buffer(buffer: i64) -> i32 {}
+dicey fn c_free_context_buffer(buffer: i64) -> i32 {}
 
 #[os("windows")]
 #[c("DeleteSecurityContext", "link -lsecur32")]
@@ -3468,29 +3468,29 @@ fn c_delete_security_context(context: i64) -> i32 {}
 
 #[os("windows")]
 #[c("calloc")]
-unsafe fn c_calloc(count: u64, size: u64) -> i64 {}
+dicey fn c_calloc(count: u64, size: u64) -> i64 {}
 
 #[os("windows")]
 #[c("free")]
-unsafe fn c_free(block: i64) {}
+dicey fn c_free(block: i64) {}
 
 /** *`memcpy` and `memmove` between addresses in C memory this module made */
 /** *(a connection block) or SSPI handed over, each with its exact size. */
 #[os("windows")]
 #[c("memcpy")]
-unsafe fn c_copy_at(dst: i64, src: i64, n: i64) -> i64 {}
+dicey fn c_copy_at(dst: i64, src: i64, n: i64) -> i64 {}
 
 #[os("windows")]
 #[c("memmove")]
-unsafe fn c_move_at(dst: i64, src: i64, n: i64) -> i64 {}
+dicey fn c_move_at(dst: i64, src: i64, n: i64) -> i64 {}
 
 #[os("windows")]
 #[c("memcpy")]
-unsafe fn c_load_bytes(dst: &mut []u8, src: i64, n: i64) -> i64 {}
+dicey fn c_load_bytes(dst: &mut []u8, src: i64, n: i64) -> i64 {}
 
 #[os("windows")]
 #[c("memcpy")]
-unsafe fn c_store_words(dst: i64, src: &[]i64, n: i64) -> i64 {}
+dicey fn c_store_words(dst: i64, src: &[]i64, n: i64) -> i64 {}
 
 
 // --- TLS backend: Java's SSLEngine (Android) ------------------------------------------
@@ -4136,12 +4136,12 @@ fn c_freeaddrinfo(list: i64) {
 }
 
 #[os("windows")]
-unsafe fn c_connect_at(fd: i32, addr: i64, len: u32) -> i32 {
+dicey fn c_connect_at(fd: i32, addr: i64, len: u32) -> i32 {
     return c_wsa_connect_at(i64(fd), addr, i32(len))
 }
 
 #[os("windows")]
-unsafe fn c_recv_at(fd: i32, into: i64, len: i64, flags: i32) -> i64 {
+dicey fn c_recv_at(fd: i32, into: i64, len: i64, flags: i32) -> i64 {
     let part = if len > i64(2147483647) { i64(2147483647) } else { len }
     return i64(c_wsa_recv_at(i64(fd), into, i32(part), flags))
 }
@@ -4156,33 +4156,33 @@ fn c_wsa_freeaddrinfo(list: i64) {}
 
 #[os("windows")]
 #[c("connect", "link -lws2_32")]
-unsafe fn c_wsa_connect_at(sock: i64, addr: i64, len: i32) -> i32 {}
+dicey fn c_wsa_connect_at(sock: i64, addr: i64, len: i32) -> i32 {}
 
 #[os("windows")]
 #[c("recv", "link -lws2_32")]
-unsafe fn c_wsa_recv_at(sock: i64, into: i64, len: i32, flags: i32) -> i32 {}
+dicey fn c_wsa_recv_at(sock: i64, into: i64, len: i32, flags: i32) -> i32 {}
 
 /** *`connect` to an address C handed over (an `addrinfo`'s `ai_addr`). */
 #[os("apple", "linux", "android")]
 #[c("connect")]
-unsafe fn c_connect_at(fd: i32, addr: i64, len: u32) -> i32 {}
+dicey fn c_connect_at(fd: i32, addr: i64, len: u32) -> i32 {}
 
 /** *`recv` into a buffer C handed over (the backend's own). */
 #[os("apple", "linux")]
 #[c("recv")]
-unsafe fn c_recv_at(fd: i32, into: i64, len: i64, flags: i32) -> i64 {}
+dicey fn c_recv_at(fd: i32, into: i64, len: i64, flags: i32) -> i64 {}
 
 /** *`memcpy` between C's memory and a Loam cell: the `addrinfo` walk and */
 /** *the callbacks' length word. Only this module's wrappers call them, each */
 /** *with an address C just handed over and its exact size. */
 #[os("apple", "linux", "windows", "android")]
 #[c("memcpy")]
-unsafe fn c_load_words(dst: &mut []i64, src: i64, n: i64) -> i64 {}
+dicey fn c_load_words(dst: &mut []i64, src: i64, n: i64) -> i64 {}
 
 #[os("apple")]
 #[c("memcpy")]
-unsafe fn c_load_words_u64(dst: &mut []u64, src: i64, n: i64) -> i64 {}
+dicey fn c_load_words_u64(dst: &mut []u64, src: i64, n: i64) -> i64 {}
 
 #[os("apple")]
 #[c("memcpy")]
-unsafe fn c_store_words_u64(dst: i64, src: &[]u64, n: i64) -> i64 {}
+dicey fn c_store_words_u64(dst: i64, src: &[]u64, n: i64) -> i64 {}
