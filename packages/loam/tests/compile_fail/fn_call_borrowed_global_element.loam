@@ -1,0 +1,15 @@
+// A handler borrowed out of a global table cannot be called: any fn value
+// may run code that rewrites the table (a Zeus handler that releases its own
+// row), and the borrow would then point at a freed environment.
+import "std:fmt"
+
+let mut handlers: []fn(int) -> int = []fn(int) -> int {}
+
+fn twice(f: &fn(int) -> int, x: int) -> int {
+    return f(f(x))
+}
+
+fn main() {
+    push(handlers, fn(a: int) -> int { return a * 2 })
+    fmt.println(twice(&handlers[0], 5))
+}
