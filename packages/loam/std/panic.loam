@@ -65,6 +65,9 @@ fn record(msg: string) {}
 /** *Run `build` under a recoverable arm: "" when it returned, else the message */
 /** *it panicked with. Arms nest; the innermost catches. On wasm there is no */
 /** *`setjmp`: the body runs unprotected, and a panic unwinds to the host. */
+/** *A caught panic jumps over the frames between it and the arm, so what */
+/** *they owned is not dropped: a recovery leaks those frames' heap, once per */
+/** *panic. Running drops on the way out would put cleanup in every frame. */
 fn guard(build: fn()) -> string {
     if arm(build) == 0 {
         return ""

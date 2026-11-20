@@ -643,9 +643,12 @@ failed assertion traps and the run exits non-zero:
 test addition ... .../std/test.loam:36: panic: assertion failed (in test addition)
 ```
 
-A trap aborts the run (there is no unwinding yet — `Boundary` is a later phase),
-so the suite stops at the first failure; the name printed before the panic and
-the `(in test …)` tag on the message identify which test failed.
+A trap aborts the run, so the suite stops at the first failure; the name
+printed before the panic and the `(in test …)` tag on the message identify
+which test failed. Zeus's `Boundary` catches a panic with `panic.guard`
+(`setjmp`, native only). The frames it jumps over are not dropped, so a caught
+panic leaks what they owned, once per panic. Running drops on the way out
+would put cleanup in every frame.
 
 The repository's own suite is [`nob.loam`](../nob.loam). `nob test` (or `./nob.sh
 test`) builds the compiler and runs the language suites — `compile_pass`,
