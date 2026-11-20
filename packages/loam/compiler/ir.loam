@@ -2214,19 +2214,180 @@ fn has_bit(set: &[]int, base: int, l: int) -> bool {
 }
 
 /** *A move of a non-Copy value transfers ownership: the source no longer */
-/** *drops. A move of a Copy value is a copy, and both drop. */
+/** *drops, when every path to a return moved it. A move leaves its source */
+/** *empty, so a source moved on some paths only keeps its drop: on the */
+/** *other paths it still owns its value. A move of a Copy value is a copy, */
+/** *and both drop. */
 fn transfer_moved() {
+    // A local given a whole new value after a move (`p = v`) keeps its drop:
+    // the move left it empty, so the drop frees only the new value.
+    let mut stored = []int {}
     for s in 0..SCRATCH_LEN {
         let x = &SCRATCH[s]
-        if x.op != Op.Move || !is_local(x.a) {
-            continue
+        if x.op == Op.Store && x.place != NONE && PLACES[x.place].kind == PlaceKind.Local &&
+            PLACES[x.place].base == NONE {
+            push(stored, PLACES[x.place].local)
         }
-        let ty = if x.ty != types.NO_TYPE { x.ty } else if is_local(x.dst) { local_ty(x.dst) } else { types.NO_TYPE }
-        if ty != types.NO_TYPE && types.is_copy(ty) {
-            continue
-        }
-        clear_flag(x.a, L_DROP)
     }
+    // The candidates: locals a non-Copy move empties and nothing refills.
+    let n_loc = nlocals()
+    let mut slot = []int {}
+    for l in 0..n_loc {
+        push(slot, NONE)
+    }
+    let mut cands = []int {}
+    for s in 0..SCRATCH_LEN {
+        let x = &SCRATCH[s]
+        if !moves_out(x) || slot[x.a] != NONE || (LOCALS[F_LOCALS + x.a].flags & L_DROP) == 0 {
+            continue
+        }
+        let mut restored = false
+        for k in 0..stored.len {
+            if stored[k] == x.a {
+                restored = true
+                break
+            }
+        }
+        if !restored {
+            slot[x.a] = cands.len
+            push(cands, x.a)
+        }
+    }
+    if cands.len == 0 {
+        return
+    }
+    // May a candidate still own a value at a return? Forward over the
+    // blocks, meeting by union: a move out clears its bit, any other
+    // mention (a write, a read, its address) sets it. Within a block the
+    // last event wins.
+    let words = words_for(cands.len)
+    let nb = BLOCKS.len - F_BLOCKS
+    let mut sets = []int {}
+    let mut clears = []int {}
+    let mut out = []int {}
+    let mut in_set = []int {}
+    for w in 0..nb * words {
+        push(sets, 0)
+        push(clears, 0)
+        push(out, 0)
+        push(in_set, 0)
+    }
+    for b in 0..nb {
+        let base = b * words
+        let mut s = BHEAD[b]
+        while s != NONE {
+            let x = &SCRATCH[s]
+            if x.op != Op.Drop {
+                if moves_out(x) && slot[x.a] != NONE {
+                    owns_event(&mut sets, &mut clears, base, x.dst, &slot, false)
+                    owns_event(&mut sets, &mut clears, base, x.a, &slot, true)
+                } else {
+                    owns_event(&mut sets, &mut clears, base, x.dst, &slot, false)
+                    owns_event(&mut sets, &mut clears, base, x.a, &slot, false)
+                    owns_event(&mut sets, &mut clears, base, x.b, &slot, false)
+                    for k in 0..x.nargs {
+                        owns_event(&mut sets, &mut clears, base, ARGS[x.args + k], &slot, false)
+                    }
+                    let mut q = x.place
+                    while q != NONE {
+                        if PLACES[q].kind == PlaceKind.Local {
+                            owns_event(&mut sets, &mut clears, base, PLACES[q].local, &slot, false)
+                        }
+                        q = PLACES[q].base
+                    }
+                }
+            }
+            s = NEXT[s]
+        }
+    }
+    // A parameter owns its value from the start.
+    for c in 0..cands.len {
+        if (LOCALS[F_LOCALS + cands[c]].flags & L_PARAM) != 0 {
+            mark_bit(&mut in_set, 0, c, cands.len)
+        }
+    }
+    let mut reached = []bool {}
+    let mut queued = []bool {}
+    let mut work = []int {}
+    for b in 0..nb {
+        push(reached, b == 0)
+        push(queued, b == 0)
+    }
+    if nb > 0 {
+        push(work, 0)
+    }
+    while work.len > 0 {
+        let b = work[work.len - 1]
+        pop(work)
+        queued[b] = false
+        for w in 0..words {
+            let i = b * words + w
+            out[i] = (in_set[i] & ~clears[i]) | sets[i]
+        }
+        for k in 0..succ_count(F_BLOCKS + b) {
+            let sb = succ_at(F_BLOCKS + b, k)
+            if sb < 0 || sb >= nb {
+                continue
+            }
+            let mut grew = !reached[sb]
+            reached[sb] = true
+            for w in 0..words {
+                let merged = in_set[sb * words + w] | out[b * words + w]
+                if merged != in_set[sb * words + w] {
+                    in_set[sb * words + w] = merged
+                    grew = true
+                }
+            }
+            if grew && !queued[sb] {
+                queued[sb] = true
+                push(work, sb)
+            }
+        }
+    }
+    // A candidate that owns nothing at every reached return drops nowhere.
+    let mut owning = []int {}
+    for w in 0..words {
+        push(owning, 0)
+    }
+    for b in 0..nb {
+        if reached[b] && BLOCKS[F_BLOCKS + b].term == Term.Ret {
+            for w in 0..words {
+                owning[w] = owning[w] | out[b * words + w]
+            }
+        }
+    }
+    for c in 0..cands.len {
+        if !has_bit(&owning, 0, c) {
+            clear_flag(cands[c], L_DROP)
+        }
+    }
+}
+
+/** *Record in a block's last-event sets that candidate local `l` was moved */
+/** *out (`moved`) or otherwise mentioned. Not a candidate: nothing. */
+fn owns_event(sets: &mut []int, clears: &mut []int, base: int, l: int, slot: &[]int, moved: bool) {
+    if l < 0 || l >= slot.len || slot[l] == NONE {
+        return
+    }
+    let c = slot[l]
+    let w = base + (c >> WORD_SHIFT)
+    let m = bit_mask(c)
+    if moved {
+        sets[w] = sets[w] & ~m
+        clears[w] = clears[w] | m
+    } else {
+        sets[w] = sets[w] | m
+        clears[w] = clears[w] & ~m
+    }
+}
+
+/** *`x` moves a non-Copy value out of a local, leaving it empty. */
+fn moves_out(x: &Inst) -> bool {
+    if x.op != Op.Move || !is_local(x.a) {
+        return false
+    }
+    let ty = if x.ty != types.NO_TYPE { x.ty } else if is_local(x.dst) { local_ty(x.dst) } else { types.NO_TYPE }
+    return ty == types.NO_TYPE || !types.is_copy(ty)
 }
 
 /** *How many successors block `blk` (an index into `BLOCKS`) has: a jump */
