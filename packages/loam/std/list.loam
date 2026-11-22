@@ -1,0 +1,39 @@
+// list — moving elements out of a `[]T` that still owns them. An index
+// cannot move an element out (the slot would be left empty), so these hand
+// the element over and close the gap.
+
+/** *Remove `v[i]` and return it; the elements after it shift down one, in */
+/** *order. Traps when `i` is out of range. */
+fn remove_at<T>(v: &mut []T, i: int) -> T {
+    if i < 0 || i >= v.len {
+        panic("list.remove_at: index {{i}} out of range for length {{v.len}}")
+    }
+    let mut tail = []T {}
+    while v.len > i + 1 {
+        push(tail, pop(v))
+    }
+    let out = pop(v)
+    while tail.len > 0 {
+        push(v, pop(tail))
+    }
+    return out
+}
+
+/** *Move every element of `more` onto the end of `v`, in order. */
+fn append<T>(v: &mut []T, more: []T) {
+    let mut back = reversed(more)
+    while back.len > 0 {
+        push(v, pop(back))
+    }
+}
+
+/** *The elements of `v` in reverse order, in a vector that now owns them. */
+/** *Popping it hands them out in `v`'s order. */
+fn reversed<T>(v: []T) -> []T {
+    let mut rest = v
+    let mut out = []T {}
+    while rest.len > 0 {
+        push(out, pop(rest))
+    }
+    return out
+}

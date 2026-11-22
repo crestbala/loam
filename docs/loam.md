@@ -69,8 +69,17 @@ Owned ──scope exit──► Dropped   (free boxes / []T / closures)
 ```
 
 `Box<T>` is not Copy. `[]T` is Copy when `T` is Copy (refcounted buffer,
-copy-on-write on `push`). `fn` values are Copy handles. They are freed when
-the last owner drops (vectors) or interned for the process (handlers).
+copy-on-write on `push`); a `[]T` of non-Copy elements has one owner and
+moves. A capturing `fn` has one owner (see [Closures](#5-closures)).
+
+Only an owner moves a value out. A field of a value the fn owns may move out
+(the rest stays usable). An element cannot move out through an index, and
+nothing moves out through a reference or `*` (except `*` on a `Box`). To hand
+an element over, `pop` it, call `list.remove_at(&mut v, i)` (`std:list`, with
+`append` and `reversed`), or `take` it: `take(place)` moves a `[]T` or a fn
+out of any writable place (a local, a field, an element, a global) and
+leaves the empty value, `[]` or a fn that traps when called. A type with no
+empty value (`Box`, a struct) cannot be taken.
 
 ### References
 
@@ -617,9 +626,9 @@ A closure with no captures is a bare fn pointer: nothing is allocated, and
 the value can be copied. A capturing closure owns its environment. There is
 no refcount. The owner frees the environment when the closure is dropped.
 Passing the closure moves that ownership. Calling it borrows the closure, so
-the same owner may call it more than once. A consuming read through an index,
-a field, or a reference moves the fn and clears that place, so the old place
-does not free it too.
+the same owner may call it more than once. A closure body cannot move a
+capture out (the next run would find it gone), and a fn in a table leaves it
+through `take`.
 Zeus intern takes the closure and drops it when the id is freed, when the
 row is reused, or when the table is reset. The env is never written after it
 is built (an assignment to a capture does not outlive the call), so a stored

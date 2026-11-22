@@ -2918,6 +2918,45 @@ fn try_vec_builtin(n: int) -> bool {
     return true
 }
 
+/** *`take(place)` on a `[]T` or fn place: the value moves out and the place */
+/** *keeps its empty value (`[]`, or a fn that traps when called), so it can */
+/** *be read again. The place is borrowed `&mut` for the call. A type with no */
+/** *empty value (`Box`, a struct) cannot be taken. A `take` fn in scope wins. */
+fn try_take_builtin(n: int) -> bool {
+    let cal = ast.NODES[n].a
+    if cal == NONE || kind(cal) != Kind.Ident || ast.INFO[cal].name != "take" {
+        return false
+    }
+    if scope_find("take") || lookup_unqualified("take", Kind.Fn) != NONE {
+        return false
+    }
+    let nloc = ast.INFO[n].loc
+    if ast.NODES[n].kids.len != 1 {
+        err(nloc, "take expects one place")
+        ast.NODES[n].ty = types.ty_void()
+        return true
+    }
+    let arg = ast.NODES[n].kids[0]
+    let k = kind(arg)
+    if k != Kind.Ident && k != Kind.Field && k != Kind.Index && k != Kind.Deref {
+        err(nloc, "take needs a place (a variable, a field or an element), not a temporary")
+        ast.NODES[n].ty = types.ty_void()
+        return true
+    }
+    let t = check_expr(arg)
+    stale_check_write(arg, nloc)
+    if tk(t) != TK.Vec && tk(t) != TK.Proc {
+        err(nloc, "take works on a `[]T` or a fn place; a {{types.type_name(t)}} has no empty value to leave behind")
+        ast.NODES[n].ty = t
+        return true
+    }
+    ast.NODES[n].kids[0] = match_arg(arg, types.type_ptr(t, 1), t)
+    ast.INFO[n].marks = ast.INFO[n].marks | ast.M_TAKE
+    ast.NODES[n].ty = t
+    ast.INFO[n].place_mut = 0
+    return true
+}
+
 /** *A `mod.f` / `Box.f` callee rather than a method. */
 fn is_mod_field(cal: int) -> bool {
     if cal == NONE || kind(cal) != Kind.Field || ast.NODES[cal].op != 0 {
@@ -3455,7 +3494,7 @@ fn check_call(n: int, expect: int) -> int {
         }
     }
 
-    if try_vec_builtin(n) {
+    if try_vec_builtin(n) || try_take_builtin(n) {
         return ast.NODES[n].ty
     }
 

@@ -1,6 +1,6 @@
 // A `fn()` argument that already is a fn value is passed as is, not wrapped
-// in a thunk: an element of a `[]fn()`, a module-level fn, and a call that
-// returns one. The thunk would evaluate the value and drop it uncalled.
+// in a thunk: an element taken out of a `[]fn()`, a module-level fn, and a
+// call that returns one. The thunk would evaluate the value and drop it uncalled.
 import "std:fmt"
 
 let mut handlers: []fn() = []fn() {}
@@ -15,7 +15,7 @@ fn make(tag: string) -> fn() {
 
 fn main() {
     push(handlers, fn() { fmt.println("element") })
-    let element = handlers[0]
+    let element = take(handlers[0])
     run(element)
     let kept = fn() { fmt.println("kept") }
     run(kept)

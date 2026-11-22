@@ -33,6 +33,7 @@ import "std:fmt"
 import "std:log"
 import "std:sys"
 import "std:result"
+import "std:list"
 import "httpcore/wire.loam"
 import "httpcore/h2.loam"
 import "httpcore/ws.loam"
@@ -3655,18 +3656,12 @@ let mut acalls: []RpcCall = []RpcCall {}
 let mut acbs: []fn(string) = []fn(string) {}
 let mut astep_on: int = 0
 
-fn acb_drop(cbid: int) {
-    let mut keep = []fn(string) {}
-    let n = acbs.len
-    for i in 0..n {
-        if i != cbid {
-            push(keep, acbs[i])
-        }
-    }
-    acbs = keep
+/** *Take callback `cbid` out of the table; the rows after it shift down. */
+fn acb_take(cbid: int) -> fn(string) {
+    return list.remove_at(&mut acbs, cbid)
 }
 
-/** *Rewrite every live record's `cbid` after `acb_drop` shifted the table: */
+/** *Rewrite every live record's `cbid` after `acb_take` shifted the table: */
 /** *ids above the dropped one move down by one. */
 fn acbs_remap(dropped: int) {
     let n = acalls.len
@@ -3698,13 +3693,12 @@ fn acall_finish(idx: int, out: string, why: string) {
     log_call(acalls[idx].name, acalls[idx].addr, acalls[idx].size, out, why, acalls[idx].t0)
     let fd = acalls[idx].fd
     let cbid = acalls[idx].cbid
-    let cb = acbs[cbid]
+    let cb = acb_take(cbid)
     if fd >= 0 {
         net.tcp_close(fd)
     }
     async.io_close()
     acall_remove(idx)
-    acb_drop(cbid)
     acbs_remap(cbid)
     cb(out)
 }
@@ -3879,8 +3873,7 @@ fn call_async(c: Client, name: string, body: string, cb: fn(string)) {
         return
     }
     // `cb` was moved into the table. Take it back, drop the row, then run it.
-    let failed = acbs[cbid]
-    acb_drop(cbid)
+    let failed = acb_take(cbid)
     log_call(name, c.addr, body.len, "", "could not connect (or four wasm fetches already in flight)", t0)
     failed("")
 }

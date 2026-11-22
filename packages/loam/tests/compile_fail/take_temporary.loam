@@ -1,0 +1,4 @@
+// `take` empties a place. A temporary is not one.
+fn main() {
+    let v = take([]int { 1, 2 })
+}

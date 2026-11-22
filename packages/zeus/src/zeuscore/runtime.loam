@@ -840,25 +840,25 @@ fn intern_free(id: int) {
     let deferred = dispatch_depth > 0
     if kind == KIND_VOID {
         if deferred {
-            push(dying_void, void_fns[row])
+            push(dying_void, take(void_fns[row]))
         }
         void_fns[row] = dropped_void
         push(void_free, row)
     } else if kind == KIND_INT {
         if deferred {
-            push(dying_int, int_fns[row])
+            push(dying_int, take(int_fns[row]))
         }
         int_fns[row] = dropped_int
         push(int_free, row)
     } else if kind == KIND_BOOL {
         if deferred {
-            push(dying_bool, bool_fns[row])
+            push(dying_bool, take(bool_fns[row]))
         }
         bool_fns[row] = dropped_bool
         push(bool_free, row)
     } else if kind == KIND_STR {
         if deferred {
-            push(dying_str, str_fns[row])
+            push(dying_str, take(str_fns[row]))
         }
         str_fns[row] = dropped_str
         push(str_free, row)
@@ -976,7 +976,7 @@ fn guard_fn(id: int) -> string {
     // dispatch. A caught panic skipped the `dispatch_end` of every frame it
     // jumped over, so the depth and the guard stack are reset to here.
     let row = handler_rows[id]
-    let running = void_fns[row]
+    let running = take(void_fns[row])
     void_fns[row] = dropped_void
     let depth = dispatch_depth
     let mark = guarded_ids.len
