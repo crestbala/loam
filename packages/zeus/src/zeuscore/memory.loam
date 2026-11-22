@@ -211,26 +211,29 @@ fn cell_write_float(c: &mut Cell, value: float) -> int {
  * comparison is written out below. */
 
 fn cell_new_list_int(value: []int) -> Cell {
-    return Cell { id: __sig_push(value), n: __sizeof(value), gen: 1 }
+    let n = __sizeof(value)
+    return Cell { id: __sig_push(value), n: n, gen: 1 }
 }
 
 fn cell_new_list_str(value: []string) -> Cell {
-    return Cell { id: __sig_push(value), n: __sizeof(value), gen: 1 }
+    let n = __sizeof(value)
+    return Cell { id: __sig_push(value), n: n, gen: 1 }
 }
 
-fn cell_get_list_int(c: Cell) -> []int {
-    return __sig_load(c.id)
+/** *The list in cell `c`, read in place (see `zeus.get`). */
+fn cell_get_list_int(c: Cell) -> &[]int {
+    return __sig_ref(c.id)
 }
 
-fn cell_get_list_str(c: Cell) -> []string {
-    return __sig_load(c.id)
+fn cell_get_list_str(c: Cell) -> &[]string {
+    return __sig_ref(c.id)
 }
 
 fn cell_write_list_int(c: &mut Cell, value: []int) -> int {
     let n = __sizeof(value)
     if c.gen != 0 && c.n == n && c.id != 0 {
-        let held: []int = __sig_load(c.id)
-        if same_list_int(held, value) != 0 {
+        let held: &[]int = __sig_ref(c.id)
+        if same_list_int(held, &value) != 0 {
             return 0
         }
     }
@@ -240,8 +243,8 @@ fn cell_write_list_int(c: &mut Cell, value: []int) -> int {
 fn cell_write_list_str(c: &mut Cell, value: []string) -> int {
     let n = __sizeof(value)
     if c.gen != 0 && c.n == n && c.id != 0 {
-        let held: []string = __sig_load(c.id)
-        if same_list_str(held, value) != 0 {
+        let held: &[]string = __sig_ref(c.id)
+        if same_list_str(held, &value) != 0 {
             return 0
         }
     }

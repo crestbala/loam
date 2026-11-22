@@ -1197,9 +1197,20 @@ fn lower_call(n: int) -> int {
         let args = lower_kids(n)
         let i = emit(Op.Call, loc)
         SCRATCH[i].dst = if sig == 3 { NONE } else { dst }
+        // A non-Copy value moves into the cell (`signal`, `set`): the cell
+        // owns it now, so the local is not dropped.
+        if sig == 1 || sig == 3 {
+            let value_arg = if sig == 1 { 0 } else { 1 }
+            if value_arg < args.len {
+                let a = args[value_arg]
+                if is_local(a) && !types.is_copy(local_ty(a)) {
+                    clear_flag(a, L_DROP)
+                }
+            }
+        }
         set_args(i, args)
         SCRATCH[i].ty = if sig == 1 && ac > 0 { ir_subst(kid_ty(n, 0)) } else { ir_subst(nty) }
-        set_text(i, if sig == 1 { "loam_sig_push" } else if sig == 2 { "loam_sig_load" } else { "loam_sig_store" })
+        set_text(i, if sig == 1 { "loam_sig_push" } else if sig == 2 { "loam_sig_load" } else if sig == 4 { "loam_sig_ref" } else if sig == 5 { "loam_sig_take" } else { "loam_sig_store" })
         return if sig == 3 { NONE } else { dst }
     }
     let fut = ast.EXTRA[x].fut
@@ -3458,7 +3469,8 @@ fn call_sets_dst_whole(i: int) -> bool {
     }
     return !(c == "loam_ch_alloc" || c == "loam_ch_pop" || c == "loam_ch_ready" || c == "loam_ch_recv" ||
         c == "loam_ch_send" || c == "loam_ch_try_send" || c == "loam_fut_load" || c == "loam_fut_push" ||
-        c == "loam_fut_store" || c == "loam_sig_load" || c == "loam_sig_push" || c == "loam_sig_store" ||
+        c == "loam_fut_store" || c == "loam_sig_load" || c == "loam_sig_push" || c == "loam_sig_ref" || c == "loam_sig_store" ||
+        c == "loam_sig_take" ||
         c == "loam_value_key" || c == "loam_vec_pop" || c == "loam_vec_push")
 }
 

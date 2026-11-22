@@ -78,13 +78,17 @@ fn global_signal<T>(value: T) -> Signal<T> {
 /** *Read the current value of `sig`. Reading inside a reactive scope (an */
 /** *`effect`, a `computed`, or the thunk behind any widget prop) records */
 /** *`sig` as a dependency of that scope, so a later `set` re-runs it. */
-/** *Call as `sig.get()`. */
-fn get<T>(sig: Signal<T>) -> T {
+/** *Call as `sig.get()`. A Copy `T` (`int`, `string`, a plain struct) reads */
+/** *by value. Any other `T` (a `[]T`, a struct holding one) is read in place */
+/** *through a `&T`: `xs.get().len`, `xs.get()[i]`, `let v = xs.get()`. While */
+/** *such a reference lives, the compiler rejects a call that could grow or */
+/** *free the signal store (`signal`, `set`, a builder), so it never dangles. */
+fn get<T>(sig: Signal<T>) -> &T {
     arena.ensure()
     // A memo behind `sig` may be stale; a read is the point of observation.
     track.pull(sig.id)
     track.note_read(sig.id)
-    __sig_load(sig.id)
+    return __sig_ref(sig.id)
 }
 /** *Write `value` into `sig`, then re-run every reactive scope that read it. */
 /** *Writing the value it already holds is a no-op: nothing is notified, so */
@@ -94,13 +98,27 @@ fn set<T>(sig: Signal<T>, value: T) {
     __sig_store(sig.id, value)
 }
 
+/** *Edit the value of `sig` in place, then notify as `set` does: */
+/** *`items.update(fn(xs) { push(*xs, 4) })`. The value moves out of the cell */
+/** *for the edit and back in after, so no copy is made, and the edit may */
+/** *create signals or build nodes freely. While it runs, `sig` itself reads */
+/** *empty, and a write to `sig` inside the edit is replaced by the edited */
+/** *value. */
+fn update<T>(sig: Signal<T>, edit: fn(&mut T)) {
+    arena.ensure()
+    track.pull(sig.id)
+    let mut value: T = __sig_take(sig.id)
+    edit(&mut value)
+    __sig_store(sig.id, value)
+}
+
 /** *Read `sig` *without* subscribing the enclosing scope to it. Use when an */
 /** *effect needs the current value but must not re-run when it changes — */
 /** *notably read-modify-write (`c.set(c.peek() + 1)` inside an effect). */
-fn peek<T>(sig: Signal<T>) -> T {
+fn peek<T>(sig: Signal<T>) -> &T {
     arena.ensure()
     track.pull(sig.id)
-    __sig_load(sig.id)
+    return __sig_ref(sig.id)
 }
 
 /** *An optional signal as the optional reader an element slot takes. The */
