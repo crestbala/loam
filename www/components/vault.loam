@@ -221,9 +221,6 @@ fn sign_out() {
 }
 
 fn SignIn() -> Node {
-    fn submit(text: string) {
-        sign_in()
-    }
     return zeus.Box(style = Style(
         direction = Direction.Column,
         gap = 16,
@@ -232,10 +229,10 @@ fn SignIn() -> Node {
     )) {
         zui.Heading("Vault")
         zui.FormField("Email") {
-            zui.TextInput(email, "you@example.com", on_submit = submit)
+            zui.TextInput(email, "you@example.com", on_submit = fn(text: string) { sign_in() })
         }
         zui.FormField("Password") {
-            zui.PasswordInput(password, placeholder = "Password", on_submit = submit)
+            zui.PasswordInput(password, placeholder = "Password", on_submit = fn(text: string) { sign_in() })
         }
         zui.Show(when = sign_in_error.get().len > 0) {
             zui.Alert("Could not sign in", sign_in_error.get(), tint = zeus.Tint.Danger)

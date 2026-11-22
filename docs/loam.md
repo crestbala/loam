@@ -55,7 +55,7 @@ Pipeline, in order:
 | Typecheck | `compiler/typecheck.loam` | Names, types, auto-borrow, generics (monomorphized, including nested calls and defaults), `mod.fn` / `mod.global`, method rewrite `n.w(32)` → `zeus.w(n, 32)`. |
 | Borrowck | `compiler/borrowck.loam` | Exclusive vs shared, moves, place paths (`p.a` vs `p.b`). Borrows end when the holder is not read again before being overwritten, along any path (NLL-style). Reference escape: no return into the frame, no read after the source's scope, a returned reference keeps its arguments borrowed ([References](#references)). Enforces `#[must_check]`. |
 | Boundscheck | `compiler/boundscheck.loam` | Proven in-range indexes skip the runtime trap: a literal in `0..N` for `[N]T`, and `for i in 0..C.len { … C[i] … }` (loop var matched by resolution). Overflow traps likewise drop on a foldable literal op literal (`compiler/ir.loam`). |
-| IR | `compiler/ir.loam` | CFG, drops, closures as heap env + fn pointer (`loam_fn`: fn, env, env_size). |
+| IR | `compiler/ir.loam` | CFG, drops, closures as heap env + fn pointer (`loam_fn`: fn, env, drop). |
 | C | `compiler/codegen.loam` | C99, then `cc`. |
 
 Ownership state (from the spec):
@@ -506,7 +506,11 @@ fn main() {
 `[]T` is a growable vector (`push` / `pop` / `.len`). Copy when `T` is Copy
 (refcount on the buffer; `push` copy-on-writes if shared). Index traps unless
 the compiler proved the index in range. `struct Pair<T> { a: T, b: T }` is
-monomorphized; `Pair { a: 1, b: 2 }` infers `Pair<int>`.
+monomorphized; `Pair { a: 1, b: 2 }` infers `Pair<int>`. A generic is
+checked as if its `T` were Copy, and again for each instance where `T` is not
+Copy (a capturing fn, a `Box`): there a use of a `T` moves it, so a second use
+or a read out through a reference is a compile error, as in code without
+generics.
 
 `int` is `i32` and `float` is `f32` by default. Sized widths are also
 available:
@@ -609,11 +613,17 @@ fn make() -> fn() -> int {
 
 A fn that is only called can be borrowed: `fn twice(f: &fn(int) -> int, x: int) -> int { return f(f(x)) }` calls through the reference, and `twice(add, 1)` borrows `add`. A handler borrowed out of a global table cannot be called: the call might rewrite the table and free what the borrow points into.
 
-`fn` values are Copy handles (shared env). They may be returned or stored. The
-env is built once on the heap, is never written again (an assignment to a
-capture does not outlive the call) and is never freed, so a stored handler,
-such as one Zeus interns (`runtime.intern_fn`), still sees captured `Signal`s
-after the stack frame that created the closure is gone.
+A closure with no captures is a bare fn pointer: nothing is allocated, and
+the value can be copied. A capturing closure owns its environment. There is
+no refcount. The owner frees the environment when the closure is dropped.
+Passing the closure moves that ownership. Calling it borrows the closure, so
+the same owner may call it more than once. A consuming read through an index,
+a field, or a reference moves the fn and clears that place, so the old place
+does not free it too.
+Zeus intern takes the closure and drops it when the id is freed, when the
+row is reused, or when the table is reset. The env is never written after it
+is built (an assignment to a capture does not outlive the call), so a stored
+handler still sees the `Signal`s it captured.
 
 ### 6. Tests
 

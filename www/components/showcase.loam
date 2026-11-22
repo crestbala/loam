@@ -491,9 +491,6 @@ fn Navigation() -> Node {
         MenuRow(label = "Archive"),
         MenuRow(label = "Delete", isSeparated = true, danger = true),
     }
-    fn picked(i: int) {
-        last.set(menu[i].label)
-    }
     return zui.Column(prose.SECTION_GAP) {
         PageHead(
             "Components",
@@ -546,11 +543,11 @@ fn Navigation() -> Node {
             "A dropdown, a split button with a default action, and a joined group.",
             fn() {
                 zui.RowWrap(Space.Sm) {
-                    zui.DropdownMenu("Actions", items = menu, on_select = picked)
+                    zui.DropdownMenu("Actions", items = menu, on_select = fn(i: int) { last.set(menu[i].label) })
                     zui.SplitButton(
                         "Deploy",
                         items = menu,
-                        on_select = picked,
+                        on_select = fn(i: int) { last.set(menu[i].label) },
                         on_click = fn() => last.set("Deploy"),
                     )
                     zui.ButtonGroup([]string { "Day", "Week", "Month" })
@@ -562,7 +559,7 @@ fn Navigation() -> Node {
                 })
             },
             []string {
-                "zui.DropdownMenu(\"Actions\", items = menu, on_select = picked)",
+                "zui.DropdownMenu(\"Actions\", items = menu, on_select = fn(i: int) { last.set(menu[i].label) })",
                 "zui.SplitButton(\"Deploy\", items = menu, on_click = fn() => deploy())",
                 "zui.ButtonGroup([]string { \"Day\", \"Week\", \"Month\" })",
                 "zui.CopyButton(\"zeli serve www\")",

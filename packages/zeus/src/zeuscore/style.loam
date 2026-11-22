@@ -403,8 +403,10 @@ fn text_part(s: Style) -> Style {
 
 /** *The text keys of an optional style prop, as a `restyle` for a label: a */
 /** *component's caller recolours or resizes its text without restyling the box. */
-fn text_of(s: Option<fn() -> Style>) -> Option<fn() -> Style> {
-    if !result.is_some(s) {
+/** *Named `text_keys_of` (not `text_of`): `std:floattext` already owns that */
+/** *name, and an unqualified call in a component file must resolve here. */
+fn text_keys_of(s: Option<fn() -> Style>) -> Option<fn() -> Style> {
+    if s.tag != OptionTag.Some {
         return s
     }
     let f = s.val
@@ -462,11 +464,12 @@ fn opt_color(v: string) -> Option<string> {
     return result.some(v)
 }
 
-/** *The `Style` an optional style prop holds now (empty when absent). */
-fn style_of(s: Option<fn() -> Style>) -> Style {
-    if result.is_some(s) {
-        let f = s.val
-        return f()
+/** *The `Style` an optional style prop holds now (empty when absent). Borrows
+ * the option: calling the thunk borrows it, so the same option can still
+ * move elsewhere (e.g. into `restyle`). */
+fn style_of(s: &Option<fn() -> Style>) -> Style {
+    if s.tag == OptionTag.Some {
+        return s.val()
     }
     return Style {}
 }

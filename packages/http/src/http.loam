@@ -3878,9 +3878,11 @@ fn call_async(c: Client, name: string, body: string, cb: fn(string)) {
         async.io_open()
         return
     }
+    // `cb` was moved into the table. Take it back, drop the row, then run it.
+    let failed = acbs[cbid]
     acb_drop(cbid)
     log_call(name, c.addr, body.len, "", "could not connect (or four wasm fetches already in flight)", t0)
-    cb("")
+    failed("")
 }
 
 /** *One `http.client` log line for a finished call. An empty reply is a */
@@ -4020,22 +4022,28 @@ fn sse_open(c: Client, path: string, on_event: fn(string), on_done: fn()) {
     async.io_open()
 }
 
+/** *Take `sse_calls[idx]` out of the table. The caller owns it. */
+fn detach_sse(idx: int) -> SseCall {
+    let mut tail = []SseCall {}
+    while sse_calls.len > idx + 1 {
+        push(tail, pop(sse_calls))
+    }
+    let fired = pop(sse_calls)
+    while tail.len > 0 {
+        push(sse_calls, pop(tail))
+    }
+    return fired
+}
+
 fn sse_finish(idx: int) {
     let fd = sse_calls[idx].fd
-    let done = sse_calls[idx].on_done
     if fd >= 0 {
         net.tcp_close(fd)
     }
     async.io_close()
-    let mut keep = []SseCall {}
-    let n = sse_calls.len
-    for i in 0..n {
-        if i != idx {
-            push(keep, sse_calls[i])
-        }
-    }
-    sse_calls = keep
-    done()
+    // The record leaves the table before `on_done`, and this value owns it.
+    let done = detach_sse(idx)
+    done.on_done()
 }
 
 /** *Index of the next "\n\n" at or after `from`, or -1. */
@@ -4077,8 +4085,7 @@ fn sse_deliver(idx: int) -> string {
                 seg = str_slice(seg, 6, seg.len)
             }
         }
-        let cb = sse_calls[idx].on_event
-        cb(seg)
+        sse_calls[idx].on_event(seg)
         evs = 1
         prev = at + 2
         at = find_nl2(buf, prev)
@@ -4279,37 +4286,45 @@ fn watch_wake() {
 }
 
 /** *End stream `idx`: close it, log it, drop it, then run its `on_end`. */
+/** *Take `watch_calls[idx]` out of the table. The caller owns it. */
+fn detach_watch(idx: int) -> WatchCall {
+    let mut tail = []WatchCall {}
+    while watch_calls.len > idx + 1 {
+        push(tail, pop(watch_calls))
+    }
+    let fired = pop(watch_calls)
+    while tail.len > 0 {
+        push(watch_calls, pop(tail))
+    }
+    return fired
+}
+
 fn watch_finish(idx: int, why: string) {
-    let done = watch_calls[idx].on_end
     let fd = watch_calls[idx].fd
     let slot = watch_calls[idx].slot
     let name = watch_calls[idx].name
     let addr = watch_calls[idx].addr
     let msgs = watch_calls[idx].msgs
+    let stage = watch_calls[idx].stage
+    let t0 = watch_calls[idx].t0
     if fd >= 0 {
         net.tcp_close(fd)
     }
     if slot >= 0 {
         net.stream_close(slot)
     }
-    if watch_calls[idx].stage <= 3 {
+    if stage <= 3 {
         async.io_close()
     }
-    let ms = int(async.now_ms() - watch_calls[idx].t0)
+    let ms = int(async.now_ms() - t0)
     let at = if addr.len > 0 { addr } else { "same origin" }
     if why.len > 0 {
         log.error("http.client", "{{name}} stream failed · {{why}} · {{at}} · {{ms}} ms")
     } else {
         log.info("http.client", "{{name}} stream closed · {{msgs}} messages · {{ms / 1000}} s")
     }
-    let mut keep = []WatchCall {}
-    for i in 0..watch_calls.len {
-        if i != idx {
-            push(keep, watch_calls[i])
-        }
-    }
-    watch_calls = keep
-    done()
+    let done = detach_watch(idx)
+    done.on_end()
 }
 
 /** *Run `on_msg` for every complete gRPC data frame in `acc` (trailer frames */
@@ -4330,8 +4345,7 @@ fn watch_deliver(idx: int, acc: string) -> string {
         rest = str_slice(rest, 5 + n, rest.len)
         if wrapping_and(flags, 128) == 0 {
             watch_calls[idx].msgs = watch_calls[idx].msgs + 1
-            let cb = watch_calls[idx].on_msg
-            cb(msg)
+            watch_calls[idx].on_msg(msg)
         }
     }
     return rest
@@ -4517,10 +4531,22 @@ fn ws_open(c: Client, path: string, on_text: fn(string), on_done: fn()) {
     async.io_open()
 }
 
+/** *Take `ws_calls[idx]` out of the table. The caller owns it. */
+fn detach_ws(idx: int) -> WsCall {
+    let mut tail = []WsCall {}
+    while ws_calls.len > idx + 1 {
+        push(tail, pop(ws_calls))
+    }
+    let fired = pop(ws_calls)
+    while tail.len > 0 {
+        push(ws_calls, pop(tail))
+    }
+    return fired
+}
+
 fn ws_finish(idx: int) {
     let fd = ws_calls[idx].fd
     let stage = ws_calls[idx].stage
-    let done = ws_calls[idx].on_done
     if fd >= 0 {
         if stage == 5 {
             net.ws_close(fd)
@@ -4529,15 +4555,8 @@ fn ws_finish(idx: int) {
         }
     }
     async.io_close()
-    let mut keep = []WsCall {}
-    let n = ws_calls.len
-    for i in 0..n {
-        if i != idx {
-            push(keep, ws_calls[i])
-        }
-    }
-    ws_calls = keep
-    done()
+    let done = detach_ws(idx)
+    done.on_done()
 }
 
 fn ws_advance(idx: int) -> int {
@@ -4617,8 +4636,7 @@ fn ws_advance(idx: int) -> int {
                 }
                 if f.ok == 1 {
                     if f.op == 1 {
-                        let cb = ws_calls[idx].on_text
-                        cb(f.text)
+                        ws_calls[idx].on_text(f.text)
                     }
                     if f.op == 8 {
                         ws_finish(idx)
@@ -4666,8 +4684,7 @@ fn ws_advance(idx: int) -> int {
                 if txt.len == 0 {
                     break
                 }
-                let cb = ws_calls[idx].on_text
-                cb(txt)
+                ws_calls[idx].on_text(txt)
                 took = took + 1
             }
             return 0

@@ -19,7 +19,7 @@ use Material widgets or system colors.
 | Reactivity | **Signals**, retained tree. `zeus.mount` builds once. `zeus.view` (rebuild every frame) is the VDOM alternative and is not the Zeus default. |
 | View type | `zeus.Node`. Loam has no traits / `impl View`. |
 | Imports | `import "zeus"`. No glob prelude. |
-| Events | `on_click = handler` on `Box` / `Button`. Intern copies the closure env (`loam_fn.env_size`). Captures stay Copy-only. `bind` on `Input` writes a `Signal<string>`. |
+| Events | `on_click = handler` on `Box` / `Button`. Intern takes the closure and drops it with the id. A closure with no captures is a bare fn pointer. `bind` on `Input` writes a `Signal<string>`. |
 | HTTP types | Shared `.loam` module with `#[proto]` structs + `*_rpc()` name helpers. `http.client()` fills the addr per `--target` (wasm same-origin, mac/iOS loopback, Android emulator `10.0.2.2:8080`). |
 | Wire protocol | gRPC-first: first-party traffic is always gRPC-Web / h2c. REST + JSON (`std:json`, `http.rest_*`, `app.json`) exist only as third-party interop, reachable from `#[server]` code. |
 | Routing | `zeus:router`: a `[]Route` table in a retained shell; loaders registered with `on_load` start before paint. |

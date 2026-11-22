@@ -591,8 +591,9 @@ fn edit_reset(slot: int) {
 // records its kind and its row in that kind's own table, so an id costs what
 // one `fn` value costs, and an invoke through the wrong signature is refused
 // and counted, never called. Id 0 is never a handler. Freed ids and rows are
-// reused last-in first-out. A `fn` value is a shared, immutable env that is
-// never freed, so the table keeps the value itself, not a copy.
+// reused last-in first-out. The table owns each handler. Freeing an id, or
+// storing over its row, drops the closure and frees its environment. A
+// closure with no captures is a bare fn pointer and has nothing to free.
 
 /** *Void handlers. */
 const KIND_VOID: int = 1
@@ -620,6 +621,49 @@ let mut bool_fns: []fn() -> bool = []fn() -> bool {}
 let mut bool_free: []int = []int {}
 let mut str_fns: []fn() -> string = []fn() -> string {}
 let mut str_free: []int = []int {}
+
+// A handler runs in place in its row, and it may free its own id (a rebuild
+// or a navigation frees every handler of the old tree, the running one too).
+// While any handler runs, a freed handler moves here instead of being
+// dropped, so the env a running body reads stays alive. The outermost
+// dispatch drops them when it returns. No refcount.
+let mut dispatch_depth: int = 0
+let mut dying_void: []fn() = []fn() {}
+let mut dying_int: []fn() -> int = []fn() -> int {}
+let mut dying_bool: []fn() -> bool = []fn() -> bool {}
+let mut dying_str: []fn() -> string = []fn() -> string {}
+/** *Ids `guard_fn` has taken out of their rows, innermost last, and whether */
+/** *each was freed during its call (then the handler is not put back). */
+let mut guarded_ids: []int = []int {}
+let mut guarded_freed: []bool = []bool {}
+
+fn dispatch_begin() {
+    dispatch_depth = dispatch_depth + 1
+}
+
+fn dispatch_end() {
+    dispatch_depth = dispatch_depth - 1
+    if dispatch_depth <= 0 {
+        dispatch_depth = 0
+        drop_dying()
+    }
+}
+
+/** *Drop every handler freed during the dispatch that just ended. */
+fn drop_dying() {
+    while dying_void.len > 0 {
+        let gone = pop(dying_void)
+    }
+    while dying_int.len > 0 {
+        let gone = pop(dying_int)
+    }
+    while dying_bool.len > 0 {
+        let gone = pop(dying_bool)
+    }
+    while dying_str.len > 0 {
+        let gone = pop(dying_str)
+    }
+}
 
 /** *A free id (or a new one) for a handler of `kind` at `row`. */
 fn intern_id(kind: int, row: int) -> int {
@@ -715,29 +759,40 @@ fn kind_is(id: int, want: int) -> bool {
 
 fn invoke_fn(id: int) {
     if kind_is(id, KIND_VOID) {
+        dispatch_begin()
         void_fns[handler_rows[id]]()
+        dispatch_end()
     }
 }
 
 fn invoke_int_fn(id: int) -> int {
-    if kind_is(id, KIND_INT) {
-        return int_fns[handler_rows[id]]()
+    if !kind_is(id, KIND_INT) {
+        return 0
     }
-    return 0
+    dispatch_begin()
+    let v = int_fns[handler_rows[id]]()
+    dispatch_end()
+    return v
 }
 
 fn invoke_bool_fn(id: int) -> int {
-    if kind_is(id, KIND_BOOL) && bool_fns[handler_rows[id]]() {
-        return 1
+    if !kind_is(id, KIND_BOOL) {
+        return 0
     }
-    return 0
+    dispatch_begin()
+    let v = bool_fns[handler_rows[id]]()
+    dispatch_end()
+    return if v { 1 } else { 0 }
 }
 
 fn invoke_str_fn(id: int) -> string {
-    if kind_is(id, KIND_STR) {
-        return str_fns[handler_rows[id]]()
+    if !kind_is(id, KIND_STR) {
+        return ""
     }
-    return ""
+    dispatch_begin()
+    let v = str_fns[handler_rows[id]]()
+    dispatch_end()
+    return v
 }
 
 /** *Calls refused because the interned slot held a handler of another signature. */
@@ -754,24 +809,66 @@ fn intern_live_count() -> int {
     return handler_live
 }
 
+/** *A bare fn pointer left in a freed row. The assignment drops the handler */
+/** *that owned the row, and this one has no environment. (A body, not `{}`: */
+/** *an empty body declares a compiler intrinsic.) */
+fn dropped_void() {
+    return
+}
+
+fn dropped_int() -> int {
+    return 0
+}
+
+fn dropped_bool() -> bool {
+    return false
+}
+
+fn dropped_str() -> string {
+    return ""
+}
+
 /** *Free an interned handler/thunk and make the id reusable. No-op for ids */
-/** *that are already free. */
+/** *that are already free. The row's closure is dropped here, or at the end */
+/** *of the dispatch when a handler is running. */
 fn intern_free(id: int) {
     if id <= 0 || id >= handler_kinds.len {
         return
     }
     let kind = handler_kinds[id]
     let row = handler_rows[id]
+    let deferred = dispatch_depth > 0
     if kind == KIND_VOID {
+        if deferred {
+            push(dying_void, void_fns[row])
+        }
+        void_fns[row] = dropped_void
         push(void_free, row)
     } else if kind == KIND_INT {
+        if deferred {
+            push(dying_int, int_fns[row])
+        }
+        int_fns[row] = dropped_int
         push(int_free, row)
     } else if kind == KIND_BOOL {
+        if deferred {
+            push(dying_bool, bool_fns[row])
+        }
+        bool_fns[row] = dropped_bool
         push(bool_free, row)
     } else if kind == KIND_STR {
+        if deferred {
+            push(dying_str, str_fns[row])
+        }
+        str_fns[row] = dropped_str
         push(str_free, row)
     } else {
         return
+    }
+    for g in 0..guarded_ids.len {
+        if guarded_ids[g] == id {
+            guarded_freed[g] = true
+        }
     }
     // A recycled id must not answer to its last occupant's signature.
     handler_kinds[id] = 0
@@ -789,29 +886,46 @@ fn intern_fn_reset() {
     while free_ids.len > 0 {
         pop(free_ids)
     }
+    // A running handler's env stays alive until its dispatch ends.
+    let deferred = dispatch_depth > 0
     while void_fns.len > 0 {
-        pop(void_fns)
+        let gone = pop(void_fns)
+        if deferred {
+            push(dying_void, gone)
+        }
     }
     while void_free.len > 0 {
         pop(void_free)
     }
     while int_fns.len > 0 {
-        pop(int_fns)
+        let gone = pop(int_fns)
+        if deferred {
+            push(dying_int, gone)
+        }
     }
     while int_free.len > 0 {
         pop(int_free)
     }
     while bool_fns.len > 0 {
-        pop(bool_fns)
+        let gone = pop(bool_fns)
+        if deferred {
+            push(dying_bool, gone)
+        }
     }
     while bool_free.len > 0 {
         pop(bool_free)
     }
     while str_fns.len > 0 {
-        pop(str_fns)
+        let gone = pop(str_fns)
+        if deferred {
+            push(dying_str, gone)
+        }
     }
     while str_free.len > 0 {
         pop(str_free)
+    }
+    for g in 0..guarded_freed.len {
+        guarded_freed[g] = true
     }
     handler_live = 0
 }
@@ -856,7 +970,33 @@ fn guard_fn(id: int) -> string {
     if !kind_is(id, KIND_VOID) {
         return ""
     }
-    return panic.guard(void_fns[handler_rows[id]])
+    // Take the handler out while it runs, so the arm does not borrow the
+    // table. It goes back unless its id was freed during the call (the row
+    // may already hold another handler then); a freed one drops with the
+    // dispatch. A caught panic skipped the `dispatch_end` of every frame it
+    // jumped over, so the depth and the guard stack are reset to here.
+    let row = handler_rows[id]
+    let running = void_fns[row]
+    void_fns[row] = dropped_void
+    let depth = dispatch_depth
+    let mark = guarded_ids.len
+    push(guarded_ids, id)
+    push(guarded_freed, false)
+    dispatch_begin()
+    let msg = panic.guard(running)
+    dispatch_depth = depth + 1
+    let freed = guarded_freed[mark]
+    while guarded_ids.len > mark {
+        pop(guarded_ids)
+        pop(guarded_freed)
+    }
+    if freed {
+        push(dying_void, running)
+    } else {
+        void_fns[row] = running
+    }
+    dispatch_end()
+    return msg
 }
 
 /** *The last panic's message, "" before any. */

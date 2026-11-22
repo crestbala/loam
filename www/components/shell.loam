@@ -65,11 +65,13 @@ fn starts_with(path: string, href: string) -> bool {
     return path[href.len] == 47
 }
 
+/** *A nav link lights on its page and any page under it. */
+fn nav_active(path: Signal<string>, href: string) -> bool {
+    return starts_with(path.get(), href) || path.get() == href
+}
+
 fn NavLink(label: string, href: string) -> Node {
     let path = router.path_signal()
-    fn active() -> bool {
-        return starts_with(path.get(), href) || path.get() == href
-    }
     return zeus.Box(
         style = Style(
             height = px(32),
@@ -78,7 +80,7 @@ fn NavLink(label: string, href: string) -> Node {
             paddingX = 10,
             radius = 6,
             cursor = "pointer",
-            background = if active() { colors.raised() } else { "" },
+            background = if nav_active(path, href) { colors.raised() } else { "" },
         ),
         hoverStyle = fn() -> Style {
             return Style(background = colors.raised())
@@ -90,7 +92,7 @@ fn NavLink(label: string, href: string) -> Node {
     ) {
         zeus.Text(
             label,
-            style = Style(font = spacing.FONT_BODY, color = if active() {
+            style = Style(font = spacing.FONT_BODY, color = if nav_active(path, href) {
                 zeus.ink()
             } else {
                 colors.mute()
@@ -179,9 +181,6 @@ fn Topbar() -> Node {
 
 fn SideLink(label: string, href: string) -> Node {
     let path = router.path_signal()
-    fn active() -> bool {
-        return path.get() == href
-    }
     return zeus.Box(
         style = Style(
             width = pct(100),
@@ -191,7 +190,7 @@ fn SideLink(label: string, href: string) -> Node {
             paddingX = 10,
             radius = 6,
             cursor = "pointer",
-            background = if active() { colors.raised() } else { "" },
+            background = if path.get() == href { colors.raised() } else { "" },
         ),
         hoverStyle = fn() -> Style {
             return Style(background = colors.raised())
@@ -203,7 +202,7 @@ fn SideLink(label: string, href: string) -> Node {
     ) {
         zeus.Text(
             label,
-            style = Style(font = spacing.FONT_BODY, color = if active() {
+            style = Style(font = spacing.FONT_BODY, color = if path.get() == href {
                 zeus.ink()
             } else {
                 colors.mute()

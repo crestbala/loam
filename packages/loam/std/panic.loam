@@ -68,7 +68,7 @@ fn record(msg: string) {}
 /** *A caught panic jumps over the frames between it and the arm, so what */
 /** *they owned is not dropped: a recovery leaks those frames' heap, once per */
 /** *panic. Running drops on the way out would put cleanup in every frame. */
-fn guard(build: fn()) -> string {
+fn guard(build: &fn()) -> string {
     if arm(build) == 0 {
         return ""
     }
@@ -76,7 +76,8 @@ fn guard(build: fn()) -> string {
 }
 
 /** *Run `build` on a fresh arm: 0 when it returned, 1 when it panicked. */
-fn arm(build: fn()) -> int {}
+/** *`build` is borrowed. The caller still owns it when `arm` returns. */
+fn arm(build: &fn()) -> int {}
 
 /** *The last panic's message, "" before any. A copy: the next panic does not */
 /** *change it. */

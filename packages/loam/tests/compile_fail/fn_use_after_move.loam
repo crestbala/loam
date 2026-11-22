@@ -1,0 +1,14 @@
+// A capturing closure owns its environment. Passing it moves that ownership,
+// so a second pass is a use after move. Calling it does not move it.
+import "std:fmt"
+
+fn takes(f: fn()) {
+    f()
+}
+
+fn main() {
+    let n = 1
+    let f = fn() { fmt.println(n) }
+    takes(f)
+    takes(f)
+}

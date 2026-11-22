@@ -38,15 +38,15 @@ fn Card(p: CardProps) -> int {
     if result.is_some(p.style) {
         fmt.println(p.style.val.paddingX)
     }
-    if result.is_some(p.on_click) {
+    if p.on_click.tag == OptionTag.Some {
         let f = p.on_click.val
         f()
     }
-    if result.is_some(p.on_pick) {
+    if p.on_pick.tag == OptionTag.Some {
         let g = p.on_pick.val
         g(7)
     }
-    if result.is_some(p.label) {
+    if p.label.tag == OptionTag.Some {
         let l = p.label.val
         fmt.println(l())
     }

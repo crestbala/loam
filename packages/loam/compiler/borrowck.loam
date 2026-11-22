@@ -11,7 +11,6 @@
 //     addresses, so the same marks match the same segments.
 
 import "std:map"
-import "std:map"
 import "ast.loam"
 import "types.loam"
 import "lexer.loam"
@@ -28,6 +27,8 @@ enum BindKind {
     Local = 0,
     Param = 1,
     Global = 2,
+    // A closure's capture: the env owns it, and the closure may run again.
+    Capture = 3,
 }
 
 /** *What a reference points into: nothing known, a temporary, or a binding. */
@@ -40,6 +41,7 @@ enum RootName {
 const TEMP_ROOT_TEXT: string = "<temporary>"
 const ASTF_NEEDS_DROP: int = 2
 const ASTF_MOVED: int = 4
+const ASTF_MOVED_LINEAR: int = typecheck.ASTF_MOVED_LINEAR
 
 struct Binding {
     name: string,
@@ -103,7 +105,20 @@ let mut ERRN: int = 0
 /** *final once typecheck ends, so an answer holds for the whole pass. */
 let mut COPY_MEMO: []int = []int {}
 
+/** *While a generic body is checked for an instance that is not Copy at some */
+/** *type parameters: their names. Empty on the ordinary pass. That pass */
+/** *keeps its first error in `LINEAR_ERROR` instead of reporting it, and */
+/** *marks its moves `ASTF_MOVED_LINEAR`. */
+let mut LINEAR_PARAMS: []string = []string {}
+let mut LINEAR_ERROR: []Diag = []Diag {}
+
 fn report(loc: Loc, message: string) {
+    if LINEAR_PARAMS.len > 0 {
+        if LINEAR_ERROR.len == 0 {
+            push(LINEAR_ERROR, Diag { loc: loc, msg: message })
+        }
+        return
+    }
     let mut kept = message
     if kept.len > 1023 {
         kept = typecheck.substr(kept, 0, 1023)
@@ -199,6 +214,12 @@ fn find_b(name: string) -> int {
 /** *A global lives for the whole program and every fn reads it, so nothing */
 /** *may move out of it (or out of a field of it): the next reader would find */
 /** *the slot empty, or two owners would free the same box. */
+/** *A closure may run more than once, so its body cannot move a capture */
+/** *out: the next call would find it gone. */
+fn capture_move_error(loc: Loc, path: string) {
+    report(loc, "cannot move capture '{{path}}' out of a closure; it may run again — call it, or borrow it with `&`")
+}
+
 fn global_move_error(loc: Loc, path: string) {
     report(loc, "cannot move out of global '{{path}}'; other fns still read it — borrow it with `&` instead")
 }
@@ -389,7 +410,8 @@ fn expr_uses(n: int, name: string) -> bool {
             return expr_uses(ast.NODES[n].a, name) || expr_uses(ast.NODES[n].b, name)
         case Kind.Closure:
             for i in 0..ast.EXTRA[ast.ex(n)].caps.len {
-                if ast.EXTRA[ast.ex(n)].caps[i] == name {
+                // A capture `name.f` uses `name` too.
+                if root_of_path(ast.EXTRA[ast.ex(n)].caps[i]) == name {
                     return true
                 }
             }
@@ -1406,6 +1428,7 @@ struct BindingSnap {
     ref_root_kind: int,
     ref_root: int,
     dangling: bool,
+    moved: []string,
 }
 
 /** *A snapshot: `len` binding states from `start` in `SNAP_POOL`. Snapshots */
@@ -1423,6 +1446,16 @@ let mut SNAP_POOL: []BindingSnap = []BindingSnap {}
 /** *in place, so freeing is one store, not a `pop` per entry). */
 let mut SNAP_TOP: int = 0
 
+/** *A copy of a moved-paths set: snapshots restore the set, so they hold
+ * their own copy. */
+fn copy_strings(v: []string) -> []string {
+    let mut out = []string {}
+    for i in 0..v.len {
+        push(out, v[i])
+    }
+    return out
+}
+
 fn snapshot() -> Snap {
     let start = SNAP_TOP
     let mut i = ACTIVE.len
@@ -1439,6 +1472,7 @@ fn snapshot() -> Snap {
             ref_root_kind: BINDINGS[binding].ref_root_kind,
             ref_root: BINDINGS[binding].ref_root,
             dangling: BINDINGS[binding].dangling,
+            moved: copy_strings(BINDINGS[binding].moved_paths),
         }
         if SNAP_TOP < SNAP_POOL.len {
             SNAP_POOL[SNAP_TOP] = state
@@ -1465,6 +1499,9 @@ fn restore(snaps: Snap) {
         BINDINGS[snap.binding].ref_root_kind = snap.ref_root_kind
         BINDINGS[snap.binding].ref_root = snap.ref_root
         BINDINGS[snap.binding].dangling = snap.dangling
+        // Path moves are a set per binding: restore the snapshot's set, so a
+        // move on a path that always leaves does not poison the join.
+        BINDINGS[snap.binding].moved_paths = copy_strings(snap.moved)
     }
 }
 
@@ -1483,11 +1520,18 @@ fn join_refs(snaps: Snap) {
     }
 }
 
-/** *Moved on either path is moved after the join. */
+/** *Moved on either path is moved after the join: whole bindings and path
+ * moves from the snapshot's arm, merged into the current arm's state. */
 fn join_moved(snaps: Snap) {
     for i in snaps.start..snaps.start + snaps.len {
         if SNAP_POOL[i].own == Own.Moved {
             BINDINGS[SNAP_POOL[i].binding].own = Own.Moved
+        }
+        let b = SNAP_POOL[i].binding
+        for j in 0..SNAP_POOL[i].moved.len {
+            // Merge through the dedup check so the join holds each moved
+            // path once.
+            mark_path_moved(b, SNAP_POOL[i].moved[j])
         }
     }
 }
@@ -1575,6 +1619,9 @@ fn not_copy(t: int) -> bool {
 }
 
 fn is_copy_memo(t: int) -> bool {
+    if LINEAR_PARAMS.len > 0 {
+        return types.is_copy_except(t, &LINEAR_PARAMS)
+    }
     while COPY_MEMO.len < types.TYPES.len {
         push(COPY_MEMO, 0)
     }
@@ -1582,6 +1629,12 @@ fn is_copy_memo(t: int) -> bool {
         COPY_MEMO[t] = if types.is_copy(t) { 1 } else { 2 }
     }
     return COPY_MEMO[t] == 1
+}
+
+/** *Mark `n` as a use that moves its value out. */
+fn mark_moved(n: int) {
+    let bit = if LINEAR_PARAMS.len > 0 { ASTF_MOVED_LINEAR } else { ASTF_MOVED }
+    ast.NODES[n].flags = ast.NODES[n].flags | bit
 }
 
 /** *Walk an expression. `as_move` if this use consumes a non-Copy value. */
@@ -1615,12 +1668,16 @@ fn check_expr(n: int, as_move: bool) -> bool {
                     global_move_error(ast.INFO[n].loc, name)
                     return true
                 }
+                if BINDINGS[binding].kind == BindKind.Capture {
+                    capture_move_error(ast.INFO[n].loc, name)
+                    return true
+                }
                 if borrow_covers(name) {
                     report(ast.INFO[n].loc, "cannot move '{{name}}' while borrowed")
                     return true
                 }
                 BINDINGS[binding].own = Own.Moved
-                ast.NODES[n].flags = ast.NODES[n].flags | ASTF_MOVED
+                mark_moved(n)
             }
             return false
         case Kind.Addr:
@@ -1638,7 +1695,17 @@ fn check_expr(n: int, as_move: bool) -> bool {
             }
             return check_expr(ast.NODES[n].a, false)
         case Kind.Deref:
-            return check_expr(ast.NODES[n].a, false)
+            if check_expr(ast.NODES[n].a, false) {
+                return true
+            }
+            if as_move && not_copy(ast.NODES[n].ty) && types.kind_of(ast.NODES[ast.NODES[n].a].ty) != TK.Box {
+                report(ast.INFO[n].loc, "cannot move a value out through `*`; the reference does not own it")
+                return true
+            }
+            if as_move && not_copy(ast.NODES[n].ty) {
+                mark_moved(n)
+            }
+            return false
         case Kind.Field:
             // Checked as a whole place: reading p.b stays legal while p.a is
             // mutably borrowed.
@@ -1663,8 +1730,19 @@ fn check_expr(n: int, as_move: bool) -> bool {
                 return true
             }
             let failed = check_use_path(path, ast.INFO[n].loc)
+            if !failed && as_move && not_copy(ast.NODES[n].ty) && through_reference(n) {
+                report(ast.INFO[n].loc, "cannot move '{{path}}' out through a reference; call it, borrow it with `&`, or pass the owner")
+                return true
+            }
+            if !failed && as_move && not_copy(ast.NODES[n].ty) {
+                mark_moved(n)
+            }
             if !failed && as_move && not_copy(ast.NODES[n].ty) && global_of_place(n) != ast.NONE {
                 global_move_error(ast.INFO[n].loc, path)
+                return true
+            }
+            if !failed && binding >= 0 && BINDINGS[binding].kind == BindKind.Capture && as_move && not_copy(ast.NODES[n].ty) {
+                capture_move_error(ast.INFO[n].loc, path)
                 return true
             }
             if !failed && binding >= 0 && !BINDINGS[binding].is_module_alias && as_move && not_copy(ast.NODES[n].ty) {
@@ -1675,7 +1753,15 @@ fn check_expr(n: int, as_move: bool) -> bool {
             if check_expr(ast.NODES[n].a, false) {
                 return true
             }
-            return check_expr(ast.NODES[n].b, false)
+            if check_expr(ast.NODES[n].b, false) {
+                return true
+            }
+            // The element moves out. Codegen clears the slot, so the buffer
+            // does not free it too.
+            if as_move && not_copy(ast.NODES[n].ty) {
+                mark_moved(n)
+            }
+            return false
         case Kind.If:
             // An `if` expression: each arm from the state before it, joined
             // after. Temps made in an arm's value belong to the statement.
@@ -1689,13 +1775,32 @@ fn check_expr(n: int, as_move: bool) -> bool {
             if !failed {
                 let after_then = snapshot()
                 let then_loans = dup_borrows(BORROWS)
+                let then_continues = stmt_continues(ast.NODES[n].b)
                 restore(before_arms)
                 set_borrows(loans_before)
                 failed = check_value_arm(ast.NODES[n].c, as_move, &mut acc)
                 if !failed {
-                    join_moved(after_then)
-                    join_refs(after_then)
-                    union_into_ex(&mut BORROWS, then_loans, true)
+                    let else_continues = stmt_continues(ast.NODES[n].c)
+                    // Only an arm that can reach the end of the `if` flows on:
+                    // a move before a `return` does not poison the code after it.
+                    if !then_continues && !else_continues {
+                        // Neither arm reaches the end; keep the state after
+                        // the `then` arm (the join point is unreachable).
+                        restore(after_then)
+                        set_borrows(then_loans)
+                    } else if then_continues && else_continues {
+                        join_moved(after_then)
+                        join_refs(after_then)
+                        union_into_ex(&mut BORROWS, then_loans, true)
+                    } else if then_continues {
+                        // Only `then` reaches the end: the `else` arm left
+                        // (the current state is its dead end).
+                        restore(after_then)
+                        set_borrows(then_loans)
+                    } else {
+                        // Only the `else` arm reaches the end: the current
+                        // state (after it) is the join.
+                    }
                 }
             }
             snap_free(before_arms)
@@ -1740,15 +1845,86 @@ fn check_expr(n: int, as_move: bool) -> bool {
     }
 }
 
+/** *Field place `n` is reached through a reference (`r.f` with `r: &T`): */
+/** *the reference does not own what it points at, so nothing moves out. */
+fn through_reference(n: int) -> bool {
+    let mut at = n
+    while at != ast.NONE && ast.NODES[at].kind == Kind.Field {
+        let base = ast.NODES[at].a
+        if base == ast.NONE {
+            return false
+        }
+        if ast.NODES[base].ty != types.NO_TYPE && types.kind_of(ast.NODES[base].ty) == TK.Ptr {
+            return true
+        }
+        at = base
+    }
+    return at != ast.NONE && ast.NODES[at].kind == Kind.Deref
+}
+
+/** *A capture of one field, `p.f` (typecheck narrowed it): `p` and that path */
+/** *must not be moved, and a non-Copy field moves into the env, leaving the */
+/** *rest of `p` usable. `true` on error. */
+fn check_field_capture(n: int, path: string, i: int) -> bool {
+    let root = root_of_path(path)
+    if root.len == path.len {
+        return false
+    }
+    let binding = find_b(root)
+    if binding < 0 {
+        return false
+    }
+    let loc = ast.INFO[n].loc
+    let field_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
+    if BINDINGS[binding].kind == BindKind.Capture && field_type != types.NO_TYPE && not_copy(field_type) {
+        capture_move_error(loc, path)
+        return true
+    }
+    if BINDINGS[binding].own == Own.Moved {
+        report(loc, "use of moved value '{{root}}'")
+        return true
+    }
+    if path_is_moved(binding, path) {
+        report(loc, "use of moved value '{{path}}'")
+        return true
+    }
+    let capture_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
+    if capture_type == types.NO_TYPE || is_copy_memo(capture_type) {
+        return check_use_path(path, loc)
+    }
+    if borrow_covers(path) {
+        report(loc, "cannot move '{{path}}' into a closure while borrowed")
+        return true
+    }
+    mark_path_moved(binding, path)
+    return false
+}
+
 fn check_closure(n: int) -> bool {
     let captures = ast.EXTRA[ast.ex(n)].caps
     for i in 0..captures.len {
         let source = find_b(captures[i])
+        if source < 0 && check_field_capture(n, captures[i], i) {
+            return true
+        }
         if source >= 0 && BINDINGS[source].own == Own.Moved {
             report(ast.INFO[n].loc, "use of moved value '{{captures[i]}}'")
             return true
         }
-        // A non-Copy capture is moved into the closure env.
+        // A non-Copy capture is moved into the closure env. A global fn stays
+        // where it is: the closure calls it, or a store moves into it.
+        let capture_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
+        if source >= 0 && !BINDINGS[source].is_copy && BINDINGS[source].kind == BindKind.Global &&
+            types.kind_of(capture_type) == TK.Proc {
+            report(ast.INFO[n].loc, "cannot move '{{captures[i]}}' into a closure")
+            return true
+        }
+        // A non-Copy capture is moved into the closure env. Taking one from
+        // the enclosing closure's own env would empty it for its next run.
+        if source >= 0 && !BINDINGS[source].is_copy && BINDINGS[source].kind == BindKind.Capture {
+            capture_move_error(ast.INFO[n].loc, captures[i])
+            return true
+        }
         if source >= 0 && !BINDINGS[source].is_copy {
             if borrow_covers(captures[i]) {
                 report(ast.INFO[n].loc, "cannot move '{{captures[i]}}' into a closure while borrowed")
@@ -1768,7 +1944,8 @@ fn check_closure(n: int) -> bool {
     // The body reads its captures, not the outer bindings.
     for k in 0..captures.len {
         let capture_type = if k < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[k] } else { types.NO_TYPE }
-        push_b(captures[k], capture_type)
+        let capture = push_b(captures[k], capture_type)
+        BINDINGS[capture].kind = BindKind.Capture
     }
     // The body runs later: outer holders stay as they are.
     push_frame([]int {}, false, DEPTH, true)
@@ -2006,10 +2183,28 @@ fn check_stmt(n: int) -> bool {
                 if ast.NODES[n].c != ast.NONE {
                     failed = check_stmt(ast.NODES[n].c)
                 }
+                // Only an arm that can reach the end of the `if` flows on: a
+                // move before a `return` does not poison the code after it.
                 if !failed {
-                    join_moved(after_then)
-                    join_refs(after_then)
-                    union_borrows(then_loans)
+                    let else_arm = ast.NODES[n].c
+                    if else_arm != ast.NONE && !stmt_continues(else_arm) {
+                        restore(after_then)
+                        set_borrows(then_loans)
+                    } else if !stmt_continues(ast.NODES[n].b) {
+                        // The `then` arm always leaves. When there is no `else`
+                        // arm, nothing after the `if` is reached on the `then`
+                        // path: restart from before the `if`. When the `else`
+                        // arm flows on, the current state (checked from before
+                        // the `if`) is already the join.
+                        if else_arm == ast.NONE {
+                            restore(before_arms)
+                            set_borrows(loans_before)
+                        }
+                    } else if stmt_continues(ast.NODES[n].b) {
+                        join_moved(after_then)
+                        join_refs(after_then)
+                        union_borrows(then_loans)
+                    }
                 }
             }
             snap_free(before_arms)
@@ -2229,70 +2424,120 @@ fn borrowck_modules() -> int {
             continue
         }
         let decls = typecheck.decls_of(root)
-        let imports = typecheck.imports_of(root)
         for i in 0..decls.len {
             let fn_decl = decls[i]
             if ast.NODES[fn_decl].kind != Kind.Fn || (ast.INFO[fn_decl].marks & ast.M_INTRINSIC) != 0 {
                 continue
             }
-            // Every binding of the last fn died at its `pop_to_depth(0)`, and
-            // no table outlives a fn with a binding index in it: empty the
-            // arena (keeping its capacity), as C frees each binding.
-            while BINDINGS.len > 0 {
-                pop(BINDINGS)
-            }
-            while ROOT_NAMES.len > 1 {
-                pop(ROOT_NAMES)
-            }
-            SNAP_TOP = 0
-            ACTIVE = []int {}
-            N_GLOBALS = 0
-            BORROWS = []Borrow {}
-            FRAMES = []Frame {}
-            DEPTH = 1
-            // `store.ITEMS`: each fully imported module, under its alias.
-            for k in 0..imports.len {
-                let import_node = imports[k]
-                if ast.NODES[import_node].kids.len > 0 || !ast.INFO[import_node].has_name {
-                    continue
-                }
-                let alias = push_b(ast.INFO[import_node].name, types.NO_TYPE)
-                BINDINGS[alias].kind = BindKind.Global
-                BINDINGS[alias].is_copy = true
-                BINDINGS[alias].is_module_alias = true
-            }
-            for g in 0..typecheck.GVARS.len {
-                if typecheck.GVARS[g].mod != m {
-                    continue
-                }
-                let global_var = typecheck.GVARS[g].var
-                if global_var != ast.NONE {
-                    let global = push_b(ast.INFO[global_var].name, ast.NODES[global_var].ty)
-                    BINDINGS[global].kind = BindKind.Global
-                }
-            }
-            N_GLOBALS = ACTIVE.len
-            if GLOBAL_NAMES_MOD != m {
-                GLOBAL_NAMES_MOD = m
-                map.clear(&mut GLOBAL_NAMES)
-                for k in 0..N_GLOBALS {
-                    map.put(&mut GLOBAL_NAMES, map.key_str(BINDINGS[ACTIVE[k]].name), ACTIVE[k])
-                }
-            }
-            let fn_type = ast.NODES[fn_decl].ty
-            let params = ast.NODES[fn_decl].kids
-            for k in 0..params.len {
-                let param_type = if fn_type != types.NO_TYPE && k < types.TYPES[fn_type].params.len { types.TYPES[fn_type].params[k] } else { types.NO_TYPE }
-                let param = push_b(ast.INFO[params[k]].name, param_type)
-                BINDINGS[param].kind = BindKind.Param
-            }
-            if ast.NODES[fn_decl].b != ast.NONE {
-                check_stmt(ast.NODES[fn_decl].b)
-            }
-            pop_to_depth(0)
+            check_fn(m, fn_decl)
         }
     }
+    check_generic_instances()
     return ERRN
+}
+
+/** *Check one fn of module `m`. */
+fn check_fn(m: int, fn_decl: int) {
+    let imports = typecheck.imports_of(typecheck.MODS[m].root)
+    // Every binding of the last fn died at its `pop_to_depth(0)`, and
+    // no table outlives a fn with a binding index in it: empty the
+    // arena (keeping its capacity), as C frees each binding.
+    while BINDINGS.len > 0 {
+        pop(BINDINGS)
+    }
+    while ROOT_NAMES.len > 1 {
+        pop(ROOT_NAMES)
+    }
+    SNAP_TOP = 0
+    ACTIVE = []int {}
+    N_GLOBALS = 0
+    BORROWS = []Borrow {}
+    FRAMES = []Frame {}
+    DEPTH = 1
+    // `store.ITEMS`: each fully imported module, under its alias.
+    for k in 0..imports.len {
+        let import_node = imports[k]
+        if ast.NODES[import_node].kids.len > 0 || !ast.INFO[import_node].has_name {
+            continue
+        }
+        let alias = push_b(ast.INFO[import_node].name, types.NO_TYPE)
+        BINDINGS[alias].kind = BindKind.Global
+        BINDINGS[alias].is_copy = true
+        BINDINGS[alias].is_module_alias = true
+    }
+    for g in 0..typecheck.GVARS.len {
+        if typecheck.GVARS[g].mod != m {
+            continue
+        }
+        let global_var = typecheck.GVARS[g].var
+        if global_var != ast.NONE {
+            let global = push_b(ast.INFO[global_var].name, ast.NODES[global_var].ty)
+            BINDINGS[global].kind = BindKind.Global
+        }
+    }
+    N_GLOBALS = ACTIVE.len
+    if GLOBAL_NAMES_MOD != m {
+        GLOBAL_NAMES_MOD = m
+        map.clear(&mut GLOBAL_NAMES)
+        for k in 0..N_GLOBALS {
+            map.put(&mut GLOBAL_NAMES, map.key_str(BINDINGS[ACTIVE[k]].name), ACTIVE[k])
+        }
+    }
+    let fn_type = ast.NODES[fn_decl].ty
+    let params = ast.NODES[fn_decl].kids
+    for k in 0..params.len {
+        let param_type = if fn_type != types.NO_TYPE && k < types.TYPES[fn_type].params.len { types.TYPES[fn_type].params[k] } else { types.NO_TYPE }
+        let param = push_b(ast.INFO[params[k]].name, param_type)
+        BINDINGS[param].kind = BindKind.Param
+    }
+    if ast.NODES[fn_decl].b != ast.NONE {
+        check_stmt(ast.NODES[fn_decl].b)
+    }
+    pop_to_depth(0)
+}
+
+/** *A generic body is checked once, with its type parameters Copy. Each */
+/** *instance that is not Copy at some of them checks it again with those */
+/** *not Copy, as the same code without generics: a copy of such a value is */
+/** *an error, and a move is marked for the IR. Once per fn and set of names. */
+fn check_generic_instances() {
+    let mut checked: Map<int> = map.new(0)
+    for i in 0..typecheck.MONOS.len {
+        let fn_decl = typecheck.MONOS[i].fn_
+        if fn_decl == ast.NONE {
+            continue
+        }
+        let names = ast.EXTRA[ast.ex(fn_decl)].strs
+        let args = typecheck.MONOS[i].args
+        let mut linear = []string {}
+        let mut key = "{{fn_decl}}"
+        let mut culprit = ""
+        for k in 0..names.len {
+            if k < args.len && args[k] != types.NO_TYPE && !types.is_copy(args[k]) {
+                push(linear, names[k])
+                key = "{{key}} {{names[k]}}"
+                if culprit.len == 0 {
+                    culprit = "`{{names[k]}}` is `{{types.type_name(args[k])}}`"
+                }
+            }
+        }
+        if linear.len == 0 || map.has(&mut checked, map.key_str(key)) {
+            continue
+        }
+        map.put(&mut checked, map.key_str(key), 1)
+        let m = typecheck.decl_mod(fn_decl)
+        if m == ast.NONE {
+            continue
+        }
+        LINEAR_PARAMS = linear
+        LINEAR_ERROR = []Diag {}
+        check_fn(m, fn_decl)
+        LINEAR_PARAMS = []string {}
+        if LINEAR_ERROR.len > 0 {
+            let fn_name = ast.INFO[fn_decl].name
+            report(LINEAR_ERROR[0].loc, "{{LINEAR_ERROR[0].msg}} (in `{{fn_name}}` where {{culprit}}, which is not Copy)")
+        }
+    }
 }
 
 /** *Forget the last run's state (see `ast.reset`). */
@@ -2316,4 +2561,6 @@ fn reset() {
     ROOT_NAMES = []string { "" }
     SNAP_POOL = []BindingSnap {}
     SNAP_TOP = 0
+    LINEAR_PARAMS = []string {}
+    LINEAR_ERROR = []Diag {}
 }

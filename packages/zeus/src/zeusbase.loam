@@ -172,6 +172,113 @@ fn intern_str(h: fn() -> string) -> int {
     return id
 }
 
+/** *Call an interned `fn()` handler by id. The id is Copy, so any number of
+ * closures can share one handler: intern it once, then each trigger wraps
+ * `invoke_fn(id)` in its own closure. A closure value itself has one owner. */
+fn invoke_fn(id: int) {
+    runtime.invoke_fn(id)
+}
+
+/** *Share an optional handler (a prop a recipe hands to several elements, or */
+/** *to a trailing block that may run again): interned once, owned by the */
+/** *scope being built. 0 when there is none. */
+fn share_handler(h: Option<fn()>) -> int {
+    if h.tag != OptionTag.Some {
+        return 0
+    }
+    return intern_fn(h.val)
+}
+
+/** *A reader of a shared handler: runs it by id. None for 0. */
+fn shared_handler(id: int) -> Option<fn()> {
+    if id == 0 {
+        return result.none(noop)
+    }
+    return result.some(fn() { runtime.invoke_fn(id) })
+}
+
+/** *The argument a shared `fn(int)` handler runs with (`shared_pick`). */
+let mut shared_pick_arg: int = 0
+
+/** *Share an optional `fn(int)` handler (`on_select`) between rows, as */
+/** *`share_handler` does. 0 when there is none. */
+fn share_pick(h: Option<fn(int)>) -> int {
+    if h.tag != OptionTag.Some {
+        return 0
+    }
+    let f = h.val
+    return intern_fn(fn() { f(shared_pick_arg) })
+}
+
+/** *A reader of a shared `fn(int)` handler. None for 0. */
+fn shared_pick(id: int) -> Option<fn(int)> {
+    if id == 0 {
+        return result.none(noop_int)
+    }
+    return result.some(fn(v: int) {
+        shared_pick_arg = v
+        runtime.invoke_fn(id)
+    })
+}
+
+/** *One key binding of a shared list: its handler runs by id. Copy. */
+struct SharedKey {
+    chord: string,
+    action: string,
+    id: int,
+    global: bool,
+}
+
+/** *Share a key list a recipe hands to a block that may run again: each */
+/** *handler is interned once, owned by the scope being built. */
+fn share_keys(keys: []KeyBind) -> []SharedKey {
+    let mut rest = keys
+    let mut last_first = []SharedKey {}
+    while rest.len > 0 {
+        let k = pop(rest)
+        push(last_first, SharedKey { chord: k.chord, action: k.action, id: share_handler(k.run), global: k.global })
+    }
+    let mut out = []SharedKey {}
+    while last_first.len > 0 {
+        push(out, pop(last_first))
+    }
+    return out
+}
+
+/** *A fresh key list over shared handlers (`share_keys`). */
+fn shared_keys(keys: []SharedKey) -> []KeyBind {
+    let mut out = []KeyBind {}
+    for i in 0..keys.len {
+        push(out, KeyBind(chord = keys[i].chord, action = keys[i].action, run = shared_handler(keys[i].id), global = keys[i].global))
+    }
+    return out
+}
+
+/** *What the shared style thunk running now returned (`shared_style`). */
+let mut shared_style_out: Style = Style {}
+
+/** *Share an optional style thunk between elements (a box and its label), */
+/** *as `share_handler` does. 0 when there is none. */
+fn share_style(s: Option<fn() -> Style>) -> int {
+    if s.tag != OptionTag.Some {
+        return 0
+    }
+    let f = s.val
+    return intern_fn(fn() { shared_style_out = f() })
+}
+
+/** *A reader of a shared style thunk. None for 0. */
+fn shared_style(id: int) -> Option<fn() -> Style> {
+    if id == 0 {
+        return result.none(no_style)
+    }
+    return result.some(fn() -> Style {
+        shared_style_out = Style {}
+        runtime.invoke_fn(id)
+        return shared_style_out
+    })
+}
+
 // --- scope owner ----------------------------------------------------------
 
 /** *Slot parents currently being built, innermost last. `ui_push` / `ui_pop` */
@@ -409,22 +516,16 @@ fn computed<T>(calc: fn() -> T) -> Signal<T> {
     // The output is reserved unbound: `T` may be a struct or a list with no
     // nameable default, and the first pull is what binds it.
     let out_id = arena.sig_alloc()
-    // A closure can only be persisted through an environment that is a plain int
-    // copy, and a `fn` value is not — so the body is stored in a raw signal cell
-    // (whose payload is typed bytes) and rehydrated by id inside the thunk. That
-    // is what makes one generic `computed<T>` possible for every `T`. The cell
-    // builtins take a plain id, so no generic `signal` / `get` is instantiated at
-    // a closure type.
-    let holder_id = __sig_push(calc)
+    // The interned thunk owns `calc` (its env holds it) and frees it with the
+    // memo row. The cell builtins take a plain id, so no generic `signal` /
+    // `get` is instantiated at a closure type.
     let fn_id = runtime.intern_fn(|| {
-        let reopened: fn() -> T = __sig_load(holder_id)
-        let value: T = reopened()
+        let value: T = calc()
         __sig_store(out_id, value)
     })
-    // The runtime alloc hooks filed both cells under the host rebuild scope; hand
-    // them to the scope that owns the memo row instead.
+    // The runtime alloc hooks filed the cell under the host rebuild scope; hand
+    // it to the scope that owns the memo row instead.
     arena.record_sig(owner, out_id)
-    arena.record_sig(owner, holder_id)
     arena.record_intern(fn_id, owner)
     let effect_id = track.alloc_memo(fn_id, effect_owner())
     track.set_rank(effect_id, 1 + track.current_rank())
@@ -1310,7 +1411,7 @@ fn install_keys(node: Node, keys: []KeyBind) -> Node {
     for i in 0..keys.len {
         let k = keys[i]
         let mut kfn = 0
-        if result.is_some(k.run) {
+        if k.run.tag == OptionTag.Some {
             kfn = intern_fn(k.run.val)
         } else {
             kfn = nodes.ui[node.id].click_fn
@@ -2639,7 +2740,8 @@ struct Anchor {
 //
 //     let __zv = __view_begin()        // first statement of the fn
 //     ...state, controller, keys...
-//     return __view_end(__zv, || { slot(Element(...), || { … }) })
+//     slot(Element(...), || { … })   // the tree, built in place
+//     return __view_end(__zv)
 //
 // The frame gives the component's state a pending owner (its root does not
 // exist yet), logs the effects it allocates, builds the tree, finds the one
@@ -2689,9 +2791,9 @@ fn __view_begin() -> int {
     return vf_token.len - 1
 }
 
-/** *Build the view under frame `frame` and close it. Emitted by the compiler. */
-fn __view_end(frame: int, build: fn()) -> Node {
-    build()
+/** *Close view frame `frame`: the component built its tree just before this */
+/** *call. Emitted by the compiler. */
+fn __view_end(frame: int) -> Node {
     let top = vf_token.len - 1
     if top != frame {
         panic("View frames closed out of order")
@@ -2849,19 +2951,18 @@ fn handler_if(on: bool, h: fn()) -> Option<fn()> {
     return result.none(noop)
 }
 
-/** *Run an optional handler; nothing when it is absent. */
-fn emit(h: Option<fn()>) {
-    if result.is_some(h) {
-        let f = h.val
-        f()
+/** *Run an optional handler; nothing when it is absent. Borrows it. */
+fn emit(h: &Option<fn()>) {
+    if h.tag == OptionTag.Some {
+        h.val()
     }
 }
 
-/** *`emit` for a handler that takes a value (`on_select(index)`). */
-fn emit_with<T>(h: Option<fn(T)>, v: T) {
-    if result.is_some(h) {
-        let f = h.val
-        f(v)
+/** *`emit` for a handler that takes a value (`on_select(index)`). Borrows */
+/** *the handler, as `emit` does. */
+fn emit_with<T>(h: &Option<fn(T)>, v: T) {
+    if h.tag == OptionTag.Some {
+        h.val(v)
     }
 }
 
@@ -2898,33 +2999,45 @@ fn set_focusable(id: int, on: int) {
 }
 
 /** *The behaviour props of `BoxProps` (focus, hover, press, entrance). */
-/** *`p.restyle` over `p.style`, as one thunk (`no_style` when neither is set). */
-fn layered_style(p: BoxProps) -> fn() -> Style {
-    if !result.is_some(p.restyle) {
-        if result.is_some(p.style) {
-            return p.style.val
+/** *`restyle` over `style`, as one thunk (`no_style` when neither is set). Takes
+ * the two options by value: each moves to its single owner. */
+fn layered_style(base_style: Option<fn() -> Style>, over_style: Option<fn() -> Style>) -> fn() -> Style {
+    if over_style.tag != OptionTag.Some {
+        if base_style.tag == OptionTag.Some {
+            return base_style.val
         }
         return no_style
     }
-    let over = p.restyle.val
-    if !result.is_some(p.style) {
+    let over = over_style.val
+    if base_style.tag != OptionTag.Some {
         return over
     }
-    let base = p.style.val
+    let base = base_style.val
     return fn() -> Style { return merge(base(), over()) }
 }
 
 /** *The behaviour props that need the element in the tree with its children */
 /** *built (`anchor`, `autofocus`, `trap`, `secure`). Each is an effect that */
 /** *reads a private ref, which fills at mount, so it first acts then — and */
-/** *again whenever the state it reads changes. */
-fn install_mounted(node: Node, p: BoxProps) {
+/** *again whenever the state it reads changes. Each prop moves to its single
+ * owner: the caller passes the fields, not the whole `BoxProps`. */
+fn install_mounted(
+    node: Node,
+    passThrough: bool,
+    on_resize: Option<fn(Rect)>,
+    on_drag: Option<fn()>,
+    on_context_menu: Option<fn()>,
+    anchor: Option<Anchor>,
+    autofocus: Option<fn() -> bool>,
+    trap: Option<fn() -> bool>,
+    secure: Option<fn() -> bool>
+) {
     let node_id = node.id
-    if p.passThrough {
+    if passThrough {
         nodes.ui[node_id].ptr_pass = u8(1)
     }
-    if result.is_some(p.on_resize) {
-        let h = p.on_resize.val
+    if on_resize.tag == OptionTag.Some {
+        let h = on_resize.val
         on_resize_id(node_id, || {
             h(Rect {
                 x: nodes.box[node_id].x, y: nodes.box[node_id].y,
@@ -2932,22 +3045,22 @@ fn install_mounted(node: Node, p: BoxProps) {
             })
         })
     }
-    if result.is_some(p.on_drag) {
-        arena.hook_set(node_id, arena.HOOK_DRAG, intern_fn(p.on_drag.val))
+    if on_drag.tag == OptionTag.Some {
+        arena.hook_set(node_id, arena.HOOK_DRAG, intern_fn(on_drag.val))
     }
-    if result.is_some(p.on_context_menu) {
-        arena.hook_set(node_id, arena.HOOK_CONTEXT, intern_fn(p.on_context_menu.val))
+    if on_context_menu.tag == OptionTag.Some {
+        arena.hook_set(node_id, arena.HOOK_CONTEXT, intern_fn(on_context_menu.val))
     }
-    if !result.is_some(p.anchor) &&
-        !result.is_some(p.autofocus) &&
-        !result.is_some(p.trap) &&
-        !result.is_some(p.secure) {
+    if anchor.tag != OptionTag.Some &&
+        autofocus.tag != OptionTag.Some &&
+        trap.tag != OptionTag.Some &&
+        secure.tag != OptionTag.Some {
         return
     }
     let me = ref()
     ref_fill(me, node_id)
-    if result.is_some(p.anchor) {
-        let a = p.anchor.val
+    if anchor.tag == OptionTag.Some {
+        let a = anchor.val
         node_effect(node, || {
             let id = ref_id(me)
             let t = ref_id(a.to)
@@ -2956,16 +3069,16 @@ fn install_mounted(node: Node, p: BoxProps) {
             }
         })
     }
-    if result.is_some(p.autofocus) {
-        let when = p.autofocus.val
+    if autofocus.tag == OptionTag.Some {
+        let when = autofocus.val
         node_effect(node, || {
             if ref_id(me) > 0 && when() {
                 arena.claim_focus(node_id)
             }
         })
     }
-    if result.is_some(p.trap) {
-        let when = p.trap.val
+    if trap.tag == OptionTag.Some {
+        let when = trap.val
         node_effect(node, || {
             if ref_id(me) > 0 {
                 if when() {
@@ -2976,8 +3089,8 @@ fn install_mounted(node: Node, p: BoxProps) {
             }
         })
     }
-    if result.is_some(p.secure) {
-        let when = p.secure.val
+    if secure.tag == OptionTag.Some {
+        let when = secure.val
         node_effect(node, || {
             if ref_id(me) > 0 {
                 arena.secure_set(node_id, when())
@@ -2986,20 +3099,38 @@ fn install_mounted(node: Node, p: BoxProps) {
     }
 }
 
-fn install_behaviour(node: Node, p: BoxProps) {
+/** *The non-mounted behaviour props (`focusable`, `roving`, `checked`, the
+ * label thunk, `on_hover`, `loading`, and the Copy scalars). Each prop moves
+ * to its single owner: the caller passes the fields. */
+fn install_behaviour(
+    node: Node,
+    captureText: bool,
+    focusable: Option<fn() -> bool>,
+    roving: Option<fn() -> bool>,
+    rovingGrab: bool,
+    checked: Option<fn() -> bool>,
+    hoverFade: bool,
+    pressScale: bool,
+    lift: int,
+    enter: int,
+    label: Option<fn() -> string>,
+    href: string,
+    on_hover: Option<fn(bool)>,
+    loading: Option<fn() -> bool>
+) {
     let node_id = node.id
-    if p.captureText {
+    if captureText {
         capture_text(node)
     }
-    if result.is_some(p.focusable) {
-        let f = p.focusable.val
+    if focusable.tag == OptionTag.Some {
+        let f = focusable.val
         node_effect(node, || {
             set_focusable(node_id, if f() { 1 } else { 0 })
         })
     }
-    if result.is_some(p.roving) {
-        let r = p.roving.val
-        let grab = p.rovingGrab
+    if roving.tag == OptionTag.Some {
+        let r = roving.val
+        let grab = rovingGrab
         node_effect(node, || {
             if r() {
                 set_focusable(node_id, 1)
@@ -3013,8 +3144,8 @@ fn install_behaviour(node: Node, p: BoxProps) {
             }
         })
     }
-    if result.is_some(p.checked) {
-        let c = p.checked.val
+    if checked.tag == OptionTag.Some {
+        let c = checked.val
         node_effect(node, || {
             let st = if c() { 2 } else { 1 }
             if int(nodes.ui[node_id].a11y_state) != st {
@@ -3024,33 +3155,33 @@ fn install_behaviour(node: Node, p: BoxProps) {
             }
         })
     }
-    if p.hoverFade {
+    if hoverFade {
         hover_fade(node)
     }
-    if p.pressScale {
+    if pressScale {
         press_scale(node)
     }
-    if p.lift >= 0 {
-        hover_lift(node, p.lift)
+    if lift >= 0 {
+        hover_lift(node, lift)
     }
-    if p.enter % 2 == 1 {
+    if enter % 2 == 1 {
         enter_fade(node)
     }
-    if (p.enter / 2) % 2 == 1 {
+    if (enter / 2) % 2 == 1 {
         enter_reveal(node)
     }
-    if p.enter >= Enter.Pop {
-        enter_motion(node, p.enter / Enter.Pop)
+    if enter >= Enter.Pop {
+        enter_motion(node, enter / Enter.Pop)
     }
-    if result.is_some(p.label) {
-        let l = p.label.val
+    if label.tag == OptionTag.Some {
+        let l = label.val
         node_effect(node, || { apply_str(node_id, SET.A11yLabel, l()) })
     }
-    if p.href.len > 0 {
-        nodes.ui[node_id].href = p.href
+    if href.len > 0 {
+        nodes.ui[node_id].href = href
     }
-    if result.is_some(p.on_hover) {
-        let h = p.on_hover.val
+    if on_hover.tag == OptionTag.Some {
+        let h = on_hover.val
         let hs = signal(0)
         let primed = signal(0)
         hover(node, hs)
@@ -3063,8 +3194,8 @@ fn install_behaviour(node: Node, p: BoxProps) {
             }
         })
     }
-    if result.is_some(p.loading) {
-        let b = p.loading.val
+    if loading.tag == OptionTag.Some {
+        let b = loading.val
         node_effect(node, || { loading(node_handle(node_id), b()) })
     }
 }
@@ -3389,11 +3520,11 @@ struct StateStyles {
     disabled: Option<fn() -> Style>,
 }
 
-fn has_state_styles(s: StateStyles) -> bool {
-    return result.is_some(s.hover) ||
-        result.is_some(s.press) ||
-        result.is_some(s.focus) ||
-        result.is_some(s.disabled)
+fn has_state_styles(s: &StateStyles) -> bool {
+    return s.hover.tag == OptionTag.Some ||
+        s.press.tag == OptionTag.Some ||
+        s.focus.tag == OptionTag.Some ||
+        s.disabled.tag == OptionTag.Some
 }
 
 /** *The node's raw paint values, to restore a key an overlay set and released. */
@@ -3418,7 +3549,7 @@ fn paint_rest(id: int) -> PaintRest {
 }
 
 /** *The overlay for interaction mask `m` (`arena.STATE_*` bits). */
-fn state_overlay(s: StateStyles, m: int) -> Style {
+fn state_overlay(s: &StateStyles, m: int) -> Style {
     let mut o = Style {}
     if (m & arena.STATE_HOVER) != 0 && result.is_some(s.hover) {
         o = merge(o, paint_only(s.hover.val()))
@@ -3452,8 +3583,8 @@ fn install_state_style(node: Node, base: fn() -> Style, states: StateStyles) {
 
 fn state_style_run(
     node_id: int,
-    base: fn() -> Style,
-    states: StateStyles,
+    base: &fn() -> Style,
+    states: &StateStyles,
     mask: Signal<int>,
     rest: PaintRest
 ) {
@@ -3487,7 +3618,7 @@ fn state_restore(id: int, a: Style, b: Style, rest: PaintRest) {
 }
 
 /** *One run of a style effect: diff against the last written `Style`. */
-fn style_run(node_id: int, style: fn() -> Style) {
+fn style_run(node_id: int, style: &fn() -> Style) {
     let next = style()
     style_apply(node_id, arena.style_last(node_id), next)
     arena.style_keep(node_id, next)
@@ -3863,31 +3994,31 @@ fn Component(node: Node, p: BoxProps) -> Node {
         set_prop_int(node, SET.Wrap, if p.multiline { 1 } else { 0 })
     }
     set_prop_str(node, SET.A11yRole, p.role)
-    if result.is_some(p.text) {
+    if p.text.tag == OptionTag.Some {
         prop_str(node, SET.Text, p.text.val)
     }
-    if result.is_some(p.on_click) {
+    if p.on_click.tag == OptionTag.Some {
         nodes.ui[node.id].click_fn = intern_fn(p.on_click.val)
         nodes.ui[node.id].focusable = 1
     }
-    if result.is_some(p.on_mouse_down) {
+    if p.on_mouse_down.tag == OptionTag.Some {
         nodes.ui[node.id].down_fn = intern_fn(p.on_mouse_down.val)
     }
-    if result.is_some(p.on_mouse_up) {
+    if p.on_mouse_up.tag == OptionTag.Some {
         nodes.ui[node.id].up_fn = intern_fn(p.on_mouse_up.val)
     }
     // Installed after the click handler, so a `key_bind_click` binding has
     // something to call.
     install_keys(node, p.keys)
-    if result.is_some(p.on_key_down) {
+    if p.on_key_down.tag == OptionTag.Some {
         nodes.ui[node.id].kdown_fn = intern_fn(p.on_key_down.val)
         nodes.ui[node.id].focusable = 1
     }
-    if result.is_some(p.on_key_up) {
+    if p.on_key_up.tag == OptionTag.Some {
         nodes.ui[node.id].kup_fn = intern_fn(p.on_key_up.val)
         nodes.ui[node.id].focusable = 1
     }
-    if result.is_some(p.on_key_press) {
+    if p.on_key_press.tag == OptionTag.Some {
         nodes.ui[node.id].kpress_fn = intern_fn(p.on_key_press.val)
         nodes.ui[node.id].focusable = 1
     }
@@ -3901,7 +4032,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
     if result.is_some(p.bind) {
         bind(node, p.bind.val)
     }
-    if result.is_some(p.visible) {
+    if p.visible.tag == OptionTag.Some {
         show(node, visible_signal(node, p.visible.val))
     }
     if p.press {
@@ -3953,7 +4084,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
     if p.rowHeight != 0 {
         nodes.tree[node.id].row_h = p.rowHeight
     }
-    if result.is_some(p.rebuild) {
+    if p.rebuild.tag == OptionTag.Some {
         arena.set_list_fn(node.id, intern_fn(p.rebuild.val))
     }
     if k == 7 {
@@ -4008,18 +4139,43 @@ fn Component(node: Node, p: BoxProps) -> Node {
         focus: p.focusStyle,
         disabled: p.disabledStyle,
     }
-    let styled_at_all = result.is_some(p.style) || result.is_some(p.restyle)
-    let style = layered_style(p)
+    let styled_at_all = p.style.tag == OptionTag.Some || p.restyle.tag == OptionTag.Some
+    let style = layered_style(p.style, p.restyle)
     if has_state_styles(states) {
-        if result.is_some(p.pressStyle) {
+        if states.press.tag == OptionTag.Some {
             nodes.anim[node.id].press = 1
         }
         install_state_style(node, style, states)
     } else if styled_at_all {
         install_style(node, style)
     }
-    install_behaviour(node, p)
-    install_mounted(node, p)
+    install_behaviour(
+        node,
+        p.captureText,
+        p.focusable,
+        p.roving,
+        p.rovingGrab,
+        p.checked,
+        p.hoverFade,
+        p.pressScale,
+        p.lift,
+        p.enter,
+        p.label,
+        p.href,
+        p.on_hover,
+        p.loading
+    )
+    install_mounted(
+        node,
+        p.passThrough,
+        p.on_resize,
+        p.on_drag,
+        p.on_context_menu,
+        p.anchor,
+        p.autofocus,
+        p.trap,
+        p.secure
+    )
     if result.is_some(p.ref) {
         ref_fill(p.ref.val, node.id)
     }
@@ -4053,8 +4209,21 @@ fn progress_tween(n: Node, signal_id: int, v: int, sweep: bool) {
     }
 }
 
-/** *Run `build` with `host` as the parent. Trailing blocks lower to this. */
-fn slot(host: Node, build: fn()) -> Node {
+/** *Open `host` as the parent of what is built next. A trailing block in */
+/** *statement position lowers to `slot_open(host)`, its statements in place, */
+/** *then `slot_close()`: no closure is made. */
+fn slot_open(host: Node) {
+    ui_push(host.id)
+}
+
+/** *Close the parent `slot_open` opened. */
+fn slot_close() {
+    ui_pop()
+}
+
+/** *Run `build` with `host` as the parent. A trailing block in value */
+/** *position lowers to this. */
+fn slot(host: Node, build: &fn()) -> Node {
     ui_push(host.id)
     build()
     ui_pop()
@@ -4063,7 +4232,7 @@ fn slot(host: Node, build: fn()) -> Node {
 
 /** *Compiler trailing-block sugar until `slot` is the emitted name. */
 fn __ui_scope(node: Node, build: fn()) -> Node {
-    return slot(node, build)
+    return slot(node, &build)
 }
 
 fn ui_emit(node: Node) -> Node {
