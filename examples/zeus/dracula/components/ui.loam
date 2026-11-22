@@ -6,6 +6,7 @@ import "zeus:router"
 import "zui:spacing"
 import "zeus"
 import "zui"
+import "std:result"
 
 /** *Label, value, caption triples as stat cards that wrap across the row. */
 fn StatGrid(cells: []string) -> Node {
@@ -55,12 +56,14 @@ fn stat_grid_live(p: Signal<[]string>) -> Node {
 
 /** *What a dead RPC looks like on a page, with the way out. */
 fn ServerDown(retry: fn()) -> Node {
+    // The block may run again, so it reads the handler by its Copy id.
+    let retry_id = zeus.share_handler(result.some(retry))
     return zui.Empty(
         icon = zeus.IC_INFO,
         title = "The data server did not answer",
         body = "Start it with ./bin/zeli serve examples/zeus/dracula --target macos, then Retry.",
     ) {
-        zui.Button(label = "Retry", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = retry)
+        zui.Button(label = "Retry", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = zeus.shared_handler(retry_id))
     }
 }
 

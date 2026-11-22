@@ -4404,7 +4404,7 @@ int32_t loam_parser_parse_case(Parser * p);
 int32_t loam_parser_parse_stmt(Parser * p);
 int32_t loam_parser_parse_block(Parser * p);
 loam_vec loam_parser_parse_params(Parser * p);
-void loam_parser_frame_component(Parser * p, int32_t body, Loc loc);
+void loam_parser_frame_component(Parser * p, int32_t body, Loc loc, bool returns);
 loam_vec loam_parser_type_params(Parser * p);
 int32_t loam_parser_parse_fn(Parser * p);
 int32_t loam_parser_parse_struct(Parser * p);
@@ -8180,13 +8180,13 @@ bb0:;
 #line 788
     _l87 = loam_vec_new();
     loam_ir_GLOBAL_LOCAL_SET = loam_vec_retain(&_l87);
-#line 2494
+#line 2497
     _l88 = loam_vec_new();
     loam_ir_DROP_SLOT = loam_vec_retain(&_l88);
-#line 2939
+#line 2942
     _l89 = loam_vec_new();
     loam_ir_CLOS_NODES = loam_vec_retain(&_l89);
-#line 2940
+#line 2943
     _l90 = loam_vec_new();
     loam_ir_CLOS_MODS = loam_vec_retain(&_l90);
 #line 18
@@ -21540,328 +21540,363 @@ bb11:;
     goto bb3;
 }
 
-#line 1818
-void loam_parser_frame_component(Parser * p, int32_t body, Loc loc) {
-    bool _l11;
-    int32_t _l13;
+#line 1819
+void loam_parser_frame_component(Parser * p, int32_t body, Loc loc, bool returns) {
+    bool _l12;
     int32_t _l14;
     int32_t _l15;
-    bool _l16;
-    int32_t _l17;
+    int32_t _l16;
+    bool _l17;
     int32_t _l18;
     int32_t _l19;
-    bool _l20;
-    int32_t _l21;
-    loam_vec _l22;
+    int32_t _l20;
+    bool _l21;
+    int32_t _l22;
     loam_vec _l23;
-    int32_t _l24;
+    loam_vec _l24;
     int32_t _l25;
     int32_t _l26;
     int32_t _l27;
     int32_t _l28;
     int32_t _l29;
-    bool _l30;
-    int32_t _l31;
+    int32_t _l30;
+    bool _l31;
     int32_t _l32;
     int32_t _l33;
-    bool _l34;
-    int32_t _l35;
-    int32_t _l36;
+    int32_t _l34;
+    bool _l35;
+    bool _l36;
+    bool _l37;
     bool _l38;
     int32_t _l39;
     int32_t _l40;
     int32_t _l41;
     bool _l42;
-    int32_t _l43;
+    bool _l43;
     int32_t _l44;
     int32_t _l45;
-    bool _l46;
-    int32_t _l47;
+    bool _l47;
     int32_t _l48;
-    bool _l49;
+    int32_t _l49;
     int32_t _l50;
-    int32_t _l51;
+    bool _l51;
     int32_t _l52;
-    bool _l53;
+    int32_t _l53;
     int32_t _l54;
-    int32_t _l55;
+    bool _l55;
     int32_t _l56;
-    bool _l57;
+    int32_t _l57;
+    bool _l58;
     int32_t _l59;
-    loam_str _l60;
-    loam_str _l61 = {0};
+    int32_t _l60;
+    int32_t _l61;
     bool _l62;
     int32_t _l63;
     int32_t _l64;
     int32_t _l65;
-    int32_t _l66;
-    loam_vec _l67 = {0};
-    loam_str _l68;
-    bool _l69;
-    int32_t _l70;
-    int64_t _l71;
+    bool _l66;
+    int32_t _l68;
+    loam_str _l69;
+    loam_str _l70 = {0};
+    bool _l71;
     int32_t _l72;
     int32_t _l73;
-    loam_str _l74;
+    int32_t _l74;
     int32_t _l75;
-    int32_t _l76;
+    loam_vec _l76 = {0};
     loam_str _l77;
-    int32_t _l78;
+    bool _l78;
     int32_t _l79;
-    loam_vec _l80 = {0};
+    int64_t _l80;
     int32_t _l81;
     int32_t _l82;
     loam_str _l83;
     int32_t _l84;
     int32_t _l85;
-    loam_vec _l86 = {0};
+    loam_str _l86;
     int32_t _l87;
     int32_t _l88;
-    loam_str _l89;
+    loam_vec _l89 = {0};
     int32_t _l90;
     int32_t _l91;
-    loam_vec _l92 = {0};
-    loam_vec _l93;
-    int32_t _l94;
+    int32_t _l92;
+    int32_t _l93;
+    loam_str _l94;
     int32_t _l95;
     int32_t _l96;
-    int32_t _l97;
+    loam_vec _l97 = {0};
     int32_t _l98;
-    bool _l99;
-    loam_vec * _l100;
+    int32_t _l99;
+    loam_str _l100;
     int32_t _l101;
     int32_t _l102;
-    int32_t _l103;
-    int32_t _l104;
-    loam_vec * _l105;
-    loam_vec * _l106;
+    loam_vec _l103 = {0};
+    loam_vec _l104;
+    int32_t _l105;
+    int32_t _l106;
     int32_t _l107;
+    int32_t _l108;
+    int32_t _l109;
+    bool _l110;
+    loam_vec * _l111;
+    int32_t _l112;
+    int32_t _l113;
+    int32_t _l114;
+    int32_t _l115;
+    loam_vec * _l116;
+    loam_vec * _l117;
+    int32_t _l118;
 bb0:;
-#line 1819
-    _l13 = loam_ast_NODES.len;
-    (void)loam_idx(body, _l13, "packages/loam/compiler/parser.loam", 1819);
-    _l14 = ((Node *)(loam_ast_NODES.ptr))[body].kind;
-    _l15 = 6;
-    _l16 = (_l14 != _l15);
-    _l11 = _l16;
-    if (_l16) goto bb2; else goto bb1;
+#line 1820
+    _l14 = loam_ast_NODES.len;
+    (void)loam_idx(body, _l14, "packages/loam/compiler/parser.loam", 1820);
+    _l15 = ((Node *)(loam_ast_NODES.ptr))[body].kind;
+    _l16 = 6;
+    _l17 = (_l15 != _l16);
+    _l12 = _l17;
+    if (_l17) goto bb2; else goto bb1;
 bb1:;
-    _l17 = loam_ast_NODES.len;
-    (void)loam_idx(body, _l17, "packages/loam/compiler/parser.loam", 1819);
-    _l18 = ((Node *)(loam_ast_NODES.ptr))[body].kids.len;
-    _l19 = 0;
-    _l20 = (_l18 == _l19);
-    _l11 = _l20;
+    _l18 = loam_ast_NODES.len;
+    (void)loam_idx(body, _l18, "packages/loam/compiler/parser.loam", 1820);
+    _l19 = ((Node *)(loam_ast_NODES.ptr))[body].kids.len;
+    _l20 = 0;
+    _l21 = (_l19 == _l20);
+    _l12 = _l21;
     goto bb2;
 bb2:;
-    if (_l11) goto bb3; else goto bb4;
+    if (_l12) goto bb3; else goto bb4;
 bb3:;
     return;
 bb4:;
-#line 1822
-    _l21 = loam_ast_NODES.len;
-    (void)loam_idx(body, _l21, "packages/loam/compiler/parser.loam", 1822);
-    _l22 = ((Node *)(loam_ast_NODES.ptr))[body].kids;
-    loam_vec_retain(&_l22);
-    _l23 = loam_vec_retain(&_l22);
 #line 1823
-    _l24 = _l23.len;
-    _l25 = 1;
-    _l26 = (_l24 - _l25);
-    _l27 = _l23.len;
-    (void)loam_idx(_l26, _l27, "packages/loam/compiler/parser.loam", 1823);
-    _l28 = ((int32_t *)(_l23.ptr))[_l26];
-    _l29 = _l28;
+    _l22 = loam_ast_NODES.len;
+    (void)loam_idx(body, _l22, "packages/loam/compiler/parser.loam", 1823);
+    _l23 = ((Node *)(loam_ast_NODES.ptr))[body].kids;
+    loam_vec_retain(&_l23);
+    _l24 = loam_vec_retain(&_l23);
 #line 1824
-    _l31 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l31, "packages/loam/compiler/parser.loam", 1824);
-    _l32 = ((Node *)(loam_ast_NODES.ptr))[_l29].kind;
-    _l33 = 12;
-    _l34 = (_l32 != _l33);
-    _l30 = _l34;
-    if (_l34) goto bb6; else goto bb5;
+    _l25 = _l24.len;
+    _l26 = 1;
+    _l27 = (_l25 - _l26);
+    _l28 = _l24.len;
+    (void)loam_idx(_l27, _l28, "packages/loam/compiler/parser.loam", 1824);
+    _l29 = ((int32_t *)(_l24.ptr))[_l27];
+    _l30 = _l29;
+#line 1825
+    _l31 = returns;
+    if (returns) goto bb5; else goto bb6;
 bb5:;
-    _l35 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l35, "packages/loam/compiler/parser.loam", 1824);
-    _l36 = ((Node *)(loam_ast_NODES.ptr))[_l29].a;
-    _l38 = (_l36 == loam_ast_NONE);
-    _l30 = _l38;
+    _l32 = loam_ast_NODES.len;
+    (void)loam_idx(_l30, _l32, "packages/loam/compiler/parser.loam", 1825);
+    _l33 = ((Node *)(loam_ast_NODES.ptr))[_l30].kind;
+    _l34 = 15;
+    _l35 = (_l33 == _l34);
+    _l31 = _l35;
     goto bb6;
 bb6:;
-    if (_l30) goto bb7; else goto bb8;
-bb7:;
-#line 1825
-    loam_vec_drop(&_l23);
-    loam_vec_drop(&_l22);
-    return;
-bb8:;
-#line 1827
+    _l36 = _l31;
+#line 1826
     _l39 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l39, "packages/loam/compiler/parser.loam", 1827);
-    _l40 = ((Node *)(loam_ast_NODES.ptr))[_l29].a;
-    _l41 = _l40;
-#line 1828
-    _l43 = loam_ast_NODES.len;
-    (void)loam_idx(_l41, _l43, "packages/loam/compiler/parser.loam", 1828);
-    _l44 = ((Node *)(loam_ast_NODES.ptr))[_l41].kind;
-    _l45 = 20;
-    _l46 = (_l44 != _l45);
-    _l42 = _l46;
-    if (_l46) goto bb10; else goto bb9;
+    (void)loam_idx(_l30, _l39, "packages/loam/compiler/parser.loam", 1826);
+    _l40 = ((Node *)(loam_ast_NODES.ptr))[_l30].kind;
+    _l41 = 12;
+    _l42 = (_l40 != _l41);
+    _l38 = _l42;
+    if (_l42) goto bb7; else goto bb8;
+bb7:;
+    _l43 = (!_l36);
+    _l38 = _l43;
+    goto bb8;
+bb8:;
+    _l37 = _l38;
+    if (_l38) goto bb10; else goto bb9;
 bb9:;
-    _l47 = loam_ast_NODES.len;
-    (void)loam_idx(_l41, _l47, "packages/loam/compiler/parser.loam", 1828);
-    _l48 = ((Node *)(loam_ast_NODES.ptr))[_l41].a;
-    _l49 = (_l48 == loam_ast_NONE);
-    _l42 = _l49;
+    _l44 = loam_ast_NODES.len;
+    (void)loam_idx(_l30, _l44, "packages/loam/compiler/parser.loam", 1826);
+    _l45 = ((Node *)(loam_ast_NODES.ptr))[_l30].a;
+    _l47 = (_l45 == loam_ast_NONE);
+    _l37 = _l47;
     goto bb10;
 bb10:;
-    if (_l42) goto bb11; else goto bb12;
+    if (_l37) goto bb11; else goto bb12;
 bb11:;
-#line 1829
+#line 1827
+    loam_vec_drop(&_l24);
     loam_vec_drop(&_l23);
-    loam_vec_drop(&_l22);
     return;
 bb12:;
-#line 1831
-    _l50 = loam_ast_NODES.len;
-    (void)loam_idx(_l41, _l50, "packages/loam/compiler/parser.loam", 1831);
-    _l51 = ((Node *)(loam_ast_NODES.ptr))[_l41].a;
-    _l52 = _l51;
-#line 1832
-    _l54 = loam_ast_NODES.len;
-    (void)loam_idx(_l52, _l54, "packages/loam/compiler/parser.loam", 1832);
-    _l55 = ((Node *)(loam_ast_NODES.ptr))[_l52].kind;
-    _l56 = 23;
-    _l57 = (_l55 != _l56);
-    _l53 = _l57;
-    if (_l57) goto bb14; else goto bb13;
+#line 1829
+    _l48 = loam_ast_NODES.len;
+    (void)loam_idx(_l30, _l48, "packages/loam/compiler/parser.loam", 1829);
+    _l49 = ((Node *)(loam_ast_NODES.ptr))[_l30].a;
+    _l50 = _l49;
+#line 1830
+    _l52 = loam_ast_NODES.len;
+    (void)loam_idx(_l50, _l52, "packages/loam/compiler/parser.loam", 1830);
+    _l53 = ((Node *)(loam_ast_NODES.ptr))[_l50].kind;
+    _l54 = 20;
+    _l55 = (_l53 != _l54);
+    _l51 = _l55;
+    if (_l55) goto bb14; else goto bb13;
 bb13:;
-    _l59 = loam_ast_INFO.len;
-    (void)loam_idx(_l52, _l59, "packages/loam/compiler/parser.loam", 1832);
-    _l60 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l52].name;
-    _l61 = ((loam_str){(const char *)"slot", 4});
-    _l62 = !loam_fmt_eq(_l60, _l61);
-    _l53 = _l62;
+    _l56 = loam_ast_NODES.len;
+    (void)loam_idx(_l50, _l56, "packages/loam/compiler/parser.loam", 1830);
+    _l57 = ((Node *)(loam_ast_NODES.ptr))[_l50].a;
+    _l58 = (_l57 == loam_ast_NONE);
+    _l51 = _l58;
     goto bb14;
 bb14:;
-    if (_l53) goto bb15; else goto bb16;
+    if (_l51) goto bb15; else goto bb16;
 bb15:;
-#line 1833
-    loam_str_release(&_l61);
+#line 1831
+    loam_vec_drop(&_l24);
     loam_vec_drop(&_l23);
-    loam_vec_drop(&_l22);
     return;
 bb16:;
+#line 1833
+    _l59 = loam_ast_NODES.len;
+    (void)loam_idx(_l50, _l59, "packages/loam/compiler/parser.loam", 1833);
+    _l60 = ((Node *)(loam_ast_NODES.ptr))[_l50].a;
+    _l61 = _l60;
+#line 1834
+    _l63 = loam_ast_NODES.len;
+    (void)loam_idx(_l61, _l63, "packages/loam/compiler/parser.loam", 1834);
+    _l64 = ((Node *)(loam_ast_NODES.ptr))[_l61].kind;
+    _l65 = 23;
+    _l66 = (_l64 != _l65);
+    _l62 = _l66;
+    if (_l66) goto bb18; else goto bb17;
+bb17:;
+    _l68 = loam_ast_INFO.len;
+    (void)loam_idx(_l61, _l68, "packages/loam/compiler/parser.loam", 1834);
+    _l69 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l61].name;
+    _l70 = ((loam_str){(const char *)"slot", 4});
+    _l71 = !loam_fmt_eq(_l69, _l70);
+    _l62 = _l71;
+    goto bb18;
+bb18:;
+    if (_l62) goto bb19; else goto bb20;
+bb19:;
 #line 1835
-    _l64 = 15;
-    _l65 = 0;
-    _l66 = 0;
-    _l67 = loam_vec_new();
-    _l68 = ((loam_str){(const char *)"", 0});
-    _l69 = false;
-    _l70 = 0;
-    _l71 = (int64_t)_l70;
-        {
-        loam_vec_retain(&_l67);
-    _l63 = loam_ast_add_plain(_l64, loc, _l65, _l66, _l41, loam_ast_NONE, _l67, _l68, _l69, _l71);
-    }
-    _l72 = _l63;
-#line 1836
-    _l74 = ((loam_str){(const char *)"__zv", 4});
-    _l73 = loam_parser_ident_node(p, _l74, loc);
-    _l75 = _l73;
+    loam_str_release(&_l70);
+    loam_vec_drop(&_l24);
+    loam_vec_drop(&_l23);
+    return;
+bb20:;
 #line 1837
-    _l77 = ((loam_str){(const char *)"__view_end", 10});
-    _l76 = loam_parser_ident_node(p, _l77, loc);
-    _l78 = _l76;
-#line 1838
-    _l80 = loam_vec_new();
-    loam_vec_push(&_l80, &_l75, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1838);
+    _l73 = 15;
+    _l74 = 0;
+    _l75 = 0;
+    _l76 = loam_vec_new();
+    _l77 = ((loam_str){(const char *)"", 0});
+    _l78 = false;
+    _l79 = 0;
+    _l80 = (int64_t)_l79;
         {
-        loam_vec_retain(&_l80);
-    _l79 = loam_parser_call_node(p, _l78, _l80, loc);
+        loam_vec_retain(&_l76);
+    _l72 = loam_ast_add_plain(_l73, loc, _l74, _l75, _l50, loam_ast_NONE, _l76, _l77, _l78, _l80);
     }
-    _l81 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l81, "packages/loam/compiler/parser.loam", 1838);
-    ((Node *)(loam_ast_NODES.ptr))[_l29].a = _l79;
-#line 1839
-    _l83 = ((loam_str){(const char *)"__view_begin", 12});
+    _l81 = _l72;
+#line 1838
+    _l83 = ((loam_str){(const char *)"__zv", 4});
     _l82 = loam_parser_ident_node(p, _l83, loc);
     _l84 = _l82;
-#line 1840
-    _l86 = loam_vec_new();
-        {
-        loam_vec_retain(&_l86);
-    _l85 = loam_parser_call_node(p, _l84, _l86, loc);
-    }
+#line 1839
+    _l86 = ((loam_str){(const char *)"__view_end", 10});
+    _l85 = loam_parser_ident_node(p, _l86, loc);
     _l87 = _l85;
+#line 1840
+    _l89 = loam_vec_new();
+    loam_vec_push(&_l89, &_l84, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1840);
+        {
+        loam_vec_retain(&_l89);
+    _l88 = loam_parser_call_node(p, _l87, _l89, loc);
+    }
+    _l90 = loam_ast_NODES.len;
+    (void)loam_idx(_l30, _l90, "packages/loam/compiler/parser.loam", 1840);
+    ((Node *)(loam_ast_NODES.ptr))[_l30].a = _l88;
 #line 1841
-    _l89 = ((loam_str){(const char *)"__zv", 4});
-    _l90 = 0;
-    _l88 = loam_parser_var_node(p, _l89, loam_ast_NONE, _l87, _l90, loc);
-    _l91 = _l88;
+    _l91 = 12;
+    _l92 = loam_ast_NODES.len;
+    (void)loam_idx(_l30, _l92, "packages/loam/compiler/parser.loam", 1841);
+    ((Node *)(loam_ast_NODES.ptr))[_l30].kind = _l91;
 #line 1842
-    _l92 = loam_vec_new();
-    loam_vec_push(&_l92, &_l91, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1842);
-    _l93 = loam_vec_move(&_l92);
+    _l94 = ((loam_str){(const char *)"__view_begin", 12});
+    _l93 = loam_parser_ident_node(p, _l94, loc);
+    _l95 = _l93;
 #line 1843
-    _l94 = 0;
-    _l95 = _l23.len;
-    _l96 = 1;
-    _l97 = (_l95 - _l96);
-    _l98 = _l94;
-    goto bb17;
-bb17:;
-    _l99 = (_l98 < _l97);
-    if (_l99) goto bb18; else goto bb20;
-bb18:;
+    _l97 = loam_vec_new();
+        {
+        loam_vec_retain(&_l97);
+    _l96 = loam_parser_call_node(p, _l95, _l97, loc);
+    }
+    _l98 = _l96;
 #line 1844
-    _l100 = &_l93;
-    _l101 = _l23.len;
-    (void)loam_idx(_l98, _l101, "packages/loam/compiler/parser.loam", 1844);
-    _l102 = ((int32_t *)(_l23.ptr))[_l98];
-    loam_vec_push(_l100, &_l102, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1844);
-    goto bb19;
-bb19:;
-#line 1843
-    _l103 = 1;
-    _l104 = (_l98 + _l103);
-    _l98 = _l104;
-    goto bb17;
-bb20:;
+    _l100 = ((loam_str){(const char *)"__zv", 4});
+    _l101 = 0;
+    _l99 = loam_parser_var_node(p, _l100, loam_ast_NONE, _l98, _l101, loc);
+    _l102 = _l99;
+#line 1845
+    _l103 = loam_vec_new();
+    loam_vec_push(&_l103, &_l102, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1845);
+    _l104 = loam_vec_move(&_l103);
 #line 1846
-    _l105 = &_l93;
-    loam_vec_push(_l105, &_l72, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1846);
+    _l105 = 0;
+    _l106 = _l24.len;
+    _l107 = 1;
+    _l108 = (_l106 - _l107);
+    _l109 = _l105;
+    goto bb21;
+bb21:;
+    _l110 = (_l109 < _l108);
+    if (_l110) goto bb22; else goto bb24;
+bb22:;
 #line 1847
-    _l106 = &_l93;
-    loam_vec_push(_l106, &_l29, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1847);
-#line 1848
-    _l107 = loam_ast_NODES.len;
-    (void)loam_idx(body, _l107, "packages/loam/compiler/parser.loam", 1848);
+    _l111 = &_l104;
+    _l112 = _l24.len;
+    (void)loam_idx(_l109, _l112, "packages/loam/compiler/parser.loam", 1847);
+    _l113 = ((int32_t *)(_l24.ptr))[_l109];
+    loam_vec_push(_l111, &_l113, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1847);
+    goto bb23;
+bb23:;
+#line 1846
+    _l114 = 1;
+    _l115 = (_l109 + _l114);
+    _l109 = _l115;
+    goto bb21;
+bb24:;
+#line 1849
+    _l116 = &_l104;
+    loam_vec_push(_l116, &_l81, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1849);
+#line 1850
+    _l117 = &_l104;
+    loam_vec_push(_l117, &_l30, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1850);
+#line 1851
+    _l118 = loam_ast_NODES.len;
+    (void)loam_idx(body, _l118, "packages/loam/compiler/parser.loam", 1851);
     {
         loam_vec _repl = ((Node *)(loam_ast_NODES.ptr))[body].kids;
-        ((Node *)(loam_ast_NODES.ptr))[body].kids = loam_vec_retain(&_l93);
+        ((Node *)(loam_ast_NODES.ptr))[body].kids = loam_vec_retain(&_l104);
     loam_vec_drop(&_repl);
     }
-#line 1818
-    loam_vec_drop(&_l93);
-    loam_vec_drop(&_l92);
-    loam_str_release(&_l89);
-    loam_vec_drop(&_l86);
+#line 1819
+    loam_vec_drop(&_l104);
+    loam_vec_drop(&_l103);
+    loam_str_release(&_l100);
+    loam_vec_drop(&_l97);
+    loam_str_release(&_l94);
+    loam_vec_drop(&_l89);
+    loam_str_release(&_l86);
     loam_str_release(&_l83);
-    loam_vec_drop(&_l80);
     loam_str_release(&_l77);
-    loam_str_release(&_l74);
-    loam_str_release(&_l68);
-    loam_vec_drop(&_l67);
-    loam_str_release(&_l61);
+    loam_vec_drop(&_l76);
+    loam_str_release(&_l70);
+    loam_vec_drop(&_l24);
     loam_vec_drop(&_l23);
-    loam_vec_drop(&_l22);
     return;
 }
 
-#line 1852
+#line 1855
 loam_vec loam_parser_type_params(Parser * p) {
     loam_vec _l9 = {0};
     loam_vec _l10;
@@ -21877,56 +21912,56 @@ loam_vec loam_parser_type_params(Parser * p) {
     int32_t _l20;
     bool _l21;
 bb0:;
-#line 1853
+#line 1856
     _l9 = loam_vec_new();
     _l10 = loam_vec_move(&_l9);
     goto bb1;
 bb1:;
-#line 1854
+#line 1857
     _l11 = true;
     if (_l11) goto bb2; else goto bb3;
 bb2:;
-#line 1855
+#line 1858
     _l13 = 1;
     _l12 = loam_parser_eat(p, _l13);
     _l14 = (!_l12);
     if (_l14) goto bb4; else goto bb5;
 bb3:;
-#line 1864
+#line 1867
     loam_parser_consume_gt(p);
-#line 1865
+#line 1868
     loam_str_release(&_l15);
     loam_vec_drop_owned(&_l9, sizeof(loam_str), loam_elem_release_1);
     return _l10;
 bb4:;
-#line 1856
+#line 1859
     _l15 = ((loam_str){(const char *)"expected type parameter name", 28});
     loam_parser_error(p, _l15);
-#line 1857
+#line 1860
     loam_str_release(&_l15);
     goto bb3;
 bb5:;
-#line 1859
+#line 1862
     _l16 = &_l10;
     _l18 = (p)->prev;
     _l17 = loam_parser_tok_text(p, _l18);
-    loam_vec_push_take(_l16, &_l17, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/parser.loam", 1859);
-#line 1860
+    loam_vec_push_take(_l16, &_l17, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/parser.loam", 1862);
+#line 1863
     _l20 = 8;
     _l19 = loam_parser_eat(p, _l20);
     _l21 = (!_l19);
     if (_l21) goto bb6; else goto bb7;
 bb6:;
-#line 1861
+#line 1864
     loam_str_release(&_l15);
     goto bb3;
 bb7:;
-#line 1854
+#line 1857
     loam_str_release(&_l15);
     goto bb1;
 }
 
-#line 1869
+#line 1872
 int32_t loam_parser_parse_fn(Parser * p) {
     Loc _l9;
     Token _l10;
@@ -21958,50 +21993,51 @@ int32_t loam_parser_parse_fn(Parser * p) {
     int32_t _l37;
     int32_t _l38;
     int32_t _l39;
-    NodeBuild _l40;
-    int32_t _l41;
-    NodeBuild _l42;
-    bool _l43;
-    int32_t _l44;
+    bool _l40;
+    NodeBuild _l41;
+    int32_t _l42;
+    NodeBuild _l43;
+    bool _l44;
+    int32_t _l45;
 bb0:;
-#line 1870
+#line 1873
     _l10 = (p)->prev;
     _l9 = loam_parser_tloc(p, _l10);
     _l11 = _l9;
-#line 1871
+#line 1874
     _l13 = 1;
     _l12 = loam_parser_eat(p, _l13);
     _l14 = (!_l12);
     if (_l14) goto bb1; else goto bb2;
 bb1:;
-#line 1872
+#line 1875
     _l15 = ((loam_str){(const char *)"expected function name", 22});
     loam_parser_error(p, _l15);
-#line 1873
+#line 1876
     _l16 = loam_parser_fail(p);
     loam_str_release(&_l15);
     return _l16;
 bb2:;
-#line 1875
+#line 1878
     _l18 = (p)->prev;
     _l17 = loam_parser_tok_text(p, _l18);
     _l19 = _l17;
     loam_str_retain(_l19);
-#line 1876
+#line 1879
     _l20 = (p)->prev.end_line;
     _l11.end_line = _l20;
-#line 1877
+#line 1880
     _l21 = (p)->prev.end_col;
     _l11.end_col = _l21;
-#line 1878
+#line 1881
     _l22 = loam_vec_new();
     _l23 = loam_vec_move(&_l22);
-#line 1879
+#line 1882
     _l25 = 41;
     _l24 = loam_parser_eat(p, _l25);
     if (_l24) goto bb3; else goto bb4;
 bb3:;
-#line 1880
+#line 1883
     _l26 = loam_parser_type_params(p);
     {
         loam_vec _repl = _l23;
@@ -22010,72 +22046,73 @@ bb3:;
     }
     goto bb4;
 bb4:;
-#line 1882
+#line 1885
     _l27 = 11;
     _l28 = ((loam_str){(const char *)"expected (", 10});
     loam_parser_consume(p, _l27, _l28);
-#line 1883
+#line 1886
     _l29 = loam_parser_parse_params(p);
     _l30 = loam_vec_move(&_l29);
-#line 1884
+#line 1887
     _l31 = 12;
     _l32 = ((loam_str){(const char *)"expected )", 10});
     loam_parser_consume(p, _l31, _l32);
-#line 1885
+#line 1888
     _l34 = loam_ast_NONE;
-#line 1886
+#line 1889
     _l36 = 52;
     _l35 = loam_parser_eat(p, _l36);
     if (_l35) goto bb5; else goto bb6;
 bb5:;
-#line 1887
+#line 1890
     _l37 = loam_parser_parse_type(p);
     _l34 = _l37;
     goto bb6;
 bb6:;
-#line 1889
+#line 1892
     _l38 = loam_parser_parse_block(p);
     _l39 = _l38;
-#line 1890
-    loam_parser_frame_component(p, _l39, _l11);
-#line 1891
-    _l41 = 2;
-    _l40 = loam_ast_node(_l41, _l11);
-    _l42 = _l40;
-    loam_keep__NodeBuild(&_l42);
-#line 1892
-    {
-        loam_str _repl = _l42.name;
-        _l42.name = _l19;
-            loam_str_retain(_l42.name);
-    loam_str_release(&_repl);
-    }
 #line 1893
-    _l43 = true;
-    _l42.has_name = _l43;
+    _l40 = (_l34 != loam_ast_NONE);
+    loam_parser_frame_component(p, _l39, _l11, _l40);
 #line 1894
-    {
-        loam_vec _repl = _l42.strs;
-        _l42.strs = loam_vec_retain(&_l23);
-    loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
-    }
+    _l42 = 2;
+    _l41 = loam_ast_node(_l42, _l11);
+    _l43 = _l41;
+    loam_keep__NodeBuild(&_l43);
 #line 1895
     {
-        loam_vec _repl = _l42.kids;
-        _l42.kids = loam_vec_retain(&_l30);
-    loam_vec_drop(&_repl);
+        loam_str _repl = _l43.name;
+        _l43.name = _l19;
+            loam_str_retain(_l43.name);
+    loam_str_release(&_repl);
     }
 #line 1896
-    _l42.a = _l34;
+    _l44 = true;
+    _l43.has_name = _l44;
 #line 1897
-    _l42.b = _l39;
-#line 1898
-        {
-        loam_keep__NodeBuild(&_l42);
-    _l44 = loam_parser_add(p, _l42);
+    {
+        loam_vec _repl = _l43.strs;
+        _l43.strs = loam_vec_retain(&_l23);
+    loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
     }
-    loam_rel__NodeBuild(&_l42);
-    loam_rel__NodeBuild(&_l40);
+#line 1898
+    {
+        loam_vec _repl = _l43.kids;
+        _l43.kids = loam_vec_retain(&_l30);
+    loam_vec_drop(&_repl);
+    }
+#line 1899
+    _l43.a = _l34;
+#line 1900
+    _l43.b = _l39;
+#line 1901
+        {
+        loam_keep__NodeBuild(&_l43);
+    _l45 = loam_parser_add(p, _l43);
+    }
+    loam_rel__NodeBuild(&_l43);
+    loam_rel__NodeBuild(&_l41);
     loam_str_release(&_l32);
     loam_vec_drop(&_l30);
     loam_vec_drop(&_l29);
@@ -22085,10 +22122,10 @@ bb6:;
     loam_vec_drop_owned(&_l22, sizeof(loam_str), loam_elem_release_1);
     loam_str_release(&_l19);
     loam_str_release(&_l17);
-    return _l44;
+    return _l45;
 }
 
-#line 1902
+#line 1905
 int32_t loam_parser_parse_struct(Parser * p) {
     Loc _l9;
     Token _l10;
@@ -22160,44 +22197,44 @@ int32_t loam_parser_parse_struct(Parser * p) {
     bool _l77;
     int32_t _l78;
 bb0:;
-#line 1903
+#line 1906
     _l10 = (p)->prev;
     _l9 = loam_parser_tloc(p, _l10);
     _l11 = _l9;
-#line 1904
+#line 1907
     _l13 = 1;
     _l12 = loam_parser_eat(p, _l13);
     _l14 = (!_l12);
     if (_l14) goto bb1; else goto bb2;
 bb1:;
-#line 1905
+#line 1908
     _l15 = ((loam_str){(const char *)"expected struct name", 20});
     loam_parser_error(p, _l15);
-#line 1906
+#line 1909
     _l16 = loam_parser_fail(p);
     loam_str_release(&_l15);
     return _l16;
 bb2:;
-#line 1908
+#line 1911
     _l18 = (p)->prev;
     _l17 = loam_parser_tok_text(p, _l18);
     _l19 = _l17;
     loam_str_retain(_l19);
-#line 1909
+#line 1912
     _l20 = (p)->prev.end_line;
     _l11.end_line = _l20;
-#line 1910
+#line 1913
     _l21 = (p)->prev.end_col;
     _l11.end_col = _l21;
-#line 1911
+#line 1914
     _l22 = loam_vec_new();
     _l23 = loam_vec_move(&_l22);
-#line 1912
+#line 1915
     _l25 = 41;
     _l24 = loam_parser_eat(p, _l25);
     if (_l24) goto bb3; else goto bb4;
 bb3:;
-#line 1913
+#line 1916
     _l26 = loam_parser_type_params(p);
     {
         loam_vec _repl = _l23;
@@ -22206,64 +22243,64 @@ bb3:;
     }
     goto bb4;
 bb4:;
-#line 1915
+#line 1918
     _l27 = 13;
     _l28 = ((loam_str){(const char *)"expected {", 10});
     loam_parser_consume(p, _l27, _l28);
-#line 1916
+#line 1919
     _l29 = loam_vec_new();
     _l30 = loam_vec_move(&_l29);
     goto bb5;
 bb5:;
-#line 1917
+#line 1920
     _l33 = 14;
     _l32 = loam_parser_check(p, _l33);
     _l34 = (!_l32);
     _l31 = _l34;
     if (_l34) goto bb8; else goto bb9;
 bb6:;
-#line 1918
+#line 1921
     _l38 = loam_parser_take_docs(p);
     _l39 = _l38;
     loam_str_retain(_l39.text);
-#line 1919
+#line 1922
     _l41 = 1;
     _l40 = loam_parser_eat(p, _l41);
     _l42 = (!_l40);
     if (_l42) goto bb10; else goto bb11;
 bb7:;
-#line 1943
+#line 1946
     _l72 = 14;
     _l73 = ((loam_str){(const char *)"expected }", 10});
     loam_parser_consume(p, _l72, _l73);
-#line 1944
+#line 1947
     _l75 = 3;
     _l74 = loam_ast_node(_l75, _l11);
     _l76 = _l74;
     loam_keep__NodeBuild(&_l76);
-#line 1945
+#line 1948
     {
         loam_str _repl = _l76.name;
         _l76.name = _l19;
             loam_str_retain(_l76.name);
     loam_str_release(&_repl);
     }
-#line 1946
+#line 1949
     _l77 = true;
     _l76.has_name = _l77;
-#line 1947
+#line 1950
     {
         loam_vec _repl = _l76.strs;
         _l76.strs = loam_vec_retain(&_l23);
     loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
     }
-#line 1948
+#line 1951
     {
         loam_vec _repl = _l76.kids;
         _l76.kids = loam_vec_retain(&_l30);
     loam_vec_drop(&_repl);
     }
-#line 1949
+#line 1952
         {
         loam_keep__NodeBuild(&_l76);
     _l78 = loam_parser_add(p, _l76);
@@ -22290,7 +22327,7 @@ bb7:;
     loam_str_release(&_l17);
     return _l78;
 bb8:;
-#line 1917
+#line 1920
     _l36 = 0;
     _l35 = loam_parser_check(p, _l36);
     _l37 = (!_l35);
@@ -22299,63 +22336,63 @@ bb8:;
 bb9:;
     if (_l31) goto bb6; else goto bb7;
 bb10:;
-#line 1920
+#line 1923
     _l43 = ((loam_str){(const char *)"expected field name", 19});
     loam_parser_error(p, _l43);
-#line 1921
+#line 1924
     loam_str_release(&_l43);
     loam_str_release(&_l39.text);
     loam_str_release(&_l38.text);
     goto bb7;
 bb11:;
-#line 1923
+#line 1926
     _l45 = (p)->prev;
     _l44 = loam_parser_tok_text(p, _l45);
     _l46 = _l44;
     loam_str_retain(_l46);
-#line 1924
+#line 1927
     _l48 = (p)->prev;
     _l47 = loam_parser_tloc(p, _l48);
     _l49 = _l47;
-#line 1925
+#line 1928
     _l50 = 6;
     _l51 = ((loam_str){(const char *)"expected :", 10});
     loam_parser_consume(p, _l50, _l51);
-#line 1926
+#line 1929
     _l52 = loam_parser_parse_type(p);
     _l53 = _l52;
-#line 1927
+#line 1930
     _l55 = loam_ast_NONE;
-#line 1928
+#line 1931
     _l57 = 17;
     _l56 = loam_parser_eat(p, _l57);
     if (_l56) goto bb12; else goto bb13;
 bb12:;
-#line 1929
+#line 1932
     _l58 = loam_parser_parse_expr(p);
     _l55 = _l58;
     goto bb13;
 bb13:;
-#line 1931
+#line 1934
     _l60 = 38;
     _l59 = loam_ast_node(_l60, _l49);
     _l61 = _l59;
     loam_keep__NodeBuild(&_l61);
-#line 1932
+#line 1935
     {
         loam_str _repl = _l61.name;
         _l61.name = _l46;
             loam_str_retain(_l61.name);
     loam_str_release(&_repl);
     }
-#line 1933
+#line 1936
     _l62 = true;
     _l61.has_name = _l62;
-#line 1934
+#line 1937
     _l61.a = _l53;
-#line 1935
+#line 1938
     _l61.b = _l55;
-#line 1936
+#line 1939
     _l63 = _l39.text;
     loam_str_retain(_l63);
     {
@@ -22364,25 +22401,25 @@ bb13:;
             loam_str_retain(_l61.doc);
     loam_str_release(&_repl);
     }
-#line 1937
+#line 1940
     _l64 = _l39.has;
     _l61.has_doc = _l64;
-#line 1938
+#line 1941
         {
         loam_keep__NodeBuild(&_l61);
     _l65 = loam_parser_add(p, _l61);
     }
     _l66 = _l65;
-#line 1939
+#line 1942
     _l67 = &_l30;
-    loam_vec_push(_l67, &_l66, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1939);
-#line 1940
+    loam_vec_push(_l67, &_l66, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1942);
+#line 1943
     _l69 = 8;
     _l68 = loam_parser_eat(p, _l69);
-#line 1941
+#line 1944
     _l71 = 7;
     _l70 = loam_parser_eat(p, _l71);
-#line 1917
+#line 1920
     loam_str_release(&_l63);
     loam_rel__NodeBuild(&_l61);
     loam_rel__NodeBuild(&_l59);
@@ -22395,7 +22432,7 @@ bb13:;
     goto bb5;
 }
 
-#line 1953
+#line 1956
 int32_t loam_parser_parse_enum(Parser * p) {
     Loc _l9;
     Token _l10;
@@ -22490,66 +22527,66 @@ int32_t loam_parser_parse_enum(Parser * p) {
     int32_t _l100;
     int64_t _l101;
 bb0:;
-#line 1954
+#line 1957
     _l10 = (p)->prev;
     _l9 = loam_parser_tloc(p, _l10);
     _l11 = _l9;
-#line 1955
+#line 1958
     _l13 = 1;
     _l12 = loam_parser_eat(p, _l13);
     _l14 = (!_l12);
     if (_l14) goto bb1; else goto bb2;
 bb1:;
-#line 1956
+#line 1959
     _l15 = ((loam_str){(const char *)"expected enum name", 18});
     loam_parser_error(p, _l15);
-#line 1957
+#line 1960
     _l16 = loam_parser_fail(p);
     loam_str_release(&_l15);
     return _l16;
 bb2:;
-#line 1959
+#line 1962
     _l18 = (p)->prev;
     _l17 = loam_parser_tok_text(p, _l18);
     _l19 = _l17;
     loam_str_retain(_l19);
-#line 1960
+#line 1963
     _l20 = (p)->prev.end_line;
     _l11.end_line = _l20;
-#line 1961
+#line 1964
     _l21 = (p)->prev.end_col;
     _l11.end_col = _l21;
-#line 1962
+#line 1965
     _l22 = 13;
     _l23 = ((loam_str){(const char *)"expected {", 10});
     loam_parser_consume(p, _l22, _l23);
-#line 1963
+#line 1966
     _l24 = loam_vec_new();
     _l25 = loam_vec_move(&_l24);
-#line 1964
+#line 1967
     _l26 = 0;
     _l27 = (int64_t)_l26;
     _l28 = _l27;
     goto bb3;
 bb3:;
-#line 1965
+#line 1968
     _l31 = 14;
     _l30 = loam_parser_check(p, _l31);
     _l32 = (!_l30);
     _l29 = _l32;
     if (_l32) goto bb6; else goto bb7;
 bb4:;
-#line 1966
+#line 1969
     _l37 = 1;
     _l36 = loam_parser_eat(p, _l37);
     _l38 = (!_l36);
     if (_l38) goto bb8; else goto bb9;
 bb5:;
-#line 1994
+#line 1997
     _l93 = 14;
     _l94 = ((loam_str){(const char *)"expected }", 10});
     loam_parser_consume(p, _l93, _l94);
-#line 1995
+#line 1998
     _l96 = 4;
     _l97 = 0;
     _l98 = 0;
@@ -22573,7 +22610,7 @@ bb5:;
     loam_str_release(&_l17);
     return _l95;
 bb6:;
-#line 1965
+#line 1968
     _l34 = 0;
     _l33 = loam_parser_check(p, _l34);
     _l35 = (!_l33);
@@ -22582,98 +22619,98 @@ bb6:;
 bb7:;
     if (_l29) goto bb4; else goto bb5;
 bb8:;
-#line 1967
+#line 1970
     _l39 = ((loam_str){(const char *)"expected enum variant name", 26});
     loam_parser_error(p, _l39);
-#line 1968
+#line 1971
     loam_str_release(&_l39);
     goto bb5;
 bb9:;
-#line 1970
+#line 1973
     _l41 = (p)->prev;
     _l40 = loam_parser_tok_text(p, _l41);
     _l42 = _l40;
     loam_str_retain(_l42);
-#line 1971
+#line 1974
     _l43 = _l28;
-#line 1972
+#line 1975
     _l45 = 17;
     _l44 = loam_parser_eat(p, _l45);
     if (_l44) goto bb10; else goto bb11;
 bb10:;
-#line 1973
+#line 1976
     _l47 = 19;
     _l46 = loam_parser_eat(p, _l47);
     _l48 = _l46;
-#line 1974
+#line 1977
     _l50 = 2;
     _l49 = loam_parser_eat(p, _l50);
     _l51 = (!_l49);
     if (_l51) goto bb12; else goto bb13;
 bb11:;
-#line 1984
+#line 1987
     _l66 = 9223372036854775807;
     _l67 = (int64_t)_l66;
     _l68 = (_l43 == _l67);
     if (_l68) goto bb18; else goto bb19;
 bb12:;
-#line 1975
+#line 1978
     _l52 = ((loam_str){(const char *)"enum variant value must be an integer literal", 45});
     loam_parser_error(p, _l52);
-#line 1976
+#line 1979
     loam_str_release(&_l52);
     loam_str_release(&_l42);
     loam_str_release(&_l40);
     loam_str_release(&_l39);
     goto bb5;
 bb13:;
-#line 1978
+#line 1981
     _l54 = (p)->prev;
     _l53 = loam_parser_tok_int(p, _l54);
     _l43 = _l53;
-#line 1980
+#line 1983
     _l55 = _l48;
     if (_l48) goto bb14; else goto bb15;
 bb14:;
     _l56 = 9223372036854775807;
-    _l57 = loam_neg_i64(_l56, "packages/loam/compiler/parser.loam", 1980);
+    _l57 = loam_neg_i64(_l56, "packages/loam/compiler/parser.loam", 1983);
     _l58 = (int64_t)_l57;
     _l59 = 1;
     _l60 = (int64_t)_l59;
-    _l61 = loam_sub_i64(_l58, _l60, "packages/loam/compiler/parser.loam", 1980);
+    _l61 = loam_sub_i64(_l58, _l60, "packages/loam/compiler/parser.loam", 1983);
     _l62 = (_l43 != _l61);
     _l55 = _l62;
     goto bb15;
 bb15:;
     if (_l55) goto bb16; else goto bb17;
 bb16:;
-#line 1981
+#line 1984
     _l63 = 0;
     _l64 = (int64_t)_l63;
-    _l65 = loam_sub_i64(_l64, _l43, "packages/loam/compiler/parser.loam", 1981);
+    _l65 = loam_sub_i64(_l64, _l43, "packages/loam/compiler/parser.loam", 1984);
     _l43 = _l65;
     goto bb17;
 bb17:;
     goto bb11;
 bb18:;
-#line 1985
+#line 1988
     _l69 = 9223372036854775807;
-    _l70 = loam_neg_i64(_l69, "packages/loam/compiler/parser.loam", 1985);
+    _l70 = loam_neg_i64(_l69, "packages/loam/compiler/parser.loam", 1988);
     _l71 = (int64_t)_l70;
     _l72 = 1;
     _l73 = (int64_t)_l72;
-    _l74 = loam_sub_i64(_l71, _l73, "packages/loam/compiler/parser.loam", 1985);
+    _l74 = loam_sub_i64(_l71, _l73, "packages/loam/compiler/parser.loam", 1988);
     _l28 = _l74;
     goto bb20;
 bb19:;
-#line 1987
+#line 1990
     _l75 = 1;
     _l76 = (int64_t)_l75;
-    _l77 = loam_add_i64(_l43, _l76, "packages/loam/compiler/parser.loam", 1987);
+    _l77 = loam_add_i64(_l43, _l76, "packages/loam/compiler/parser.loam", 1990);
     _l28 = _l77;
     goto bb20;
 bb20:;
-#line 1989
+#line 1992
     _l79 = 40;
     _l81 = (p)->prev;
     _l80 = loam_parser_tloc(p, _l81);
@@ -22686,16 +22723,16 @@ bb20:;
     _l78 = loam_ast_add_plain(_l79, _l80, _l82, _l83, loam_ast_NONE, loam_ast_NONE, _l85, _l42, _l86, _l43);
     }
     _l87 = _l78;
-#line 1990
+#line 1993
     _l88 = &_l25;
-    loam_vec_push(_l88, &_l87, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1990);
-#line 1991
+    loam_vec_push(_l88, &_l87, sizeof(int32_t), "packages/loam/compiler/parser.loam", 1993);
+#line 1994
     _l90 = 8;
     _l89 = loam_parser_eat(p, _l90);
-#line 1992
+#line 1995
     _l92 = 7;
     _l91 = loam_parser_eat(p, _l92);
-#line 1965
+#line 1968
     loam_vec_drop(&_l85);
     loam_str_release(&_l52);
     loam_str_release(&_l42);
@@ -22704,7 +22741,7 @@ bb20:;
     goto bb3;
 }
 
-#line 1998
+#line 2001
 bool loam_parser_has_byte(loam_str s, int32_t c) {
     int32_t _l10;
     int32_t _l11;
@@ -22717,7 +22754,7 @@ bool loam_parser_has_byte(loam_str s, int32_t c) {
     int32_t _l18;
     bool _l19;
 bb0:;
-#line 1999
+#line 2002
     _l10 = 0;
     _l11 = s.len;
     _l12 = _l10;
@@ -22726,29 +22763,29 @@ bb1:;
     _l13 = (_l12 < _l11);
     if (_l13) goto bb2; else goto bb4;
 bb2:;
-#line 2000
+#line 2003
     _l14 = ((int64_t)(unsigned char)(s.ptr[_l12]));
     _l15 = (_l14 == c);
     if (_l15) goto bb5; else goto bb6;
 bb3:;
-#line 1999
+#line 2002
     _l17 = 1;
     _l18 = (_l12 + _l17);
     _l12 = _l18;
     goto bb1;
 bb4:;
-#line 2004
+#line 2007
     _l19 = false;
     return _l19;
 bb5:;
-#line 2001
+#line 2004
     _l16 = true;
     return _l16;
 bb6:;
     goto bb3;
 }
 
-#line 2009
+#line 2012
 loam_str loam_parser_alias_from_path(Parser * p, loam_str path) {
     int32_t _l10;
     int32_t _l11;
@@ -22814,10 +22851,10 @@ loam_str loam_parser_alias_from_path(Parser * p, loam_str path) {
     bool _l71;
     loam_str _l72 = {0};
 bb0:;
-#line 2010
+#line 2013
     _l10 = path.len;
     _l11 = _l10;
-#line 2011
+#line 2014
     _l13 = 4;
     _l14 = (_l11 >= _l13);
     _l12 = _l14;
@@ -22844,24 +22881,24 @@ bb4:;
     _l12 = _l15;
     goto bb2;
 bb5:;
-#line 2012
+#line 2015
     _l27 = 4;
     _l26 = loam_parser_substr(path, _l27, _l11);
     _l28 = _l26;
     loam_str_retain(_l28);
-#line 2013
+#line 2016
     _l32 = _l28.len;
     _l33 = 0;
     _l34 = (_l32 == _l33);
     _l31 = _l34;
     if (_l34) goto bb8; else goto bb7;
 bb6:;
-#line 2023
+#line 2026
     _l49 = 0;
     _l50 = _l49;
     goto bb18;
 bb7:;
-#line 2013
+#line 2016
     _l36 = 47;
     _l35 = loam_parser_has_byte(_l28, _l36);
     _l31 = _l35;
@@ -22885,16 +22922,16 @@ bb11:;
 bb12:;
     if (_l29) goto bb13; else goto bb14;
 bb13:;
-#line 2014
+#line 2017
     _l41 = 0;
     _l42 = path.len;
-    (void)loam_idx(_l41, _l42, "packages/loam/compiler/parser.loam", 2014);
+    (void)loam_idx(_l41, _l42, "packages/loam/compiler/parser.loam", 2017);
     _l43 = ((int64_t)(unsigned char)(path.ptr[_l41]));
     _l44 = 115;
     _l45 = (_l43 == _l44);
     if (_l45) goto bb15; else goto bb16;
 bb14:;
-#line 2021
+#line 2024
     loam_str_release(&_l26);
     loam_str_release(&_l24);
     loam_str_release(&_l21);
@@ -22902,17 +22939,17 @@ bb14:;
     loam_str_release(&_l16);
     return _l28;
 bb15:;
-#line 2015
+#line 2018
     _l46 = ((loam_str){(const char *)"std import must be import \"std:name\"", 36});
     loam_parser_error(p, _l46);
     goto bb17;
 bb16:;
-#line 2017
+#line 2020
     _l47 = ((loam_str){(const char *)"package import must be import \"pkg:name\"", 40});
     loam_parser_error(p, _l47);
     goto bb17;
 bb17:;
-#line 2019
+#line 2022
     _l48 = ((loam_str){(const char *)"", 0});
     loam_str_release(&_l47);
     loam_str_release(&_l46);
@@ -22924,60 +22961,60 @@ bb17:;
     loam_str_release(&_l16);
     return _l48;
 bb18:;
-#line 2023
+#line 2026
     _l51 = (_l50 < _l11);
     if (_l51) goto bb19; else goto bb21;
 bb19:;
-#line 2024
+#line 2027
     _l52 = path.len;
-    (void)loam_idx(_l50, _l52, "packages/loam/compiler/parser.loam", 2024);
+    (void)loam_idx(_l50, _l52, "packages/loam/compiler/parser.loam", 2027);
     _l53 = ((int64_t)(unsigned char)(path.ptr[_l50]));
     _l54 = 58;
     _l55 = (_l53 == _l54);
     if (_l55) goto bb22; else goto bb23;
 bb20:;
-#line 2023
+#line 2026
     _l65 = 1;
     _l66 = (_l50 + _l65);
     _l50 = _l66;
     goto bb18;
 bb21:;
-#line 2032
+#line 2035
     _l67 = loam_parser_file_stem(path);
     _l68 = _l67;
     loam_str_retain(_l68);
-#line 2033
+#line 2036
     _l69 = _l68.len;
     _l70 = 0;
     _l71 = (_l69 == _l70);
     if (_l71) goto bb26; else goto bb27;
 bb22:;
-#line 2025
+#line 2028
     _l58 = 1;
     _l59 = (_l50 + _l58);
     _l57 = loam_parser_substr(path, _l59, _l11);
     _l56 = loam_parser_file_stem(_l57);
     _l60 = _l56;
     loam_str_retain(_l60);
-#line 2026
+#line 2029
     _l61 = _l60.len;
     _l62 = 0;
     _l63 = (_l61 == _l62);
     if (_l63) goto bb24; else goto bb25;
 bb23:;
-#line 2023
+#line 2026
     loam_str_release(&_l64);
     loam_str_release(&_l60);
     loam_str_release(&_l57);
     loam_str_release(&_l56);
     goto bb20;
 bb24:;
-#line 2027
+#line 2030
     _l64 = ((loam_str){(const char *)"import spec needs a module after ':'", 36});
     loam_parser_error(p, _l64);
     goto bb25;
 bb25:;
-#line 2029
+#line 2032
     loam_str_release(&_l64);
     loam_str_release(&_l57);
     loam_str_release(&_l56);
@@ -22987,12 +23024,12 @@ bb25:;
     loam_str_release(&_l16);
     return _l60;
 bb26:;
-#line 2034
+#line 2037
     _l72 = ((loam_str){(const char *)"import path has no module name", 30});
     loam_parser_error(p, _l72);
     goto bb27;
 bb27:;
-#line 2036
+#line 2039
     loam_str_release(&_l72);
     loam_str_release(&_l67);
     loam_str_release(&_l24);
@@ -23002,7 +23039,7 @@ bb27:;
     return _l68;
 }
 
-#line 2039
+#line 2042
 int32_t loam_parser_import_node(Parser * p, loam_str alias, loam_str path, Loc loc) {
     NodeBuild _l12;
     int32_t _l13;
@@ -23011,32 +23048,32 @@ int32_t loam_parser_import_node(Parser * p, loam_str alias, loam_str path, Loc l
     bool _l16;
     int32_t _l17;
 bb0:;
-#line 2040
+#line 2043
     _l13 = 1;
     _l12 = loam_ast_node(_l13, loc);
     _l14 = _l12;
     loam_keep__NodeBuild(&_l14);
-#line 2041
+#line 2044
     {
         loam_str _repl = _l14.name;
         _l14.name = alias;
             loam_str_retain(_l14.name);
     loam_str_release(&_repl);
     }
-#line 2042
+#line 2045
     _l15 = true;
     _l14.has_name = _l15;
-#line 2043
+#line 2046
     {
         loam_str _repl = _l14.text;
         _l14.text = path;
             loam_str_retain(_l14.text);
     loam_str_release(&_repl);
     }
-#line 2044
+#line 2047
     _l16 = true;
     _l14.has_text = _l16;
-#line 2045
+#line 2048
         {
         loam_keep__NodeBuild(&_l14);
     _l17 = loam_parser_add(p, _l14);
@@ -23046,7 +23083,7 @@ bb0:;
     return _l17;
 }
 
-#line 2049
+#line 2052
 int32_t loam_parser_parse_named_import(Parser * p, Loc start) {
     Loc _l10;
     loam_vec _l11 = {0};
@@ -23108,12 +23145,12 @@ int32_t loam_parser_parse_named_import(Parser * p, Loc start) {
     int32_t _l67;
     int32_t _l69;
 bb0:;
-#line 2050
+#line 2053
     _l10 = start;
-#line 2051
+#line 2054
     _l11 = loam_vec_new();
     _l12 = loam_vec_move(&_l11);
-#line 2052
+#line 2055
     _l14 = 14;
     _l13 = loam_parser_check(p, _l14);
     _l15 = (!_l13);
@@ -23121,20 +23158,20 @@ bb0:;
 bb1:;
     goto bb3;
 bb2:;
-#line 2079
+#line 2082
     _l45 = 14;
     _l46 = ((loam_str){(const char *)"expected } to close the import list", 35});
     loam_parser_consume(p, _l45, _l46);
-#line 2080
+#line 2083
     _l48 = ((loam_str){(const char *)"from", 4});
     _l47 = loam_parser_cur_is_word(p, _l48);
     if (_l47) goto bb15; else goto bb16;
 bb3:;
-#line 2053
+#line 2056
     _l16 = true;
     if (_l16) goto bb4; else goto bb5;
 bb4:;
-#line 2054
+#line 2057
     _l18 = 1;
     _l17 = loam_parser_eat(p, _l18);
     _l19 = (!_l17);
@@ -23142,74 +23179,74 @@ bb4:;
 bb5:;
     goto bb2;
 bb6:;
-#line 2055
+#line 2058
     _l20 = ((loam_str){(const char *)"expected a name in the import list", 34});
     loam_parser_error(p, _l20);
-#line 2056
+#line 2059
     loam_str_release(&_l20);
     goto bb5;
 bb7:;
-#line 2058
+#line 2061
     _l22 = (p)->prev;
     _l21 = loam_parser_tok_text(p, _l22);
     _l23 = _l21;
     loam_str_retain(_l23);
-#line 2059
+#line 2062
     _l24 = _l23;
     loam_str_retain(_l24);
-#line 2060
+#line 2063
     _l26 = 73;
     _l25 = loam_parser_eat(p, _l26);
     if (_l25) goto bb8; else goto bb9;
 bb8:;
-#line 2061
+#line 2064
     _l28 = 1;
     _l27 = loam_parser_eat(p, _l28);
     if (_l27) goto bb10; else goto bb11;
 bb9:;
-#line 2067
+#line 2070
     _l33 = 41;
     _l35 = (p)->prev;
     _l34 = loam_parser_tloc(p, _l35);
     _l32 = loam_ast_node(_l33, _l34);
     _l36 = _l32;
     loam_keep__NodeBuild(&_l36);
-#line 2068
+#line 2071
     {
         loam_str _repl = _l36.name;
         _l36.name = _l23;
             loam_str_retain(_l36.name);
     loam_str_release(&_repl);
     }
-#line 2069
+#line 2072
     _l37 = true;
     _l36.has_name = _l37;
-#line 2070
+#line 2073
     {
         loam_str _repl = _l36.text;
         _l36.text = _l24;
             loam_str_retain(_l36.text);
     loam_str_release(&_repl);
     }
-#line 2071
+#line 2074
     _l38 = true;
     _l36.has_text = _l38;
-#line 2072
+#line 2075
         {
         loam_keep__NodeBuild(&_l36);
     _l39 = loam_parser_add(p, _l36);
     }
     _l40 = _l39;
-#line 2073
+#line 2076
     _l41 = &_l12;
-    loam_vec_push(_l41, &_l40, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2073);
-#line 2074
+    loam_vec_push(_l41, &_l40, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2076);
+#line 2077
     _l43 = 8;
     _l42 = loam_parser_eat(p, _l43);
     _l44 = (!_l42);
     if (_l44) goto bb13; else goto bb14;
 bb10:;
-#line 2062
+#line 2065
     _l30 = (p)->prev;
     _l29 = loam_parser_tok_text(p, _l30);
     {
@@ -23220,14 +23257,14 @@ bb10:;
     }
     goto bb12;
 bb11:;
-#line 2064
+#line 2067
     _l31 = ((loam_str){(const char *)"expected a local name after 'as'", 32});
     loam_parser_error(p, _l31);
     goto bb12;
 bb12:;
     goto bb9;
 bb13:;
-#line 2075
+#line 2078
     loam_rel__NodeBuild(&_l36);
     loam_rel__NodeBuild(&_l32);
     loam_str_release(&_l31);
@@ -23238,7 +23275,7 @@ bb13:;
     loam_str_release(&_l20);
     goto bb5;
 bb14:;
-#line 2053
+#line 2056
     loam_rel__NodeBuild(&_l36);
     loam_rel__NodeBuild(&_l32);
     loam_str_release(&_l31);
@@ -23249,23 +23286,23 @@ bb14:;
     loam_str_release(&_l20);
     goto bb3;
 bb15:;
-#line 2081
+#line 2084
     _l49 = ((loam_str){(const char *)"selective import has no 'from'; write import { Name } \"path\"", 60});
     loam_parser_error(p, _l49);
-#line 2082
+#line 2085
     loam_parser_bump(p);
     goto bb16;
 bb16:;
-#line 2084
+#line 2087
     _l51 = 4;
     _l50 = loam_parser_eat(p, _l51);
     _l52 = (!_l50);
     if (_l52) goto bb17; else goto bb18;
 bb17:;
-#line 2085
+#line 2088
     _l53 = ((loam_str){(const char *)"expected import path string", 27});
     loam_parser_error(p, _l53);
-#line 2086
+#line 2089
     _l54 = loam_parser_fail(p);
     loam_str_release(&_l53);
     loam_str_release(&_l49);
@@ -23283,28 +23320,28 @@ bb17:;
     loam_vec_drop(&_l11);
     return _l54;
 bb18:;
-#line 2088
+#line 2091
     _l55 = (p)->prev.end_line;
     _l10.end_line = _l55;
-#line 2089
+#line 2092
     _l56 = (p)->prev.end_col;
     _l10.end_col = _l56;
-#line 2090
+#line 2093
     _l58 = (p)->prev;
     _l57 = loam_parser_tok_unescaped(p, _l58);
     _l59 = _l57;
     loam_str_retain(_l59);
-#line 2091
+#line 2094
     _l60 = loam_parser_alias_from_path(p, _l59);
     _l61 = _l60;
     loam_str_retain(_l61);
-#line 2092
+#line 2095
     _l62 = _l61.len;
     _l63 = 0;
     _l64 = (_l62 == _l63);
     if (_l64) goto bb19; else goto bb20;
 bb19:;
-#line 2093
+#line 2096
     _l65 = loam_parser_fail(p);
     loam_str_release(&_l61);
     loam_str_release(&_l60);
@@ -23325,18 +23362,18 @@ bb19:;
     loam_vec_drop(&_l11);
     return _l65;
 bb20:;
-#line 2095
+#line 2098
     _l66 = loam_parser_import_node(p, _l61, _l59, _l10);
     _l67 = _l66;
-#line 2096
+#line 2099
     _l69 = loam_ast_NODES.len;
-    (void)loam_idx(_l67, _l69, "packages/loam/compiler/parser.loam", 2096);
+    (void)loam_idx(_l67, _l69, "packages/loam/compiler/parser.loam", 2099);
     {
         loam_vec _repl = ((Node *)(loam_ast_NODES.ptr))[_l67].kids;
         ((Node *)(loam_ast_NODES.ptr))[_l67].kids = loam_vec_retain(&_l12);
     loam_vec_drop(&_repl);
     }
-#line 2097
+#line 2100
     loam_str_release(&_l61);
     loam_str_release(&_l60);
     loam_str_release(&_l59);
@@ -23357,7 +23394,7 @@ bb20:;
     return _l67;
 }
 
-#line 2101
+#line 2104
 int32_t loam_parser_parse_import(Parser * p) {
     Loc _l9;
     Token _l10;
@@ -23396,68 +23433,68 @@ int32_t loam_parser_parse_import(Parser * p) {
     Token _l43;
     int32_t _l44;
 bb0:;
-#line 2102
+#line 2105
     _l10 = (p)->prev;
     _l9 = loam_parser_tloc(p, _l10);
     _l11 = _l9;
-#line 2103
+#line 2106
     _l13 = 13;
     _l12 = loam_parser_eat(p, _l13);
     if (_l12) goto bb1; else goto bb2;
 bb1:;
-#line 2104
+#line 2107
     _l14 = loam_parser_parse_named_import(p, _l11);
     return _l14;
 bb2:;
-#line 2106
+#line 2109
     _l16 = 1;
     _l15 = loam_parser_eat(p, _l16);
     if (_l15) goto bb3; else goto bb4;
 bb3:;
-#line 2107
+#line 2110
     _l17 = ((loam_str){(const char *)"import requires a quoted path, e.g. import \"std:fmt\" or import \"zeus\"", 69});
     loam_parser_error(p, _l17);
-#line 2108
+#line 2111
     _l18 = loam_parser_fail(p);
     loam_str_release(&_l17);
     return _l18;
 bb4:;
-#line 2110
+#line 2113
     _l20 = 4;
     _l19 = loam_parser_eat(p, _l20);
     _l21 = (!_l19);
     if (_l21) goto bb5; else goto bb6;
 bb5:;
-#line 2111
+#line 2114
     _l22 = ((loam_str){(const char *)"expected import path string after import", 40});
     loam_parser_error(p, _l22);
-#line 2112
+#line 2115
     _l23 = loam_parser_fail(p);
     loam_str_release(&_l22);
     return _l23;
 bb6:;
-#line 2114
+#line 2117
     _l24 = (p)->prev.end_line;
     _l11.end_line = _l24;
-#line 2115
+#line 2118
     _l25 = (p)->prev.end_col;
     _l11.end_col = _l25;
-#line 2116
+#line 2119
     _l27 = (p)->prev;
     _l26 = loam_parser_tok_unescaped(p, _l27);
     _l28 = _l26;
     loam_str_retain(_l28);
-#line 2117
+#line 2120
     _l29 = loam_parser_alias_from_path(p, _l28);
     _l30 = _l29;
     loam_str_retain(_l30);
-#line 2118
+#line 2121
     _l31 = _l30.len;
     _l32 = 0;
     _l33 = (_l31 == _l32);
     if (_l33) goto bb7; else goto bb8;
 bb7:;
-#line 2119
+#line 2122
     _l34 = loam_parser_fail(p);
     loam_str_release(&_l30);
     loam_str_release(&_l29);
@@ -23465,18 +23502,18 @@ bb7:;
     loam_str_release(&_l26);
     return _l34;
 bb8:;
-#line 2121
+#line 2124
     _l36 = 73;
     _l35 = loam_parser_eat(p, _l36);
     if (_l35) goto bb9; else goto bb10;
 bb9:;
-#line 2122
+#line 2125
     _l38 = 1;
     _l37 = loam_parser_eat(p, _l38);
     _l39 = (!_l37);
     if (_l39) goto bb11; else goto bb12;
 bb10:;
-#line 2128
+#line 2131
     _l44 = loam_parser_import_node(p, _l30, _l28, _l11);
     loam_str_release(&_l42);
     loam_str_release(&_l30);
@@ -23485,10 +23522,10 @@ bb10:;
     loam_str_release(&_l26);
     return _l44;
 bb11:;
-#line 2123
+#line 2126
     _l40 = ((loam_str){(const char *)"expected a module name after 'as'", 33});
     loam_parser_error(p, _l40);
-#line 2124
+#line 2127
     _l41 = loam_parser_fail(p);
     loam_str_release(&_l40);
     loam_str_release(&_l30);
@@ -23497,7 +23534,7 @@ bb11:;
     loam_str_release(&_l26);
     return _l41;
 bb12:;
-#line 2126
+#line 2129
     _l43 = (p)->prev;
     _l42 = loam_parser_tok_text(p, _l43);
     {
@@ -23509,7 +23546,7 @@ bb12:;
     goto bb10;
 }
 
-#line 2132
+#line 2135
 loam_str loam_parser_clip95(loam_str s) {
     int32_t _l9;
     int32_t _l10;
@@ -23518,13 +23555,13 @@ loam_str loam_parser_clip95(loam_str s) {
     int32_t _l13;
     int32_t _l14;
 bb0:;
-#line 2133
+#line 2136
     _l9 = s.len;
     _l10 = 95;
     _l11 = (_l9 > _l10);
     if (_l11) goto bb1; else goto bb2;
 bb1:;
-#line 2134
+#line 2137
     _l13 = 0;
     _l14 = 95;
     _l12 = loam_parser_substr(s, _l13, _l14);
@@ -23534,7 +23571,7 @@ bb2:;
     return s;
 }
 
-#line 2141
+#line 2144
 int32_t loam_parser_parse_c_directive(Parser * p) {
     Loc _l9;
     Token _l10;
@@ -23593,39 +23630,39 @@ int32_t loam_parser_parse_c_directive(Parser * p) {
     int32_t _l63;
     int32_t _l64;
 bb0:;
-#line 2142
+#line 2145
     _l10 = (p)->prev;
     _l9 = loam_parser_tloc(p, _l10);
     _l11 = _l9;
-#line 2143
+#line 2146
     _l12 = 15;
     _l13 = ((loam_str){(const char *)"expected [ after #!", 19});
     loam_parser_consume(p, _l12, _l13);
-#line 2144
+#line 2147
     _l15 = 1;
     _l14 = loam_parser_eat(p, _l15);
     _l16 = (!_l14);
     if (_l16) goto bb1; else goto bb2;
 bb1:;
-#line 2145
+#line 2148
     _l17 = ((loam_str){(const char *)"expected c_source or c_link after #![", 37});
     loam_parser_error(p, _l17);
-#line 2146
+#line 2149
     _l18 = loam_parser_fail(p);
     loam_str_release(&_l17);
     loam_str_release(&_l13);
     return _l18;
 bb2:;
-#line 2148
+#line 2151
     _l20 = (p)->prev;
     _l19 = loam_parser_tok_text(p, _l20);
     _l21 = _l19;
     loam_str_retain(_l21);
-#line 2149
+#line 2152
     _l22 = ((loam_str){(const char *)"c_link", 6});
     _l23 = loam_fmt_eq(_l21, _l22);
     _l24 = _l23;
-#line 2150
+#line 2153
     _l26 = (!_l24);
     _l25 = _l26;
     if (_l26) goto bb3; else goto bb4;
@@ -23637,13 +23674,13 @@ bb3:;
 bb4:;
     if (_l25) goto bb5; else goto bb6;
 bb5:;
-#line 2151
+#line 2154
     _l31 = ((loam_str){(const char *)"unknown file attribute '", 24});
     _l32 = ((loam_str){(const char *)"'", 1});
     { int64_t _in = 0 + _l31.len + _l21.len + _l32.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l31.len > 0) { memcpy(_ip + _io, _l31.ptr, (size_t)_l31.len); _io += _l31.len; } if (_l21.len > 0) { memcpy(_ip + _io, _l21.ptr, (size_t)_l21.len); _io += _l21.len; } if (_l32.len > 0) { memcpy(_ip + _io, _l32.ptr, (size_t)_l32.len); _io += _l32.len; } _ip[_in] = 0; _l30 = loam_str_owned(_ip, _in); }
     _l29 = loam_parser_clip95(_l30);
     loam_parser_error(p, _l29);
-#line 2152
+#line 2155
     _l33 = loam_parser_fail(p);
     loam_str_release(&_l32);
     loam_str_release(&_l31);
@@ -23656,44 +23693,44 @@ bb5:;
     loam_str_release(&_l13);
     return _l33;
 bb6:;
-#line 2154
+#line 2157
     _l34 = 11;
     _l35 = ((loam_str){(const char *)"expected ( after the attribute name", 35});
     loam_parser_consume(p, _l34, _l35);
-#line 2155
+#line 2158
     _l36 = loam_vec_new();
     _l37 = loam_vec_move(&_l36);
     goto bb7;
 bb7:;
-#line 2156
+#line 2159
     _l38 = true;
     if (_l38) goto bb8; else goto bb9;
 bb8:;
-#line 2157
+#line 2160
     _l40 = 4;
     _l39 = loam_parser_eat(p, _l40);
     _l41 = (!_l39);
     if (_l41) goto bb10; else goto bb11;
 bb9:;
-#line 2166
+#line 2169
     _l54 = 12;
     _l55 = ((loam_str){(const char *)"expected ) after the attribute's strings", 40});
     loam_parser_consume(p, _l54, _l55);
-#line 2167
+#line 2170
     _l56 = 16;
     _l57 = ((loam_str){(const char *)"expected ] after the attribute", 30});
     loam_parser_consume(p, _l56, _l57);
-#line 2168
+#line 2171
     _l59 = 42;
     _l58 = loam_ast_node(_l59, _l11);
     _l60 = _l58;
     loam_keep__NodeBuild(&_l60);
     if (_l24) goto bb16; else goto bb17;
 bb10:;
-#line 2158
+#line 2161
     _l42 = ((loam_str){(const char *)"expected a string in #![c_source] or #![c_link]", 47});
     loam_parser_error(p, _l42);
-#line 2159
+#line 2162
     _l43 = loam_parser_fail(p);
     loam_str_release(&_l42);
     loam_vec_drop_owned(&_l37, sizeof(loam_str), loam_elem_release_1);
@@ -23706,12 +23743,12 @@ bb10:;
     loam_str_release(&_l13);
     return _l43;
 bb11:;
-#line 2161
+#line 2164
     _l44 = &_l37;
     _l46 = (p)->prev;
     _l45 = loam_parser_tok_unescaped(p, _l46);
-    loam_vec_push_take(_l44, &_l45, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/parser.loam", 2161);
-#line 2162
+    loam_vec_push_take(_l44, &_l45, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/parser.loam", 2164);
+#line 2165
     _l49 = 8;
     _l48 = loam_parser_eat(p, _l49);
     _l47 = _l48;
@@ -23726,15 +23763,15 @@ bb13:;
     _l53 = (!_l47);
     if (_l53) goto bb14; else goto bb15;
 bb14:;
-#line 2163
+#line 2166
     loam_str_release(&_l42);
     goto bb9;
 bb15:;
-#line 2156
+#line 2159
     loam_str_release(&_l42);
     goto bb7;
 bb16:;
-#line 2169
+#line 2172
     _l62 = 1;
     _l61 = _l62;
     goto bb18;
@@ -23744,13 +23781,13 @@ bb17:;
     goto bb18;
 bb18:;
     _l60.op = _l61;
-#line 2170
+#line 2173
     {
         loam_vec _repl = _l60.strs;
         _l60.strs = loam_vec_retain(&_l37);
     loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
     }
-#line 2171
+#line 2174
         {
         loam_keep__NodeBuild(&_l60);
     _l64 = loam_parser_add(p, _l60);
@@ -23770,7 +23807,7 @@ bb18:;
     return _l64;
 }
 
-#line 2178
+#line 2181
 int32_t loam_parser_os_bits(loam_str name) {
     loam_str _l9;
     bool _l10;
@@ -23797,55 +23834,55 @@ int32_t loam_parser_os_bits(loam_str name) {
     int32_t _l38;
     int32_t _l39;
 bb0:;
-#line 2179
+#line 2182
     _l9 = ((loam_str){(const char *)"macos", 5});
     _l10 = loam_fmt_eq(name, _l9);
     if (_l10) goto bb1; else goto bb2;
 bb1:;
-#line 2180
+#line 2183
     loam_str_release(&_l9);
     return loam_ast_OS_MACOS;
 bb2:;
-#line 2182
+#line 2185
     _l12 = ((loam_str){(const char *)"ios", 3});
     _l13 = loam_fmt_eq(name, _l12);
     if (_l13) goto bb3; else goto bb4;
 bb3:;
-#line 2183
+#line 2186
     loam_str_release(&_l12);
     loam_str_release(&_l9);
     return loam_ast_OS_IOS;
 bb4:;
-#line 2185
+#line 2188
     _l15 = ((loam_str){(const char *)"apple", 5});
     _l16 = loam_fmt_eq(name, _l15);
     if (_l16) goto bb5; else goto bb6;
 bb5:;
-#line 2186
+#line 2189
     _l17 = (loam_ast_OS_MACOS | loam_ast_OS_IOS);
     loam_str_release(&_l15);
     loam_str_release(&_l12);
     loam_str_release(&_l9);
     return _l17;
 bb6:;
-#line 2188
+#line 2191
     _l18 = ((loam_str){(const char *)"android", 7});
     _l19 = loam_fmt_eq(name, _l18);
     if (_l19) goto bb7; else goto bb8;
 bb7:;
-#line 2189
+#line 2192
     loam_str_release(&_l18);
     loam_str_release(&_l15);
     loam_str_release(&_l12);
     loam_str_release(&_l9);
     return loam_ast_OS_ANDROID;
 bb8:;
-#line 2191
+#line 2194
     _l21 = ((loam_str){(const char *)"linux", 5});
     _l22 = loam_fmt_eq(name, _l21);
     if (_l22) goto bb9; else goto bb10;
 bb9:;
-#line 2192
+#line 2195
     loam_str_release(&_l21);
     loam_str_release(&_l18);
     loam_str_release(&_l15);
@@ -23853,12 +23890,12 @@ bb9:;
     loam_str_release(&_l9);
     return loam_ast_OS_LINUX;
 bb10:;
-#line 2194
+#line 2197
     _l24 = ((loam_str){(const char *)"other", 5});
     _l25 = loam_fmt_eq(name, _l24);
     if (_l25) goto bb11; else goto bb12;
 bb11:;
-#line 2195
+#line 2198
     loam_str_release(&_l24);
     loam_str_release(&_l21);
     loam_str_release(&_l18);
@@ -23867,12 +23904,12 @@ bb11:;
     loam_str_release(&_l9);
     return loam_ast_OS_OTHER;
 bb12:;
-#line 2197
+#line 2200
     _l27 = ((loam_str){(const char *)"windows", 7});
     _l28 = loam_fmt_eq(name, _l27);
     if (_l28) goto bb13; else goto bb14;
 bb13:;
-#line 2198
+#line 2201
     loam_str_release(&_l27);
     loam_str_release(&_l24);
     loam_str_release(&_l21);
@@ -23882,12 +23919,12 @@ bb13:;
     loam_str_release(&_l9);
     return loam_ast_OS_WINDOWS;
 bb14:;
-#line 2200
+#line 2203
     _l30 = ((loam_str){(const char *)"wasm", 4});
     _l31 = loam_fmt_eq(name, _l30);
     if (_l31) goto bb15; else goto bb16;
 bb15:;
-#line 2201
+#line 2204
     loam_str_release(&_l30);
     loam_str_release(&_l27);
     loam_str_release(&_l24);
@@ -23898,12 +23935,12 @@ bb15:;
     loam_str_release(&_l9);
     return loam_ast_OS_WASM;
 bb16:;
-#line 2203
+#line 2206
     _l33 = ((loam_str){(const char *)"posix", 5});
     _l34 = loam_fmt_eq(name, _l33);
     if (_l34) goto bb17; else goto bb18;
 bb17:;
-#line 2204
+#line 2207
     _l35 = (loam_ast_OS_MACOS | loam_ast_OS_IOS);
     _l36 = (_l35 | loam_ast_OS_LINUX);
     _l37 = (_l36 | loam_ast_OS_ANDROID);
@@ -23919,7 +23956,7 @@ bb17:;
     loam_str_release(&_l9);
     return _l38;
 bb18:;
-#line 2206
+#line 2209
     _l39 = 0;
     loam_str_release(&_l33);
     loam_str_release(&_l30);
@@ -23933,7 +23970,7 @@ bb18:;
     return _l39;
 }
 
-#line 2210
+#line 2213
 int32_t loam_parser_arch_bits(loam_str name) {
     loam_str _l9;
     bool _l10;
@@ -23945,49 +23982,49 @@ int32_t loam_parser_arch_bits(loam_str name) {
     bool _l19;
     int32_t _l21;
 bb0:;
-#line 2211
+#line 2214
     _l9 = ((loam_str){(const char *)"x86_64", 6});
     _l10 = loam_fmt_eq(name, _l9);
     if (_l10) goto bb1; else goto bb2;
 bb1:;
-#line 2212
+#line 2215
     loam_str_release(&_l9);
     return loam_ast_ARCH_X86_64;
 bb2:;
-#line 2214
+#line 2217
     _l12 = ((loam_str){(const char *)"aarch64", 7});
     _l13 = loam_fmt_eq(name, _l12);
     if (_l13) goto bb3; else goto bb4;
 bb3:;
-#line 2215
+#line 2218
     loam_str_release(&_l12);
     loam_str_release(&_l9);
     return loam_ast_ARCH_AARCH64;
 bb4:;
-#line 2217
+#line 2220
     _l15 = ((loam_str){(const char *)"wasm32", 6});
     _l16 = loam_fmt_eq(name, _l15);
     if (_l16) goto bb5; else goto bb6;
 bb5:;
-#line 2218
+#line 2221
     loam_str_release(&_l15);
     loam_str_release(&_l12);
     loam_str_release(&_l9);
     return loam_ast_ARCH_WASM32;
 bb6:;
-#line 2220
+#line 2223
     _l18 = ((loam_str){(const char *)"other", 5});
     _l19 = loam_fmt_eq(name, _l18);
     if (_l19) goto bb7; else goto bb8;
 bb7:;
-#line 2221
+#line 2224
     loam_str_release(&_l18);
     loam_str_release(&_l15);
     loam_str_release(&_l12);
     loam_str_release(&_l9);
     return loam_ast_ARCH_OTHER;
 bb8:;
-#line 2223
+#line 2226
     _l21 = 0;
     loam_str_release(&_l18);
     loam_str_release(&_l15);
@@ -23996,7 +24033,7 @@ bb8:;
     return _l21;
 }
 
-#line 2228
+#line 2231
 int32_t loam_parser_parse_target_attr(Parser * p, loam_str attr) {
     loam_str _l10;
     loam_str _l11;
@@ -24045,7 +24082,7 @@ int32_t loam_parser_parse_target_attr(Parser * p, loam_str attr) {
     loam_str _l54;
     loam_str _l55;
 bb0:;
-#line 2229
+#line 2232
     _l11 = ((loam_str){(const char *)"os", 2});
     _l12 = loam_fmt_eq(attr, _l11);
     if (_l12) goto bb1; else goto bb2;
@@ -24062,33 +24099,33 @@ bb2:;
 bb3:;
     _l15 = _l10;
     loam_str_retain(_l15);
-#line 2230
+#line 2233
     _l16 = 11;
     _l18 = ((loam_str){(const char *)"expected ( after #[", 19});
     { int64_t _in = 0 + _l18.len + attr.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l18.len > 0) { memcpy(_ip + _io, _l18.ptr, (size_t)_l18.len); _io += _l18.len; } if (attr.len > 0) { memcpy(_ip + _io, attr.ptr, (size_t)attr.len); _io += attr.len; } _ip[_in] = 0; _l17 = loam_str_owned(_ip, _in); }
     loam_parser_consume(p, _l16, _l17);
-#line 2231
+#line 2234
     _l19 = 0;
     _l20 = _l19;
     goto bb4;
 bb4:;
-#line 2232
+#line 2235
     _l21 = true;
     if (_l21) goto bb5; else goto bb6;
 bb5:;
-#line 2233
+#line 2236
     _l23 = 4;
     _l22 = loam_parser_eat(p, _l23);
     _l24 = (!_l22);
     if (_l24) goto bb7; else goto bb8;
 bb6:;
-#line 2248
+#line 2251
     _l52 = 12;
     _l54 = ((loam_str){(const char *)"expected ) after #[", 19});
     _l55 = ((loam_str){(const char *)" targets", 8});
     { int64_t _in = 0 + _l54.len + attr.len + _l55.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l54.len > 0) { memcpy(_ip + _io, _l54.ptr, (size_t)_l54.len); _io += _l54.len; } if (attr.len > 0) { memcpy(_ip + _io, attr.ptr, (size_t)attr.len); _io += attr.len; } if (_l55.len > 0) { memcpy(_ip + _io, _l55.ptr, (size_t)_l55.len); _io += _l55.len; } _ip[_in] = 0; _l53 = loam_str_owned(_ip, _in); }
     loam_parser_consume(p, _l52, _l53);
-#line 2249
+#line 2252
     loam_str_release(&_l55);
     loam_str_release(&_l54);
     loam_str_release(&_l53);
@@ -24104,13 +24141,13 @@ bb6:;
     loam_str_release(&_l10);
     return _l20;
 bb7:;
-#line 2234
+#line 2237
     _l27 = ((loam_str){(const char *)"#[", 2});
     _l28 = ((loam_str){(const char *)"] expects target names: ", 24});
     { int64_t _in = 0 + _l27.len + attr.len + _l28.len + _l15.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l27.len > 0) { memcpy(_ip + _io, _l27.ptr, (size_t)_l27.len); _io += _l27.len; } if (attr.len > 0) { memcpy(_ip + _io, attr.ptr, (size_t)attr.len); _io += attr.len; } if (_l28.len > 0) { memcpy(_ip + _io, _l28.ptr, (size_t)_l28.len); _io += _l28.len; } if (_l15.len > 0) { memcpy(_ip + _io, _l15.ptr, (size_t)_l15.len); _io += _l15.len; } _ip[_in] = 0; _l26 = loam_str_owned(_ip, _in); }
     _l25 = loam_parser_clip95(_l26);
     loam_parser_error(p, _l25);
-#line 2235
+#line 2238
     _l29 = 0;
     loam_str_release(&_l34);
     loam_str_release(&_l32);
@@ -24128,12 +24165,12 @@ bb7:;
     loam_str_release(&_l10);
     return _l29;
 bb8:;
-#line 2237
+#line 2240
     _l31 = (p)->prev;
     _l30 = loam_parser_tok_unescaped(p, _l31);
     _l32 = _l30;
     loam_str_retain(_l32);
-#line 2238
+#line 2241
     _l34 = ((loam_str){(const char *)"os", 2});
     _l35 = loam_fmt_eq(attr, _l34);
     if (_l35) goto bb9; else goto bb10;
@@ -24147,12 +24184,12 @@ bb10:;
     goto bb11;
 bb11:;
     _l38 = _l33;
-#line 2239
+#line 2242
     _l39 = 0;
     _l40 = (_l38 == _l39);
     if (_l40) goto bb12; else goto bb13;
 bb12:;
-#line 2240
+#line 2243
     _l43 = ((loam_str){(const char *)"unknown #[", 10});
     _l44 = ((loam_str){(const char *)"] target '", 10});
     _l45 = ((loam_str){(const char *)"' (want ", 8});
@@ -24160,7 +24197,7 @@ bb12:;
     { int64_t _in = 0 + _l43.len + attr.len + _l44.len + _l32.len + _l45.len + _l15.len + _l46.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l43.len > 0) { memcpy(_ip + _io, _l43.ptr, (size_t)_l43.len); _io += _l43.len; } if (attr.len > 0) { memcpy(_ip + _io, attr.ptr, (size_t)attr.len); _io += attr.len; } if (_l44.len > 0) { memcpy(_ip + _io, _l44.ptr, (size_t)_l44.len); _io += _l44.len; } if (_l32.len > 0) { memcpy(_ip + _io, _l32.ptr, (size_t)_l32.len); _io += _l32.len; } if (_l45.len > 0) { memcpy(_ip + _io, _l45.ptr, (size_t)_l45.len); _io += _l45.len; } if (_l15.len > 0) { memcpy(_ip + _io, _l15.ptr, (size_t)_l15.len); _io += _l15.len; } if (_l46.len > 0) { memcpy(_ip + _io, _l46.ptr, (size_t)_l46.len); _io += _l46.len; } _ip[_in] = 0; _l42 = loam_str_owned(_ip, _in); }
     _l41 = loam_parser_clip95(_l42);
     loam_parser_error(p, _l41);
-#line 2241
+#line 2244
     _l47 = 0;
     loam_str_release(&_l46);
     loam_str_release(&_l45);
@@ -24180,16 +24217,16 @@ bb12:;
     loam_str_release(&_l10);
     return _l47;
 bb13:;
-#line 2243
+#line 2246
     _l48 = (_l20 | _l38);
     _l20 = _l48;
-#line 2244
+#line 2247
     _l50 = 8;
     _l49 = loam_parser_eat(p, _l50);
     _l51 = (!_l49);
     if (_l51) goto bb14; else goto bb15;
 bb14:;
-#line 2245
+#line 2248
     loam_str_release(&_l46);
     loam_str_release(&_l45);
     loam_str_release(&_l44);
@@ -24205,7 +24242,7 @@ bb14:;
     loam_str_release(&_l25);
     goto bb6;
 bb15:;
-#line 2232
+#line 2235
     loam_str_release(&_l46);
     loam_str_release(&_l45);
     loam_str_release(&_l44);
@@ -24222,7 +24259,7 @@ bb15:;
     goto bb4;
 }
 
-#line 2253
+#line 2256
 int32_t loam_parser_variadic_fixed_of(loam_str shape) {
     loam_str _l9;
     loam_str _l10;
@@ -24263,11 +24300,11 @@ int32_t loam_parser_variadic_fixed_of(loam_str shape) {
     int32_t _l45;
     int32_t _l46;
 bb0:;
-#line 2254
+#line 2257
     _l9 = ((loam_str){(const char *)"variadic after ", 15});
     _l10 = _l9;
     loam_str_retain(_l10);
-#line 2255
+#line 2258
     _l13 = shape.len;
     _l14 = _l10.len;
     _l15 = (_l13 <= _l14);
@@ -24277,7 +24314,7 @@ bb1:;
     _l16 = shape.len;
     _l17 = _l10.len;
     _l18 = 2;
-    _l19 = loam_add_i32(_l17, _l18, "packages/loam/compiler/parser.loam", 2255);
+    _l19 = loam_add_i32(_l17, _l18, "packages/loam/compiler/parser.loam", 2258);
     _l20 = (_l16 > _l19);
     _l12 = _l20;
     goto bb2;
@@ -24292,16 +24329,16 @@ bb3:;
 bb4:;
     if (_l11) goto bb5; else goto bb6;
 bb5:;
-#line 2256
+#line 2259
     _l23 = -1;
     loam_str_release(&_l10);
     loam_str_release(&_l9);
     return _l23;
 bb6:;
-#line 2258
+#line 2261
     _l24 = 0;
     _l25 = _l24;
-#line 2259
+#line 2262
     _l26 = _l10.len;
     _l27 = shape.len;
     _l28 = _l26;
@@ -24310,29 +24347,29 @@ bb7:;
     _l29 = (_l28 < _l27);
     if (_l29) goto bb8; else goto bb10;
 bb8:;
-#line 2260
+#line 2263
     _l30 = shape.len;
-    (void)loam_idx(_l28, _l30, "packages/loam/compiler/parser.loam", 2260);
+    (void)loam_idx(_l28, _l30, "packages/loam/compiler/parser.loam", 2263);
     _l31 = ((int64_t)(unsigned char)(shape.ptr[_l28]));
     _l32 = _l31;
-#line 2261
+#line 2264
     _l34 = 48;
     _l35 = (_l32 < _l34);
     _l33 = _l35;
     if (_l35) goto bb12; else goto bb11;
 bb9:;
-#line 2259
+#line 2262
     _l45 = 1;
     _l46 = (_l28 + _l45);
     _l28 = _l46;
     goto bb7;
 bb10:;
-#line 2266
+#line 2269
     loam_str_release(&_l10);
     loam_str_release(&_l9);
     return _l25;
 bb11:;
-#line 2261
+#line 2264
     _l36 = 57;
     _l37 = (_l32 > _l36);
     _l33 = _l37;
@@ -24340,24 +24377,24 @@ bb11:;
 bb12:;
     if (_l33) goto bb13; else goto bb14;
 bb13:;
-#line 2262
+#line 2265
     _l38 = -1;
     loam_str_release(&_l10);
     loam_str_release(&_l9);
     return _l38;
 bb14:;
-#line 2264
+#line 2267
     _l39 = 10;
-    _l40 = loam_mul_i32(_l25, _l39, "packages/loam/compiler/parser.loam", 2264);
+    _l40 = loam_mul_i32(_l25, _l39, "packages/loam/compiler/parser.loam", 2267);
     _l41 = 48;
     _l42 = (_l32 - _l41);
     _l43 = (int32_t)_l42;
-    _l44 = loam_add_i32(_l40, _l43, "packages/loam/compiler/parser.loam", 2264);
+    _l44 = loam_add_i32(_l40, _l43, "packages/loam/compiler/parser.loam", 2267);
     _l25 = _l44;
     goto bb9;
 }
 
-#line 2273
+#line 2276
 loam_str loam_parser_link_libs_of(loam_str shape) {
     loam_vec _l9;
     loam_str _l10;
@@ -24423,44 +24460,44 @@ loam_str loam_parser_link_libs_of(loam_str shape) {
     loam_str _l70 = {0};
     int32_t _l71;
 bb0:;
-#line 2274
+#line 2277
     _l11 = 5;
     _l10 = loam_str_slice_from(shape, _l11);
     _l12 = ((loam_str){(const char *)" ", 1});
     _l9 = loam_str_split(_l10, _l12);
     _l13 = loam_vec_move(&_l9);
-#line 2275
+#line 2278
     _l14 = ((loam_str){(const char *)"", 0});
     _l15 = _l14;
     loam_str_retain(_l15);
-#line 2276
+#line 2279
     _l16 = 0;
     _l17 = _l16;
     goto bb1;
 bb1:;
-#line 2277
+#line 2280
     _l18 = _l13.len;
     _l19 = (_l17 < _l18);
     if (_l19) goto bb2; else goto bb3;
 bb2:;
-#line 2278
+#line 2281
     _l20 = _l13.len;
-    (void)loam_idx(_l17, _l20, "packages/loam/compiler/parser.loam", 2278);
+    (void)loam_idx(_l17, _l20, "packages/loam/compiler/parser.loam", 2281);
     _l21 = ((loam_str *)(_l13.ptr))[_l17];
     loam_str_retain(_l21);
     _l22 = _l21;
     loam_str_retain(_l22);
-#line 2279
+#line 2282
     _l23 = ((loam_str){(const char *)"", 0});
     _l24 = _l23;
     loam_str_retain(_l24);
-#line 2280
+#line 2283
     _l27 = ((loam_str){(const char *)"-framework", 10});
     _l28 = loam_fmt_eq(_l22, _l27);
     _l26 = _l28;
     if (_l28) goto bb4; else goto bb5;
 bb3:;
-#line 2291
+#line 2294
     loam_str_release(&_l70);
     loam_str_release(&_l69);
     loam_str_release(&_l65);
@@ -24480,9 +24517,9 @@ bb3:;
     loam_vec_drop_owned(&_l9, sizeof(loam_str), loam_elem_release_1);
     return _l15;
 bb4:;
-#line 2280
+#line 2283
     _l29 = 1;
-    _l30 = loam_add_i32(_l17, _l29, "packages/loam/compiler/parser.loam", 2280);
+    _l30 = loam_add_i32(_l17, _l29, "packages/loam/compiler/parser.loam", 2283);
     _l31 = _l13.len;
     _l32 = (_l30 < _l31);
     _l26 = _l32;
@@ -24492,9 +24529,9 @@ bb5:;
     if (_l26) goto bb6; else goto bb7;
 bb6:;
     _l34 = 1;
-    _l35 = loam_add_i32(_l17, _l34, "packages/loam/compiler/parser.loam", 2280);
+    _l35 = loam_add_i32(_l17, _l34, "packages/loam/compiler/parser.loam", 2283);
     _l36 = _l13.len;
-    (void)loam_idx(_l35, _l36, "packages/loam/compiler/parser.loam", 2280);
+    (void)loam_idx(_l35, _l36, "packages/loam/compiler/parser.loam", 2283);
     _l37 = ((loam_str *)(_l13.ptr))[_l35];
     loam_str_retain(_l37);
     _l38 = 0;
@@ -24504,12 +24541,12 @@ bb6:;
 bb7:;
     if (_l25) goto bb8; else goto bb9;
 bb8:;
-#line 2281
+#line 2284
     _l40 = ((loam_str){(const char *)"-framework ", 11});
     _l41 = 1;
-    _l42 = loam_add_i32(_l17, _l41, "packages/loam/compiler/parser.loam", 2281);
+    _l42 = loam_add_i32(_l17, _l41, "packages/loam/compiler/parser.loam", 2284);
     _l43 = _l13.len;
-    (void)loam_idx(_l42, _l43, "packages/loam/compiler/parser.loam", 2281);
+    (void)loam_idx(_l42, _l43, "packages/loam/compiler/parser.loam", 2284);
     _l44 = ((loam_str *)(_l13.ptr))[_l42];
     loam_str_retain(_l44);
     { int64_t _in = 0 + _l40.len + _l44.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l40.len > 0) { memcpy(_ip + _io, _l40.ptr, (size_t)_l40.len); _io += _l40.len; } if (_l44.len > 0) { memcpy(_ip + _io, _l44.ptr, (size_t)_l44.len); _io += _l44.len; } _ip[_in] = 0; _l39 = loam_str_owned(_ip, _in); }
@@ -24519,28 +24556,28 @@ bb8:;
             loam_str_retain(_l24);
     loam_str_release(&_repl);
     }
-#line 2282
+#line 2285
     _l45 = 1;
-    _l17 = loam_add_i32(_l17, _l45, "packages/loam/compiler/parser.loam", 2282);
+    _l17 = loam_add_i32(_l17, _l45, "packages/loam/compiler/parser.loam", 2285);
     goto bb10;
 bb9:;
-#line 2283
+#line 2286
     _l49 = _l22.len;
     _l50 = 3;
     _l51 = (_l49 >= _l50);
     _l48 = _l51;
     if (_l51) goto bb11; else goto bb12;
 bb10:;
-#line 2288
+#line 2291
     _l66 = _l15.len;
     _l67 = 0;
     _l68 = (_l66 == _l67);
     if (_l68) goto bb20; else goto bb21;
 bb11:;
-#line 2283
+#line 2286
     _l52 = 0;
     _l53 = _l22.len;
-    (void)loam_idx(_l52, _l53, "packages/loam/compiler/parser.loam", 2283);
+    (void)loam_idx(_l52, _l53, "packages/loam/compiler/parser.loam", 2286);
     _l54 = ((int64_t)(unsigned char)(_l22.ptr[_l52]));
     _l55 = 45;
     _l56 = (_l54 == _l55);
@@ -24552,7 +24589,7 @@ bb12:;
 bb13:;
     _l57 = 1;
     _l58 = _l22.len;
-    (void)loam_idx(_l57, _l58, "packages/loam/compiler/parser.loam", 2283);
+    (void)loam_idx(_l57, _l58, "packages/loam/compiler/parser.loam", 2286);
     _l59 = ((int64_t)(unsigned char)(_l22.ptr[_l57]));
     _l60 = 108;
     _l61 = (_l59 == _l60);
@@ -24569,7 +24606,7 @@ bb15:;
 bb16:;
     if (_l46) goto bb17; else goto bb18;
 bb17:;
-#line 2284
+#line 2287
     {
         loam_str _repl = _l24;
         _l24 = _l22;
@@ -24578,7 +24615,7 @@ bb17:;
     }
     goto bb19;
 bb18:;
-#line 2286
+#line 2289
     _l64 = ((loam_str){(const char *)"", 0});
     loam_str_release(&_l70);
     loam_str_release(&_l69);
@@ -24602,7 +24639,7 @@ bb18:;
 bb19:;
     goto bb10;
 bb20:;
-#line 2288
+#line 2291
     _l65 = _l24;
     loam_str_retain(_l65);
     goto bb22;
@@ -24619,10 +24656,10 @@ bb22:;
             loam_str_retain(_l15);
     loam_str_release(&_repl);
     }
-#line 2289
+#line 2292
     _l71 = 1;
-    _l17 = loam_add_i32(_l17, _l71, "packages/loam/compiler/parser.loam", 2289);
-#line 2277
+    _l17 = loam_add_i32(_l17, _l71, "packages/loam/compiler/parser.loam", 2292);
+#line 2280
     loam_str_release(&_l70);
     loam_str_release(&_l69);
     loam_str_release(&_l65);
@@ -24639,7 +24676,7 @@ bb22:;
     goto bb1;
 }
 
-#line 2295
+#line 2298
 bool loam_parser_link_name_ok(loam_str word, int32_t from) {
     bool _l10;
     int32_t _l11;
@@ -24691,14 +24728,14 @@ bool loam_parser_link_name_ok(loam_str word, int32_t from) {
     int32_t _l57;
     bool _l58;
 bb0:;
-#line 2296
+#line 2299
     _l11 = word.len;
     _l12 = (_l11 <= from);
     _l10 = _l12;
     if (_l12) goto bb2; else goto bb1;
 bb1:;
     _l13 = word.len;
-    (void)loam_idx(from, _l13, "packages/loam/compiler/parser.loam", 2296);
+    (void)loam_idx(from, _l13, "packages/loam/compiler/parser.loam", 2299);
     _l14 = ((int64_t)(unsigned char)(word.ptr[from]));
     _l15 = 45;
     _l16 = (_l14 == _l15);
@@ -24707,11 +24744,11 @@ bb1:;
 bb2:;
     if (_l10) goto bb3; else goto bb4;
 bb3:;
-#line 2297
+#line 2300
     _l17 = false;
     return _l17;
 bb4:;
-#line 2299
+#line 2302
     _l18 = word.len;
     _l19 = from;
     goto bb5;
@@ -24719,28 +24756,28 @@ bb5:;
     _l20 = (_l19 < _l18);
     if (_l20) goto bb6; else goto bb8;
 bb6:;
-#line 2300
+#line 2303
     _l21 = word.len;
-    (void)loam_idx(_l19, _l21, "packages/loam/compiler/parser.loam", 2300);
+    (void)loam_idx(_l19, _l21, "packages/loam/compiler/parser.loam", 2303);
     _l22 = ((int64_t)(unsigned char)(word.ptr[_l19]));
     _l23 = _l22;
-#line 2301
+#line 2304
     _l31 = 97;
     _l32 = (_l23 >= _l31);
     _l30 = _l32;
     if (_l32) goto bb9; else goto bb10;
 bb7:;
-#line 2299
+#line 2302
     _l56 = 1;
     _l57 = (_l19 + _l56);
     _l19 = _l57;
     goto bb5;
 bb8:;
-#line 2307
+#line 2310
     _l58 = true;
     return _l58;
 bb9:;
-#line 2301
+#line 2304
     _l33 = 122;
     _l34 = (_l23 <= _l33);
     _l30 = _l34;
@@ -24781,56 +24818,56 @@ bb18:;
     _l28 = _l40;
     goto bb16;
 bb19:;
-#line 2302
+#line 2305
     _l45 = 95;
     _l46 = (_l23 == _l45);
-#line 2301
+#line 2304
     _l27 = _l46;
     goto bb20;
 bb20:;
     _l26 = _l27;
     if (_l27) goto bb22; else goto bb21;
 bb21:;
-#line 2302
+#line 2305
     _l47 = 43;
     _l48 = (_l23 == _l47);
-#line 2301
+#line 2304
     _l26 = _l48;
     goto bb22;
 bb22:;
     _l25 = _l26;
     if (_l26) goto bb24; else goto bb23;
 bb23:;
-#line 2302
+#line 2305
     _l49 = 46;
     _l50 = (_l23 == _l49);
-#line 2301
+#line 2304
     _l25 = _l50;
     goto bb24;
 bb24:;
     _l24 = _l25;
     if (_l25) goto bb26; else goto bb25;
 bb25:;
-#line 2302
+#line 2305
     _l51 = 45;
     _l52 = (_l23 == _l51);
-#line 2301
+#line 2304
     _l24 = _l52;
     goto bb26;
 bb26:;
     _l53 = _l24;
-#line 2303
+#line 2306
     _l54 = (!_l53);
     if (_l54) goto bb27; else goto bb28;
 bb27:;
-#line 2304
+#line 2307
     _l55 = false;
     return _l55;
 bb28:;
     goto bb7;
 }
 
-#line 2320
+#line 2323
 int32_t loam_parser_parse_program(Parser * p) {
     Loc _l9;
     Token _l10;
@@ -25153,33 +25190,33 @@ int32_t loam_parser_parse_program(Parser * p) {
     bool _l331;
     int32_t _l332;
 bb0:;
-#line 2321
+#line 2324
     _l10 = (p)->cur;
     _l9 = loam_parser_tloc(p, _l10);
     _l11 = _l9;
-#line 2322
+#line 2325
     _l12 = loam_vec_new();
     _l13 = loam_vec_move(&_l12);
-#line 2323
+#line 2326
     _l14 = 0;
     _l15 = _l14;
-#line 2324
+#line 2327
     _l17 = 77;
     _l16 = loam_parser_take_docs_of(p, _l17);
     _l18 = _l16;
     loam_str_retain(_l18.text);
     goto bb1;
 bb1:;
-#line 2325
+#line 2328
     _l19 = true;
     if (_l19) goto bb2; else goto bb3;
 bb2:;
-#line 2326
+#line 2329
     _l21 = 77;
     _l20 = loam_parser_take_docs_of(p, _l21);
     _l22 = _l20;
     loam_str_retain(_l22.text);
-#line 2327
+#line 2330
         {
         loam_str_retain(_l18.text);
         loam_str_retain(_l22.text);
@@ -25191,24 +25228,24 @@ bb2:;
     _l23.text.ptr = NULL; _l23.text.len = 0; _l23.text.own = 0;
     loam_str_release(&_repl.text);
     }
-#line 2328
+#line 2331
     _l26 = 0;
     _l25 = loam_parser_check(p, _l26);
     _l24 = _l25;
     if (_l25) goto bb5; else goto bb4;
 bb3:;
-#line 2596
+#line 2599
     _l328 = 0;
     _l327 = loam_ast_node(_l328, _l11);
     _l329 = _l327;
     loam_keep__NodeBuild(&_l329);
-#line 2597
+#line 2600
     {
         loam_vec _repl = _l329.kids;
         _l329.kids = loam_vec_retain(&_l13);
     loam_vec_drop(&_repl);
     }
-#line 2598
+#line 2601
     _l330 = _l18.text;
     loam_str_retain(_l330);
     {
@@ -25217,10 +25254,10 @@ bb3:;
             loam_str_retain(_l329.text);
     loam_str_release(&_repl);
     }
-#line 2599
+#line 2602
     _l331 = _l18.has;
     _l329.has_text = _l331;
-#line 2600
+#line 2603
         {
         loam_keep__NodeBuild(&_l329);
     _l332 = loam_parser_add(p, _l329);
@@ -25297,71 +25334,71 @@ bb3:;
     loam_vec_drop(&_l12);
     return _l332;
 bb4:;
-#line 2328
+#line 2331
     _l27 = (p)->had_error;
     _l24 = _l27;
     goto bb5;
 bb5:;
     if (_l24) goto bb6; else goto bb7;
 bb6:;
-#line 2329
+#line 2332
     loam_str_release(&_l23.text);
     loam_str_release(&_l22.text);
     loam_str_release(&_l20.text);
     goto bb3;
 bb7:;
-#line 2331
+#line 2334
     _l28 = loam_parser_take_docs(p);
     _l29 = _l28;
     loam_str_retain(_l29.text);
-#line 2332
+#line 2335
     _l31 = 61;
     _l30 = loam_parser_eat(p, _l31);
     if (_l30) goto bb8; else goto bb9;
 bb8:;
-#line 2333
+#line 2336
     _l32 = 0;
     _l33 = (_l15 > _l32);
     if (_l33) goto bb10; else goto bb11;
 bb9:;
-#line 2345
+#line 2348
     _l40 = 0;
     _l41 = _l40;
-#line 2346
+#line 2349
     _l42 = false;
     _l43 = _l42;
-#line 2347
+#line 2350
     _l44 = false;
     _l45 = _l44;
-#line 2348
+#line 2351
     _l46 = ((loam_str){(const char *)"", 0});
     _l47 = _l46;
     loam_str_retain(_l47);
-#line 2349
+#line 2352
     _l48 = false;
     _l49 = _l48;
-#line 2351
+#line 2354
     _l50 = 0;
     _l51 = _l50;
-#line 2353
+#line 2356
     _l52 = ((loam_str){(const char *)"", 0});
     _l53 = _l52;
     loam_str_retain(_l53);
-#line 2354
+#line 2357
     _l54 = 0;
     _l55 = _l54;
-#line 2355
+#line 2358
     _l56 = false;
     _l57 = _l56;
-#line 2356
+#line 2359
     _l58 = false;
     _l59 = _l58;
     goto bb14;
 bb10:;
-#line 2334
+#line 2337
     _l34 = ((loam_str){(const char *)"import must appear at the top of the file", 41});
     loam_parser_error(p, _l34);
-#line 2335
+#line 2338
     loam_str_release(&_l34);
     loam_str_release(&_l29.text);
     loam_str_release(&_l28.text);
@@ -25370,27 +25407,27 @@ bb10:;
     loam_str_release(&_l20.text);
     goto bb3;
 bb11:;
-#line 2337
+#line 2340
     _l35 = loam_parser_parse_import(p);
     _l36 = _l35;
-#line 2338
+#line 2341
     loam_parser_optional_semi(p);
-#line 2339
+#line 2342
     _l37 = loam_parser_bad(p, _l36);
     _l38 = (!_l37);
     if (_l38) goto bb12; else goto bb13;
 bb12:;
-#line 2340
+#line 2343
         {
         loam_str_retain(_l29.text);
     loam_parser_set_doc(p, _l36, _l29);
     }
-#line 2341
+#line 2344
     _l39 = &_l13;
-    loam_vec_push(_l39, &_l36, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2341);
+    loam_vec_push(_l39, &_l36, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2344);
     goto bb13;
 bb13:;
-#line 2343
+#line 2346
     loam_str_release(&_l34);
     loam_str_release(&_l29.text);
     loam_str_release(&_l28.text);
@@ -25399,65 +25436,65 @@ bb13:;
     loam_str_release(&_l20.text);
     goto bb1;
 bb14:;
-#line 2357
+#line 2360
     _l61 = 51;
     _l60 = loam_parser_eat(p, _l61);
     if (_l60) goto bb15; else goto bb16;
 bb15:;
-#line 2358
+#line 2361
     _l63 = 49;
     _l62 = loam_parser_eat(p, _l63);
     if (_l62) goto bb17; else goto bb18;
 bb16:;
     if (_l57) goto bb102; else goto bb103;
 bb17:;
-#line 2359
+#line 2362
     _l64 = loam_parser_parse_c_directive(p);
     _l65 = _l64;
-#line 2360
+#line 2363
     _l66 = loam_parser_bad(p, _l65);
     if (_l66) goto bb19; else goto bb20;
 bb18:;
-#line 2368
+#line 2371
     _l70 = 15;
     _l71 = ((loam_str){(const char *)"expected [ after #", 18});
     loam_parser_consume(p, _l70, _l71);
-#line 2369
+#line 2372
     _l73 = 1;
     _l72 = loam_parser_eat(p, _l73);
     _l74 = (!_l72);
     if (_l74) goto bb21; else goto bb22;
 bb19:;
-#line 2361
+#line 2364
     _l67 = true;
     _l57 = _l67;
     goto bb16;
 bb20:;
-#line 2364
+#line 2367
     _l68 = &_l13;
-    loam_vec_push(_l68, &_l65, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2364);
-#line 2365
+    loam_vec_push(_l68, &_l65, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2367);
+#line 2368
     _l69 = true;
     _l59 = _l69;
     goto bb16;
 bb21:;
-#line 2370
+#line 2373
     _l75 = ((loam_str){(const char *)"expected attribute name", 23});
     loam_parser_error(p, _l75);
-#line 2371
+#line 2374
     _l76 = true;
     _l57 = _l76;
-#line 2372
+#line 2375
     loam_str_release(&_l75);
     loam_str_release(&_l71);
     goto bb16;
 bb22:;
-#line 2374
+#line 2377
     _l78 = (p)->prev;
     _l77 = loam_parser_tok_text(p, _l78);
     _l79 = _l77;
     loam_str_retain(_l79);
-#line 2375
+#line 2378
     _l81 = ((loam_str){(const char *)"os", 2});
     _l82 = loam_fmt_eq(_l79, _l81);
     _l80 = _l82;
@@ -25470,32 +25507,32 @@ bb23:;
 bb24:;
     if (_l80) goto bb25; else goto bb26;
 bb25:;
-#line 2377
+#line 2380
     _l85 = loam_parser_parse_target_attr(p, _l79);
     _l86 = _l85;
-#line 2378
+#line 2381
     _l87 = 0;
     _l88 = (_l86 == _l87);
     if (_l88) goto bb28; else goto bb29;
 bb26:;
-#line 2383
+#line 2386
     _l91 = ((loam_str){(const char *)"proto", 5});
     _l92 = loam_fmt_eq(_l79, _l91);
     if (_l92) goto bb30; else goto bb31;
 bb27:;
-#line 2444
+#line 2447
     _l166 = 16;
     _l167 = ((loam_str){(const char *)"expected ] after attribute", 26});
     loam_parser_consume(p, _l166, _l167);
-#line 2445
+#line 2448
     _l169 = 51;
     _l168 = loam_parser_check(p, _l169);
     if (_l168) goto bb68; else goto bb69;
 bb28:;
-#line 2379
+#line 2382
     _l89 = true;
     _l57 = _l89;
-#line 2380
+#line 2383
     loam_str_release(&_l83);
     loam_str_release(&_l81);
     loam_str_release(&_l79);
@@ -25504,99 +25541,99 @@ bb28:;
     loam_str_release(&_l71);
     goto bb16;
 bb29:;
-#line 2382
+#line 2385
     _l90 = (_l55 | _l86);
     _l55 = _l90;
     goto bb27;
 bb30:;
-#line 2384
+#line 2387
     _l41 = loam_parser_ST_PROTO;
     goto bb32;
 bb31:;
-#line 2385
+#line 2388
     _l93 = ((loam_str){(const char *)"test", 4});
     _l94 = loam_fmt_eq(_l79, _l93);
     if (_l94) goto bb33; else goto bb34;
 bb32:;
     goto bb27;
 bb33:;
-#line 2386
+#line 2389
     _l95 = true;
     _l43 = _l95;
     goto bb35;
 bb34:;
-#line 2387
+#line 2390
     _l96 = ((loam_str){(const char *)"server", 6});
     _l97 = loam_fmt_eq(_l79, _l96);
     if (_l97) goto bb36; else goto bb37;
 bb35:;
     goto bb32;
 bb36:;
-#line 2388
+#line 2391
     _l98 = true;
     _l45 = _l98;
     goto bb38;
 bb37:;
-#line 2389
+#line 2392
     _l99 = ((loam_str){(const char *)"json", 4});
     _l100 = loam_fmt_eq(_l79, _l99);
     if (_l100) goto bb39; else goto bb40;
 bb38:;
     goto bb35;
 bb39:;
-#line 2390
+#line 2393
     _l41 = loam_parser_ST_JSON;
     goto bb41;
 bb40:;
-#line 2391
+#line 2394
     _l101 = ((loam_str){(const char *)"must_check", 10});
     _l102 = loam_fmt_eq(_l79, _l101);
     if (_l102) goto bb42; else goto bb43;
 bb41:;
     goto bb38;
 bb42:;
-#line 2392
+#line 2395
     _l41 = loam_parser_ST_MUST_CHECK;
     goto bb44;
 bb43:;
-#line 2393
+#line 2396
     _l103 = ((loam_str){(const char *)"no_send", 7});
     _l104 = loam_fmt_eq(_l79, _l103);
     if (_l104) goto bb45; else goto bb46;
 bb44:;
     goto bb41;
 bb45:;
-#line 2394
+#line 2397
     _l41 = loam_parser_ST_NO_SEND;
     goto bb47;
 bb46:;
-#line 2395
+#line 2398
     _l105 = ((loam_str){(const char *)"c", 1});
     _l106 = loam_fmt_eq(_l79, _l105);
     if (_l106) goto bb48; else goto bb49;
 bb47:;
     goto bb44;
 bb48:;
-#line 2396
+#line 2399
     _l107 = 11;
     _l108 = ((loam_str){(const char *)"expected ( after #[c", 20});
     loam_parser_consume(p, _l107, _l108);
-#line 2397
+#line 2400
     _l110 = 4;
     _l109 = loam_parser_eat(p, _l110);
     _l111 = (!_l109);
     if (_l111) goto bb51; else goto bb52;
 bb49:;
-#line 2440
+#line 2443
     _l163 = ((loam_str){(const char *)"unknown attribute '", 19});
     _l164 = ((loam_str){(const char *)"'", 1});
     { int64_t _in = 0 + _l163.len + _l79.len + _l164.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l163.len > 0) { memcpy(_ip + _io, _l163.ptr, (size_t)_l163.len); _io += _l163.len; } if (_l79.len > 0) { memcpy(_ip + _io, _l79.ptr, (size_t)_l79.len); _io += _l79.len; } if (_l164.len > 0) { memcpy(_ip + _io, _l164.ptr, (size_t)_l164.len); _io += _l164.len; } _ip[_in] = 0; _l162 = loam_str_owned(_ip, _in); }
     _l161 = loam_parser_clip95(_l162);
     loam_parser_error(p, _l161);
-#line 2441
+#line 2444
     _l165 = true;
     _l57 = _l165;
-#line 2442
+#line 2445
     loam_str_release(&_l164);
     loam_str_release(&_l163);
     loam_str_release(&_l162);
@@ -25635,13 +25672,13 @@ bb49:;
 bb50:;
     goto bb47;
 bb51:;
-#line 2398
+#line 2401
     _l112 = ((loam_str){(const char *)"#[c] expects a C symbol name: #[c(\"sym\")]", 41});
     loam_parser_error(p, _l112);
-#line 2399
+#line 2402
     _l113 = true;
     _l57 = _l113;
-#line 2400
+#line 2403
     loam_str_release(&_l112);
     loam_str_release(&_l108);
     loam_str_release(&_l105);
@@ -25659,7 +25696,7 @@ bb51:;
     loam_str_release(&_l71);
     goto bb16;
 bb52:;
-#line 2402
+#line 2405
     _l115 = (p)->prev;
     _l114 = loam_parser_tok_unescaped(p, _l115);
     {
@@ -25668,33 +25705,33 @@ bb52:;
             loam_str_retain(_l47);
     loam_str_release(&_repl);
     }
-#line 2403
+#line 2406
     _l116 = true;
     _l49 = _l116;
-#line 2404
+#line 2407
     _l118 = 8;
     _l117 = loam_parser_eat(p, _l118);
     if (_l117) goto bb53; else goto bb54;
 bb53:;
-#line 2409
+#line 2412
     _l120 = 4;
     _l119 = loam_parser_eat(p, _l120);
     _l121 = (!_l119);
     if (_l121) goto bb55; else goto bb56;
 bb54:;
-#line 2438
+#line 2441
     _l159 = 12;
     _l160 = ((loam_str){(const char *)"expected ) after #[c symbol", 27});
     loam_parser_consume(p, _l159, _l160);
     goto bb50;
 bb55:;
-#line 2410
+#line 2413
     _l122 = ((loam_str){(const char *)"#[c] second argument must be the string \"variadic after N\" or \"link -lNAME...\"", 78});
     loam_parser_error(p, _l122);
-#line 2411
+#line 2414
     _l123 = true;
     _l57 = _l123;
-#line 2412
+#line 2415
     loam_str_release(&_l122);
     loam_str_release(&_l114);
     loam_str_release(&_l112);
@@ -25714,17 +25751,17 @@ bb55:;
     loam_str_release(&_l71);
     goto bb16;
 bb56:;
-#line 2414
+#line 2417
     _l125 = (p)->prev;
     _l124 = loam_parser_tok_unescaped(p, _l125);
     _l126 = _l124;
     loam_str_retain(_l126);
-#line 2415
+#line 2418
     _l128 = ((loam_str){(const char *)"link ", 5});
     _l127 = loam_str_starts_with(_l126, _l128);
     if (_l127) goto bb57; else goto bb58;
 bb57:;
-#line 2416
+#line 2419
     _l129 = loam_parser_link_libs_of(_l126);
     {
         loam_str _repl = _l53;
@@ -25732,30 +25769,30 @@ bb57:;
             loam_str_retain(_l53);
     loam_str_release(&_repl);
     }
-#line 2417
+#line 2420
     _l130 = _l53.len;
     _l131 = 0;
     _l132 = (_l130 == _l131);
     if (_l132) goto bb60; else goto bb61;
 bb58:;
-#line 2426
+#line 2429
     _l143 = loam_parser_variadic_fixed_of(_l126);
     _l144 = _l143;
-#line 2427
+#line 2430
     _l145 = 1;
     _l146 = (_l144 < _l145);
     if (_l146) goto bb64; else goto bb65;
 bb59:;
     goto bb54;
 bb60:;
-#line 2418
+#line 2421
     _l133 = (p)->had_error;
     _l134 = (!_l133);
     if (_l134) goto bb62; else goto bb63;
 bb61:;
     goto bb59;
 bb62:;
-#line 2419
+#line 2422
     _l136 = (p)->prev;
     _l135 = loam_parser_tloc(p, _l136);
     _l139 = ((loam_str){(const char *)"#[c] \"link\" takes -lNAME and -framework NAME separated by spaces, not \"", 71});
@@ -25763,15 +25800,15 @@ bb62:;
     { int64_t _in = 0 + _l139.len + _l126.len + _l140.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l139.len > 0) { memcpy(_ip + _io, _l139.ptr, (size_t)_l139.len); _io += _l139.len; } if (_l126.len > 0) { memcpy(_ip + _io, _l126.ptr, (size_t)_l126.len); _io += _l126.len; } if (_l140.len > 0) { memcpy(_ip + _io, _l140.ptr, (size_t)_l140.len); _io += _l140.len; } _ip[_in] = 0; _l138 = loam_str_owned(_ip, _in); }
     _l137 = loam_parser_clip95(_l138);
     loam_parser_diag(p, _l135, _l137);
-#line 2420
+#line 2423
     _l141 = true;
     (p)->had_error = _l141;
     goto bb63;
 bb63:;
-#line 2422
+#line 2425
     _l142 = true;
     _l57 = _l142;
-#line 2423
+#line 2426
     loam_str_release(&_l140);
     loam_str_release(&_l139);
     loam_str_release(&_l138);
@@ -25799,18 +25836,18 @@ bb63:;
     loam_str_release(&_l71);
     goto bb16;
 bb64:;
-#line 2428
+#line 2431
     _l147 = (p)->had_error;
     _l148 = (!_l147);
     if (_l148) goto bb66; else goto bb67;
 bb65:;
-#line 2435
+#line 2438
     _l157 = 1;
-    _l158 = loam_add_i32(_l144, _l157, "packages/loam/compiler/parser.loam", 2435);
+    _l158 = loam_add_i32(_l144, _l157, "packages/loam/compiler/parser.loam", 2438);
     _l51 = _l158;
     goto bb59;
 bb66:;
-#line 2429
+#line 2432
     _l150 = (p)->prev;
     _l149 = loam_parser_tloc(p, _l150);
     _l153 = ((loam_str){(const char *)"#[c] second argument must be \"variadic after N\" (N >= 1) or \"link -lNAME...\", not \"", 83});
@@ -25818,15 +25855,15 @@ bb66:;
     { int64_t _in = 0 + _l153.len + _l126.len + _l154.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l153.len > 0) { memcpy(_ip + _io, _l153.ptr, (size_t)_l153.len); _io += _l153.len; } if (_l126.len > 0) { memcpy(_ip + _io, _l126.ptr, (size_t)_l126.len); _io += _l126.len; } if (_l154.len > 0) { memcpy(_ip + _io, _l154.ptr, (size_t)_l154.len); _io += _l154.len; } _ip[_in] = 0; _l152 = loam_str_owned(_ip, _in); }
     _l151 = loam_parser_clip95(_l152);
     loam_parser_diag(p, _l149, _l151);
-#line 2430
+#line 2433
     _l155 = true;
     (p)->had_error = _l155;
     goto bb67;
 bb67:;
-#line 2432
+#line 2435
     _l156 = true;
     _l57 = _l156;
-#line 2433
+#line 2436
     loam_str_release(&_l154);
     loam_str_release(&_l153);
     loam_str_release(&_l152);
@@ -25858,7 +25895,7 @@ bb67:;
     loam_str_release(&_l71);
     goto bb16;
 bb68:;
-#line 2446
+#line 2449
     loam_str_release(&_l167);
     loam_str_release(&_l164);
     loam_str_release(&_l163);
@@ -25896,7 +25933,7 @@ bb68:;
     loam_str_release(&_l71);
     goto bb14;
 bb69:;
-#line 2448
+#line 2451
     _l171 = (_l41 == loam_parser_ST_PROTO);
     _l170 = _l171;
     if (_l171) goto bb70; else goto bb71;
@@ -25909,13 +25946,13 @@ bb70:;
 bb71:;
     if (_l170) goto bb72; else goto bb73;
 bb72:;
-#line 2449
+#line 2452
     _l175 = ((loam_str){(const char *)"#[proto] can only be applied to a struct", 40});
     loam_parser_error(p, _l175);
-#line 2450
+#line 2453
     _l176 = true;
     _l57 = _l176;
-#line 2451
+#line 2454
     loam_str_release(&_l175);
     loam_str_release(&_l167);
     loam_str_release(&_l164);
@@ -25954,7 +25991,7 @@ bb72:;
     loam_str_release(&_l71);
     goto bb16;
 bb73:;
-#line 2453
+#line 2456
     _l177 = _l43;
     if (_l43) goto bb74; else goto bb75;
 bb74:;
@@ -25965,13 +26002,13 @@ bb74:;
 bb75:;
     if (_l177) goto bb76; else goto bb77;
 bb76:;
-#line 2454
+#line 2457
     _l180 = ((loam_str){(const char *)"#[test] can only be applied to a fn", 35});
     loam_parser_error(p, _l180);
-#line 2455
+#line 2458
     _l181 = true;
     _l57 = _l181;
-#line 2456
+#line 2459
     loam_str_release(&_l180);
     loam_str_release(&_l175);
     loam_str_release(&_l167);
@@ -26011,7 +26048,7 @@ bb76:;
     loam_str_release(&_l71);
     goto bb16;
 bb77:;
-#line 2458
+#line 2461
     _l182 = _l45;
     if (_l45) goto bb78; else goto bb79;
 bb78:;
@@ -26022,13 +26059,13 @@ bb78:;
 bb79:;
     if (_l182) goto bb80; else goto bb81;
 bb80:;
-#line 2459
+#line 2462
     _l185 = ((loam_str){(const char *)"#[server] can only be applied to a fn", 37});
     loam_parser_error(p, _l185);
-#line 2460
+#line 2463
     _l186 = true;
     _l57 = _l186;
-#line 2461
+#line 2464
     loam_str_release(&_l185);
     loam_str_release(&_l180);
     loam_str_release(&_l175);
@@ -26069,7 +26106,7 @@ bb80:;
     loam_str_release(&_l71);
     goto bb16;
 bb81:;
-#line 2463
+#line 2466
     _l188 = (_l41 == loam_parser_ST_JSON);
     _l187 = _l188;
     if (_l188) goto bb82; else goto bb83;
@@ -26082,13 +26119,13 @@ bb82:;
 bb83:;
     if (_l187) goto bb84; else goto bb85;
 bb84:;
-#line 2464
+#line 2467
     _l192 = ((loam_str){(const char *)"#[json] can only be applied to a struct", 39});
     loam_parser_error(p, _l192);
-#line 2465
+#line 2468
     _l193 = true;
     _l57 = _l193;
-#line 2466
+#line 2469
     loam_str_release(&_l192);
     loam_str_release(&_l185);
     loam_str_release(&_l180);
@@ -26130,7 +26167,7 @@ bb84:;
     loam_str_release(&_l71);
     goto bb16;
 bb85:;
-#line 2468
+#line 2471
     _l195 = (_l41 == loam_parser_ST_MUST_CHECK);
     _l194 = _l195;
     if (_l195) goto bb86; else goto bb87;
@@ -26143,13 +26180,13 @@ bb86:;
 bb87:;
     if (_l194) goto bb88; else goto bb89;
 bb88:;
-#line 2469
+#line 2472
     _l199 = ((loam_str){(const char *)"#[must_check] can only be applied to a struct", 45});
     loam_parser_error(p, _l199);
-#line 2470
+#line 2473
     _l200 = true;
     _l57 = _l200;
-#line 2471
+#line 2474
     loam_str_release(&_l199);
     loam_str_release(&_l192);
     loam_str_release(&_l185);
@@ -26192,7 +26229,7 @@ bb88:;
     loam_str_release(&_l71);
     goto bb16;
 bb89:;
-#line 2473
+#line 2476
     _l202 = (_l41 == loam_parser_ST_NO_SEND);
     _l201 = _l202;
     if (_l202) goto bb90; else goto bb91;
@@ -26205,13 +26242,13 @@ bb90:;
 bb91:;
     if (_l201) goto bb92; else goto bb93;
 bb92:;
-#line 2474
+#line 2477
     _l206 = ((loam_str){(const char *)"#[no_send] can only be applied to a struct", 42});
     loam_parser_error(p, _l206);
-#line 2475
+#line 2478
     _l207 = true;
     _l57 = _l207;
-#line 2476
+#line 2479
     loam_str_release(&_l206);
     loam_str_release(&_l199);
     loam_str_release(&_l192);
@@ -26255,7 +26292,7 @@ bb92:;
     loam_str_release(&_l71);
     goto bb16;
 bb93:;
-#line 2478
+#line 2481
     _l209 = 0;
     _l210 = (_l55 != _l209);
     _l208 = _l210;
@@ -26268,13 +26305,13 @@ bb94:;
 bb95:;
     if (_l208) goto bb96; else goto bb97;
 bb96:;
-#line 2479
+#line 2482
     _l213 = ((loam_str){(const char *)"#[os] / #[arch] can only be applied to a fn", 43});
     loam_parser_error(p, _l213);
-#line 2480
+#line 2483
     _l214 = true;
     _l57 = _l214;
-#line 2481
+#line 2484
     loam_str_release(&_l213);
     loam_str_release(&_l206);
     loam_str_release(&_l199);
@@ -26319,7 +26356,7 @@ bb96:;
     loam_str_release(&_l71);
     goto bb16;
 bb97:;
-#line 2483
+#line 2486
     _l215 = _l49;
     if (_l49) goto bb98; else goto bb99;
 bb98:;
@@ -26330,13 +26367,13 @@ bb98:;
 bb99:;
     if (_l215) goto bb100; else goto bb101;
 bb100:;
-#line 2484
+#line 2487
     _l218 = ((loam_str){(const char *)"#[c] can only be applied to a fn", 32});
     loam_parser_error(p, _l218);
-#line 2485
+#line 2488
     _l219 = true;
     _l57 = _l219;
-#line 2486
+#line 2489
     loam_str_release(&_l218);
     loam_str_release(&_l213);
     loam_str_release(&_l206);
@@ -26382,7 +26419,7 @@ bb100:;
     loam_str_release(&_l71);
     goto bb16;
 bb101:;
-#line 2357
+#line 2360
     loam_str_release(&_l218);
     loam_str_release(&_l213);
     loam_str_release(&_l206);
@@ -26428,7 +26465,7 @@ bb101:;
     loam_str_release(&_l71);
     goto bb14;
 bb102:;
-#line 2490
+#line 2493
     loam_str_release(&_l218);
     loam_str_release(&_l213);
     loam_str_release(&_l206);
@@ -26486,7 +26523,7 @@ bb102:;
 bb103:;
     if (_l59) goto bb104; else goto bb105;
 bb104:;
-#line 2493
+#line 2496
     loam_str_release(&_l218);
     loam_str_release(&_l213);
     loam_str_release(&_l206);
@@ -26542,7 +26579,7 @@ bb104:;
     loam_str_release(&_l20.text);
     goto bb1;
 bb105:;
-#line 2497
+#line 2500
     _l221 = (p)->peek.kind;
     _l222 = 55;
     _l223 = (_l221 == _l222);
@@ -26557,40 +26594,40 @@ bb107:;
     _l226 = _l220;
     if (_l226) goto bb108; else goto bb109;
 bb108:;
-#line 2499
+#line 2502
     loam_parser_bump(p);
     goto bb109;
 bb109:;
-#line 2501
+#line 2504
     _l228 = 55;
     _l227 = loam_parser_eat(p, _l228);
     if (_l227) goto bb110; else goto bb111;
 bb110:;
-#line 2502
+#line 2505
     _l229 = loam_parser_parse_fn(p);
     _l230 = _l229;
-#line 2503
+#line 2506
     _l231 = loam_parser_bad(p, _l230);
     _l232 = (!_l231);
     if (_l232) goto bb112; else goto bb113;
 bb111:;
-#line 2527
+#line 2530
     _l262 = 1;
     _l261 = loam_parser_check(p, _l262);
     _l260 = _l261;
     if (_l261) goto bb122; else goto bb123;
 bb112:;
-#line 2504
+#line 2507
         {
         loam_str_retain(_l29.text);
     loam_parser_set_doc(p, _l230, _l29);
     }
-#line 2505
+#line 2508
     _l233 = 0;
     _l234 = _l233;
     if (_l226) goto bb114; else goto bb115;
 bb113:;
-#line 2525
+#line 2528
     loam_str_release(&_l225);
     loam_str_release(&_l218);
     loam_str_release(&_l213);
@@ -26647,61 +26684,61 @@ bb113:;
     loam_str_release(&_l20.text);
     goto bb1;
 bb114:;
-#line 2507
+#line 2510
     _l236 = (_l234 | loam_ast_FN_DICEY);
     _l234 = _l236;
     goto bb115;
 bb115:;
     if (_l43) goto bb116; else goto bb117;
 bb116:;
-#line 2510
+#line 2513
     _l237 = (_l234 | loam_parser_FN_TEST);
     _l234 = _l237;
     goto bb117;
 bb117:;
     if (_l45) goto bb118; else goto bb119;
 bb118:;
-#line 2513
+#line 2516
     _l238 = (_l234 | loam_parser_FN_SERVER);
     _l234 = _l238;
     goto bb119;
 bb119:;
-#line 2515
-    _l240 = loam_shl_i32(_l51, loam_ast_FN_C_FIXED_SHIFT, "packages/loam/compiler/parser.loam", 2515);
+#line 2518
+    _l240 = loam_shl_i32(_l51, loam_ast_FN_C_FIXED_SHIFT, "packages/loam/compiler/parser.loam", 2518);
     _l241 = (_l234 | _l240);
     _l243 = loam_ast_NODES.len;
-    (void)loam_idx(_l230, _l243, "packages/loam/compiler/parser.loam", 2515);
+    (void)loam_idx(_l230, _l243, "packages/loam/compiler/parser.loam", 2518);
     ((Node *)(loam_ast_NODES.ptr))[_l230].op = _l241;
-#line 2516
+#line 2519
     _l245 = loam_ast_ex_mut(_l230);
     _l246 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l245, _l246, "packages/loam/compiler/parser.loam", 2516);
+    (void)loam_idx(_l245, _l246, "packages/loam/compiler/parser.loam", 2519);
     {
         loam_str _repl = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l245].text;
         ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l245].text = _l47;
             loam_str_retain(((NodeExtra *)(loam_ast_EXTRA.ptr))[_l245].text);
     loam_str_release(&_repl);
     }
-#line 2517
+#line 2520
     _l247 = loam_ast_ex_mut(_l230);
     _l248 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l247, _l248, "packages/loam/compiler/parser.loam", 2517);
+    (void)loam_idx(_l247, _l248, "packages/loam/compiler/parser.loam", 2520);
     ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l247].has_text = _l49;
-#line 2518
+#line 2521
     _l249 = loam_ast_ex_mut(_l230);
     _l250 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l249, _l250, "packages/loam/compiler/parser.loam", 2518);
+    (void)loam_idx(_l249, _l250, "packages/loam/compiler/parser.loam", 2521);
     ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l249].numb = _l55;
-#line 2519
+#line 2522
     _l251 = _l53.len;
     _l252 = 0;
     _l253 = (_l251 > _l252);
     if (_l253) goto bb120; else goto bb121;
 bb120:;
-#line 2520
+#line 2523
     _l254 = loam_ast_ex_mut(_l230);
     _l255 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l254, _l255, "packages/loam/compiler/parser.loam", 2520);
+    (void)loam_idx(_l254, _l255, "packages/loam/compiler/parser.loam", 2523);
     {
         loam_str _repl = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l254].cbuiltin;
         ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l254].cbuiltin = _l53;
@@ -26710,16 +26747,16 @@ bb120:;
     }
     goto bb121;
 bb121:;
-#line 2522
+#line 2525
     _l256 = &_l13;
-    loam_vec_push(_l256, &_l230, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2522);
-#line 2523
+    loam_vec_push(_l256, &_l230, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2525);
+#line 2526
     _l257 = 1;
-    _l258 = loam_add_i32(_l15, _l257, "packages/loam/compiler/parser.loam", 2523);
+    _l258 = loam_add_i32(_l15, _l257, "packages/loam/compiler/parser.loam", 2526);
     _l15 = _l258;
     goto bb113;
 bb122:;
-#line 2527
+#line 2530
     _l263 = (p)->peek.kind;
     _l264 = 55;
     _l265 = (_l263 == _l264);
@@ -26736,23 +26773,23 @@ bb124:;
 bb125:;
     if (_l259) goto bb126; else goto bb127;
 bb126:;
-#line 2528
+#line 2531
     loam_parser_bump(p);
-#line 2529
+#line 2532
     _l269 = 55;
     _l268 = loam_parser_eat(p, _l269);
     _l270 = (!_l268);
     if (_l270) goto bb128; else goto bb129;
 bb127:;
-#line 2542
+#line 2545
     _l281 = 60;
     _l280 = loam_parser_eat(p, _l281);
     if (_l280) goto bb132; else goto bb133;
 bb128:;
-#line 2530
+#line 2533
     _l271 = ((loam_str){(const char *)"expected fn after async", 23});
     loam_parser_error(p, _l271);
-#line 2531
+#line 2534
     loam_str_release(&_l271);
     loam_str_release(&_l267);
     loam_str_release(&_l225);
@@ -26811,33 +26848,33 @@ bb128:;
     loam_str_release(&_l20.text);
     goto bb1;
 bb129:;
-#line 2533
+#line 2536
     _l272 = loam_parser_parse_fn(p);
     _l273 = _l272;
-#line 2534
+#line 2537
     _l274 = loam_parser_bad(p, _l273);
     _l275 = (!_l274);
     if (_l275) goto bb130; else goto bb131;
 bb130:;
-#line 2535
+#line 2538
     _l276 = loam_ast_NODES.len;
-    (void)loam_idx(_l273, _l276, "packages/loam/compiler/parser.loam", 2535);
+    (void)loam_idx(_l273, _l276, "packages/loam/compiler/parser.loam", 2538);
     ((Node *)(loam_ast_NODES.ptr))[_l273].op = loam_parser_FN_ASYNC;
-#line 2536
+#line 2539
         {
         loam_str_retain(_l29.text);
     loam_parser_set_doc(p, _l273, _l29);
     }
-#line 2537
+#line 2540
     _l277 = &_l13;
-    loam_vec_push(_l277, &_l273, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2537);
-#line 2538
+    loam_vec_push(_l277, &_l273, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2540);
+#line 2541
     _l278 = 1;
-    _l279 = loam_add_i32(_l15, _l278, "packages/loam/compiler/parser.loam", 2538);
+    _l279 = loam_add_i32(_l15, _l278, "packages/loam/compiler/parser.loam", 2541);
     _l15 = _l279;
     goto bb131;
 bb131:;
-#line 2540
+#line 2543
     loam_str_release(&_l271);
     loam_str_release(&_l267);
     loam_str_release(&_l225);
@@ -26896,34 +26933,34 @@ bb131:;
     loam_str_release(&_l20.text);
     goto bb1;
 bb132:;
-#line 2543
+#line 2546
     _l282 = loam_parser_parse_enum(p);
     _l283 = _l282;
-#line 2544
+#line 2547
     _l284 = loam_parser_bad(p, _l283);
     _l285 = (!_l284);
     if (_l285) goto bb134; else goto bb135;
 bb133:;
-#line 2551
+#line 2554
     _l290 = 59;
     _l289 = loam_parser_eat(p, _l290);
     if (_l289) goto bb136; else goto bb137;
 bb134:;
-#line 2545
+#line 2548
         {
         loam_str_retain(_l29.text);
     loam_parser_set_doc(p, _l283, _l29);
     }
-#line 2546
+#line 2549
     _l286 = &_l13;
-    loam_vec_push(_l286, &_l283, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2546);
-#line 2547
+    loam_vec_push(_l286, &_l283, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2549);
+#line 2550
     _l287 = 1;
-    _l288 = loam_add_i32(_l15, _l287, "packages/loam/compiler/parser.loam", 2547);
+    _l288 = loam_add_i32(_l15, _l287, "packages/loam/compiler/parser.loam", 2550);
     _l15 = _l288;
     goto bb135;
 bb135:;
-#line 2549
+#line 2552
     loam_str_release(&_l271);
     loam_str_release(&_l267);
     loam_str_release(&_l225);
@@ -26982,38 +27019,38 @@ bb135:;
     loam_str_release(&_l20.text);
     goto bb1;
 bb136:;
-#line 2552
+#line 2555
     _l291 = loam_parser_parse_struct(p);
     _l292 = _l291;
-#line 2553
+#line 2556
     _l293 = loam_parser_bad(p, _l292);
     _l294 = (!_l293);
     if (_l294) goto bb138; else goto bb139;
 bb137:;
-#line 2561
+#line 2564
     _l301 = (_l41 == loam_parser_ST_PROTO);
     _l300 = _l301;
     if (_l301) goto bb141; else goto bb140;
 bb138:;
-#line 2554
+#line 2557
         {
         loam_str_retain(_l29.text);
     loam_parser_set_doc(p, _l292, _l29);
     }
-#line 2555
+#line 2558
     _l295 = loam_ast_NODES.len;
-    (void)loam_idx(_l292, _l295, "packages/loam/compiler/parser.loam", 2555);
+    (void)loam_idx(_l292, _l295, "packages/loam/compiler/parser.loam", 2558);
     ((Node *)(loam_ast_NODES.ptr))[_l292].op = _l41;
-#line 2556
+#line 2559
     _l296 = &_l13;
-    loam_vec_push(_l296, &_l292, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2556);
-#line 2557
+    loam_vec_push(_l296, &_l292, sizeof(int32_t), "packages/loam/compiler/parser.loam", 2559);
+#line 2560
     _l297 = 1;
-    _l298 = loam_add_i32(_l15, _l297, "packages/loam/compiler/parser.loam", 2557);
+    _l298 = loam_add_i32(_l15, _l297, "packages/loam/compiler/parser.loam", 2560);
     _l15 = _l298;
     goto bb139;
 bb139:;
-#line 2559
+#line 2562
     loam_str_release(&_l271);
     loam_str_release(&_l267);
     loam_str_release(&_l225);
@@ -27072,7 +27109,7 @@ bb139:;
     loam_str_release(&_l20.text);
     goto bb1;
 bb140:;
-#line 2561
+#line 2564
     _l300 = _l43;
     goto bb141;
 bb141:;
@@ -27086,18 +27123,18 @@ bb143:;
 bb144:;
     if (_l43) goto bb146; else goto bb147;
 bb145:;
-#line 2571
+#line 2574
     _l305 = (_l41 == loam_parser_ST_JSON);
     if (_l305) goto bb152; else goto bb153;
 bb146:;
-#line 2563
+#line 2566
     _l302 = ((loam_str){(const char *)"#[test] can only be applied to a fn", 35});
     loam_parser_error(p, _l302);
     goto bb148;
 bb147:;
     if (_l45) goto bb149; else goto bb150;
 bb148:;
-#line 2569
+#line 2572
     loam_str_release(&_l304);
     loam_str_release(&_l303);
     loam_str_release(&_l302);
@@ -27159,22 +27196,22 @@ bb148:;
     loam_str_release(&_l20.text);
     goto bb3;
 bb149:;
-#line 2565
+#line 2568
     _l303 = ((loam_str){(const char *)"#[server] can only be applied to a fn", 37});
     loam_parser_error(p, _l303);
     goto bb151;
 bb150:;
-#line 2567
+#line 2570
     _l304 = ((loam_str){(const char *)"#[proto] can only be applied to a struct", 40});
     loam_parser_error(p, _l304);
     goto bb151;
 bb151:;
     goto bb148;
 bb152:;
-#line 2572
+#line 2575
     _l306 = ((loam_str){(const char *)"#[json] can only be applied to a struct", 39});
     loam_parser_error(p, _l306);
-#line 2573
+#line 2576
     loam_str_release(&_l306);
     loam_str_release(&_l304);
     loam_str_release(&_l303);
@@ -27237,14 +27274,14 @@ bb152:;
     loam_str_release(&_l20.text);
     goto bb3;
 bb153:;
-#line 2575
+#line 2578
     _l307 = (_l41 == loam_parser_ST_MUST_CHECK);
     if (_l307) goto bb154; else goto bb155;
 bb154:;
-#line 2576
+#line 2579
     _l308 = ((loam_str){(const char *)"#[must_check] can only be applied to a struct", 45});
     loam_parser_error(p, _l308);
-#line 2577
+#line 2580
     loam_str_release(&_l308);
     loam_str_release(&_l306);
     loam_str_release(&_l304);
@@ -27308,14 +27345,14 @@ bb154:;
     loam_str_release(&_l20.text);
     goto bb3;
 bb155:;
-#line 2579
+#line 2582
     _l309 = (_l41 == loam_parser_ST_NO_SEND);
     if (_l309) goto bb156; else goto bb157;
 bb156:;
-#line 2580
+#line 2583
     _l310 = ((loam_str){(const char *)"#[no_send] can only be applied to a struct", 42});
     loam_parser_error(p, _l310);
-#line 2581
+#line 2584
     loam_str_release(&_l310);
     loam_str_release(&_l308);
     loam_str_release(&_l306);
@@ -27380,7 +27417,7 @@ bb156:;
     loam_str_release(&_l20.text);
     goto bb3;
 bb157:;
-#line 2583
+#line 2586
     _l313 = 56;
     _l312 = loam_parser_eat(p, _l313);
     _l311 = _l312;
@@ -27393,18 +27430,18 @@ bb158:;
 bb159:;
     if (_l311) goto bb160; else goto bb161;
 bb160:;
-#line 2584
+#line 2587
     _l316 = loam_parser_parse_let(p);
     _l317 = _l316;
-#line 2585
+#line 2588
     _l318 = loam_parser_bad(p, _l317);
     _l319 = (!_l318);
     if (_l319) goto bb162; else goto bb163;
 bb161:;
-#line 2593
+#line 2596
     _l326 = ((loam_str){(const char *)"expected fn, struct, enum, let, or const", 40});
     loam_parser_error(p, _l326);
-#line 2594
+#line 2597
     loam_str_release(&_l326);
     loam_str_release(&_l310);
     loam_str_release(&_l308);
@@ -27470,25 +27507,25 @@ bb161:;
     loam_str_release(&_l20.text);
     goto bb3;
 bb162:;
-#line 2586
+#line 2589
         {
         loam_str_retain(_l29.text);
     loam_parser_set_doc(p, _l317, _l29);
     }
     goto bb163;
 bb163:;
-#line 2588
+#line 2591
     _l320 = _l13.len;
     _l321 = _l320;
-#line 2589
+#line 2592
     _l322 = &_l13;
     loam_parser_push_stmt(p, _l322, _l317);
-#line 2590
+#line 2593
     _l323 = _l13.len;
-    _l324 = loam_add_i32(_l15, _l323, "packages/loam/compiler/parser.loam", 2590);
-    _l325 = loam_sub_i32(_l324, _l321, "packages/loam/compiler/parser.loam", 2590);
+    _l324 = loam_add_i32(_l15, _l323, "packages/loam/compiler/parser.loam", 2593);
+    _l325 = loam_sub_i32(_l324, _l321, "packages/loam/compiler/parser.loam", 2593);
     _l15 = _l325;
-#line 2591
+#line 2594
     loam_str_release(&_l310);
     loam_str_release(&_l308);
     loam_str_release(&_l306);
@@ -89985,178 +90022,178 @@ bool loam_borrowck_check_expr(int32_t n, bool as_move) {
     int32_t _l97;
     int32_t _l98;
     bool _l99;
-    bool _l100;
-    int32_t _l101;
-    loam_str _l102;
-    int32_t _l103;
-    Loc _l104;
+    int32_t _l100;
+    loam_str _l101;
+    int32_t _l102;
+    bool _l103;
+    int32_t _l104;
     bool _l105;
     int32_t _l106;
-    int32_t _l107;
+    bool _l107;
     bool _l108;
     int32_t _l109;
-    int32_t _l110;
+    bool _l110;
     int32_t _l111;
-    bool _l112;
-    int32_t _l113;
-    Loc _l114;
-    bool _l115;
+    Loc _l112;
+    bool _l113;
+    int32_t _l114;
+    int32_t _l115;
     bool _l116;
-    bool _l117;
+    int32_t _l117;
     int32_t _l118;
-    bool _l119;
-    int32_t _l120;
+    int32_t _l119;
+    bool _l120;
     int32_t _l121;
-    int32_t _l122;
-    int32_t _l123;
-    int32_t _l124;
-    int32_t _l125;
+    Loc _l122;
+    bool _l123;
+    bool _l124;
+    bool _l125;
     int32_t _l126;
     bool _l127;
     int32_t _l128;
     int32_t _l129;
-    bool _l130;
-    bool _l131;
+    int32_t _l130;
+    int32_t _l131;
     int32_t _l132;
     int32_t _l133;
-    bool _l134;
+    int32_t _l134;
     bool _l135;
-    bool _l136;
-    bool _l137;
+    int32_t _l136;
+    int32_t _l137;
     bool _l138;
-    int32_t _l139;
+    bool _l139;
     int32_t _l140;
     int32_t _l141;
-    int32_t _l142;
-    int32_t _l143;
-    int32_t _l144;
-    int32_t _l145;
-    int32_t _l146;
-    bool _l147;
+    bool _l142;
+    bool _l143;
+    bool _l144;
+    bool _l145;
+    bool _l146;
+    int32_t _l147;
     int32_t _l148;
-    Loc _l149;
-    loam_str _l150;
-    bool _l151;
-    bool _l152;
-    bool _l153;
+    int32_t _l149;
+    int32_t _l150;
+    int32_t _l151;
+    int32_t _l152;
+    int32_t _l153;
     int32_t _l154;
-    int32_t _l155;
-    bool _l156;
-    loam_str _l157;
+    bool _l155;
+    int32_t _l156;
+    Loc _l157;
     loam_str _l158;
-    int32_t _l159;
-    int32_t _l160;
+    bool _l159;
+    bool _l160;
     bool _l161;
-    bool _l162;
+    int32_t _l162;
     int32_t _l163;
-    int32_t _l164;
-    bool _l165;
+    bool _l164;
+    loam_str _l165;
     loam_str _l166;
-    loam_str _l167;
+    int32_t _l167;
     int32_t _l168;
-    int32_t _l169;
+    bool _l169;
     bool _l170;
     int32_t _l171;
-    bool _l172;
-    int32_t _l173;
-    bool _l174;
-    bool _l175;
+    int32_t _l172;
+    bool _l173;
+    loam_str _l174;
+    loam_str _l175;
     int32_t _l176;
-    bool _l177;
-    int32_t _l178;
-    Loc _l179;
+    int32_t _l177;
+    bool _l178;
+    int32_t _l179;
     bool _l180;
-    bool _l181;
-    int32_t _l182;
+    int32_t _l181;
+    bool _l182;
     bool _l183;
     int32_t _l184;
-    int32_t _l185;
+    bool _l185;
     int32_t _l186;
-    bool _l187;
-    int32_t _l188;
-    Loc _l189;
-    loam_str _l190;
-    loam_str _l191;
-    loam_str _l192;
-    bool _l193;
-    bool _l194;
-    int32_t _l195;
-    bool _l196;
-    bool _l197;
-    int32_t _l198;
-    Loc _l199;
+    Loc _l187;
+    bool _l188;
+    bool _l189;
+    int32_t _l190;
+    bool _l191;
+    int32_t _l192;
+    int32_t _l193;
+    int32_t _l194;
+    bool _l195;
+    int32_t _l196;
+    Loc _l197;
+    loam_str _l198;
+    loam_str _l199;
     loam_str _l200;
-    loam_str _l201;
-    loam_str _l202;
-    bool _l203;
+    bool _l201;
+    bool _l202;
+    int32_t _l203;
     bool _l204;
-    int32_t _l205;
-    Loc _l206;
-    bool _l207;
-    bool _l208;
-    bool _l209;
-    bool _l210;
+    bool _l205;
+    int32_t _l206;
+    Loc _l207;
+    loam_str _l208;
+    loam_str _l209;
+    loam_str _l210;
     bool _l211;
     bool _l212;
     int32_t _l213;
-    int32_t _l214;
+    Loc _l214;
     bool _l215;
-    int32_t _l216;
-    Loc _l217;
-    loam_str _l218;
-    loam_str _l219;
-    loam_str _l220;
-    bool _l221;
-    bool _l222;
+    bool _l216;
+    bool _l217;
+    bool _l218;
+    bool _l219;
+    bool _l220;
+    int32_t _l221;
+    int32_t _l222;
     bool _l223;
-    bool _l224;
-    bool _l225;
-    int32_t _l226;
-    int32_t _l227;
-    bool _l228;
+    int32_t _l224;
+    Loc _l225;
+    loam_str _l226;
+    loam_str _l227;
+    loam_str _l228;
     bool _l229;
     bool _l230;
     bool _l231;
     bool _l232;
-    int32_t _l233;
+    bool _l233;
     int32_t _l234;
     int32_t _l235;
     bool _l236;
-    int32_t _l237;
-    Loc _l238;
+    bool _l237;
+    bool _l238;
     bool _l239;
     bool _l240;
-    bool _l241;
-    bool _l242;
-    bool _l243;
+    int32_t _l241;
+    int32_t _l242;
+    int32_t _l243;
     bool _l244;
     int32_t _l245;
-    bool _l246;
-    int32_t _l247;
-    int32_t _l248;
-    int32_t _l249;
+    Loc _l246;
+    bool _l247;
+    bool _l248;
+    bool _l249;
     bool _l250;
     bool _l251;
-    int32_t _l252;
+    bool _l252;
     int32_t _l253;
-    int32_t _l254;
-    Loc _l255;
-    bool _l256;
-    bool _l257;
+    bool _l254;
+    int32_t _l255;
+    int32_t _l256;
+    int32_t _l257;
     bool _l258;
     bool _l259;
-    bool _l260;
-    bool _l261;
+    int32_t _l260;
+    int32_t _l261;
     int32_t _l262;
-    bool _l263;
-    int32_t _l264;
+    Loc _l263;
+    bool _l264;
     bool _l265;
     bool _l266;
     bool _l267;
-    int32_t _l268;
-    int32_t _l269;
-    bool _l270;
-    int32_t _l271;
+    bool _l268;
+    bool _l269;
+    int32_t _l270;
+    bool _l271;
     int32_t _l272;
     bool _l273;
     bool _l274;
@@ -90164,118 +90201,126 @@ bool loam_borrowck_check_expr(int32_t n, bool as_move) {
     int32_t _l276;
     int32_t _l277;
     bool _l278;
-    bool _l279;
-    bool _l280;
+    int32_t _l279;
+    int32_t _l280;
     bool _l281;
-    int32_t _l282;
-    int32_t _l283;
-    bool _l284;
-    bool _l285;
-    int32_t _l286;
-    int32_t _l287;
+    bool _l282;
+    bool _l283;
+    int32_t _l284;
+    int32_t _l285;
+    bool _l286;
+    bool _l287;
     bool _l288;
     bool _l289;
-    Snap _l290;
-    Snap _l291;
-    loam_vec _l292;
-    loam_vec _l293;
-    Root _l294;
-    Root _l295;
+    int32_t _l290;
+    int32_t _l291;
+    bool _l292;
+    bool _l293;
+    int32_t _l294;
+    int32_t _l295;
     bool _l296;
-    int32_t _l297;
-    int32_t _l298;
-    Root * _l299;
-    bool _l300;
-    bool _l301;
-    Snap _l302;
-    Snap _l303;
-    loam_vec _l304 = {0};
-    loam_vec _l305 = {0};
-    bool _l306;
-    int32_t _l307;
-    int32_t _l308;
+    bool _l297;
+    Snap _l298;
+    Snap _l299;
+    loam_vec _l300;
+    loam_vec _l301;
+    Root _l302;
+    Root _l303;
+    bool _l304;
+    int32_t _l305;
+    int32_t _l306;
+    Root * _l307;
+    bool _l308;
     bool _l309;
-    bool _l310;
-    int32_t _l311;
-    int32_t _l312;
-    Root * _l313;
+    Snap _l310;
+    Snap _l311;
+    loam_vec _l312 = {0};
+    loam_vec _l313 = {0};
     bool _l314;
-    bool _l315;
+    int32_t _l315;
     int32_t _l316;
-    int32_t _l317;
+    bool _l317;
     bool _l318;
-    bool _l319;
-    bool _l320;
-    bool _l321;
+    int32_t _l319;
+    int32_t _l320;
+    Root * _l321;
     bool _l322;
-    loam_vec * _l323;
-    bool _l324;
-    bool _l325;
-    int32_t _l326;
-    int32_t _l327;
+    bool _l323;
+    int32_t _l324;
+    int32_t _l325;
+    bool _l326;
+    bool _l327;
     bool _l328;
     bool _l329;
     bool _l330;
-    int32_t _l331;
-    int32_t _l332;
+    loam_vec * _l331;
+    bool _l332;
     bool _l333;
-    bool _l334;
+    int32_t _l334;
     int32_t _l335;
-    int32_t _l336;
+    bool _l336;
     bool _l337;
     bool _l338;
     int32_t _l339;
     int32_t _l340;
     bool _l341;
     bool _l342;
-    loam_str _l343;
+    int32_t _l343;
     int32_t _l344;
-    int32_t _l345;
-    loam_str _l346;
-    bool _l347;
+    bool _l345;
+    bool _l346;
+    int32_t _l347;
     int32_t _l348;
-    int32_t _l349;
+    bool _l349;
     bool _l350;
-    bool _l351;
+    loam_str _l351;
     int32_t _l352;
-    Loc _l353;
-    bool _l354;
+    int32_t _l353;
+    loam_str _l354;
     bool _l355;
     int32_t _l356;
     int32_t _l357;
-    int32_t _l358;
-    int32_t _l359;
-    bool _l360;
-    int32_t _l361;
-    int32_t _l362;
-    int32_t _l363;
+    bool _l358;
+    bool _l359;
+    int32_t _l360;
+    Loc _l361;
+    bool _l362;
+    bool _l363;
     int32_t _l364;
-    bool _l365;
-    bool _l366;
-    bool _l367;
-    int32_t _l368;
+    int32_t _l365;
+    int32_t _l366;
+    int32_t _l367;
+    bool _l368;
     int32_t _l369;
-    bool _l370;
-    bool _l371;
-    bool _l372;
-    int32_t _l373;
-    int32_t _l374;
+    int32_t _l370;
+    int32_t _l371;
+    int32_t _l372;
+    bool _l373;
+    bool _l374;
     bool _l375;
     int32_t _l376;
     int32_t _l377;
-    int32_t _l378;
-    int32_t _l379;
+    bool _l378;
+    bool _l379;
     bool _l380;
-    bool _l381;
+    int32_t _l381;
     int32_t _l382;
-    int32_t _l383;
+    bool _l383;
     int32_t _l384;
-    bool _l385;
-    bool _l386;
+    int32_t _l385;
+    int32_t _l386;
     int32_t _l387;
-    int32_t _l388;
+    bool _l388;
     bool _l389;
-    bool _l390;
+    int32_t _l390;
+    int32_t _l391;
+    int32_t _l392;
+    bool _l393;
+    bool _l394;
+    int32_t _l395;
+    int32_t _l396;
+    bool _l397;
+    bool _l398;
 bb0:;
 #line 1642
     _l28 = (n == loam_ast_NONE);
@@ -90340,91 +90385,91 @@ bb5:;
     _l99 = (_l97 > _l98);
     if (_l99) goto bb38; else goto bb39;
 bb6:;
-#line 1698
-    _l132 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l132, "packages/loam/compiler/borrowck.loam", 1698);
-    _l133 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l134 = false;
-    _l131 = loam_borrowck_check_expr(_l133, _l134);
-    if (_l131) goto bb46; else goto bb47;
+#line 1703
+    _l140 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l140, "packages/loam/compiler/borrowck.loam", 1703);
+    _l141 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l142 = false;
+    _l139 = loam_borrowck_check_expr(_l141, _l142);
+    if (_l139) goto bb50; else goto bb51;
 bb7:;
-#line 1712
-    _l157 = loam_borrowck_path_of(n);
-    _l158 = _l157;
-    loam_str_retain(_l158);
-#line 1713
-    _l159 = _l158.len;
-    _l160 = 0;
-    _l161 = (_l159 == _l160);
-    if (_l161) goto bb58; else goto bb59;
+#line 1717
+    _l165 = loam_borrowck_path_of(n);
+    _l166 = _l165;
+    loam_str_retain(_l166);
+#line 1718
+    _l167 = _l166.len;
+    _l168 = 0;
+    _l169 = (_l167 == _l168);
+    if (_l169) goto bb62; else goto bb63;
 bb8:;
-#line 1753
-    _l271 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l271, "packages/loam/compiler/borrowck.loam", 1753);
-    _l272 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l273 = false;
-    _l270 = loam_borrowck_check_expr(_l272, _l273);
-    if (_l270) goto bb116; else goto bb117;
+#line 1758
+    _l279 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l279, "packages/loam/compiler/borrowck.loam", 1758);
+    _l280 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l281 = false;
+    _l278 = loam_borrowck_check_expr(_l280, _l281);
+    if (_l278) goto bb120; else goto bb121;
 bb9:;
-#line 1768
-    _l286 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l286, "packages/loam/compiler/borrowck.loam", 1768);
-    _l287 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l288 = false;
-    _l285 = loam_borrowck_check_expr(_l287, _l288);
-    if (_l285) goto bb124; else goto bb125;
+#line 1773
+    _l294 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l294, "packages/loam/compiler/borrowck.loam", 1773);
+    _l295 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l296 = false;
+    _l293 = loam_borrowck_check_expr(_l295, _l296);
+    if (_l293) goto bb128; else goto bb129;
 bb10:;
-#line 1810
-    _l326 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l326, "packages/loam/compiler/borrowck.loam", 1810);
-    _l327 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l328 = false;
-    _l325 = loam_borrowck_check_expr(_l327, _l328);
-    if (_l325) goto bb143; else goto bb144;
-bb11:;
 #line 1815
-    _l335 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l335, "packages/loam/compiler/borrowck.loam", 1815);
-    _l336 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l337 = false;
-    _l334 = loam_borrowck_check_expr(_l336, _l337);
-    return _l334;
+    _l334 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l334, "packages/loam/compiler/borrowck.loam", 1815);
+    _l335 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l336 = false;
+    _l333 = loam_borrowck_check_expr(_l335, _l336);
+    if (_l333) goto bb147; else goto bb148;
+bb11:;
+#line 1820
+    _l343 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l343, "packages/loam/compiler/borrowck.loam", 1820);
+    _l344 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l345 = false;
+    _l342 = loam_borrowck_check_expr(_l344, _l345);
+    return _l342;
 bb12:;
-#line 1818
-    _l339 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l339, "packages/loam/compiler/borrowck.loam", 1818);
-    _l340 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l341 = false;
-    _l338 = loam_borrowck_check_expr(_l340, _l341);
-    if (_l338) goto bb145; else goto bb146;
+#line 1823
+    _l347 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l347, "packages/loam/compiler/borrowck.loam", 1823);
+    _l348 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l349 = false;
+    _l346 = loam_borrowck_check_expr(_l348, _l349);
+    if (_l346) goto bb149; else goto bb150;
 bb13:;
-#line 1824
-    _l354 = loam_borrowck_check_closure(n);
-    return _l354;
+#line 1829
+    _l362 = loam_borrowck_check_closure(n);
+    return _l362;
 bb14:;
-#line 1826
-    _l355 = loam_borrowck_check_call(n);
-    return _l355;
+#line 1831
+    _l363 = loam_borrowck_check_call(n);
+    return _l363;
 bb15:;
-#line 1828
-    _l356 = 0;
-    _l357 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l357, "packages/loam/compiler/borrowck.loam", 1828);
-    _l358 = ((Node *)(loam_ast_NODES.ptr))[n].kids.len;
-    _l359 = _l356;
-    goto bb149;
+#line 1833
+    _l364 = 0;
+    _l365 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l365, "packages/loam/compiler/borrowck.loam", 1833);
+    _l366 = ((Node *)(loam_ast_NODES.ptr))[n].kids.len;
+    _l367 = _l364;
+    goto bb153;
 bb16:;
-#line 1837
-    _l376 = 0;
-    _l377 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l377, "packages/loam/compiler/borrowck.loam", 1837);
-    _l378 = ((Node *)(loam_ast_NODES.ptr))[n].kids.len;
-    _l379 = _l376;
-    goto bb157;
+#line 1842
+    _l384 = 0;
+    _l385 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l385, "packages/loam/compiler/borrowck.loam", 1842);
+    _l386 = ((Node *)(loam_ast_NODES.ptr))[n].kids.len;
+    _l387 = _l384;
+    goto bb161;
 bb17:;
-#line 1844
-    _l390 = false;
-    return _l390;
+#line 1849
+    _l398 = false;
+    return _l398;
 bb18:;
 #line 1651
     _l42 = false;
@@ -90584,778 +90629,802 @@ bb37:;
     goto bb31;
 bb38:;
 #line 1686
-    _l102 = loam_borrowck_root_of_path(_l96);
-    _l101 = loam_borrowck_find_b(_l102);
-    _l103 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l103, "packages/loam/compiler/borrowck.loam", 1686);
-    _l104 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l100 = loam_borrowck_check_dangling(_l101, _l104);
-    if (_l100) goto bb40; else goto bb41;
+    _l101 = loam_borrowck_root_of_path(_l96);
+    _l100 = loam_borrowck_find_b(_l101);
+    _l102 = _l100;
+#line 1688
+    _l104 = 0;
+    _l105 = (_l102 >= _l104);
+    _l103 = _l105;
+    if (_l105) goto bb40; else goto bb41;
 bb39:;
-#line 1696
-    _l128 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l128, "packages/loam/compiler/borrowck.loam", 1696);
-    _l129 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l130 = false;
-    _l127 = loam_borrowck_check_expr(_l129, _l130);
+#line 1701
+    _l136 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l136, "packages/loam/compiler/borrowck.loam", 1701);
+    _l137 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l138 = false;
+    _l135 = loam_borrowck_check_expr(_l137, _l138);
     loam_str_release(&_l96);
     loam_str_release(&_l93);
-    return _l127;
+    return _l135;
 bb40:;
-#line 1687
-    _l105 = true;
-    loam_str_release(&_l102);
-    loam_str_release(&_l96);
-    loam_str_release(&_l93);
-    return _l105;
+#line 1688
+    _l106 = loam_borrowck_BINDINGS.len;
+    (void)loam_idx(_l102, _l106, "packages/loam/compiler/borrowck.loam", 1688);
+    _l107 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l102].must_check;
+    _l103 = _l107;
+    goto bb41;
 bb41:;
-#line 1689
-    _l106 = loam_borrowck_head_id();
-    _l107 = _l106;
-#line 1690
-    _l109 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l109, "packages/loam/compiler/borrowck.loam", 1690);
-    _l110 = ((Node *)(loam_ast_NODES.ptr))[n].op;
-    _l111 = 0;
-    _l112 = (_l110 != _l111);
-    _l113 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l113, "packages/loam/compiler/borrowck.loam", 1690);
-    _l114 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l108 = loam_borrowck_take_borrow_path(_l96, _l112, _l114);
-    _l115 = _l108;
-#line 1691
-    _l117 = (!_l115);
-    _l116 = _l117;
-    if (_l117) goto bb42; else goto bb43;
+    if (_l103) goto bb42; else goto bb43;
 bb42:;
-    _l118 = loam_borrowck_head_id();
-    _l119 = (_l118 != _l107);
-    _l116 = _l119;
+#line 1689
+    _l108 = true;
+    _l109 = loam_borrowck_BINDINGS.len;
+    (void)loam_idx(_l102, _l109, "packages/loam/compiler/borrowck.loam", 1689);
+    ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l102].checked = _l108;
     goto bb43;
 bb43:;
-    if (_l116) goto bb44; else goto bb45;
+#line 1691
+    _l111 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l111, "packages/loam/compiler/borrowck.loam", 1691);
+    _l112 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l110 = loam_borrowck_check_dangling(_l102, _l112);
+    if (_l110) goto bb44; else goto bb45;
 bb44:;
 #line 1692
-    _l121 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l121, "packages/loam/compiler/borrowck.loam", 1692);
-    _l122 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l120 = loam_borrowck_global_of_place(_l122);
-    _l123 = loam_borrowck_BORROWS.len;
-    _l124 = 1;
-    _l125 = (_l123 - _l124);
-    _l126 = loam_borrowck_BORROWS.len;
-    (void)loam_idx(_l125, _l126, "packages/loam/compiler/borrowck.loam", 1692);
-    ((Borrow *)(loam_borrowck_BORROWS.ptr))[_l125].global_decl = _l120;
-    goto bb45;
-bb45:;
-#line 1694
-    loam_str_release(&_l102);
+    _l113 = true;
+    loam_str_release(&_l101);
     loam_str_release(&_l96);
     loam_str_release(&_l93);
-    return _l115;
+    return _l113;
+bb45:;
+#line 1694
+    _l114 = loam_borrowck_head_id();
+    _l115 = _l114;
+#line 1695
+    _l117 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l117, "packages/loam/compiler/borrowck.loam", 1695);
+    _l118 = ((Node *)(loam_ast_NODES.ptr))[n].op;
+    _l119 = 0;
+    _l120 = (_l118 != _l119);
+    _l121 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l121, "packages/loam/compiler/borrowck.loam", 1695);
+    _l122 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l116 = loam_borrowck_take_borrow_path(_l96, _l120, _l122);
+    _l123 = _l116;
+#line 1696
+    _l125 = (!_l123);
+    _l124 = _l125;
+    if (_l125) goto bb46; else goto bb47;
 bb46:;
-#line 1699
-    _l135 = true;
-    return _l135;
+    _l126 = loam_borrowck_head_id();
+    _l127 = (_l126 != _l115);
+    _l124 = _l127;
+    goto bb47;
 bb47:;
-#line 1701
-    _l137 = as_move;
-    if (as_move) goto bb48; else goto bb49;
+    if (_l124) goto bb48; else goto bb49;
 bb48:;
-    _l139 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l139, "packages/loam/compiler/borrowck.loam", 1701);
-    _l140 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
-    _l138 = loam_borrowck_not_copy(_l140);
-    _l137 = _l138;
+#line 1697
+    _l129 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l129, "packages/loam/compiler/borrowck.loam", 1697);
+    _l130 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l128 = loam_borrowck_global_of_place(_l130);
+    _l131 = loam_borrowck_BORROWS.len;
+    _l132 = 1;
+    _l133 = (_l131 - _l132);
+    _l134 = loam_borrowck_BORROWS.len;
+    (void)loam_idx(_l133, _l134, "packages/loam/compiler/borrowck.loam", 1697);
+    ((Borrow *)(loam_borrowck_BORROWS.ptr))[_l133].global_decl = _l128;
     goto bb49;
 bb49:;
-    _l136 = _l137;
-    if (_l137) goto bb50; else goto bb51;
+#line 1699
+    loam_str_release(&_l101);
+    loam_str_release(&_l96);
+    loam_str_release(&_l93);
+    return _l123;
 bb50:;
-    _l142 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l142, "packages/loam/compiler/borrowck.loam", 1701);
-    _l143 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l144 = loam_ast_NODES.len;
-    (void)loam_idx(_l143, _l144, "packages/loam/compiler/borrowck.loam", 1701);
-    _l145 = ((Node *)(loam_ast_NODES.ptr))[_l143].ty;
-    _l141 = loam_types_kind_of(_l145);
-    _l146 = 7;
-    _l147 = (_l141 != _l146);
-    _l136 = _l147;
-    goto bb51;
+#line 1704
+    _l143 = true;
+    return _l143;
 bb51:;
-    if (_l136) goto bb52; else goto bb53;
+#line 1706
+    _l145 = as_move;
+    if (as_move) goto bb52; else goto bb53;
 bb52:;
-#line 1702
-    _l148 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l148, "packages/loam/compiler/borrowck.loam", 1702);
-    _l149 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l150 = ((loam_str){(const char *)"cannot move a value out through `*`; the reference does not own it", 66});
-    loam_borrowck_report(_l149, _l150);
-#line 1703
-    _l151 = true;
-    loam_str_release(&_l150);
-    return _l151;
+    _l147 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l147, "packages/loam/compiler/borrowck.loam", 1706);
+    _l148 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
+    _l146 = loam_borrowck_not_copy(_l148);
+    _l145 = _l146;
+    goto bb53;
 bb53:;
-#line 1705
-    _l152 = as_move;
-    if (as_move) goto bb54; else goto bb55;
+    _l144 = _l145;
+    if (_l145) goto bb54; else goto bb55;
 bb54:;
-    _l154 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l154, "packages/loam/compiler/borrowck.loam", 1705);
-    _l155 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
-    _l153 = loam_borrowck_not_copy(_l155);
-    _l152 = _l153;
+    _l150 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l150, "packages/loam/compiler/borrowck.loam", 1706);
+    _l151 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l152 = loam_ast_NODES.len;
+    (void)loam_idx(_l151, _l152, "packages/loam/compiler/borrowck.loam", 1706);
+    _l153 = ((Node *)(loam_ast_NODES.ptr))[_l151].ty;
+    _l149 = loam_types_kind_of(_l153);
+    _l154 = 7;
+    _l155 = (_l149 != _l154);
+    _l144 = _l155;
     goto bb55;
 bb55:;
-    if (_l152) goto bb56; else goto bb57;
+    if (_l144) goto bb56; else goto bb57;
 bb56:;
-#line 1706
-    loam_borrowck_mark_moved(n);
-    goto bb57;
-bb57:;
+#line 1707
+    _l156 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l156, "packages/loam/compiler/borrowck.loam", 1707);
+    _l157 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l158 = ((loam_str){(const char *)"cannot move a value out through `*`; the reference does not own it", 66});
+    loam_borrowck_report(_l157, _l158);
 #line 1708
-    _l156 = false;
-    return _l156;
-bb58:;
-#line 1714
-    _l163 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l163, "packages/loam/compiler/borrowck.loam", 1714);
-    _l164 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l165 = false;
-    _l162 = loam_borrowck_check_expr(_l164, _l165);
+    _l159 = true;
     loam_str_release(&_l158);
-    loam_str_release(&_l157);
-    return _l162;
+    return _l159;
+bb57:;
+#line 1710
+    _l160 = as_move;
+    if (as_move) goto bb58; else goto bb59;
+bb58:;
+    _l162 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l162, "packages/loam/compiler/borrowck.loam", 1710);
+    _l163 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
+    _l161 = loam_borrowck_not_copy(_l163);
+    _l160 = _l161;
+    goto bb59;
 bb59:;
-#line 1716
-    _l166 = loam_borrowck_root_of_path(_l158);
-    _l167 = _l166;
-    loam_str_retain(_l167);
-#line 1717
-    _l168 = loam_borrowck_find_b(_l167);
-    _l169 = _l168;
-#line 1718
-    _l171 = 0;
-    _l172 = (_l169 >= _l171);
-    _l170 = _l172;
-    if (_l172) goto bb60; else goto bb61;
+    if (_l160) goto bb60; else goto bb61;
 bb60:;
-    _l173 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l169, _l173, "packages/loam/compiler/borrowck.loam", 1718);
-    _l174 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l169].must_check;
-    _l170 = _l174;
+#line 1711
+    loam_borrowck_mark_moved(n);
     goto bb61;
 bb61:;
-    if (_l170) goto bb62; else goto bb63;
+#line 1713
+    _l164 = false;
+    return _l164;
 bb62:;
 #line 1719
-    _l175 = true;
-    _l176 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l169, _l176, "packages/loam/compiler/borrowck.loam", 1719);
-    ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l169].checked = _l175;
-    goto bb63;
+    _l171 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l171, "packages/loam/compiler/borrowck.loam", 1719);
+    _l172 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l173 = false;
+    _l170 = loam_borrowck_check_expr(_l172, _l173);
+    loam_str_release(&_l166);
+    loam_str_release(&_l165);
+    return _l170;
 bb63:;
 #line 1721
-    _l178 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l178, "packages/loam/compiler/borrowck.loam", 1721);
-    _l179 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l177 = loam_borrowck_check_dangling(_l169, _l179);
-    if (_l177) goto bb64; else goto bb65;
-bb64:;
+    _l174 = loam_borrowck_root_of_path(_l166);
+    _l175 = _l174;
+    loam_str_retain(_l175);
 #line 1722
-    _l180 = true;
-    loam_str_release(&_l167);
-    loam_str_release(&_l166);
-    loam_str_release(&_l158);
-    loam_str_release(&_l157);
-    return _l180;
+    _l176 = loam_borrowck_find_b(_l175);
+    _l177 = _l176;
+#line 1723
+    _l179 = 0;
+    _l180 = (_l177 >= _l179);
+    _l178 = _l180;
+    if (_l180) goto bb64; else goto bb65;
+bb64:;
+    _l181 = loam_borrowck_BINDINGS.len;
+    (void)loam_idx(_l177, _l181, "packages/loam/compiler/borrowck.loam", 1723);
+    _l182 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l177].must_check;
+    _l178 = _l182;
+    goto bb65;
 bb65:;
-#line 1724
-    _l182 = 0;
-    _l183 = (_l169 >= _l182);
-    _l181 = _l183;
-    if (_l183) goto bb66; else goto bb67;
+    if (_l178) goto bb66; else goto bb67;
 bb66:;
+#line 1724
+    _l183 = true;
     _l184 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l169, _l184, "packages/loam/compiler/borrowck.loam", 1724);
-    _l185 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l169].own;
-    _l186 = 1;
-    _l187 = (_l185 == _l186);
-    _l181 = _l187;
+    (void)loam_idx(_l177, _l184, "packages/loam/compiler/borrowck.loam", 1724);
+    ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l177].checked = _l183;
     goto bb67;
 bb67:;
-    if (_l181) goto bb68; else goto bb69;
-bb68:;
-#line 1725
-    _l188 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l188, "packages/loam/compiler/borrowck.loam", 1725);
-    _l189 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l191 = ((loam_str){(const char *)"use of moved value '", 20});
-    _l192 = ((loam_str){(const char *)"'", 1});
-    { int64_t _in = 0 + _l191.len + _l167.len + _l192.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l191.len > 0) { memcpy(_ip + _io, _l191.ptr, (size_t)_l191.len); _io += _l191.len; } if (_l167.len > 0) { memcpy(_ip + _io, _l167.ptr, (size_t)_l167.len); _io += _l167.len; } if (_l192.len > 0) { memcpy(_ip + _io, _l192.ptr, (size_t)_l192.len); _io += _l192.len; } _ip[_in] = 0; _l190 = loam_str_owned(_ip, _in); }
-    loam_borrowck_report(_l189, _l190);
 #line 1726
-    _l193 = true;
-    loam_str_release(&_l192);
-    loam_str_release(&_l191);
-    loam_str_release(&_l190);
-    loam_str_release(&_l167);
+    _l186 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l186, "packages/loam/compiler/borrowck.loam", 1726);
+    _l187 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l185 = loam_borrowck_check_dangling(_l177, _l187);
+    if (_l185) goto bb68; else goto bb69;
+bb68:;
+#line 1727
+    _l188 = true;
+    loam_str_release(&_l175);
+    loam_str_release(&_l174);
     loam_str_release(&_l166);
-    loam_str_release(&_l158);
-    loam_str_release(&_l157);
-    return _l193;
+    loam_str_release(&_l165);
+    return _l188;
 bb69:;
-#line 1728
-    _l195 = 0;
-    _l196 = (_l169 >= _l195);
-    _l194 = _l196;
-    if (_l196) goto bb70; else goto bb71;
+#line 1729
+    _l190 = 0;
+    _l191 = (_l177 >= _l190);
+    _l189 = _l191;
+    if (_l191) goto bb70; else goto bb71;
 bb70:;
-    _l197 = loam_borrowck_path_is_moved(_l169, _l158);
-    _l194 = _l197;
+    _l192 = loam_borrowck_BINDINGS.len;
+    (void)loam_idx(_l177, _l192, "packages/loam/compiler/borrowck.loam", 1729);
+    _l193 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l177].own;
+    _l194 = 1;
+    _l195 = (_l193 == _l194);
+    _l189 = _l195;
     goto bb71;
 bb71:;
-    if (_l194) goto bb72; else goto bb73;
+    if (_l189) goto bb72; else goto bb73;
 bb72:;
-#line 1729
-    _l198 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l198, "packages/loam/compiler/borrowck.loam", 1729);
-    _l199 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l201 = ((loam_str){(const char *)"use of moved value '", 20});
-    _l202 = ((loam_str){(const char *)"'", 1});
-    { int64_t _in = 0 + _l201.len + _l158.len + _l202.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l201.len > 0) { memcpy(_ip + _io, _l201.ptr, (size_t)_l201.len); _io += _l201.len; } if (_l158.len > 0) { memcpy(_ip + _io, _l158.ptr, (size_t)_l158.len); _io += _l158.len; } if (_l202.len > 0) { memcpy(_ip + _io, _l202.ptr, (size_t)_l202.len); _io += _l202.len; } _ip[_in] = 0; _l200 = loam_str_owned(_ip, _in); }
-    loam_borrowck_report(_l199, _l200);
 #line 1730
-    _l203 = true;
-    loam_str_release(&_l202);
-    loam_str_release(&_l201);
+    _l196 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l196, "packages/loam/compiler/borrowck.loam", 1730);
+    _l197 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l199 = ((loam_str){(const char *)"use of moved value '", 20});
+    _l200 = ((loam_str){(const char *)"'", 1});
+    { int64_t _in = 0 + _l199.len + _l175.len + _l200.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l199.len > 0) { memcpy(_ip + _io, _l199.ptr, (size_t)_l199.len); _io += _l199.len; } if (_l175.len > 0) { memcpy(_ip + _io, _l175.ptr, (size_t)_l175.len); _io += _l175.len; } if (_l200.len > 0) { memcpy(_ip + _io, _l200.ptr, (size_t)_l200.len); _io += _l200.len; } _ip[_in] = 0; _l198 = loam_str_owned(_ip, _in); }
+    loam_borrowck_report(_l197, _l198);
+#line 1731
+    _l201 = true;
     loam_str_release(&_l200);
-    loam_str_release(&_l167);
+    loam_str_release(&_l199);
+    loam_str_release(&_l198);
+    loam_str_release(&_l175);
+    loam_str_release(&_l174);
     loam_str_release(&_l166);
-    loam_str_release(&_l158);
-    loam_str_release(&_l157);
-    return _l203;
+    loam_str_release(&_l165);
+    return _l201;
 bb73:;
-#line 1732
-    _l205 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l205, "packages/loam/compiler/borrowck.loam", 1732);
-    _l206 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l204 = loam_borrowck_check_use_path(_l158, _l206);
-    _l207 = _l204;
 #line 1733
-    _l211 = (!_l207);
-    _l210 = _l211;
-    if (_l211) goto bb74; else goto bb75;
+    _l203 = 0;
+    _l204 = (_l177 >= _l203);
+    _l202 = _l204;
+    if (_l204) goto bb74; else goto bb75;
 bb74:;
-    _l210 = as_move;
+    _l205 = loam_borrowck_path_is_moved(_l177, _l166);
+    _l202 = _l205;
     goto bb75;
 bb75:;
-    _l209 = _l210;
-    if (_l210) goto bb76; else goto bb77;
+    if (_l202) goto bb76; else goto bb77;
 bb76:;
-    _l213 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l213, "packages/loam/compiler/borrowck.loam", 1733);
-    _l214 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
-    _l212 = loam_borrowck_not_copy(_l214);
-    _l209 = _l212;
-    goto bb77;
+#line 1734
+    _l206 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l206, "packages/loam/compiler/borrowck.loam", 1734);
+    _l207 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l209 = ((loam_str){(const char *)"use of moved value '", 20});
+    _l210 = ((loam_str){(const char *)"'", 1});
+    { int64_t _in = 0 + _l209.len + _l166.len + _l210.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l209.len > 0) { memcpy(_ip + _io, _l209.ptr, (size_t)_l209.len); _io += _l209.len; } if (_l166.len > 0) { memcpy(_ip + _io, _l166.ptr, (size_t)_l166.len); _io += _l166.len; } if (_l210.len > 0) { memcpy(_ip + _io, _l210.ptr, (size_t)_l210.len); _io += _l210.len; } _ip[_in] = 0; _l208 = loam_str_owned(_ip, _in); }
+    loam_borrowck_report(_l207, _l208);
+#line 1735
+    _l211 = true;
+    loam_str_release(&_l210);
+    loam_str_release(&_l209);
+    loam_str_release(&_l208);
+    loam_str_release(&_l175);
+    loam_str_release(&_l174);
+    loam_str_release(&_l166);
+    loam_str_release(&_l165);
+    return _l211;
 bb77:;
-    _l208 = _l209;
-    if (_l209) goto bb78; else goto bb79;
+#line 1737
+    _l213 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l213, "packages/loam/compiler/borrowck.loam", 1737);
+    _l214 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l212 = loam_borrowck_check_use_path(_l166, _l214);
+    _l215 = _l212;
+#line 1738
+    _l219 = (!_l215);
+    _l218 = _l219;
+    if (_l219) goto bb78; else goto bb79;
 bb78:;
-    _l215 = loam_borrowck_through_reference(n);
-    _l208 = _l215;
+    _l218 = as_move;
     goto bb79;
 bb79:;
-    if (_l208) goto bb80; else goto bb81;
+    _l217 = _l218;
+    if (_l218) goto bb80; else goto bb81;
 bb80:;
-#line 1734
-    _l216 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l216, "packages/loam/compiler/borrowck.loam", 1734);
-    _l217 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l219 = ((loam_str){(const char *)"cannot move '", 13});
-    _l220 = ((loam_str){(const char *)"' out through a reference; call it, borrow it with `&`, or pass the owner", 73});
-    { int64_t _in = 0 + _l219.len + _l158.len + _l220.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l219.len > 0) { memcpy(_ip + _io, _l219.ptr, (size_t)_l219.len); _io += _l219.len; } if (_l158.len > 0) { memcpy(_ip + _io, _l158.ptr, (size_t)_l158.len); _io += _l158.len; } if (_l220.len > 0) { memcpy(_ip + _io, _l220.ptr, (size_t)_l220.len); _io += _l220.len; } _ip[_in] = 0; _l218 = loam_str_owned(_ip, _in); }
-    loam_borrowck_report(_l217, _l218);
-#line 1735
-    _l221 = true;
-    loam_str_release(&_l220);
-    loam_str_release(&_l219);
-    loam_str_release(&_l218);
-    loam_str_release(&_l167);
-    loam_str_release(&_l166);
-    loam_str_release(&_l158);
-    loam_str_release(&_l157);
-    return _l221;
+    _l221 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l221, "packages/loam/compiler/borrowck.loam", 1738);
+    _l222 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
+    _l220 = loam_borrowck_not_copy(_l222);
+    _l217 = _l220;
+    goto bb81;
 bb81:;
-#line 1737
-    _l224 = (!_l207);
-    _l223 = _l224;
-    if (_l224) goto bb82; else goto bb83;
+    _l216 = _l217;
+    if (_l217) goto bb82; else goto bb83;
 bb82:;
-    _l223 = as_move;
+    _l223 = loam_borrowck_through_reference(n);
+    _l216 = _l223;
     goto bb83;
 bb83:;
-    _l222 = _l223;
-    if (_l223) goto bb84; else goto bb85;
+    if (_l216) goto bb84; else goto bb85;
 bb84:;
-    _l226 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l226, "packages/loam/compiler/borrowck.loam", 1737);
-    _l227 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
-    _l225 = loam_borrowck_not_copy(_l227);
-    _l222 = _l225;
-    goto bb85;
+#line 1739
+    _l224 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l224, "packages/loam/compiler/borrowck.loam", 1739);
+    _l225 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l227 = ((loam_str){(const char *)"cannot move '", 13});
+    _l228 = ((loam_str){(const char *)"' out through a reference; call it, borrow it with `&`, or pass the owner", 73});
+    { int64_t _in = 0 + _l227.len + _l166.len + _l228.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l227.len > 0) { memcpy(_ip + _io, _l227.ptr, (size_t)_l227.len); _io += _l227.len; } if (_l166.len > 0) { memcpy(_ip + _io, _l166.ptr, (size_t)_l166.len); _io += _l166.len; } if (_l228.len > 0) { memcpy(_ip + _io, _l228.ptr, (size_t)_l228.len); _io += _l228.len; } _ip[_in] = 0; _l226 = loam_str_owned(_ip, _in); }
+    loam_borrowck_report(_l225, _l226);
+#line 1740
+    _l229 = true;
+    loam_str_release(&_l228);
+    loam_str_release(&_l227);
+    loam_str_release(&_l226);
+    loam_str_release(&_l175);
+    loam_str_release(&_l174);
+    loam_str_release(&_l166);
+    loam_str_release(&_l165);
+    return _l229;
 bb85:;
-    if (_l222) goto bb86; else goto bb87;
+#line 1742
+    _l232 = (!_l215);
+    _l231 = _l232;
+    if (_l232) goto bb86; else goto bb87;
 bb86:;
-#line 1738
-    loam_borrowck_mark_moved(n);
+    _l231 = as_move;
     goto bb87;
 bb87:;
-#line 1740
-    _l231 = (!_l207);
     _l230 = _l231;
     if (_l231) goto bb88; else goto bb89;
 bb88:;
-    _l230 = as_move;
+    _l234 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l234, "packages/loam/compiler/borrowck.loam", 1742);
+    _l235 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
+    _l233 = loam_borrowck_not_copy(_l235);
+    _l230 = _l233;
     goto bb89;
 bb89:;
-    _l229 = _l230;
     if (_l230) goto bb90; else goto bb91;
 bb90:;
-    _l233 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l233, "packages/loam/compiler/borrowck.loam", 1740);
-    _l234 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
-    _l232 = loam_borrowck_not_copy(_l234);
-    _l229 = _l232;
+#line 1743
+    loam_borrowck_mark_moved(n);
     goto bb91;
 bb91:;
-    _l228 = _l229;
-    if (_l229) goto bb92; else goto bb93;
+#line 1745
+    _l239 = (!_l215);
+    _l238 = _l239;
+    if (_l239) goto bb92; else goto bb93;
 bb92:;
-    _l235 = loam_borrowck_global_of_place(n);
-    _l236 = (_l235 != loam_ast_NONE);
-    _l228 = _l236;
+    _l238 = as_move;
     goto bb93;
 bb93:;
-    if (_l228) goto bb94; else goto bb95;
+    _l237 = _l238;
+    if (_l238) goto bb94; else goto bb95;
 bb94:;
-#line 1741
-    _l237 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l237, "packages/loam/compiler/borrowck.loam", 1741);
-    _l238 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    loam_borrowck_global_move_error(_l238, _l158);
-#line 1742
-    _l239 = true;
-    loam_str_release(&_l167);
-    loam_str_release(&_l166);
-    loam_str_release(&_l158);
-    loam_str_release(&_l157);
-    return _l239;
+    _l241 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l241, "packages/loam/compiler/borrowck.loam", 1745);
+    _l242 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
+    _l240 = loam_borrowck_not_copy(_l242);
+    _l237 = _l240;
+    goto bb95;
 bb95:;
-#line 1744
-    _l244 = (!_l207);
-    _l243 = _l244;
-    if (_l244) goto bb96; else goto bb97;
+    _l236 = _l237;
+    if (_l237) goto bb96; else goto bb97;
 bb96:;
-    _l245 = 0;
-    _l246 = (_l169 >= _l245);
-    _l243 = _l246;
+    _l243 = loam_borrowck_global_of_place(n);
+    _l244 = (_l243 != loam_ast_NONE);
+    _l236 = _l244;
     goto bb97;
 bb97:;
-    _l242 = _l243;
-    if (_l243) goto bb98; else goto bb99;
+    if (_l236) goto bb98; else goto bb99;
 bb98:;
-    _l247 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l169, _l247, "packages/loam/compiler/borrowck.loam", 1744);
-    _l248 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l169].kind;
-    _l249 = 3;
-    _l250 = (_l248 == _l249);
-    _l242 = _l250;
-    goto bb99;
+#line 1746
+    _l245 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l245, "packages/loam/compiler/borrowck.loam", 1746);
+    _l246 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    loam_borrowck_global_move_error(_l246, _l166);
+#line 1747
+    _l247 = true;
+    loam_str_release(&_l175);
+    loam_str_release(&_l174);
+    loam_str_release(&_l166);
+    loam_str_release(&_l165);
+    return _l247;
 bb99:;
-    _l241 = _l242;
-    if (_l242) goto bb100; else goto bb101;
+#line 1749
+    _l252 = (!_l215);
+    _l251 = _l252;
+    if (_l252) goto bb100; else goto bb101;
 bb100:;
-    _l241 = as_move;
+    _l253 = 0;
+    _l254 = (_l177 >= _l253);
+    _l251 = _l254;
     goto bb101;
 bb101:;
-    _l240 = _l241;
-    if (_l241) goto bb102; else goto bb103;
+    _l250 = _l251;
+    if (_l251) goto bb102; else goto bb103;
 bb102:;
-    _l252 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l252, "packages/loam/compiler/borrowck.loam", 1744);
-    _l253 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
-    _l251 = loam_borrowck_not_copy(_l253);
-    _l240 = _l251;
+    _l255 = loam_borrowck_BINDINGS.len;
+    (void)loam_idx(_l177, _l255, "packages/loam/compiler/borrowck.loam", 1749);
+    _l256 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l177].kind;
+    _l257 = 3;
+    _l258 = (_l256 == _l257);
+    _l250 = _l258;
     goto bb103;
 bb103:;
-    if (_l240) goto bb104; else goto bb105;
+    _l249 = _l250;
+    if (_l250) goto bb104; else goto bb105;
 bb104:;
-#line 1745
-    _l254 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l254, "packages/loam/compiler/borrowck.loam", 1745);
-    _l255 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    loam_borrowck_capture_move_error(_l255, _l158);
-#line 1746
-    _l256 = true;
-    loam_str_release(&_l167);
-    loam_str_release(&_l166);
-    loam_str_release(&_l158);
-    loam_str_release(&_l157);
-    return _l256;
+    _l249 = as_move;
+    goto bb105;
 bb105:;
-#line 1748
-    _l261 = (!_l207);
-    _l260 = _l261;
-    if (_l261) goto bb106; else goto bb107;
+    _l248 = _l249;
+    if (_l249) goto bb106; else goto bb107;
 bb106:;
-    _l262 = 0;
-    _l263 = (_l169 >= _l262);
-    _l260 = _l263;
+    _l260 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l260, "packages/loam/compiler/borrowck.loam", 1749);
+    _l261 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
+    _l259 = loam_borrowck_not_copy(_l261);
+    _l248 = _l259;
     goto bb107;
 bb107:;
-    _l259 = _l260;
-    if (_l260) goto bb108; else goto bb109;
+    if (_l248) goto bb108; else goto bb109;
 bb108:;
-    _l264 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l169, _l264, "packages/loam/compiler/borrowck.loam", 1748);
-    _l265 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l169].is_module_alias;
-    _l266 = (!_l265);
-    _l259 = _l266;
-    goto bb109;
+#line 1750
+    _l262 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l262, "packages/loam/compiler/borrowck.loam", 1750);
+    _l263 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    loam_borrowck_capture_move_error(_l263, _l166);
+#line 1751
+    _l264 = true;
+    loam_str_release(&_l175);
+    loam_str_release(&_l174);
+    loam_str_release(&_l166);
+    loam_str_release(&_l165);
+    return _l264;
 bb109:;
-    _l258 = _l259;
-    if (_l259) goto bb110; else goto bb111;
+#line 1753
+    _l269 = (!_l215);
+    _l268 = _l269;
+    if (_l269) goto bb110; else goto bb111;
 bb110:;
-    _l258 = as_move;
+    _l270 = 0;
+    _l271 = (_l177 >= _l270);
+    _l268 = _l271;
     goto bb111;
 bb111:;
-    _l257 = _l258;
-    if (_l258) goto bb112; else goto bb113;
+    _l267 = _l268;
+    if (_l268) goto bb112; else goto bb113;
 bb112:;
-    _l268 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l268, "packages/loam/compiler/borrowck.loam", 1748);
-    _l269 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
-    _l267 = loam_borrowck_not_copy(_l269);
-    _l257 = _l267;
+    _l272 = loam_borrowck_BINDINGS.len;
+    (void)loam_idx(_l177, _l272, "packages/loam/compiler/borrowck.loam", 1753);
+    _l273 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l177].is_module_alias;
+    _l274 = (!_l273);
+    _l267 = _l274;
     goto bb113;
 bb113:;
-    if (_l257) goto bb114; else goto bb115;
+    _l266 = _l267;
+    if (_l267) goto bb114; else goto bb115;
 bb114:;
-#line 1749
-    loam_borrowck_mark_path_moved(_l169, _l158);
+    _l266 = as_move;
     goto bb115;
 bb115:;
-#line 1751
-    loam_str_release(&_l167);
-    loam_str_release(&_l166);
-    loam_str_release(&_l158);
-    loam_str_release(&_l157);
-    return _l207;
+    _l265 = _l266;
+    if (_l266) goto bb116; else goto bb117;
 bb116:;
-#line 1754
-    _l274 = true;
-    return _l274;
-bb117:;
-#line 1756
     _l276 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l276, "packages/loam/compiler/borrowck.loam", 1756);
-    _l277 = ((Node *)(loam_ast_NODES.ptr))[n].b;
-    _l278 = false;
-    _l275 = loam_borrowck_check_expr(_l277, _l278);
-    if (_l275) goto bb118; else goto bb119;
+    (void)loam_idx(n, _l276, "packages/loam/compiler/borrowck.loam", 1753);
+    _l277 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
+    _l275 = loam_borrowck_not_copy(_l277);
+    _l265 = _l275;
+    goto bb117;
+bb117:;
+    if (_l265) goto bb118; else goto bb119;
 bb118:;
-#line 1757
-    _l279 = true;
-    return _l279;
+#line 1754
+    loam_borrowck_mark_path_moved(_l177, _l166);
+    goto bb119;
 bb119:;
-#line 1761
-    _l280 = as_move;
-    if (as_move) goto bb120; else goto bb121;
+#line 1756
+    loam_str_release(&_l175);
+    loam_str_release(&_l174);
+    loam_str_release(&_l166);
+    loam_str_release(&_l165);
+    return _l215;
 bb120:;
-    _l282 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l282, "packages/loam/compiler/borrowck.loam", 1761);
-    _l283 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
-    _l281 = loam_borrowck_not_copy(_l283);
-    _l280 = _l281;
-    goto bb121;
+#line 1759
+    _l282 = true;
+    return _l282;
 bb121:;
-    if (_l280) goto bb122; else goto bb123;
+#line 1761
+    _l284 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l284, "packages/loam/compiler/borrowck.loam", 1761);
+    _l285 = ((Node *)(loam_ast_NODES.ptr))[n].b;
+    _l286 = false;
+    _l283 = loam_borrowck_check_expr(_l285, _l286);
+    if (_l283) goto bb122; else goto bb123;
 bb122:;
 #line 1762
-    loam_borrowck_mark_moved(n);
-    goto bb123;
+    _l287 = true;
+    return _l287;
 bb123:;
-#line 1764
-    _l284 = false;
-    return _l284;
+#line 1766
+    _l288 = as_move;
+    if (as_move) goto bb124; else goto bb125;
 bb124:;
-#line 1769
-    _l289 = true;
-    return _l289;
+    _l290 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l290, "packages/loam/compiler/borrowck.loam", 1766);
+    _l291 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
+    _l289 = loam_borrowck_not_copy(_l291);
+    _l288 = _l289;
+    goto bb125;
 bb125:;
-#line 1771
-    _l290 = loam_borrowck_snapshot();
-    _l291 = _l290;
-#line 1772
-        {
-        loam_vec_retain(&loam_borrowck_BORROWS);
-    _l292 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
-    }
-    _l293 = loam_vec_move(&_l292);
-#line 1773
-    _l294 = loam_borrowck_no_root();
-    _l295 = _l294;
-    loam_str_retain(_l295.name);
-#line 1774
-    _l297 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l297, "packages/loam/compiler/borrowck.loam", 1774);
-    _l298 = ((Node *)(loam_ast_NODES.ptr))[n].b;
-    _l299 = &_l295;
-    _l296 = loam_borrowck_check_value_arm(_l298, as_move, _l299);
-    _l300 = _l296;
-#line 1775
-    _l301 = (!_l300);
-    if (_l301) goto bb126; else goto bb127;
+    if (_l288) goto bb126; else goto bb127;
 bb126:;
+#line 1767
+    loam_borrowck_mark_moved(n);
+    goto bb127;
+bb127:;
+#line 1769
+    _l292 = false;
+    return _l292;
+bb128:;
+#line 1774
+    _l297 = true;
+    return _l297;
+bb129:;
 #line 1776
-    _l302 = loam_borrowck_snapshot();
-    _l303 = _l302;
+    _l298 = loam_borrowck_snapshot();
+    _l299 = _l298;
 #line 1777
         {
         loam_vec_retain(&loam_borrowck_BORROWS);
-    _l304 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
+    _l300 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
     }
-    _l305 = loam_vec_move(&_l304);
+    _l301 = loam_vec_move(&_l300);
 #line 1778
-    _l307 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l307, "packages/loam/compiler/borrowck.loam", 1778);
-    _l308 = ((Node *)(loam_ast_NODES.ptr))[n].b;
-    _l306 = loam_borrowck_stmt_continues(_l308);
-    _l309 = _l306;
+    _l302 = loam_borrowck_no_root();
+    _l303 = _l302;
+    loam_str_retain(_l303.name);
 #line 1779
-    loam_borrowck_restore(_l291);
+    _l305 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l305, "packages/loam/compiler/borrowck.loam", 1779);
+    _l306 = ((Node *)(loam_ast_NODES.ptr))[n].b;
+    _l307 = &_l303;
+    _l304 = loam_borrowck_check_value_arm(_l306, as_move, _l307);
+    _l308 = _l304;
 #line 1780
-        {
-        loam_vec_retain(&_l293);
-    loam_borrowck_set_borrows(_l293);
-    }
-#line 1781
-    _l311 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l311, "packages/loam/compiler/borrowck.loam", 1781);
-    _l312 = ((Node *)(loam_ast_NODES.ptr))[n].c;
-    _l313 = &_l295;
-    _l310 = loam_borrowck_check_value_arm(_l312, as_move, _l313);
-    _l300 = _l310;
-#line 1782
-    _l314 = (!_l300);
-    if (_l314) goto bb128; else goto bb129;
-bb127:;
-#line 1806
-    loam_borrowck_snap_free(_l291);
-#line 1807
-        {
-        loam_str_retain(_l295.name);
-    loam_borrowck_set_if_root(n, _l295);
-    }
-#line 1808
-    loam_vec_drop_owned(&_l305, sizeof(Borrow), loam_elem_release_3);
-    loam_vec_drop_owned(&_l304, sizeof(Borrow), loam_elem_release_3);
-    loam_str_release(&_l295.name);
-    loam_str_release(&_l294.name);
-    loam_vec_drop_owned(&_l293, sizeof(Borrow), loam_elem_release_3);
-    loam_vec_drop_owned(&_l292, sizeof(Borrow), loam_elem_release_3);
-    return _l300;
-bb128:;
-#line 1783
-    _l316 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l316, "packages/loam/compiler/borrowck.loam", 1783);
-    _l317 = ((Node *)(loam_ast_NODES.ptr))[n].c;
-    _l315 = loam_borrowck_stmt_continues(_l317);
-    _l318 = _l315;
-#line 1786
-    _l320 = (!_l309);
-    _l319 = _l320;
-    if (_l320) goto bb130; else goto bb131;
-bb129:;
-    goto bb127;
+    _l309 = (!_l308);
+    if (_l309) goto bb130; else goto bb131;
 bb130:;
-    _l321 = (!_l318);
-    _l319 = _l321;
-    goto bb131;
+#line 1781
+    _l310 = loam_borrowck_snapshot();
+    _l311 = _l310;
+#line 1782
+        {
+        loam_vec_retain(&loam_borrowck_BORROWS);
+    _l312 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
+    }
+    _l313 = loam_vec_move(&_l312);
+#line 1783
+    _l315 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l315, "packages/loam/compiler/borrowck.loam", 1783);
+    _l316 = ((Node *)(loam_ast_NODES.ptr))[n].b;
+    _l314 = loam_borrowck_stmt_continues(_l316);
+    _l317 = _l314;
+#line 1784
+    loam_borrowck_restore(_l299);
+#line 1785
+        {
+        loam_vec_retain(&_l301);
+    loam_borrowck_set_borrows(_l301);
+    }
+#line 1786
+    _l319 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l319, "packages/loam/compiler/borrowck.loam", 1786);
+    _l320 = ((Node *)(loam_ast_NODES.ptr))[n].c;
+    _l321 = &_l303;
+    _l318 = loam_borrowck_check_value_arm(_l320, as_move, _l321);
+    _l308 = _l318;
+#line 1787
+    _l322 = (!_l308);
+    if (_l322) goto bb132; else goto bb133;
 bb131:;
-    if (_l319) goto bb132; else goto bb133;
-bb132:;
-#line 1789
-    loam_borrowck_restore(_l303);
-#line 1790
-        {
-        loam_vec_retain(&_l305);
-    loam_borrowck_set_borrows(_l305);
-    }
-    goto bb134;
-bb133:;
-#line 1791
-    _l322 = _l309;
-    if (_l309) goto bb135; else goto bb136;
-bb134:;
-    goto bb129;
-bb135:;
-    _l322 = _l318;
-    goto bb136;
-bb136:;
-    if (_l322) goto bb137; else goto bb138;
-bb137:;
-#line 1792
-    loam_borrowck_join_moved(_l303);
-#line 1793
-    loam_borrowck_join_refs(_l303);
-#line 1794
-    _l323 = &loam_borrowck_BORROWS;
-    _l324 = true;
-        {
-        loam_vec_retain(&_l305);
-    loam_borrowck_union_into_ex(_l323, _l305, _l324);
-    }
-    goto bb139;
-bb138:;
-    if (_l309) goto bb140; else goto bb141;
-bb139:;
-    goto bb134;
-bb140:;
-#line 1798
-    loam_borrowck_restore(_l303);
-#line 1799
-        {
-        loam_vec_retain(&_l305);
-    loam_borrowck_set_borrows(_l305);
-    }
-    goto bb142;
-bb141:;
-    goto bb142;
-bb142:;
-    goto bb139;
-bb143:;
 #line 1811
-    _l329 = true;
-    return _l329;
-bb144:;
+    loam_borrowck_snap_free(_l299);
+#line 1812
+        {
+        loam_str_retain(_l303.name);
+    loam_borrowck_set_if_root(n, _l303);
+    }
 #line 1813
-    _l331 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l331, "packages/loam/compiler/borrowck.loam", 1813);
-    _l332 = ((Node *)(loam_ast_NODES.ptr))[n].b;
-    _l333 = false;
-    _l330 = loam_borrowck_check_expr(_l332, _l333);
-    return _l330;
+    loam_vec_drop_owned(&_l313, sizeof(Borrow), loam_elem_release_3);
+    loam_vec_drop_owned(&_l312, sizeof(Borrow), loam_elem_release_3);
+    loam_str_release(&_l303.name);
+    loam_str_release(&_l302.name);
+    loam_vec_drop_owned(&_l301, sizeof(Borrow), loam_elem_release_3);
+    loam_vec_drop_owned(&_l300, sizeof(Borrow), loam_elem_release_3);
+    return _l308;
+bb132:;
+#line 1788
+    _l324 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l324, "packages/loam/compiler/borrowck.loam", 1788);
+    _l325 = ((Node *)(loam_ast_NODES.ptr))[n].c;
+    _l323 = loam_borrowck_stmt_continues(_l325);
+    _l326 = _l323;
+#line 1791
+    _l328 = (!_l317);
+    _l327 = _l328;
+    if (_l328) goto bb134; else goto bb135;
+bb133:;
+    goto bb131;
+bb134:;
+    _l329 = (!_l326);
+    _l327 = _l329;
+    goto bb135;
+bb135:;
+    if (_l327) goto bb136; else goto bb137;
+bb136:;
+#line 1794
+    loam_borrowck_restore(_l311);
+#line 1795
+        {
+        loam_vec_retain(&_l313);
+    loam_borrowck_set_borrows(_l313);
+    }
+    goto bb138;
+bb137:;
+#line 1796
+    _l330 = _l317;
+    if (_l317) goto bb139; else goto bb140;
+bb138:;
+    goto bb133;
+bb139:;
+    _l330 = _l326;
+    goto bb140;
+bb140:;
+    if (_l330) goto bb141; else goto bb142;
+bb141:;
+#line 1797
+    loam_borrowck_join_moved(_l311);
+#line 1798
+    loam_borrowck_join_refs(_l311);
+#line 1799
+    _l331 = &loam_borrowck_BORROWS;
+    _l332 = true;
+        {
+        loam_vec_retain(&_l313);
+    loam_borrowck_union_into_ex(_l331, _l313, _l332);
+    }
+    goto bb143;
+bb142:;
+    if (_l317) goto bb144; else goto bb145;
+bb143:;
+    goto bb138;
+bb144:;
+#line 1803
+    loam_borrowck_restore(_l311);
+#line 1804
+        {
+        loam_vec_retain(&_l313);
+    loam_borrowck_set_borrows(_l313);
+    }
+    goto bb146;
 bb145:;
-#line 1819
-    _l342 = true;
-    return _l342;
+    goto bb146;
 bb146:;
-#line 1821
-    _l344 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l344, "packages/loam/compiler/borrowck.loam", 1821);
-    _l345 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l343 = loam_borrowck_path_of(_l345);
-    _l346 = _l343;
-    loam_str_retain(_l346);
-#line 1822
-    _l348 = _l346.len;
-    _l349 = 0;
-    _l350 = (_l348 > _l349);
-    _l347 = _l350;
-    if (_l350) goto bb147; else goto bb148;
+    goto bb143;
 bb147:;
-    _l352 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l352, "packages/loam/compiler/borrowck.loam", 1822);
-    _l353 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
-    _l351 = loam_borrowck_check_write_path(_l346, _l353);
-    _l347 = _l351;
-    goto bb148;
+#line 1816
+    _l337 = true;
+    return _l337;
 bb148:;
-    loam_str_release(&_l346);
-    loam_str_release(&_l343);
-    return _l347;
+#line 1818
+    _l339 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l339, "packages/loam/compiler/borrowck.loam", 1818);
+    _l340 = ((Node *)(loam_ast_NODES.ptr))[n].b;
+    _l341 = false;
+    _l338 = loam_borrowck_check_expr(_l340, _l341);
+    return _l338;
 bb149:;
-#line 1828
-    _l360 = (_l359 < _l358);
-    if (_l360) goto bb150; else goto bb152;
+#line 1824
+    _l350 = true;
+    return _l350;
 bb150:;
-#line 1829
-    _l361 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l361, "packages/loam/compiler/borrowck.loam", 1829);
-    _l362 = ((Node *)(loam_ast_NODES.ptr))[n].kids.len;
-    (void)loam_idx(_l359, _l362, "packages/loam/compiler/borrowck.loam", 1829);
-    _l363 = ((int32_t *)(((Node *)(loam_ast_NODES.ptr))[n].kids.ptr))[_l359];
-    _l364 = _l363;
-#line 1830
-    _l366 = (_l364 != loam_ast_NONE);
-    _l365 = _l366;
-    if (_l366) goto bb153; else goto bb154;
+#line 1826
+    _l352 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l352, "packages/loam/compiler/borrowck.loam", 1826);
+    _l353 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l351 = loam_borrowck_path_of(_l353);
+    _l354 = _l351;
+    loam_str_retain(_l354);
+#line 1827
+    _l356 = _l354.len;
+    _l357 = 0;
+    _l358 = (_l356 > _l357);
+    _l355 = _l358;
+    if (_l358) goto bb151; else goto bb152;
 bb151:;
-#line 1828
-    _l373 = 1;
-    _l374 = (_l359 + _l373);
-    _l359 = _l374;
-    goto bb149;
+    _l360 = loam_ast_INFO.len;
+    (void)loam_idx(n, _l360, "packages/loam/compiler/borrowck.loam", 1827);
+    _l361 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
+    _l359 = loam_borrowck_check_write_path(_l354, _l361);
+    _l355 = _l359;
+    goto bb152;
 bb152:;
-#line 1835
-    _l375 = false;
-    return _l375;
+    loam_str_release(&_l354);
+    loam_str_release(&_l351);
+    return _l355;
 bb153:;
-#line 1830
-    _l368 = loam_ast_NODES.len;
-    (void)loam_idx(_l364, _l368, "packages/loam/compiler/borrowck.loam", 1830);
-    _l369 = ((Node *)(loam_ast_NODES.ptr))[_l364].ty;
-    _l367 = loam_borrowck_not_copy(_l369);
-    _l365 = _l367;
-    goto bb154;
+#line 1833
+    _l368 = (_l367 < _l366);
+    if (_l368) goto bb154; else goto bb156;
 bb154:;
-    _l370 = _l365;
-#line 1831
-    _l371 = loam_borrowck_check_expr(_l364, _l370);
-    if (_l371) goto bb155; else goto bb156;
+#line 1834
+    _l369 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l369, "packages/loam/compiler/borrowck.loam", 1834);
+    _l370 = ((Node *)(loam_ast_NODES.ptr))[n].kids.len;
+    (void)loam_idx(_l367, _l370, "packages/loam/compiler/borrowck.loam", 1834);
+    _l371 = ((int32_t *)(((Node *)(loam_ast_NODES.ptr))[n].kids.ptr))[_l367];
+    _l372 = _l371;
+#line 1835
+    _l374 = (_l372 != loam_ast_NONE);
+    _l373 = _l374;
+    if (_l374) goto bb157; else goto bb158;
 bb155:;
-#line 1832
-    _l372 = true;
-    return _l372;
+#line 1833
+    _l381 = 1;
+    _l382 = (_l367 + _l381);
+    _l367 = _l382;
+    goto bb153;
 bb156:;
-    goto bb151;
+#line 1840
+    _l383 = false;
+    return _l383;
 bb157:;
-#line 1837
-    _l380 = (_l379 < _l378);
-    if (_l380) goto bb158; else goto bb160;
+#line 1835
+    _l376 = loam_ast_NODES.len;
+    (void)loam_idx(_l372, _l376, "packages/loam/compiler/borrowck.loam", 1835);
+    _l377 = ((Node *)(loam_ast_NODES.ptr))[_l372].ty;
+    _l375 = loam_borrowck_not_copy(_l377);
+    _l373 = _l375;
+    goto bb158;
 bb158:;
-#line 1838
-    _l382 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l382, "packages/loam/compiler/borrowck.loam", 1838);
-    _l383 = ((Node *)(loam_ast_NODES.ptr))[n].kids.len;
-    (void)loam_idx(_l379, _l383, "packages/loam/compiler/borrowck.loam", 1838);
-    _l384 = ((int32_t *)(((Node *)(loam_ast_NODES.ptr))[n].kids.ptr))[_l379];
-    _l385 = false;
-    _l381 = loam_borrowck_check_expr(_l384, _l385);
-    if (_l381) goto bb161; else goto bb162;
+    _l378 = _l373;
+#line 1836
+    _l379 = loam_borrowck_check_expr(_l372, _l378);
+    if (_l379) goto bb159; else goto bb160;
 bb159:;
 #line 1837
-    _l387 = 1;
-    _l388 = (_l379 + _l387);
-    _l379 = _l388;
-    goto bb157;
+    _l380 = true;
+    return _l380;
 bb160:;
-#line 1842
-    _l389 = false;
-    return _l389;
+    goto bb155;
 bb161:;
-#line 1839
-    _l386 = true;
-    return _l386;
+#line 1842
+    _l388 = (_l387 < _l386);
+    if (_l388) goto bb162; else goto bb164;
 bb162:;
-    goto bb159;
+#line 1843
+    _l390 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l390, "packages/loam/compiler/borrowck.loam", 1843);
+    _l391 = ((Node *)(loam_ast_NODES.ptr))[n].kids.len;
+    (void)loam_idx(_l387, _l391, "packages/loam/compiler/borrowck.loam", 1843);
+    _l392 = ((int32_t *)(((Node *)(loam_ast_NODES.ptr))[n].kids.ptr))[_l387];
+    _l393 = false;
+    _l389 = loam_borrowck_check_expr(_l392, _l393);
+    if (_l389) goto bb165; else goto bb166;
+bb163:;
+#line 1842
+    _l395 = 1;
+    _l396 = (_l387 + _l395);
+    _l387 = _l396;
+    goto bb161;
+bb164:;
+#line 1847
+    _l397 = false;
+    return _l397;
+bb165:;
+#line 1844
+    _l394 = true;
+    return _l394;
+bb166:;
+    goto bb163;
 }
 
-#line 1850
+#line 1855
 bool loam_borrowck_through_reference(int32_t n) {
     int32_t _l26;
     bool _l27;
@@ -91386,32 +91455,32 @@ bool loam_borrowck_through_reference(int32_t n) {
     int32_t _l55;
     bool _l56;
 bb0:;
-#line 1851
+#line 1856
     _l26 = n;
     goto bb1;
 bb1:;
-#line 1852
+#line 1857
     _l29 = (_l26 != loam_ast_NONE);
     _l27 = _l29;
     if (_l29) goto bb4; else goto bb5;
 bb2:;
-#line 1853
+#line 1858
     _l35 = loam_ast_NODES.len;
-    (void)loam_idx(_l26, _l35, "packages/loam/compiler/borrowck.loam", 1853);
+    (void)loam_idx(_l26, _l35, "packages/loam/compiler/borrowck.loam", 1858);
     _l36 = ((Node *)(loam_ast_NODES.ptr))[_l26].a;
     _l37 = _l36;
-#line 1854
+#line 1859
     _l38 = (_l37 == loam_ast_NONE);
     if (_l38) goto bb6; else goto bb7;
 bb3:;
-#line 1862
+#line 1867
     _l52 = (_l26 != loam_ast_NONE);
     _l51 = _l52;
     if (_l52) goto bb12; else goto bb13;
 bb4:;
-#line 1852
+#line 1857
     _l31 = loam_ast_NODES.len;
-    (void)loam_idx(_l26, _l31, "packages/loam/compiler/borrowck.loam", 1852);
+    (void)loam_idx(_l26, _l31, "packages/loam/compiler/borrowck.loam", 1857);
     _l32 = ((Node *)(loam_ast_NODES.ptr))[_l26].kind;
     _l33 = 22;
     _l34 = (_l32 == _l33);
@@ -91420,20 +91489,20 @@ bb4:;
 bb5:;
     if (_l27) goto bb2; else goto bb3;
 bb6:;
-#line 1855
+#line 1860
     _l39 = false;
     return _l39;
 bb7:;
-#line 1857
+#line 1862
     _l41 = loam_ast_NODES.len;
-    (void)loam_idx(_l37, _l41, "packages/loam/compiler/borrowck.loam", 1857);
+    (void)loam_idx(_l37, _l41, "packages/loam/compiler/borrowck.loam", 1862);
     _l42 = ((Node *)(loam_ast_NODES.ptr))[_l37].ty;
     _l44 = (_l42 != loam_types_NO_TYPE);
     _l40 = _l44;
     if (_l44) goto bb8; else goto bb9;
 bb8:;
     _l46 = loam_ast_NODES.len;
-    (void)loam_idx(_l37, _l46, "packages/loam/compiler/borrowck.loam", 1857);
+    (void)loam_idx(_l37, _l46, "packages/loam/compiler/borrowck.loam", 1862);
     _l47 = ((Node *)(loam_ast_NODES.ptr))[_l37].ty;
     _l45 = loam_types_kind_of(_l47);
     _l48 = 6;
@@ -91443,17 +91512,17 @@ bb8:;
 bb9:;
     if (_l40) goto bb10; else goto bb11;
 bb10:;
-#line 1858
+#line 1863
     _l50 = true;
     return _l50;
 bb11:;
-#line 1860
+#line 1865
     _l26 = _l37;
     goto bb1;
 bb12:;
-#line 1862
+#line 1867
     _l53 = loam_ast_NODES.len;
-    (void)loam_idx(_l26, _l53, "packages/loam/compiler/borrowck.loam", 1862);
+    (void)loam_idx(_l26, _l53, "packages/loam/compiler/borrowck.loam", 1867);
     _l54 = ((Node *)(loam_ast_NODES.ptr))[_l26].kind;
     _l55 = 31;
     _l56 = (_l54 == _l55);
@@ -91463,7 +91532,7 @@ bb13:;
     return _l51;
 }
 
-#line 1868
+#line 1873
 bool loam_borrowck_check_field_capture(int32_t n, loam_str path, int32_t i) {
     loam_str _l28;
     loam_str _l29;
@@ -91532,54 +91601,54 @@ bool loam_borrowck_check_field_capture(int32_t n, loam_str path, int32_t i) {
     bool _l95;
     bool _l96;
 bb0:;
-#line 1869
+#line 1874
     _l28 = loam_borrowck_root_of_path(path);
     _l29 = _l28;
     loam_str_retain(_l29);
-#line 1870
+#line 1875
     _l30 = _l29.len;
     _l31 = path.len;
     _l32 = (_l30 == _l31);
     if (_l32) goto bb1; else goto bb2;
 bb1:;
-#line 1871
+#line 1876
     _l33 = false;
     loam_str_release(&_l29);
     loam_str_release(&_l28);
     return _l33;
 bb2:;
-#line 1873
+#line 1878
     _l34 = loam_borrowck_find_b(_l29);
     _l35 = _l34;
-#line 1874
+#line 1879
     _l36 = 0;
     _l37 = (_l35 < _l36);
     if (_l37) goto bb3; else goto bb4;
 bb3:;
-#line 1875
+#line 1880
     _l38 = false;
     loam_str_release(&_l29);
     loam_str_release(&_l28);
     return _l38;
 bb4:;
-#line 1877
+#line 1882
     _l40 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l40, "packages/loam/compiler/borrowck.loam", 1877);
+    (void)loam_idx(n, _l40, "packages/loam/compiler/borrowck.loam", 1882);
     _l41 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l42 = _l41;
-#line 1878
+#line 1883
     _l45 = loam_ast_ex(n);
     _l46 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l45, _l46, "packages/loam/compiler/borrowck.loam", 1878);
+    (void)loam_idx(_l45, _l46, "packages/loam/compiler/borrowck.loam", 1883);
     _l47 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l45].cap_types.len;
     _l48 = (i < _l47);
     if (_l48) goto bb5; else goto bb6;
 bb5:;
     _l49 = loam_ast_ex(n);
     _l50 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l49, _l50, "packages/loam/compiler/borrowck.loam", 1878);
+    (void)loam_idx(_l49, _l50, "packages/loam/compiler/borrowck.loam", 1883);
     _l51 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l49].cap_types.len;
-    (void)loam_idx(i, _l51, "packages/loam/compiler/borrowck.loam", 1878);
+    (void)loam_idx(i, _l51, "packages/loam/compiler/borrowck.loam", 1883);
     _l52 = ((int32_t *)(((NodeExtra *)(loam_ast_EXTRA.ptr))[_l49].cap_types.ptr))[i];
     _l43 = _l52;
     goto bb7;
@@ -91588,9 +91657,9 @@ bb6:;
     goto bb7;
 bb7:;
     _l54 = _l43;
-#line 1879
+#line 1884
     _l57 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l35, _l57, "packages/loam/compiler/borrowck.loam", 1879);
+    (void)loam_idx(_l35, _l57, "packages/loam/compiler/borrowck.loam", 1884);
     _l58 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l35].kind;
     _l59 = 3;
     _l60 = (_l58 == _l59);
@@ -91610,28 +91679,28 @@ bb10:;
 bb11:;
     if (_l55) goto bb12; else goto bb13;
 bb12:;
-#line 1880
+#line 1885
     loam_borrowck_capture_move_error(_l42, path);
-#line 1881
+#line 1886
     _l63 = true;
     loam_str_release(&_l29);
     loam_str_release(&_l28);
     return _l63;
 bb13:;
-#line 1883
+#line 1888
     _l64 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l35, _l64, "packages/loam/compiler/borrowck.loam", 1883);
+    (void)loam_idx(_l35, _l64, "packages/loam/compiler/borrowck.loam", 1888);
     _l65 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l35].own;
     _l66 = 1;
     _l67 = (_l65 == _l66);
     if (_l67) goto bb14; else goto bb15;
 bb14:;
-#line 1884
+#line 1889
     _l69 = ((loam_str){(const char *)"use of moved value '", 20});
     _l70 = ((loam_str){(const char *)"'", 1});
     { int64_t _in = 0 + _l69.len + _l29.len + _l70.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l69.len > 0) { memcpy(_ip + _io, _l69.ptr, (size_t)_l69.len); _io += _l69.len; } if (_l29.len > 0) { memcpy(_ip + _io, _l29.ptr, (size_t)_l29.len); _io += _l29.len; } if (_l70.len > 0) { memcpy(_ip + _io, _l70.ptr, (size_t)_l70.len); _io += _l70.len; } _ip[_in] = 0; _l68 = loam_str_owned(_ip, _in); }
     loam_borrowck_report(_l42, _l68);
-#line 1885
+#line 1890
     _l71 = true;
     loam_str_release(&_l70);
     loam_str_release(&_l69);
@@ -91640,16 +91709,16 @@ bb14:;
     loam_str_release(&_l28);
     return _l71;
 bb15:;
-#line 1887
+#line 1892
     _l72 = loam_borrowck_path_is_moved(_l35, path);
     if (_l72) goto bb16; else goto bb17;
 bb16:;
-#line 1888
+#line 1893
     _l74 = ((loam_str){(const char *)"use of moved value '", 20});
     _l75 = ((loam_str){(const char *)"'", 1});
     { int64_t _in = 0 + _l74.len + path.len + _l75.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l74.len > 0) { memcpy(_ip + _io, _l74.ptr, (size_t)_l74.len); _io += _l74.len; } if (path.len > 0) { memcpy(_ip + _io, path.ptr, (size_t)path.len); _io += path.len; } if (_l75.len > 0) { memcpy(_ip + _io, _l75.ptr, (size_t)_l75.len); _io += _l75.len; } _ip[_in] = 0; _l73 = loam_str_owned(_ip, _in); }
     loam_borrowck_report(_l42, _l73);
-#line 1889
+#line 1894
     _l76 = true;
     loam_str_release(&_l75);
     loam_str_release(&_l74);
@@ -91658,19 +91727,19 @@ bb16:;
     loam_str_release(&_l28);
     return _l76;
 bb17:;
-#line 1891
+#line 1896
     _l78 = loam_ast_ex(n);
     _l79 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l78, _l79, "packages/loam/compiler/borrowck.loam", 1891);
+    (void)loam_idx(_l78, _l79, "packages/loam/compiler/borrowck.loam", 1896);
     _l80 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l78].cap_types.len;
     _l81 = (i < _l80);
     if (_l81) goto bb18; else goto bb19;
 bb18:;
     _l82 = loam_ast_ex(n);
     _l83 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l82, _l83, "packages/loam/compiler/borrowck.loam", 1891);
+    (void)loam_idx(_l82, _l83, "packages/loam/compiler/borrowck.loam", 1896);
     _l84 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l82].cap_types.len;
-    (void)loam_idx(i, _l84, "packages/loam/compiler/borrowck.loam", 1891);
+    (void)loam_idx(i, _l84, "packages/loam/compiler/borrowck.loam", 1896);
     _l85 = ((int32_t *)(((NodeExtra *)(loam_ast_EXTRA.ptr))[_l82].cap_types.ptr))[i];
     _l77 = _l85;
     goto bb20;
@@ -91679,7 +91748,7 @@ bb19:;
     goto bb20;
 bb20:;
     _l86 = _l77;
-#line 1892
+#line 1897
     _l88 = (_l86 == loam_types_NO_TYPE);
     _l87 = _l88;
     if (_l88) goto bb22; else goto bb21;
@@ -91690,22 +91759,22 @@ bb21:;
 bb22:;
     if (_l87) goto bb23; else goto bb24;
 bb23:;
-#line 1893
+#line 1898
     _l90 = loam_borrowck_check_use_path(path, _l42);
     loam_str_release(&_l29);
     loam_str_release(&_l28);
     return _l90;
 bb24:;
-#line 1895
+#line 1900
     _l91 = loam_borrowck_borrow_covers(path);
     if (_l91) goto bb25; else goto bb26;
 bb25:;
-#line 1896
+#line 1901
     _l93 = ((loam_str){(const char *)"cannot move '", 13});
     _l94 = ((loam_str){(const char *)"' into a closure while borrowed", 31});
     { int64_t _in = 0 + _l93.len + path.len + _l94.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l93.len > 0) { memcpy(_ip + _io, _l93.ptr, (size_t)_l93.len); _io += _l93.len; } if (path.len > 0) { memcpy(_ip + _io, path.ptr, (size_t)path.len); _io += path.len; } if (_l94.len > 0) { memcpy(_ip + _io, _l94.ptr, (size_t)_l94.len); _io += _l94.len; } _ip[_in] = 0; _l92 = loam_str_owned(_ip, _in); }
     loam_borrowck_report(_l42, _l92);
-#line 1897
+#line 1902
     _l95 = true;
     loam_str_release(&_l94);
     loam_str_release(&_l93);
@@ -91714,16 +91783,16 @@ bb25:;
     loam_str_release(&_l28);
     return _l95;
 bb26:;
-#line 1899
+#line 1904
     loam_borrowck_mark_path_moved(_l35, path);
-#line 1900
+#line 1905
     _l96 = false;
     loam_str_release(&_l29);
     loam_str_release(&_l28);
     return _l96;
 }
 
-#line 1903
+#line 1908
 bool loam_borrowck_check_closure(int32_t n) {
     int32_t _l27;
     int32_t _l28;
@@ -91891,14 +91960,14 @@ bool loam_borrowck_check_closure(int32_t n) {
     int32_t _l195;
     int32_t _l196;
 bb0:;
-#line 1904
+#line 1909
     _l27 = loam_ast_ex(n);
     _l28 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l27, _l28, "packages/loam/compiler/borrowck.loam", 1904);
+    (void)loam_idx(_l27, _l28, "packages/loam/compiler/borrowck.loam", 1909);
     _l29 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l27].caps;
     loam_vec_retain(&_l29);
     _l30 = loam_vec_retain(&_l29);
-#line 1905
+#line 1910
     _l31 = 0;
     _l32 = _l30.len;
     _l33 = _l31;
@@ -91907,45 +91976,45 @@ bb1:;
     _l34 = (_l33 < _l32);
     if (_l34) goto bb2; else goto bb4;
 bb2:;
-#line 1906
+#line 1911
     _l36 = ((loam_str *)(_l30.ptr))[_l33];
     loam_str_retain(_l36);
     _l35 = loam_borrowck_find_b(_l36);
     _l37 = _l35;
-#line 1907
+#line 1912
     _l39 = 0;
     _l40 = (_l37 < _l39);
     _l38 = _l40;
     if (_l40) goto bb5; else goto bb6;
 bb3:;
-#line 1905
+#line 1910
     _l124 = 1;
     _l125 = (_l33 + _l124);
     _l33 = _l125;
     goto bb1;
 bb4:;
-#line 1936
+#line 1941
     _l126 = 1;
-    _l127 = loam_add_i32(loam_borrowck_DEPTH, _l126, "packages/loam/compiler/borrowck.loam", 1936);
+    _l127 = loam_add_i32(loam_borrowck_DEPTH, _l126, "packages/loam/compiler/borrowck.loam", 1941);
     loam_borrowck_DEPTH = _l127;
-#line 1937
+#line 1942
     _l129 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l129, "packages/loam/compiler/borrowck.loam", 1937);
+    (void)loam_idx(n, _l129, "packages/loam/compiler/borrowck.loam", 1942);
     _l130 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l131 = _l130;
-#line 1938
+#line 1943
     _l132 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l132, "packages/loam/compiler/borrowck.loam", 1938);
+    (void)loam_idx(n, _l132, "packages/loam/compiler/borrowck.loam", 1943);
     _l133 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l133);
     _l134 = loam_vec_retain(&_l133);
-#line 1939
+#line 1944
     _l135 = 0;
     _l136 = _l134.len;
     _l137 = _l135;
     goto bb36;
 bb5:;
-#line 1907
+#line 1912
     _l42 = ((loam_str *)(_l30.ptr))[_l33];
     loam_str_retain(_l42);
     _l41 = loam_borrowck_check_field_capture(n, _l42, _l33);
@@ -91954,7 +92023,7 @@ bb5:;
 bb6:;
     if (_l38) goto bb7; else goto bb8;
 bb7:;
-#line 1908
+#line 1913
     _l43 = true;
     loam_str_release(&_l114);
     loam_str_release(&_l42);
@@ -91963,14 +92032,14 @@ bb7:;
     loam_vec_drop_owned(&_l29, sizeof(loam_str), loam_elem_release_1);
     return _l43;
 bb8:;
-#line 1910
+#line 1915
     _l45 = 0;
     _l46 = (_l37 >= _l45);
     _l44 = _l46;
     if (_l46) goto bb9; else goto bb10;
 bb9:;
     _l47 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l37, _l47, "packages/loam/compiler/borrowck.loam", 1910);
+    (void)loam_idx(_l37, _l47, "packages/loam/compiler/borrowck.loam", 1915);
     _l48 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l37].own;
     _l49 = 1;
     _l50 = (_l48 == _l49);
@@ -91979,9 +92048,9 @@ bb9:;
 bb10:;
     if (_l44) goto bb11; else goto bb12;
 bb11:;
-#line 1911
+#line 1916
     _l52 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l52, "packages/loam/compiler/borrowck.loam", 1911);
+    (void)loam_idx(n, _l52, "packages/loam/compiler/borrowck.loam", 1916);
     _l53 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l55 = ((loam_str){(const char *)"use of moved value '", 20});
     _l56 = ((loam_str *)(_l30.ptr))[_l33];
@@ -91989,7 +92058,7 @@ bb11:;
     _l57 = ((loam_str){(const char *)"'", 1});
     { int64_t _in = 0 + _l55.len + _l56.len + _l57.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l55.len > 0) { memcpy(_ip + _io, _l55.ptr, (size_t)_l55.len); _io += _l55.len; } if (_l56.len > 0) { memcpy(_ip + _io, _l56.ptr, (size_t)_l56.len); _io += _l56.len; } if (_l57.len > 0) { memcpy(_ip + _io, _l57.ptr, (size_t)_l57.len); _io += _l57.len; } _ip[_in] = 0; _l54 = loam_str_owned(_ip, _in); }
     loam_borrowck_report(_l53, _l54);
-#line 1912
+#line 1917
     _l58 = true;
     loam_str_release(&_l114);
     loam_str_release(&_l57);
@@ -92002,19 +92071,19 @@ bb11:;
     loam_vec_drop_owned(&_l29, sizeof(loam_str), loam_elem_release_1);
     return _l58;
 bb12:;
-#line 1916
+#line 1921
     _l60 = loam_ast_ex(n);
     _l61 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l60, _l61, "packages/loam/compiler/borrowck.loam", 1916);
+    (void)loam_idx(_l60, _l61, "packages/loam/compiler/borrowck.loam", 1921);
     _l62 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l60].cap_types.len;
     _l63 = (_l33 < _l62);
     if (_l63) goto bb13; else goto bb14;
 bb13:;
     _l64 = loam_ast_ex(n);
     _l65 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l64, _l65, "packages/loam/compiler/borrowck.loam", 1916);
+    (void)loam_idx(_l64, _l65, "packages/loam/compiler/borrowck.loam", 1921);
     _l66 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l64].cap_types.len;
-    (void)loam_idx(_l33, _l66, "packages/loam/compiler/borrowck.loam", 1916);
+    (void)loam_idx(_l33, _l66, "packages/loam/compiler/borrowck.loam", 1921);
     _l67 = ((int32_t *)(((NodeExtra *)(loam_ast_EXTRA.ptr))[_l64].cap_types.ptr))[_l33];
     _l59 = _l67;
     goto bb15;
@@ -92023,14 +92092,14 @@ bb14:;
     goto bb15;
 bb15:;
     _l69 = _l59;
-#line 1917
+#line 1922
     _l73 = 0;
     _l74 = (_l37 >= _l73);
     _l72 = _l74;
     if (_l74) goto bb16; else goto bb17;
 bb16:;
     _l75 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l37, _l75, "packages/loam/compiler/borrowck.loam", 1917);
+    (void)loam_idx(_l37, _l75, "packages/loam/compiler/borrowck.loam", 1922);
     _l76 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l37].is_copy;
     _l77 = (!_l76);
     _l72 = _l77;
@@ -92040,7 +92109,7 @@ bb17:;
     if (_l72) goto bb18; else goto bb19;
 bb18:;
     _l78 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l37, _l78, "packages/loam/compiler/borrowck.loam", 1917);
+    (void)loam_idx(_l37, _l78, "packages/loam/compiler/borrowck.loam", 1922);
     _l79 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l37].kind;
     _l80 = 2;
     _l81 = (_l79 == _l80);
@@ -92050,19 +92119,19 @@ bb19:;
     _l70 = _l71;
     if (_l71) goto bb20; else goto bb21;
 bb20:;
-#line 1918
+#line 1923
     _l82 = loam_types_kind_of(_l69);
     _l83 = 9;
     _l84 = (_l82 == _l83);
-#line 1917
+#line 1922
     _l70 = _l84;
     goto bb21;
 bb21:;
     if (_l70) goto bb22; else goto bb23;
 bb22:;
-#line 1919
+#line 1924
     _l85 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l85, "packages/loam/compiler/borrowck.loam", 1919);
+    (void)loam_idx(n, _l85, "packages/loam/compiler/borrowck.loam", 1924);
     _l86 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l88 = ((loam_str){(const char *)"cannot move '", 13});
     _l89 = ((loam_str *)(_l30.ptr))[_l33];
@@ -92070,7 +92139,7 @@ bb22:;
     _l90 = ((loam_str){(const char *)"' into a closure", 16});
     { int64_t _in = 0 + _l88.len + _l89.len + _l90.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l88.len > 0) { memcpy(_ip + _io, _l88.ptr, (size_t)_l88.len); _io += _l88.len; } if (_l89.len > 0) { memcpy(_ip + _io, _l89.ptr, (size_t)_l89.len); _io += _l89.len; } if (_l90.len > 0) { memcpy(_ip + _io, _l90.ptr, (size_t)_l90.len); _io += _l90.len; } _ip[_in] = 0; _l87 = loam_str_owned(_ip, _in); }
     loam_borrowck_report(_l86, _l87);
-#line 1920
+#line 1925
     _l91 = true;
     loam_str_release(&_l114);
     loam_str_release(&_l90);
@@ -92083,14 +92152,14 @@ bb22:;
     loam_vec_drop_owned(&_l29, sizeof(loam_str), loam_elem_release_1);
     return _l91;
 bb23:;
-#line 1924
+#line 1929
     _l94 = 0;
     _l95 = (_l37 >= _l94);
     _l93 = _l95;
     if (_l95) goto bb24; else goto bb25;
 bb24:;
     _l96 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l37, _l96, "packages/loam/compiler/borrowck.loam", 1924);
+    (void)loam_idx(_l37, _l96, "packages/loam/compiler/borrowck.loam", 1929);
     _l97 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l37].is_copy;
     _l98 = (!_l97);
     _l93 = _l98;
@@ -92100,7 +92169,7 @@ bb25:;
     if (_l93) goto bb26; else goto bb27;
 bb26:;
     _l99 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l37, _l99, "packages/loam/compiler/borrowck.loam", 1924);
+    (void)loam_idx(_l37, _l99, "packages/loam/compiler/borrowck.loam", 1929);
     _l100 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l37].kind;
     _l101 = 3;
     _l102 = (_l100 == _l101);
@@ -92109,14 +92178,14 @@ bb26:;
 bb27:;
     if (_l92) goto bb28; else goto bb29;
 bb28:;
-#line 1925
+#line 1930
     _l103 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l103, "packages/loam/compiler/borrowck.loam", 1925);
+    (void)loam_idx(n, _l103, "packages/loam/compiler/borrowck.loam", 1930);
     _l104 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l105 = ((loam_str *)(_l30.ptr))[_l33];
     loam_str_retain(_l105);
     loam_borrowck_capture_move_error(_l104, _l105);
-#line 1926
+#line 1931
     _l106 = true;
     loam_str_release(&_l114);
     loam_str_release(&_l105);
@@ -92126,14 +92195,14 @@ bb28:;
     loam_vec_drop_owned(&_l29, sizeof(loam_str), loam_elem_release_1);
     return _l106;
 bb29:;
-#line 1928
+#line 1933
     _l108 = 0;
     _l109 = (_l37 >= _l108);
     _l107 = _l109;
     if (_l109) goto bb30; else goto bb31;
 bb30:;
     _l110 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l37, _l110, "packages/loam/compiler/borrowck.loam", 1928);
+    (void)loam_idx(_l37, _l110, "packages/loam/compiler/borrowck.loam", 1933);
     _l111 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l37].is_copy;
     _l112 = (!_l111);
     _l107 = _l112;
@@ -92141,13 +92210,13 @@ bb30:;
 bb31:;
     if (_l107) goto bb32; else goto bb33;
 bb32:;
-#line 1929
+#line 1934
     _l114 = ((loam_str *)(_l30.ptr))[_l33];
     loam_str_retain(_l114);
     _l113 = loam_borrowck_borrow_covers(_l114);
     if (_l113) goto bb34; else goto bb35;
 bb33:;
-#line 1905
+#line 1910
     loam_str_release(&_l120);
     loam_str_release(&_l119);
     loam_str_release(&_l118);
@@ -92166,9 +92235,9 @@ bb33:;
     loam_str_release(&_l36);
     goto bb3;
 bb34:;
-#line 1930
+#line 1935
     _l115 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l115, "packages/loam/compiler/borrowck.loam", 1930);
+    (void)loam_idx(n, _l115, "packages/loam/compiler/borrowck.loam", 1935);
     _l116 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l118 = ((loam_str){(const char *)"cannot move '", 13});
     _l119 = ((loam_str *)(_l30.ptr))[_l33];
@@ -92176,7 +92245,7 @@ bb34:;
     _l120 = ((loam_str){(const char *)"' into a closure while borrowed", 31});
     { int64_t _in = 0 + _l118.len + _l119.len + _l120.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l118.len > 0) { memcpy(_ip + _io, _l118.ptr, (size_t)_l118.len); _io += _l118.len; } if (_l119.len > 0) { memcpy(_ip + _io, _l119.ptr, (size_t)_l119.len); _io += _l119.len; } if (_l120.len > 0) { memcpy(_ip + _io, _l120.ptr, (size_t)_l120.len); _io += _l120.len; } _ip[_in] = 0; _l117 = loam_str_owned(_ip, _in); }
     loam_borrowck_report(_l116, _l117);
-#line 1931
+#line 1936
     _l121 = true;
     loam_str_release(&_l120);
     loam_str_release(&_l119);
@@ -92189,37 +92258,37 @@ bb34:;
     loam_vec_drop_owned(&_l29, sizeof(loam_str), loam_elem_release_1);
     return _l121;
 bb35:;
-#line 1933
+#line 1938
     _l122 = 1;
     _l123 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l37, _l123, "packages/loam/compiler/borrowck.loam", 1933);
+    (void)loam_idx(_l37, _l123, "packages/loam/compiler/borrowck.loam", 1938);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l37].own = _l122;
     goto bb33;
 bb36:;
-#line 1939
+#line 1944
     _l138 = (_l137 < _l136);
     if (_l138) goto bb37; else goto bb39;
 bb37:;
-#line 1940
+#line 1945
     _l141 = (_l131 != loam_types_NO_TYPE);
     _l140 = _l141;
     if (_l141) goto bb40; else goto bb41;
 bb38:;
-#line 1939
+#line 1944
     _l157 = 1;
     _l158 = (_l137 + _l157);
     _l137 = _l158;
     goto bb36;
 bb39:;
-#line 1945
+#line 1950
     _l159 = 0;
     _l160 = _l30.len;
     _l161 = _l159;
     goto bb45;
 bb40:;
-#line 1940
+#line 1945
     _l143 = loam_types_TYPES.len;
-    (void)loam_idx(_l131, _l143, "packages/loam/compiler/borrowck.loam", 1940);
+    (void)loam_idx(_l131, _l143, "packages/loam/compiler/borrowck.loam", 1945);
     _l144 = ((Ty *)(loam_types_TYPES.ptr))[_l131].params.len;
     _l145 = (_l137 < _l144);
     _l140 = _l145;
@@ -92228,9 +92297,9 @@ bb41:;
     if (_l140) goto bb42; else goto bb43;
 bb42:;
     _l146 = loam_types_TYPES.len;
-    (void)loam_idx(_l131, _l146, "packages/loam/compiler/borrowck.loam", 1940);
+    (void)loam_idx(_l131, _l146, "packages/loam/compiler/borrowck.loam", 1945);
     _l147 = ((Ty *)(loam_types_TYPES.ptr))[_l131].params.len;
-    (void)loam_idx(_l137, _l147, "packages/loam/compiler/borrowck.loam", 1940);
+    (void)loam_idx(_l137, _l147, "packages/loam/compiler/borrowck.loam", 1945);
     _l148 = ((int32_t *)(((Ty *)(loam_types_TYPES.ptr))[_l131].params.ptr))[_l137];
     _l139 = _l148;
     goto bb44;
@@ -92239,42 +92308,42 @@ bb43:;
     goto bb44;
 bb44:;
     _l149 = _l139;
-#line 1941
+#line 1946
     _l151 = ((int32_t *)(_l134.ptr))[_l137];
     _l152 = loam_ast_INFO.len;
-    (void)loam_idx(_l151, _l152, "packages/loam/compiler/borrowck.loam", 1941);
+    (void)loam_idx(_l151, _l152, "packages/loam/compiler/borrowck.loam", 1946);
     _l153 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l151].name;
     loam_str_retain(_l153);
     _l150 = loam_borrowck_push_b(_l153, _l149);
     _l154 = _l150;
-#line 1942
+#line 1947
     _l155 = 1;
     _l156 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l154, _l156, "packages/loam/compiler/borrowck.loam", 1942);
+    (void)loam_idx(_l154, _l156, "packages/loam/compiler/borrowck.loam", 1947);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l154].kind = _l155;
-#line 1939
+#line 1944
     loam_str_release(&_l153);
     goto bb38;
 bb45:;
-#line 1945
+#line 1950
     _l162 = (_l161 < _l160);
     if (_l162) goto bb46; else goto bb48;
 bb46:;
-#line 1946
+#line 1951
     _l164 = loam_ast_ex(n);
     _l165 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l164, _l165, "packages/loam/compiler/borrowck.loam", 1946);
+    (void)loam_idx(_l164, _l165, "packages/loam/compiler/borrowck.loam", 1951);
     _l166 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l164].cap_types.len;
     _l167 = (_l161 < _l166);
     if (_l167) goto bb49; else goto bb50;
 bb47:;
-#line 1945
+#line 1950
     _l178 = 1;
     _l179 = (_l161 + _l178);
     _l161 = _l179;
     goto bb45;
 bb48:;
-#line 1951
+#line 1956
     _l180 = loam_vec_new();
     _l181 = false;
     _l182 = true;
@@ -92282,19 +92351,19 @@ bb48:;
         loam_vec_retain(&_l180);
     loam_borrowck_push_frame(_l180, _l181, loam_borrowck_DEPTH, _l182);
     }
-#line 1952
+#line 1957
     _l184 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l184, "packages/loam/compiler/borrowck.loam", 1952);
+    (void)loam_idx(n, _l184, "packages/loam/compiler/borrowck.loam", 1957);
     _l185 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l187 = (_l185 != loam_ast_NONE);
     if (_l187) goto bb52; else goto bb53;
 bb49:;
-#line 1946
+#line 1951
     _l168 = loam_ast_ex(n);
     _l169 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l168, _l169, "packages/loam/compiler/borrowck.loam", 1946);
+    (void)loam_idx(_l168, _l169, "packages/loam/compiler/borrowck.loam", 1951);
     _l170 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l168].cap_types.len;
-    (void)loam_idx(_l161, _l170, "packages/loam/compiler/borrowck.loam", 1946);
+    (void)loam_idx(_l161, _l170, "packages/loam/compiler/borrowck.loam", 1951);
     _l171 = ((int32_t *)(((NodeExtra *)(loam_ast_EXTRA.ptr))[_l168].cap_types.ptr))[_l161];
     _l163 = _l171;
     goto bb51;
@@ -92303,23 +92372,23 @@ bb50:;
     goto bb51;
 bb51:;
     _l172 = _l163;
-#line 1947
+#line 1952
     _l174 = ((loam_str *)(_l30.ptr))[_l161];
     loam_str_retain(_l174);
     _l173 = loam_borrowck_push_b(_l174, _l172);
     _l175 = _l173;
-#line 1948
+#line 1953
     _l176 = 3;
     _l177 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l175, _l177, "packages/loam/compiler/borrowck.loam", 1948);
+    (void)loam_idx(_l175, _l177, "packages/loam/compiler/borrowck.loam", 1953);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l175].kind = _l176;
-#line 1945
+#line 1950
     loam_str_release(&_l174);
     goto bb47;
 bb52:;
-#line 1952
+#line 1957
     _l189 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l189, "packages/loam/compiler/borrowck.loam", 1952);
+    (void)loam_idx(n, _l189, "packages/loam/compiler/borrowck.loam", 1957);
     _l190 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l188 = loam_borrowck_check_stmt(_l190);
     _l183 = _l188;
@@ -92330,17 +92399,17 @@ bb53:;
     goto bb54;
 bb54:;
     _l192 = _l183;
-#line 1953
+#line 1958
     loam_borrowck_pop_frame();
-#line 1954
+#line 1959
     _l193 = 1;
-    _l194 = loam_sub_i32(loam_borrowck_DEPTH, _l193, "packages/loam/compiler/borrowck.loam", 1954);
+    _l194 = loam_sub_i32(loam_borrowck_DEPTH, _l193, "packages/loam/compiler/borrowck.loam", 1959);
     loam_borrowck_pop_to_depth(_l194);
-#line 1955
+#line 1960
     _l195 = 1;
-    _l196 = loam_sub_i32(loam_borrowck_DEPTH, _l195, "packages/loam/compiler/borrowck.loam", 1955);
+    _l196 = loam_sub_i32(loam_borrowck_DEPTH, _l195, "packages/loam/compiler/borrowck.loam", 1960);
     loam_borrowck_DEPTH = _l196;
-#line 1956
+#line 1961
     loam_vec_drop(&_l180);
     loam_str_release(&_l174);
     loam_str_release(&_l153);
@@ -92354,7 +92423,7 @@ bb54:;
     return _l192;
 }
 
-#line 1961
+#line 1966
 bool loam_borrowck_consumes_bytes(int32_t call) {
     int32_t _l26;
     int32_t _l27;
@@ -92366,18 +92435,18 @@ bool loam_borrowck_consumes_bytes(int32_t call) {
     loam_str _l34 = {0};
     bool _l35;
 bb0:;
-#line 1962
+#line 1967
     _l26 = loam_ast_ex(call);
     _l27 = _l26;
-#line 1963
+#line 1968
     _l30 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l27, _l30, "packages/loam/compiler/borrowck.loam", 1963);
+    (void)loam_idx(_l27, _l30, "packages/loam/compiler/borrowck.loam", 1968);
     _l31 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l27].has_cbuiltin;
     _l28 = _l31;
     if (_l31) goto bb1; else goto bb2;
 bb1:;
     _l32 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l27, _l32, "packages/loam/compiler/borrowck.loam", 1963);
+    (void)loam_idx(_l27, _l32, "packages/loam/compiler/borrowck.loam", 1968);
     _l33 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l27].cbuiltin;
     _l34 = ((loam_str){(const char *)"loam_string_from_u8", 19});
     _l35 = loam_fmt_eq(_l33, _l34);
@@ -92388,7 +92457,7 @@ bb2:;
     return _l28;
 }
 
-#line 1969
+#line 1974
 bool loam_borrowck_consume_bytes_arg(int32_t arg) {
     bool _l26;
     bool _l27;
@@ -92431,22 +92500,22 @@ bool loam_borrowck_consume_bytes_arg(int32_t arg) {
     int32_t _l67;
     bool _l68;
 bb0:;
-#line 1970
+#line 1975
     _l27 = false;
     _l26 = loam_borrowck_check_expr(arg, _l27);
     if (_l26) goto bb1; else goto bb2;
 bb1:;
-#line 1971
+#line 1976
     _l28 = true;
     return _l28;
 bb2:;
-#line 1973
+#line 1978
     _l31 = (arg == loam_ast_NONE);
     _l29 = _l31;
     if (_l31) goto bb4; else goto bb3;
 bb3:;
     _l33 = loam_ast_NODES.len;
-    (void)loam_idx(arg, _l33, "packages/loam/compiler/borrowck.loam", 1973);
+    (void)loam_idx(arg, _l33, "packages/loam/compiler/borrowck.loam", 1978);
     _l34 = ((Node *)(loam_ast_NODES.ptr))[arg].kind;
     _l35 = 23;
     _l36 = (_l34 != _l35);
@@ -92455,28 +92524,28 @@ bb3:;
 bb4:;
     if (_l29) goto bb5; else goto bb6;
 bb5:;
-#line 1974
+#line 1979
     _l37 = false;
     return _l37;
 bb6:;
-#line 1976
+#line 1981
     _l39 = loam_ast_INFO.len;
-    (void)loam_idx(arg, _l39, "packages/loam/compiler/borrowck.loam", 1976);
+    (void)loam_idx(arg, _l39, "packages/loam/compiler/borrowck.loam", 1981);
     _l40 = ((NodeInfo *)(loam_ast_INFO.ptr))[arg].name;
     loam_str_retain(_l40);
     _l41 = _l40;
     loam_str_retain(_l41);
-#line 1977
+#line 1982
     _l42 = loam_borrowck_find_b(_l41);
     _l43 = _l42;
-#line 1978
+#line 1983
     _l46 = 0;
     _l47 = (_l43 < _l46);
     _l45 = _l47;
     if (_l47) goto bb8; else goto bb7;
 bb7:;
     _l48 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l43, _l48, "packages/loam/compiler/borrowck.loam", 1978);
+    (void)loam_idx(_l43, _l48, "packages/loam/compiler/borrowck.loam", 1983);
     _l49 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l43].kind;
     _l50 = 2;
     _l51 = (_l49 == _l50);
@@ -92487,32 +92556,32 @@ bb8:;
     if (_l45) goto bb10; else goto bb9;
 bb9:;
     _l52 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l43, _l52, "packages/loam/compiler/borrowck.loam", 1978);
+    (void)loam_idx(_l43, _l52, "packages/loam/compiler/borrowck.loam", 1983);
     _l53 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l43].is_module_alias;
     _l44 = _l53;
     goto bb10;
 bb10:;
     if (_l44) goto bb11; else goto bb12;
 bb11:;
-#line 1979
+#line 1984
     _l54 = false;
     loam_str_release(&_l41);
     loam_str_release(&_l40);
     return _l54;
 bb12:;
-#line 1981
+#line 1986
     _l55 = loam_borrowck_borrow_covers(_l41);
     if (_l55) goto bb13; else goto bb14;
 bb13:;
-#line 1982
+#line 1987
     _l56 = loam_ast_INFO.len;
-    (void)loam_idx(arg, _l56, "packages/loam/compiler/borrowck.loam", 1982);
+    (void)loam_idx(arg, _l56, "packages/loam/compiler/borrowck.loam", 1987);
     _l57 = ((NodeInfo *)(loam_ast_INFO.ptr))[arg].loc;
     _l59 = ((loam_str){(const char *)"cannot move '", 13});
     _l60 = ((loam_str){(const char *)"' into string_from_bytes while borrowed", 39});
     { int64_t _in = 0 + _l59.len + _l41.len + _l60.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l59.len > 0) { memcpy(_ip + _io, _l59.ptr, (size_t)_l59.len); _io += _l59.len; } if (_l41.len > 0) { memcpy(_ip + _io, _l41.ptr, (size_t)_l41.len); _io += _l41.len; } if (_l60.len > 0) { memcpy(_ip + _io, _l60.ptr, (size_t)_l60.len); _io += _l60.len; } _ip[_in] = 0; _l58 = loam_str_owned(_ip, _in); }
     loam_borrowck_report(_l57, _l58);
-#line 1983
+#line 1988
     _l61 = true;
     loam_str_release(&_l60);
     loam_str_release(&_l59);
@@ -92521,27 +92590,27 @@ bb13:;
     loam_str_release(&_l40);
     return _l61;
 bb14:;
-#line 1985
+#line 1990
     _l62 = 1;
     _l63 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l43, _l63, "packages/loam/compiler/borrowck.loam", 1985);
+    (void)loam_idx(_l43, _l63, "packages/loam/compiler/borrowck.loam", 1990);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l43].own = _l62;
-#line 1986
+#line 1991
     _l64 = loam_ast_NODES.len;
-    (void)loam_idx(arg, _l64, "packages/loam/compiler/borrowck.loam", 1986);
+    (void)loam_idx(arg, _l64, "packages/loam/compiler/borrowck.loam", 1991);
     _l65 = ((Node *)(loam_ast_NODES.ptr))[arg].flags;
     _l66 = (_l65 | loam_borrowck_ASTF_MOVED);
     _l67 = loam_ast_NODES.len;
-    (void)loam_idx(arg, _l67, "packages/loam/compiler/borrowck.loam", 1986);
+    (void)loam_idx(arg, _l67, "packages/loam/compiler/borrowck.loam", 1991);
     ((Node *)(loam_ast_NODES.ptr))[arg].flags = _l66;
-#line 1987
+#line 1992
     _l68 = false;
     loam_str_release(&_l41);
     loam_str_release(&_l40);
     return _l68;
 }
 
-#line 1990
+#line 1995
 bool loam_borrowck_check_call(int32_t n) {
     int32_t _l26;
     int32_t _l27;
@@ -92823,21 +92892,21 @@ bool loam_borrowck_check_call(int32_t n) {
     int32_t _l311;
     bool _l312;
 bb0:;
-#line 1991
+#line 1996
     _l26 = loam_borrowck_head_id();
     _l27 = _l26;
-#line 1992
+#line 1997
     _l29 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l29, "packages/loam/compiler/borrowck.loam", 1992);
+    (void)loam_idx(n, _l29, "packages/loam/compiler/borrowck.loam", 1997);
     _l30 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l30);
     _l31 = loam_vec_retain(&_l30);
-#line 1993
+#line 1998
     _l33 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l33, "packages/loam/compiler/borrowck.loam", 1993);
+    (void)loam_idx(n, _l33, "packages/loam/compiler/borrowck.loam", 1998);
     _l34 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].marks;
     _l35 = _l34;
-#line 1996
+#line 2001
     _l36 = 0;
     _l37 = 2;
     _l38 = _l36;
@@ -92846,35 +92915,35 @@ bb1:;
     _l39 = (_l38 < _l37);
     if (_l39) goto bb2; else goto bb4;
 bb2:;
-#line 1997
+#line 2002
     _l40 = 0;
     _l41 = _l31.len;
     _l42 = _l40;
     goto bb5;
 bb3:;
-#line 1996
+#line 2001
     _l106 = 1;
     _l107 = (_l38 + _l106);
     _l38 = _l107;
     goto bb1;
 bb4:;
-#line 2022
+#line 2027
     _l108 = loam_borrowck_check_call_keeps_borrowed_globals(n);
     if (_l108) goto bb38; else goto bb39;
 bb5:;
-#line 1997
+#line 2002
     _l43 = (_l42 < _l41);
     if (_l43) goto bb6; else goto bb8;
 bb6:;
-#line 1998
+#line 2003
     _l44 = ((int32_t *)(_l31.ptr))[_l42];
     _l45 = _l44;
-#line 1999
+#line 2004
     _l49 = (_l45 != loam_ast_NONE);
     _l47 = _l49;
     if (_l49) goto bb9; else goto bb10;
 bb7:;
-#line 1997
+#line 2002
     _l104 = 1;
     _l105 = (_l42 + _l104);
     _l42 = _l105;
@@ -92882,9 +92951,9 @@ bb7:;
 bb8:;
     goto bb3;
 bb9:;
-#line 1999
+#line 2004
     _l50 = loam_ast_NODES.len;
-    (void)loam_idx(_l45, _l50, "packages/loam/compiler/borrowck.loam", 1999);
+    (void)loam_idx(_l45, _l50, "packages/loam/compiler/borrowck.loam", 2004);
     _l51 = ((Node *)(loam_ast_NODES.ptr))[_l45].kind;
     _l52 = 32;
     _l53 = (_l51 == _l52);
@@ -92895,7 +92964,7 @@ bb10:;
     if (_l47) goto bb11; else goto bb12;
 bb11:;
     _l55 = loam_ast_NODES.len;
-    (void)loam_idx(_l45, _l55, "packages/loam/compiler/borrowck.loam", 1999);
+    (void)loam_idx(_l45, _l55, "packages/loam/compiler/borrowck.loam", 2004);
     _l56 = ((Node *)(loam_ast_NODES.ptr))[_l45].op;
     _l57 = 0;
     _l58 = (_l56 != _l57);
@@ -92912,7 +92981,7 @@ bb14:;
     _l46 = _l54;
     goto bb12;
 bb15:;
-#line 2000
+#line 2005
     _l62 = 1;
     _l61 = _l62;
     goto bb17;
@@ -92926,13 +92995,13 @@ bb17:;
 bb18:;
     goto bb7;
 bb19:;
-#line 2003
+#line 2008
     _l68 = (_l45 != loam_ast_NONE);
     _l67 = _l68;
     if (_l68) goto bb20; else goto bb21;
 bb20:;
     _l69 = loam_ast_NODES.len;
-    (void)loam_idx(_l45, _l69, "packages/loam/compiler/borrowck.loam", 2003);
+    (void)loam_idx(_l45, _l69, "packages/loam/compiler/borrowck.loam", 2008);
     _l70 = ((Node *)(loam_ast_NODES.ptr))[_l45].kind;
     _l71 = 32;
     _l72 = (_l70 != _l71);
@@ -92943,7 +93012,7 @@ bb21:;
     if (_l67) goto bb22; else goto bb23;
 bb22:;
     _l74 = loam_ast_NODES.len;
-    (void)loam_idx(_l45, _l74, "packages/loam/compiler/borrowck.loam", 2003);
+    (void)loam_idx(_l45, _l74, "packages/loam/compiler/borrowck.loam", 2008);
     _l75 = ((Node *)(loam_ast_NODES.ptr))[_l45].ty;
     _l73 = loam_borrowck_not_copy(_l75);
     _l66 = _l73;
@@ -92952,19 +93021,19 @@ bb23:;
     _l65 = _l66;
     if (_l66) goto bb24; else goto bb25;
 bb24:;
-#line 2004
+#line 2009
     _l77 = loam_ast_NODES.len;
-    (void)loam_idx(_l45, _l77, "packages/loam/compiler/borrowck.loam", 2004);
+    (void)loam_idx(_l45, _l77, "packages/loam/compiler/borrowck.loam", 2009);
     _l78 = ((Node *)(loam_ast_NODES.ptr))[_l45].ty;
     _l76 = loam_types_kind_of(_l78);
     _l79 = 6;
     _l80 = (_l76 != _l79);
-#line 2003
+#line 2008
     _l65 = _l80;
     goto bb25;
 bb25:;
     _l81 = _l65;
-#line 2005
+#line 2010
     _l84 = (loam_ast_M_PRINTLN | loam_ast_M_BOX_NEW);
     _l86 = (_l84 | loam_ast_M_VALUE_KEY);
     _l87 = (_l35 & _l86);
@@ -92972,12 +93041,12 @@ bb25:;
     _l89 = (_l87 != _l88);
     if (_l89) goto bb26; else goto bb27;
 bb26:;
-#line 2006
+#line 2011
     _l90 = false;
     _l81 = _l90;
     goto bb27;
 bb27:;
-#line 2008
+#line 2013
     _l92 = (_l35 & loam_ast_M_BOX_NEW);
     _l93 = 0;
     _l94 = (_l92 != _l93);
@@ -92985,7 +93054,7 @@ bb27:;
     if (_l94) goto bb28; else goto bb29;
 bb28:;
     _l96 = loam_ast_NODES.len;
-    (void)loam_idx(_l45, _l96, "packages/loam/compiler/borrowck.loam", 2008);
+    (void)loam_idx(_l45, _l96, "packages/loam/compiler/borrowck.loam", 2013);
     _l97 = ((Node *)(loam_ast_NODES.ptr))[_l45].ty;
     _l95 = loam_borrowck_not_copy(_l97);
     _l91 = _l95;
@@ -92993,24 +93062,24 @@ bb28:;
 bb29:;
     if (_l91) goto bb30; else goto bb31;
 bb30:;
-#line 2009
+#line 2014
     _l98 = true;
     _l81 = _l98;
     goto bb31;
 bb31:;
-#line 2011
+#line 2016
     _l99 = loam_borrowck_consumes_bytes(n);
     if (_l99) goto bb32; else goto bb33;
 bb32:;
-#line 2012
+#line 2017
     _l100 = loam_borrowck_consume_bytes_arg(_l45);
     if (_l100) goto bb34; else goto bb35;
 bb33:;
-#line 2017
+#line 2022
     _l102 = loam_borrowck_check_expr(_l45, _l81);
     if (_l102) goto bb36; else goto bb37;
 bb34:;
-#line 2013
+#line 2018
     _l101 = true;
     loam_vec_drop(&_l31);
     loam_vec_drop(&_l30);
@@ -93018,7 +93087,7 @@ bb34:;
 bb35:;
     goto bb7;
 bb36:;
-#line 2018
+#line 2023
     _l103 = true;
     loam_vec_drop(&_l31);
     loam_vec_drop(&_l30);
@@ -93026,23 +93095,23 @@ bb36:;
 bb37:;
     goto bb7;
 bb38:;
-#line 2023
+#line 2028
     _l109 = true;
     loam_vec_drop(&_l31);
     loam_vec_drop(&_l30);
     return _l109;
 bb39:;
-#line 2026
+#line 2031
     _l110 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l110, "packages/loam/compiler/borrowck.loam", 2026);
+    (void)loam_idx(n, _l110, "packages/loam/compiler/borrowck.loam", 2031);
     _l111 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l112 = _l111;
-#line 2027
+#line 2032
     _l114 = (_l112 != loam_ast_NONE);
     if (_l114) goto bb40; else goto bb41;
 bb40:;
     _l115 = loam_ast_NODES.len;
-    (void)loam_idx(_l112, _l115, "packages/loam/compiler/borrowck.loam", 2027);
+    (void)loam_idx(_l112, _l115, "packages/loam/compiler/borrowck.loam", 2032);
     _l116 = ((Node *)(loam_ast_NODES.ptr))[_l112].ty;
     _l113 = _l116;
     goto bb42;
@@ -93051,7 +93120,7 @@ bb41:;
     goto bb42;
 bb42:;
     _l118 = _l113;
-#line 2028
+#line 2033
     _l120 = (_l118 != loam_types_NO_TYPE);
     _l119 = _l120;
     if (_l120) goto bb43; else goto bb44;
@@ -93064,14 +93133,14 @@ bb43:;
 bb44:;
     if (_l119) goto bb45; else goto bb46;
 bb45:;
-#line 2029
+#line 2034
     _l118 = loam_types_NO_TYPE;
     goto bb46;
 bb46:;
-#line 2031
+#line 2036
     _l124 = loam_borrowck_head_id();
     _l125 = _l124;
-#line 2032
+#line 2037
     _l126 = 0;
     _l127 = _l31.len;
     _l128 = _l126;
@@ -93080,15 +93149,15 @@ bb47:;
     _l129 = (_l128 < _l127);
     if (_l129) goto bb48; else goto bb50;
 bb48:;
-#line 2033
+#line 2038
     _l130 = ((int32_t *)(_l31.ptr))[_l128];
     _l131 = _l130;
-#line 2034
+#line 2039
     _l134 = (_l118 != loam_types_NO_TYPE);
     _l133 = _l134;
     if (_l134) goto bb51; else goto bb52;
 bb49:;
-#line 2032
+#line 2037
     _l171 = 1;
     _l172 = (_l128 + _l171);
     _l128 = _l172;
@@ -93096,9 +93165,9 @@ bb49:;
 bb50:;
     goto bb70;
 bb51:;
-#line 2034
+#line 2039
     _l136 = loam_types_TYPES.len;
-    (void)loam_idx(_l118, _l136, "packages/loam/compiler/borrowck.loam", 2034);
+    (void)loam_idx(_l118, _l136, "packages/loam/compiler/borrowck.loam", 2039);
     _l137 = ((Ty *)(loam_types_TYPES.ptr))[_l118].params.len;
     _l138 = (_l128 < _l137);
     _l133 = _l138;
@@ -93107,9 +93176,9 @@ bb52:;
     if (_l133) goto bb53; else goto bb54;
 bb53:;
     _l139 = loam_types_TYPES.len;
-    (void)loam_idx(_l118, _l139, "packages/loam/compiler/borrowck.loam", 2034);
+    (void)loam_idx(_l118, _l139, "packages/loam/compiler/borrowck.loam", 2039);
     _l140 = ((Ty *)(loam_types_TYPES.ptr))[_l118].params.len;
-    (void)loam_idx(_l128, _l140, "packages/loam/compiler/borrowck.loam", 2034);
+    (void)loam_idx(_l128, _l140, "packages/loam/compiler/borrowck.loam", 2039);
     _l141 = ((int32_t *)(((Ty *)(loam_types_TYPES.ptr))[_l118].params.ptr))[_l128];
     _l132 = _l141;
     goto bb55;
@@ -93118,7 +93187,7 @@ bb54:;
     goto bb55;
 bb55:;
     _l142 = _l132;
-#line 2035
+#line 2040
     _l144 = (_l142 != loam_types_NO_TYPE);
     _l143 = _l144;
     if (_l144) goto bb56; else goto bb57;
@@ -93132,13 +93201,13 @@ bb57:;
 bb58:;
     goto bb49;
 bb59:;
-#line 2038
+#line 2043
     _l151 = (_l131 != loam_ast_NONE);
     _l150 = _l151;
     if (_l151) goto bb60; else goto bb61;
 bb60:;
     _l152 = loam_ast_NODES.len;
-    (void)loam_idx(_l131, _l152, "packages/loam/compiler/borrowck.loam", 2038);
+    (void)loam_idx(_l131, _l152, "packages/loam/compiler/borrowck.loam", 2043);
     _l153 = ((Node *)(loam_ast_NODES.ptr))[_l131].kind;
     _l154 = 23;
     _l155 = (_l153 == _l154);
@@ -93149,7 +93218,7 @@ bb61:;
     if (_l150) goto bb62; else goto bb63;
 bb62:;
     _l157 = loam_ast_NODES.len;
-    (void)loam_idx(_l131, _l157, "packages/loam/compiler/borrowck.loam", 2038);
+    (void)loam_idx(_l131, _l157, "packages/loam/compiler/borrowck.loam", 2043);
     _l158 = ((Node *)(loam_ast_NODES.ptr))[_l131].ty;
     _l156 = loam_borrowck_ref_is_mut(_l158);
     _l149 = _l156;
@@ -93158,38 +93227,38 @@ bb63:;
     _l148 = _l149;
     if (_l149) goto bb64; else goto bb65;
 bb64:;
-#line 2039
+#line 2044
     _l160 = loam_ast_INFO.len;
-    (void)loam_idx(_l131, _l160, "packages/loam/compiler/borrowck.loam", 2039);
+    (void)loam_idx(_l131, _l160, "packages/loam/compiler/borrowck.loam", 2044);
     _l161 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l131].name;
     loam_str_retain(_l161);
     _l159 = loam_borrowck_find_b(_l161);
     _l162 = 0;
     _l163 = (_l159 >= _l162);
-#line 2038
+#line 2043
     _l148 = _l163;
     goto bb65;
 bb65:;
     _l147 = _l148;
     if (_l148) goto bb66; else goto bb67;
 bb66:;
-#line 2039
+#line 2044
     _l165 = loam_ast_INFO.len;
-    (void)loam_idx(_l131, _l165, "packages/loam/compiler/borrowck.loam", 2039);
+    (void)loam_idx(_l131, _l165, "packages/loam/compiler/borrowck.loam", 2044);
     _l166 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l131].name;
     loam_str_retain(_l166);
     _l167 = true;
     _l168 = loam_ast_INFO.len;
-    (void)loam_idx(_l131, _l168, "packages/loam/compiler/borrowck.loam", 2039);
+    (void)loam_idx(_l131, _l168, "packages/loam/compiler/borrowck.loam", 2044);
     _l169 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l131].loc;
     _l164 = loam_borrowck_take_borrow_path(_l166, _l167, _l169);
-#line 2038
+#line 2043
     _l147 = _l164;
     goto bb67;
 bb67:;
     if (_l147) goto bb68; else goto bb69;
 bb68:;
-#line 2040
+#line 2045
     _l170 = true;
     loam_str_release(&_l166);
     loam_str_release(&_l161);
@@ -93197,31 +93266,31 @@ bb68:;
     loam_vec_drop(&_l30);
     return _l170;
 bb69:;
-#line 2032
+#line 2037
     loam_str_release(&_l166);
     loam_str_release(&_l161);
     goto bb49;
 bb70:;
-#line 2044
+#line 2049
     _l174 = loam_borrowck_BORROWS.len;
     _l175 = 0;
     _l176 = (_l174 > _l175);
     _l173 = _l176;
     if (_l176) goto bb73; else goto bb74;
 bb71:;
-#line 2045
+#line 2050
     _l180 = &loam_borrowck_BORROWS;
-    loam_vec_pop_owned(_l180, &_l179, sizeof(Borrow), loam_elem_retain_3, "packages/loam/compiler/borrowck.loam", 2045);
-#line 2044
+    loam_vec_pop_owned(_l180, &_l179, sizeof(Borrow), loam_elem_retain_3, "packages/loam/compiler/borrowck.loam", 2050);
+#line 2049
     loam_str_release(&_l179.path);
     goto bb70;
 bb72:;
-#line 2047
+#line 2052
     _l182 = (_l112 != loam_ast_NONE);
     _l181 = _l182;
     if (_l182) goto bb75; else goto bb76;
 bb73:;
-#line 2044
+#line 2049
     _l177 = loam_borrowck_head_id();
     _l178 = (_l177 != _l125);
     _l173 = _l178;
@@ -93229,9 +93298,9 @@ bb73:;
 bb74:;
     if (_l173) goto bb71; else goto bb72;
 bb75:;
-#line 2047
+#line 2052
     _l183 = loam_ast_NODES.len;
-    (void)loam_idx(_l112, _l183, "packages/loam/compiler/borrowck.loam", 2047);
+    (void)loam_idx(_l112, _l183, "packages/loam/compiler/borrowck.loam", 2052);
     _l184 = ((Node *)(loam_ast_NODES.ptr))[_l112].kind;
     _l185 = 22;
     _l186 = (_l184 != _l185);
@@ -93240,12 +93309,12 @@ bb75:;
 bb76:;
     if (_l181) goto bb77; else goto bb78;
 bb77:;
-#line 2048
+#line 2053
     _l188 = false;
     _l187 = loam_borrowck_check_expr(_l112, _l188);
     goto bb78;
 bb78:;
-#line 2052
+#line 2057
     _l189 = 0;
     _l190 = _l31.len;
     _l191 = _l189;
@@ -93254,31 +93323,31 @@ bb79:;
     _l192 = (_l191 < _l190);
     if (_l192) goto bb80; else goto bb82;
 bb80:;
-#line 2053
+#line 2058
     _l193 = ((int32_t *)(_l31.ptr))[_l191];
     _l194 = _l193;
-#line 2054
+#line 2059
     _l197 = (_l194 == loam_ast_NONE);
     _l196 = _l197;
     if (_l197) goto bb84; else goto bb83;
 bb81:;
-#line 2052
+#line 2057
     _l278 = 1;
     _l279 = (_l191 + _l278);
     _l191 = _l279;
     goto bb79;
 bb82:;
-#line 2084
+#line 2089
     _l281 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l281, "packages/loam/compiler/borrowck.loam", 2084);
+    (void)loam_idx(n, _l281, "packages/loam/compiler/borrowck.loam", 2089);
     _l282 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l280 = loam_borrowck_is_ref_ty(_l282);
     _l283 = (!_l280);
     if (_l283) goto bb111; else goto bb112;
 bb83:;
-#line 2054
+#line 2059
     _l198 = loam_ast_NODES.len;
-    (void)loam_idx(_l194, _l198, "packages/loam/compiler/borrowck.loam", 2054);
+    (void)loam_idx(_l194, _l198, "packages/loam/compiler/borrowck.loam", 2059);
     _l199 = ((Node *)(loam_ast_NODES.ptr))[_l194].kind;
     _l200 = 32;
     _l201 = (_l199 != _l200);
@@ -93289,7 +93358,7 @@ bb84:;
     if (_l196) goto bb86; else goto bb85;
 bb85:;
     _l202 = loam_ast_NODES.len;
-    (void)loam_idx(_l194, _l202, "packages/loam/compiler/borrowck.loam", 2054);
+    (void)loam_idx(_l194, _l202, "packages/loam/compiler/borrowck.loam", 2059);
     _l203 = ((Node *)(loam_ast_NODES.ptr))[_l194].op;
     _l204 = 0;
     _l205 = (_l203 == _l204);
@@ -93300,18 +93369,18 @@ bb86:;
 bb87:;
     goto bb81;
 bb88:;
-#line 2057
+#line 2062
     _l206 = loam_ast_NODES.len;
-    (void)loam_idx(_l194, _l206, "packages/loam/compiler/borrowck.loam", 2057);
+    (void)loam_idx(_l194, _l206, "packages/loam/compiler/borrowck.loam", 2062);
     _l207 = ((Node *)(loam_ast_NODES.ptr))[_l194].a;
     _l208 = _l207;
-#line 2058
+#line 2063
     _l211 = (_l208 == loam_ast_NONE);
     _l210 = _l211;
     if (_l211) goto bb90; else goto bb89;
 bb89:;
     _l212 = loam_ast_NODES.len;
-    (void)loam_idx(_l208, _l212, "packages/loam/compiler/borrowck.loam", 2058);
+    (void)loam_idx(_l208, _l212, "packages/loam/compiler/borrowck.loam", 2063);
     _l213 = ((Node *)(loam_ast_NODES.ptr))[_l208].kind;
     _l214 = 23;
     _l215 = (_l213 != _l214);
@@ -93322,7 +93391,7 @@ bb90:;
     if (_l210) goto bb92; else goto bb91;
 bb91:;
     _l217 = loam_ast_NODES.len;
-    (void)loam_idx(_l208, _l217, "packages/loam/compiler/borrowck.loam", 2058);
+    (void)loam_idx(_l208, _l217, "packages/loam/compiler/borrowck.loam", 2063);
     _l218 = ((Node *)(loam_ast_NODES.ptr))[_l208].ty;
     _l216 = loam_borrowck_is_ref_ty(_l218);
     _l219 = (!_l216);
@@ -93333,21 +93402,21 @@ bb92:;
 bb93:;
     goto bb81;
 bb94:;
-#line 2061
+#line 2066
     _l221 = loam_ast_INFO.len;
-    (void)loam_idx(_l208, _l221, "packages/loam/compiler/borrowck.loam", 2061);
+    (void)loam_idx(_l208, _l221, "packages/loam/compiler/borrowck.loam", 2066);
     _l222 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l208].name;
     loam_str_retain(_l222);
     _l220 = loam_borrowck_find_b(_l222);
     _l223 = _l220;
-#line 2062
+#line 2067
     _l225 = 0;
     _l226 = (_l223 < _l225);
     _l224 = _l226;
     if (_l226) goto bb96; else goto bb95;
 bb95:;
     _l227 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l223, _l227, "packages/loam/compiler/borrowck.loam", 2062);
+    (void)loam_idx(_l223, _l227, "packages/loam/compiler/borrowck.loam", 2067);
     _l228 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l223].kind;
     _l229 = 2;
     _l230 = (_l228 == _l229);
@@ -93356,32 +93425,32 @@ bb95:;
 bb96:;
     if (_l224) goto bb97; else goto bb98;
 bb97:;
-#line 2063
+#line 2068
     loam_str_release(&_l222);
     goto bb81;
 bb98:;
-#line 2065
+#line 2070
     _l231 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l223, _l231, "packages/loam/compiler/borrowck.loam", 2065);
+    (void)loam_idx(_l223, _l231, "packages/loam/compiler/borrowck.loam", 2070);
     _l232 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l223].ref_depth;
     _l233 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l223, _l233, "packages/loam/compiler/borrowck.loam", 2065);
+    (void)loam_idx(_l223, _l233, "packages/loam/compiler/borrowck.loam", 2070);
     _l234 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l223].ref_root_kind;
     _l235 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l223, _l235, "packages/loam/compiler/borrowck.loam", 2065);
+    (void)loam_idx(_l223, _l235, "packages/loam/compiler/borrowck.loam", 2070);
     _l236 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l223].ref_root;
     _l237 = loam_borrowck_ROOT_NAMES.len;
-    (void)loam_idx(_l236, _l237, "packages/loam/compiler/borrowck.loam", 2065);
+    (void)loam_idx(_l236, _l237, "packages/loam/compiler/borrowck.loam", 2070);
     _l238 = ((loam_str *)(loam_borrowck_ROOT_NAMES.ptr))[_l236];
     loam_str_retain(_l238);
     _l239 = (Root){ .depth = _l232, .name_kind = _l234, .name = _l238 };
     loam_str_retain(_l239.name);
     _l240 = _l239;
     loam_str_retain(_l240.name);
-#line 2066
+#line 2071
     _l241 = loam_vec_new();
     _l242 = loam_vec_move(&_l241);
-#line 2067
+#line 2072
     _l243 = 0;
     _l244 = _l31.len;
     _l245 = _l243;
@@ -93390,44 +93459,44 @@ bb99:;
     _l246 = (_l245 < _l244);
     if (_l246) goto bb100; else goto bb102;
 bb100:;
-#line 2068
+#line 2073
     _l247 = ((int32_t *)(_l31.ptr))[_l245];
     _l248 = _l247;
-#line 2069
+#line 2074
     _l251 = (_l245 == _l191);
     _l250 = _l251;
     if (_l251) goto bb104; else goto bb103;
 bb101:;
-#line 2067
+#line 2072
     _l268 = 1;
     _l269 = (_l245 + _l268);
     _l245 = _l269;
     goto bb99;
 bb102:;
-#line 2077
+#line 2082
     _l270 = _l240.depth;
     _l271 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l223, _l271, "packages/loam/compiler/borrowck.loam", 2077);
+    (void)loam_idx(_l223, _l271, "packages/loam/compiler/borrowck.loam", 2082);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l223].ref_depth = _l270;
-#line 2078
+#line 2083
     _l272 = _l240.name_kind;
     _l273 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l223, _l273, "packages/loam/compiler/borrowck.loam", 2078);
+    (void)loam_idx(_l223, _l273, "packages/loam/compiler/borrowck.loam", 2083);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l223].ref_root_kind = _l272;
-#line 2079
+#line 2084
     _l275 = _l240.name;
     loam_str_retain(_l275);
     _l274 = loam_borrowck_root_name_id(_l275);
     _l276 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l223, _l276, "packages/loam/compiler/borrowck.loam", 2079);
+    (void)loam_idx(_l223, _l276, "packages/loam/compiler/borrowck.loam", 2084);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l223].ref_root = _l274;
-#line 2080
+#line 2085
     _l277 = false;
         {
         loam_vec_retain(&_l242);
     loam_borrowck_attach_loans(_l223, _l242, _l277);
     }
-#line 2052
+#line 2057
     loam_str_release(&_l275);
     loam_str_release(&_l258.name);
     loam_str_release(&_l257.name);
@@ -93439,7 +93508,7 @@ bb102:;
     loam_str_release(&_l222);
     goto bb81;
 bb103:;
-#line 2069
+#line 2074
     _l252 = (_l248 == loam_ast_NONE);
     _l250 = _l252;
     goto bb104;
@@ -93448,7 +93517,7 @@ bb104:;
     if (_l250) goto bb106; else goto bb105;
 bb105:;
     _l254 = loam_ast_NODES.len;
-    (void)loam_idx(_l248, _l254, "packages/loam/compiler/borrowck.loam", 2069);
+    (void)loam_idx(_l248, _l254, "packages/loam/compiler/borrowck.loam", 2074);
     _l255 = ((Node *)(loam_ast_NODES.ptr))[_l248].ty;
     _l253 = loam_borrowck_is_ref_ty(_l255);
     _l256 = (!_l253);
@@ -93459,7 +93528,7 @@ bb106:;
 bb107:;
     goto bb101;
 bb108:;
-#line 2072
+#line 2077
     _l258 = loam_borrowck_ref_root(_l248);
         {
         loam_str_retain(_l240.name);
@@ -93472,20 +93541,20 @@ bb108:;
     _l257.name.ptr = NULL; _l257.name.len = 0; _l257.name.own = 0;
     loam_str_release(&_repl.name);
     }
-#line 2073
+#line 2078
     _l261 = loam_ast_NODES.len;
-    (void)loam_idx(_l208, _l261, "packages/loam/compiler/borrowck.loam", 2073);
+    (void)loam_idx(_l208, _l261, "packages/loam/compiler/borrowck.loam", 2078);
     _l262 = ((Node *)(loam_ast_NODES.ptr))[_l208].ty;
     _l260 = loam_borrowck_ref_is_mut(_l262);
     _l263 = &_l242;
     _l264 = loam_ast_INFO.len;
-    (void)loam_idx(_l248, _l264, "packages/loam/compiler/borrowck.loam", 2073);
+    (void)loam_idx(_l248, _l264, "packages/loam/compiler/borrowck.loam", 2078);
     _l265 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l248].loc;
     _l266 = false;
     _l259 = loam_borrowck_gather_loans_ex(_l248, _l260, _l263, _l265, _l266);
     if (_l259) goto bb109; else goto bb110;
 bb109:;
-#line 2074
+#line 2079
     _l267 = true;
     loam_str_release(&_l275);
     loam_str_release(&_l258.name);
@@ -93503,21 +93572,21 @@ bb109:;
     loam_vec_drop(&_l30);
     return _l267;
 bb110:;
-#line 2067
+#line 2072
     loam_str_release(&_l258.name);
     loam_str_release(&_l257.name);
     goto bb101;
 bb111:;
-#line 2085
+#line 2090
     _l284 = 1;
     _l285 = (-_l284);
     _l286 = _l285;
-#line 2086
+#line 2091
     _l287 = loam_borrowck_BORROWS.len;
     _l288 = _l287;
     goto bb113;
 bb112:;
-#line 2103
+#line 2108
     _l312 = false;
     loam_str_release(&_l309.path);
     loam_vec_drop_owned(&_l297, sizeof(Borrow), loam_elem_release_3);
@@ -93538,53 +93607,53 @@ bb112:;
     loam_vec_drop(&_l30);
     return _l312;
 bb113:;
-#line 2087
+#line 2092
     _l289 = 0;
     _l290 = (_l288 > _l289);
     if (_l290) goto bb114; else goto bb115;
 bb114:;
-#line 2088
+#line 2093
     _l291 = 1;
-    _l292 = loam_sub_i32(_l288, _l291, "packages/loam/compiler/borrowck.loam", 2088);
+    _l292 = loam_sub_i32(_l288, _l291, "packages/loam/compiler/borrowck.loam", 2093);
     _l288 = _l292;
-#line 2089
+#line 2094
     _l293 = loam_borrowck_BORROWS.len;
-    (void)loam_idx(_l288, _l293, "packages/loam/compiler/borrowck.loam", 2089);
+    (void)loam_idx(_l288, _l293, "packages/loam/compiler/borrowck.loam", 2094);
     _l294 = ((Borrow *)(loam_borrowck_BORROWS.ptr))[_l288].id;
     _l295 = (_l294 == _l27);
     if (_l295) goto bb116; else goto bb117;
 bb115:;
-#line 2094
+#line 2099
     _l296 = loam_vec_new();
     _l297 = loam_vec_move(&_l296);
-#line 2095
+#line 2100
     _l298 = 0;
     _l299 = loam_borrowck_BORROWS.len;
     _l300 = _l298;
     goto bb118;
 bb116:;
-#line 2090
+#line 2095
     _l286 = _l288;
     goto bb115;
 bb117:;
     goto bb113;
 bb118:;
-#line 2095
+#line 2100
     _l301 = (_l300 < _l299);
     if (_l301) goto bb119; else goto bb121;
 bb119:;
-#line 2096
+#line 2101
     _l303 = (_l300 > _l286);
     _l302 = _l303;
     if (_l303) goto bb122; else goto bb123;
 bb120:;
-#line 2095
+#line 2100
     _l310 = 1;
     _l311 = (_l300 + _l310);
     _l300 = _l311;
     goto bb118;
 bb121:;
-#line 2101
+#line 2106
     {
         loam_vec _repl = loam_borrowck_BORROWS;
         loam_borrowck_BORROWS = loam_vec_retain(&_l297);
@@ -93592,9 +93661,9 @@ bb121:;
     }
     goto bb112;
 bb122:;
-#line 2096
+#line 2101
     _l304 = loam_borrowck_BORROWS.len;
-    (void)loam_idx(_l300, _l304, "packages/loam/compiler/borrowck.loam", 2096);
+    (void)loam_idx(_l300, _l304, "packages/loam/compiler/borrowck.loam", 2101);
     _l305 = ((Borrow *)(loam_borrowck_BORROWS.ptr))[_l300].stored;
     _l306 = (!_l305);
     _l302 = _l306;
@@ -93604,19 +93673,19 @@ bb123:;
 bb124:;
     goto bb120;
 bb125:;
-#line 2099
+#line 2104
     _l307 = &_l297;
     _l308 = loam_borrowck_BORROWS.len;
-    (void)loam_idx(_l300, _l308, "packages/loam/compiler/borrowck.loam", 2099);
+    (void)loam_idx(_l300, _l308, "packages/loam/compiler/borrowck.loam", 2104);
     _l309 = ((Borrow *)(loam_borrowck_BORROWS.ptr))[_l300];
     loam_str_retain(_l309.path);
-    loam_vec_push_owned(_l307, &_l309, sizeof(Borrow), loam_elem_retain_3, "packages/loam/compiler/borrowck.loam", 2099);
-#line 2095
+    loam_vec_push_owned(_l307, &_l309, sizeof(Borrow), loam_elem_retain_3, "packages/loam/compiler/borrowck.loam", 2104);
+#line 2100
     loam_str_release(&_l309.path);
     goto bb120;
 }
 
-#line 2106
+#line 2111
 bool loam_borrowck_check_stmt(int32_t n) {
     bool _l27;
     bool _l28;
@@ -93816,17 +93885,17 @@ bool loam_borrowck_check_stmt(int32_t n) {
     bool _l226;
     bool _l227;
 bb0:;
-#line 2107
+#line 2112
     _l27 = (n == loam_ast_NONE);
     if (_l27) goto bb1; else goto bb2;
 bb1:;
-#line 2108
+#line 2113
     _l28 = false;
     return _l28;
 bb2:;
-#line 2110
+#line 2115
     _l30 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l30, "packages/loam/compiler/borrowck.loam", 2110);
+    (void)loam_idx(n, _l30, "packages/loam/compiler/borrowck.loam", 2115);
     _l31 = ((Node *)(loam_ast_NODES.ptr))[n].kind;
     _l32 = _l31;
     switch (_l32) {
@@ -93844,104 +93913,104 @@ bb2:;
 bb3:;
     return false;
 bb4:;
-#line 2113
+#line 2118
     _l33 = loam_borrowck_check_var(n);
     return _l33;
 bb5:;
-#line 2115
+#line 2120
     _l34 = loam_borrowck_check_assign(n);
     return _l34;
 bb6:;
-#line 2117
+#line 2122
     _l35 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l35, "packages/loam/compiler/borrowck.loam", 2117);
+    (void)loam_idx(n, _l35, "packages/loam/compiler/borrowck.loam", 2122);
     _l36 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l37 = _l36;
-#line 2118
+#line 2123
     _l38 = (_l37 != loam_ast_NONE);
     if (_l38) goto bb14; else goto bb15;
 bb7:;
-#line 2130
+#line 2135
     _l66 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l66, "packages/loam/compiler/borrowck.loam", 2130);
+    (void)loam_idx(n, _l66, "packages/loam/compiler/borrowck.loam", 2135);
     _l67 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l68 = _l67;
-#line 2131
+#line 2136
     _l70 = (_l68 != loam_ast_NONE);
     _l69 = _l70;
     if (_l70) goto bb24; else goto bb25;
 bb8:;
-#line 2152
+#line 2157
     _l115 = 1;
-    _l116 = loam_add_i32(loam_borrowck_DEPTH, _l115, "packages/loam/compiler/borrowck.loam", 2152);
+    _l116 = loam_add_i32(loam_borrowck_DEPTH, _l115, "packages/loam/compiler/borrowck.loam", 2157);
     loam_borrowck_DEPTH = _l116;
-#line 2153
+#line 2158
     _l117 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l117, "packages/loam/compiler/borrowck.loam", 2153);
+    (void)loam_idx(n, _l117, "packages/loam/compiler/borrowck.loam", 2158);
     _l118 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l118);
     _l119 = loam_vec_retain(&_l118);
-#line 2154
+#line 2159
     _l120 = true;
     _l121 = false;
         {
         loam_vec_retain(&_l119);
     loam_borrowck_push_frame(_l119, _l120, loam_borrowck_DEPTH, _l121);
     }
-#line 2155
+#line 2160
     _l122 = 0;
     _l123 = _l119.len;
     _l124 = _l122;
     goto bb42;
 bb9:;
-#line 2170
+#line 2175
     _l145 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l145, "packages/loam/compiler/borrowck.loam", 2170);
+    (void)loam_idx(n, _l145, "packages/loam/compiler/borrowck.loam", 2175);
     _l146 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l147 = false;
     _l144 = loam_borrowck_check_expr(_l146, _l147);
     if (_l144) goto bb48; else goto bb49;
 bb10:;
-#line 2213
+#line 2218
     _l185 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l185, "packages/loam/compiler/borrowck.loam", 2213);
+    (void)loam_idx(n, _l185, "packages/loam/compiler/borrowck.loam", 2218);
     _l186 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l187 = false;
     _l184 = loam_borrowck_check_expr(_l186, _l187);
     if (_l184) goto bb68; else goto bb69;
 bb11:;
-#line 2235
+#line 2240
     _l211 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l211, "packages/loam/compiler/borrowck.loam", 2235);
+    (void)loam_idx(n, _l211, "packages/loam/compiler/borrowck.loam", 2240);
     _l212 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l213 = false;
     _l210 = loam_borrowck_check_expr(_l212, _l213);
     if (_l210) goto bb74; else goto bb75;
 bb12:;
-#line 2251
+#line 2256
     _l226 = loam_borrowck_check_switch(n);
     return _l226;
 bb13:;
-#line 2253
+#line 2258
     _l227 = false;
     return _l227;
 bb14:;
-#line 2119
+#line 2124
     _l39 = loam_ast_NODES.len;
-    (void)loam_idx(_l37, _l39, "packages/loam/compiler/borrowck.loam", 2119);
+    (void)loam_idx(_l37, _l39, "packages/loam/compiler/borrowck.loam", 2124);
     _l40 = ((Node *)(loam_ast_NODES.ptr))[_l37].ty;
     _l41 = _l40;
-#line 2120
+#line 2125
     _l45 = (_l41 != loam_types_NO_TYPE);
     _l43 = _l45;
     if (_l45) goto bb16; else goto bb17;
 bb15:;
-#line 2124
+#line 2129
     _l63 = false;
     _l62 = loam_borrowck_check_expr(_l37, _l63);
     if (_l62) goto bb22; else goto bb23;
 bb16:;
-#line 2120
+#line 2125
     _l46 = loam_types_kind_of(_l41);
     _l47 = 8;
     _l48 = (_l46 == _l47);
@@ -93952,7 +94021,7 @@ bb17:;
     if (_l43) goto bb18; else goto bb19;
 bb18:;
     _l50 = loam_types_TYPES.len;
-    (void)loam_idx(_l41, _l50, "packages/loam/compiler/borrowck.loam", 2120);
+    (void)loam_idx(_l41, _l50, "packages/loam/compiler/borrowck.loam", 2125);
     _l51 = ((Ty *)(loam_types_TYPES.ptr))[_l41].must_check;
     _l52 = 0;
     _l53 = (_l51 != _l52);
@@ -93961,13 +94030,13 @@ bb18:;
 bb19:;
     if (_l42) goto bb20; else goto bb21;
 bb20:;
-#line 2121
+#line 2126
     _l55 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l55, "packages/loam/compiler/borrowck.loam", 2121);
+    (void)loam_idx(n, _l55, "packages/loam/compiler/borrowck.loam", 2126);
     _l56 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l58 = ((loam_str){(const char *)"unused `#[must_check]` value of type '", 38});
     _l59 = loam_types_TYPES.len;
-    (void)loam_idx(_l41, _l59, "packages/loam/compiler/borrowck.loam", 2121);
+    (void)loam_idx(_l41, _l59, "packages/loam/compiler/borrowck.loam", 2126);
     _l60 = ((Ty *)(loam_types_TYPES.ptr))[_l41].name;
     loam_str_retain(_l60);
     _l61 = ((loam_str){(const char *)"' — read a field or use `.or()` / `.or_trap()`", 48});
@@ -93977,7 +94046,7 @@ bb20:;
 bb21:;
     goto bb15;
 bb22:;
-#line 2125
+#line 2130
     _l64 = true;
     loam_str_release(&_l61);
     loam_str_release(&_l60);
@@ -93985,9 +94054,9 @@ bb22:;
     loam_str_release(&_l57);
     return _l64;
 bb23:;
-#line 2127
+#line 2132
     loam_borrowck_release_temps();
-#line 2128
+#line 2133
     _l65 = false;
     loam_str_release(&_l61);
     loam_str_release(&_l60);
@@ -93995,9 +94064,9 @@ bb23:;
     loam_str_release(&_l57);
     return _l65;
 bb24:;
-#line 2131
+#line 2136
     _l74 = loam_ast_NODES.len;
-    (void)loam_idx(_l68, _l74, "packages/loam/compiler/borrowck.loam", 2131);
+    (void)loam_idx(_l68, _l74, "packages/loam/compiler/borrowck.loam", 2136);
     _l75 = ((Node *)(loam_ast_NODES.ptr))[_l68].ty;
     _l73 = loam_borrowck_not_copy(_l75);
     _l72 = _l73;
@@ -94006,7 +94075,7 @@ bb25:;
     if (_l69) goto bb28; else goto bb29;
 bb26:;
     _l76 = loam_ast_NODES.len;
-    (void)loam_idx(_l68, _l76, "packages/loam/compiler/borrowck.loam", 2131);
+    (void)loam_idx(_l68, _l76, "packages/loam/compiler/borrowck.loam", 2136);
     _l77 = ((Node *)(loam_ast_NODES.ptr))[_l68].kind;
     _l78 = 32;
     _l79 = (_l77 != _l78);
@@ -94017,17 +94086,17 @@ bb27:;
     _l69 = _l71;
     goto bb25;
 bb28:;
-#line 2132
+#line 2137
     _l80 = true;
     return _l80;
 bb29:;
-#line 2134
+#line 2139
     _l82 = (_l68 != loam_ast_NONE);
     _l81 = _l82;
     if (_l82) goto bb30; else goto bb31;
 bb30:;
     _l84 = loam_ast_NODES.len;
-    (void)loam_idx(_l68, _l84, "packages/loam/compiler/borrowck.loam", 2134);
+    (void)loam_idx(_l68, _l84, "packages/loam/compiler/borrowck.loam", 2139);
     _l85 = ((Node *)(loam_ast_NODES.ptr))[_l68].ty;
     _l83 = loam_borrowck_is_ref_ty(_l85);
     _l81 = _l83;
@@ -94035,26 +94104,26 @@ bb30:;
 bb31:;
     if (_l81) goto bb32; else goto bb33;
 bb32:;
-#line 2135
+#line 2140
     _l86 = loam_borrowck_ref_root(_l68);
     _l87 = _l86;
     loam_str_retain(_l87.name);
-#line 2136
+#line 2141
     _l89 = _l87.depth;
     _l90 = 0;
     _l91 = (_l89 > _l90);
     _l88 = _l91;
     if (_l91) goto bb34; else goto bb35;
 bb33:;
-#line 2149
+#line 2154
     loam_borrowck_release_temps();
-#line 2150
+#line 2155
     _l114 = false;
     loam_str_release(&_l87.name);
     loam_str_release(&_l86.name);
     return _l114;
 bb34:;
-#line 2136
+#line 2141
     _l92 = _l87.name_kind;
     _l93 = 1;
     _l94 = (_l92 == _l93);
@@ -94063,28 +94132,28 @@ bb34:;
 bb35:;
     if (_l88) goto bb36; else goto bb37;
 bb36:;
-#line 2137
+#line 2142
     _l95 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l95, "packages/loam/compiler/borrowck.loam", 2137);
+    (void)loam_idx(n, _l95, "packages/loam/compiler/borrowck.loam", 2142);
     _l96 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l97 = ((loam_str){(const char *)"cannot return borrow of a temporary", 35});
     loam_borrowck_report(_l96, _l97);
-#line 2138
+#line 2143
     _l98 = true;
     loam_str_release(&_l97);
     loam_str_release(&_l87.name);
     loam_str_release(&_l86.name);
     return _l98;
 bb37:;
-#line 2140
+#line 2145
     _l99 = _l87.depth;
     _l100 = 0;
     _l101 = (_l99 > _l100);
     if (_l101) goto bb38; else goto bb39;
 bb38:;
-#line 2141
+#line 2146
     _l102 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l102, "packages/loam/compiler/borrowck.loam", 2141);
+    (void)loam_idx(n, _l102, "packages/loam/compiler/borrowck.loam", 2146);
     _l103 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l105 = ((loam_str){(const char *)"cannot return borrow of local '", 31});
         {
@@ -94094,7 +94163,7 @@ bb38:;
     _l107 = ((loam_str){(const char *)"'", 1});
     { int64_t _in = 0 + _l105.len + _l106.len + _l107.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l105.len > 0) { memcpy(_ip + _io, _l105.ptr, (size_t)_l105.len); _io += _l105.len; } if (_l106.len > 0) { memcpy(_ip + _io, _l106.ptr, (size_t)_l106.len); _io += _l106.len; } if (_l107.len > 0) { memcpy(_ip + _io, _l107.ptr, (size_t)_l107.len); _io += _l107.len; } _ip[_in] = 0; _l104 = loam_str_owned(_ip, _in); }
     loam_borrowck_report(_l103, _l104);
-#line 2142
+#line 2147
     _l108 = true;
     loam_str_release(&_l107);
     loam_str_release(&_l106);
@@ -94104,17 +94173,17 @@ bb38:;
     loam_str_release(&_l86.name);
     return _l108;
 bb39:;
-#line 2144
+#line 2149
     _l109 = loam_borrowck_refers_into_global(_l68);
     if (_l109) goto bb40; else goto bb41;
 bb40:;
-#line 2145
+#line 2150
     _l110 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l110, "packages/loam/compiler/borrowck.loam", 2145);
+    (void)loam_idx(n, _l110, "packages/loam/compiler/borrowck.loam", 2150);
     _l111 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l112 = ((loam_str){(const char *)"cannot return a reference into a global: return a copy or an index", 66});
     loam_borrowck_report(_l111, _l112);
-#line 2146
+#line 2151
     _l113 = true;
     loam_str_release(&_l112);
     loam_str_release(&_l87.name);
@@ -94123,60 +94192,60 @@ bb40:;
 bb41:;
     goto bb33;
 bb42:;
-#line 2155
+#line 2160
     _l125 = (_l124 < _l123);
     if (_l125) goto bb43; else goto bb45;
 bb43:;
-#line 2156
+#line 2161
     _l126 = loam_borrowck_FRAMES.len;
     _l127 = 1;
     _l128 = (_l126 - _l127);
     _l129 = loam_borrowck_FRAMES.len;
-    (void)loam_idx(_l128, _l129, "packages/loam/compiler/borrowck.loam", 2156);
+    (void)loam_idx(_l128, _l129, "packages/loam/compiler/borrowck.loam", 2161);
     ((Frame *)(loam_borrowck_FRAMES.ptr))[_l128].idx = _l124;
-#line 2157
+#line 2162
         {
         loam_vec_retain(&_l119);
     loam_borrowck_end_dead_borrows(_l119, _l124, loam_borrowck_DEPTH);
     }
-#line 2158
+#line 2163
     _l131 = ((int32_t *)(_l119.ptr))[_l124];
     _l130 = loam_borrowck_check_stmt(_l131);
     if (_l130) goto bb46; else goto bb47;
 bb44:;
-#line 2155
+#line 2160
     _l137 = 1;
     _l138 = (_l124 + _l137);
     _l124 = _l138;
     goto bb42;
 bb45:;
-#line 2165
+#line 2170
     loam_borrowck_pop_frame();
-#line 2166
+#line 2171
     _l139 = 1;
-    _l140 = loam_sub_i32(loam_borrowck_DEPTH, _l139, "packages/loam/compiler/borrowck.loam", 2166);
+    _l140 = loam_sub_i32(loam_borrowck_DEPTH, _l139, "packages/loam/compiler/borrowck.loam", 2171);
     loam_borrowck_pop_to_depth(_l140);
-#line 2167
+#line 2172
     _l141 = 1;
-    _l142 = loam_sub_i32(loam_borrowck_DEPTH, _l141, "packages/loam/compiler/borrowck.loam", 2167);
+    _l142 = loam_sub_i32(loam_borrowck_DEPTH, _l141, "packages/loam/compiler/borrowck.loam", 2172);
     loam_borrowck_DEPTH = _l142;
-#line 2168
+#line 2173
     _l143 = false;
     loam_vec_drop(&_l119);
     loam_vec_drop(&_l118);
     return _l143;
 bb46:;
-#line 2159
+#line 2164
     loam_borrowck_pop_frame();
-#line 2160
+#line 2165
     _l132 = 1;
-    _l133 = loam_sub_i32(loam_borrowck_DEPTH, _l132, "packages/loam/compiler/borrowck.loam", 2160);
+    _l133 = loam_sub_i32(loam_borrowck_DEPTH, _l132, "packages/loam/compiler/borrowck.loam", 2165);
     loam_borrowck_pop_to_depth(_l133);
-#line 2161
+#line 2166
     _l134 = 1;
-    _l135 = loam_sub_i32(loam_borrowck_DEPTH, _l134, "packages/loam/compiler/borrowck.loam", 2161);
+    _l135 = loam_sub_i32(loam_borrowck_DEPTH, _l134, "packages/loam/compiler/borrowck.loam", 2166);
     loam_borrowck_DEPTH = _l135;
-#line 2162
+#line 2167
     _l136 = true;
     loam_vec_drop(&_l119);
     loam_vec_drop(&_l118);
@@ -94184,81 +94253,81 @@ bb46:;
 bb47:;
     goto bb44;
 bb48:;
-#line 2171
+#line 2176
     _l148 = true;
     return _l148;
 bb49:;
-#line 2173
+#line 2178
     loam_borrowck_release_temps();
-#line 2175
+#line 2180
     _l149 = loam_borrowck_snapshot();
     _l150 = _l149;
-#line 2176
+#line 2181
         {
         loam_vec_retain(&loam_borrowck_BORROWS);
     _l151 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
     }
     _l152 = loam_vec_move(&_l151);
-#line 2177
+#line 2182
     _l154 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l154, "packages/loam/compiler/borrowck.loam", 2177);
+    (void)loam_idx(n, _l154, "packages/loam/compiler/borrowck.loam", 2182);
     _l155 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l153 = loam_borrowck_check_stmt(_l155);
     _l156 = _l153;
-#line 2178
+#line 2183
     _l157 = (!_l156);
     if (_l157) goto bb50; else goto bb51;
 bb50:;
-#line 2179
+#line 2184
     _l158 = loam_borrowck_snapshot();
     _l159 = _l158;
-#line 2180
+#line 2185
         {
         loam_vec_retain(&loam_borrowck_BORROWS);
     _l160 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
     }
     _l161 = loam_vec_move(&_l160);
-#line 2181
+#line 2186
     loam_borrowck_restore(_l150);
-#line 2182
+#line 2187
         {
         loam_vec_retain(&_l152);
     loam_borrowck_set_borrows(_l152);
     }
-#line 2183
+#line 2188
     _l162 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l162, "packages/loam/compiler/borrowck.loam", 2183);
+    (void)loam_idx(n, _l162, "packages/loam/compiler/borrowck.loam", 2188);
     _l163 = ((Node *)(loam_ast_NODES.ptr))[n].c;
     _l164 = (_l163 != loam_ast_NONE);
     if (_l164) goto bb52; else goto bb53;
 bb51:;
-#line 2210
+#line 2215
     loam_borrowck_snap_free(_l150);
-#line 2211
+#line 2216
     loam_vec_drop_owned(&_l161, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l160, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l152, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l151, sizeof(Borrow), loam_elem_release_3);
     return _l156;
 bb52:;
-#line 2184
+#line 2189
     _l166 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l166, "packages/loam/compiler/borrowck.loam", 2184);
+    (void)loam_idx(n, _l166, "packages/loam/compiler/borrowck.loam", 2189);
     _l167 = ((Node *)(loam_ast_NODES.ptr))[n].c;
     _l165 = loam_borrowck_check_stmt(_l167);
     _l156 = _l165;
     goto bb53;
 bb53:;
-#line 2188
+#line 2193
     _l168 = (!_l156);
     if (_l168) goto bb54; else goto bb55;
 bb54:;
-#line 2189
+#line 2194
     _l169 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l169, "packages/loam/compiler/borrowck.loam", 2189);
+    (void)loam_idx(n, _l169, "packages/loam/compiler/borrowck.loam", 2194);
     _l170 = ((Node *)(loam_ast_NODES.ptr))[n].c;
     _l171 = _l170;
-#line 2190
+#line 2195
     _l173 = (_l171 != loam_ast_NONE);
     _l172 = _l173;
     if (_l173) goto bb56; else goto bb57;
@@ -94272,18 +94341,18 @@ bb56:;
 bb57:;
     if (_l172) goto bb58; else goto bb59;
 bb58:;
-#line 2191
+#line 2196
     loam_borrowck_restore(_l159);
-#line 2192
+#line 2197
         {
         loam_vec_retain(&_l161);
     loam_borrowck_set_borrows(_l161);
     }
     goto bb60;
 bb59:;
-#line 2193
+#line 2198
     _l177 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l177, "packages/loam/compiler/borrowck.loam", 2193);
+    (void)loam_idx(n, _l177, "packages/loam/compiler/borrowck.loam", 2198);
     _l178 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l176 = loam_borrowck_stmt_continues(_l178);
     _l179 = (!_l176);
@@ -94291,22 +94360,22 @@ bb59:;
 bb60:;
     goto bb55;
 bb61:;
-#line 2199
+#line 2204
     _l180 = (_l171 == loam_ast_NONE);
     if (_l180) goto bb64; else goto bb65;
 bb62:;
-#line 2203
+#line 2208
     _l182 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l182, "packages/loam/compiler/borrowck.loam", 2203);
+    (void)loam_idx(n, _l182, "packages/loam/compiler/borrowck.loam", 2208);
     _l183 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l181 = loam_borrowck_stmt_continues(_l183);
     if (_l181) goto bb66; else goto bb67;
 bb63:;
     goto bb60;
 bb64:;
-#line 2200
+#line 2205
     loam_borrowck_restore(_l150);
-#line 2201
+#line 2206
         {
         loam_vec_retain(&_l152);
     loam_borrowck_set_borrows(_l152);
@@ -94315,11 +94384,11 @@ bb64:;
 bb65:;
     goto bb63;
 bb66:;
-#line 2204
+#line 2209
     loam_borrowck_join_moved(_l159);
-#line 2205
+#line 2210
     loam_borrowck_join_refs(_l159);
-#line 2206
+#line 2211
         {
         loam_vec_retain(&_l161);
     loam_borrowck_union_borrows(_l161);
@@ -94328,111 +94397,111 @@ bb66:;
 bb67:;
     goto bb63;
 bb68:;
-#line 2214
+#line 2219
     _l188 = true;
     return _l188;
 bb69:;
-#line 2216
+#line 2221
     loam_borrowck_release_temps();
-#line 2217
+#line 2222
     _l189 = 1;
-    _l190 = loam_add_i32(loam_borrowck_DEPTH, _l189, "packages/loam/compiler/borrowck.loam", 2217);
+    _l190 = loam_add_i32(loam_borrowck_DEPTH, _l189, "packages/loam/compiler/borrowck.loam", 2222);
     loam_borrowck_DEPTH = _l190;
-#line 2218
+#line 2223
     _l192 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l192, "packages/loam/compiler/borrowck.loam", 2218);
+    (void)loam_idx(n, _l192, "packages/loam/compiler/borrowck.loam", 2223);
     _l193 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].name;
     loam_str_retain(_l193);
     _l194 = loam_types_ty_int();
     _l191 = loam_borrowck_push_b(_l193, _l194);
-#line 2221
+#line 2226
     _l195 = loam_borrowck_snapshot();
     _l196 = _l195;
-#line 2222
+#line 2227
     _l198 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l198, "packages/loam/compiler/borrowck.loam", 2222);
+    (void)loam_idx(n, _l198, "packages/loam/compiler/borrowck.loam", 2227);
     _l199 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l197 = loam_borrowck_check_stmt(_l199);
     _l200 = _l197;
-#line 2223
+#line 2228
     _l201 = (!_l200);
     if (_l201) goto bb70; else goto bb71;
 bb70:;
-#line 2224
+#line 2229
     loam_borrowck_join_refs(_l196);
-#line 2225
+#line 2230
     _l203 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l203, "packages/loam/compiler/borrowck.loam", 2225);
+    (void)loam_idx(n, _l203, "packages/loam/compiler/borrowck.loam", 2230);
     _l204 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l202 = loam_borrowck_check_stmt(_l204);
     _l200 = _l202;
     goto bb71;
 bb71:;
-#line 2227
+#line 2232
     _l205 = (!_l200);
     if (_l205) goto bb72; else goto bb73;
 bb72:;
-#line 2228
+#line 2233
     loam_borrowck_join_refs(_l196);
     goto bb73;
 bb73:;
-#line 2230
+#line 2235
     loam_borrowck_snap_free(_l196);
-#line 2231
+#line 2236
     _l206 = 1;
-    _l207 = loam_sub_i32(loam_borrowck_DEPTH, _l206, "packages/loam/compiler/borrowck.loam", 2231);
+    _l207 = loam_sub_i32(loam_borrowck_DEPTH, _l206, "packages/loam/compiler/borrowck.loam", 2236);
     loam_borrowck_pop_to_depth(_l207);
-#line 2232
+#line 2237
     _l208 = 1;
-    _l209 = loam_sub_i32(loam_borrowck_DEPTH, _l208, "packages/loam/compiler/borrowck.loam", 2232);
+    _l209 = loam_sub_i32(loam_borrowck_DEPTH, _l208, "packages/loam/compiler/borrowck.loam", 2237);
     loam_borrowck_DEPTH = _l209;
-#line 2233
+#line 2238
     loam_str_release(&_l193);
     return _l200;
 bb74:;
-#line 2236
+#line 2241
     _l214 = true;
     return _l214;
 bb75:;
-#line 2238
+#line 2243
     loam_borrowck_release_temps();
-#line 2239
+#line 2244
     _l215 = loam_borrowck_snapshot();
     _l216 = _l215;
-#line 2240
+#line 2245
     _l218 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l218, "packages/loam/compiler/borrowck.loam", 2240);
+    (void)loam_idx(n, _l218, "packages/loam/compiler/borrowck.loam", 2245);
     _l219 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l217 = loam_borrowck_check_stmt(_l219);
     _l220 = _l217;
-#line 2241
+#line 2246
     _l221 = (!_l220);
     if (_l221) goto bb76; else goto bb77;
 bb76:;
-#line 2242
+#line 2247
     loam_borrowck_join_refs(_l216);
-#line 2243
+#line 2248
     _l223 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l223, "packages/loam/compiler/borrowck.loam", 2243);
+    (void)loam_idx(n, _l223, "packages/loam/compiler/borrowck.loam", 2248);
     _l224 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l222 = loam_borrowck_check_stmt(_l224);
     _l220 = _l222;
     goto bb77;
 bb77:;
-#line 2245
+#line 2250
     _l225 = (!_l220);
     if (_l225) goto bb78; else goto bb79;
 bb78:;
-#line 2246
+#line 2251
     loam_borrowck_join_refs(_l216);
     goto bb79;
 bb79:;
-#line 2248
+#line 2253
     loam_borrowck_snap_free(_l216);
     return _l220;
 }
 
-#line 2257
+#line 2262
 bool loam_borrowck_check_var(int32_t n) {
     int32_t _l27;
     int32_t _l28;
@@ -94530,21 +94599,21 @@ bool loam_borrowck_check_var(int32_t n) {
     int32_t _l125;
     bool _l126;
 bb0:;
-#line 2258
+#line 2263
     _l27 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l27, "packages/loam/compiler/borrowck.loam", 2258);
+    (void)loam_idx(n, _l27, "packages/loam/compiler/borrowck.loam", 2263);
     _l28 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l29 = _l28;
-#line 2259
+#line 2264
     _l30 = false;
     _l31 = _l30;
-#line 2260
+#line 2265
     _l36 = (_l29 != loam_ast_NONE);
     _l34 = _l36;
     if (_l36) goto bb1; else goto bb2;
 bb1:;
     _l38 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l38, "packages/loam/compiler/borrowck.loam", 2260);
+    (void)loam_idx(_l29, _l38, "packages/loam/compiler/borrowck.loam", 2265);
     _l39 = ((Node *)(loam_ast_NODES.ptr))[_l29].ty;
     _l37 = loam_borrowck_not_copy(_l39);
     _l34 = _l37;
@@ -94554,7 +94623,7 @@ bb2:;
     if (_l34) goto bb3; else goto bb4;
 bb3:;
     _l40 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l40, "packages/loam/compiler/borrowck.loam", 2260);
+    (void)loam_idx(_l29, _l40, "packages/loam/compiler/borrowck.loam", 2265);
     _l41 = ((Node *)(loam_ast_NODES.ptr))[_l29].kind;
     _l42 = 32;
     _l43 = (_l41 != _l42);
@@ -94565,7 +94634,7 @@ bb4:;
     if (_l33) goto bb5; else goto bb6;
 bb5:;
     _l44 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l44, "packages/loam/compiler/borrowck.loam", 2260);
+    (void)loam_idx(_l29, _l44, "packages/loam/compiler/borrowck.loam", 2265);
     _l45 = ((Node *)(loam_ast_NODES.ptr))[_l29].kind;
     _l46 = 20;
     _l47 = (_l45 != _l46);
@@ -94574,39 +94643,39 @@ bb5:;
 bb6:;
     if (_l32) goto bb7; else goto bb8;
 bb7:;
-#line 2261
+#line 2266
     _l48 = true;
     _l31 = _l48;
     goto bb8;
 bb8:;
-#line 2263
+#line 2268
     _l49 = (_l29 != loam_ast_NONE);
     if (_l49) goto bb9; else goto bb10;
 bb9:;
-#line 2264
+#line 2269
     _l50 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l50, "packages/loam/compiler/borrowck.loam", 2264);
+    (void)loam_idx(_l29, _l50, "packages/loam/compiler/borrowck.loam", 2269);
     _l51 = ((Node *)(loam_ast_NODES.ptr))[_l29].kind;
     _l52 = _l51;
-#line 2266
+#line 2271
     _l54 = 20;
     _l55 = (_l52 == _l54);
     _l53 = _l55;
     if (_l55) goto bb11; else goto bb12;
 bb10:;
-#line 2277
+#line 2282
     _l75 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l75, "packages/loam/compiler/borrowck.loam", 2277);
+    (void)loam_idx(n, _l75, "packages/loam/compiler/borrowck.loam", 2282);
     _l76 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l77 = _l76;
-#line 2278
+#line 2283
     _l79 = loam_borrowck_is_ref_ty(_l77);
     _l78 = _l79;
     if (_l79) goto bb23; else goto bb24;
 bb11:;
-#line 2266
+#line 2271
     _l57 = loam_ast_INFO.len;
-    (void)loam_idx(_l29, _l57, "packages/loam/compiler/borrowck.loam", 2266);
+    (void)loam_idx(_l29, _l57, "packages/loam/compiler/borrowck.loam", 2271);
     _l58 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l29].marks;
     _l60 = (_l58 & loam_ast_M_BOX_NEW);
     _l61 = 0;
@@ -94616,12 +94685,12 @@ bb11:;
 bb12:;
     if (_l53) goto bb13; else goto bb14;
 bb13:;
-#line 2267
+#line 2272
     _l63 = false;
     _l31 = _l63;
     goto bb14;
 bb14:;
-#line 2269
+#line 2274
     _l66 = 28;
     _l67 = (_l52 == _l66);
     _l65 = _l67;
@@ -94642,22 +94711,22 @@ bb17:;
 bb18:;
     if (_l64) goto bb19; else goto bb20;
 bb19:;
-#line 2270
+#line 2275
     _l72 = false;
     _l31 = _l72;
     goto bb20;
 bb20:;
-#line 2272
+#line 2277
     _l73 = loam_borrowck_check_expr(_l29, _l31);
     if (_l73) goto bb21; else goto bb22;
 bb21:;
-#line 2273
+#line 2278
     _l74 = true;
     return _l74;
 bb22:;
     goto bb10;
 bb23:;
-#line 2278
+#line 2283
     _l80 = (_l29 != loam_ast_NONE);
     _l78 = _l80;
     goto bb24;
@@ -94665,7 +94734,7 @@ bb24:;
     _l81 = _l78;
     if (_l81) goto bb25; else goto bb26;
 bb25:;
-#line 2279
+#line 2284
     _l83 = loam_borrowck_ref_root(_l29);
     _l82 = _l83;
     loam_str_retain(_l82.name);
@@ -94678,17 +94747,17 @@ bb26:;
 bb27:;
     _l85 = _l82;
     loam_str_retain(_l85.name);
-#line 2280
+#line 2285
     _l86 = loam_vec_new();
     _l87 = loam_vec_move(&_l86);
-#line 2281
+#line 2286
     _l88 = _l81;
     if (_l81) goto bb28; else goto bb29;
 bb28:;
     _l90 = loam_borrowck_ref_is_mut(_l77);
     _l91 = &_l87;
     _l92 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l92, "packages/loam/compiler/borrowck.loam", 2281);
+    (void)loam_idx(n, _l92, "packages/loam/compiler/borrowck.loam", 2286);
     _l93 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l89 = loam_borrowck_gather_loans(_l29, _l90, _l91, _l93);
     _l88 = _l89;
@@ -94696,7 +94765,7 @@ bb28:;
 bb29:;
     if (_l88) goto bb30; else goto bb31;
 bb30:;
-#line 2282
+#line 2287
     _l94 = true;
     loam_vec_drop_owned(&_l87, sizeof(Loan), loam_elem_release_4);
     loam_vec_drop_owned(&_l86, sizeof(Loan), loam_elem_release_4);
@@ -94706,37 +94775,37 @@ bb30:;
     loam_str_release(&_l82.name);
     return _l94;
 bb31:;
-#line 2284
+#line 2289
     _l96 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l96, "packages/loam/compiler/borrowck.loam", 2284);
+    (void)loam_idx(n, _l96, "packages/loam/compiler/borrowck.loam", 2289);
     _l97 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].name;
     loam_str_retain(_l97);
     _l95 = loam_borrowck_push_b(_l97, _l77);
     _l98 = _l95;
-#line 2285
+#line 2290
         {
         loam_str_retain(_l85.name);
     loam_borrowck_set_ref(_l98, _l85);
     }
-#line 2286
+#line 2291
     _l99 = _l85.depth;
     _l100 = (_l99 > loam_borrowck_DEPTH);
     if (_l100) goto bb32; else goto bb33;
 bb32:;
-#line 2287
+#line 2292
     _l101 = true;
     _l102 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l98, _l102, "packages/loam/compiler/borrowck.loam", 2287);
+    (void)loam_idx(_l98, _l102, "packages/loam/compiler/borrowck.loam", 2292);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l98].dangling = _l101;
     goto bb33;
 bb33:;
-#line 2289
+#line 2294
     _l103 = true;
         {
         loam_vec_retain(&_l87);
     loam_borrowck_attach_loans(_l98, _l87, _l103);
     }
-#line 2290
+#line 2295
     _l107 = (_l77 != loam_types_NO_TYPE);
     _l105 = _l107;
     if (_l107) goto bb34; else goto bb35;
@@ -94751,7 +94820,7 @@ bb35:;
     if (_l105) goto bb36; else goto bb37;
 bb36:;
     _l112 = loam_types_TYPES.len;
-    (void)loam_idx(_l77, _l112, "packages/loam/compiler/borrowck.loam", 2290);
+    (void)loam_idx(_l77, _l112, "packages/loam/compiler/borrowck.loam", 2295);
     _l113 = ((Ty *)(loam_types_TYPES.ptr))[_l77].must_check;
     _l114 = 0;
     _l115 = (_l113 != _l114);
@@ -94760,37 +94829,37 @@ bb36:;
 bb37:;
     if (_l104) goto bb38; else goto bb39;
 bb38:;
-#line 2291
+#line 2296
     _l116 = true;
     _l117 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l98, _l117, "packages/loam/compiler/borrowck.loam", 2291);
+    (void)loam_idx(_l98, _l117, "packages/loam/compiler/borrowck.loam", 2296);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l98].must_check = _l116;
-#line 2292
+#line 2297
     _l118 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l118, "packages/loam/compiler/borrowck.loam", 2292);
+    (void)loam_idx(n, _l118, "packages/loam/compiler/borrowck.loam", 2297);
     _l119 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l120 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l98, _l120, "packages/loam/compiler/borrowck.loam", 2292);
+    (void)loam_idx(_l98, _l120, "packages/loam/compiler/borrowck.loam", 2297);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l98].loc = _l119;
     goto bb39;
 bb39:;
-#line 2294
+#line 2299
     _l121 = loam_types_needs_drop(_l77);
     if (_l121) goto bb40; else goto bb41;
 bb40:;
-#line 2295
+#line 2300
     _l122 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l122, "packages/loam/compiler/borrowck.loam", 2295);
+    (void)loam_idx(n, _l122, "packages/loam/compiler/borrowck.loam", 2300);
     _l123 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
     _l124 = (_l123 | loam_borrowck_ASTF_NEEDS_DROP);
     _l125 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l125, "packages/loam/compiler/borrowck.loam", 2295);
+    (void)loam_idx(n, _l125, "packages/loam/compiler/borrowck.loam", 2300);
     ((Node *)(loam_ast_NODES.ptr))[n].flags = _l124;
     goto bb41;
 bb41:;
-#line 2297
+#line 2302
     loam_borrowck_release_temps();
-#line 2298
+#line 2303
     _l126 = false;
     loam_str_release(&_l97);
     loam_vec_drop_owned(&_l87, sizeof(Loan), loam_elem_release_4);
@@ -94802,7 +94871,7 @@ bb41:;
     return _l126;
 }
 
-#line 2301
+#line 2306
 bool loam_borrowck_check_assign(int32_t n) {
     int32_t _l27;
     int32_t _l28;
@@ -94949,36 +95018,36 @@ bool loam_borrowck_check_assign(int32_t n) {
     bool _l171;
     bool _l172;
 bb0:;
-#line 2302
+#line 2307
     _l27 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l27, "packages/loam/compiler/borrowck.loam", 2302);
+    (void)loam_idx(n, _l27, "packages/loam/compiler/borrowck.loam", 2307);
     _l28 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l29 = _l28;
-#line 2303
+#line 2308
     _l30 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l30, "packages/loam/compiler/borrowck.loam", 2303);
+    (void)loam_idx(n, _l30, "packages/loam/compiler/borrowck.loam", 2308);
     _l31 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l32 = _l31;
-#line 2304
+#line 2309
     _l35 = (_l29 != loam_ast_NONE);
     _l33 = _l35;
     if (_l35) goto bb1; else goto bb2;
 bb1:;
     _l37 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l37, "packages/loam/compiler/borrowck.loam", 2304);
+    (void)loam_idx(_l29, _l37, "packages/loam/compiler/borrowck.loam", 2309);
     _l38 = ((Node *)(loam_ast_NODES.ptr))[_l29].ty;
     _l36 = loam_borrowck_is_ref_ty(_l38);
     _l33 = _l36;
     goto bb2;
 bb2:;
     _l39 = _l33;
-#line 2305
+#line 2310
     _l42 = (_l29 != loam_ast_NONE);
     _l41 = _l42;
     if (_l42) goto bb3; else goto bb4;
 bb3:;
     _l43 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l43, "packages/loam/compiler/borrowck.loam", 2305);
+    (void)loam_idx(_l29, _l43, "packages/loam/compiler/borrowck.loam", 2310);
     _l44 = ((Node *)(loam_ast_NODES.ptr))[_l29].kind;
     _l45 = 23;
     _l46 = (_l44 == _l45);
@@ -94988,7 +95057,7 @@ bb4:;
     if (_l41) goto bb5; else goto bb6;
 bb5:;
     _l49 = loam_ast_INFO.len;
-    (void)loam_idx(_l29, _l49, "packages/loam/compiler/borrowck.loam", 2305);
+    (void)loam_idx(_l29, _l49, "packages/loam/compiler/borrowck.loam", 2310);
     _l50 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l29].name;
     loam_str_retain(_l50);
     _l47 = loam_borrowck_find_b(_l50);
@@ -95001,7 +95070,7 @@ bb6:;
     goto bb7;
 bb7:;
     _l53 = _l40;
-#line 2307
+#line 2312
     _l55 = _l39;
     if (_l39) goto bb8; else goto bb9;
 bb8:;
@@ -95014,7 +95083,7 @@ bb9:;
     if (_l55) goto bb10; else goto bb11;
 bb10:;
     _l58 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l53, _l58, "packages/loam/compiler/borrowck.loam", 2307);
+    (void)loam_idx(_l53, _l58, "packages/loam/compiler/borrowck.loam", 2312);
     _l59 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l53].kind;
     _l60 = 2;
     _l61 = (_l59 != _l60);
@@ -95022,12 +95091,12 @@ bb10:;
     goto bb11;
 bb11:;
     _l62 = _l54;
-#line 2308
+#line 2313
     _l63 = _l62;
     if (_l62) goto bb12; else goto bb13;
 bb12:;
     _l65 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l53, _l65, "packages/loam/compiler/borrowck.loam", 2308);
+    (void)loam_idx(_l53, _l65, "packages/loam/compiler/borrowck.loam", 2313);
     _l66 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l53].name;
     loam_str_retain(_l66);
     _l64 = loam_borrowck_expr_uses(_l32, _l66);
@@ -95037,20 +95106,20 @@ bb12:;
 bb13:;
     if (_l63) goto bb14; else goto bb15;
 bb14:;
-#line 2309
+#line 2314
     loam_borrowck_release_owned(_l53);
     goto bb15;
 bb15:;
-#line 2311
+#line 2316
     _l71 = loam_ast_NODES.len;
-    (void)loam_idx(_l32, _l71, "packages/loam/compiler/borrowck.loam", 2311);
+    (void)loam_idx(_l32, _l71, "packages/loam/compiler/borrowck.loam", 2316);
     _l72 = ((Node *)(loam_ast_NODES.ptr))[_l32].ty;
     _l70 = loam_borrowck_not_copy(_l72);
     _l69 = _l70;
     if (_l70) goto bb16; else goto bb17;
 bb16:;
     _l73 = loam_ast_NODES.len;
-    (void)loam_idx(_l32, _l73, "packages/loam/compiler/borrowck.loam", 2311);
+    (void)loam_idx(_l32, _l73, "packages/loam/compiler/borrowck.loam", 2316);
     _l74 = ((Node *)(loam_ast_NODES.ptr))[_l32].kind;
     _l75 = 32;
     _l76 = (_l74 != _l75);
@@ -95060,7 +95129,7 @@ bb17:;
     _l68 = loam_borrowck_check_expr(_l32, _l69);
     if (_l68) goto bb18; else goto bb19;
 bb18:;
-#line 2312
+#line 2317
     _l77 = true;
     loam_str_release(&_l66);
     loam_str_release(&_l50);
@@ -95068,7 +95137,7 @@ bb18:;
 bb19:;
     if (_l39) goto bb20; else goto bb21;
 bb20:;
-#line 2314
+#line 2319
     _l79 = loam_borrowck_ref_root(_l32);
     _l78 = _l79;
     loam_str_retain(_l78.name);
@@ -95081,20 +95150,20 @@ bb21:;
 bb22:;
     _l81 = _l78;
     loam_str_retain(_l81.name);
-#line 2315
+#line 2320
     _l82 = loam_vec_new();
     _l83 = loam_vec_move(&_l82);
-#line 2316
+#line 2321
     _l84 = _l39;
     if (_l39) goto bb23; else goto bb24;
 bb23:;
     _l87 = loam_ast_NODES.len;
-    (void)loam_idx(_l29, _l87, "packages/loam/compiler/borrowck.loam", 2316);
+    (void)loam_idx(_l29, _l87, "packages/loam/compiler/borrowck.loam", 2321);
     _l88 = ((Node *)(loam_ast_NODES.ptr))[_l29].ty;
     _l86 = loam_borrowck_ref_is_mut(_l88);
     _l89 = &_l83;
     _l90 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l90, "packages/loam/compiler/borrowck.loam", 2316);
+    (void)loam_idx(n, _l90, "packages/loam/compiler/borrowck.loam", 2321);
     _l91 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l85 = loam_borrowck_gather_loans(_l32, _l86, _l89, _l91);
     _l84 = _l85;
@@ -95102,7 +95171,7 @@ bb23:;
 bb24:;
     if (_l84) goto bb25; else goto bb26;
 bb25:;
-#line 2317
+#line 2322
     _l92 = true;
     loam_vec_drop_owned(&_l83, sizeof(Loan), loam_elem_release_4);
     loam_vec_drop_owned(&_l82, sizeof(Loan), loam_elem_release_4);
@@ -95116,19 +95185,19 @@ bb25:;
 bb26:;
     if (_l62) goto bb27; else goto bb28;
 bb27:;
-#line 2320
+#line 2325
     _l93 = false;
     _l94 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l53, _l94, "packages/loam/compiler/borrowck.loam", 2320);
+    (void)loam_idx(_l53, _l94, "packages/loam/compiler/borrowck.loam", 2325);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l53].dangling = _l93;
     goto bb28;
 bb28:;
-#line 2322
+#line 2327
     _l96 = false;
     _l95 = loam_borrowck_check_expr(_l29, _l96);
     if (_l95) goto bb29; else goto bb30;
 bb29:;
-#line 2323
+#line 2328
     _l97 = true;
     loam_vec_drop_owned(&_l83, sizeof(Loan), loam_elem_release_4);
     loam_vec_drop_owned(&_l82, sizeof(Loan), loam_elem_release_4);
@@ -95140,15 +95209,15 @@ bb29:;
     loam_str_release(&_l50);
     return _l97;
 bb30:;
-#line 2325
+#line 2330
     _l98 = (!_l62);
     if (_l98) goto bb31; else goto bb32;
 bb31:;
-#line 2326
+#line 2331
     _l99 = loam_borrowck_path_of(_l29);
     _l100 = _l99;
     loam_str_retain(_l100);
-#line 2327
+#line 2332
     _l102 = _l100.len;
     _l103 = 0;
     _l104 = (_l102 > _l103);
@@ -95158,7 +95227,7 @@ bb32:;
     if (_l62) goto bb37; else goto bb38;
 bb33:;
     _l106 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l106, "packages/loam/compiler/borrowck.loam", 2327);
+    (void)loam_idx(n, _l106, "packages/loam/compiler/borrowck.loam", 2332);
     _l107 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l105 = loam_borrowck_check_write_path(_l100, _l107);
     _l101 = _l105;
@@ -95166,7 +95235,7 @@ bb33:;
 bb34:;
     if (_l101) goto bb35; else goto bb36;
 bb35:;
-#line 2328
+#line 2333
     _l108 = true;
     loam_str_release(&_l100);
     loam_str_release(&_l99);
@@ -95182,21 +95251,21 @@ bb35:;
 bb36:;
     goto bb32;
 bb37:;
-#line 2332
+#line 2337
         {
         loam_str_retain(_l81.name);
     loam_borrowck_set_ref(_l53, _l81);
     }
-#line 2333
+#line 2338
     _l109 = _l81.depth;
     _l110 = (_l109 > loam_borrowck_DEPTH);
     if (_l110) goto bb40; else goto bb41;
 bb38:;
     if (_l39) goto bb42; else goto bb43;
 bb39:;
-#line 2365
+#line 2370
     loam_borrowck_release_temps();
-#line 2366
+#line 2371
     _l172 = false;
     loam_str_release(&_l169);
     loam_str_release(&_l144);
@@ -95216,14 +95285,14 @@ bb39:;
     loam_str_release(&_l50);
     return _l172;
 bb40:;
-#line 2334
+#line 2339
     _l111 = true;
     _l112 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l53, _l112, "packages/loam/compiler/borrowck.loam", 2334);
+    (void)loam_idx(_l53, _l112, "packages/loam/compiler/borrowck.loam", 2339);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l53].dangling = _l111;
     goto bb41;
 bb41:;
-#line 2336
+#line 2341
     _l113 = true;
         {
         loam_vec_retain(&_l83);
@@ -95231,23 +95300,23 @@ bb41:;
     }
     goto bb39;
 bb42:;
-#line 2339
+#line 2344
     _l114 = loam_borrowck_place_root(_l29);
     _l115 = _l114;
     loam_str_retain(_l115.name);
-#line 2340
+#line 2345
     _l116 = loam_borrowck_refers_into_global(_l32);
     if (_l116) goto bb44; else goto bb45;
 bb43:;
     goto bb39;
 bb44:;
-#line 2341
+#line 2346
     _l117 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l117, "packages/loam/compiler/borrowck.loam", 2341);
+    (void)loam_idx(n, _l117, "packages/loam/compiler/borrowck.loam", 2346);
     _l118 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l119 = ((loam_str){(const char *)"a reference into a global cannot be stored here: store a copy or an index", 73});
     loam_borrowck_report(_l118, _l119);
-#line 2342
+#line 2347
     _l120 = true;
     loam_str_release(&_l119);
     loam_str_release(&_l115.name);
@@ -95264,39 +95333,39 @@ bb44:;
     loam_str_release(&_l50);
     return _l120;
 bb45:;
-#line 2344
+#line 2349
     _l121 = _l81.depth;
     _l122 = _l115.depth;
     _l123 = (_l121 > _l122);
     if (_l123) goto bb46; else goto bb47;
 bb46:;
-#line 2345
+#line 2350
     _l124 = _l81.name_kind;
     _l125 = 1;
     _l126 = (_l124 == _l125);
     if (_l126) goto bb48; else goto bb49;
 bb47:;
-#line 2354
+#line 2359
     _l137 = loam_borrowck_place_root(_l29);
     _l138 = _l137;
     loam_str_retain(_l138.name);
-#line 2355
+#line 2360
     _l140 = _l138.name_kind;
     _l141 = 2;
     _l142 = (_l140 == _l141);
     if (_l142) goto bb51; else goto bb52;
 bb48:;
-#line 2346
+#line 2351
     _l127 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l127, "packages/loam/compiler/borrowck.loam", 2346);
+    (void)loam_idx(n, _l127, "packages/loam/compiler/borrowck.loam", 2351);
     _l128 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l129 = ((loam_str){(const char *)"a borrow of a temporary cannot be stored here", 45});
     loam_borrowck_report(_l128, _l129);
     goto bb50;
 bb49:;
-#line 2348
+#line 2353
     _l130 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l130, "packages/loam/compiler/borrowck.loam", 2348);
+    (void)loam_idx(n, _l130, "packages/loam/compiler/borrowck.loam", 2353);
     _l131 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l133 = ((loam_str){(const char *)"'", 1});
         {
@@ -95308,7 +95377,7 @@ bb49:;
     loam_borrowck_report(_l131, _l132);
     goto bb50;
 bb50:;
-#line 2350
+#line 2355
     _l136 = true;
     loam_str_release(&_l135);
     loam_str_release(&_l134);
@@ -95329,7 +95398,7 @@ bb50:;
     loam_str_release(&_l50);
     return _l136;
 bb51:;
-#line 2355
+#line 2360
     _l144 = _l138.name;
     loam_str_retain(_l144);
     _l143 = loam_borrowck_find_b(_l144);
@@ -95342,14 +95411,14 @@ bb52:;
     goto bb53;
 bb53:;
     _l147 = _l139;
-#line 2356
+#line 2361
     _l150 = 0;
     _l151 = (_l147 >= _l150);
     _l149 = _l151;
     if (_l151) goto bb54; else goto bb55;
 bb54:;
     _l152 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l147, _l152, "packages/loam/compiler/borrowck.loam", 2356);
+    (void)loam_idx(_l147, _l152, "packages/loam/compiler/borrowck.loam", 2361);
     _l153 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l147].depth;
     _l154 = _l138.depth;
     _l155 = (_l153 == _l154);
@@ -95360,7 +95429,7 @@ bb55:;
     if (_l149) goto bb56; else goto bb57;
 bb56:;
     _l156 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l147, _l156, "packages/loam/compiler/borrowck.loam", 2356);
+    (void)loam_idx(_l147, _l156, "packages/loam/compiler/borrowck.loam", 2361);
     _l157 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l147].kind;
     _l158 = 2;
     _l159 = (_l157 != _l158);
@@ -95369,36 +95438,36 @@ bb56:;
 bb57:;
     if (_l148) goto bb58; else goto bb59;
 bb58:;
-#line 2357
+#line 2362
     _l160 = _l81.depth;
     _l161 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l147, _l161, "packages/loam/compiler/borrowck.loam", 2357);
+    (void)loam_idx(_l147, _l161, "packages/loam/compiler/borrowck.loam", 2362);
     _l162 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l147].ref_depth;
     _l163 = (_l160 > _l162);
     if (_l163) goto bb60; else goto bb61;
 bb59:;
     goto bb43;
 bb60:;
-#line 2358
+#line 2363
     _l164 = _l81.depth;
     _l165 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l147, _l165, "packages/loam/compiler/borrowck.loam", 2358);
+    (void)loam_idx(_l147, _l165, "packages/loam/compiler/borrowck.loam", 2363);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l147].ref_depth = _l164;
-#line 2359
+#line 2364
     _l166 = _l81.name_kind;
     _l167 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l147, _l167, "packages/loam/compiler/borrowck.loam", 2359);
+    (void)loam_idx(_l147, _l167, "packages/loam/compiler/borrowck.loam", 2364);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l147].ref_root_kind = _l166;
-#line 2360
+#line 2365
     _l169 = _l81.name;
     loam_str_retain(_l169);
     _l168 = loam_borrowck_root_name_id(_l169);
     _l170 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l147, _l170, "packages/loam/compiler/borrowck.loam", 2360);
+    (void)loam_idx(_l147, _l170, "packages/loam/compiler/borrowck.loam", 2365);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l147].ref_root = _l168;
     goto bb61;
 bb61:;
-#line 2362
+#line 2367
     _l171 = false;
         {
         loam_vec_retain(&_l83);
@@ -95407,7 +95476,7 @@ bb61:;
     goto bb59;
 }
 
-#line 2369
+#line 2374
 bool loam_borrowck_check_switch(int32_t n) {
     bool _l26;
     int32_t _l28;
@@ -95479,48 +95548,48 @@ bool loam_borrowck_check_switch(int32_t n) {
     int32_t _l95;
     int32_t _l96;
 bb0:;
-#line 2370
+#line 2375
     _l28 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l28, "packages/loam/compiler/borrowck.loam", 2370);
+    (void)loam_idx(n, _l28, "packages/loam/compiler/borrowck.loam", 2375);
     _l29 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l30 = false;
     _l26 = loam_borrowck_check_expr(_l29, _l30);
     if (_l26) goto bb1; else goto bb2;
 bb1:;
-#line 2371
+#line 2376
     _l31 = true;
     return _l31;
 bb2:;
-#line 2373
+#line 2378
     loam_borrowck_release_temps();
-#line 2374
+#line 2379
     _l32 = loam_borrowck_snapshot();
     _l33 = _l32;
-#line 2377
+#line 2382
         {
         loam_vec_retain(&loam_borrowck_BORROWS);
     _l34 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
     }
     _l35 = loam_vec_move(&_l34);
-#line 2378
+#line 2383
         {
         loam_vec_retain(&loam_borrowck_BORROWS);
     _l36 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
     }
     _l37 = loam_vec_move(&_l36);
-#line 2379
+#line 2384
     _l38 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l38, "packages/loam/compiler/borrowck.loam", 2379);
+    (void)loam_idx(n, _l38, "packages/loam/compiler/borrowck.loam", 2384);
     _l39 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l39);
     _l40 = loam_vec_retain(&_l39);
-#line 2380
+#line 2385
     _l41 = loam_vec_new();
     _l42 = loam_vec_move(&_l41);
-#line 2381
+#line 2386
     _l43 = false;
     _l44 = _l43;
-#line 2382
+#line 2387
     _l45 = 0;
     _l46 = _l40.len;
     _l47 = _l45;
@@ -95529,29 +95598,29 @@ bb3:;
     _l48 = (_l47 < _l46);
     if (_l48) goto bb4; else goto bb6;
 bb4:;
-#line 2384
+#line 2389
     loam_borrowck_restore(_l33);
-#line 2385
+#line 2390
     _l50 = 0;
     _l51 = (_l47 > _l50);
     _l49 = _l51;
     if (_l51) goto bb7; else goto bb8;
 bb5:;
-#line 2382
+#line 2387
     _l86 = 1;
     _l87 = (_l47 + _l86);
     _l47 = _l87;
     goto bb3;
 bb6:;
-#line 2403
+#line 2408
     _l88 = (!_l44);
     if (_l88) goto bb20; else goto bb21;
 bb7:;
-#line 2385
+#line 2390
     _l53 = 1;
     _l54 = (_l47 - _l53);
     _l55 = _l40.len;
-    (void)loam_idx(_l54, _l55, "packages/loam/compiler/borrowck.loam", 2385);
+    (void)loam_idx(_l54, _l55, "packages/loam/compiler/borrowck.loam", 2390);
     _l56 = ((int32_t *)(_l40.ptr))[_l54];
     _l52 = loam_borrowck_case_falls_through(_l56);
     _l49 = _l52;
@@ -95560,7 +95629,7 @@ bb8:;
     _l57 = _l49;
     if (_l57) goto bb9; else goto bb10;
 bb9:;
-#line 2386
+#line 2391
         {
         loam_vec_retain(&loam_borrowck_BORROWS);
     _l59 = loam_borrowck_dup_borrows(loam_borrowck_BORROWS);
@@ -95573,44 +95642,44 @@ bb10:;
     goto bb11;
 bb11:;
     _l61 = loam_vec_retain(&_l58);
-#line 2387
+#line 2392
         {
         loam_vec_retain(&_l35);
     loam_borrowck_set_borrows(_l35);
     }
-#line 2388
+#line 2393
         {
         loam_vec_retain(&_l61);
     loam_borrowck_union_borrows(_l61);
     }
     if (_l57) goto bb12; else goto bb13;
 bb12:;
-#line 2390
+#line 2395
     _l62 = 1;
     _l63 = (_l47 - _l62);
     _l64 = _l42.len;
-    (void)loam_idx(_l63, _l64, "packages/loam/compiler/borrowck.loam", 2390);
+    (void)loam_idx(_l63, _l64, "packages/loam/compiler/borrowck.loam", 2395);
     _l65 = ((Snap *)(_l42.ptr))[_l63];
     loam_borrowck_join_moved(_l65);
-#line 2391
+#line 2396
     _l66 = 1;
     _l67 = (_l47 - _l66);
     _l68 = _l42.len;
-    (void)loam_idx(_l67, _l68, "packages/loam/compiler/borrowck.loam", 2391);
+    (void)loam_idx(_l67, _l68, "packages/loam/compiler/borrowck.loam", 2396);
     _l69 = ((Snap *)(_l42.ptr))[_l67];
     loam_borrowck_join_refs(_l69);
     goto bb13;
 bb13:;
-#line 2393
+#line 2398
     _l70 = ((int32_t *)(_l40.ptr))[_l47];
     _l71 = _l70;
-#line 2394
+#line 2399
     _l74 = (_l71 != loam_ast_NONE);
     _l72 = _l74;
     if (_l74) goto bb14; else goto bb15;
 bb14:;
     _l75 = loam_ast_NODES.len;
-    (void)loam_idx(_l71, _l75, "packages/loam/compiler/borrowck.loam", 2394);
+    (void)loam_idx(_l71, _l75, "packages/loam/compiler/borrowck.loam", 2399);
     _l76 = ((Node *)(loam_ast_NODES.ptr))[_l71].kind;
     _l77 = 11;
     _l78 = (_l76 == _l77);
@@ -95619,9 +95688,9 @@ bb14:;
 bb15:;
     if (_l72) goto bb16; else goto bb17;
 bb16:;
-#line 2395
+#line 2400
     _l80 = loam_ast_NODES.len;
-    (void)loam_idx(_l71, _l80, "packages/loam/compiler/borrowck.loam", 2395);
+    (void)loam_idx(_l71, _l80, "packages/loam/compiler/borrowck.loam", 2400);
     _l81 = ((Node *)(loam_ast_NODES.ptr))[_l71].a;
     _l79 = loam_borrowck_check_stmt(_l81);
     _l44 = _l79;
@@ -95629,40 +95698,40 @@ bb16:;
 bb17:;
     if (_l44) goto bb18; else goto bb19;
 bb18:;
-#line 2398
+#line 2403
     loam_vec_drop_owned(&_l61, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l60, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l59, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l58, sizeof(Borrow), loam_elem_release_3);
     goto bb6;
 bb19:;
-#line 2400
+#line 2405
     _l82 = &_l37;
     _l83 = false;
         {
         loam_vec_retain(&loam_borrowck_BORROWS);
     loam_borrowck_union_into_ex(_l82, loam_borrowck_BORROWS, _l83);
     }
-#line 2401
+#line 2406
     _l84 = &_l42;
     _l85 = loam_borrowck_snapshot();
-    loam_vec_push(_l84, &_l85, sizeof(Snap), "packages/loam/compiler/borrowck.loam", 2401);
-#line 2382
+    loam_vec_push(_l84, &_l85, sizeof(Snap), "packages/loam/compiler/borrowck.loam", 2406);
+#line 2387
     loam_vec_drop_owned(&_l61, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l60, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l59, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l58, sizeof(Borrow), loam_elem_release_3);
     goto bb5;
 bb20:;
-#line 2404
+#line 2409
     _l89 = 0;
     _l90 = _l42.len;
     _l91 = _l89;
     goto bb22;
 bb21:;
-#line 2412
+#line 2417
     loam_borrowck_snap_free(_l33);
-#line 2413
+#line 2418
     loam_vec_drop_owned(&_l61, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l60, sizeof(Borrow), loam_elem_release_3);
     loam_vec_drop_owned(&_l59, sizeof(Borrow), loam_elem_release_3);
@@ -95677,27 +95746,27 @@ bb21:;
     loam_vec_drop_owned(&_l34, sizeof(Borrow), loam_elem_release_3);
     return _l44;
 bb22:;
-#line 2404
+#line 2409
     _l92 = (_l91 < _l90);
     if (_l92) goto bb23; else goto bb25;
 bb23:;
-#line 2405
+#line 2410
     _l93 = ((Snap *)(_l42.ptr))[_l91];
     loam_borrowck_join_moved(_l93);
-#line 2406
+#line 2411
     _l94 = ((Snap *)(_l42.ptr))[_l91];
     loam_borrowck_join_refs(_l94);
     goto bb24;
 bb24:;
-#line 2404
+#line 2409
     _l95 = 1;
     _l96 = (_l91 + _l95);
     _l91 = _l96;
     goto bb22;
 bb25:;
-#line 2409
+#line 2414
     loam_borrowck_join_refs(_l33);
-#line 2410
+#line 2415
         {
         loam_vec_retain(&_l37);
     loam_borrowck_set_borrows(_l37);
@@ -95705,7 +95774,7 @@ bb25:;
     goto bb21;
 }
 
-#line 2417
+#line 2422
 int32_t loam_borrowck_borrowck_modules(void) {
     int32_t _l25;
     int32_t _l26;
@@ -95739,15 +95808,15 @@ int32_t loam_borrowck_borrowck_modules(void) {
     int32_t _l59;
     int32_t _l60;
 bb0:;
-#line 2418
+#line 2423
     _l25 = 0;
     loam_borrowck_ERRN = _l25;
-#line 2419
+#line 2424
     loam_borrowck_global_writes_build();
-#line 2420
+#line 2425
     _l26 = -1;
     loam_borrowck_GLOBAL_NAMES_MOD = _l26;
-#line 2421
+#line 2426
     _l27 = 0;
     _l29 = loam_typecheck_MODS.len;
     _l30 = _l27;
@@ -95756,32 +95825,32 @@ bb1:;
     _l31 = (_l30 < _l29);
     if (_l31) goto bb2; else goto bb4;
 bb2:;
-#line 2422
+#line 2427
     _l32 = ((Module *)(loam_typecheck_MODS.ptr))[_l30].root;
     _l33 = _l32;
-#line 2423
+#line 2428
     _l35 = (_l33 == loam_ast_NONE);
     if (_l35) goto bb5; else goto bb6;
 bb3:;
-#line 2421
+#line 2426
     _l59 = 1;
     _l60 = (_l30 + _l59);
     _l30 = _l60;
     goto bb1;
 bb4:;
-#line 2435
+#line 2440
     loam_borrowck_check_generic_instances();
-#line 2436
+#line 2441
     loam_vec_drop(&_l37);
     loam_vec_drop(&_l36);
     return loam_borrowck_ERRN;
 bb5:;
     goto bb3;
 bb6:;
-#line 2426
+#line 2431
     _l36 = loam_typecheck_decls_of(_l33);
     _l37 = loam_vec_move(&_l36);
-#line 2427
+#line 2432
     _l38 = 0;
     _l39 = _l37.len;
     _l40 = _l38;
@@ -95790,32 +95859,32 @@ bb7:;
     _l41 = (_l40 < _l39);
     if (_l41) goto bb8; else goto bb10;
 bb8:;
-#line 2428
+#line 2433
     _l42 = ((int32_t *)(_l37.ptr))[_l40];
     _l43 = _l42;
-#line 2429
+#line 2434
     _l46 = loam_ast_NODES.len;
-    (void)loam_idx(_l43, _l46, "packages/loam/compiler/borrowck.loam", 2429);
+    (void)loam_idx(_l43, _l46, "packages/loam/compiler/borrowck.loam", 2434);
     _l47 = ((Node *)(loam_ast_NODES.ptr))[_l43].kind;
     _l48 = 2;
     _l49 = (_l47 != _l48);
     _l44 = _l49;
     if (_l49) goto bb12; else goto bb11;
 bb9:;
-#line 2427
+#line 2432
     _l57 = 1;
     _l58 = (_l40 + _l57);
     _l40 = _l58;
     goto bb7;
 bb10:;
-#line 2421
+#line 2426
     loam_vec_drop(&_l37);
     loam_vec_drop(&_l36);
     goto bb3;
 bb11:;
-#line 2429
+#line 2434
     _l51 = loam_ast_INFO.len;
-    (void)loam_idx(_l43, _l51, "packages/loam/compiler/borrowck.loam", 2429);
+    (void)loam_idx(_l43, _l51, "packages/loam/compiler/borrowck.loam", 2434);
     _l52 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l43].marks;
     _l54 = (_l52 & loam_ast_M_INTRINSIC);
     _l55 = 0;
@@ -95827,12 +95896,12 @@ bb12:;
 bb13:;
     goto bb9;
 bb14:;
-#line 2432
+#line 2437
     loam_borrowck_check_fn(_l30, _l43);
     goto bb9;
 }
 
-#line 2440
+#line 2445
 void loam_borrowck_check_fn(int32_t m, int32_t fn_decl) {
     loam_vec _l27;
     int32_t _l29;
@@ -95953,73 +96022,73 @@ void loam_borrowck_check_fn(int32_t m, int32_t fn_decl) {
     int32_t _l150;
     int32_t _l151;
 bb0:;
-#line 2441
+#line 2446
     _l29 = loam_typecheck_MODS.len;
-    (void)loam_idx(m, _l29, "packages/loam/compiler/borrowck.loam", 2441);
+    (void)loam_idx(m, _l29, "packages/loam/compiler/borrowck.loam", 2446);
     _l30 = ((Module *)(loam_typecheck_MODS.ptr))[m].root;
     _l27 = loam_typecheck_imports_of(_l30);
     _l31 = loam_vec_move(&_l27);
     goto bb1;
 bb1:;
-#line 2445
+#line 2450
     _l32 = loam_borrowck_BINDINGS.len;
     _l33 = 0;
     _l34 = (_l32 > _l33);
     if (_l34) goto bb2; else goto bb3;
 bb2:;
-#line 2446
+#line 2451
     _l36 = &loam_borrowck_BINDINGS;
-    loam_vec_pop_owned(_l36, &_l35, sizeof(Binding), loam_elem_retain_23, "packages/loam/compiler/borrowck.loam", 2446);
-#line 2445
+    loam_vec_pop_owned(_l36, &_l35, sizeof(Binding), loam_elem_retain_23, "packages/loam/compiler/borrowck.loam", 2451);
+#line 2450
     loam_rel__Binding(&_l35);
     goto bb1;
 bb3:;
     goto bb4;
 bb4:;
-#line 2448
+#line 2453
     _l37 = loam_borrowck_ROOT_NAMES.len;
     _l38 = 1;
     _l39 = (_l37 > _l38);
     if (_l39) goto bb5; else goto bb6;
 bb5:;
-#line 2449
+#line 2454
     _l41 = &loam_borrowck_ROOT_NAMES;
-    loam_vec_pop_owned(_l41, &_l40, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/borrowck.loam", 2449);
-#line 2448
+    loam_vec_pop_owned(_l41, &_l40, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/borrowck.loam", 2454);
+#line 2453
     loam_str_release(&_l40);
     goto bb4;
 bb6:;
-#line 2451
+#line 2456
     _l42 = 0;
     loam_borrowck_SNAP_TOP = _l42;
-#line 2452
+#line 2457
     _l43 = loam_vec_new();
     {
         loam_vec _repl = loam_borrowck_ACTIVE;
         loam_borrowck_ACTIVE = loam_vec_retain(&_l43);
     loam_vec_drop(&_repl);
     }
-#line 2453
+#line 2458
     _l44 = 0;
     loam_borrowck_N_GLOBALS = _l44;
-#line 2454
+#line 2459
     _l45 = loam_vec_new();
     {
         loam_vec _repl = loam_borrowck_BORROWS;
         loam_borrowck_BORROWS = loam_vec_retain(&_l45);
     loam_vec_drop_owned(&_repl, sizeof(Borrow), loam_elem_release_3);
     }
-#line 2455
+#line 2460
     _l46 = loam_vec_new();
     {
         loam_vec _repl = loam_borrowck_FRAMES;
         loam_borrowck_FRAMES = loam_vec_retain(&_l46);
     loam_vec_drop_owned(&_repl, sizeof(Frame), loam_elem_release_24);
     }
-#line 2456
+#line 2461
     _l47 = 1;
     loam_borrowck_DEPTH = _l47;
-#line 2458
+#line 2463
     _l48 = 0;
     _l49 = _l31.len;
     _l50 = _l48;
@@ -96028,33 +96097,33 @@ bb7:;
     _l51 = (_l50 < _l49);
     if (_l51) goto bb8; else goto bb10;
 bb8:;
-#line 2459
+#line 2464
     _l52 = ((int32_t *)(_l31.ptr))[_l50];
     _l53 = _l52;
-#line 2460
+#line 2465
     _l56 = loam_ast_NODES.len;
-    (void)loam_idx(_l53, _l56, "packages/loam/compiler/borrowck.loam", 2460);
+    (void)loam_idx(_l53, _l56, "packages/loam/compiler/borrowck.loam", 2465);
     _l57 = ((Node *)(loam_ast_NODES.ptr))[_l53].kids.len;
     _l58 = 0;
     _l59 = (_l57 > _l58);
     _l54 = _l59;
     if (_l59) goto bb12; else goto bb11;
 bb9:;
-#line 2458
+#line 2463
     _l75 = 1;
     _l76 = (_l50 + _l75);
     _l50 = _l76;
     goto bb7;
 bb10:;
-#line 2468
+#line 2473
     _l77 = 0;
     _l79 = loam_typecheck_GVARS.len;
     _l80 = _l77;
     goto bb15;
 bb11:;
-#line 2460
+#line 2465
     _l61 = loam_ast_INFO.len;
-    (void)loam_idx(_l53, _l61, "packages/loam/compiler/borrowck.loam", 2460);
+    (void)loam_idx(_l53, _l61, "packages/loam/compiler/borrowck.loam", 2465);
     _l62 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l53].has_name;
     _l63 = (!_l62);
     _l54 = _l63;
@@ -96064,133 +96133,133 @@ bb12:;
 bb13:;
     goto bb9;
 bb14:;
-#line 2463
+#line 2468
     _l65 = loam_ast_INFO.len;
-    (void)loam_idx(_l53, _l65, "packages/loam/compiler/borrowck.loam", 2463);
+    (void)loam_idx(_l53, _l65, "packages/loam/compiler/borrowck.loam", 2468);
     _l66 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l53].name;
     loam_str_retain(_l66);
     _l64 = loam_borrowck_push_b(_l66, loam_types_NO_TYPE);
     _l68 = _l64;
-#line 2464
+#line 2469
     _l69 = 2;
     _l70 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l68, _l70, "packages/loam/compiler/borrowck.loam", 2464);
+    (void)loam_idx(_l68, _l70, "packages/loam/compiler/borrowck.loam", 2469);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l68].kind = _l69;
-#line 2465
+#line 2470
     _l71 = true;
     _l72 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l68, _l72, "packages/loam/compiler/borrowck.loam", 2465);
+    (void)loam_idx(_l68, _l72, "packages/loam/compiler/borrowck.loam", 2470);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l68].is_copy = _l71;
-#line 2466
+#line 2471
     _l73 = true;
     _l74 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l68, _l74, "packages/loam/compiler/borrowck.loam", 2466);
+    (void)loam_idx(_l68, _l74, "packages/loam/compiler/borrowck.loam", 2471);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l68].is_module_alias = _l73;
-#line 2458
+#line 2463
     loam_str_release(&_l66);
     goto bb9;
 bb15:;
-#line 2468
+#line 2473
     _l81 = (_l80 < _l79);
     if (_l81) goto bb16; else goto bb18;
 bb16:;
-#line 2469
+#line 2474
     _l82 = ((GVar *)(loam_typecheck_GVARS.ptr))[_l80].mod;
     _l83 = (_l82 != m);
     if (_l83) goto bb19; else goto bb20;
 bb17:;
-#line 2468
+#line 2473
     _l96 = 1;
     _l97 = (_l80 + _l96);
     _l80 = _l97;
     goto bb15;
 bb18:;
-#line 2478
+#line 2483
     _l98 = loam_borrowck_ACTIVE.len;
     loam_borrowck_N_GLOBALS = _l98;
-#line 2479
+#line 2484
     _l99 = (loam_borrowck_GLOBAL_NAMES_MOD != m);
     if (_l99) goto bb23; else goto bb24;
 bb19:;
     goto bb17;
 bb20:;
-#line 2472
+#line 2477
     _l84 = ((GVar *)(loam_typecheck_GVARS.ptr))[_l80].var;
     _l85 = _l84;
-#line 2473
+#line 2478
     _l87 = (_l85 != loam_ast_NONE);
     if (_l87) goto bb21; else goto bb22;
 bb21:;
-#line 2474
+#line 2479
     _l89 = loam_ast_INFO.len;
-    (void)loam_idx(_l85, _l89, "packages/loam/compiler/borrowck.loam", 2474);
+    (void)loam_idx(_l85, _l89, "packages/loam/compiler/borrowck.loam", 2479);
     _l90 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l85].name;
     loam_str_retain(_l90);
     _l91 = loam_ast_NODES.len;
-    (void)loam_idx(_l85, _l91, "packages/loam/compiler/borrowck.loam", 2474);
+    (void)loam_idx(_l85, _l91, "packages/loam/compiler/borrowck.loam", 2479);
     _l92 = ((Node *)(loam_ast_NODES.ptr))[_l85].ty;
     _l88 = loam_borrowck_push_b(_l90, _l92);
     _l93 = _l88;
-#line 2475
+#line 2480
     _l94 = 2;
     _l95 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l93, _l95, "packages/loam/compiler/borrowck.loam", 2475);
+    (void)loam_idx(_l93, _l95, "packages/loam/compiler/borrowck.loam", 2480);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l93].kind = _l94;
     goto bb22;
 bb22:;
-#line 2468
+#line 2473
     loam_str_release(&_l90);
     goto bb17;
 bb23:;
-#line 2480
+#line 2485
     loam_borrowck_GLOBAL_NAMES_MOD = m;
-#line 2481
+#line 2486
     _l100 = &loam_borrowck_GLOBAL_NAMES;
     loam_map_clear__int(_l100);
-#line 2482
+#line 2487
     _l101 = 0;
     _l102 = _l101;
     goto bb25;
 bb24:;
-#line 2486
+#line 2491
     _l115 = loam_ast_NODES.len;
-    (void)loam_idx(fn_decl, _l115, "packages/loam/compiler/borrowck.loam", 2486);
+    (void)loam_idx(fn_decl, _l115, "packages/loam/compiler/borrowck.loam", 2491);
     _l116 = ((Node *)(loam_ast_NODES.ptr))[fn_decl].ty;
     _l117 = _l116;
-#line 2487
+#line 2492
     _l118 = loam_ast_NODES.len;
-    (void)loam_idx(fn_decl, _l118, "packages/loam/compiler/borrowck.loam", 2487);
+    (void)loam_idx(fn_decl, _l118, "packages/loam/compiler/borrowck.loam", 2492);
     _l119 = ((Node *)(loam_ast_NODES.ptr))[fn_decl].kids;
     loam_vec_retain(&_l119);
     _l120 = loam_vec_retain(&_l119);
-#line 2488
+#line 2493
     _l121 = 0;
     _l122 = _l120.len;
     _l123 = _l121;
     goto bb29;
 bb25:;
-#line 2482
+#line 2487
     _l103 = (_l102 < loam_borrowck_N_GLOBALS);
     if (_l103) goto bb26; else goto bb28;
 bb26:;
-#line 2483
+#line 2488
     _l105 = &loam_borrowck_GLOBAL_NAMES;
     _l107 = loam_borrowck_ACTIVE.len;
-    (void)loam_idx(_l102, _l107, "packages/loam/compiler/borrowck.loam", 2483);
+    (void)loam_idx(_l102, _l107, "packages/loam/compiler/borrowck.loam", 2488);
     _l108 = ((int32_t *)(loam_borrowck_ACTIVE.ptr))[_l102];
     _l109 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l108, _l109, "packages/loam/compiler/borrowck.loam", 2483);
+    (void)loam_idx(_l108, _l109, "packages/loam/compiler/borrowck.loam", 2488);
     _l110 = ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l108].name;
     loam_str_retain(_l110);
     _l106 = loam_map_key_str(_l110);
     _l111 = loam_borrowck_ACTIVE.len;
-    (void)loam_idx(_l102, _l111, "packages/loam/compiler/borrowck.loam", 2483);
+    (void)loam_idx(_l102, _l111, "packages/loam/compiler/borrowck.loam", 2488);
     _l112 = ((int32_t *)(loam_borrowck_ACTIVE.ptr))[_l102];
         {
         loam_str_retain(_l106.s);
     _l104 = loam_map_put__int(_l105, _l106, _l112);
     }
-#line 2482
+#line 2487
     loam_str_release(&_l110);
     loam_str_release(&_l106.s);
     goto bb27;
@@ -96202,31 +96271,31 @@ bb27:;
 bb28:;
     goto bb24;
 bb29:;
-#line 2488
+#line 2493
     _l124 = (_l123 < _l122);
     if (_l124) goto bb30; else goto bb32;
 bb30:;
-#line 2489
+#line 2494
     _l127 = (_l117 != loam_types_NO_TYPE);
     _l126 = _l127;
     if (_l127) goto bb33; else goto bb34;
 bb31:;
-#line 2488
+#line 2493
     _l143 = 1;
     _l144 = (_l123 + _l143);
     _l123 = _l144;
     goto bb29;
 bb32:;
-#line 2493
+#line 2498
     _l145 = loam_ast_NODES.len;
-    (void)loam_idx(fn_decl, _l145, "packages/loam/compiler/borrowck.loam", 2493);
+    (void)loam_idx(fn_decl, _l145, "packages/loam/compiler/borrowck.loam", 2498);
     _l146 = ((Node *)(loam_ast_NODES.ptr))[fn_decl].b;
     _l147 = (_l146 != loam_ast_NONE);
     if (_l147) goto bb38; else goto bb39;
 bb33:;
-#line 2489
+#line 2494
     _l129 = loam_types_TYPES.len;
-    (void)loam_idx(_l117, _l129, "packages/loam/compiler/borrowck.loam", 2489);
+    (void)loam_idx(_l117, _l129, "packages/loam/compiler/borrowck.loam", 2494);
     _l130 = ((Ty *)(loam_types_TYPES.ptr))[_l117].params.len;
     _l131 = (_l123 < _l130);
     _l126 = _l131;
@@ -96235,9 +96304,9 @@ bb34:;
     if (_l126) goto bb35; else goto bb36;
 bb35:;
     _l132 = loam_types_TYPES.len;
-    (void)loam_idx(_l117, _l132, "packages/loam/compiler/borrowck.loam", 2489);
+    (void)loam_idx(_l117, _l132, "packages/loam/compiler/borrowck.loam", 2494);
     _l133 = ((Ty *)(loam_types_TYPES.ptr))[_l117].params.len;
-    (void)loam_idx(_l123, _l133, "packages/loam/compiler/borrowck.loam", 2489);
+    (void)loam_idx(_l123, _l133, "packages/loam/compiler/borrowck.loam", 2494);
     _l134 = ((int32_t *)(((Ty *)(loam_types_TYPES.ptr))[_l117].params.ptr))[_l123];
     _l125 = _l134;
     goto bb37;
@@ -96246,34 +96315,34 @@ bb36:;
     goto bb37;
 bb37:;
     _l135 = _l125;
-#line 2490
+#line 2495
     _l137 = ((int32_t *)(_l120.ptr))[_l123];
     _l138 = loam_ast_INFO.len;
-    (void)loam_idx(_l137, _l138, "packages/loam/compiler/borrowck.loam", 2490);
+    (void)loam_idx(_l137, _l138, "packages/loam/compiler/borrowck.loam", 2495);
     _l139 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l137].name;
     loam_str_retain(_l139);
     _l136 = loam_borrowck_push_b(_l139, _l135);
     _l140 = _l136;
-#line 2491
+#line 2496
     _l141 = 1;
     _l142 = loam_borrowck_BINDINGS.len;
-    (void)loam_idx(_l140, _l142, "packages/loam/compiler/borrowck.loam", 2491);
+    (void)loam_idx(_l140, _l142, "packages/loam/compiler/borrowck.loam", 2496);
     ((Binding *)(loam_borrowck_BINDINGS.ptr))[_l140].kind = _l141;
-#line 2488
+#line 2493
     loam_str_release(&_l139);
     goto bb31;
 bb38:;
-#line 2494
+#line 2499
     _l149 = loam_ast_NODES.len;
-    (void)loam_idx(fn_decl, _l149, "packages/loam/compiler/borrowck.loam", 2494);
+    (void)loam_idx(fn_decl, _l149, "packages/loam/compiler/borrowck.loam", 2499);
     _l150 = ((Node *)(loam_ast_NODES.ptr))[fn_decl].b;
     _l148 = loam_borrowck_check_stmt(_l150);
     goto bb39;
 bb39:;
-#line 2496
+#line 2501
     _l151 = 0;
     loam_borrowck_pop_to_depth(_l151);
-#line 2440
+#line 2445
     loam_str_release(&_l139);
     loam_vec_drop(&_l120);
     loam_vec_drop(&_l119);
@@ -96291,7 +96360,7 @@ bb39:;
     return;
 }
 
-#line 2503
+#line 2508
 void loam_borrowck_check_generic_instances(void) {
     Map__int _l25;
     int32_t _l26;
@@ -96383,12 +96452,12 @@ void loam_borrowck_check_generic_instances(void) {
     int32_t _l117;
     int32_t _l118;
 bb0:;
-#line 2504
+#line 2509
     _l26 = 0;
     _l25 = loam_map_new__int(_l26);
     _l27 = _l25;
     loam_vec_retain(&_l27.entries);
-#line 2505
+#line 2510
     _l28 = 0;
     _l30 = loam_typecheck_MONOS.len;
     _l31 = _l28;
@@ -96397,20 +96466,20 @@ bb1:;
     _l32 = (_l31 < _l30);
     if (_l32) goto bb2; else goto bb4;
 bb2:;
-#line 2506
+#line 2511
     _l33 = ((Mono *)(loam_typecheck_MONOS.ptr))[_l31].fn_;
     _l34 = _l33;
-#line 2507
+#line 2512
     _l36 = (_l34 == loam_ast_NONE);
     if (_l36) goto bb5; else goto bb6;
 bb3:;
-#line 2505
+#line 2510
     _l117 = 1;
     _l118 = (_l31 + _l117);
     _l31 = _l118;
     goto bb1;
 bb4:;
-#line 2503
+#line 2508
     loam_str_release(&_l116);
     loam_str_release(&_l115);
     loam_str_release(&_l114);
@@ -96448,29 +96517,29 @@ bb4:;
 bb5:;
     goto bb3;
 bb6:;
-#line 2510
+#line 2515
     _l38 = loam_ast_ex(_l34);
     _l39 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l38, _l39, "packages/loam/compiler/borrowck.loam", 2510);
+    (void)loam_idx(_l38, _l39, "packages/loam/compiler/borrowck.loam", 2515);
     _l40 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l38].strs;
     loam_vec_retain(&_l40);
     _l41 = loam_vec_retain(&_l40);
-#line 2511
+#line 2516
     _l42 = ((Mono *)(loam_typecheck_MONOS.ptr))[_l31].args;
     loam_vec_retain(&_l42);
     _l43 = loam_vec_retain(&_l42);
-#line 2512
+#line 2517
     _l44 = loam_vec_new();
     _l45 = loam_vec_move(&_l44);
-#line 2513
+#line 2518
     _l46 = loam_decimal_of_int(_l34);
     _l47 = _l46;
     loam_str_retain(_l47);
-#line 2514
+#line 2519
     _l48 = ((loam_str){(const char *)"", 0});
     _l49 = _l48;
     loam_str_retain(_l49);
-#line 2515
+#line 2520
     _l50 = 0;
     _l51 = _l41.len;
     _l52 = _l50;
@@ -96479,28 +96548,28 @@ bb7:;
     _l53 = (_l52 < _l51);
     if (_l53) goto bb8; else goto bb10;
 bb8:;
-#line 2516
+#line 2521
     _l56 = _l43.len;
     _l57 = (_l52 < _l56);
     _l55 = _l57;
     if (_l57) goto bb11; else goto bb12;
 bb9:;
-#line 2515
+#line 2520
     _l82 = 1;
     _l83 = (_l52 + _l82);
     _l52 = _l83;
     goto bb7;
 bb10:;
-#line 2524
+#line 2529
     _l85 = _l45.len;
     _l86 = 0;
     _l87 = (_l85 == _l86);
     _l84 = _l87;
     if (_l87) goto bb20; else goto bb19;
 bb11:;
-#line 2516
+#line 2521
     _l58 = _l43.len;
-    (void)loam_idx(_l52, _l58, "packages/loam/compiler/borrowck.loam", 2516);
+    (void)loam_idx(_l52, _l58, "packages/loam/compiler/borrowck.loam", 2521);
     _l59 = ((int32_t *)(_l43.ptr))[_l52];
     _l61 = (_l59 != loam_types_NO_TYPE);
     _l55 = _l61;
@@ -96510,7 +96579,7 @@ bb12:;
     if (_l55) goto bb13; else goto bb14;
 bb13:;
     _l63 = _l43.len;
-    (void)loam_idx(_l52, _l63, "packages/loam/compiler/borrowck.loam", 2516);
+    (void)loam_idx(_l52, _l63, "packages/loam/compiler/borrowck.loam", 2521);
     _l64 = ((int32_t *)(_l43.ptr))[_l52];
     _l62 = loam_types_is_copy(_l64);
     _l65 = (!_l62);
@@ -96519,12 +96588,12 @@ bb13:;
 bb14:;
     if (_l54) goto bb15; else goto bb16;
 bb15:;
-#line 2517
+#line 2522
     _l66 = &_l45;
     _l67 = ((loam_str *)(_l41.ptr))[_l52];
     loam_str_retain(_l67);
-    loam_vec_push_owned(_l66, &_l67, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/borrowck.loam", 2517);
-#line 2518
+    loam_vec_push_owned(_l66, &_l67, sizeof(loam_str), loam_elem_retain_1, "packages/loam/compiler/borrowck.loam", 2522);
+#line 2523
     _l69 = ((loam_str){(const char *)" ", 1});
     _l70 = ((loam_str *)(_l41.ptr))[_l52];
     loam_str_retain(_l70);
@@ -96535,13 +96604,13 @@ bb15:;
             loam_str_retain(_l47);
     loam_str_release(&_repl);
     }
-#line 2519
+#line 2524
     _l71 = _l49.len;
     _l72 = 0;
     _l73 = (_l71 == _l72);
     if (_l73) goto bb17; else goto bb18;
 bb16:;
-#line 2515
+#line 2520
     loam_str_release(&_l81);
     loam_str_release(&_l78);
     loam_str_release(&_l77);
@@ -96554,13 +96623,13 @@ bb16:;
     loam_str_release(&_l67);
     goto bb9;
 bb17:;
-#line 2520
+#line 2525
     _l75 = ((loam_str){(const char *)"`", 1});
     _l76 = ((loam_str *)(_l41.ptr))[_l52];
     loam_str_retain(_l76);
     _l77 = ((loam_str){(const char *)"` is `", 6});
     _l79 = _l43.len;
-    (void)loam_idx(_l52, _l79, "packages/loam/compiler/borrowck.loam", 2520);
+    (void)loam_idx(_l52, _l79, "packages/loam/compiler/borrowck.loam", 2525);
     _l80 = ((int32_t *)(_l43.ptr))[_l52];
     _l78 = loam_types_type_name(_l80);
     _l81 = ((loam_str){(const char *)"`", 1});
@@ -96575,7 +96644,7 @@ bb17:;
 bb18:;
     goto bb16;
 bb19:;
-#line 2524
+#line 2529
     _l89 = &_l27;
     _l90 = loam_map_key_str(_l47);
         {
@@ -96587,7 +96656,7 @@ bb19:;
 bb20:;
     if (_l84) goto bb21; else goto bb22;
 bb21:;
-#line 2525
+#line 2530
     loam_str_release(&_l90.s);
     loam_str_release(&_l81);
     loam_str_release(&_l78);
@@ -96611,7 +96680,7 @@ bb21:;
     loam_vec_drop_owned(&_l40, sizeof(loam_str), loam_elem_release_1);
     goto bb3;
 bb22:;
-#line 2527
+#line 2532
     _l92 = &_l27;
     _l93 = loam_map_key_str(_l47);
     _l94 = 1;
@@ -96619,14 +96688,14 @@ bb22:;
         loam_str_retain(_l93.s);
     _l91 = loam_map_put__int(_l92, _l93, _l94);
     }
-#line 2528
+#line 2533
     _l95 = loam_typecheck_decl_mod(_l34);
     _l96 = _l95;
-#line 2529
+#line 2534
     _l97 = (_l96 == loam_ast_NONE);
     if (_l97) goto bb23; else goto bb24;
 bb23:;
-#line 2530
+#line 2535
     loam_str_release(&_l93.s);
     loam_str_release(&_l90.s);
     loam_str_release(&_l81);
@@ -96651,49 +96720,49 @@ bb23:;
     loam_vec_drop_owned(&_l40, sizeof(loam_str), loam_elem_release_1);
     goto bb3;
 bb24:;
-#line 2532
+#line 2537
     {
         loam_vec _repl = loam_borrowck_LINEAR_PARAMS;
         loam_borrowck_LINEAR_PARAMS = loam_vec_retain(&_l45);
     loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
     }
-#line 2533
+#line 2538
     _l98 = loam_vec_new();
     {
         loam_vec _repl = loam_borrowck_LINEAR_ERROR;
         loam_borrowck_LINEAR_ERROR = loam_vec_retain(&_l98);
     loam_vec_drop_owned(&_repl, sizeof(Diag), loam_elem_release_12);
     }
-#line 2534
+#line 2539
     loam_borrowck_check_fn(_l96, _l34);
-#line 2535
+#line 2540
     _l99 = loam_vec_new();
     {
         loam_vec _repl = loam_borrowck_LINEAR_PARAMS;
         loam_borrowck_LINEAR_PARAMS = loam_vec_retain(&_l99);
     loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
     }
-#line 2536
+#line 2541
     _l100 = loam_borrowck_LINEAR_ERROR.len;
     _l101 = 0;
     _l102 = (_l100 > _l101);
     if (_l102) goto bb25; else goto bb26;
 bb25:;
-#line 2537
+#line 2542
     _l104 = loam_ast_INFO.len;
-    (void)loam_idx(_l34, _l104, "packages/loam/compiler/borrowck.loam", 2537);
+    (void)loam_idx(_l34, _l104, "packages/loam/compiler/borrowck.loam", 2542);
     _l105 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l34].name;
     loam_str_retain(_l105);
     _l106 = _l105;
     loam_str_retain(_l106);
-#line 2538
+#line 2543
     _l107 = 0;
     _l108 = loam_borrowck_LINEAR_ERROR.len;
-    (void)loam_idx(_l107, _l108, "packages/loam/compiler/borrowck.loam", 2538);
+    (void)loam_idx(_l107, _l108, "packages/loam/compiler/borrowck.loam", 2543);
     _l109 = ((Diag *)(loam_borrowck_LINEAR_ERROR.ptr))[_l107].loc;
     _l111 = 0;
     _l112 = loam_borrowck_LINEAR_ERROR.len;
-    (void)loam_idx(_l111, _l112, "packages/loam/compiler/borrowck.loam", 2538);
+    (void)loam_idx(_l111, _l112, "packages/loam/compiler/borrowck.loam", 2543);
     _l113 = ((Diag *)(loam_borrowck_LINEAR_ERROR.ptr))[_l111].msg;
     loam_str_retain(_l113);
     _l114 = ((loam_str){(const char *)" (in `", 6});
@@ -96703,7 +96772,7 @@ bb25:;
     loam_borrowck_report(_l109, _l110);
     goto bb26;
 bb26:;
-#line 2505
+#line 2510
     loam_str_release(&_l116);
     loam_str_release(&_l115);
     loam_str_release(&_l114);
@@ -106659,54 +106728,54 @@ int32_t loam_ir_lower_expr(int32_t n) {
     int32_t _l219;
     int32_t _l220;
     int32_t _l221;
-    bool _l222;
+    int32_t _l222;
     bool _l223;
     bool _l224;
     int32_t _l225;
     int32_t _l226;
     int32_t _l227;
-    bool _l228;
-    int32_t _l229;
-    int32_t _l230;
-    int32_t _l231;
-    int32_t _l232;
-    int32_t _l233;
+    int32_t _l228;
+    bool _l229;
+    bool _l230;
+    bool _l231;
+    bool _l232;
+    bool _l233;
     bool _l234;
     int32_t _l235;
-    int32_t _l236;
-    bool _l237;
-    bool _l238;
+    bool _l236;
+    int32_t _l237;
+    int32_t _l238;
     int32_t _l239;
     int32_t _l240;
     int32_t _l241;
-    int32_t _l242;
+    bool _l242;
     int32_t _l243;
     int32_t _l244;
-    int32_t _l245;
-    int32_t _l246;
+    bool _l245;
+    bool _l246;
     int32_t _l247;
     int32_t _l248;
     int32_t _l249;
-    bool _l250;
+    int32_t _l250;
     int32_t _l251;
     int32_t _l252;
     int32_t _l253;
     int32_t _l254;
     int32_t _l255;
     int32_t _l256;
-    bool _l257;
-    int32_t _l258;
-    bool _l259;
+    int32_t _l257;
+    bool _l258;
+    int32_t _l259;
     int32_t _l260;
-    bool _l261;
+    int32_t _l261;
     int32_t _l262;
     int32_t _l263;
     int32_t _l264;
-    int32_t _l265;
+    bool _l265;
     int32_t _l266;
-    int32_t _l267;
+    bool _l267;
     int32_t _l268;
-    int32_t _l269;
+    bool _l269;
     int32_t _l270;
     int32_t _l271;
     int32_t _l272;
@@ -106717,7 +106786,7 @@ int32_t loam_ir_lower_expr(int32_t n) {
     int32_t _l277;
     int32_t _l278;
     int32_t _l279;
-    bool _l280;
+    int32_t _l280;
     int32_t _l281;
     int32_t _l282;
     int32_t _l283;
@@ -106725,7 +106794,7 @@ int32_t loam_ir_lower_expr(int32_t n) {
     int32_t _l285;
     int32_t _l286;
     int32_t _l287;
-    int32_t _l288;
+    bool _l288;
     int32_t _l289;
     int32_t _l290;
     int32_t _l291;
@@ -106737,50 +106806,50 @@ int32_t loam_ir_lower_expr(int32_t n) {
     int32_t _l297;
     int32_t _l298;
     int32_t _l299;
-    bool _l300;
+    int32_t _l300;
     int32_t _l301;
     int32_t _l302;
-    bool _l303;
-    bool _l304;
-    bool _l305;
-    bool _l306;
-    bool _l307;
-    int32_t _l308;
-    bool _l309;
+    int32_t _l303;
+    int32_t _l304;
+    int32_t _l305;
+    int32_t _l306;
+    int32_t _l307;
+    bool _l308;
+    int32_t _l309;
     int32_t _l310;
     bool _l311;
-    int32_t _l312;
+    bool _l312;
     bool _l313;
-    int32_t _l314;
+    bool _l314;
     bool _l315;
     int32_t _l316;
     bool _l317;
-    bool _l318;
-    int32_t _l319;
+    int32_t _l318;
+    bool _l319;
     int32_t _l320;
-    int32_t _l321;
+    bool _l321;
     int32_t _l322;
-    int32_t _l323;
+    bool _l323;
     int32_t _l324;
-    int32_t _l325;
-    int32_t _l326;
+    bool _l325;
+    bool _l326;
     int32_t _l327;
     int32_t _l328;
     int32_t _l329;
     int32_t _l330;
     int32_t _l331;
     int32_t _l332;
+    int32_t _l333;
     int32_t _l334;
     int32_t _l335;
-    bool _l336;
+    int32_t _l336;
     int32_t _l337;
     int32_t _l338;
     int32_t _l339;
     int32_t _l340;
-    int32_t _l341;
     int32_t _l342;
     int32_t _l343;
-    int32_t _l344;
+    bool _l344;
     int32_t _l345;
     int32_t _l346;
     int32_t _l347;
@@ -106795,7 +106864,7 @@ int32_t loam_ir_lower_expr(int32_t n) {
     int32_t _l356;
     int32_t _l357;
     int32_t _l358;
-    bool _l359;
+    int32_t _l359;
     int32_t _l360;
     int32_t _l361;
     int32_t _l362;
@@ -106803,7 +106872,7 @@ int32_t loam_ir_lower_expr(int32_t n) {
     int32_t _l364;
     int32_t _l365;
     int32_t _l366;
-    int32_t _l367;
+    bool _l367;
     int32_t _l368;
     int32_t _l369;
     int32_t _l370;
@@ -106818,24 +106887,32 @@ int32_t loam_ir_lower_expr(int32_t n) {
     int32_t _l379;
     int32_t _l380;
     int32_t _l381;
-    bool _l382;
+    int32_t _l382;
     int32_t _l383;
     int32_t _l384;
     int32_t _l385;
-    bool _l386;
+    int32_t _l386;
     int32_t _l387;
     int32_t _l388;
-    int32_t _l390;
+    int32_t _l389;
+    bool _l390;
     int32_t _l391;
-    bool _l392;
+    int32_t _l392;
     int32_t _l393;
-    int32_t _l394;
+    bool _l394;
     int32_t _l395;
     int32_t _l396;
-    int32_t _l397;
     int32_t _l398;
-    bool _l399;
-    int32_t _l400;
+    int32_t _l399;
+    bool _l400;
+    int32_t _l401;
+    int32_t _l402;
+    int32_t _l403;
+    int32_t _l404;
+    int32_t _l405;
+    int32_t _l406;
+    bool _l407;
+    int32_t _l408;
 bb0:;
 #line 1804
     _l59 = (n == loam_ir_NONE);
@@ -107031,137 +107108,139 @@ bb11:;
     return _l217;
 bb12:;
 #line 1904
-    _l219 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l219, "packages/loam/compiler/ir.loam", 1904);
-    _l220 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l218 = loam_ir_lower_place(_l220);
-    _l221 = _l218;
+    _l218 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l218, "packages/loam/compiler/ir.loam", 1904);
+    _l219 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l220 = _l219;
 #line 1905
-    _l223 = (_l221 == loam_ir_NONE);
-    _l222 = _l223;
-    if (_l223) goto bb35; else goto bb36;
+    _l221 = loam_ir_lower_place(_l220);
+    _l222 = _l221;
+#line 1906
+    _l224 = (_l220 != loam_ir_NONE);
+    _l223 = _l224;
+    if (_l224) goto bb35; else goto bb36;
 bb13:;
-#line 1927
-    _l254 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l254, "packages/loam/compiler/ir.loam", 1927);
-    _l255 = ((Node *)(loam_ast_NODES.ptr))[n].op;
-    _l256 = _l255;
-#line 1928
-    _l258 = 46;
-    _l259 = (_l256 == _l258);
-    _l257 = _l259;
-    if (_l259) goto bb46; else goto bb45;
+#line 1930
+    _l262 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l262, "packages/loam/compiler/ir.loam", 1930);
+    _l263 = ((Node *)(loam_ast_NODES.ptr))[n].op;
+    _l264 = _l263;
+#line 1931
+    _l266 = 46;
+    _l267 = (_l264 == _l266);
+    _l265 = _l267;
+    if (_l267) goto bb50; else goto bb49;
 bb14:;
-#line 1974
-    _l340 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l340, "packages/loam/compiler/ir.loam", 1974);
-    _l341 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l339 = loam_ir_lower_expr(_l341);
-    _l342 = _l339;
-#line 1975
-    _l343 = loam_ir_temp(_l67);
-    _l344 = _l343;
-#line 1976
-    _l346 = 9;
-    _l345 = loam_ir_emit(_l346, _l63);
-    _l347 = _l345;
 #line 1977
-    _l348 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l347, _l348, "packages/loam/compiler/ir.loam", 1977);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l347].dst = _l344;
+    _l348 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l348, "packages/loam/compiler/ir.loam", 1977);
+    _l349 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l347 = loam_ir_lower_expr(_l349);
+    _l350 = _l347;
 #line 1978
-    _l349 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l347, _l349, "packages/loam/compiler/ir.loam", 1978);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l347].a = _l342;
+    _l351 = loam_ir_temp(_l67);
+    _l352 = _l351;
 #line 1979
-    _l350 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l350, "packages/loam/compiler/ir.loam", 1979);
-    _l351 = ((Node *)(loam_ast_NODES.ptr))[n].op;
-    _l352 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l347, _l352, "packages/loam/compiler/ir.loam", 1979);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l347].binop = _l351;
+    _l354 = 9;
+    _l353 = loam_ir_emit(_l354, _l63);
+    _l355 = _l353;
 #line 1980
-    _l353 = loam_ir_ir_subst(_l67);
-    _l354 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l347, _l354, "packages/loam/compiler/ir.loam", 1980);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l347].ty = _l353;
+    _l356 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l355, _l356, "packages/loam/compiler/ir.loam", 1980);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l355].dst = _l352;
 #line 1981
-    _l355 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l355, "packages/loam/compiler/ir.loam", 1981);
-    _l356 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
-    _l357 = (_l356 & loam_typecheck_ASTF_NO_OVERFLOW);
-    _l358 = 0;
-    _l359 = (_l357 != _l358);
-    if (_l359) goto bb66; else goto bb67;
+    _l357 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l355, _l357, "packages/loam/compiler/ir.loam", 1981);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l355].a = _l350;
+#line 1982
+    _l358 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l358, "packages/loam/compiler/ir.loam", 1982);
+    _l359 = ((Node *)(loam_ast_NODES.ptr))[n].op;
+    _l360 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l355, _l360, "packages/loam/compiler/ir.loam", 1982);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l355].binop = _l359;
+#line 1983
+    _l361 = loam_ir_ir_subst(_l67);
+    _l362 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l355, _l362, "packages/loam/compiler/ir.loam", 1983);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l355].ty = _l361;
+#line 1984
+    _l363 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l363, "packages/loam/compiler/ir.loam", 1984);
+    _l364 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
+    _l365 = (_l364 & loam_typecheck_ASTF_NO_OVERFLOW);
+    _l366 = 0;
+    _l367 = (_l365 != _l366);
+    if (_l367) goto bb70; else goto bb71;
 bb15:;
-#line 1986
-    _l364 = loam_ir_lower_incdec(n);
-    return _l364;
-bb16:;
-#line 1988
-    _l366 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l366, "packages/loam/compiler/ir.loam", 1988);
-    _l367 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l365 = loam_ir_lower_expr(_l367);
-    _l368 = _l365;
 #line 1989
-    _l369 = loam_ir_temp(_l67);
-    _l370 = _l369;
-#line 1990
-    _l372 = 19;
-    _l371 = loam_ir_emit(_l372, _l63);
-    _l373 = _l371;
+    _l372 = loam_ir_lower_incdec(n);
+    return _l372;
+bb16:;
 #line 1991
-    _l374 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l373, _l374, "packages/loam/compiler/ir.loam", 1991);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l373].dst = _l370;
+    _l374 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l374, "packages/loam/compiler/ir.loam", 1991);
+    _l375 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l373 = loam_ir_lower_expr(_l375);
+    _l376 = _l373;
 #line 1992
-    _l375 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l373, _l375, "packages/loam/compiler/ir.loam", 1992);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l373].a = _l368;
+    _l377 = loam_ir_temp(_l67);
+    _l378 = _l377;
 #line 1993
-    _l376 = loam_ir_ir_subst(_l67);
-    _l377 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l373, _l377, "packages/loam/compiler/ir.loam", 1993);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l373].ty = _l376;
+    _l380 = 19;
+    _l379 = loam_ir_emit(_l380, _l63);
+    _l381 = _l379;
 #line 1994
-    _l378 = loam_ast_ex(n);
-    _l379 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l378, _l379, "packages/loam/compiler/ir.loam", 1994);
-    _l380 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l378].conv;
-    _l381 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l373, _l381, "packages/loam/compiler/ir.loam", 1994);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l373].conv = _l380;
-#line 1996
+    _l382 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l381, _l382, "packages/loam/compiler/ir.loam", 1994);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l381].dst = _l378;
+#line 1995
     _l383 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l373, _l383, "packages/loam/compiler/ir.loam", 1996);
-    _l384 = ((Inst *)(loam_ir_SCRATCH.ptr))[_l373].conv;
-    _l385 = 0;
-    _l386 = (_l384 == _l385);
-    _l382 = _l386;
-    if (_l386) goto bb68; else goto bb69;
+    (void)loam_idx(_l381, _l383, "packages/loam/compiler/ir.loam", 1995);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l381].a = _l376;
+#line 1996
+    _l384 = loam_ir_ir_subst(_l67);
+    _l385 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l381, _l385, "packages/loam/compiler/ir.loam", 1996);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l381].ty = _l384;
+#line 1997
+    _l386 = loam_ast_ex(n);
+    _l387 = loam_ast_EXTRA.len;
+    (void)loam_idx(_l386, _l387, "packages/loam/compiler/ir.loam", 1997);
+    _l388 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l386].conv;
+    _l389 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l381, _l389, "packages/loam/compiler/ir.loam", 1997);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l381].conv = _l388;
+#line 1999
+    _l391 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l381, _l391, "packages/loam/compiler/ir.loam", 1999);
+    _l392 = ((Inst *)(loam_ir_SCRATCH.ptr))[_l381].conv;
+    _l393 = 0;
+    _l394 = (_l392 == _l393);
+    _l390 = _l394;
+    if (_l394) goto bb72; else goto bb73;
 bb17:;
-#line 2001
-    _l395 = loam_ir_lower_call(n);
-    return _l395;
+#line 2004
+    _l403 = loam_ir_lower_call(n);
+    return _l403;
 bb18:;
-#line 2003
-    _l396 = loam_ir_lower_struct_lit(n);
-    return _l396;
+#line 2006
+    _l404 = loam_ir_lower_struct_lit(n);
+    return _l404;
 bb19:;
-#line 2005
-    _l397 = loam_ir_lower_array_lit(n);
-    return _l397;
+#line 2008
+    _l405 = loam_ir_lower_array_lit(n);
+    return _l405;
 bb20:;
-#line 2007
-    _l398 = loam_ir_lower_clos_value(n);
-    return _l398;
+#line 2010
+    _l406 = loam_ir_lower_clos_value(n);
+    return _l406;
 bb21:;
-#line 2009
-    _l399 = false;
-    _l400 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l400, "packages/loam/compiler/ir.loam", 2009);
-    ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l399;
+#line 2012
+    _l407 = false;
+    _l408 = loam_ir_FNS.len;
+    (void)loam_idx(loam_ir_CF, _l408, "packages/loam/compiler/ir.loam", 2012);
+    ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l407;
     return loam_ir_NONE;
 bb22:;
 #line 1814
@@ -107343,320 +107422,338 @@ bb34:;
     _l215 = loam_ir_emit_state_get(_l210, _l63);
     return _l215;
 bb35:;
-#line 1905
-    _l226 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l226, "packages/loam/compiler/ir.loam", 1905);
-    _l227 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l225 = loam_ir_kind(_l227);
-    _l224 = loam_ir_is_place_kind(_l225);
-    _l228 = (!_l224);
-    _l222 = _l228;
+#line 1906
+    _l225 = loam_ast_NODES.len;
+    (void)loam_idx(_l220, _l225, "packages/loam/compiler/ir.loam", 1906);
+    _l226 = ((Node *)(loam_ast_NODES.ptr))[_l220].flags;
+    _l227 = (_l226 & loam_typecheck_ASTF_FN_VAL);
+    _l228 = 0;
+    _l229 = (_l227 != _l228);
+    _l223 = _l229;
     goto bb36;
 bb36:;
-    if (_l222) goto bb37; else goto bb38;
+    _l230 = _l223;
+#line 1907
+    _l232 = (_l222 == loam_ir_NONE);
+    _l231 = _l232;
+    if (_l232) goto bb37; else goto bb38;
 bb37:;
-#line 1908
-    _l230 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l230, "packages/loam/compiler/ir.loam", 1908);
-    _l231 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l229 = loam_ir_lower_expr(_l231);
-    _l232 = _l229;
-#line 1909
-    _l233 = 0;
-    _l234 = (_l232 >= _l233);
-    if (_l234) goto bb39; else goto bb40;
+    _l235 = loam_ir_kind(_l220);
+    _l234 = loam_ir_is_place_kind(_l235);
+    _l236 = (!_l234);
+    _l233 = _l236;
+    if (_l236) goto bb40; else goto bb39;
 bb38:;
-#line 1913
-    _l237 = (_l221 == loam_ir_NONE);
-    if (_l237) goto bb41; else goto bb42;
+    if (_l231) goto bb41; else goto bb42;
 bb39:;
-#line 1910
-    _l236 = loam_ir_local_ty(_l232);
-    _l235 = loam_ir_place_local(_l232, _l236);
-    _l221 = _l235;
+    _l233 = _l230;
     goto bb40;
 bb40:;
+    _l231 = _l233;
     goto bb38;
 bb41:;
-#line 1914
-    _l238 = false;
-    _l239 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l239, "packages/loam/compiler/ir.loam", 1914);
-    ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l238;
-    return loam_ir_NONE;
+#line 1911
+    _l238 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l238, "packages/loam/compiler/ir.loam", 1911);
+    _l239 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l237 = loam_ir_lower_expr(_l239);
+    _l240 = _l237;
+#line 1912
+    _l241 = 0;
+    _l242 = (_l240 >= _l241);
+    if (_l242) goto bb43; else goto bb44;
 bb42:;
-#line 1917
-    _l240 = loam_ir_temp(_l67);
-    _l241 = _l240;
-#line 1918
-    _l243 = 6;
-    _l242 = loam_ir_emit(_l243, _l63);
-    _l244 = _l242;
-#line 1919
-    _l245 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l244, _l245, "packages/loam/compiler/ir.loam", 1919);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l244].dst = _l241;
-#line 1920
-    _l246 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l244, _l246, "packages/loam/compiler/ir.loam", 1920);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l244].place = _l221;
-#line 1921
-    _l247 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l247, "packages/loam/compiler/ir.loam", 1921);
-    _l248 = ((Node *)(loam_ast_NODES.ptr))[n].op;
-    _l249 = 0;
-    _l250 = (_l248 != _l249);
-    if (_l250) goto bb43; else goto bb44;
+#line 1916
+    _l245 = (_l222 == loam_ir_NONE);
+    if (_l245) goto bb45; else goto bb46;
 bb43:;
-#line 1922
-    _l251 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l244, _l251, "packages/loam/compiler/ir.loam", 1922);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l244].bits = loam_ir_I_MUT;
+#line 1913
+    _l244 = loam_ir_local_ty(_l240);
+    _l243 = loam_ir_place_local(_l240, _l244);
+    _l222 = _l243;
     goto bb44;
 bb44:;
-#line 1924
-    _l252 = loam_ir_ir_subst(_l67);
-    _l253 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l244, _l253, "packages/loam/compiler/ir.loam", 1924);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l244].ty = _l252;
-    return _l241;
+    goto bb42;
 bb45:;
-#line 1928
-    _l260 = 48;
-    _l261 = (_l256 == _l260);
-    _l257 = _l261;
-    goto bb46;
+#line 1917
+    _l246 = false;
+    _l247 = loam_ir_FNS.len;
+    (void)loam_idx(loam_ir_CF, _l247, "packages/loam/compiler/ir.loam", 1917);
+    ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l246;
+    return loam_ir_NONE;
 bb46:;
-    if (_l257) goto bb47; else goto bb48;
+#line 1920
+    _l248 = loam_ir_temp(_l67);
+    _l249 = _l248;
+#line 1921
+    _l251 = 6;
+    _l250 = loam_ir_emit(_l251, _l63);
+    _l252 = _l250;
+#line 1922
+    _l253 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l252, _l253, "packages/loam/compiler/ir.loam", 1922);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l252].dst = _l249;
+#line 1923
+    _l254 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l252, _l254, "packages/loam/compiler/ir.loam", 1923);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l252].place = _l222;
+#line 1924
+    _l255 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l255, "packages/loam/compiler/ir.loam", 1924);
+    _l256 = ((Node *)(loam_ast_NODES.ptr))[n].op;
+    _l257 = 0;
+    _l258 = (_l256 != _l257);
+    if (_l258) goto bb47; else goto bb48;
 bb47:;
-#line 1930
-    _l262 = loam_ir_temp(_l67);
-    _l263 = _l262;
-#line 1931
-    _l265 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l265, "packages/loam/compiler/ir.loam", 1931);
-    _l266 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l264 = loam_ir_lower_expr(_l266);
-    _l267 = _l264;
-#line 1932
-    _l269 = 7;
-    _l268 = loam_ir_emit(_l269, _l63);
-    _l270 = _l268;
-#line 1933
-    _l271 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l270, _l271, "packages/loam/compiler/ir.loam", 1933);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l270].dst = _l263;
-#line 1934
-    _l272 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l270, _l272, "packages/loam/compiler/ir.loam", 1934);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l270].a = _l267;
-#line 1935
-    _l273 = loam_ir_ir_subst(_l67);
-    _l274 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l270, _l274, "packages/loam/compiler/ir.loam", 1935);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l270].ty = _l273;
-#line 1936
-    _l275 = loam_ir_new_block();
-    _l276 = _l275;
-#line 1937
-    _l277 = loam_ir_new_block();
-    _l278 = _l277;
-#line 1938
-    _l279 = 46;
-    _l280 = (_l256 == _l279);
-    if (_l280) goto bb49; else goto bb50;
+#line 1925
+    _l259 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l252, _l259, "packages/loam/compiler/ir.loam", 1925);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l252].bits = loam_ir_I_MUT;
+    goto bb48;
 bb48:;
-#line 1953
-    _l293 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l293, "packages/loam/compiler/ir.loam", 1953);
-    _l294 = ((Node *)(loam_ast_NODES.ptr))[n].a;
-    _l292 = loam_ir_lower_expr(_l294);
-    _l295 = _l292;
-#line 1954
-    _l297 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l297, "packages/loam/compiler/ir.loam", 1954);
-    _l298 = ((Node *)(loam_ast_NODES.ptr))[n].b;
-    _l296 = loam_ir_lower_expr(_l298);
-    _l299 = _l296;
-#line 1955
-    _l301 = loam_ir_tk(_l67);
-    _l302 = 2;
-    _l303 = (_l301 == _l302);
-    _l300 = _l303;
-    if (_l303) goto bb52; else goto bb53;
+#line 1927
+    _l260 = loam_ir_ir_subst(_l67);
+    _l261 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l252, _l261, "packages/loam/compiler/ir.loam", 1927);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l252].ty = _l260;
+    return _l249;
 bb49:;
-#line 1939
-    loam_ir_term_br(_l267, _l276, _l278);
-    goto bb51;
+#line 1931
+    _l268 = 48;
+    _l269 = (_l264 == _l268);
+    _l265 = _l269;
+    goto bb50;
 bb50:;
-#line 1941
-    loam_ir_term_br(_l267, _l278, _l276);
-    goto bb51;
+    if (_l265) goto bb51; else goto bb52;
 bb51:;
-#line 1943
-    loam_ir_CUR = _l276;
-#line 1944
-    _l282 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l282, "packages/loam/compiler/ir.loam", 1944);
-    _l283 = ((Node *)(loam_ast_NODES.ptr))[n].b;
-    _l281 = loam_ir_lower_expr(_l283);
-    _l284 = _l281;
-#line 1945
-    _l286 = 7;
-    _l285 = loam_ir_emit(_l286, _l63);
-    _l287 = _l285;
-#line 1946
-    _l288 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l287, _l288, "packages/loam/compiler/ir.loam", 1946);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l287].dst = _l263;
-#line 1947
-    _l289 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l287, _l289, "packages/loam/compiler/ir.loam", 1947);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l287].a = _l284;
-#line 1948
-    _l290 = loam_ir_ir_subst(_l67);
-    _l291 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l287, _l291, "packages/loam/compiler/ir.loam", 1948);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l287].ty = _l290;
-#line 1949
-    loam_ir_term_jmp(_l278);
-#line 1950
-    loam_ir_CUR = _l278;
-    return _l263;
+#line 1933
+    _l270 = loam_ir_temp(_l67);
+    _l271 = _l270;
+#line 1934
+    _l273 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l273, "packages/loam/compiler/ir.loam", 1934);
+    _l274 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l272 = loam_ir_lower_expr(_l274);
+    _l275 = _l272;
+#line 1935
+    _l277 = 7;
+    _l276 = loam_ir_emit(_l277, _l63);
+    _l278 = _l276;
+#line 1936
+    _l279 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l278, _l279, "packages/loam/compiler/ir.loam", 1936);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l278].dst = _l271;
+#line 1937
+    _l280 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l278, _l280, "packages/loam/compiler/ir.loam", 1937);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l278].a = _l275;
+#line 1938
+    _l281 = loam_ir_ir_subst(_l67);
+    _l282 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l278, _l282, "packages/loam/compiler/ir.loam", 1938);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l278].ty = _l281;
+#line 1939
+    _l283 = loam_ir_new_block();
+    _l284 = _l283;
+#line 1940
+    _l285 = loam_ir_new_block();
+    _l286 = _l285;
+#line 1941
+    _l287 = 46;
+    _l288 = (_l264 == _l287);
+    if (_l288) goto bb53; else goto bb54;
 bb52:;
 #line 1956
-    _l308 = 18;
-    _l309 = (_l256 == _l308);
-    _l307 = _l309;
-    if (_l309) goto bb55; else goto bb54;
-bb53:;
-#line 1955
-    _l318 = _l300;
+    _l301 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l301, "packages/loam/compiler/ir.loam", 1956);
+    _l302 = ((Node *)(loam_ast_NODES.ptr))[n].a;
+    _l300 = loam_ir_lower_expr(_l302);
+    _l303 = _l300;
 #line 1957
-    _l319 = loam_ir_temp(_l67);
-    _l320 = _l319;
+    _l305 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l305, "packages/loam/compiler/ir.loam", 1957);
+    _l306 = ((Node *)(loam_ast_NODES.ptr))[n].b;
+    _l304 = loam_ir_lower_expr(_l306);
+    _l307 = _l304;
 #line 1958
-    _l322 = 8;
-    _l321 = loam_ir_emit(_l322, _l63);
-    _l323 = _l321;
-#line 1959
-    _l324 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l323, _l324, "packages/loam/compiler/ir.loam", 1959);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l323].dst = _l320;
-#line 1960
-    _l325 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l323, _l325, "packages/loam/compiler/ir.loam", 1960);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l323].a = _l295;
-#line 1961
-    _l326 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l323, _l326, "packages/loam/compiler/ir.loam", 1961);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l323].b = _l299;
-#line 1962
-    _l327 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l323, _l327, "packages/loam/compiler/ir.loam", 1962);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l323].binop = _l256;
-#line 1963
-    _l328 = loam_ir_ir_subst(_l67);
-    _l329 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l323, _l329, "packages/loam/compiler/ir.loam", 1963);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l323].ty = _l328;
-    if (_l318) goto bb62; else goto bb63;
+    _l309 = loam_ir_tk(_l67);
+    _l310 = 2;
+    _l311 = (_l309 == _l310);
+    _l308 = _l311;
+    if (_l311) goto bb56; else goto bb57;
+bb53:;
+#line 1942
+    loam_ir_term_br(_l275, _l284, _l286);
+    goto bb55;
 bb54:;
-#line 1956
-    _l310 = 19;
-    _l311 = (_l256 == _l310);
-    _l307 = _l311;
+#line 1944
+    loam_ir_term_br(_l275, _l286, _l284);
     goto bb55;
 bb55:;
-    _l306 = _l307;
-    if (_l307) goto bb57; else goto bb56;
+#line 1946
+    loam_ir_CUR = _l284;
+#line 1947
+    _l290 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l290, "packages/loam/compiler/ir.loam", 1947);
+    _l291 = ((Node *)(loam_ast_NODES.ptr))[n].b;
+    _l289 = loam_ir_lower_expr(_l291);
+    _l292 = _l289;
+#line 1948
+    _l294 = 7;
+    _l293 = loam_ir_emit(_l294, _l63);
+    _l295 = _l293;
+#line 1949
+    _l296 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l295, _l296, "packages/loam/compiler/ir.loam", 1949);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l295].dst = _l271;
+#line 1950
+    _l297 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l295, _l297, "packages/loam/compiler/ir.loam", 1950);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l295].a = _l292;
+#line 1951
+    _l298 = loam_ir_ir_subst(_l67);
+    _l299 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l295, _l299, "packages/loam/compiler/ir.loam", 1951);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l295].ty = _l298;
+#line 1952
+    loam_ir_term_jmp(_l286);
+#line 1953
+    loam_ir_CUR = _l286;
+    return _l271;
 bb56:;
-    _l312 = 20;
-    _l313 = (_l256 == _l312);
-    _l306 = _l313;
-    goto bb57;
+#line 1959
+    _l316 = 18;
+    _l317 = (_l264 == _l316);
+    _l315 = _l317;
+    if (_l317) goto bb59; else goto bb58;
 bb57:;
-    _l305 = _l306;
-    if (_l306) goto bb59; else goto bb58;
+#line 1958
+    _l326 = _l308;
+#line 1960
+    _l327 = loam_ir_temp(_l67);
+    _l328 = _l327;
+#line 1961
+    _l330 = 8;
+    _l329 = loam_ir_emit(_l330, _l63);
+    _l331 = _l329;
+#line 1962
+    _l332 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l331, _l332, "packages/loam/compiler/ir.loam", 1962);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l331].dst = _l328;
+#line 1963
+    _l333 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l331, _l333, "packages/loam/compiler/ir.loam", 1963);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l331].a = _l303;
+#line 1964
+    _l334 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l331, _l334, "packages/loam/compiler/ir.loam", 1964);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l331].b = _l307;
+#line 1965
+    _l335 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l331, _l335, "packages/loam/compiler/ir.loam", 1965);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l331].binop = _l264;
+#line 1966
+    _l336 = loam_ir_ir_subst(_l67);
+    _l337 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l331, _l337, "packages/loam/compiler/ir.loam", 1966);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l331].ty = _l336;
+    if (_l326) goto bb66; else goto bb67;
 bb58:;
-    _l314 = 21;
-    _l315 = (_l256 == _l314);
-    _l305 = _l315;
+#line 1959
+    _l318 = 19;
+    _l319 = (_l264 == _l318);
+    _l315 = _l319;
     goto bb59;
 bb59:;
-    _l304 = _l305;
-    if (_l305) goto bb61; else goto bb60;
+    _l314 = _l315;
+    if (_l315) goto bb61; else goto bb60;
 bb60:;
-    _l316 = 22;
-    _l317 = (_l256 == _l316);
-    _l304 = _l317;
+    _l320 = 20;
+    _l321 = (_l264 == _l320);
+    _l314 = _l321;
     goto bb61;
 bb61:;
-#line 1955
-    _l300 = _l304;
-    goto bb53;
+    _l313 = _l314;
+    if (_l314) goto bb63; else goto bb62;
 bb62:;
-#line 1965
-    _l330 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l323, _l330, "packages/loam/compiler/ir.loam", 1965);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l323].bits = loam_ir_I_CHECKED;
-#line 1966
-    loam_ir_fold_check(n, _l323, _l256);
-#line 1968
-    _l331 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l331, "packages/loam/compiler/ir.loam", 1968);
-    _l332 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
-    _l334 = (_l332 & loam_typecheck_ASTF_NO_OVERFLOW);
-    _l335 = 0;
-    _l336 = (_l334 != _l335);
-    if (_l336) goto bb64; else goto bb65;
+    _l322 = 21;
+    _l323 = (_l264 == _l322);
+    _l313 = _l323;
+    goto bb63;
 bb63:;
-    return _l320;
+    _l312 = _l313;
+    if (_l313) goto bb65; else goto bb64;
 bb64:;
-#line 1969
-    _l337 = 0;
-    _l338 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l323, _l338, "packages/loam/compiler/ir.loam", 1969);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l323].bits = _l337;
+    _l324 = 22;
+    _l325 = (_l264 == _l324);
+    _l312 = _l325;
     goto bb65;
 bb65:;
-    goto bb63;
+#line 1958
+    _l308 = _l312;
+    goto bb57;
 bb66:;
-#line 1982
-    _l360 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l347, _l360, "packages/loam/compiler/ir.loam", 1982);
-    _l361 = ((Inst *)(loam_ir_SCRATCH.ptr))[_l347].bits;
-    _l362 = (_l361 | loam_ir_I_NO_TRAP);
-    _l363 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l347, _l363, "packages/loam/compiler/ir.loam", 1982);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l347].bits = _l362;
-    goto bb67;
+#line 1968
+    _l338 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l331, _l338, "packages/loam/compiler/ir.loam", 1968);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l331].bits = loam_ir_I_CHECKED;
+#line 1969
+    loam_ir_fold_check(n, _l331, _l264);
+#line 1971
+    _l339 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l339, "packages/loam/compiler/ir.loam", 1971);
+    _l340 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
+    _l342 = (_l340 & loam_typecheck_ASTF_NO_OVERFLOW);
+    _l343 = 0;
+    _l344 = (_l342 != _l343);
+    if (_l344) goto bb68; else goto bb69;
 bb67:;
-    return _l344;
+    return _l328;
 bb68:;
-#line 1996
-    _l387 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l387, "packages/loam/compiler/ir.loam", 1996);
-    _l388 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
-    _l390 = (_l388 & loam_typecheck_ASTF_CONV_SAFE);
-    _l391 = 0;
-    _l392 = (_l390 != _l391);
-    _l382 = _l392;
+#line 1972
+    _l345 = 0;
+    _l346 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l331, _l346, "packages/loam/compiler/ir.loam", 1972);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l331].bits = _l345;
     goto bb69;
 bb69:;
-    if (_l382) goto bb70; else goto bb71;
+    goto bb67;
 bb70:;
-#line 1997
-    _l393 = 1;
-    _l394 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l373, _l394, "packages/loam/compiler/ir.loam", 1997);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l373].conv = _l393;
+#line 1985
+    _l368 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l355, _l368, "packages/loam/compiler/ir.loam", 1985);
+    _l369 = ((Inst *)(loam_ir_SCRATCH.ptr))[_l355].bits;
+    _l370 = (_l369 | loam_ir_I_NO_TRAP);
+    _l371 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l355, _l371, "packages/loam/compiler/ir.loam", 1985);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l355].bits = _l370;
     goto bb71;
 bb71:;
-    return _l370;
+    return _l352;
+bb72:;
+#line 1999
+    _l395 = loam_ast_NODES.len;
+    (void)loam_idx(n, _l395, "packages/loam/compiler/ir.loam", 1999);
+    _l396 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
+    _l398 = (_l396 & loam_typecheck_ASTF_CONV_SAFE);
+    _l399 = 0;
+    _l400 = (_l398 != _l399);
+    _l390 = _l400;
+    goto bb73;
+bb73:;
+    if (_l390) goto bb74; else goto bb75;
+bb74:;
+#line 2000
+    _l401 = 1;
+    _l402 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l381, _l402, "packages/loam/compiler/ir.loam", 2000);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l381].conv = _l401;
+    goto bb75;
+bb75:;
+    return _l378;
 }
 
-#line 2014
+#line 2017
 int32_t loam_ir_lower_incdec(int32_t n) {
     int32_t _l60;
     Loc _l61;
@@ -107781,33 +107878,33 @@ int32_t loam_ir_lower_incdec(int32_t n) {
     int32_t _l182;
     int32_t _l183;
 bb0:;
-#line 2015
+#line 2018
     _l60 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2015);
+    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2018);
     _l61 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l62 = _l61;
-#line 2016
+#line 2019
     _l64 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2016);
+    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2019);
     _l65 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l66 = _l65;
-#line 2017
+#line 2020
     _l67 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2017);
+    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2020);
     _l68 = ((Node *)(loam_ast_NODES.ptr))[n].op;
     _l69 = 0;
     _l70 = (_l68 != _l69);
     _l71 = _l70;
-#line 2018
+#line 2021
     _l72 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l72, "packages/loam/compiler/ir.loam", 2018);
+    (void)loam_idx(n, _l72, "packages/loam/compiler/ir.loam", 2021);
     _l73 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].aux;
     _l74 = 0;
     _l75 = (_l73 != _l74);
     _l76 = _l75;
     if (_l71) goto bb1; else goto bb2;
 bb1:;
-#line 2019
+#line 2022
     _l78 = 19;
     _l77 = _l78;
     goto bb3;
@@ -107817,56 +107914,56 @@ bb2:;
     goto bb3;
 bb3:;
     _l80 = _l77;
-#line 2020
+#line 2023
     _l81 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l81, "packages/loam/compiler/ir.loam", 2020);
+    (void)loam_idx(n, _l81, "packages/loam/compiler/ir.loam", 2023);
     _l82 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l83 = _l82;
-#line 2022
+#line 2025
     _l84 = loam_ir_ident_is_state(_l83);
     if (_l84) goto bb4; else goto bb5;
 bb4:;
-#line 2023
+#line 2026
     _l85 = loam_ir_state_sig_local(_l83);
     _l86 = _l85;
-#line 2024
+#line 2027
     _l87 = 0;
     _l88 = (_l86 < _l87);
     if (_l88) goto bb6; else goto bb7;
 bb5:;
-#line 2034
+#line 2037
     _l103 = loam_ir_lower_place(_l83);
     _l104 = _l103;
-#line 2035
+#line 2038
     _l105 = (_l104 == loam_ir_NONE);
     if (_l105) goto bb11; else goto bb12;
 bb6:;
-#line 2025
+#line 2028
     _l89 = false;
     _l90 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l90, "packages/loam/compiler/ir.loam", 2025);
+    (void)loam_idx(loam_ir_CF, _l90, "packages/loam/compiler/ir.loam", 2028);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l89;
     return loam_ir_NONE;
 bb7:;
-#line 2028
+#line 2031
     _l91 = loam_ir_emit_state_get(_l86, _l62);
     _l92 = _l91;
-#line 2029
+#line 2032
     _l94 = 1;
     _l95 = (int64_t)_l94;
     _l96 = loam_types_ty_int();
     _l93 = loam_ir_const_int(_l95, _l96, _l62);
     _l97 = _l93;
-#line 2030
+#line 2033
     _l99 = loam_types_ty_int();
     _l100 = true;
     _l98 = loam_ir_bin(_l80, _l92, _l97, _l99, _l100, _l62);
     _l101 = _l98;
-#line 2031
+#line 2034
     loam_ir_emit_state_set(_l86, _l101, _l62);
     if (_l76) goto bb8; else goto bb9;
 bb8:;
-#line 2032
+#line 2035
     _l102 = _l92;
     goto bb10;
 bb9:;
@@ -107875,18 +107972,18 @@ bb9:;
 bb10:;
     return _l102;
 bb11:;
-#line 2036
+#line 2039
     _l106 = false;
     _l107 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l107, "packages/loam/compiler/ir.loam", 2036);
+    (void)loam_idx(loam_ir_CF, _l107, "packages/loam/compiler/ir.loam", 2039);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l106;
     return loam_ir_NONE;
 bb12:;
-#line 2039
+#line 2042
     _l108 = loam_ir_NONE;
-#line 2040
+#line 2043
     _l109 = loam_ir_PLACES.len;
-    (void)loam_idx(_l104, _l109, "packages/loam/compiler/ir.loam", 2040);
+    (void)loam_idx(_l104, _l109, "packages/loam/compiler/ir.loam", 2043);
     _l110 = ((Place *)(loam_ir_PLACES.ptr))[_l104].kind;
     _l111 = 0;
     _l112 = (_l110 == _l111);
@@ -107894,145 +107991,145 @@ bb12:;
 bb13:;
     if (_l76) goto bb16; else goto bb17;
 bb14:;
-#line 2053
+#line 2056
     _l126 = loam_ir_temp(_l66);
     _l127 = _l126;
-#line 2054
+#line 2057
     _l129 = 4;
     _l128 = loam_ir_emit(_l129, _l62);
     _l130 = _l128;
-#line 2055
+#line 2058
     _l131 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l130, _l131, "packages/loam/compiler/ir.loam", 2055);
+    (void)loam_idx(_l130, _l131, "packages/loam/compiler/ir.loam", 2058);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l130].dst = _l127;
-#line 2056
+#line 2059
     _l132 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l130, _l132, "packages/loam/compiler/ir.loam", 2056);
+    (void)loam_idx(_l130, _l132, "packages/loam/compiler/ir.loam", 2059);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l130].place = _l104;
-#line 2057
+#line 2060
     _l133 = loam_ir_ir_subst(_l66);
     _l134 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l130, _l134, "packages/loam/compiler/ir.loam", 2057);
+    (void)loam_idx(_l130, _l134, "packages/loam/compiler/ir.loam", 2060);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l130].ty = _l133;
-#line 2058
+#line 2061
     _l108 = _l127;
     goto bb15;
 bb15:;
-#line 2060
+#line 2063
     _l135 = loam_ir_temp(_l66);
     _l136 = _l135;
-#line 2061
+#line 2064
     _l137 = loam_ir_tk(_l66);
     _l138 = 3;
     _l139 = (_l137 == _l138);
     if (_l139) goto bb19; else goto bb20;
 bb16:;
-#line 2043
+#line 2046
     _l113 = loam_ir_temp(_l66);
     _l114 = _l113;
-#line 2044
+#line 2047
     _l116 = 7;
     _l115 = loam_ir_emit(_l116, _l62);
     _l117 = _l115;
-#line 2045
+#line 2048
     _l118 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l117, _l118, "packages/loam/compiler/ir.loam", 2045);
+    (void)loam_idx(_l117, _l118, "packages/loam/compiler/ir.loam", 2048);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l117].dst = _l114;
-#line 2046
+#line 2049
     _l119 = loam_ir_PLACES.len;
-    (void)loam_idx(_l104, _l119, "packages/loam/compiler/ir.loam", 2046);
+    (void)loam_idx(_l104, _l119, "packages/loam/compiler/ir.loam", 2049);
     _l120 = ((Place *)(loam_ir_PLACES.ptr))[_l104].local;
     _l121 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l117, _l121, "packages/loam/compiler/ir.loam", 2046);
+    (void)loam_idx(_l117, _l121, "packages/loam/compiler/ir.loam", 2049);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l117].a = _l120;
-#line 2047
+#line 2050
     _l122 = loam_ir_ir_subst(_l66);
     _l123 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l117, _l123, "packages/loam/compiler/ir.loam", 2047);
+    (void)loam_idx(_l117, _l123, "packages/loam/compiler/ir.loam", 2050);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l117].ty = _l122;
-#line 2048
+#line 2051
     _l108 = _l114;
     goto bb18;
 bb17:;
-#line 2050
+#line 2053
     _l124 = loam_ir_PLACES.len;
-    (void)loam_idx(_l104, _l124, "packages/loam/compiler/ir.loam", 2050);
+    (void)loam_idx(_l104, _l124, "packages/loam/compiler/ir.loam", 2053);
     _l125 = ((Place *)(loam_ir_PLACES.ptr))[_l104].local;
     _l108 = _l125;
     goto bb18;
 bb18:;
     goto bb15;
 bb19:;
-#line 2062
+#line 2065
     _l141 = 3;
     _l140 = loam_ir_emit(_l141, _l62);
     _l142 = _l140;
-#line 2063
+#line 2066
     _l143 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l142, _l143, "packages/loam/compiler/ir.loam", 2063);
+    (void)loam_idx(_l142, _l143, "packages/loam/compiler/ir.loam", 2066);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l142].dst = _l136;
-#line 2064
+#line 2067
     _l144 = 1.0;
     _l145 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l142, _l145, "packages/loam/compiler/ir.loam", 2064);
+    (void)loam_idx(_l142, _l145, "packages/loam/compiler/ir.loam", 2067);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l142].fimm = _l144;
-#line 2065
+#line 2068
     _l146 = loam_ir_ir_subst(_l66);
     _l147 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l142, _l147, "packages/loam/compiler/ir.loam", 2065);
+    (void)loam_idx(_l142, _l147, "packages/loam/compiler/ir.loam", 2068);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l142].ty = _l146;
     goto bb21;
 bb20:;
-#line 2067
+#line 2070
     _l149 = 0;
     _l148 = loam_ir_emit(_l149, _l62);
     _l150 = _l148;
-#line 2068
+#line 2071
     _l151 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l150, _l151, "packages/loam/compiler/ir.loam", 2068);
+    (void)loam_idx(_l150, _l151, "packages/loam/compiler/ir.loam", 2071);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l150].dst = _l136;
-#line 2069
+#line 2072
     _l152 = 1;
     _l153 = (int64_t)_l152;
     _l154 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l150, _l154, "packages/loam/compiler/ir.loam", 2069);
+    (void)loam_idx(_l150, _l154, "packages/loam/compiler/ir.loam", 2072);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l150].imm = _l153;
-#line 2070
+#line 2073
     _l155 = loam_ir_ir_subst(_l66);
     _l156 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l150, _l156, "packages/loam/compiler/ir.loam", 2070);
+    (void)loam_idx(_l150, _l156, "packages/loam/compiler/ir.loam", 2073);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l150].ty = _l155;
     goto bb21;
 bb21:;
-#line 2072
+#line 2075
     _l157 = loam_ir_temp(_l66);
     _l158 = _l157;
-#line 2073
+#line 2076
     _l160 = 8;
     _l159 = loam_ir_emit(_l160, _l62);
     _l161 = _l159;
-#line 2074
-    _l162 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l161, _l162, "packages/loam/compiler/ir.loam", 2074);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].dst = _l158;
-#line 2075
-    _l163 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l161, _l163, "packages/loam/compiler/ir.loam", 2075);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].a = _l108;
-#line 2076
-    _l164 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l161, _l164, "packages/loam/compiler/ir.loam", 2076);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].b = _l136;
 #line 2077
-    _l165 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l161, _l165, "packages/loam/compiler/ir.loam", 2077);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].binop = _l80;
+    _l162 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l161, _l162, "packages/loam/compiler/ir.loam", 2077);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].dst = _l158;
 #line 2078
+    _l163 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l161, _l163, "packages/loam/compiler/ir.loam", 2078);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].a = _l108;
+#line 2079
+    _l164 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l161, _l164, "packages/loam/compiler/ir.loam", 2079);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].b = _l136;
+#line 2080
+    _l165 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l161, _l165, "packages/loam/compiler/ir.loam", 2080);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].binop = _l80;
+#line 2081
     _l166 = loam_ir_ir_subst(_l66);
     _l167 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l161, _l167, "packages/loam/compiler/ir.loam", 2078);
+    (void)loam_idx(_l161, _l167, "packages/loam/compiler/ir.loam", 2081);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].ty = _l166;
-#line 2079
+#line 2082
     _l170 = (_l66 != loam_types_NO_TYPE);
     _l168 = _l170;
     if (_l170) goto bb22; else goto bb23;
@@ -108045,33 +108142,33 @@ bb22:;
 bb23:;
     if (_l168) goto bb24; else goto bb25;
 bb24:;
-#line 2080
+#line 2083
     _l174 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l161, _l174, "packages/loam/compiler/ir.loam", 2080);
+    (void)loam_idx(_l161, _l174, "packages/loam/compiler/ir.loam", 2083);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l161].bits = loam_ir_I_CHECKED;
     goto bb25;
 bb25:;
-#line 2082
+#line 2085
     _l176 = 5;
     _l175 = loam_ir_emit(_l176, _l62);
     _l177 = _l175;
-#line 2083
+#line 2086
     _l178 = loam_ir_clone_place(_l104);
     _l179 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l177, _l179, "packages/loam/compiler/ir.loam", 2083);
+    (void)loam_idx(_l177, _l179, "packages/loam/compiler/ir.loam", 2086);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l177].place = _l178;
-#line 2084
+#line 2087
     _l180 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l177, _l180, "packages/loam/compiler/ir.loam", 2084);
+    (void)loam_idx(_l177, _l180, "packages/loam/compiler/ir.loam", 2087);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l177].a = _l158;
-#line 2085
+#line 2088
     _l181 = loam_ir_ir_subst(_l66);
     _l182 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l177, _l182, "packages/loam/compiler/ir.loam", 2085);
+    (void)loam_idx(_l177, _l182, "packages/loam/compiler/ir.loam", 2088);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l177].ty = _l181;
     if (_l76) goto bb26; else goto bb27;
 bb26:;
-#line 2086
+#line 2089
     _l183 = _l108;
     goto bb28;
 bb27:;
@@ -108081,7 +108178,7 @@ bb28:;
     return _l183;
 }
 
-#line 2089
+#line 2092
 int32_t loam_ir_lower_struct_lit(int32_t n) {
     int32_t _l60;
     Loc _l61;
@@ -108204,35 +108301,35 @@ int32_t loam_ir_lower_struct_lit(int32_t n) {
     int32_t _l182;
     int32_t _l183;
 bb0:;
-#line 2090
+#line 2093
     _l60 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2090);
+    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2093);
     _l61 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l62 = _l61;
-#line 2091
+#line 2094
     _l64 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2091);
+    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2094);
     _l65 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l66 = _l65;
-#line 2092
+#line 2095
     _l67 = loam_ir_ir_subst(_l66);
     _l68 = _l67;
-#line 2093
+#line 2096
     _l69 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l69, "packages/loam/compiler/ir.loam", 2093);
+    (void)loam_idx(n, _l69, "packages/loam/compiler/ir.loam", 2096);
     _l70 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l70);
     _l71 = loam_vec_retain(&_l70);
-#line 2094
+#line 2097
     _l72 = loam_ir_tk(_l68);
     _l73 = 8;
     _l74 = (_l72 == _l73);
     _l75 = _l74;
     if (_l75) goto bb1; else goto bb2;
 bb1:;
-#line 2095
+#line 2098
     _l78 = loam_types_TYPES.len;
-    (void)loam_idx(_l68, _l78, "packages/loam/compiler/ir.loam", 2095);
+    (void)loam_idx(_l68, _l78, "packages/loam/compiler/ir.loam", 2098);
     _l79 = ((Ty *)(loam_types_TYPES.ptr))[_l68].field_names.len;
     _l76 = _l79;
     goto bb3;
@@ -108244,7 +108341,7 @@ bb3:;
     _l81 = _l76;
     if (_l75) goto bb4; else goto bb5;
 bb4:;
-#line 2096
+#line 2099
     _l83 = loam_ir_kid_of_field(n, _l68);
     _l82 = loam_vec_retain(&_l83);
     goto bb6;
@@ -108254,64 +108351,64 @@ bb5:;
     goto bb6;
 bb6:;
     _l85 = loam_vec_retain(&_l82);
-#line 2097
+#line 2100
     _l87 = &_l85;
     _l86 = loam_ir_lit_template(n, _l68, _l87);
     _l88 = loam_vec_move(&_l86);
-#line 2098
+#line 2101
     _l89 = _l88.len;
     _l90 = 0;
     _l91 = (_l89 > _l90);
     _l92 = _l91;
-#line 2099
+#line 2102
     _l93 = loam_vec_new();
     _l94 = loam_vec_move(&_l93);
     if (_l75) goto bb7; else goto bb8;
 bb7:;
-#line 2101
+#line 2104
     _l95 = 0;
     _l96 = _l95;
     goto bb10;
 bb8:;
-#line 2117
+#line 2120
     _l133 = 0;
     _l134 = _l133;
     goto bb26;
 bb9:;
-#line 2121
+#line 2124
     _l142 = loam_ir_temp(_l66);
     _l143 = _l142;
-#line 2122
+#line 2125
     _l145 = 15;
     _l144 = loam_ir_emit(_l145, _l62);
     _l146 = _l144;
-#line 2123
+#line 2126
     _l147 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l146, _l147, "packages/loam/compiler/ir.loam", 2123);
+    (void)loam_idx(_l146, _l147, "packages/loam/compiler/ir.loam", 2126);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l146].dst = _l143;
-#line 2124
+#line 2127
         {
         loam_vec_retain(&_l94);
     loam_ir_set_args(_l146, _l94);
     }
-#line 2125
+#line 2128
     _l148 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l146, _l148, "packages/loam/compiler/ir.loam", 2125);
+    (void)loam_idx(_l146, _l148, "packages/loam/compiler/ir.loam", 2128);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l146].ty = _l68;
     if (_l92) goto bb30; else goto bb31;
 bb10:;
-#line 2101
+#line 2104
     _l97 = (_l96 < _l81);
     if (_l97) goto bb11; else goto bb13;
 bb11:;
-#line 2102
+#line 2105
     _l98 = &_l94;
-    loam_vec_push(_l98, &loam_ir_NONE, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2102);
-#line 2103
+    loam_vec_push(_l98, &loam_ir_NONE, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2105);
+#line 2106
     _l99 = _l92;
     if (_l92) goto bb14; else goto bb15;
 bb12:;
-#line 2101
+#line 2104
     _l131 = 1;
     _l132 = (_l96 + _l131);
     _l96 = _l132;
@@ -108319,9 +108416,9 @@ bb12:;
 bb13:;
     goto bb9;
 bb14:;
-#line 2103
+#line 2106
     _l100 = _l88.len;
-    (void)loam_idx(_l96, _l100, "packages/loam/compiler/ir.loam", 2103);
+    (void)loam_idx(_l96, _l100, "packages/loam/compiler/ir.loam", 2106);
     _l101 = ((int32_t *)(_l88.ptr))[_l96];
     _l102 = (_l101 != loam_ir_NONE);
     _l99 = _l102;
@@ -108331,29 +108428,29 @@ bb15:;
 bb16:;
     goto bb12;
 bb17:;
-#line 2106
+#line 2109
     _l103 = _l85.len;
-    (void)loam_idx(_l96, _l103, "packages/loam/compiler/ir.loam", 2106);
+    (void)loam_idx(_l96, _l103, "packages/loam/compiler/ir.loam", 2109);
     _l104 = ((int32_t *)(_l85.ptr))[_l96];
     _l105 = (_l104 != loam_ir_NONE);
     if (_l105) goto bb18; else goto bb19;
 bb18:;
-#line 2107
+#line 2110
     _l107 = _l85.len;
-    (void)loam_idx(_l96, _l107, "packages/loam/compiler/ir.loam", 2107);
+    (void)loam_idx(_l96, _l107, "packages/loam/compiler/ir.loam", 2110);
     _l108 = ((int32_t *)(_l85.ptr))[_l96];
     _l109 = _l71.len;
-    (void)loam_idx(_l108, _l109, "packages/loam/compiler/ir.loam", 2107);
+    (void)loam_idx(_l108, _l109, "packages/loam/compiler/ir.loam", 2110);
     _l110 = ((int32_t *)(_l71.ptr))[_l108];
     _l106 = loam_ir_lower_expr(_l110);
     _l111 = _l94.len;
-    (void)loam_idx(_l96, _l111, "packages/loam/compiler/ir.loam", 2107);
+    (void)loam_idx(_l96, _l111, "packages/loam/compiler/ir.loam", 2110);
     ((int32_t *)(_l94.ptr))[_l96] = _l106;
     goto bb19;
 bb19:;
-#line 2110
+#line 2113
     _l114 = _l94.len;
-    (void)loam_idx(_l96, _l114, "packages/loam/compiler/ir.loam", 2110);
+    (void)loam_idx(_l96, _l114, "packages/loam/compiler/ir.loam", 2113);
     _l115 = ((int32_t *)(_l94.ptr))[_l96];
     _l116 = 0;
     _l117 = (_l115 < _l116);
@@ -108361,7 +108458,7 @@ bb19:;
     if (_l117) goto bb20; else goto bb21;
 bb20:;
     _l118 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l118, "packages/loam/compiler/ir.loam", 2110);
+    (void)loam_idx(n, _l118, "packages/loam/compiler/ir.loam", 2113);
     _l119 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].marks;
     _l121 = (_l119 & loam_ast_M_ZERO_REST);
     _l122 = 0;
@@ -108378,38 +108475,38 @@ bb22:;
 bb23:;
     if (_l112) goto bb24; else goto bb25;
 bb24:;
-#line 2111
+#line 2114
     _l126 = loam_types_TYPES.len;
-    (void)loam_idx(_l68, _l126, "packages/loam/compiler/ir.loam", 2111);
+    (void)loam_idx(_l68, _l126, "packages/loam/compiler/ir.loam", 2114);
     _l127 = ((Ty *)(loam_types_TYPES.ptr))[_l68].field_types.len;
-    (void)loam_idx(_l96, _l127, "packages/loam/compiler/ir.loam", 2111);
+    (void)loam_idx(_l96, _l127, "packages/loam/compiler/ir.loam", 2114);
     _l128 = ((int32_t *)(((Ty *)(loam_types_TYPES.ptr))[_l68].field_types.ptr))[_l96];
     _l125 = loam_ir_temp(_l128);
     _l129 = _l125;
-#line 2112
+#line 2115
     loam_ir_set_flag(_l129, loam_ir_L_ZERO_INIT);
-#line 2113
+#line 2116
     _l130 = _l94.len;
-    (void)loam_idx(_l96, _l130, "packages/loam/compiler/ir.loam", 2113);
+    (void)loam_idx(_l96, _l130, "packages/loam/compiler/ir.loam", 2116);
     ((int32_t *)(_l94.ptr))[_l96] = _l129;
     goto bb25;
 bb25:;
     goto bb12;
 bb26:;
-#line 2117
+#line 2120
     _l135 = (_l134 < _l81);
     if (_l135) goto bb27; else goto bb29;
 bb27:;
-#line 2118
+#line 2121
     _l136 = &_l94;
     _l138 = _l71.len;
-    (void)loam_idx(_l134, _l138, "packages/loam/compiler/ir.loam", 2118);
+    (void)loam_idx(_l134, _l138, "packages/loam/compiler/ir.loam", 2121);
     _l139 = ((int32_t *)(_l71.ptr))[_l134];
     _l137 = loam_ir_lower_expr(_l139);
-    loam_vec_push(_l136, &_l137, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2118);
+    loam_vec_push(_l136, &_l137, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2121);
     goto bb28;
 bb28:;
-#line 2117
+#line 2120
     _l140 = 1;
     _l141 = (_l134 + _l140);
     _l134 = _l141;
@@ -108417,33 +108514,33 @@ bb28:;
 bb29:;
     goto bb9;
 bb30:;
-#line 2127
+#line 2130
     _l149 = loam_ir_DFLT.len;
     _l150 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l146, _l150, "packages/loam/compiler/ir.loam", 2127);
+    (void)loam_idx(_l146, _l150, "packages/loam/compiler/ir.loam", 2130);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l146].dflt = _l149;
-#line 2128
+#line 2131
     _l151 = 0;
     _l152 = _l88.len;
     _l153 = _l151;
     goto bb32;
 bb31:;
-#line 2132
+#line 2135
     _l159 = 0;
     _l160 = _l159;
     goto bb36;
 bb32:;
-#line 2128
+#line 2131
     _l154 = (_l153 < _l152);
     if (_l154) goto bb33; else goto bb35;
 bb33:;
-#line 2129
+#line 2132
     _l155 = &loam_ir_DFLT;
     _l156 = ((int32_t *)(_l88.ptr))[_l153];
-    loam_vec_push(_l155, &_l156, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2129);
+    loam_vec_push(_l155, &_l156, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2132);
     goto bb34;
 bb34:;
-#line 2128
+#line 2131
     _l157 = 1;
     _l158 = (_l153 + _l157);
     _l153 = _l158;
@@ -108451,28 +108548,28 @@ bb34:;
 bb35:;
     goto bb31;
 bb36:;
-#line 2132
+#line 2135
     _l161 = (_l160 < _l81);
     if (_l161) goto bb37; else goto bb39;
 bb37:;
-#line 2133
+#line 2136
     _l162 = _l94.len;
-    (void)loam_idx(_l160, _l162, "packages/loam/compiler/ir.loam", 2133);
+    (void)loam_idx(_l160, _l162, "packages/loam/compiler/ir.loam", 2136);
     _l163 = ((int32_t *)(_l94.ptr))[_l160];
     _l164 = _l163;
-#line 2134
+#line 2137
     _l166 = loam_ir_is_local(_l164);
     _l167 = (!_l166);
     _l165 = _l167;
     if (_l167) goto bb41; else goto bb40;
 bb38:;
-#line 2132
+#line 2135
     _l182 = 1;
     _l183 = (_l160 + _l182);
     _l160 = _l183;
     goto bb36;
 bb39:;
-#line 2147
+#line 2150
     loam_vec_drop(&_l94);
     loam_vec_drop(&_l93);
     loam_vec_drop(&_l88);
@@ -108485,7 +108582,7 @@ bb39:;
     loam_vec_drop(&_l70);
     return _l143;
 bb40:;
-#line 2134
+#line 2137
     _l169 = loam_ir_local_ty(_l164);
     _l168 = loam_ir_needs_drop(_l169);
     _l170 = (!_l168);
@@ -108496,7 +108593,7 @@ bb41:;
 bb42:;
     goto bb38;
 bb43:;
-#line 2139
+#line 2142
     _l171 = loam_types_string_owns;
     if (loam_types_string_owns) goto bb44; else goto bb45;
 bb44:;
@@ -108509,7 +108606,7 @@ bb45:;
 bb46:;
     goto bb38;
 bb47:;
-#line 2142
+#line 2145
     _l177 = loam_types_string_owns;
     if (loam_types_string_owns) goto bb48; else goto bb49;
 bb48:;
@@ -108536,12 +108633,12 @@ bb53:;
 bb54:;
     goto bb38;
 bb55:;
-#line 2145
+#line 2148
     loam_ir_clear_flag(_l164, loam_ir_L_DROP);
     goto bb38;
 }
 
-#line 2150
+#line 2153
 int32_t loam_ir_lower_array_lit(int32_t n) {
     int32_t _l60;
     Loc _l61;
@@ -108605,143 +108702,143 @@ int32_t loam_ir_lower_array_lit(int32_t n) {
     int32_t _l120;
     int32_t _l121;
 bb0:;
-#line 2151
+#line 2154
     _l60 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2151);
+    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2154);
     _l61 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l62 = _l61;
-#line 2152
+#line 2155
     _l64 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2152);
+    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2155);
     _l65 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l66 = _l65;
-#line 2153
+#line 2156
     _l67 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2153);
+    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2156);
     _l68 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l68);
     _l69 = loam_vec_retain(&_l68);
-#line 2154
+#line 2157
     _l70 = loam_ir_int_list_lit(n);
     if (_l70) goto bb1; else goto bb2;
 bb1:;
-#line 2155
+#line 2158
     _l71 = loam_ir_temp(_l66);
     _l72 = _l71;
-#line 2156
+#line 2159
     _l74 = 16;
     _l73 = loam_ir_emit(_l74, _l62);
     _l75 = _l73;
-#line 2157
+#line 2160
     _l76 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l75, _l76, "packages/loam/compiler/ir.loam", 2157);
+    (void)loam_idx(_l75, _l76, "packages/loam/compiler/ir.loam", 2160);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l75].dst = _l72;
-#line 2158
+#line 2161
     _l77 = loam_ir_INTS.len;
     _l78 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l75, _l78, "packages/loam/compiler/ir.loam", 2158);
+    (void)loam_idx(_l75, _l78, "packages/loam/compiler/ir.loam", 2161);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l75].ints = _l77;
-#line 2159
+#line 2162
     _l79 = _l69.len;
     _l80 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l75, _l80, "packages/loam/compiler/ir.loam", 2159);
+    (void)loam_idx(_l75, _l80, "packages/loam/compiler/ir.loam", 2162);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l75].nints = _l79;
-#line 2160
+#line 2163
     _l81 = 0;
     _l82 = _l69.len;
     _l83 = _l81;
     goto bb3;
 bb2:;
-#line 2166
+#line 2169
         {
         loam_vec_retain(&_l69);
     _l93 = loam_ir_lower_all(_l69);
     }
     _l94 = loam_vec_move(&_l93);
-#line 2167
+#line 2170
     _l95 = loam_ir_temp(_l66);
     _l96 = _l95;
-#line 2168
+#line 2171
     _l98 = 16;
     _l97 = loam_ir_emit(_l98, _l62);
     _l99 = _l97;
-#line 2169
+#line 2172
     _l100 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l99, _l100, "packages/loam/compiler/ir.loam", 2169);
+    (void)loam_idx(_l99, _l100, "packages/loam/compiler/ir.loam", 2172);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l99].dst = _l96;
-#line 2170
+#line 2173
         {
         loam_vec_retain(&_l94);
     loam_ir_set_args(_l99, _l94);
     }
-#line 2171
+#line 2174
     _l101 = loam_ir_ir_subst(_l66);
     _l102 = _l101;
-#line 2172
+#line 2175
     _l103 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l99, _l103, "packages/loam/compiler/ir.loam", 2172);
+    (void)loam_idx(_l99, _l103, "packages/loam/compiler/ir.loam", 2175);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l99].ty = _l102;
-#line 2173
+#line 2176
     _l104 = loam_ir_tk(_l102);
     _l105 = 11;
     _l106 = (_l104 == _l105);
     if (_l106) goto bb7; else goto bb8;
 bb3:;
-#line 2160
+#line 2163
     _l84 = (_l83 < _l82);
     if (_l84) goto bb4; else goto bb6;
 bb4:;
-#line 2161
+#line 2164
     _l85 = &loam_ir_INTS;
     _l86 = ((int32_t *)(_l69.ptr))[_l83];
     _l87 = loam_ast_INFO.len;
-    (void)loam_idx(_l86, _l87, "packages/loam/compiler/ir.loam", 2161);
+    (void)loam_idx(_l86, _l87, "packages/loam/compiler/ir.loam", 2164);
     _l88 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l86].num;
-    loam_vec_push(_l85, &_l88, sizeof(int64_t), "packages/loam/compiler/ir.loam", 2161);
+    loam_vec_push(_l85, &_l88, sizeof(int64_t), "packages/loam/compiler/ir.loam", 2164);
     goto bb5;
 bb5:;
-#line 2160
+#line 2163
     _l89 = 1;
     _l90 = (_l83 + _l89);
     _l83 = _l90;
     goto bb3;
 bb6:;
-#line 2163
+#line 2166
     _l91 = loam_ir_ir_subst(_l66);
     _l92 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l75, _l92, "packages/loam/compiler/ir.loam", 2163);
+    (void)loam_idx(_l75, _l92, "packages/loam/compiler/ir.loam", 2166);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l75].ty = _l91;
-#line 2164
+#line 2167
     loam_vec_drop(&_l69);
     loam_vec_drop(&_l68);
     return _l72;
 bb7:;
-#line 2174
+#line 2177
     _l107 = 0;
     _l108 = _l94.len;
     _l109 = _l107;
     goto bb9;
 bb8:;
-#line 2182
+#line 2185
     loam_vec_drop(&_l94);
     loam_vec_drop(&_l93);
     loam_vec_drop(&_l69);
     loam_vec_drop(&_l68);
     return _l96;
 bb9:;
-#line 2174
+#line 2177
     _l110 = (_l109 < _l108);
     if (_l110) goto bb10; else goto bb12;
 bb10:;
-#line 2175
+#line 2178
     _l111 = ((int32_t *)(_l94.ptr))[_l109];
     _l112 = _l111;
-#line 2177
+#line 2180
     _l115 = loam_ir_is_local(_l112);
     _l114 = _l115;
     if (_l115) goto bb13; else goto bb14;
 bb11:;
-#line 2174
+#line 2177
     _l120 = 1;
     _l121 = (_l109 + _l120);
     _l109 = _l121;
@@ -108749,7 +108846,7 @@ bb11:;
 bb12:;
     goto bb8;
 bb13:;
-#line 2177
+#line 2180
     _l117 = loam_ir_local_ty(_l112);
     _l116 = loam_ir_needs_drop(_l117);
     _l114 = _l116;
@@ -108765,14 +108862,14 @@ bb15:;
 bb16:;
     if (_l113) goto bb17; else goto bb18;
 bb17:;
-#line 2178
+#line 2181
     loam_ir_clear_flag(_l112, loam_ir_L_DROP);
     goto bb18;
 bb18:;
     goto bb11;
 }
 
-#line 2185
+#line 2188
 loam_str loam_ir_clos_cname(int32_t id) {
     int32_t _l59;
     int32_t _l60;
@@ -108783,13 +108880,13 @@ loam_str loam_ir_clos_cname(int32_t id) {
     loam_str _l65;
     loam_str _l66;
 bb0:;
-#line 2186
+#line 2189
     _l59 = loam_ir_CNAME_OVERRIDE.len;
     _l60 = 0;
     _l61 = (_l59 > _l60);
     if (_l61) goto bb1; else goto bb2;
 bb1:;
-#line 2187
+#line 2190
     _l63 = ((loam_str){(const char *)"loam_clos_", 10});
     _l64 = ((loam_str){(const char *)"_", 1});
     { uint8_t _id1[20]; int32_t _if1 = loam_decimal_fill(_id1, loam_decimal_magnitude_of((int64_t)(id)), (int64_t)(id) < 0); int64_t _in = 0 + _l63.len + (int64_t)(20 - _if1) + _l64.len + loam_ir_CNAME_OVERRIDE.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l63.len > 0) { memcpy(_ip + _io, _l63.ptr, (size_t)_l63.len); _io += _l63.len; } if ((int64_t)(20 - _if1) > 0) { memcpy(_ip + _io, (const char *)_id1 + _if1, (size_t)(int64_t)(20 - _if1)); _io += (int64_t)(20 - _if1); } if (_l64.len > 0) { memcpy(_ip + _io, _l64.ptr, (size_t)_l64.len); _io += _l64.len; } if (loam_ir_CNAME_OVERRIDE.len > 0) { memcpy(_ip + _io, loam_ir_CNAME_OVERRIDE.ptr, (size_t)loam_ir_CNAME_OVERRIDE.len); _io += loam_ir_CNAME_OVERRIDE.len; } _ip[_in] = 0; _l62 = loam_str_owned(_ip, _in); }
@@ -108797,14 +108894,14 @@ bb1:;
     loam_str_release(&_l63);
     return _l62;
 bb2:;
-#line 2189
+#line 2192
     _l66 = ((loam_str){(const char *)"loam_clos_", 10});
     { uint8_t _id1[20]; int32_t _if1 = loam_decimal_fill(_id1, loam_decimal_magnitude_of((int64_t)(id)), (int64_t)(id) < 0); int64_t _in = 0 + _l66.len + (int64_t)(20 - _if1); char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l66.len > 0) { memcpy(_ip + _io, _l66.ptr, (size_t)_l66.len); _io += _l66.len; } if ((int64_t)(20 - _if1) > 0) { memcpy(_ip + _io, (const char *)_id1 + _if1, (size_t)(int64_t)(20 - _if1)); _io += (int64_t)(20 - _if1); } _ip[_in] = 0; _l65 = loam_str_owned(_ip, _in); }
     loam_str_release(&_l66);
     return _l65;
 }
 
-#line 2196
+#line 2199
 int32_t loam_ir_capture_field(loam_str cap, loam_vec cap_types, int32_t k, Loc loc) {
     int32_t _l62;
     int32_t _l63;
@@ -108867,11 +108964,11 @@ int32_t loam_ir_capture_field(loam_str cap, loam_vec cap_types, int32_t k, Loc l
     int32_t _l120;
     int32_t _l121;
 bb0:;
-#line 2197
+#line 2200
     _l62 = 1;
     _l63 = (-_l62);
     _l64 = _l63;
-#line 2198
+#line 2201
     _l65 = 0;
     _l66 = cap.len;
     _l67 = _l65;
@@ -108880,25 +108977,25 @@ bb1:;
     _l68 = (_l67 < _l66);
     if (_l68) goto bb2; else goto bb4;
 bb2:;
-#line 2199
+#line 2202
     _l70 = 0;
     _l71 = (_l64 < _l70);
     _l69 = _l71;
     if (_l71) goto bb5; else goto bb6;
 bb3:;
-#line 2198
+#line 2201
     _l75 = 1;
     _l76 = (_l67 + _l75);
     _l67 = _l76;
     goto bb1;
 bb4:;
-#line 2203
+#line 2206
     _l78 = 0;
     _l79 = (_l64 <= _l78);
     _l77 = _l79;
     if (_l79) goto bb10; else goto bb9;
 bb5:;
-#line 2199
+#line 2202
     _l72 = ((int64_t)(unsigned char)(cap.ptr[_l67]));
     _l73 = 46;
     _l74 = (_l72 == _l73);
@@ -108907,13 +109004,13 @@ bb5:;
 bb6:;
     if (_l69) goto bb7; else goto bb8;
 bb7:;
-#line 2200
+#line 2203
     _l64 = _l67;
     goto bb8;
 bb8:;
     goto bb3;
 bb9:;
-#line 2203
+#line 2206
     _l80 = cap_types.len;
     _l81 = (k >= _l80);
     _l77 = _l81;
@@ -108921,49 +109018,49 @@ bb9:;
 bb10:;
     if (_l77) goto bb11; else goto bb12;
 bb11:;
-#line 2204
+#line 2207
     _l82 = -1;
     loam_vec_drop(&cap_types);
     return _l82;
 bb12:;
-#line 2206
+#line 2209
     _l85 = 0;
     _l84 = loam_typecheck_substr(cap, _l85, _l64);
     _l83 = loam_ir_scope_find(_l84);
     _l86 = _l83;
-#line 2207
+#line 2210
     _l87 = 0;
     _l88 = (_l86 < _l87);
     if (_l88) goto bb13; else goto bb14;
 bb13:;
-#line 2208
+#line 2211
     _l89 = -1;
     loam_str_release(&_l84);
     loam_vec_drop(&cap_types);
     return _l89;
 bb14:;
-#line 2210
+#line 2213
     _l91 = cap_types.len;
-    (void)loam_idx(k, _l91, "packages/loam/compiler/ir.loam", 2210);
+    (void)loam_idx(k, _l91, "packages/loam/compiler/ir.loam", 2213);
     _l92 = ((int32_t *)(cap_types.ptr))[k];
     _l90 = loam_ir_ir_subst(_l92);
     _l93 = _l90;
-#line 2211
+#line 2214
     _l94 = loam_ir_temp(_l93);
     _l95 = _l94;
-#line 2212
+#line 2215
     _l97 = 4;
     _l96 = loam_ir_emit(_l97, loc);
     _l98 = _l96;
-#line 2213
+#line 2216
     _l99 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l98, _l99, "packages/loam/compiler/ir.loam", 2213);
+    (void)loam_idx(_l98, _l99, "packages/loam/compiler/ir.loam", 2216);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l98].dst = _l95;
-#line 2214
+#line 2217
     _l101 = 1;
     _l102 = 0;
     _l104 = 1;
-    _l105 = loam_add_i32(_l64, _l104, "packages/loam/compiler/ir.loam", 2214);
+    _l105 = loam_add_i32(_l64, _l104, "packages/loam/compiler/ir.loam", 2217);
     _l106 = cap.len;
     _l103 = loam_typecheck_substr(cap, _l105, _l106);
     _l107 = 0;
@@ -108971,52 +109068,52 @@ bb14:;
     _l108 = loam_ir_place_local(_l86, _l109);
     _l100 = loam_ir_new_place(_l101, _l102, _l103, _l107, _l108, _l93);
     _l110 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l98, _l110, "packages/loam/compiler/ir.loam", 2214);
+    (void)loam_idx(_l98, _l110, "packages/loam/compiler/ir.loam", 2217);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l98].place = _l100;
-#line 2215
+#line 2218
     _l111 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l98, _l111, "packages/loam/compiler/ir.loam", 2215);
+    (void)loam_idx(_l98, _l111, "packages/loam/compiler/ir.loam", 2218);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l98].ty = _l93;
-#line 2216
+#line 2219
     _l112 = loam_ir_needs_drop(_l93);
     if (_l112) goto bb15; else goto bb16;
 bb15:;
-#line 2217
+#line 2220
     _l113 = loam_types_is_copy(_l93);
     if (_l113) goto bb17; else goto bb18;
 bb16:;
-#line 2224
+#line 2227
     loam_str_release(&_l103);
     loam_str_release(&_l84);
     loam_vec_drop(&cap_types);
     return _l95;
 bb17:;
-#line 2218
+#line 2221
     _l114 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l98, _l114, "packages/loam/compiler/ir.loam", 2218);
+    (void)loam_idx(_l98, _l114, "packages/loam/compiler/ir.loam", 2221);
     _l115 = ((Inst *)(loam_ir_SCRATCH.ptr))[_l98].bits;
     _l116 = (_l115 | loam_ir_I_BORROWED);
     _l117 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l98, _l117, "packages/loam/compiler/ir.loam", 2218);
+    (void)loam_idx(_l98, _l117, "packages/loam/compiler/ir.loam", 2221);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l98].bits = _l116;
-#line 2219
+#line 2222
     loam_ir_clear_flag(_l95, loam_ir_L_DROP);
     goto bb19;
 bb18:;
-#line 2221
+#line 2224
     _l118 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l98, _l118, "packages/loam/compiler/ir.loam", 2221);
+    (void)loam_idx(_l98, _l118, "packages/loam/compiler/ir.loam", 2224);
     _l119 = ((Inst *)(loam_ir_SCRATCH.ptr))[_l98].bits;
     _l120 = (_l119 | loam_ir_I_MOVED);
     _l121 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l98, _l121, "packages/loam/compiler/ir.loam", 2221);
+    (void)loam_idx(_l98, _l121, "packages/loam/compiler/ir.loam", 2224);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l98].bits = _l120;
     goto bb19;
 bb19:;
     goto bb16;
 }
 
-#line 2228
+#line 2231
 bool loam_ir_is_place_kind(int32_t k) {
     bool _l59;
     bool _l60;
@@ -109030,7 +109127,7 @@ bool loam_ir_is_place_kind(int32_t k) {
     int32_t _l68;
     bool _l69;
 bb0:;
-#line 2229
+#line 2232
     _l62 = 23;
     _l63 = (k == _l62);
     _l61 = _l63;
@@ -109060,7 +109157,7 @@ bb6:;
     return _l59;
 }
 
-#line 2232
+#line 2235
 int32_t loam_ir_lower_clos_value(int32_t n) {
     int32_t _l60;
     Loc _l61;
@@ -109120,41 +109217,41 @@ int32_t loam_ir_lower_clos_value(int32_t n) {
     int32_t _l117;
     int32_t _l118;
 bb0:;
-#line 2233
+#line 2236
     _l60 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2233);
+    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2236);
     _l61 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l62 = _l61;
-#line 2234
+#line 2237
     _l64 = loam_ast_ex(n);
     _l65 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l64, _l65, "packages/loam/compiler/ir.loam", 2234);
+    (void)loam_idx(_l64, _l65, "packages/loam/compiler/ir.loam", 2237);
     _l66 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l64].clos_id;
     _l67 = 0;
     _l68 = (_l66 == _l67);
     if (_l68) goto bb1; else goto bb2;
 bb1:;
-#line 2235
+#line 2238
     _l69 = 1;
     _l70 = loam_ast_ex_mut(n);
     _l71 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l70, _l71, "packages/loam/compiler/ir.loam", 2235);
+    (void)loam_idx(_l70, _l71, "packages/loam/compiler/ir.loam", 2238);
     ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l70].clos_id = _l69;
     goto bb2;
 bb2:;
-#line 2237
+#line 2240
     _l72 = loam_ast_ex(n);
     _l73 = _l72;
-#line 2238
+#line 2241
     _l74 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l73, _l74, "packages/loam/compiler/ir.loam", 2238);
+    (void)loam_idx(_l73, _l74, "packages/loam/compiler/ir.loam", 2241);
     _l75 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l73].caps;
     loam_vec_retain(&_l75);
     _l76 = loam_vec_retain(&_l75);
-#line 2239
+#line 2242
     _l77 = loam_vec_new();
     _l78 = loam_vec_move(&_l77);
-#line 2240
+#line 2243
     _l79 = 0;
     _l80 = _l76.len;
     _l81 = _l79;
@@ -109163,64 +109260,64 @@ bb3:;
     _l82 = (_l81 < _l80);
     if (_l82) goto bb4; else goto bb6;
 bb4:;
-#line 2241
+#line 2244
     _l84 = ((loam_str *)(_l76.ptr))[_l81];
     loam_str_retain(_l84);
     _l83 = loam_ir_scope_find(_l84);
     _l85 = _l83;
-#line 2242
+#line 2245
     _l86 = 0;
     _l87 = (_l85 < _l86);
     if (_l87) goto bb7; else goto bb8;
 bb5:;
-#line 2240
+#line 2243
     _l97 = 1;
     _l98 = (_l81 + _l97);
     _l81 = _l98;
     goto bb3;
 bb6:;
-#line 2251
+#line 2254
     _l101 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l101, "packages/loam/compiler/ir.loam", 2251);
+    (void)loam_idx(n, _l101, "packages/loam/compiler/ir.loam", 2254);
     _l102 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l99 = loam_ir_temp(_l102);
     _l103 = _l99;
-#line 2252
+#line 2255
     _l105 = 18;
     _l104 = loam_ir_emit(_l105, _l62);
     _l106 = _l104;
-#line 2253
+#line 2256
     _l107 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l106, _l107, "packages/loam/compiler/ir.loam", 2253);
+    (void)loam_idx(_l106, _l107, "packages/loam/compiler/ir.loam", 2256);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l106].dst = _l103;
-#line 2254
+#line 2257
     _l108 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l73, _l108, "packages/loam/compiler/ir.loam", 2254);
+    (void)loam_idx(_l73, _l108, "packages/loam/compiler/ir.loam", 2257);
     _l109 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l73].clos_id;
     _l110 = (int64_t)_l109;
     _l111 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l106, _l111, "packages/loam/compiler/ir.loam", 2254);
+    (void)loam_idx(_l106, _l111, "packages/loam/compiler/ir.loam", 2257);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l106].imm = _l110;
-#line 2255
+#line 2258
         {
         loam_vec_retain(&_l78);
     loam_ir_set_args(_l106, _l78);
     }
-#line 2256
+#line 2259
     _l113 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l113, "packages/loam/compiler/ir.loam", 2256);
+    (void)loam_idx(n, _l113, "packages/loam/compiler/ir.loam", 2259);
     _l114 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l112 = loam_ir_ir_subst(_l114);
     _l115 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l106, _l115, "packages/loam/compiler/ir.loam", 2256);
+    (void)loam_idx(_l106, _l115, "packages/loam/compiler/ir.loam", 2259);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l106].ty = _l112;
-#line 2257
+#line 2260
     _l117 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l73, _l117, "packages/loam/compiler/ir.loam", 2257);
+    (void)loam_idx(_l73, _l117, "packages/loam/compiler/ir.loam", 2260);
     _l118 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l73].clos_id;
     _l116 = loam_ir_clos_cname(_l118);
     loam_ir_set_text(_l106, _l116);
-#line 2258
+#line 2261
     loam_str_release(&_l116);
     loam_vec_drop(&_l91);
     loam_str_release(&_l89);
@@ -109231,11 +109328,11 @@ bb6:;
     loam_vec_drop_owned(&_l75, sizeof(loam_str), loam_elem_release_1);
     return _l103;
 bb7:;
-#line 2243
+#line 2246
     _l89 = ((loam_str *)(_l76.ptr))[_l81];
     loam_str_retain(_l89);
     _l90 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l73, _l90, "packages/loam/compiler/ir.loam", 2243);
+    (void)loam_idx(_l73, _l90, "packages/loam/compiler/ir.loam", 2246);
     _l91 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l73].cap_types;
     loam_vec_retain(&_l91);
         {
@@ -109245,17 +109342,17 @@ bb7:;
     _l85 = _l88;
     goto bb8;
 bb8:;
-#line 2245
+#line 2248
     _l92 = 0;
     _l93 = (_l85 < _l92);
     if (_l93) goto bb9; else goto bb10;
 bb9:;
-#line 2246
+#line 2249
     _l94 = false;
     _l95 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l95, "packages/loam/compiler/ir.loam", 2246);
+    (void)loam_idx(loam_ir_CF, _l95, "packages/loam/compiler/ir.loam", 2249);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l94;
-#line 2247
+#line 2250
     loam_vec_drop(&_l91);
     loam_str_release(&_l89);
     loam_str_release(&_l84);
@@ -109265,45 +109362,45 @@ bb9:;
     loam_vec_drop_owned(&_l75, sizeof(loam_str), loam_elem_release_1);
     return loam_ir_NONE;
 bb10:;
-#line 2249
+#line 2252
     _l96 = &_l78;
-    loam_vec_push(_l96, &_l85, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2249);
-#line 2240
+    loam_vec_push(_l96, &_l85, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2252);
+#line 2243
     loam_vec_drop(&_l91);
     loam_str_release(&_l89);
     loam_str_release(&_l84);
     goto bb5;
 }
 
-#line 2269
+#line 2272
 int32_t loam_ir_bit_mask(int32_t l) {
     int32_t _l59;
     int32_t _l60;
     int32_t _l61;
     int32_t _l62;
 bb0:;
-#line 2270
+#line 2273
     _l59 = 1;
     _l60 = 15;
     _l61 = (l & _l60);
-    _l62 = loam_shl_i32(_l59, _l61, "packages/loam/compiler/ir.loam", 2270);
+    _l62 = loam_shl_i32(_l59, _l61, "packages/loam/compiler/ir.loam", 2273);
     return _l62;
 }
 
-#line 2273
+#line 2276
 int32_t loam_ir_words_for(int32_t n) {
     int32_t _l59;
     int32_t _l60;
     int32_t _l61;
 bb0:;
-#line 2274
+#line 2277
     _l59 = 15;
-    _l60 = loam_add_i32(n, _l59, "packages/loam/compiler/ir.loam", 2274);
-    _l61 = loam_shr_i32(_l60, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2274);
+    _l60 = loam_add_i32(n, _l59, "packages/loam/compiler/ir.loam", 2277);
+    _l61 = loam_shr_i32(_l60, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2277);
     return _l61;
 }
 
-#line 2277
+#line 2280
 void loam_ir_mark_bit(loam_vec * set, int32_t base, int32_t l, int32_t n) {
     bool _l62;
     int32_t _l63;
@@ -109318,7 +109415,7 @@ void loam_ir_mark_bit(loam_vec * set, int32_t base, int32_t l, int32_t n) {
     int32_t _l72;
     int32_t _l73;
 bb0:;
-#line 2278
+#line 2281
     _l63 = 0;
     _l64 = (l >= _l63);
     _l62 = _l64;
@@ -109330,25 +109427,25 @@ bb1:;
 bb2:;
     if (_l62) goto bb3; else goto bb4;
 bb3:;
-#line 2279
-    _l66 = loam_shr_i32(l, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2279);
-    _l67 = loam_add_i32(base, _l66, "packages/loam/compiler/ir.loam", 2279);
+#line 2282
+    _l66 = loam_shr_i32(l, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2282);
+    _l67 = loam_add_i32(base, _l66, "packages/loam/compiler/ir.loam", 2282);
     _l68 = _l67;
-#line 2280
+#line 2283
     _l69 = (set)->len;
-    (void)loam_idx(_l68, _l69, "packages/loam/compiler/ir.loam", 2280);
+    (void)loam_idx(_l68, _l69, "packages/loam/compiler/ir.loam", 2283);
     _l70 = ((int32_t *)(set)->ptr)[_l68];
     _l71 = loam_ir_bit_mask(l);
     _l72 = (_l70 | _l71);
     _l73 = (set)->len;
-    (void)loam_idx(_l68, _l73, "packages/loam/compiler/ir.loam", 2280);
+    (void)loam_idx(_l68, _l73, "packages/loam/compiler/ir.loam", 2283);
     ((int32_t *)(set)->ptr)[_l68] = _l72;
     goto bb4;
 bb4:;
     return;
 }
 
-#line 2284
+#line 2287
 bool loam_ir_has_bit(const loam_vec * set, int32_t base, int32_t l) {
     int32_t _l61;
     int32_t _l62;
@@ -109359,11 +109456,11 @@ bool loam_ir_has_bit(const loam_vec * set, int32_t base, int32_t l) {
     int32_t _l67;
     bool _l68;
 bb0:;
-#line 2285
-    _l61 = loam_shr_i32(l, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2285);
-    _l62 = loam_add_i32(base, _l61, "packages/loam/compiler/ir.loam", 2285);
+#line 2288
+    _l61 = loam_shr_i32(l, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2288);
+    _l62 = loam_add_i32(base, _l61, "packages/loam/compiler/ir.loam", 2288);
     _l63 = (set)->len;
-    (void)loam_idx(_l62, _l63, "packages/loam/compiler/ir.loam", 2285);
+    (void)loam_idx(_l62, _l63, "packages/loam/compiler/ir.loam", 2288);
     _l64 = ((int32_t *)(set)->ptr)[_l62];
     _l65 = loam_ir_bit_mask(l);
     _l66 = (_l64 & _l65);
@@ -109372,7 +109469,7 @@ bb0:;
     return _l68;
 }
 
-#line 2293
+#line 2296
 void loam_ir_transfer_moved(void) {
     loam_vec _l58 = {0};
     loam_vec _l59;
@@ -109734,10 +109831,10 @@ void loam_ir_transfer_moved(void) {
     int32_t _l415;
     int32_t _l416;
 bb0:;
-#line 2296
+#line 2299
     _l58 = loam_vec_new();
     _l59 = loam_vec_move(&_l58);
-#line 2297
+#line 2300
     _l60 = 0;
     _l61 = _l60;
     goto bb1;
@@ -109745,36 +109842,36 @@ bb1:;
     _l62 = (_l61 < loam_ir_SCRATCH_LEN);
     if (_l62) goto bb2; else goto bb4;
 bb2:;
-#line 2298
+#line 2301
     _l63 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l61, _l63, "packages/loam/compiler/ir.loam", 2298);
+    (void)loam_idx(_l61, _l63, "packages/loam/compiler/ir.loam", 2301);
     _l64 = &((Inst *)(loam_ir_SCRATCH.ptr))[_l61];
     _l65 = _l64;
-#line 2299
+#line 2302
     _l69 = (_l65)->op;
     _l70 = 5;
     _l71 = (_l69 == _l70);
     _l68 = _l71;
     if (_l71) goto bb5; else goto bb6;
 bb3:;
-#line 2297
+#line 2300
     _l87 = 1;
     _l88 = (_l61 + _l87);
     _l61 = _l88;
     goto bb1;
 bb4:;
-#line 2305
+#line 2308
     _l89 = loam_ir_nlocals();
     _l90 = _l89;
-#line 2306
+#line 2309
     _l91 = loam_vec_new();
     _l92 = loam_vec_move(&_l91);
-#line 2307
+#line 2310
     _l93 = 0;
     _l94 = _l93;
     goto bb13;
 bb5:;
-#line 2299
+#line 2302
     _l72 = (_l65)->place;
     _l73 = (_l72 != loam_ir_NONE);
     _l68 = _l73;
@@ -109785,7 +109882,7 @@ bb6:;
 bb7:;
     _l74 = (_l65)->place;
     _l75 = loam_ir_PLACES.len;
-    (void)loam_idx(_l74, _l75, "packages/loam/compiler/ir.loam", 2299);
+    (void)loam_idx(_l74, _l75, "packages/loam/compiler/ir.loam", 2302);
     _l76 = ((Place *)(loam_ir_PLACES.ptr))[_l74].kind;
     _l77 = 0;
     _l78 = (_l76 == _l77);
@@ -109795,48 +109892,48 @@ bb8:;
     _l66 = _l67;
     if (_l67) goto bb9; else goto bb10;
 bb9:;
-#line 2300
+#line 2303
     _l79 = (_l65)->place;
     _l80 = loam_ir_PLACES.len;
-    (void)loam_idx(_l79, _l80, "packages/loam/compiler/ir.loam", 2300);
+    (void)loam_idx(_l79, _l80, "packages/loam/compiler/ir.loam", 2303);
     _l81 = ((Place *)(loam_ir_PLACES.ptr))[_l79].base;
     _l82 = (_l81 == loam_ir_NONE);
-#line 2299
+#line 2302
     _l66 = _l82;
     goto bb10;
 bb10:;
     if (_l66) goto bb11; else goto bb12;
 bb11:;
-#line 2301
+#line 2304
     _l83 = &_l59;
     _l84 = (_l65)->place;
     _l85 = loam_ir_PLACES.len;
-    (void)loam_idx(_l84, _l85, "packages/loam/compiler/ir.loam", 2301);
+    (void)loam_idx(_l84, _l85, "packages/loam/compiler/ir.loam", 2304);
     _l86 = ((Place *)(loam_ir_PLACES.ptr))[_l84].local;
-    loam_vec_push(_l83, &_l86, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2301);
+    loam_vec_push(_l83, &_l86, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2304);
     goto bb12;
 bb12:;
     goto bb3;
 bb13:;
-#line 2307
+#line 2310
     _l95 = (_l94 < _l90);
     if (_l95) goto bb14; else goto bb16;
 bb14:;
-#line 2308
+#line 2311
     _l96 = &_l92;
-    loam_vec_push(_l96, &loam_ir_NONE, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2308);
+    loam_vec_push(_l96, &loam_ir_NONE, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2311);
     goto bb15;
 bb15:;
-#line 2307
+#line 2310
     _l97 = 1;
     _l98 = (_l94 + _l97);
     _l94 = _l98;
     goto bb13;
 bb16:;
-#line 2310
+#line 2313
     _l99 = loam_vec_new();
     _l100 = loam_vec_move(&_l99);
-#line 2311
+#line 2314
     _l101 = 0;
     _l102 = _l101;
     goto bb17;
@@ -109844,33 +109941,33 @@ bb17:;
     _l103 = (_l102 < loam_ir_SCRATCH_LEN);
     if (_l103) goto bb18; else goto bb20;
 bb18:;
-#line 2312
+#line 2315
     _l104 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l102, _l104, "packages/loam/compiler/ir.loam", 2312);
+    (void)loam_idx(_l102, _l104, "packages/loam/compiler/ir.loam", 2315);
     _l105 = &((Inst *)(loam_ir_SCRATCH.ptr))[_l102];
     _l106 = _l105;
-#line 2313
+#line 2316
     _l109 = loam_ir_moves_out(_l106);
     _l110 = (!_l109);
     _l108 = _l110;
     if (_l110) goto bb22; else goto bb21;
 bb19:;
-#line 2311
+#line 2314
     _l140 = 1;
     _l141 = (_l102 + _l140);
     _l102 = _l141;
     goto bb17;
 bb20:;
-#line 2328
+#line 2331
     _l142 = _l100.len;
     _l143 = 0;
     _l144 = (_l142 == _l143);
     if (_l144) goto bb35; else goto bb36;
 bb21:;
-#line 2313
+#line 2316
     _l111 = (_l106)->a;
     _l112 = _l92.len;
-    (void)loam_idx(_l111, _l112, "packages/loam/compiler/ir.loam", 2313);
+    (void)loam_idx(_l111, _l112, "packages/loam/compiler/ir.loam", 2316);
     _l113 = ((int32_t *)(_l92.ptr))[_l111];
     _l114 = (_l113 != loam_ir_NONE);
     _l108 = _l114;
@@ -109880,9 +109977,9 @@ bb22:;
     if (_l108) goto bb24; else goto bb23;
 bb23:;
     _l115 = (_l106)->a;
-    _l116 = loam_add_i32(loam_ir_F_LOCALS, _l115, "packages/loam/compiler/ir.loam", 2313);
+    _l116 = loam_add_i32(loam_ir_F_LOCALS, _l115, "packages/loam/compiler/ir.loam", 2316);
     _l117 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l116, _l117, "packages/loam/compiler/ir.loam", 2313);
+    (void)loam_idx(_l116, _l117, "packages/loam/compiler/ir.loam", 2316);
     _l118 = ((Local *)(loam_ir_LOCALS.ptr))[_l116].flags;
     _l119 = (_l118 & loam_ir_L_DROP);
     _l120 = 0;
@@ -109894,10 +109991,10 @@ bb24:;
 bb25:;
     goto bb19;
 bb26:;
-#line 2316
+#line 2319
     _l122 = false;
     _l123 = _l122;
-#line 2317
+#line 2320
     _l124 = 0;
     _l125 = _l59.len;
     _l126 = _l124;
@@ -109906,44 +110003,44 @@ bb27:;
     _l127 = (_l126 < _l125);
     if (_l127) goto bb28; else goto bb30;
 bb28:;
-#line 2318
+#line 2321
     _l128 = ((int32_t *)(_l59.ptr))[_l126];
     _l129 = (_l106)->a;
     _l130 = (_l128 == _l129);
     if (_l130) goto bb31; else goto bb32;
 bb29:;
-#line 2317
+#line 2320
     _l132 = 1;
     _l133 = (_l126 + _l132);
     _l126 = _l133;
     goto bb27;
 bb30:;
-#line 2323
+#line 2326
     _l134 = (!_l123);
     if (_l134) goto bb33; else goto bb34;
 bb31:;
-#line 2319
+#line 2322
     _l131 = true;
     _l123 = _l131;
     goto bb30;
 bb32:;
     goto bb29;
 bb33:;
-#line 2324
+#line 2327
     _l135 = _l100.len;
     _l136 = (_l106)->a;
     _l137 = _l92.len;
-    (void)loam_idx(_l136, _l137, "packages/loam/compiler/ir.loam", 2324);
+    (void)loam_idx(_l136, _l137, "packages/loam/compiler/ir.loam", 2327);
     ((int32_t *)(_l92.ptr))[_l136] = _l135;
-#line 2325
+#line 2328
     _l138 = &_l100;
     _l139 = (_l106)->a;
-    loam_vec_push(_l138, &_l139, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2325);
+    loam_vec_push(_l138, &_l139, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2328);
     goto bb34;
 bb34:;
     goto bb19;
 bb35:;
-#line 2329
+#line 2332
     loam_vec_drop(&_l100);
     loam_vec_drop(&_l99);
     loam_vec_drop(&_l92);
@@ -109952,60 +110049,60 @@ bb35:;
     loam_vec_drop(&_l58);
     return;
 bb36:;
-#line 2335
+#line 2338
     _l146 = _l100.len;
     _l145 = loam_ir_words_for(_l146);
     _l147 = _l145;
-#line 2336
+#line 2339
     _l148 = loam_ir_BLOCKS.len;
-    _l149 = loam_sub_i32(_l148, loam_ir_F_BLOCKS, "packages/loam/compiler/ir.loam", 2336);
+    _l149 = loam_sub_i32(_l148, loam_ir_F_BLOCKS, "packages/loam/compiler/ir.loam", 2339);
     _l150 = _l149;
-#line 2337
+#line 2340
     _l151 = loam_vec_new();
     _l152 = loam_vec_move(&_l151);
-#line 2338
+#line 2341
     _l153 = loam_vec_new();
     _l154 = loam_vec_move(&_l153);
-#line 2339
+#line 2342
     _l155 = loam_vec_new();
     _l156 = loam_vec_move(&_l155);
-#line 2340
+#line 2343
     _l157 = loam_vec_new();
     _l158 = loam_vec_move(&_l157);
-#line 2341
+#line 2344
     _l159 = 0;
-    _l160 = loam_mul_i32(_l150, _l147, "packages/loam/compiler/ir.loam", 2341);
+    _l160 = loam_mul_i32(_l150, _l147, "packages/loam/compiler/ir.loam", 2344);
     _l161 = _l159;
     goto bb37;
 bb37:;
     _l162 = (_l161 < _l160);
     if (_l162) goto bb38; else goto bb40;
 bb38:;
-#line 2342
+#line 2345
     _l163 = &_l152;
     _l164 = 0;
-    loam_vec_push(_l163, &_l164, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2342);
-#line 2343
+    loam_vec_push(_l163, &_l164, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2345);
+#line 2346
     _l165 = &_l154;
     _l166 = 0;
-    loam_vec_push(_l165, &_l166, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2343);
-#line 2344
+    loam_vec_push(_l165, &_l166, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2346);
+#line 2347
     _l167 = &_l156;
     _l168 = 0;
-    loam_vec_push(_l167, &_l168, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2344);
-#line 2345
+    loam_vec_push(_l167, &_l168, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2347);
+#line 2348
     _l169 = &_l158;
     _l170 = 0;
-    loam_vec_push(_l169, &_l170, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2345);
+    loam_vec_push(_l169, &_l170, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2348);
     goto bb39;
 bb39:;
-#line 2341
+#line 2344
     _l171 = 1;
     _l172 = (_l161 + _l171);
     _l161 = _l172;
     goto bb37;
 bb40:;
-#line 2347
+#line 2350
     _l173 = 0;
     _l174 = _l173;
     goto bb41;
@@ -110013,38 +110110,38 @@ bb41:;
     _l175 = (_l174 < _l150);
     if (_l175) goto bb42; else goto bb44;
 bb42:;
-#line 2348
-    _l176 = loam_mul_i32(_l174, _l147, "packages/loam/compiler/ir.loam", 2348);
+#line 2351
+    _l176 = loam_mul_i32(_l174, _l147, "packages/loam/compiler/ir.loam", 2351);
     _l177 = _l176;
-#line 2349
+#line 2352
     _l178 = loam_ir_BHEAD.len;
-    (void)loam_idx(_l174, _l178, "packages/loam/compiler/ir.loam", 2349);
+    (void)loam_idx(_l174, _l178, "packages/loam/compiler/ir.loam", 2352);
     _l179 = ((int32_t *)(loam_ir_BHEAD.ptr))[_l174];
     _l180 = _l179;
     goto bb45;
 bb43:;
-#line 2347
+#line 2350
     _l250 = 1;
     _l251 = (_l174 + _l250);
     _l174 = _l251;
     goto bb41;
 bb44:;
-#line 2376
+#line 2379
     _l252 = 0;
     _l253 = _l100.len;
     _l254 = _l252;
     goto bb64;
 bb45:;
-#line 2350
+#line 2353
     _l181 = (_l180 != loam_ir_NONE);
     if (_l181) goto bb46; else goto bb47;
 bb46:;
-#line 2351
+#line 2354
     _l182 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l180, _l182, "packages/loam/compiler/ir.loam", 2351);
+    (void)loam_idx(_l180, _l182, "packages/loam/compiler/ir.loam", 2354);
     _l183 = &((Inst *)(loam_ir_SCRATCH.ptr))[_l180];
     _l184 = _l183;
-#line 2352
+#line 2355
     _l185 = (_l184)->op;
     _l186 = 13;
     _l187 = (_l185 != _l186);
@@ -110052,22 +110149,22 @@ bb46:;
 bb47:;
     goto bb43;
 bb48:;
-#line 2353
+#line 2356
     _l189 = loam_ir_moves_out(_l184);
     _l188 = _l189;
     if (_l189) goto bb50; else goto bb51;
 bb49:;
-#line 2372
+#line 2375
     _l248 = loam_ir_NEXT.len;
-    (void)loam_idx(_l180, _l248, "packages/loam/compiler/ir.loam", 2372);
+    (void)loam_idx(_l180, _l248, "packages/loam/compiler/ir.loam", 2375);
     _l249 = ((int32_t *)(loam_ir_NEXT.ptr))[_l180];
     _l180 = _l249;
     goto bb45;
 bb50:;
-#line 2353
+#line 2356
     _l190 = (_l184)->a;
     _l191 = _l92.len;
-    (void)loam_idx(_l190, _l191, "packages/loam/compiler/ir.loam", 2353);
+    (void)loam_idx(_l190, _l191, "packages/loam/compiler/ir.loam", 2356);
     _l192 = ((int32_t *)(_l92.ptr))[_l190];
     _l193 = (_l192 != loam_ir_NONE);
     _l188 = _l193;
@@ -110075,14 +110172,14 @@ bb50:;
 bb51:;
     if (_l188) goto bb52; else goto bb53;
 bb52:;
-#line 2354
+#line 2357
     _l194 = &_l152;
     _l195 = &_l154;
     _l196 = (_l184)->dst;
     _l197 = &_l92;
     _l198 = false;
     loam_ir_owns_event(_l194, _l195, _l177, _l196, _l197, _l198);
-#line 2355
+#line 2358
     _l199 = &_l152;
     _l200 = &_l154;
     _l201 = (_l184)->a;
@@ -110091,28 +110188,28 @@ bb52:;
     loam_ir_owns_event(_l199, _l200, _l177, _l201, _l202, _l203);
     goto bb54;
 bb53:;
-#line 2357
+#line 2360
     _l204 = &_l152;
     _l205 = &_l154;
     _l206 = (_l184)->dst;
     _l207 = &_l92;
     _l208 = false;
     loam_ir_owns_event(_l204, _l205, _l177, _l206, _l207, _l208);
-#line 2358
+#line 2361
     _l209 = &_l152;
     _l210 = &_l154;
     _l211 = (_l184)->a;
     _l212 = &_l92;
     _l213 = false;
     loam_ir_owns_event(_l209, _l210, _l177, _l211, _l212, _l213);
-#line 2359
+#line 2362
     _l214 = &_l152;
     _l215 = &_l154;
     _l216 = (_l184)->b;
     _l217 = &_l92;
     _l218 = false;
     loam_ir_owns_event(_l214, _l215, _l177, _l216, _l217, _l218);
-#line 2360
+#line 2363
     _l219 = 0;
     _l220 = (_l184)->nargs;
     _l221 = _l219;
@@ -110123,37 +110220,37 @@ bb55:;
     _l222 = (_l221 < _l220);
     if (_l222) goto bb56; else goto bb58;
 bb56:;
-#line 2361
+#line 2364
     _l223 = &_l152;
     _l224 = &_l154;
     _l225 = (_l184)->args;
-    _l226 = loam_add_i32(_l225, _l221, "packages/loam/compiler/ir.loam", 2361);
+    _l226 = loam_add_i32(_l225, _l221, "packages/loam/compiler/ir.loam", 2364);
     _l227 = loam_ir_ARGS.len;
-    (void)loam_idx(_l226, _l227, "packages/loam/compiler/ir.loam", 2361);
+    (void)loam_idx(_l226, _l227, "packages/loam/compiler/ir.loam", 2364);
     _l228 = ((int32_t *)(loam_ir_ARGS.ptr))[_l226];
     _l229 = &_l92;
     _l230 = false;
     loam_ir_owns_event(_l223, _l224, _l177, _l228, _l229, _l230);
     goto bb57;
 bb57:;
-#line 2360
+#line 2363
     _l231 = 1;
     _l232 = (_l221 + _l231);
     _l221 = _l232;
     goto bb55;
 bb58:;
-#line 2363
+#line 2366
     _l233 = (_l184)->place;
     _l234 = _l233;
     goto bb59;
 bb59:;
-#line 2364
+#line 2367
     _l235 = (_l234 != loam_ir_NONE);
     if (_l235) goto bb60; else goto bb61;
 bb60:;
-#line 2365
+#line 2368
     _l236 = loam_ir_PLACES.len;
-    (void)loam_idx(_l234, _l236, "packages/loam/compiler/ir.loam", 2365);
+    (void)loam_idx(_l234, _l236, "packages/loam/compiler/ir.loam", 2368);
     _l237 = ((Place *)(loam_ir_PLACES.ptr))[_l234].kind;
     _l238 = 0;
     _l239 = (_l237 == _l238);
@@ -110161,60 +110258,60 @@ bb60:;
 bb61:;
     goto bb54;
 bb62:;
-#line 2366
+#line 2369
     _l240 = &_l152;
     _l241 = &_l154;
     _l242 = loam_ir_PLACES.len;
-    (void)loam_idx(_l234, _l242, "packages/loam/compiler/ir.loam", 2366);
+    (void)loam_idx(_l234, _l242, "packages/loam/compiler/ir.loam", 2369);
     _l243 = ((Place *)(loam_ir_PLACES.ptr))[_l234].local;
     _l244 = &_l92;
     _l245 = false;
     loam_ir_owns_event(_l240, _l241, _l177, _l243, _l244, _l245);
     goto bb63;
 bb63:;
-#line 2368
+#line 2371
     _l246 = loam_ir_PLACES.len;
-    (void)loam_idx(_l234, _l246, "packages/loam/compiler/ir.loam", 2368);
+    (void)loam_idx(_l234, _l246, "packages/loam/compiler/ir.loam", 2371);
     _l247 = ((Place *)(loam_ir_PLACES.ptr))[_l234].base;
     _l234 = _l247;
     goto bb59;
 bb64:;
-#line 2376
+#line 2379
     _l255 = (_l254 < _l253);
     if (_l255) goto bb65; else goto bb67;
 bb65:;
-#line 2377
+#line 2380
     _l256 = ((int32_t *)(_l100.ptr))[_l254];
-    _l257 = loam_add_i32(loam_ir_F_LOCALS, _l256, "packages/loam/compiler/ir.loam", 2377);
+    _l257 = loam_add_i32(loam_ir_F_LOCALS, _l256, "packages/loam/compiler/ir.loam", 2380);
     _l258 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l257, _l258, "packages/loam/compiler/ir.loam", 2377);
+    (void)loam_idx(_l257, _l258, "packages/loam/compiler/ir.loam", 2380);
     _l259 = ((Local *)(loam_ir_LOCALS.ptr))[_l257].flags;
     _l260 = (_l259 & loam_ir_L_PARAM);
     _l261 = 0;
     _l262 = (_l260 != _l261);
     if (_l262) goto bb68; else goto bb69;
 bb66:;
-#line 2376
+#line 2379
     _l266 = 1;
     _l267 = (_l254 + _l266);
     _l254 = _l267;
     goto bb64;
 bb67:;
-#line 2381
+#line 2384
     _l268 = loam_vec_new();
     _l269 = loam_vec_move(&_l268);
-#line 2382
+#line 2385
     _l270 = loam_vec_new();
     _l271 = loam_vec_move(&_l270);
-#line 2383
+#line 2386
     _l272 = loam_vec_new();
     _l273 = loam_vec_move(&_l272);
-#line 2384
+#line 2387
     _l274 = 0;
     _l275 = _l274;
     goto bb70;
 bb68:;
-#line 2378
+#line 2381
     _l263 = &_l158;
     _l264 = 0;
     _l265 = _l100.len;
@@ -110223,111 +110320,111 @@ bb68:;
 bb69:;
     goto bb66;
 bb70:;
-#line 2384
+#line 2387
     _l276 = (_l275 < _l150);
     if (_l276) goto bb71; else goto bb73;
 bb71:;
-#line 2385
+#line 2388
     _l277 = &_l269;
     _l278 = 0;
     _l279 = (_l275 == _l278);
-    loam_vec_push(_l277, &_l279, sizeof(bool), "packages/loam/compiler/ir.loam", 2385);
-#line 2386
+    loam_vec_push(_l277, &_l279, sizeof(bool), "packages/loam/compiler/ir.loam", 2388);
+#line 2389
     _l280 = &_l271;
     _l281 = 0;
     _l282 = (_l275 == _l281);
-    loam_vec_push(_l280, &_l282, sizeof(bool), "packages/loam/compiler/ir.loam", 2386);
+    loam_vec_push(_l280, &_l282, sizeof(bool), "packages/loam/compiler/ir.loam", 2389);
     goto bb72;
 bb72:;
-#line 2384
+#line 2387
     _l283 = 1;
     _l284 = (_l275 + _l283);
     _l275 = _l284;
     goto bb70;
 bb73:;
-#line 2388
+#line 2391
     _l285 = 0;
     _l286 = (_l150 > _l285);
     if (_l286) goto bb74; else goto bb75;
 bb74:;
-#line 2389
+#line 2392
     _l287 = &_l273;
     _l288 = 0;
-    loam_vec_push(_l287, &_l288, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2389);
+    loam_vec_push(_l287, &_l288, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2392);
     goto bb75;
 bb75:;
     goto bb76;
 bb76:;
-#line 2391
+#line 2394
     _l289 = _l273.len;
     _l290 = 0;
     _l291 = (_l289 > _l290);
     if (_l291) goto bb77; else goto bb78;
 bb77:;
-#line 2392
+#line 2395
     _l292 = _l273.len;
     _l293 = 1;
     _l294 = (_l292 - _l293);
     _l295 = _l273.len;
-    (void)loam_idx(_l294, _l295, "packages/loam/compiler/ir.loam", 2392);
+    (void)loam_idx(_l294, _l295, "packages/loam/compiler/ir.loam", 2395);
     _l296 = ((int32_t *)(_l273.ptr))[_l294];
     _l297 = _l296;
-#line 2393
+#line 2396
     _l299 = &_l273;
-    loam_vec_pop(_l299, &_l298, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2393);
-#line 2394
+    loam_vec_pop(_l299, &_l298, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2396);
+#line 2397
     _l300 = false;
     _l301 = _l271.len;
-    (void)loam_idx(_l297, _l301, "packages/loam/compiler/ir.loam", 2394);
+    (void)loam_idx(_l297, _l301, "packages/loam/compiler/ir.loam", 2397);
     ((bool *)(_l271.ptr))[_l297] = _l300;
-#line 2395
+#line 2398
     _l302 = 0;
     _l303 = _l302;
     goto bb79;
 bb78:;
-#line 2420
+#line 2423
     _l371 = loam_vec_new();
     _l372 = loam_vec_move(&_l371);
-#line 2421
+#line 2424
     _l373 = 0;
     _l374 = _l373;
     goto bb101;
 bb79:;
-#line 2395
+#line 2398
     _l304 = (_l303 < _l147);
     if (_l304) goto bb80; else goto bb82;
 bb80:;
-#line 2396
-    _l305 = loam_mul_i32(_l297, _l147, "packages/loam/compiler/ir.loam", 2396);
-    _l306 = loam_add_i32(_l305, _l303, "packages/loam/compiler/ir.loam", 2396);
+#line 2399
+    _l305 = loam_mul_i32(_l297, _l147, "packages/loam/compiler/ir.loam", 2399);
+    _l306 = loam_add_i32(_l305, _l303, "packages/loam/compiler/ir.loam", 2399);
     _l307 = _l306;
-#line 2397
+#line 2400
     _l308 = _l158.len;
-    (void)loam_idx(_l307, _l308, "packages/loam/compiler/ir.loam", 2397);
+    (void)loam_idx(_l307, _l308, "packages/loam/compiler/ir.loam", 2400);
     _l309 = ((int32_t *)(_l158.ptr))[_l307];
     _l310 = _l154.len;
-    (void)loam_idx(_l307, _l310, "packages/loam/compiler/ir.loam", 2397);
+    (void)loam_idx(_l307, _l310, "packages/loam/compiler/ir.loam", 2400);
     _l311 = ((int32_t *)(_l154.ptr))[_l307];
     _l312 = (int32_t)(~_l311);
     _l313 = (_l309 & _l312);
     _l314 = _l152.len;
-    (void)loam_idx(_l307, _l314, "packages/loam/compiler/ir.loam", 2397);
+    (void)loam_idx(_l307, _l314, "packages/loam/compiler/ir.loam", 2400);
     _l315 = ((int32_t *)(_l152.ptr))[_l307];
     _l316 = (_l313 | _l315);
     _l317 = _l156.len;
-    (void)loam_idx(_l307, _l317, "packages/loam/compiler/ir.loam", 2397);
+    (void)loam_idx(_l307, _l317, "packages/loam/compiler/ir.loam", 2400);
     ((int32_t *)(_l156.ptr))[_l307] = _l316;
     goto bb81;
 bb81:;
-#line 2395
+#line 2398
     _l318 = 1;
     _l319 = (_l303 + _l318);
     _l303 = _l319;
     goto bb79;
 bb82:;
-#line 2399
+#line 2402
     _l320 = 0;
-    _l322 = loam_add_i32(loam_ir_F_BLOCKS, _l297, "packages/loam/compiler/ir.loam", 2399);
+    _l322 = loam_add_i32(loam_ir_F_BLOCKS, _l297, "packages/loam/compiler/ir.loam", 2402);
     _l321 = loam_ir_succ_count(_l322);
     _l323 = _l320;
     goto bb83;
@@ -110335,17 +110432,17 @@ bb83:;
     _l324 = (_l323 < _l321);
     if (_l324) goto bb84; else goto bb86;
 bb84:;
-#line 2400
-    _l326 = loam_add_i32(loam_ir_F_BLOCKS, _l297, "packages/loam/compiler/ir.loam", 2400);
+#line 2403
+    _l326 = loam_add_i32(loam_ir_F_BLOCKS, _l297, "packages/loam/compiler/ir.loam", 2403);
     _l325 = loam_ir_succ_at(_l326, _l323);
     _l327 = _l325;
-#line 2401
+#line 2404
     _l329 = 0;
     _l330 = (_l327 < _l329);
     _l328 = _l330;
     if (_l330) goto bb88; else goto bb87;
 bb85:;
-#line 2399
+#line 2402
     _l369 = 1;
     _l370 = (_l323 + _l369);
     _l323 = _l370;
@@ -110353,7 +110450,7 @@ bb85:;
 bb86:;
     goto bb76;
 bb87:;
-#line 2401
+#line 2404
     _l331 = (_l327 >= _l150);
     _l328 = _l331;
     goto bb88;
@@ -110362,18 +110459,18 @@ bb88:;
 bb89:;
     goto bb85;
 bb90:;
-#line 2404
+#line 2407
     _l332 = _l269.len;
-    (void)loam_idx(_l327, _l332, "packages/loam/compiler/ir.loam", 2404);
+    (void)loam_idx(_l327, _l332, "packages/loam/compiler/ir.loam", 2407);
     _l333 = ((bool *)(_l269.ptr))[_l327];
     _l334 = (!_l333);
     _l335 = _l334;
-#line 2405
+#line 2408
     _l336 = true;
     _l337 = _l269.len;
-    (void)loam_idx(_l327, _l337, "packages/loam/compiler/ir.loam", 2405);
+    (void)loam_idx(_l327, _l337, "packages/loam/compiler/ir.loam", 2408);
     ((bool *)(_l269.ptr))[_l327] = _l336;
-#line 2406
+#line 2409
     _l338 = 0;
     _l339 = _l338;
     goto bb91;
@@ -110381,54 +110478,54 @@ bb91:;
     _l340 = (_l339 < _l147);
     if (_l340) goto bb92; else goto bb94;
 bb92:;
-#line 2407
-    _l341 = loam_mul_i32(_l327, _l147, "packages/loam/compiler/ir.loam", 2407);
-    _l342 = loam_add_i32(_l341, _l339, "packages/loam/compiler/ir.loam", 2407);
+#line 2410
+    _l341 = loam_mul_i32(_l327, _l147, "packages/loam/compiler/ir.loam", 2410);
+    _l342 = loam_add_i32(_l341, _l339, "packages/loam/compiler/ir.loam", 2410);
     _l343 = _l158.len;
-    (void)loam_idx(_l342, _l343, "packages/loam/compiler/ir.loam", 2407);
+    (void)loam_idx(_l342, _l343, "packages/loam/compiler/ir.loam", 2410);
     _l344 = ((int32_t *)(_l158.ptr))[_l342];
-    _l345 = loam_mul_i32(_l297, _l147, "packages/loam/compiler/ir.loam", 2407);
-    _l346 = loam_add_i32(_l345, _l339, "packages/loam/compiler/ir.loam", 2407);
+    _l345 = loam_mul_i32(_l297, _l147, "packages/loam/compiler/ir.loam", 2410);
+    _l346 = loam_add_i32(_l345, _l339, "packages/loam/compiler/ir.loam", 2410);
     _l347 = _l156.len;
-    (void)loam_idx(_l346, _l347, "packages/loam/compiler/ir.loam", 2407);
+    (void)loam_idx(_l346, _l347, "packages/loam/compiler/ir.loam", 2410);
     _l348 = ((int32_t *)(_l156.ptr))[_l346];
     _l349 = (_l344 | _l348);
     _l350 = _l349;
-#line 2408
-    _l351 = loam_mul_i32(_l327, _l147, "packages/loam/compiler/ir.loam", 2408);
-    _l352 = loam_add_i32(_l351, _l339, "packages/loam/compiler/ir.loam", 2408);
+#line 2411
+    _l351 = loam_mul_i32(_l327, _l147, "packages/loam/compiler/ir.loam", 2411);
+    _l352 = loam_add_i32(_l351, _l339, "packages/loam/compiler/ir.loam", 2411);
     _l353 = _l158.len;
-    (void)loam_idx(_l352, _l353, "packages/loam/compiler/ir.loam", 2408);
+    (void)loam_idx(_l352, _l353, "packages/loam/compiler/ir.loam", 2411);
     _l354 = ((int32_t *)(_l158.ptr))[_l352];
     _l355 = (_l350 != _l354);
     if (_l355) goto bb95; else goto bb96;
 bb93:;
-#line 2406
+#line 2409
     _l360 = 1;
     _l361 = (_l339 + _l360);
     _l339 = _l361;
     goto bb91;
 bb94:;
-#line 2413
+#line 2416
     _l362 = _l335;
     if (_l335) goto bb97; else goto bb98;
 bb95:;
-#line 2409
-    _l356 = loam_mul_i32(_l327, _l147, "packages/loam/compiler/ir.loam", 2409);
-    _l357 = loam_add_i32(_l356, _l339, "packages/loam/compiler/ir.loam", 2409);
+#line 2412
+    _l356 = loam_mul_i32(_l327, _l147, "packages/loam/compiler/ir.loam", 2412);
+    _l357 = loam_add_i32(_l356, _l339, "packages/loam/compiler/ir.loam", 2412);
     _l358 = _l158.len;
-    (void)loam_idx(_l357, _l358, "packages/loam/compiler/ir.loam", 2409);
+    (void)loam_idx(_l357, _l358, "packages/loam/compiler/ir.loam", 2412);
     ((int32_t *)(_l158.ptr))[_l357] = _l350;
-#line 2410
+#line 2413
     _l359 = true;
     _l335 = _l359;
     goto bb96;
 bb96:;
     goto bb93;
 bb97:;
-#line 2413
+#line 2416
     _l363 = _l271.len;
-    (void)loam_idx(_l327, _l363, "packages/loam/compiler/ir.loam", 2413);
+    (void)loam_idx(_l327, _l363, "packages/loam/compiler/ir.loam", 2416);
     _l364 = ((bool *)(_l271.ptr))[_l327];
     _l365 = (!_l364);
     _l362 = _l365;
@@ -110436,35 +110533,35 @@ bb97:;
 bb98:;
     if (_l362) goto bb99; else goto bb100;
 bb99:;
-#line 2414
+#line 2417
     _l366 = true;
     _l367 = _l271.len;
-    (void)loam_idx(_l327, _l367, "packages/loam/compiler/ir.loam", 2414);
+    (void)loam_idx(_l327, _l367, "packages/loam/compiler/ir.loam", 2417);
     ((bool *)(_l271.ptr))[_l327] = _l366;
-#line 2415
+#line 2418
     _l368 = &_l273;
-    loam_vec_push(_l368, &_l327, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2415);
+    loam_vec_push(_l368, &_l327, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2418);
     goto bb100;
 bb100:;
     goto bb85;
 bb101:;
-#line 2421
+#line 2424
     _l375 = (_l374 < _l147);
     if (_l375) goto bb102; else goto bb104;
 bb102:;
-#line 2422
+#line 2425
     _l376 = &_l372;
     _l377 = 0;
-    loam_vec_push(_l376, &_l377, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2422);
+    loam_vec_push(_l376, &_l377, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2425);
     goto bb103;
 bb103:;
-#line 2421
+#line 2424
     _l378 = 1;
     _l379 = (_l374 + _l378);
     _l374 = _l379;
     goto bb101;
 bb104:;
-#line 2424
+#line 2427
     _l380 = 0;
     _l381 = _l380;
     goto bb105;
@@ -110472,29 +110569,29 @@ bb105:;
     _l382 = (_l381 < _l150);
     if (_l382) goto bb106; else goto bb108;
 bb106:;
-#line 2425
+#line 2428
     _l384 = _l269.len;
-    (void)loam_idx(_l381, _l384, "packages/loam/compiler/ir.loam", 2425);
+    (void)loam_idx(_l381, _l384, "packages/loam/compiler/ir.loam", 2428);
     _l385 = ((bool *)(_l269.ptr))[_l381];
     _l383 = _l385;
     if (_l385) goto bb109; else goto bb110;
 bb107:;
-#line 2424
+#line 2427
     _l404 = 1;
     _l405 = (_l381 + _l404);
     _l381 = _l405;
     goto bb105;
 bb108:;
-#line 2431
+#line 2434
     _l406 = 0;
     _l407 = _l100.len;
     _l408 = _l406;
     goto bb117;
 bb109:;
-#line 2425
-    _l386 = loam_add_i32(loam_ir_F_BLOCKS, _l381, "packages/loam/compiler/ir.loam", 2425);
+#line 2428
+    _l386 = loam_add_i32(loam_ir_F_BLOCKS, _l381, "packages/loam/compiler/ir.loam", 2428);
     _l387 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l386, _l387, "packages/loam/compiler/ir.loam", 2425);
+    (void)loam_idx(_l386, _l387, "packages/loam/compiler/ir.loam", 2428);
     _l388 = ((Block *)(loam_ir_BLOCKS.ptr))[_l386].term;
     _l389 = 0;
     _l390 = (_l388 == _l389);
@@ -110503,7 +110600,7 @@ bb109:;
 bb110:;
     if (_l383) goto bb111; else goto bb112;
 bb111:;
-#line 2426
+#line 2429
     _l391 = 0;
     _l392 = _l391;
     goto bb113;
@@ -110513,22 +110610,22 @@ bb113:;
     _l393 = (_l392 < _l147);
     if (_l393) goto bb114; else goto bb116;
 bb114:;
-#line 2427
+#line 2430
     _l394 = _l372.len;
-    (void)loam_idx(_l392, _l394, "packages/loam/compiler/ir.loam", 2427);
+    (void)loam_idx(_l392, _l394, "packages/loam/compiler/ir.loam", 2430);
     _l395 = ((int32_t *)(_l372.ptr))[_l392];
-    _l396 = loam_mul_i32(_l381, _l147, "packages/loam/compiler/ir.loam", 2427);
-    _l397 = loam_add_i32(_l396, _l392, "packages/loam/compiler/ir.loam", 2427);
+    _l396 = loam_mul_i32(_l381, _l147, "packages/loam/compiler/ir.loam", 2430);
+    _l397 = loam_add_i32(_l396, _l392, "packages/loam/compiler/ir.loam", 2430);
     _l398 = _l156.len;
-    (void)loam_idx(_l397, _l398, "packages/loam/compiler/ir.loam", 2427);
+    (void)loam_idx(_l397, _l398, "packages/loam/compiler/ir.loam", 2430);
     _l399 = ((int32_t *)(_l156.ptr))[_l397];
     _l400 = (_l395 | _l399);
     _l401 = _l372.len;
-    (void)loam_idx(_l392, _l401, "packages/loam/compiler/ir.loam", 2427);
+    (void)loam_idx(_l392, _l401, "packages/loam/compiler/ir.loam", 2430);
     ((int32_t *)(_l372.ptr))[_l392] = _l400;
     goto bb115;
 bb115:;
-#line 2426
+#line 2429
     _l402 = 1;
     _l403 = (_l392 + _l402);
     _l392 = _l403;
@@ -110536,24 +110633,24 @@ bb115:;
 bb116:;
     goto bb112;
 bb117:;
-#line 2431
+#line 2434
     _l409 = (_l408 < _l407);
     if (_l409) goto bb118; else goto bb120;
 bb118:;
-#line 2432
+#line 2435
     _l411 = &_l372;
     _l412 = 0;
     _l410 = loam_ir_has_bit(_l411, _l412, _l408);
     _l413 = (!_l410);
     if (_l413) goto bb121; else goto bb122;
 bb119:;
-#line 2431
+#line 2434
     _l415 = 1;
     _l416 = (_l408 + _l415);
     _l408 = _l416;
     goto bb117;
 bb120:;
-#line 2293
+#line 2296
     loam_vec_drop(&_l372);
     loam_vec_drop(&_l371);
     loam_vec_drop(&_l273);
@@ -110578,7 +110675,7 @@ bb120:;
     loam_vec_drop(&_l58);
     return;
 bb121:;
-#line 2433
+#line 2436
     _l414 = ((int32_t *)(_l100.ptr))[_l408];
     loam_ir_clear_flag(_l414, loam_ir_L_DROP);
     goto bb122;
@@ -110586,7 +110683,7 @@ bb122:;
     goto bb119;
 }
 
-#line 2440
+#line 2443
 void loam_ir_owns_event(loam_vec * sets, loam_vec * clears, int32_t base, int32_t l, const loam_vec * slot, bool moved) {
     bool _l64;
     bool _l65;
@@ -110624,7 +110721,7 @@ void loam_ir_owns_event(loam_vec * sets, loam_vec * clears, int32_t base, int32_
     int32_t _l97;
     int32_t _l98;
 bb0:;
-#line 2441
+#line 2444
     _l66 = 0;
     _l67 = (l < _l66);
     _l65 = _l67;
@@ -110639,7 +110736,7 @@ bb2:;
     if (_l65) goto bb4; else goto bb3;
 bb3:;
     _l70 = (slot)->len;
-    (void)loam_idx(l, _l70, "packages/loam/compiler/ir.loam", 2441);
+    (void)loam_idx(l, _l70, "packages/loam/compiler/ir.loam", 2444);
     _l71 = ((int32_t *)(slot)->ptr)[l];
     _l72 = (_l71 == loam_ir_NONE);
     _l64 = _l72;
@@ -110649,62 +110746,62 @@ bb4:;
 bb5:;
     return;
 bb6:;
-#line 2444
+#line 2447
     _l73 = (slot)->len;
-    (void)loam_idx(l, _l73, "packages/loam/compiler/ir.loam", 2444);
+    (void)loam_idx(l, _l73, "packages/loam/compiler/ir.loam", 2447);
     _l74 = ((int32_t *)(slot)->ptr)[l];
     _l75 = _l74;
-#line 2445
-    _l76 = loam_shr_i32(_l75, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2445);
-    _l77 = loam_add_i32(base, _l76, "packages/loam/compiler/ir.loam", 2445);
+#line 2448
+    _l76 = loam_shr_i32(_l75, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2448);
+    _l77 = loam_add_i32(base, _l76, "packages/loam/compiler/ir.loam", 2448);
     _l78 = _l77;
-#line 2446
+#line 2449
     _l79 = loam_ir_bit_mask(_l75);
     _l80 = _l79;
     if (moved) goto bb7; else goto bb8;
 bb7:;
-#line 2448
+#line 2451
     _l81 = (sets)->len;
-    (void)loam_idx(_l78, _l81, "packages/loam/compiler/ir.loam", 2448);
+    (void)loam_idx(_l78, _l81, "packages/loam/compiler/ir.loam", 2451);
     _l82 = ((int32_t *)(sets)->ptr)[_l78];
     _l83 = (int32_t)(~_l80);
     _l84 = (_l82 & _l83);
     _l85 = (sets)->len;
-    (void)loam_idx(_l78, _l85, "packages/loam/compiler/ir.loam", 2448);
+    (void)loam_idx(_l78, _l85, "packages/loam/compiler/ir.loam", 2451);
     ((int32_t *)(sets)->ptr)[_l78] = _l84;
-#line 2449
+#line 2452
     _l86 = (clears)->len;
-    (void)loam_idx(_l78, _l86, "packages/loam/compiler/ir.loam", 2449);
+    (void)loam_idx(_l78, _l86, "packages/loam/compiler/ir.loam", 2452);
     _l87 = ((int32_t *)(clears)->ptr)[_l78];
     _l88 = (_l87 | _l80);
     _l89 = (clears)->len;
-    (void)loam_idx(_l78, _l89, "packages/loam/compiler/ir.loam", 2449);
+    (void)loam_idx(_l78, _l89, "packages/loam/compiler/ir.loam", 2452);
     ((int32_t *)(clears)->ptr)[_l78] = _l88;
     goto bb9;
 bb8:;
-#line 2451
+#line 2454
     _l90 = (sets)->len;
-    (void)loam_idx(_l78, _l90, "packages/loam/compiler/ir.loam", 2451);
+    (void)loam_idx(_l78, _l90, "packages/loam/compiler/ir.loam", 2454);
     _l91 = ((int32_t *)(sets)->ptr)[_l78];
     _l92 = (_l91 | _l80);
     _l93 = (sets)->len;
-    (void)loam_idx(_l78, _l93, "packages/loam/compiler/ir.loam", 2451);
+    (void)loam_idx(_l78, _l93, "packages/loam/compiler/ir.loam", 2454);
     ((int32_t *)(sets)->ptr)[_l78] = _l92;
-#line 2452
+#line 2455
     _l94 = (clears)->len;
-    (void)loam_idx(_l78, _l94, "packages/loam/compiler/ir.loam", 2452);
+    (void)loam_idx(_l78, _l94, "packages/loam/compiler/ir.loam", 2455);
     _l95 = ((int32_t *)(clears)->ptr)[_l78];
     _l96 = (int32_t)(~_l80);
     _l97 = (_l95 & _l96);
     _l98 = (clears)->len;
-    (void)loam_idx(_l78, _l98, "packages/loam/compiler/ir.loam", 2452);
+    (void)loam_idx(_l78, _l98, "packages/loam/compiler/ir.loam", 2455);
     ((int32_t *)(clears)->ptr)[_l78] = _l97;
     goto bb9;
 bb9:;
     return;
 }
 
-#line 2457
+#line 2460
 bool loam_ir_moves_out(const Inst * x) {
     bool _l59;
     int32_t _l60;
@@ -110729,7 +110826,7 @@ bool loam_ir_moves_out(const Inst * x) {
     bool _l80;
     bool _l81;
 bb0:;
-#line 2458
+#line 2461
     _l60 = (x)->op;
     _l61 = 7;
     _l62 = (_l60 != _l61);
@@ -110744,11 +110841,11 @@ bb1:;
 bb2:;
     if (_l59) goto bb3; else goto bb4;
 bb3:;
-#line 2459
+#line 2462
     _l66 = false;
     return _l66;
 bb4:;
-#line 2461
+#line 2464
     _l68 = (x)->ty;
     _l70 = (_l68 != loam_types_NO_TYPE);
     if (_l70) goto bb5; else goto bb6;
@@ -110762,12 +110859,12 @@ bb6:;
     if (_l73) goto bb8; else goto bb9;
 bb7:;
     _l77 = _l67;
-#line 2462
+#line 2465
     _l79 = (_l77 == loam_types_NO_TYPE);
     _l78 = _l79;
     if (_l79) goto bb12; else goto bb11;
 bb8:;
-#line 2461
+#line 2464
     _l76 = (x)->dst;
     _l75 = loam_ir_local_ty(_l76);
     _l72 = _l75;
@@ -110779,7 +110876,7 @@ bb10:;
     _l67 = _l72;
     goto bb7;
 bb11:;
-#line 2462
+#line 2465
     _l80 = loam_types_is_copy(_l77);
     _l81 = (!_l80);
     _l78 = _l81;
@@ -110788,7 +110885,7 @@ bb12:;
     return _l78;
 }
 
-#line 2467
+#line 2470
 int32_t loam_ir_succ_count(int32_t blk) {
     int32_t _l59;
     int32_t _l60;
@@ -110807,48 +110904,48 @@ int32_t loam_ir_succ_count(int32_t blk) {
     int32_t _l73;
     int32_t _l74;
 bb0:;
-#line 2468
+#line 2471
     _l59 = loam_ir_BLOCKS.len;
-    (void)loam_idx(blk, _l59, "packages/loam/compiler/ir.loam", 2468);
+    (void)loam_idx(blk, _l59, "packages/loam/compiler/ir.loam", 2471);
     _l60 = ((Block *)(loam_ir_BLOCKS.ptr))[blk].term;
     _l61 = _l60;
-#line 2469
+#line 2472
     _l62 = 1;
     _l63 = (_l61 == _l62);
     if (_l63) goto bb1; else goto bb2;
 bb1:;
-#line 2470
+#line 2473
     _l64 = 1;
     return _l64;
 bb2:;
-#line 2472
+#line 2475
     _l65 = 2;
     _l66 = (_l61 == _l65);
     if (_l66) goto bb3; else goto bb4;
 bb3:;
-#line 2473
+#line 2476
     _l67 = 2;
     return _l67;
 bb4:;
-#line 2475
+#line 2478
     _l68 = 3;
     _l69 = (_l61 == _l68);
     if (_l69) goto bb5; else goto bb6;
 bb5:;
-#line 2476
+#line 2479
     _l70 = 1;
     _l71 = loam_ir_BLOCKS.len;
-    (void)loam_idx(blk, _l71, "packages/loam/compiler/ir.loam", 2476);
+    (void)loam_idx(blk, _l71, "packages/loam/compiler/ir.loam", 2479);
     _l72 = ((Block *)(loam_ir_BLOCKS.ptr))[blk].sw_n;
-    _l73 = loam_add_i32(_l70, _l72, "packages/loam/compiler/ir.loam", 2476);
+    _l73 = loam_add_i32(_l70, _l72, "packages/loam/compiler/ir.loam", 2479);
     return _l73;
 bb6:;
-#line 2478
+#line 2481
     _l74 = 0;
     return _l74;
 }
 
-#line 2482
+#line 2485
 int32_t loam_ir_succ_at(int32_t blk, int32_t k) {
     int32_t _l60;
     bool _l61;
@@ -110868,45 +110965,45 @@ int32_t loam_ir_succ_at(int32_t blk, int32_t k) {
     int32_t _l75;
     int32_t _l76;
 bb0:;
-#line 2483
+#line 2486
     _l60 = 0;
     _l61 = (k == _l60);
     if (_l61) goto bb1; else goto bb2;
 bb1:;
-#line 2484
+#line 2487
     _l62 = loam_ir_BLOCKS.len;
-    (void)loam_idx(blk, _l62, "packages/loam/compiler/ir.loam", 2484);
+    (void)loam_idx(blk, _l62, "packages/loam/compiler/ir.loam", 2487);
     _l63 = ((Block *)(loam_ir_BLOCKS.ptr))[blk].succ0;
     return _l63;
 bb2:;
-#line 2486
+#line 2489
     _l64 = loam_ir_BLOCKS.len;
-    (void)loam_idx(blk, _l64, "packages/loam/compiler/ir.loam", 2486);
+    (void)loam_idx(blk, _l64, "packages/loam/compiler/ir.loam", 2489);
     _l65 = ((Block *)(loam_ir_BLOCKS.ptr))[blk].term;
     _l66 = 2;
     _l67 = (_l65 == _l66);
     if (_l67) goto bb3; else goto bb4;
 bb3:;
-#line 2487
+#line 2490
     _l68 = loam_ir_BLOCKS.len;
-    (void)loam_idx(blk, _l68, "packages/loam/compiler/ir.loam", 2487);
+    (void)loam_idx(blk, _l68, "packages/loam/compiler/ir.loam", 2490);
     _l69 = ((Block *)(loam_ir_BLOCKS.ptr))[blk].succ1;
     return _l69;
 bb4:;
-#line 2489
+#line 2492
     _l70 = loam_ir_BLOCKS.len;
-    (void)loam_idx(blk, _l70, "packages/loam/compiler/ir.loam", 2489);
+    (void)loam_idx(blk, _l70, "packages/loam/compiler/ir.loam", 2492);
     _l71 = ((Block *)(loam_ir_BLOCKS.ptr))[blk].sw;
-    _l72 = loam_add_i32(_l71, k, "packages/loam/compiler/ir.loam", 2489);
+    _l72 = loam_add_i32(_l71, k, "packages/loam/compiler/ir.loam", 2492);
     _l73 = 1;
-    _l74 = loam_sub_i32(_l72, _l73, "packages/loam/compiler/ir.loam", 2489);
+    _l74 = loam_sub_i32(_l72, _l73, "packages/loam/compiler/ir.loam", 2492);
     _l75 = loam_ir_SW_BLOCKS.len;
-    (void)loam_idx(_l74, _l75, "packages/loam/compiler/ir.loam", 2489);
+    (void)loam_idx(_l74, _l75, "packages/loam/compiler/ir.loam", 2492);
     _l76 = ((int32_t *)(loam_ir_SW_BLOCKS.ptr))[_l74];
     return _l76;
 }
 
-#line 2497
+#line 2500
 void loam_ir_mark_owned(loam_vec * set, int32_t base, int32_t l) {
     bool _l61;
     bool _l62;
@@ -110929,7 +111026,7 @@ void loam_ir_mark_owned(loam_vec * set, int32_t base, int32_t l) {
     int32_t _l79;
     int32_t _l80;
 bb0:;
-#line 2498
+#line 2501
     _l63 = 0;
     _l64 = (l >= _l63);
     _l62 = _l64;
@@ -110944,7 +111041,7 @@ bb2:;
     if (_l62) goto bb3; else goto bb4;
 bb3:;
     _l67 = loam_ir_DROP_SLOT.len;
-    (void)loam_idx(l, _l67, "packages/loam/compiler/ir.loam", 2498);
+    (void)loam_idx(l, _l67, "packages/loam/compiler/ir.loam", 2501);
     _l68 = ((int32_t *)(loam_ir_DROP_SLOT.ptr))[l];
     _l69 = (_l68 != loam_ir_NONE);
     _l61 = _l69;
@@ -110952,30 +111049,30 @@ bb3:;
 bb4:;
     if (_l61) goto bb5; else goto bb6;
 bb5:;
-#line 2499
+#line 2502
     _l70 = loam_ir_DROP_SLOT.len;
-    (void)loam_idx(l, _l70, "packages/loam/compiler/ir.loam", 2499);
+    (void)loam_idx(l, _l70, "packages/loam/compiler/ir.loam", 2502);
     _l71 = ((int32_t *)(loam_ir_DROP_SLOT.ptr))[l];
     _l72 = _l71;
-#line 2500
-    _l73 = loam_shr_i32(_l72, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2500);
-    _l74 = loam_add_i32(base, _l73, "packages/loam/compiler/ir.loam", 2500);
+#line 2503
+    _l73 = loam_shr_i32(_l72, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 2503);
+    _l74 = loam_add_i32(base, _l73, "packages/loam/compiler/ir.loam", 2503);
     _l75 = _l74;
-#line 2501
+#line 2504
     _l76 = (set)->len;
-    (void)loam_idx(_l75, _l76, "packages/loam/compiler/ir.loam", 2501);
+    (void)loam_idx(_l75, _l76, "packages/loam/compiler/ir.loam", 2504);
     _l77 = ((int32_t *)(set)->ptr)[_l75];
     _l78 = loam_ir_bit_mask(_l72);
     _l79 = (_l77 | _l78);
     _l80 = (set)->len;
-    (void)loam_idx(_l75, _l80, "packages/loam/compiler/ir.loam", 2501);
+    (void)loam_idx(_l75, _l80, "packages/loam/compiler/ir.loam", 2504);
     ((int32_t *)(set)->ptr)[_l75] = _l79;
     goto bb6;
 bb6:;
     return;
 }
 
-#line 2505
+#line 2508
 void loam_ir_mark_place_owned(loam_vec * set, int32_t base, int32_t p) {
     int32_t _l61;
     bool _l62;
@@ -110994,17 +111091,17 @@ void loam_ir_mark_place_owned(loam_vec * set, int32_t base, int32_t p) {
     int32_t _l75;
     int32_t _l76;
 bb0:;
-#line 2506
+#line 2509
     _l61 = p;
     goto bb1;
 bb1:;
-#line 2507
+#line 2510
     _l62 = (_l61 != loam_ir_NONE);
     if (_l62) goto bb2; else goto bb3;
 bb2:;
-#line 2508
+#line 2511
     _l63 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l63, "packages/loam/compiler/ir.loam", 2508);
+    (void)loam_idx(_l61, _l63, "packages/loam/compiler/ir.loam", 2511);
     _l64 = ((Place *)(loam_ir_PLACES.ptr))[_l61].kind;
     _l65 = 0;
     _l66 = (_l64 == _l65);
@@ -111012,37 +111109,37 @@ bb2:;
 bb3:;
     return;
 bb4:;
-#line 2509
+#line 2512
     _l67 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l67, "packages/loam/compiler/ir.loam", 2509);
+    (void)loam_idx(_l61, _l67, "packages/loam/compiler/ir.loam", 2512);
     _l68 = ((Place *)(loam_ir_PLACES.ptr))[_l61].local;
     loam_ir_mark_owned(set, base, _l68);
     goto bb5;
 bb5:;
-#line 2511
+#line 2514
     _l69 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l69, "packages/loam/compiler/ir.loam", 2511);
+    (void)loam_idx(_l61, _l69, "packages/loam/compiler/ir.loam", 2514);
     _l70 = ((Place *)(loam_ir_PLACES.ptr))[_l61].kind;
     _l71 = 2;
     _l72 = (_l70 == _l71);
     if (_l72) goto bb6; else goto bb7;
 bb6:;
-#line 2512
+#line 2515
     _l73 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l73, "packages/loam/compiler/ir.loam", 2512);
+    (void)loam_idx(_l61, _l73, "packages/loam/compiler/ir.loam", 2515);
     _l74 = ((Place *)(loam_ir_PLACES.ptr))[_l61].index;
     loam_ir_mark_owned(set, base, _l74);
     goto bb7;
 bb7:;
-#line 2514
+#line 2517
     _l75 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l75, "packages/loam/compiler/ir.loam", 2514);
+    (void)loam_idx(_l61, _l75, "packages/loam/compiler/ir.loam", 2517);
     _l76 = ((Place *)(loam_ir_PLACES.ptr))[_l61].base;
     _l61 = _l76;
     goto bb1;
 }
 
-#line 2523
+#line 2526
 void loam_ir_emit_drops_at_exits(void) {
     int32_t _l58;
     int32_t _l59;
@@ -111286,22 +111383,22 @@ void loam_ir_emit_drops_at_exits(void) {
     int32_t _l297;
     int32_t _l298;
 bb0:;
-#line 2524
+#line 2527
     loam_ir_transfer_moved();
-#line 2525
+#line 2528
     _l58 = loam_ir_nlocals();
     _l59 = _l58;
-#line 2526
+#line 2529
     _l60 = loam_vec_new();
     {
         loam_vec _repl = loam_ir_DROP_SLOT;
         loam_ir_DROP_SLOT = loam_vec_retain(&_l60);
     loam_vec_drop(&_repl);
     }
-#line 2527
+#line 2530
     _l61 = 0;
     _l62 = _l61;
-#line 2528
+#line 2531
     _l63 = 0;
     _l64 = _l63;
     goto bb1;
@@ -111309,93 +111406,93 @@ bb1:;
     _l65 = (_l64 < _l59);
     if (_l65) goto bb2; else goto bb4;
 bb2:;
-#line 2529
-    _l66 = loam_add_i32(loam_ir_F_LOCALS, _l64, "packages/loam/compiler/ir.loam", 2529);
+#line 2532
+    _l66 = loam_add_i32(loam_ir_F_LOCALS, _l64, "packages/loam/compiler/ir.loam", 2532);
     _l67 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l66, _l67, "packages/loam/compiler/ir.loam", 2529);
+    (void)loam_idx(_l66, _l67, "packages/loam/compiler/ir.loam", 2532);
     _l68 = ((Local *)(loam_ir_LOCALS.ptr))[_l66].flags;
     _l69 = (_l68 & loam_ir_L_DROP);
     _l70 = 0;
     _l71 = (_l69 != _l70);
     if (_l71) goto bb5; else goto bb6;
 bb3:;
-#line 2528
+#line 2531
     _l76 = 1;
     _l77 = (_l64 + _l76);
     _l64 = _l77;
     goto bb1;
 bb4:;
-#line 2536
+#line 2539
     _l78 = 0;
     _l79 = (_l62 == _l78);
     if (_l79) goto bb8; else goto bb9;
 bb5:;
-#line 2530
+#line 2533
     _l72 = &loam_ir_DROP_SLOT;
-    loam_vec_push(_l72, &_l62, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2530);
-#line 2531
+    loam_vec_push(_l72, &_l62, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2533);
+#line 2534
     _l73 = 1;
-    _l74 = loam_add_i32(_l62, _l73, "packages/loam/compiler/ir.loam", 2531);
+    _l74 = loam_add_i32(_l62, _l73, "packages/loam/compiler/ir.loam", 2534);
     _l62 = _l74;
     goto bb7;
 bb6:;
-#line 2533
+#line 2536
     _l75 = &loam_ir_DROP_SLOT;
-    loam_vec_push(_l75, &loam_ir_NONE, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2533);
+    loam_vec_push(_l75, &loam_ir_NONE, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2536);
     goto bb7;
 bb7:;
     goto bb3;
 bb8:;
-#line 2537
+#line 2540
     loam_vec_drop(&_l60);
     return;
 bb9:;
-#line 2539
+#line 2542
     _l80 = loam_ir_words_for(_l62);
     _l81 = _l80;
-#line 2540
+#line 2543
     _l82 = loam_ir_BLOCKS.len;
-    _l83 = loam_sub_i32(_l82, loam_ir_F_BLOCKS, "packages/loam/compiler/ir.loam", 2540);
+    _l83 = loam_sub_i32(_l82, loam_ir_F_BLOCKS, "packages/loam/compiler/ir.loam", 2543);
     _l84 = _l83;
-#line 2542
+#line 2545
     _l85 = loam_vec_new();
     _l86 = loam_vec_move(&_l85);
-#line 2543
+#line 2546
     _l87 = loam_vec_new();
     _l88 = loam_vec_move(&_l87);
-#line 2544
+#line 2547
     _l89 = loam_vec_new();
     _l90 = loam_vec_move(&_l89);
-#line 2545
+#line 2548
     _l91 = 0;
-    _l92 = loam_mul_i32(_l84, _l81, "packages/loam/compiler/ir.loam", 2545);
+    _l92 = loam_mul_i32(_l84, _l81, "packages/loam/compiler/ir.loam", 2548);
     _l93 = _l91;
     goto bb10;
 bb10:;
     _l94 = (_l93 < _l92);
     if (_l94) goto bb11; else goto bb13;
 bb11:;
-#line 2546
+#line 2549
     _l95 = &_l86;
     _l96 = 0;
-    loam_vec_push(_l95, &_l96, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2546);
-#line 2547
+    loam_vec_push(_l95, &_l96, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2549);
+#line 2550
     _l97 = &_l88;
     _l98 = 0;
-    loam_vec_push(_l97, &_l98, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2547);
-#line 2548
+    loam_vec_push(_l97, &_l98, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2550);
+#line 2551
     _l99 = &_l90;
     _l100 = 0;
-    loam_vec_push(_l99, &_l100, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2548);
+    loam_vec_push(_l99, &_l100, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2551);
     goto bb12;
 bb12:;
-#line 2545
+#line 2548
     _l101 = 1;
     _l102 = (_l93 + _l101);
     _l93 = _l102;
     goto bb10;
 bb13:;
-#line 2550
+#line 2553
     _l103 = 0;
     _l104 = _l103;
     goto bb14;
@@ -111403,37 +111500,37 @@ bb14:;
     _l105 = (_l104 < _l84);
     if (_l105) goto bb15; else goto bb17;
 bb15:;
-#line 2551
-    _l106 = loam_mul_i32(_l104, _l81, "packages/loam/compiler/ir.loam", 2551);
+#line 2554
+    _l106 = loam_mul_i32(_l104, _l81, "packages/loam/compiler/ir.loam", 2554);
     _l107 = _l106;
-#line 2552
+#line 2555
     _l108 = loam_ir_BHEAD.len;
-    (void)loam_idx(_l104, _l108, "packages/loam/compiler/ir.loam", 2552);
+    (void)loam_idx(_l104, _l108, "packages/loam/compiler/ir.loam", 2555);
     _l109 = ((int32_t *)(loam_ir_BHEAD.ptr))[_l104];
     _l110 = _l109;
     goto bb18;
 bb16:;
-#line 2550
+#line 2553
     _l139 = 1;
     _l140 = (_l104 + _l139);
     _l104 = _l140;
     goto bb14;
 bb17:;
-#line 2568
+#line 2571
     _l141 = 0;
     _l142 = _l141;
     goto bb27;
 bb18:;
-#line 2553
+#line 2556
     _l111 = (_l110 != loam_ir_NONE);
     if (_l111) goto bb19; else goto bb20;
 bb19:;
-#line 2554
+#line 2557
     _l112 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l110, _l112, "packages/loam/compiler/ir.loam", 2554);
+    (void)loam_idx(_l110, _l112, "packages/loam/compiler/ir.loam", 2557);
     _l113 = &((Inst *)(loam_ir_SCRATCH.ptr))[_l110];
     _l114 = _l113;
-#line 2555
+#line 2558
     _l115 = (_l114)->op;
     _l116 = 13;
     _l117 = (_l115 != _l116);
@@ -111441,65 +111538,65 @@ bb19:;
 bb20:;
     goto bb16;
 bb21:;
-#line 2556
+#line 2559
     _l118 = &_l86;
     _l119 = (_l114)->dst;
     loam_ir_mark_owned(_l118, _l107, _l119);
-#line 2557
+#line 2560
     _l120 = &_l86;
     _l121 = (_l114)->a;
     loam_ir_mark_owned(_l120, _l107, _l121);
-#line 2558
+#line 2561
     _l122 = &_l86;
     _l123 = (_l114)->b;
     loam_ir_mark_owned(_l122, _l107, _l123);
-#line 2559
+#line 2562
     _l124 = 0;
     _l125 = (_l114)->nargs;
     _l126 = _l124;
     goto bb23;
 bb22:;
-#line 2564
+#line 2567
     _l137 = loam_ir_NEXT.len;
-    (void)loam_idx(_l110, _l137, "packages/loam/compiler/ir.loam", 2564);
+    (void)loam_idx(_l110, _l137, "packages/loam/compiler/ir.loam", 2567);
     _l138 = ((int32_t *)(loam_ir_NEXT.ptr))[_l110];
     _l110 = _l138;
     goto bb18;
 bb23:;
-#line 2559
+#line 2562
     _l127 = (_l126 < _l125);
     if (_l127) goto bb24; else goto bb26;
 bb24:;
-#line 2560
+#line 2563
     _l128 = &_l86;
     _l129 = (_l114)->args;
-    _l130 = loam_add_i32(_l129, _l126, "packages/loam/compiler/ir.loam", 2560);
+    _l130 = loam_add_i32(_l129, _l126, "packages/loam/compiler/ir.loam", 2563);
     _l131 = loam_ir_ARGS.len;
-    (void)loam_idx(_l130, _l131, "packages/loam/compiler/ir.loam", 2560);
+    (void)loam_idx(_l130, _l131, "packages/loam/compiler/ir.loam", 2563);
     _l132 = ((int32_t *)(loam_ir_ARGS.ptr))[_l130];
     loam_ir_mark_owned(_l128, _l107, _l132);
     goto bb25;
 bb25:;
-#line 2559
+#line 2562
     _l133 = 1;
     _l134 = (_l126 + _l133);
     _l126 = _l134;
     goto bb23;
 bb26:;
-#line 2562
+#line 2565
     _l135 = &_l86;
     _l136 = (_l114)->place;
     loam_ir_mark_place_owned(_l135, _l107, _l136);
     goto bb22;
 bb27:;
-#line 2568
+#line 2571
     _l143 = (_l142 < _l59);
     if (_l143) goto bb28; else goto bb30;
 bb28:;
-#line 2569
-    _l144 = loam_add_i32(loam_ir_F_LOCALS, _l142, "packages/loam/compiler/ir.loam", 2569);
+#line 2572
+    _l144 = loam_add_i32(loam_ir_F_LOCALS, _l142, "packages/loam/compiler/ir.loam", 2572);
     _l145 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l144, _l145, "packages/loam/compiler/ir.loam", 2569);
+    (void)loam_idx(_l144, _l145, "packages/loam/compiler/ir.loam", 2572);
     _l146 = ((Local *)(loam_ir_LOCALS.ptr))[_l144].flags;
     _l147 = (loam_ir_L_PARAM | loam_ir_L_GLOBAL);
     _l148 = (_l146 & _l147);
@@ -111507,27 +111604,27 @@ bb28:;
     _l150 = (_l148 != _l149);
     if (_l150) goto bb31; else goto bb32;
 bb29:;
-#line 2568
+#line 2571
     _l153 = 1;
     _l154 = (_l142 + _l153);
     _l142 = _l154;
     goto bb27;
 bb30:;
-#line 2573
+#line 2576
     _l155 = loam_vec_new();
     _l156 = loam_vec_move(&_l155);
-#line 2574
+#line 2577
     _l157 = loam_vec_new();
     _l158 = loam_vec_move(&_l157);
-#line 2575
+#line 2578
     _l159 = loam_vec_new();
     _l160 = loam_vec_move(&_l159);
-#line 2576
+#line 2579
     _l161 = 0;
     _l162 = _l161;
     goto bb33;
 bb31:;
-#line 2570
+#line 2573
     _l151 = &_l90;
     _l152 = 0;
     loam_ir_mark_owned(_l151, _l152, _l142);
@@ -111535,105 +111632,105 @@ bb31:;
 bb32:;
     goto bb29;
 bb33:;
-#line 2576
+#line 2579
     _l163 = (_l162 < _l84);
     if (_l163) goto bb34; else goto bb36;
 bb34:;
-#line 2577
+#line 2580
     _l164 = &_l158;
     _l165 = 0;
     _l166 = (_l162 == _l165);
-    loam_vec_push(_l164, &_l166, sizeof(bool), "packages/loam/compiler/ir.loam", 2577);
-#line 2578
+    loam_vec_push(_l164, &_l166, sizeof(bool), "packages/loam/compiler/ir.loam", 2580);
+#line 2581
     _l167 = &_l160;
     _l168 = 0;
     _l169 = (_l162 == _l168);
-    loam_vec_push(_l167, &_l169, sizeof(bool), "packages/loam/compiler/ir.loam", 2578);
+    loam_vec_push(_l167, &_l169, sizeof(bool), "packages/loam/compiler/ir.loam", 2581);
     goto bb35;
 bb35:;
-#line 2576
+#line 2579
     _l170 = 1;
     _l171 = (_l162 + _l170);
     _l162 = _l171;
     goto bb33;
 bb36:;
-#line 2580
+#line 2583
     _l172 = 0;
     _l173 = (_l84 > _l172);
     if (_l173) goto bb37; else goto bb38;
 bb37:;
-#line 2581
+#line 2584
     _l174 = &_l156;
     _l175 = 0;
-    loam_vec_push(_l174, &_l175, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2581);
+    loam_vec_push(_l174, &_l175, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2584);
     goto bb38;
 bb38:;
     goto bb39;
 bb39:;
-#line 2583
+#line 2586
     _l176 = _l156.len;
     _l177 = 0;
     _l178 = (_l176 > _l177);
     if (_l178) goto bb40; else goto bb41;
 bb40:;
-#line 2584
+#line 2587
     _l179 = _l156.len;
     _l180 = 1;
     _l181 = (_l179 - _l180);
     _l182 = _l156.len;
-    (void)loam_idx(_l181, _l182, "packages/loam/compiler/ir.loam", 2584);
+    (void)loam_idx(_l181, _l182, "packages/loam/compiler/ir.loam", 2587);
     _l183 = ((int32_t *)(_l156.ptr))[_l181];
     _l184 = _l183;
-#line 2585
+#line 2588
     _l186 = &_l156;
-    loam_vec_pop(_l186, &_l185, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2585);
-#line 2586
+    loam_vec_pop(_l186, &_l185, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2588);
+#line 2589
     _l187 = false;
     _l188 = _l158.len;
-    (void)loam_idx(_l184, _l188, "packages/loam/compiler/ir.loam", 2586);
+    (void)loam_idx(_l184, _l188, "packages/loam/compiler/ir.loam", 2589);
     ((bool *)(_l158.ptr))[_l184] = _l187;
-#line 2587
+#line 2590
     _l189 = 0;
     _l190 = _l189;
     goto bb42;
 bb41:;
-#line 2610
+#line 2613
     _l257 = 0;
     _l258 = _l257;
     goto bb64;
 bb42:;
-#line 2587
+#line 2590
     _l191 = (_l190 < _l81);
     if (_l191) goto bb43; else goto bb45;
 bb43:;
-#line 2588
-    _l192 = loam_mul_i32(_l184, _l81, "packages/loam/compiler/ir.loam", 2588);
-    _l193 = loam_add_i32(_l192, _l190, "packages/loam/compiler/ir.loam", 2588);
+#line 2591
+    _l192 = loam_mul_i32(_l184, _l81, "packages/loam/compiler/ir.loam", 2591);
+    _l193 = loam_add_i32(_l192, _l190, "packages/loam/compiler/ir.loam", 2591);
     _l194 = _l90.len;
-    (void)loam_idx(_l193, _l194, "packages/loam/compiler/ir.loam", 2588);
+    (void)loam_idx(_l193, _l194, "packages/loam/compiler/ir.loam", 2591);
     _l195 = ((int32_t *)(_l90.ptr))[_l193];
-    _l196 = loam_mul_i32(_l184, _l81, "packages/loam/compiler/ir.loam", 2588);
-    _l197 = loam_add_i32(_l196, _l190, "packages/loam/compiler/ir.loam", 2588);
+    _l196 = loam_mul_i32(_l184, _l81, "packages/loam/compiler/ir.loam", 2591);
+    _l197 = loam_add_i32(_l196, _l190, "packages/loam/compiler/ir.loam", 2591);
     _l198 = _l86.len;
-    (void)loam_idx(_l197, _l198, "packages/loam/compiler/ir.loam", 2588);
+    (void)loam_idx(_l197, _l198, "packages/loam/compiler/ir.loam", 2591);
     _l199 = ((int32_t *)(_l86.ptr))[_l197];
     _l200 = (_l195 | _l199);
-    _l201 = loam_mul_i32(_l184, _l81, "packages/loam/compiler/ir.loam", 2588);
-    _l202 = loam_add_i32(_l201, _l190, "packages/loam/compiler/ir.loam", 2588);
+    _l201 = loam_mul_i32(_l184, _l81, "packages/loam/compiler/ir.loam", 2591);
+    _l202 = loam_add_i32(_l201, _l190, "packages/loam/compiler/ir.loam", 2591);
     _l203 = _l88.len;
-    (void)loam_idx(_l202, _l203, "packages/loam/compiler/ir.loam", 2588);
+    (void)loam_idx(_l202, _l203, "packages/loam/compiler/ir.loam", 2591);
     ((int32_t *)(_l88.ptr))[_l202] = _l200;
     goto bb44;
 bb44:;
-#line 2587
+#line 2590
     _l204 = 1;
     _l205 = (_l190 + _l204);
     _l190 = _l205;
     goto bb42;
 bb45:;
-#line 2590
+#line 2593
     _l206 = 0;
-    _l208 = loam_add_i32(loam_ir_F_BLOCKS, _l184, "packages/loam/compiler/ir.loam", 2590);
+    _l208 = loam_add_i32(loam_ir_F_BLOCKS, _l184, "packages/loam/compiler/ir.loam", 2593);
     _l207 = loam_ir_succ_count(_l208);
     _l209 = _l206;
     goto bb46;
@@ -111641,17 +111738,17 @@ bb46:;
     _l210 = (_l209 < _l207);
     if (_l210) goto bb47; else goto bb49;
 bb47:;
-#line 2591
-    _l212 = loam_add_i32(loam_ir_F_BLOCKS, _l184, "packages/loam/compiler/ir.loam", 2591);
+#line 2594
+    _l212 = loam_add_i32(loam_ir_F_BLOCKS, _l184, "packages/loam/compiler/ir.loam", 2594);
     _l211 = loam_ir_succ_at(_l212, _l209);
     _l213 = _l211;
-#line 2592
+#line 2595
     _l215 = 0;
     _l216 = (_l213 < _l215);
     _l214 = _l216;
     if (_l216) goto bb51; else goto bb50;
 bb48:;
-#line 2590
+#line 2593
     _l255 = 1;
     _l256 = (_l209 + _l255);
     _l209 = _l256;
@@ -111659,7 +111756,7 @@ bb48:;
 bb49:;
     goto bb39;
 bb50:;
-#line 2592
+#line 2595
     _l217 = (_l213 >= _l84);
     _l214 = _l217;
     goto bb51;
@@ -111668,18 +111765,18 @@ bb51:;
 bb52:;
     goto bb48;
 bb53:;
-#line 2595
+#line 2598
     _l218 = _l160.len;
-    (void)loam_idx(_l213, _l218, "packages/loam/compiler/ir.loam", 2595);
+    (void)loam_idx(_l213, _l218, "packages/loam/compiler/ir.loam", 2598);
     _l219 = ((bool *)(_l160.ptr))[_l213];
     _l220 = (!_l219);
     _l221 = _l220;
-#line 2596
+#line 2599
     _l222 = true;
     _l223 = _l160.len;
-    (void)loam_idx(_l213, _l223, "packages/loam/compiler/ir.loam", 2596);
+    (void)loam_idx(_l213, _l223, "packages/loam/compiler/ir.loam", 2599);
     ((bool *)(_l160.ptr))[_l213] = _l222;
-#line 2597
+#line 2600
     _l224 = 0;
     _l225 = _l224;
     goto bb54;
@@ -111687,54 +111784,54 @@ bb54:;
     _l226 = (_l225 < _l81);
     if (_l226) goto bb55; else goto bb57;
 bb55:;
-#line 2598
-    _l227 = loam_mul_i32(_l213, _l81, "packages/loam/compiler/ir.loam", 2598);
-    _l228 = loam_add_i32(_l227, _l225, "packages/loam/compiler/ir.loam", 2598);
+#line 2601
+    _l227 = loam_mul_i32(_l213, _l81, "packages/loam/compiler/ir.loam", 2601);
+    _l228 = loam_add_i32(_l227, _l225, "packages/loam/compiler/ir.loam", 2601);
     _l229 = _l90.len;
-    (void)loam_idx(_l228, _l229, "packages/loam/compiler/ir.loam", 2598);
+    (void)loam_idx(_l228, _l229, "packages/loam/compiler/ir.loam", 2601);
     _l230 = ((int32_t *)(_l90.ptr))[_l228];
-    _l231 = loam_mul_i32(_l184, _l81, "packages/loam/compiler/ir.loam", 2598);
-    _l232 = loam_add_i32(_l231, _l225, "packages/loam/compiler/ir.loam", 2598);
+    _l231 = loam_mul_i32(_l184, _l81, "packages/loam/compiler/ir.loam", 2601);
+    _l232 = loam_add_i32(_l231, _l225, "packages/loam/compiler/ir.loam", 2601);
     _l233 = _l88.len;
-    (void)loam_idx(_l232, _l233, "packages/loam/compiler/ir.loam", 2598);
+    (void)loam_idx(_l232, _l233, "packages/loam/compiler/ir.loam", 2601);
     _l234 = ((int32_t *)(_l88.ptr))[_l232];
     _l235 = (_l230 | _l234);
     _l236 = _l235;
-#line 2599
-    _l237 = loam_mul_i32(_l213, _l81, "packages/loam/compiler/ir.loam", 2599);
-    _l238 = loam_add_i32(_l237, _l225, "packages/loam/compiler/ir.loam", 2599);
+#line 2602
+    _l237 = loam_mul_i32(_l213, _l81, "packages/loam/compiler/ir.loam", 2602);
+    _l238 = loam_add_i32(_l237, _l225, "packages/loam/compiler/ir.loam", 2602);
     _l239 = _l90.len;
-    (void)loam_idx(_l238, _l239, "packages/loam/compiler/ir.loam", 2599);
+    (void)loam_idx(_l238, _l239, "packages/loam/compiler/ir.loam", 2602);
     _l240 = ((int32_t *)(_l90.ptr))[_l238];
     _l241 = (_l236 != _l240);
     if (_l241) goto bb58; else goto bb59;
 bb56:;
-#line 2597
+#line 2600
     _l246 = 1;
     _l247 = (_l225 + _l246);
     _l225 = _l247;
     goto bb54;
 bb57:;
-#line 2604
+#line 2607
     _l248 = _l221;
     if (_l221) goto bb60; else goto bb61;
 bb58:;
-#line 2600
-    _l242 = loam_mul_i32(_l213, _l81, "packages/loam/compiler/ir.loam", 2600);
-    _l243 = loam_add_i32(_l242, _l225, "packages/loam/compiler/ir.loam", 2600);
+#line 2603
+    _l242 = loam_mul_i32(_l213, _l81, "packages/loam/compiler/ir.loam", 2603);
+    _l243 = loam_add_i32(_l242, _l225, "packages/loam/compiler/ir.loam", 2603);
     _l244 = _l90.len;
-    (void)loam_idx(_l243, _l244, "packages/loam/compiler/ir.loam", 2600);
+    (void)loam_idx(_l243, _l244, "packages/loam/compiler/ir.loam", 2603);
     ((int32_t *)(_l90.ptr))[_l243] = _l236;
-#line 2601
+#line 2604
     _l245 = true;
     _l221 = _l245;
     goto bb59;
 bb59:;
     goto bb56;
 bb60:;
-#line 2604
+#line 2607
     _l249 = _l158.len;
-    (void)loam_idx(_l213, _l249, "packages/loam/compiler/ir.loam", 2604);
+    (void)loam_idx(_l213, _l249, "packages/loam/compiler/ir.loam", 2607);
     _l250 = ((bool *)(_l158.ptr))[_l213];
     _l251 = (!_l250);
     _l248 = _l251;
@@ -111742,41 +111839,41 @@ bb60:;
 bb61:;
     if (_l248) goto bb62; else goto bb63;
 bb62:;
-#line 2605
+#line 2608
     _l252 = true;
     _l253 = _l158.len;
-    (void)loam_idx(_l213, _l253, "packages/loam/compiler/ir.loam", 2605);
+    (void)loam_idx(_l213, _l253, "packages/loam/compiler/ir.loam", 2608);
     ((bool *)(_l158.ptr))[_l213] = _l252;
-#line 2606
+#line 2609
     _l254 = &_l156;
-    loam_vec_push(_l254, &_l213, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2606);
+    loam_vec_push(_l254, &_l213, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2609);
     goto bb63;
 bb63:;
     goto bb48;
 bb64:;
-#line 2610
+#line 2613
     _l259 = (_l258 < _l84);
     if (_l259) goto bb65; else goto bb67;
 bb65:;
-#line 2611
-    _l260 = loam_add_i32(loam_ir_F_BLOCKS, _l258, "packages/loam/compiler/ir.loam", 2611);
+#line 2614
+    _l260 = loam_add_i32(loam_ir_F_BLOCKS, _l258, "packages/loam/compiler/ir.loam", 2614);
     _l261 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l260, _l261, "packages/loam/compiler/ir.loam", 2611);
+    (void)loam_idx(_l260, _l261, "packages/loam/compiler/ir.loam", 2614);
     _l262 = &((Block *)(loam_ir_BLOCKS.ptr))[_l260];
     _l263 = _l262;
-#line 2612
+#line 2615
     _l264 = (_l263)->term;
     _l265 = 0;
     _l266 = (_l264 != _l265);
     if (_l266) goto bb68; else goto bb69;
 bb66:;
-#line 2610
+#line 2613
     _l297 = 1;
     _l298 = (_l258 + _l297);
     _l258 = _l298;
     goto bb64;
 bb67:;
-#line 2523
+#line 2526
     loam_vec_drop(&_l160);
     loam_vec_drop(&_l159);
     loam_vec_drop(&_l158);
@@ -111794,10 +111891,10 @@ bb67:;
 bb68:;
     goto bb66;
 bb69:;
-#line 2615
+#line 2618
     _l267 = (_l263)->term_val;
     _l268 = _l267;
-#line 2616
+#line 2619
     _l269 = (_l263)->term_file;
     _l270 = (_l263)->term_line;
     _l271 = 0;
@@ -111805,23 +111902,23 @@ bb69:;
     _l273 = 0;
     _l274 = (Loc){ .file = _l269, .line = _l270, .col = _l271, .end_line = _l272, .end_col = _l273 };
     _l275 = _l274;
-#line 2617
+#line 2620
     _l276 = 1;
-    _l277 = loam_sub_i32(_l59, _l276, "packages/loam/compiler/ir.loam", 2617);
+    _l277 = loam_sub_i32(_l59, _l276, "packages/loam/compiler/ir.loam", 2620);
     _l278 = _l277;
     goto bb70;
 bb70:;
-#line 2618
+#line 2621
     _l279 = 0;
     _l280 = (_l278 >= _l279);
     if (_l280) goto bb71; else goto bb72;
 bb71:;
-#line 2619
+#line 2622
     _l281 = loam_ir_DROP_SLOT.len;
-    (void)loam_idx(_l278, _l281, "packages/loam/compiler/ir.loam", 2619);
+    (void)loam_idx(_l278, _l281, "packages/loam/compiler/ir.loam", 2622);
     _l282 = ((int32_t *)(loam_ir_DROP_SLOT.ptr))[_l278];
     _l283 = _l282;
-#line 2620
+#line 2623
     _l286 = (_l283 != loam_ir_NONE);
     _l285 = _l286;
     if (_l286) goto bb73; else goto bb74;
@@ -111836,31 +111933,31 @@ bb74:;
     if (_l285) goto bb75; else goto bb76;
 bb75:;
     _l289 = &_l88;
-    _l290 = loam_mul_i32(_l258, _l81, "packages/loam/compiler/ir.loam", 2620);
+    _l290 = loam_mul_i32(_l258, _l81, "packages/loam/compiler/ir.loam", 2623);
     _l288 = loam_ir_has_bit(_l289, _l290, _l283);
     _l284 = _l288;
     goto bb76;
 bb76:;
     if (_l284) goto bb77; else goto bb78;
 bb77:;
-#line 2621
+#line 2624
     _l292 = 13;
     _l291 = loam_ir_emit_in(_l258, _l292, _l275);
     _l293 = _l291;
-#line 2622
+#line 2625
     _l294 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l293, _l294, "packages/loam/compiler/ir.loam", 2622);
+    (void)loam_idx(_l293, _l294, "packages/loam/compiler/ir.loam", 2625);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l293].a = _l278;
     goto bb78;
 bb78:;
-#line 2624
+#line 2627
     _l295 = 1;
-    _l296 = loam_sub_i32(_l278, _l295, "packages/loam/compiler/ir.loam", 2624);
+    _l296 = loam_sub_i32(_l278, _l295, "packages/loam/compiler/ir.loam", 2627);
     _l278 = _l296;
     goto bb70;
 }
 
-#line 2631
+#line 2634
 void loam_ir_lower_stmt(int32_t n) {
     bool _l59;
     bool _l60;
@@ -111993,7 +112090,7 @@ void loam_ir_lower_stmt(int32_t n) {
     bool _l189;
     int32_t _l190;
 bb0:;
-#line 2632
+#line 2635
     _l60 = (n == loam_ir_NONE);
     _l59 = _l60;
     if (_l60) goto bb2; else goto bb1;
@@ -112006,14 +112103,14 @@ bb2:;
 bb3:;
     return;
 bb4:;
-#line 2635
+#line 2638
     _l63 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l63, "packages/loam/compiler/ir.loam", 2635);
+    (void)loam_idx(n, _l63, "packages/loam/compiler/ir.loam", 2638);
     _l64 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l65 = _l64;
-#line 2636
+#line 2639
     _l67 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2636);
+    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2639);
     _l68 = ((Node *)(loam_ast_NODES.ptr))[n].kind;
     switch (_l68) {
     case 5: goto bb6;
@@ -112030,133 +112127,133 @@ bb4:;
     default: goto bb17;
     }
 bb5:;
-#line 2631
+#line 2634
     loam_vec_drop(&_l101);
     loam_vec_drop(&_l100);
     return;
 bb6:;
-#line 2638
+#line 2641
     loam_ir_lower_var(n);
     goto bb5;
 bb7:;
-#line 2641
+#line 2644
     loam_ir_lower_assign(n);
     goto bb5;
 bb8:;
-#line 2644
+#line 2647
     _l70 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l70, "packages/loam/compiler/ir.loam", 2644);
+    (void)loam_idx(n, _l70, "packages/loam/compiler/ir.loam", 2647);
     _l71 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l69 = loam_ir_lower_expr(_l71);
     goto bb5;
 bb9:;
-#line 2647
+#line 2650
     _l73 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l73, "packages/loam/compiler/ir.loam", 2647);
+    (void)loam_idx(n, _l73, "packages/loam/compiler/ir.loam", 2650);
     _l74 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l75 = (_l74 != loam_ir_NONE);
     if (_l75) goto bb18; else goto bb19;
 bb10:;
-#line 2662
+#line 2665
     _l97 = 1;
-    _l98 = loam_add_i32(loam_ir_SDEPTH, _l97, "packages/loam/compiler/ir.loam", 2662);
+    _l98 = loam_add_i32(loam_ir_SDEPTH, _l97, "packages/loam/compiler/ir.loam", 2665);
     loam_ir_SDEPTH = _l98;
-#line 2663
+#line 2666
     _l99 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l99, "packages/loam/compiler/ir.loam", 2663);
+    (void)loam_idx(n, _l99, "packages/loam/compiler/ir.loam", 2666);
     _l100 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l100);
     _l101 = loam_vec_retain(&_l100);
-#line 2664
+#line 2667
     _l102 = 0;
     _l103 = _l101.len;
     _l104 = _l102;
     goto bb27;
 bb11:;
-#line 2674
+#line 2677
     _l115 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l115, "packages/loam/compiler/ir.loam", 2674);
+    (void)loam_idx(n, _l115, "packages/loam/compiler/ir.loam", 2677);
     _l116 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l114 = loam_ir_lower_expr(_l116);
     _l117 = _l114;
-#line 2675
+#line 2678
     _l118 = loam_ir_new_block();
     _l119 = _l118;
-#line 2676
+#line 2679
     _l120 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l120, "packages/loam/compiler/ir.loam", 2676);
+    (void)loam_idx(n, _l120, "packages/loam/compiler/ir.loam", 2679);
     _l121 = ((Node *)(loam_ast_NODES.ptr))[n].c;
     _l122 = (_l121 != loam_ir_NONE);
     _l123 = _l122;
     if (_l123) goto bb33; else goto bb34;
 bb12:;
-#line 2691
+#line 2694
     loam_ir_lower_for(n);
     goto bb5;
 bb13:;
-#line 2694
+#line 2697
     _l134 = loam_ir_new_block();
     _l135 = _l134;
-#line 2695
+#line 2698
     _l136 = loam_ir_new_block();
     _l137 = _l136;
-#line 2696
+#line 2699
     _l138 = loam_ir_new_block();
     _l139 = _l138;
-#line 2699
+#line 2702
     _l140 = loam_ir_nlocals();
     _l141 = _l140;
-#line 2700
+#line 2703
     loam_ir_term_jmp(_l135);
-#line 2701
+#line 2704
     loam_ir_CUR = _l135;
-#line 2702
+#line 2705
     _l143 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l143, "packages/loam/compiler/ir.loam", 2702);
+    (void)loam_idx(n, _l143, "packages/loam/compiler/ir.loam", 2705);
     _l144 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l142 = loam_ir_lower_expr(_l144);
     _l145 = _l142;
-#line 2703
-    loam_ir_term_br(_l145, _l137, _l139);
-#line 2704
-    loam_ir_CUR = _l137;
-#line 2705
-    loam_ir_loop_push(_l135, _l139, _l141);
 #line 2706
+    loam_ir_term_br(_l145, _l137, _l139);
+#line 2707
+    loam_ir_CUR = _l137;
+#line 2708
+    loam_ir_loop_push(_l135, _l139, _l141);
+#line 2709
     _l146 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l146, "packages/loam/compiler/ir.loam", 2706);
+    (void)loam_idx(n, _l146, "packages/loam/compiler/ir.loam", 2709);
     _l147 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_lower_stmt(_l147);
-#line 2707
+#line 2710
     _l148 = 0;
     _l149 = (loam_ir_NLOOP > _l148);
     if (_l149) goto bb41; else goto bb42;
 bb14:;
-#line 2717
+#line 2720
     _l154 = 0;
     _l155 = (loam_ir_NLOOP <= _l154);
     if (_l155) goto bb45; else goto bb46;
 bb15:;
-#line 2728
+#line 2731
     _l171 = 1;
-    _l172 = loam_sub_i32(loam_ir_NLOOP, _l171, "packages/loam/compiler/ir.loam", 2728);
+    _l172 = loam_sub_i32(loam_ir_NLOOP, _l171, "packages/loam/compiler/ir.loam", 2731);
     _l173 = _l172;
     goto bb49;
 bb16:;
-#line 2740
+#line 2743
     loam_ir_lower_switch(n);
     goto bb5;
 bb17:;
-#line 2743
+#line 2746
     _l189 = false;
     _l190 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l190, "packages/loam/compiler/ir.loam", 2743);
+    (void)loam_idx(loam_ir_CF, _l190, "packages/loam/compiler/ir.loam", 2746);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l189;
     return;
 bb18:;
-#line 2647
+#line 2650
     _l77 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l77, "packages/loam/compiler/ir.loam", 2647);
+    (void)loam_idx(n, _l77, "packages/loam/compiler/ir.loam", 2650);
     _l78 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l76 = loam_ir_lower_expr(_l78);
     _l72 = _l76;
@@ -112166,7 +112263,7 @@ bb19:;
     goto bb20;
 bb20:;
     _l79 = _l72;
-#line 2650
+#line 2653
     _l82 = loam_ir_is_local(_l79);
     _l81 = _l82;
     if (_l82) goto bb21; else goto bb22;
@@ -112185,61 +112282,61 @@ bb23:;
 bb24:;
     if (_l80) goto bb25; else goto bb26;
 bb25:;
-#line 2651
+#line 2654
     _l86 = loam_ir_local_ty(_l79);
     _l87 = _l86;
-#line 2652
+#line 2655
     _l88 = loam_ir_temp(_l87);
     _l89 = _l88;
-#line 2653
+#line 2656
     _l91 = 4;
     _l90 = loam_ir_emit(_l91, _l65);
     _l92 = _l90;
-#line 2654
+#line 2657
     _l93 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l92, _l93, "packages/loam/compiler/ir.loam", 2654);
+    (void)loam_idx(_l92, _l93, "packages/loam/compiler/ir.loam", 2657);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l92].dst = _l89;
-#line 2655
+#line 2658
     _l94 = loam_ir_place_local(_l79, _l87);
     _l95 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l92, _l95, "packages/loam/compiler/ir.loam", 2655);
+    (void)loam_idx(_l92, _l95, "packages/loam/compiler/ir.loam", 2658);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l92].place = _l94;
-#line 2656
+#line 2659
     _l96 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l92, _l96, "packages/loam/compiler/ir.loam", 2656);
+    (void)loam_idx(_l92, _l96, "packages/loam/compiler/ir.loam", 2659);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l92].ty = _l87;
-#line 2657
+#line 2660
     _l79 = _l89;
     goto bb26;
 bb26:;
-#line 2659
+#line 2662
     loam_ir_term_ret(_l79, _l65);
     goto bb5;
 bb27:;
-#line 2664
+#line 2667
     _l105 = (_l104 < _l103);
     if (_l105) goto bb28; else goto bb30;
 bb28:;
-#line 2665
+#line 2668
     _l106 = ((int32_t *)(_l101.ptr))[_l104];
     loam_ir_lower_stmt(_l106);
-#line 2666
+#line 2669
     _l107 = loam_ir_block_closed();
     if (_l107) goto bb31; else goto bb32;
 bb29:;
-#line 2664
+#line 2667
     _l108 = 1;
     _l109 = (_l104 + _l108);
     _l104 = _l109;
     goto bb27;
 bb30:;
-#line 2670
+#line 2673
     _l110 = 1;
-    _l111 = loam_sub_i32(loam_ir_SDEPTH, _l110, "packages/loam/compiler/ir.loam", 2670);
+    _l111 = loam_sub_i32(loam_ir_SDEPTH, _l110, "packages/loam/compiler/ir.loam", 2673);
     loam_ir_scope_pop_to(_l111);
-#line 2671
+#line 2674
     _l112 = 1;
-    _l113 = loam_sub_i32(loam_ir_SDEPTH, _l112, "packages/loam/compiler/ir.loam", 2671);
+    _l113 = loam_sub_i32(loam_ir_SDEPTH, _l112, "packages/loam/compiler/ir.loam", 2674);
     loam_ir_SDEPTH = _l113;
     goto bb5;
 bb31:;
@@ -112247,7 +112344,7 @@ bb31:;
 bb32:;
     goto bb29;
 bb33:;
-#line 2677
+#line 2680
     _l125 = loam_ir_new_block();
     _l124 = _l125;
     goto bb35;
@@ -112256,12 +112353,12 @@ bb34:;
     goto bb35;
 bb35:;
     _l126 = _l124;
-#line 2678
+#line 2681
     _l127 = loam_ir_new_block();
     _l128 = _l127;
     if (_l123) goto bb36; else goto bb37;
 bb36:;
-#line 2679
+#line 2682
     _l129 = _l126;
     goto bb38;
 bb37:;
@@ -112269,134 +112366,134 @@ bb37:;
     goto bb38;
 bb38:;
     loam_ir_term_br(_l117, _l119, _l129);
-#line 2680
+#line 2683
     loam_ir_CUR = _l119;
-#line 2681
+#line 2684
     _l130 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l130, "packages/loam/compiler/ir.loam", 2681);
+    (void)loam_idx(n, _l130, "packages/loam/compiler/ir.loam", 2684);
     _l131 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_lower_stmt(_l131);
-#line 2682
+#line 2685
     loam_ir_term_jmp(_l128);
     if (_l123) goto bb39; else goto bb40;
 bb39:;
-#line 2684
+#line 2687
     loam_ir_CUR = _l126;
-#line 2685
+#line 2688
     _l132 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l132, "packages/loam/compiler/ir.loam", 2685);
+    (void)loam_idx(n, _l132, "packages/loam/compiler/ir.loam", 2688);
     _l133 = ((Node *)(loam_ast_NODES.ptr))[n].c;
     loam_ir_lower_stmt(_l133);
-#line 2686
+#line 2689
     loam_ir_term_jmp(_l128);
     goto bb40;
 bb40:;
-#line 2688
+#line 2691
     loam_ir_CUR = _l128;
     goto bb5;
 bb41:;
-#line 2708
+#line 2711
     _l150 = 1;
-    _l151 = loam_sub_i32(loam_ir_NLOOP, _l150, "packages/loam/compiler/ir.loam", 2708);
+    _l151 = loam_sub_i32(loam_ir_NLOOP, _l150, "packages/loam/compiler/ir.loam", 2711);
     loam_ir_NLOOP = _l151;
     goto bb42;
 bb42:;
-#line 2710
+#line 2713
     _l152 = loam_ir_block_closed();
     _l153 = (!_l152);
     if (_l153) goto bb43; else goto bb44;
 bb43:;
-#line 2711
+#line 2714
     loam_ir_emit_drops_from(_l141, _l65);
     goto bb44;
 bb44:;
-#line 2713
+#line 2716
     loam_ir_term_jmp(_l135);
-#line 2714
+#line 2717
     loam_ir_CUR = _l139;
     goto bb5;
 bb45:;
-#line 2718
+#line 2721
     _l156 = false;
     _l157 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l157, "packages/loam/compiler/ir.loam", 2718);
+    (void)loam_idx(loam_ir_CF, _l157, "packages/loam/compiler/ir.loam", 2721);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l156;
     return;
 bb46:;
-#line 2722
+#line 2725
     _l158 = 1;
-    _l159 = loam_sub_i32(loam_ir_NLOOP, _l158, "packages/loam/compiler/ir.loam", 2722);
+    _l159 = loam_sub_i32(loam_ir_NLOOP, _l158, "packages/loam/compiler/ir.loam", 2725);
     _l160 = loam_ir_LOOP_IS_SWITCH.len;
-    (void)loam_idx(_l159, _l160, "packages/loam/compiler/ir.loam", 2722);
+    (void)loam_idx(_l159, _l160, "packages/loam/compiler/ir.loam", 2725);
     _l161 = ((bool *)(loam_ir_LOOP_IS_SWITCH.ptr))[_l159];
     _l162 = (!_l161);
     if (_l162) goto bb47; else goto bb48;
 bb47:;
-#line 2723
+#line 2726
     _l163 = 1;
-    _l164 = loam_sub_i32(loam_ir_NLOOP, _l163, "packages/loam/compiler/ir.loam", 2723);
+    _l164 = loam_sub_i32(loam_ir_NLOOP, _l163, "packages/loam/compiler/ir.loam", 2726);
     _l165 = loam_ir_LOOP_BASE.len;
-    (void)loam_idx(_l164, _l165, "packages/loam/compiler/ir.loam", 2723);
+    (void)loam_idx(_l164, _l165, "packages/loam/compiler/ir.loam", 2726);
     _l166 = ((int32_t *)(loam_ir_LOOP_BASE.ptr))[_l164];
     loam_ir_emit_drops_from(_l166, _l65);
     goto bb48;
 bb48:;
-#line 2725
+#line 2728
     _l167 = 1;
-    _l168 = loam_sub_i32(loam_ir_NLOOP, _l167, "packages/loam/compiler/ir.loam", 2725);
+    _l168 = loam_sub_i32(loam_ir_NLOOP, _l167, "packages/loam/compiler/ir.loam", 2728);
     _l169 = loam_ir_LOOP_BRK.len;
-    (void)loam_idx(_l168, _l169, "packages/loam/compiler/ir.loam", 2725);
+    (void)loam_idx(_l168, _l169, "packages/loam/compiler/ir.loam", 2728);
     _l170 = ((int32_t *)(loam_ir_LOOP_BRK.ptr))[_l168];
     loam_ir_term_jmp(_l170);
     goto bb5;
 bb49:;
-#line 2729
+#line 2732
     _l175 = 0;
     _l176 = (_l173 >= _l175);
     _l174 = _l176;
     if (_l176) goto bb52; else goto bb53;
 bb50:;
-#line 2730
+#line 2733
     _l179 = 1;
-    _l180 = loam_sub_i32(_l173, _l179, "packages/loam/compiler/ir.loam", 2730);
+    _l180 = loam_sub_i32(_l173, _l179, "packages/loam/compiler/ir.loam", 2733);
     _l173 = _l180;
     goto bb49;
 bb51:;
-#line 2732
+#line 2735
     _l181 = 0;
     _l182 = (_l173 < _l181);
     if (_l182) goto bb54; else goto bb55;
 bb52:;
-#line 2729
+#line 2732
     _l177 = loam_ir_LOOP_IS_SWITCH.len;
-    (void)loam_idx(_l173, _l177, "packages/loam/compiler/ir.loam", 2729);
+    (void)loam_idx(_l173, _l177, "packages/loam/compiler/ir.loam", 2732);
     _l178 = ((bool *)(loam_ir_LOOP_IS_SWITCH.ptr))[_l173];
     _l174 = _l178;
     goto bb53;
 bb53:;
     if (_l174) goto bb50; else goto bb51;
 bb54:;
-#line 2733
+#line 2736
     _l183 = false;
     _l184 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l184, "packages/loam/compiler/ir.loam", 2733);
+    (void)loam_idx(loam_ir_CF, _l184, "packages/loam/compiler/ir.loam", 2736);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l183;
     return;
 bb55:;
-#line 2736
+#line 2739
     _l185 = loam_ir_LOOP_BASE.len;
-    (void)loam_idx(_l173, _l185, "packages/loam/compiler/ir.loam", 2736);
+    (void)loam_idx(_l173, _l185, "packages/loam/compiler/ir.loam", 2739);
     _l186 = ((int32_t *)(loam_ir_LOOP_BASE.ptr))[_l173];
     loam_ir_emit_drops_from(_l186, _l65);
-#line 2737
+#line 2740
     _l187 = loam_ir_LOOP_CONT.len;
-    (void)loam_idx(_l173, _l187, "packages/loam/compiler/ir.loam", 2737);
+    (void)loam_idx(_l173, _l187, "packages/loam/compiler/ir.loam", 2740);
     _l188 = ((int32_t *)(loam_ir_LOOP_CONT.ptr))[_l173];
     loam_ir_term_jmp(_l188);
     goto bb5;
 }
 
-#line 2748
+#line 2751
 void loam_ir_lower_var(int32_t n) {
     int32_t _l60;
     Loc _l61;
@@ -112508,54 +112605,54 @@ void loam_ir_lower_var(int32_t n) {
     int32_t _l170;
     int32_t _l171;
 bb0:;
-#line 2749
+#line 2752
     _l60 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2749);
+    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2752);
     _l61 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l62 = _l61;
-#line 2750
+#line 2753
     _l63 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l63, "packages/loam/compiler/ir.loam", 2750);
+    (void)loam_idx(n, _l63, "packages/loam/compiler/ir.loam", 2753);
     _l64 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].name;
     loam_str_retain(_l64);
     _l65 = _l64;
     loam_str_retain(_l65);
-#line 2751
+#line 2754
     _l67 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2751);
+    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2754);
     _l68 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l69 = _l68;
-#line 2752
+#line 2755
     _l70 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l70, "packages/loam/compiler/ir.loam", 2752);
+    (void)loam_idx(n, _l70, "packages/loam/compiler/ir.loam", 2755);
     _l71 = ((Node *)(loam_ast_NODES.ptr))[n].flags;
     _l73 = (_l71 & loam_typecheck_ASTF_STATE);
     _l74 = 0;
     _l75 = (_l73 != _l74);
     if (_l75) goto bb1; else goto bb2;
 bb1:;
-#line 2753
+#line 2756
     _l76 = loam_typecheck_signal_type();
     _l77 = _l76;
-#line 2754
+#line 2757
     _l79 = (_l77 == loam_types_NO_TYPE);
     if (_l79) goto bb3; else goto bb4;
 bb2:;
-#line 2778
+#line 2781
     _l121 = (_l69 != loam_ir_NONE);
     if (_l121) goto bb14; else goto bb15;
 bb3:;
-#line 2755
+#line 2758
     _l80 = false;
     _l81 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l81, "packages/loam/compiler/ir.loam", 2755);
+    (void)loam_idx(loam_ir_CF, _l81, "packages/loam/compiler/ir.loam", 2758);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l80;
-#line 2756
+#line 2759
     loam_str_release(&_l65);
     loam_str_release(&_l64);
     return;
 bb4:;
-#line 2758
+#line 2761
     _l83 = (_l69 != loam_ir_NONE);
     if (_l83) goto bb5; else goto bb6;
 bb5:;
@@ -112567,12 +112664,12 @@ bb6:;
     goto bb7;
 bb7:;
     _l85 = _l82;
-#line 2759
+#line 2762
     _l86 = 0;
     _l87 = (_l85 < _l86);
     if (_l87) goto bb8; else goto bb9;
 bb8:;
-#line 2760
+#line 2763
     _l89 = 0;
     _l90 = (int64_t)_l89;
     _l91 = loam_types_ty_int();
@@ -112580,7 +112677,7 @@ bb8:;
     _l85 = _l88;
     goto bb9;
 bb9:;
-#line 2764
+#line 2767
     _l93 = ((loam_str){(const char *)"loam_arena_sig_reserve", 22});
     _l94 = loam_vec_new();
     _l95 = loam_types_ty_int();
@@ -112589,74 +112686,74 @@ bb9:;
     _l92 = loam_ir_emit_named_call(_l93, _l94, _l95, _l62);
     }
     _l96 = _l92;
-#line 2765
+#line 2768
     _l98 = ((loam_str){(const char *)"loam_arena_sig_new_int", 22});
     _l99 = loam_vec_new();
-    loam_vec_push(&_l99, &_l96, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2765);
-    loam_vec_push(&_l99, &_l85, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2765);
+    loam_vec_push(&_l99, &_l96, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2768);
+    loam_vec_push(&_l99, &_l85, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2768);
     _l100 = loam_types_ty_int();
         {
         loam_vec_retain(&_l99);
     _l97 = loam_ir_emit_named_call(_l98, _l99, _l100, _l62);
     }
     _l101 = _l97;
-#line 2766
+#line 2769
     _l102 = loam_ir_temp(_l77);
     _l103 = _l102;
-#line 2767
+#line 2770
     _l105 = 15;
     _l104 = loam_ir_emit(_l105, _l62);
     _l106 = _l104;
-#line 2768
+#line 2771
     _l107 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l106, _l107, "packages/loam/compiler/ir.loam", 2768);
+    (void)loam_idx(_l106, _l107, "packages/loam/compiler/ir.loam", 2771);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l106].dst = _l103;
-#line 2769
+#line 2772
     _l108 = loam_vec_new();
-    loam_vec_push(&_l108, &_l101, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2769);
+    loam_vec_push(&_l108, &_l101, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2772);
         {
         loam_vec_retain(&_l108);
     loam_ir_set_args(_l106, _l108);
     }
-#line 2770
+#line 2773
     _l109 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l106, _l109, "packages/loam/compiler/ir.loam", 2770);
+    (void)loam_idx(_l106, _l109, "packages/loam/compiler/ir.loam", 2773);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l106].ty = _l77;
-#line 2771
+#line 2774
     _l111 = 0;
     _l112 = (_l103 >= _l111);
     _l110 = _l112;
     if (_l112) goto bb10; else goto bb11;
 bb10:;
     _l113 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l113, "packages/loam/compiler/ir.loam", 2771);
+    (void)loam_idx(n, _l113, "packages/loam/compiler/ir.loam", 2774);
     _l114 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].has_name;
     _l110 = _l114;
     goto bb11;
 bb11:;
     if (_l110) goto bb12; else goto bb13;
 bb12:;
-#line 2772
-    _l115 = loam_add_i32(loam_ir_F_LOCALS, _l103, "packages/loam/compiler/ir.loam", 2772);
+#line 2775
+    _l115 = loam_add_i32(loam_ir_F_LOCALS, _l103, "packages/loam/compiler/ir.loam", 2775);
     _l116 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l115, _l116, "packages/loam/compiler/ir.loam", 2772);
+    (void)loam_idx(_l115, _l116, "packages/loam/compiler/ir.loam", 2775);
     {
         loam_str _repl = ((Local *)(loam_ir_LOCALS.ptr))[_l115].name;
         ((Local *)(loam_ir_LOCALS.ptr))[_l115].name = _l65;
             loam_str_retain(((Local *)(loam_ir_LOCALS.ptr))[_l115].name);
     loam_str_release(&_repl);
     }
-#line 2773
+#line 2776
     _l117 = true;
-    _l118 = loam_add_i32(loam_ir_F_LOCALS, _l103, "packages/loam/compiler/ir.loam", 2773);
+    _l118 = loam_add_i32(loam_ir_F_LOCALS, _l103, "packages/loam/compiler/ir.loam", 2776);
     _l119 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l118, _l119, "packages/loam/compiler/ir.loam", 2773);
+    (void)loam_idx(_l118, _l119, "packages/loam/compiler/ir.loam", 2776);
     ((Local *)(loam_ir_LOCALS.ptr))[_l118].has_name = _l117;
     goto bb13;
 bb13:;
-#line 2775
+#line 2778
     loam_ir_scope_push(_l65, _l103);
-#line 2776
+#line 2779
     loam_vec_drop(&_l108);
     loam_vec_drop(&_l99);
     loam_str_release(&_l98);
@@ -112666,7 +112763,7 @@ bb13:;
     loam_str_release(&_l64);
     return;
 bb14:;
-#line 2778
+#line 2781
     _l122 = loam_ir_lower_expr(_l69);
     _l120 = _l122;
     goto bb16;
@@ -112675,60 +112772,60 @@ bb15:;
     goto bb16;
 bb16:;
     _l123 = _l120;
-#line 2779
+#line 2782
     _l125 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l125, "packages/loam/compiler/ir.loam", 2779);
+    (void)loam_idx(n, _l125, "packages/loam/compiler/ir.loam", 2782);
     _l126 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l127 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l127, "packages/loam/compiler/ir.loam", 2779);
+    (void)loam_idx(n, _l127, "packages/loam/compiler/ir.loam", 2782);
     _l128 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].has_name;
     _l129 = false;
     _l124 = loam_ir_new_local(_l126, _l65, _l128, _l129);
     _l130 = _l124;
-#line 2780
+#line 2783
     loam_ir_scope_push(_l65, _l130);
-#line 2781
+#line 2784
     _l131 = 0;
     _l132 = (_l123 >= _l131);
     if (_l132) goto bb17; else goto bb18;
 bb17:;
-#line 2782
+#line 2785
     _l134 = 7;
     _l133 = loam_ir_emit(_l134, _l62);
     _l135 = _l133;
-#line 2783
+#line 2786
     _l136 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l135, _l136, "packages/loam/compiler/ir.loam", 2783);
+    (void)loam_idx(_l135, _l136, "packages/loam/compiler/ir.loam", 2786);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l135].dst = _l130;
-#line 2784
+#line 2787
     _l137 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l135, _l137, "packages/loam/compiler/ir.loam", 2784);
+    (void)loam_idx(_l135, _l137, "packages/loam/compiler/ir.loam", 2787);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l135].a = _l123;
-#line 2785
+#line 2788
     _l139 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l139, "packages/loam/compiler/ir.loam", 2785);
+    (void)loam_idx(n, _l139, "packages/loam/compiler/ir.loam", 2788);
     _l140 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l138 = loam_ir_ir_subst(_l140);
     _l141 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l135, _l141, "packages/loam/compiler/ir.loam", 2785);
+    (void)loam_idx(_l135, _l141, "packages/loam/compiler/ir.loam", 2788);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l135].ty = _l138;
-#line 2788
+#line 2791
     _l143 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l143, "packages/loam/compiler/ir.loam", 2788);
+    (void)loam_idx(n, _l143, "packages/loam/compiler/ir.loam", 2791);
     _l144 = ((Node *)(loam_ast_NODES.ptr))[n].ty;
     _l142 = loam_ir_ir_subst(_l144);
     _l145 = _l142;
-#line 2789
+#line 2792
     _l150 = (_l145 != loam_types_NO_TYPE);
     _l149 = _l150;
     if (_l150) goto bb19; else goto bb20;
 bb18:;
-#line 2748
+#line 2751
     loam_str_release(&_l65);
     loam_str_release(&_l64);
     return;
 bb19:;
-#line 2789
+#line 2792
     _l151 = loam_ir_tk(_l145);
     _l152 = 11;
     _l153 = (_l151 == _l152);
@@ -112752,7 +112849,7 @@ bb24:;
     _l146 = _l147;
     if (_l147) goto bb25; else goto bb26;
 bb25:;
-#line 2790
+#line 2793
     _l157 = loam_ir_push_elem_is_temporary(_l69, _l123);
     _l156 = _l157;
     if (_l157) goto bb28; else goto bb27;
@@ -112763,11 +112860,11 @@ bb27:;
     _l159 = _l160;
     if (_l160) goto bb29; else goto bb30;
 bb28:;
-#line 2789
+#line 2792
     _l146 = _l156;
     goto bb26;
 bb29:;
-#line 2790
+#line 2793
     _l161 = loam_ir_kind(_l69);
     _l162 = 29;
     _l163 = (_l161 == _l162);
@@ -112777,9 +112874,9 @@ bb30:;
     _l158 = _l159;
     if (_l159) goto bb31; else goto bb32;
 bb31:;
-    _l164 = loam_add_i32(loam_ir_F_LOCALS, _l123, "packages/loam/compiler/ir.loam", 2790);
+    _l164 = loam_add_i32(loam_ir_F_LOCALS, _l123, "packages/loam/compiler/ir.loam", 2793);
     _l165 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l164, _l165, "packages/loam/compiler/ir.loam", 2790);
+    (void)loam_idx(_l164, _l165, "packages/loam/compiler/ir.loam", 2793);
     _l166 = ((Local *)(loam_ir_LOCALS.ptr))[_l164].has_name;
     _l167 = (!_l166);
     _l158 = _l167;
@@ -112788,20 +112885,20 @@ bb32:;
     _l156 = _l158;
     goto bb28;
 bb33:;
-#line 2791
+#line 2794
     _l168 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l135, _l168, "packages/loam/compiler/ir.loam", 2791);
+    (void)loam_idx(_l135, _l168, "packages/loam/compiler/ir.loam", 2794);
     _l169 = ((Inst *)(loam_ir_SCRATCH.ptr))[_l135].bits;
     _l170 = (_l169 | loam_ir_I_MOVED);
     _l171 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l135, _l171, "packages/loam/compiler/ir.loam", 2791);
+    (void)loam_idx(_l135, _l171, "packages/loam/compiler/ir.loam", 2794);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l135].bits = _l170;
     goto bb34;
 bb34:;
     goto bb18;
 }
 
-#line 2796
+#line 2799
 void loam_ir_lower_assign(int32_t n) {
     int32_t _l60;
     Loc _l61;
@@ -112852,116 +112949,116 @@ void loam_ir_lower_assign(int32_t n) {
     int32_t _l107;
     int32_t _l108;
 bb0:;
-#line 2797
+#line 2800
     _l60 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2797);
+    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2800);
     _l61 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l62 = _l61;
-#line 2798
+#line 2801
     _l64 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2798);
+    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2801);
     _l65 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l66 = _l65;
-#line 2799
+#line 2802
     _l67 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2799);
+    (void)loam_idx(n, _l67, "packages/loam/compiler/ir.loam", 2802);
     _l68 = ((Node *)(loam_ast_NODES.ptr))[n].op;
     _l69 = _l68;
-#line 2800
+#line 2803
     _l70 = loam_ir_ident_is_state(_l66);
     if (_l70) goto bb1; else goto bb2;
 bb1:;
-#line 2801
+#line 2804
     _l71 = loam_ir_state_sig_local(_l66);
     _l72 = _l71;
-#line 2802
+#line 2805
     _l73 = 0;
     _l74 = (_l72 < _l73);
     if (_l74) goto bb3; else goto bb4;
 bb2:;
-#line 2815
+#line 2818
     _l91 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l91, "packages/loam/compiler/ir.loam", 2815);
+    (void)loam_idx(n, _l91, "packages/loam/compiler/ir.loam", 2818);
     _l92 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l90 = loam_ir_lower_expr(_l92);
     _l93 = _l90;
-#line 2816
+#line 2819
     _l94 = loam_ir_lower_place(_l66);
     _l95 = _l94;
-#line 2817
+#line 2820
     _l96 = (_l95 == loam_ir_NONE);
     if (_l96) goto bb7; else goto bb8;
 bb3:;
-#line 2803
+#line 2806
     _l75 = false;
     _l76 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l76, "packages/loam/compiler/ir.loam", 2803);
+    (void)loam_idx(loam_ir_CF, _l76, "packages/loam/compiler/ir.loam", 2806);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l75;
     return;
 bb4:;
-#line 2806
+#line 2809
     _l78 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l78, "packages/loam/compiler/ir.loam", 2806);
+    (void)loam_idx(n, _l78, "packages/loam/compiler/ir.loam", 2809);
     _l79 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     _l77 = loam_ir_lower_expr(_l79);
     _l80 = _l77;
-#line 2807
+#line 2810
     _l81 = loam_ir_assign_to_bin(_l69);
     _l82 = _l81;
-#line 2808
+#line 2811
     _l83 = 0;
     _l84 = (_l82 != _l83);
     if (_l84) goto bb5; else goto bb6;
 bb5:;
-#line 2809
+#line 2812
     _l85 = loam_ir_emit_state_get(_l72, _l62);
     _l86 = _l85;
-#line 2810
+#line 2813
     _l88 = loam_types_ty_int();
     _l89 = true;
     _l87 = loam_ir_bin(_l82, _l86, _l80, _l88, _l89, _l62);
     _l80 = _l87;
     goto bb6;
 bb6:;
-#line 2812
+#line 2815
     loam_ir_emit_state_set(_l72, _l80, _l62);
     return;
 bb7:;
-#line 2818
+#line 2821
     _l97 = false;
     _l98 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l98, "packages/loam/compiler/ir.loam", 2818);
+    (void)loam_idx(loam_ir_CF, _l98, "packages/loam/compiler/ir.loam", 2821);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l97;
     return;
 bb8:;
-#line 2821
+#line 2824
     _l100 = 5;
     _l99 = loam_ir_emit(_l100, _l62);
     _l101 = _l99;
-#line 2822
-    _l102 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l101, _l102, "packages/loam/compiler/ir.loam", 2822);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l101].place = _l95;
-#line 2823
-    _l103 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l101, _l103, "packages/loam/compiler/ir.loam", 2823);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l101].a = _l93;
-#line 2824
-    _l104 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l101, _l104, "packages/loam/compiler/ir.loam", 2824);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l101].binop = _l69;
 #line 2825
+    _l102 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l101, _l102, "packages/loam/compiler/ir.loam", 2825);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l101].place = _l95;
+#line 2826
+    _l103 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l101, _l103, "packages/loam/compiler/ir.loam", 2826);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l101].a = _l93;
+#line 2827
+    _l104 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l101, _l104, "packages/loam/compiler/ir.loam", 2827);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l101].binop = _l69;
+#line 2828
     _l106 = loam_ast_NODES.len;
-    (void)loam_idx(_l66, _l106, "packages/loam/compiler/ir.loam", 2825);
+    (void)loam_idx(_l66, _l106, "packages/loam/compiler/ir.loam", 2828);
     _l107 = ((Node *)(loam_ast_NODES.ptr))[_l66].ty;
     _l105 = loam_ir_ir_subst(_l107);
     _l108 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l101, _l108, "packages/loam/compiler/ir.loam", 2825);
+    (void)loam_idx(_l101, _l108, "packages/loam/compiler/ir.loam", 2828);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l101].ty = _l105;
     return;
 }
 
-#line 2829
+#line 2832
 void loam_ir_lower_for(int32_t n) {
     int32_t _l60;
     Loc _l61;
@@ -113055,220 +113152,220 @@ void loam_ir_lower_for(int32_t n) {
     int32_t _l150;
     int32_t _l151;
 bb0:;
-#line 2830
+#line 2833
     _l60 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2830);
+    (void)loam_idx(n, _l60, "packages/loam/compiler/ir.loam", 2833);
     _l61 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].loc;
     _l62 = _l61;
-#line 2831
+#line 2834
     _l64 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2831);
+    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2834);
     _l65 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l66 = _l65;
-#line 2832
+#line 2835
     _l67 = loam_ir_kind(_l66);
     _l68 = 17;
     _l69 = (_l67 != _l68);
     if (_l69) goto bb1; else goto bb2;
 bb1:;
-#line 2833
+#line 2836
     _l70 = false;
     _l71 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l71, "packages/loam/compiler/ir.loam", 2833);
+    (void)loam_idx(loam_ir_CF, _l71, "packages/loam/compiler/ir.loam", 2836);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l70;
     return;
 bb2:;
-#line 2836
+#line 2839
     _l73 = loam_ast_NODES.len;
-    (void)loam_idx(_l66, _l73, "packages/loam/compiler/ir.loam", 2836);
+    (void)loam_idx(_l66, _l73, "packages/loam/compiler/ir.loam", 2839);
     _l74 = ((Node *)(loam_ast_NODES.ptr))[_l66].a;
     _l72 = loam_ir_lower_expr(_l74);
     _l75 = _l72;
-#line 2837
+#line 2840
     _l77 = loam_ast_NODES.len;
-    (void)loam_idx(_l66, _l77, "packages/loam/compiler/ir.loam", 2837);
+    (void)loam_idx(_l66, _l77, "packages/loam/compiler/ir.loam", 2840);
     _l78 = ((Node *)(loam_ast_NODES.ptr))[_l66].b;
     _l76 = loam_ir_lower_expr(_l78);
     _l79 = _l76;
-#line 2838
+#line 2841
     _l80 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l80, "packages/loam/compiler/ir.loam", 2838);
+    (void)loam_idx(n, _l80, "packages/loam/compiler/ir.loam", 2841);
     _l81 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].name;
     loam_str_retain(_l81);
     _l82 = _l81;
     loam_str_retain(_l82);
-#line 2839
+#line 2842
     _l84 = loam_types_ty_int();
     _l85 = loam_ast_INFO.len;
-    (void)loam_idx(n, _l85, "packages/loam/compiler/ir.loam", 2839);
+    (void)loam_idx(n, _l85, "packages/loam/compiler/ir.loam", 2842);
     _l86 = ((NodeInfo *)(loam_ast_INFO.ptr))[n].has_name;
     _l87 = false;
     _l83 = loam_ir_new_local(_l84, _l82, _l86, _l87);
     _l88 = _l83;
-#line 2840
+#line 2843
     _l90 = 7;
     _l89 = loam_ir_emit(_l90, _l62);
     _l91 = _l89;
-#line 2841
+#line 2844
     _l92 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l91, _l92, "packages/loam/compiler/ir.loam", 2841);
+    (void)loam_idx(_l91, _l92, "packages/loam/compiler/ir.loam", 2844);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l91].dst = _l88;
-#line 2842
+#line 2845
     _l93 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l91, _l93, "packages/loam/compiler/ir.loam", 2842);
+    (void)loam_idx(_l91, _l93, "packages/loam/compiler/ir.loam", 2845);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l91].a = _l75;
-#line 2843
+#line 2846
     _l94 = loam_ir_new_block();
     _l95 = _l94;
-#line 2844
+#line 2847
     _l96 = loam_ir_new_block();
     _l97 = _l96;
-#line 2845
+#line 2848
     _l98 = loam_ir_new_block();
     _l99 = _l98;
-#line 2846
+#line 2849
     _l100 = loam_ir_new_block();
     _l101 = _l100;
-#line 2847
+#line 2850
     loam_ir_term_jmp(_l95);
-#line 2848
+#line 2851
     loam_ir_CUR = _l95;
-#line 2849
+#line 2852
     _l103 = loam_types_ty_bool();
     _l102 = loam_ir_temp(_l103);
     _l104 = _l102;
-#line 2850
+#line 2853
     _l106 = 8;
     _l105 = loam_ir_emit(_l106, _l62);
     _l107 = _l105;
-#line 2851
-    _l108 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l107, _l108, "packages/loam/compiler/ir.loam", 2851);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l107].dst = _l104;
-#line 2852
-    _l109 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l107, _l109, "packages/loam/compiler/ir.loam", 2852);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l107].a = _l88;
-#line 2853
-    _l110 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l107, _l110, "packages/loam/compiler/ir.loam", 2853);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l107].b = _l79;
 #line 2854
+    _l108 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l107, _l108, "packages/loam/compiler/ir.loam", 2854);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l107].dst = _l104;
+#line 2855
+    _l109 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l107, _l109, "packages/loam/compiler/ir.loam", 2855);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l107].a = _l88;
+#line 2856
+    _l110 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l107, _l110, "packages/loam/compiler/ir.loam", 2856);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l107].b = _l79;
+#line 2857
     _l111 = 41;
     _l112 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l107, _l112, "packages/loam/compiler/ir.loam", 2854);
+    (void)loam_idx(_l107, _l112, "packages/loam/compiler/ir.loam", 2857);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l107].binop = _l111;
-#line 2855
-    loam_ir_term_br(_l104, _l97, _l101);
-#line 2856
-    loam_ir_CUR = _l97;
-#line 2857
-    _l113 = 1;
-    _l114 = loam_add_i32(loam_ir_SDEPTH, _l113, "packages/loam/compiler/ir.loam", 2857);
-    loam_ir_SDEPTH = _l114;
 #line 2858
-    loam_ir_scope_push(_l82, _l88);
+    loam_ir_term_br(_l104, _l97, _l101);
 #line 2859
+    loam_ir_CUR = _l97;
+#line 2860
+    _l113 = 1;
+    _l114 = loam_add_i32(loam_ir_SDEPTH, _l113, "packages/loam/compiler/ir.loam", 2860);
+    loam_ir_SDEPTH = _l114;
+#line 2861
+    loam_ir_scope_push(_l82, _l88);
+#line 2862
     _l115 = loam_ir_nlocals();
     _l116 = _l115;
-#line 2860
+#line 2863
     loam_ir_loop_push(_l99, _l101, _l116);
-#line 2861
+#line 2864
     _l117 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l117, "packages/loam/compiler/ir.loam", 2861);
+    (void)loam_idx(n, _l117, "packages/loam/compiler/ir.loam", 2864);
     _l118 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_lower_stmt(_l118);
-#line 2862
+#line 2865
     _l119 = 0;
     _l120 = (loam_ir_NLOOP > _l119);
     if (_l120) goto bb3; else goto bb4;
 bb3:;
-#line 2863
+#line 2866
     _l121 = 1;
-    _l122 = loam_sub_i32(loam_ir_NLOOP, _l121, "packages/loam/compiler/ir.loam", 2863);
+    _l122 = loam_sub_i32(loam_ir_NLOOP, _l121, "packages/loam/compiler/ir.loam", 2866);
     loam_ir_NLOOP = _l122;
     goto bb4;
 bb4:;
-#line 2865
-    _l123 = 1;
-    _l124 = loam_sub_i32(loam_ir_SDEPTH, _l123, "packages/loam/compiler/ir.loam", 2865);
-    loam_ir_scope_pop_to(_l124);
-#line 2866
-    _l125 = 1;
-    _l126 = loam_sub_i32(loam_ir_SDEPTH, _l125, "packages/loam/compiler/ir.loam", 2866);
-    loam_ir_SDEPTH = _l126;
 #line 2868
+    _l123 = 1;
+    _l124 = loam_sub_i32(loam_ir_SDEPTH, _l123, "packages/loam/compiler/ir.loam", 2868);
+    loam_ir_scope_pop_to(_l124);
+#line 2869
+    _l125 = 1;
+    _l126 = loam_sub_i32(loam_ir_SDEPTH, _l125, "packages/loam/compiler/ir.loam", 2869);
+    loam_ir_SDEPTH = _l126;
+#line 2871
     _l127 = loam_ir_block_closed();
     _l128 = (!_l127);
     if (_l128) goto bb5; else goto bb6;
 bb5:;
-#line 2869
+#line 2872
     loam_ir_emit_drops_from(_l116, _l62);
     goto bb6;
 bb6:;
-#line 2871
+#line 2874
     loam_ir_term_jmp(_l99);
-#line 2872
+#line 2875
     loam_ir_CUR = _l99;
-#line 2873
+#line 2876
     _l130 = 1;
     _l131 = (int64_t)_l130;
     _l132 = loam_types_ty_int();
     _l129 = loam_ir_const_int(_l131, _l132, _l62);
     _l133 = _l129;
-#line 2874
+#line 2877
     _l135 = loam_types_ty_int();
     _l134 = loam_ir_temp(_l135);
     _l136 = _l134;
-#line 2875
+#line 2878
     _l138 = 8;
     _l137 = loam_ir_emit(_l138, _l62);
     _l139 = _l137;
-#line 2876
-    _l140 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l139, _l140, "packages/loam/compiler/ir.loam", 2876);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l139].dst = _l136;
-#line 2877
-    _l141 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l139, _l141, "packages/loam/compiler/ir.loam", 2877);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l139].a = _l88;
-#line 2878
-    _l142 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l139, _l142, "packages/loam/compiler/ir.loam", 2878);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l139].b = _l133;
 #line 2879
+    _l140 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l139, _l140, "packages/loam/compiler/ir.loam", 2879);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l139].dst = _l136;
+#line 2880
+    _l141 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l139, _l141, "packages/loam/compiler/ir.loam", 2880);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l139].a = _l88;
+#line 2881
+    _l142 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l139, _l142, "packages/loam/compiler/ir.loam", 2881);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l139].b = _l133;
+#line 2882
     _l143 = 18;
     _l144 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l139, _l144, "packages/loam/compiler/ir.loam", 2879);
+    (void)loam_idx(_l139, _l144, "packages/loam/compiler/ir.loam", 2882);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l139].binop = _l143;
-#line 2881
+#line 2884
     _l145 = 0;
     _l146 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l139, _l146, "packages/loam/compiler/ir.loam", 2881);
+    (void)loam_idx(_l139, _l146, "packages/loam/compiler/ir.loam", 2884);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l139].bits = _l145;
-#line 2882
+#line 2885
     _l148 = 7;
     _l147 = loam_ir_emit(_l148, _l62);
     _l149 = _l147;
-#line 2883
-    _l150 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l149, _l150, "packages/loam/compiler/ir.loam", 2883);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l149].dst = _l88;
-#line 2884
-    _l151 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l149, _l151, "packages/loam/compiler/ir.loam", 2884);
-    ((Inst *)(loam_ir_SCRATCH.ptr))[_l149].a = _l136;
-#line 2885
-    loam_ir_term_jmp(_l95);
 #line 2886
+    _l150 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l149, _l150, "packages/loam/compiler/ir.loam", 2886);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l149].dst = _l88;
+#line 2887
+    _l151 = loam_ir_SCRATCH.len;
+    (void)loam_idx(_l149, _l151, "packages/loam/compiler/ir.loam", 2887);
+    ((Inst *)(loam_ir_SCRATCH.ptr))[_l149].a = _l136;
+#line 2888
+    loam_ir_term_jmp(_l95);
+#line 2889
     loam_ir_CUR = _l101;
-#line 2829
+#line 2832
     loam_str_release(&_l82);
     loam_str_release(&_l81);
     return;
 }
 
-#line 2890
+#line 2893
 void loam_ir_lower_switch(int32_t n) {
     int32_t _l59;
     int32_t _l61;
@@ -113360,33 +113457,33 @@ void loam_ir_lower_switch(int32_t n) {
     int32_t _l147;
     int32_t _l148;
 bb0:;
-#line 2891
+#line 2894
     _l61 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l61, "packages/loam/compiler/ir.loam", 2891);
+    (void)loam_idx(n, _l61, "packages/loam/compiler/ir.loam", 2894);
     _l62 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     _l59 = loam_ir_lower_expr(_l62);
     _l63 = _l59;
-#line 2892
+#line 2895
     _l64 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2892);
+    (void)loam_idx(n, _l64, "packages/loam/compiler/ir.loam", 2895);
     _l65 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l65);
     _l66 = loam_vec_retain(&_l65);
-#line 2893
+#line 2896
     _l67 = loam_ir_new_block();
     _l68 = _l67;
-#line 2894
+#line 2897
     _l69 = loam_vec_new();
     _l70 = loam_vec_move(&_l69);
-#line 2895
+#line 2898
     _l71 = _l68;
-#line 2896
+#line 2899
     _l72 = loam_vec_new();
     _l73 = loam_vec_move(&_l72);
-#line 2897
+#line 2900
     _l74 = loam_vec_new();
     _l75 = loam_vec_move(&_l74);
-#line 2898
+#line 2901
     _l76 = 0;
     _l77 = _l66.len;
     _l78 = _l76;
@@ -113395,42 +113492,42 @@ bb1:;
     _l79 = (_l78 < _l77);
     if (_l79) goto bb2; else goto bb4;
 bb2:;
-#line 2899
+#line 2902
     _l80 = ((int32_t *)(_l66.ptr))[_l78];
     _l81 = _l80;
-#line 2900
+#line 2903
     _l82 = &_l70;
     _l83 = loam_ir_new_block();
-    loam_vec_push(_l82, &_l83, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2900);
-#line 2901
+    loam_vec_push(_l82, &_l83, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2903);
+#line 2904
     _l84 = loam_ir_kind(_l81);
     _l85 = 11;
     _l86 = (_l84 != _l85);
     if (_l86) goto bb5; else goto bb6;
 bb3:;
-#line 2898
+#line 2901
     _l114 = 1;
     _l115 = (_l78 + _l114);
     _l78 = _l115;
     goto bb1;
 bb4:;
-#line 2918
+#line 2921
         {
         loam_vec_retain(&_l73);
         loam_vec_retain(&_l75);
     loam_ir_term_switch(_l63, _l73, _l75, _l71);
     }
-#line 2919
+#line 2922
     _l116 = 0;
     loam_ir_loop_push(loam_ir_NONE, _l68, _l116);
-#line 2920
+#line 2923
     _l117 = true;
     _l118 = 1;
-    _l119 = loam_sub_i32(loam_ir_NLOOP, _l118, "packages/loam/compiler/ir.loam", 2920);
+    _l119 = loam_sub_i32(loam_ir_NLOOP, _l118, "packages/loam/compiler/ir.loam", 2923);
     _l120 = loam_ir_LOOP_IS_SWITCH.len;
-    (void)loam_idx(_l119, _l120, "packages/loam/compiler/ir.loam", 2920);
+    (void)loam_idx(_l119, _l120, "packages/loam/compiler/ir.loam", 2923);
     ((bool *)(loam_ir_LOOP_IS_SWITCH.ptr))[_l119] = _l117;
-#line 2921
+#line 2924
     _l121 = 0;
     _l122 = _l66.len;
     _l123 = _l121;
@@ -113438,28 +113535,28 @@ bb4:;
 bb5:;
     goto bb3;
 bb6:;
-#line 2904
+#line 2907
     _l87 = loam_ast_NODES.len;
-    (void)loam_idx(_l81, _l87, "packages/loam/compiler/ir.loam", 2904);
+    (void)loam_idx(_l81, _l87, "packages/loam/compiler/ir.loam", 2907);
     _l88 = ((Node *)(loam_ast_NODES.ptr))[_l81].op;
     _l89 = 0;
     _l90 = (_l88 != _l89);
     if (_l90) goto bb7; else goto bb8;
 bb7:;
-#line 2905
+#line 2908
     _l91 = _l70.len;
-    (void)loam_idx(_l78, _l91, "packages/loam/compiler/ir.loam", 2905);
+    (void)loam_idx(_l78, _l91, "packages/loam/compiler/ir.loam", 2908);
     _l92 = ((int32_t *)(_l70.ptr))[_l78];
     _l71 = _l92;
     goto bb8;
 bb8:;
-#line 2907
+#line 2910
     _l93 = loam_ast_NODES.len;
-    (void)loam_idx(_l81, _l93, "packages/loam/compiler/ir.loam", 2907);
+    (void)loam_idx(_l81, _l93, "packages/loam/compiler/ir.loam", 2910);
     _l94 = ((Node *)(loam_ast_NODES.ptr))[_l81].kids;
     loam_vec_retain(&_l94);
     _l95 = loam_vec_retain(&_l94);
-#line 2908
+#line 2911
     _l96 = 0;
     _l97 = _l95.len;
     _l98 = _l96;
@@ -113468,82 +113565,82 @@ bb9:;
     _l99 = (_l98 < _l97);
     if (_l99) goto bb10; else goto bb12;
 bb10:;
-#line 2909
+#line 2912
     _l101 = ((int32_t *)(_l95.ptr))[_l98];
     _l100 = loam_typecheck_case_value(_l101);
     _l102 = _l100;
-#line 2910
+#line 2913
     _l103 = _l102.ok;
     _l104 = (!_l103);
     if (_l104) goto bb13; else goto bb14;
 bb11:;
-#line 2908
+#line 2911
     _l112 = 1;
     _l113 = (_l98 + _l112);
     _l98 = _l113;
     goto bb9;
 bb12:;
-#line 2898
+#line 2901
     loam_vec_drop(&_l95);
     loam_vec_drop(&_l94);
     goto bb3;
 bb13:;
-#line 2911
+#line 2914
     _l105 = false;
     _l106 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l106, "packages/loam/compiler/ir.loam", 2911);
+    (void)loam_idx(loam_ir_CF, _l106, "packages/loam/compiler/ir.loam", 2914);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].lowered = _l105;
     goto bb11;
 bb14:;
-#line 2914
+#line 2917
     _l107 = &_l73;
     _l108 = _l102.v;
-    loam_vec_push(_l107, &_l108, sizeof(int64_t), "packages/loam/compiler/ir.loam", 2914);
-#line 2915
+    loam_vec_push(_l107, &_l108, sizeof(int64_t), "packages/loam/compiler/ir.loam", 2917);
+#line 2918
     _l109 = &_l75;
     _l110 = _l70.len;
-    (void)loam_idx(_l78, _l110, "packages/loam/compiler/ir.loam", 2915);
+    (void)loam_idx(_l78, _l110, "packages/loam/compiler/ir.loam", 2918);
     _l111 = ((int32_t *)(_l70.ptr))[_l78];
-    loam_vec_push(_l109, &_l111, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2915);
+    loam_vec_push(_l109, &_l111, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2918);
     goto bb11;
 bb15:;
-#line 2921
+#line 2924
     _l124 = (_l123 < _l122);
     if (_l124) goto bb16; else goto bb18;
 bb16:;
-#line 2922
+#line 2925
     _l125 = ((int32_t *)(_l66.ptr))[_l123];
     _l126 = _l125;
-#line 2923
+#line 2926
     _l127 = _l70.len;
-    (void)loam_idx(_l123, _l127, "packages/loam/compiler/ir.loam", 2923);
+    (void)loam_idx(_l123, _l127, "packages/loam/compiler/ir.loam", 2926);
     _l128 = ((int32_t *)(_l70.ptr))[_l123];
     loam_ir_CUR = _l128;
-#line 2924
+#line 2927
     _l129 = loam_ir_kind(_l126);
     _l130 = 11;
     _l131 = (_l129 == _l130);
     if (_l131) goto bb19; else goto bb20;
 bb17:;
-#line 2921
+#line 2924
     _l143 = 1;
     _l144 = (_l123 + _l143);
     _l123 = _l144;
     goto bb15;
 bb18:;
-#line 2930
+#line 2933
     _l145 = 0;
     _l146 = (loam_ir_NLOOP > _l145);
     if (_l146) goto bb24; else goto bb25;
 bb19:;
-#line 2925
+#line 2928
     _l132 = loam_ast_NODES.len;
-    (void)loam_idx(_l126, _l132, "packages/loam/compiler/ir.loam", 2925);
+    (void)loam_idx(_l126, _l132, "packages/loam/compiler/ir.loam", 2928);
     _l133 = ((Node *)(loam_ast_NODES.ptr))[_l126].a;
     loam_ir_lower_stmt(_l133);
     goto bb20;
 bb20:;
-#line 2928
+#line 2931
     _l135 = 1;
     _l136 = (_l123 + _l135);
     _l137 = _l66.len;
@@ -113553,7 +113650,7 @@ bb21:;
     _l139 = 1;
     _l140 = (_l123 + _l139);
     _l141 = _l70.len;
-    (void)loam_idx(_l140, _l141, "packages/loam/compiler/ir.loam", 2928);
+    (void)loam_idx(_l140, _l141, "packages/loam/compiler/ir.loam", 2931);
     _l142 = ((int32_t *)(_l70.ptr))[_l140];
     _l134 = _l142;
     goto bb23;
@@ -113564,15 +113661,15 @@ bb23:;
     loam_ir_term_jmp(_l134);
     goto bb17;
 bb24:;
-#line 2931
+#line 2934
     _l147 = 1;
-    _l148 = loam_sub_i32(loam_ir_NLOOP, _l147, "packages/loam/compiler/ir.loam", 2931);
+    _l148 = loam_sub_i32(loam_ir_NLOOP, _l147, "packages/loam/compiler/ir.loam", 2934);
     loam_ir_NLOOP = _l148;
     goto bb25;
 bb25:;
-#line 2933
+#line 2936
     loam_ir_CUR = _l68;
-#line 2890
+#line 2893
     loam_vec_drop(&_l95);
     loam_vec_drop(&_l94);
     loam_vec_drop(&_l75);
@@ -113586,7 +113683,7 @@ bb25:;
     return;
 }
 
-#line 2942
+#line 2945
 void loam_ir_collect_list(loam_vec nodes) {
     int32_t _l59;
     int32_t _l60;
@@ -113596,7 +113693,7 @@ void loam_ir_collect_list(loam_vec nodes) {
     int32_t _l64;
     int32_t _l65;
 bb0:;
-#line 2943
+#line 2946
     _l59 = 0;
     _l60 = nodes.len;
     _l61 = _l59;
@@ -113605,23 +113702,23 @@ bb1:;
     _l62 = (_l61 < _l60);
     if (_l62) goto bb2; else goto bb4;
 bb2:;
-#line 2944
+#line 2947
     _l63 = ((int32_t *)(nodes.ptr))[_l61];
     loam_ir_collect_clos(_l63);
     goto bb3;
 bb3:;
-#line 2943
+#line 2946
     _l64 = 1;
     _l65 = (_l61 + _l64);
     _l61 = _l65;
     goto bb1;
 bb4:;
-#line 2942
+#line 2945
     loam_vec_drop(&nodes);
     return;
 }
 
-#line 2948
+#line 2951
 void loam_ir_collect_clos(int32_t n) {
     bool _l59;
     int32_t _l61;
@@ -113669,31 +113766,31 @@ void loam_ir_collect_clos(int32_t n) {
     int32_t _l104;
     loam_vec _l105 = {0};
 bb0:;
-#line 2949
+#line 2952
     _l59 = (n == loam_ir_NONE);
     if (_l59) goto bb1; else goto bb2;
 bb1:;
     return;
 bb2:;
-#line 2952
+#line 2955
     _l61 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l61, "packages/loam/compiler/ir.loam", 2952);
+    (void)loam_idx(n, _l61, "packages/loam/compiler/ir.loam", 2955);
     _l62 = ((Node *)(loam_ast_NODES.ptr))[n].kind;
     _l63 = _l62;
-#line 2953
+#line 2956
     _l64 = 34;
     _l65 = (_l63 == _l64);
     if (_l65) goto bb3; else goto bb4;
 bb3:;
-#line 2954
+#line 2957
     _l66 = &loam_ir_CLOS_NODES;
-    loam_vec_push(_l66, &n, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2954);
-#line 2955
+    loam_vec_push(_l66, &n, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2957);
+#line 2958
     _l67 = &loam_ir_CLOS_MODS;
-    loam_vec_push(_l67, &loam_ir_CUR_MOD, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2955);
-#line 2956
+    loam_vec_push(_l67, &loam_ir_CUR_MOD, sizeof(int32_t), "packages/loam/compiler/ir.loam", 2958);
+#line 2959
     _l68 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l68, "packages/loam/compiler/ir.loam", 2956);
+    (void)loam_idx(n, _l68, "packages/loam/compiler/ir.loam", 2959);
     _l69 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_collect_clos(_l69);
     return;
@@ -113727,16 +113824,16 @@ bb4:;
     default: goto bb15;
     }
 bb5:;
-#line 2948
+#line 2951
     loam_vec_drop(&_l105);
     loam_vec_drop(&_l95);
     loam_vec_drop(&_l93);
     loam_vec_drop(&_l71);
     return;
 bb6:;
-#line 2961
+#line 2964
     _l70 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l70, "packages/loam/compiler/ir.loam", 2961);
+    (void)loam_idx(n, _l70, "packages/loam/compiler/ir.loam", 2964);
     _l71 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l71);
         {
@@ -113745,52 +113842,52 @@ bb6:;
     }
     goto bb5;
 bb7:;
-#line 2965
+#line 2968
     _l73 = loam_ast_ex(n);
     _l74 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l73, _l74, "packages/loam/compiler/ir.loam", 2965);
+    (void)loam_idx(_l73, _l74, "packages/loam/compiler/ir.loam", 2968);
     _l75 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l73].strs.len;
     _l76 = 0;
     _l77 = (_l75 == _l76);
     if (_l77) goto bb16; else goto bb17;
 bb8:;
-#line 2970
+#line 2973
     _l80 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l80, "packages/loam/compiler/ir.loam", 2970);
+    (void)loam_idx(n, _l80, "packages/loam/compiler/ir.loam", 2973);
     _l81 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_collect_clos(_l81);
-#line 2971
+#line 2974
     _l82 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l82, "packages/loam/compiler/ir.loam", 2971);
+    (void)loam_idx(n, _l82, "packages/loam/compiler/ir.loam", 2974);
     _l83 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_collect_clos(_l83);
-#line 2972
+#line 2975
     _l84 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l84, "packages/loam/compiler/ir.loam", 2972);
+    (void)loam_idx(n, _l84, "packages/loam/compiler/ir.loam", 2975);
     _l85 = ((Node *)(loam_ast_NODES.ptr))[n].c;
     loam_ir_collect_clos(_l85);
     goto bb5;
 bb9:;
-#line 2975
+#line 2978
     _l86 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l86, "packages/loam/compiler/ir.loam", 2975);
+    (void)loam_idx(n, _l86, "packages/loam/compiler/ir.loam", 2978);
     _l87 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_collect_clos(_l87);
-#line 2976
+#line 2979
     _l88 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l88, "packages/loam/compiler/ir.loam", 2976);
+    (void)loam_idx(n, _l88, "packages/loam/compiler/ir.loam", 2979);
     _l89 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_collect_clos(_l89);
     goto bb5;
 bb10:;
-#line 2979
+#line 2982
     _l90 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l90, "packages/loam/compiler/ir.loam", 2979);
+    (void)loam_idx(n, _l90, "packages/loam/compiler/ir.loam", 2982);
     _l91 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_collect_clos(_l91);
-#line 2980
+#line 2983
     _l92 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l92, "packages/loam/compiler/ir.loam", 2980);
+    (void)loam_idx(n, _l92, "packages/loam/compiler/ir.loam", 2983);
     _l93 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l93);
         {
@@ -113799,44 +113896,44 @@ bb10:;
     }
     goto bb5;
 bb11:;
-#line 2983
+#line 2986
     _l94 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l94, "packages/loam/compiler/ir.loam", 2983);
+    (void)loam_idx(n, _l94, "packages/loam/compiler/ir.loam", 2986);
     _l95 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l95);
         {
         loam_vec_retain(&_l95);
     loam_ir_collect_list(_l95);
     }
-#line 2984
+#line 2987
     _l96 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l96, "packages/loam/compiler/ir.loam", 2984);
+    (void)loam_idx(n, _l96, "packages/loam/compiler/ir.loam", 2987);
     _l97 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_collect_clos(_l97);
     goto bb5;
 bb12:;
-#line 2988
+#line 2991
     _l98 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l98, "packages/loam/compiler/ir.loam", 2988);
+    (void)loam_idx(n, _l98, "packages/loam/compiler/ir.loam", 2991);
     _l99 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_collect_clos(_l99);
     goto bb5;
 bb13:;
-#line 2991
+#line 2994
     _l100 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l100, "packages/loam/compiler/ir.loam", 2991);
+    (void)loam_idx(n, _l100, "packages/loam/compiler/ir.loam", 2994);
     _l101 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_collect_clos(_l101);
     goto bb5;
 bb14:;
-#line 2994
+#line 2997
     _l102 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l102, "packages/loam/compiler/ir.loam", 2994);
+    (void)loam_idx(n, _l102, "packages/loam/compiler/ir.loam", 2997);
     _l103 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_collect_clos(_l103);
-#line 2995
+#line 2998
     _l104 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l104, "packages/loam/compiler/ir.loam", 2995);
+    (void)loam_idx(n, _l104, "packages/loam/compiler/ir.loam", 2998);
     _l105 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l105);
         {
@@ -113847,9 +113944,9 @@ bb14:;
 bb15:;
     return;
 bb16:;
-#line 2966
+#line 2969
     _l78 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l78, "packages/loam/compiler/ir.loam", 2966);
+    (void)loam_idx(n, _l78, "packages/loam/compiler/ir.loam", 2969);
     _l79 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_collect_clos(_l79);
     goto bb17;
@@ -113857,7 +113954,7 @@ bb17:;
     goto bb5;
 }
 
-#line 3003
+#line 3006
 void loam_ir_lower_clos_in(int32_t n) {
     bool _l59;
     int32_t _l61;
@@ -113916,27 +114013,27 @@ void loam_ir_lower_clos_in(int32_t n) {
     int32_t _l114;
     int32_t _l115;
 bb0:;
-#line 3004
+#line 3007
     _l59 = (n == loam_ir_NONE);
     if (_l59) goto bb1; else goto bb2;
 bb1:;
     return;
 bb2:;
-#line 3007
+#line 3010
     _l61 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l61, "packages/loam/compiler/ir.loam", 3007);
+    (void)loam_idx(n, _l61, "packages/loam/compiler/ir.loam", 3010);
     _l62 = ((Node *)(loam_ast_NODES.ptr))[n].kind;
     _l63 = _l62;
-#line 3008
+#line 3011
     _l64 = 34;
     _l65 = (_l63 == _l64);
     if (_l65) goto bb3; else goto bb4;
 bb3:;
-#line 3009
+#line 3012
     loam_ir_lower_closure(n);
-#line 3010
+#line 3013
     _l66 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l66, "packages/loam/compiler/ir.loam", 3010);
+    (void)loam_idx(n, _l66, "packages/loam/compiler/ir.loam", 3013);
     _l67 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_lower_clos_in(_l67);
     return;
@@ -113968,7 +114065,7 @@ bb4:;
     default: goto bb13;
     }
 bb5:;
-#line 3003
+#line 3006
     loam_vec_drop(&_l108);
     loam_vec_drop(&_l107);
     loam_vec_drop(&_l92);
@@ -113977,90 +114074,90 @@ bb5:;
     loam_vec_drop(&_l69);
     return;
 bb6:;
-#line 3015
+#line 3018
     _l68 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l68, "packages/loam/compiler/ir.loam", 3015);
+    (void)loam_idx(n, _l68, "packages/loam/compiler/ir.loam", 3018);
     _l69 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l69);
     _l70 = loam_vec_retain(&_l69);
-#line 3016
+#line 3019
     _l71 = 0;
     _l72 = _l70.len;
     _l73 = _l71;
     goto bb14;
 bb7:;
-#line 3021
+#line 3024
     _l78 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l78, "packages/loam/compiler/ir.loam", 3021);
+    (void)loam_idx(n, _l78, "packages/loam/compiler/ir.loam", 3024);
     _l79 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_lower_clos_in(_l79);
-#line 3022
+#line 3025
     _l80 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l80, "packages/loam/compiler/ir.loam", 3022);
+    (void)loam_idx(n, _l80, "packages/loam/compiler/ir.loam", 3025);
     _l81 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_lower_clos_in(_l81);
-#line 3023
+#line 3026
     _l82 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l82, "packages/loam/compiler/ir.loam", 3023);
+    (void)loam_idx(n, _l82, "packages/loam/compiler/ir.loam", 3026);
     _l83 = ((Node *)(loam_ast_NODES.ptr))[n].c;
     loam_ir_lower_clos_in(_l83);
     goto bb5;
 bb8:;
-#line 3026
+#line 3029
     _l84 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l84, "packages/loam/compiler/ir.loam", 3026);
+    (void)loam_idx(n, _l84, "packages/loam/compiler/ir.loam", 3029);
     _l85 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_lower_clos_in(_l85);
-#line 3027
+#line 3030
     _l86 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l86, "packages/loam/compiler/ir.loam", 3027);
+    (void)loam_idx(n, _l86, "packages/loam/compiler/ir.loam", 3030);
     _l87 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_lower_clos_in(_l87);
     goto bb5;
 bb9:;
-#line 3030
+#line 3033
     _l88 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l88, "packages/loam/compiler/ir.loam", 3030);
+    (void)loam_idx(n, _l88, "packages/loam/compiler/ir.loam", 3033);
     _l89 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_lower_clos_in(_l89);
-#line 3031
+#line 3034
     _l90 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l90, "packages/loam/compiler/ir.loam", 3031);
+    (void)loam_idx(n, _l90, "packages/loam/compiler/ir.loam", 3034);
     _l91 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l91);
     _l92 = loam_vec_retain(&_l91);
-#line 3032
+#line 3035
     _l93 = 0;
     _l94 = _l92.len;
     _l95 = _l93;
     goto bb18;
 bb10:;
-#line 3038
+#line 3041
     _l100 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l100, "packages/loam/compiler/ir.loam", 3038);
+    (void)loam_idx(n, _l100, "packages/loam/compiler/ir.loam", 3041);
     _l101 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_lower_clos_in(_l101);
     goto bb5;
 bb11:;
-#line 3041
+#line 3044
     _l102 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l102, "packages/loam/compiler/ir.loam", 3041);
+    (void)loam_idx(n, _l102, "packages/loam/compiler/ir.loam", 3044);
     _l103 = ((Node *)(loam_ast_NODES.ptr))[n].b;
     loam_ir_lower_clos_in(_l103);
     goto bb5;
 bb12:;
-#line 3044
+#line 3047
     _l104 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l104, "packages/loam/compiler/ir.loam", 3044);
+    (void)loam_idx(n, _l104, "packages/loam/compiler/ir.loam", 3047);
     _l105 = ((Node *)(loam_ast_NODES.ptr))[n].a;
     loam_ir_lower_clos_in(_l105);
-#line 3045
+#line 3048
     _l106 = loam_ast_NODES.len;
-    (void)loam_idx(n, _l106, "packages/loam/compiler/ir.loam", 3045);
+    (void)loam_idx(n, _l106, "packages/loam/compiler/ir.loam", 3048);
     _l107 = ((Node *)(loam_ast_NODES.ptr))[n].kids;
     loam_vec_retain(&_l107);
     _l108 = loam_vec_retain(&_l107);
-#line 3046
+#line 3049
     _l109 = 0;
     _l110 = _l108.len;
     _l111 = _l109;
@@ -114068,16 +114165,16 @@ bb12:;
 bb13:;
     return;
 bb14:;
-#line 3016
+#line 3019
     _l74 = (_l73 < _l72);
     if (_l74) goto bb15; else goto bb17;
 bb15:;
-#line 3017
+#line 3020
     _l75 = ((int32_t *)(_l70.ptr))[_l73];
     loam_ir_lower_clos_in(_l75);
     goto bb16;
 bb16:;
-#line 3016
+#line 3019
     _l76 = 1;
     _l77 = (_l73 + _l76);
     _l73 = _l77;
@@ -114085,16 +114182,16 @@ bb16:;
 bb17:;
     goto bb5;
 bb18:;
-#line 3032
+#line 3035
     _l96 = (_l95 < _l94);
     if (_l96) goto bb19; else goto bb21;
 bb19:;
-#line 3033
+#line 3036
     _l97 = ((int32_t *)(_l92.ptr))[_l95];
     loam_ir_lower_clos_in(_l97);
     goto bb20;
 bb20:;
-#line 3032
+#line 3035
     _l98 = 1;
     _l99 = (_l95 + _l98);
     _l95 = _l99;
@@ -114102,16 +114199,16 @@ bb20:;
 bb21:;
     goto bb5;
 bb22:;
-#line 3046
+#line 3049
     _l112 = (_l111 < _l110);
     if (_l112) goto bb23; else goto bb25;
 bb23:;
-#line 3047
+#line 3050
     _l113 = ((int32_t *)(_l108.ptr))[_l111];
     loam_ir_lower_clos_in(_l113);
     goto bb24;
 bb24:;
-#line 3046
+#line 3049
     _l114 = 1;
     _l115 = (_l111 + _l114);
     _l111 = _l115;
@@ -114120,7 +114217,7 @@ bb25:;
     goto bb5;
 }
 
-#line 3056
+#line 3059
 void loam_ir_bind_params(int32_t d) {
     int32_t _l60;
     int32_t _l61;
@@ -114156,18 +114253,18 @@ void loam_ir_bind_params(int32_t d) {
     int32_t _l94;
     int32_t _l95;
 bb0:;
-#line 3057
+#line 3060
     _l60 = loam_ast_NODES.len;
-    (void)loam_idx(d, _l60, "packages/loam/compiler/ir.loam", 3057);
+    (void)loam_idx(d, _l60, "packages/loam/compiler/ir.loam", 3060);
     _l61 = ((Node *)(loam_ast_NODES.ptr))[d].ty;
     _l62 = _l61;
-#line 3058
+#line 3061
     _l63 = loam_ast_NODES.len;
-    (void)loam_idx(d, _l63, "packages/loam/compiler/ir.loam", 3058);
+    (void)loam_idx(d, _l63, "packages/loam/compiler/ir.loam", 3061);
     _l64 = ((Node *)(loam_ast_NODES.ptr))[d].kids;
     loam_vec_retain(&_l64);
     _l65 = loam_vec_retain(&_l64);
-#line 3059
+#line 3062
     _l66 = 0;
     _l67 = _l65.len;
     _l68 = _l66;
@@ -114176,27 +114273,27 @@ bb1:;
     _l69 = (_l68 < _l67);
     if (_l69) goto bb2; else goto bb4;
 bb2:;
-#line 3060
+#line 3063
     _l73 = (_l62 != loam_types_NO_TYPE);
     _l71 = _l73;
     if (_l73) goto bb5; else goto bb6;
 bb3:;
-#line 3059
+#line 3062
     _l94 = 1;
     _l95 = (_l68 + _l94);
     _l68 = _l95;
     goto bb1;
 bb4:;
-#line 3056
+#line 3059
     loam_str_release(&_l93);
     loam_str_release(&_l87);
     loam_vec_drop(&_l65);
     loam_vec_drop(&_l64);
     return;
 bb5:;
-#line 3060
+#line 3063
     _l75 = loam_types_TYPES.len;
-    (void)loam_idx(_l62, _l75, "packages/loam/compiler/ir.loam", 3060);
+    (void)loam_idx(_l62, _l75, "packages/loam/compiler/ir.loam", 3063);
     _l76 = ((Ty *)(loam_types_TYPES.ptr))[_l62].params.len;
     _l77 = (_l68 < _l76);
     _l71 = _l77;
@@ -114205,9 +114302,9 @@ bb6:;
     if (_l71) goto bb7; else goto bb8;
 bb7:;
     _l78 = loam_types_TYPES.len;
-    (void)loam_idx(_l62, _l78, "packages/loam/compiler/ir.loam", 3060);
+    (void)loam_idx(_l62, _l78, "packages/loam/compiler/ir.loam", 3063);
     _l79 = ((Ty *)(loam_types_TYPES.ptr))[_l62].params.len;
-    (void)loam_idx(_l68, _l79, "packages/loam/compiler/ir.loam", 3060);
+    (void)loam_idx(_l68, _l79, "packages/loam/compiler/ir.loam", 3063);
     _l80 = ((int32_t *)(((Ty *)(loam_types_TYPES.ptr))[_l62].params.ptr))[_l68];
     _l70 = _l80;
     goto bb9;
@@ -114216,33 +114313,33 @@ bb8:;
     goto bb9;
 bb9:;
     _l81 = _l70;
-#line 3061
+#line 3064
     _l82 = ((int32_t *)(_l65.ptr))[_l68];
     _l83 = _l82;
-#line 3062
+#line 3065
     _l86 = loam_ast_INFO.len;
-    (void)loam_idx(_l83, _l86, "packages/loam/compiler/ir.loam", 3062);
+    (void)loam_idx(_l83, _l86, "packages/loam/compiler/ir.loam", 3065);
     _l87 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l83].name;
     loam_str_retain(_l87);
     _l88 = loam_ast_INFO.len;
-    (void)loam_idx(_l83, _l88, "packages/loam/compiler/ir.loam", 3062);
+    (void)loam_idx(_l83, _l88, "packages/loam/compiler/ir.loam", 3065);
     _l89 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l83].has_name;
     _l90 = true;
     _l84 = loam_ir_new_local(_l81, _l87, _l89, _l90);
     _l91 = _l84;
-#line 3063
+#line 3066
     _l92 = loam_ast_INFO.len;
-    (void)loam_idx(_l83, _l92, "packages/loam/compiler/ir.loam", 3063);
+    (void)loam_idx(_l83, _l92, "packages/loam/compiler/ir.loam", 3066);
     _l93 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l83].name;
     loam_str_retain(_l93);
     loam_ir_scope_push(_l93, _l91);
-#line 3059
+#line 3062
     loam_str_release(&_l93);
     loam_str_release(&_l87);
     goto bb3;
 }
 
-#line 3068
+#line 3071
 void loam_ir_lower_body(int32_t d) {
     int32_t _l60;
     int32_t _l61;
@@ -114252,34 +114349,34 @@ void loam_ir_lower_body(int32_t d) {
     Loc _l66;
     int32_t _l67;
 bb0:;
-#line 3069
+#line 3072
     _l60 = loam_ast_NODES.len;
-    (void)loam_idx(d, _l60, "packages/loam/compiler/ir.loam", 3069);
+    (void)loam_idx(d, _l60, "packages/loam/compiler/ir.loam", 3072);
     _l61 = ((Node *)(loam_ast_NODES.ptr))[d].b;
     loam_ir_lower_stmt(_l61);
-#line 3070
+#line 3073
     _l62 = loam_ir_block_closed();
     _l63 = (!_l62);
     if (_l63) goto bb1; else goto bb2;
 bb1:;
-#line 3071
+#line 3074
     _l65 = loam_ast_INFO.len;
-    (void)loam_idx(d, _l65, "packages/loam/compiler/ir.loam", 3071);
+    (void)loam_idx(d, _l65, "packages/loam/compiler/ir.loam", 3074);
     _l66 = ((NodeInfo *)(loam_ast_INFO.ptr))[d].loc;
     loam_ir_term_ret(loam_ir_NONE, _l66);
     goto bb2;
 bb2:;
-#line 3073
+#line 3076
     loam_ir_emit_drops_at_exits();
-#line 3074
+#line 3077
     _l67 = -1;
     loam_ir_scope_pop_to(_l67);
-#line 3075
+#line 3078
     loam_ir_finish_fn();
     return;
 }
 
-#line 3078
+#line 3081
 void loam_ir_lower_closure(int32_t d) {
     int32_t _l59;
     int32_t _l60;
@@ -114373,61 +114470,61 @@ void loam_ir_lower_closure(int32_t d) {
     int32_t _l152;
     int32_t _l153;
 bb0:;
-#line 3079
+#line 3082
     _l59 = loam_ast_ex(d);
     _l60 = _l59;
-#line 3080
+#line 3083
     _l62 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l60, _l62, "packages/loam/compiler/ir.loam", 3080);
+    (void)loam_idx(_l60, _l62, "packages/loam/compiler/ir.loam", 3083);
     _l63 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l60].clos_id;
     _l64 = _l63;
-#line 3081
+#line 3084
     _l65 = loam_ir_clos_cname(_l64);
     _l66 = true;
     _l68 = loam_ast_INFO.len;
-    (void)loam_idx(d, _l68, "packages/loam/compiler/ir.loam", 3081);
+    (void)loam_idx(d, _l68, "packages/loam/compiler/ir.loam", 3084);
     _l69 = ((NodeInfo *)(loam_ast_INFO.ptr))[d].name;
     loam_str_retain(_l69);
     _l70 = loam_ast_INFO.len;
-    (void)loam_idx(d, _l70, "packages/loam/compiler/ir.loam", 3081);
+    (void)loam_idx(d, _l70, "packages/loam/compiler/ir.loam", 3084);
     _l71 = ((NodeInfo *)(loam_ast_INFO.ptr))[d].has_name;
     _l74 = loam_ast_NODES.len;
-    (void)loam_idx(d, _l74, "packages/loam/compiler/ir.loam", 3081);
+    (void)loam_idx(d, _l74, "packages/loam/compiler/ir.loam", 3084);
     _l75 = ((Node *)(loam_ast_NODES.ptr))[d].ty;
     _l72 = loam_ir_ir_subst(_l75);
     loam_ir_begin_fn(_l65, _l66, _l69, _l71, _l72);
-#line 3082
+#line 3085
     _l76 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l76, "packages/loam/compiler/ir.loam", 3082);
+    (void)loam_idx(loam_ir_CF, _l76, "packages/loam/compiler/ir.loam", 3085);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].clos_id = _l64;
-#line 3083
+#line 3086
     _l77 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l77, "packages/loam/compiler/ir.loam", 3083);
+    (void)loam_idx(loam_ir_CF, _l77, "packages/loam/compiler/ir.loam", 3086);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].env_local = loam_ir_NONE;
-#line 3084
+#line 3087
     _l78 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l60, _l78, "packages/loam/compiler/ir.loam", 3084);
+    (void)loam_idx(_l60, _l78, "packages/loam/compiler/ir.loam", 3087);
     _l79 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l60].caps;
     loam_vec_retain(&_l79);
     _l80 = loam_vec_retain(&_l79);
-#line 3085
+#line 3088
     _l81 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l60, _l81, "packages/loam/compiler/ir.loam", 3085);
+    (void)loam_idx(_l60, _l81, "packages/loam/compiler/ir.loam", 3088);
     _l82 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l60].cap_types;
     loam_vec_retain(&_l82);
     _l83 = loam_vec_retain(&_l82);
-#line 3086
+#line 3089
     _l84 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l84, "packages/loam/compiler/ir.loam", 3086);
+    (void)loam_idx(loam_ir_CF, _l84, "packages/loam/compiler/ir.loam", 3089);
     {
         loam_vec _repl = ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].caps;
         ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].caps = loam_vec_retain(&_l80);
     loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
     }
-#line 3087
+#line 3090
     _l85 = loam_vec_new();
     _l86 = loam_vec_move(&_l85);
-#line 3088
+#line 3091
     _l87 = 0;
     _l88 = _l80.len;
     _l89 = _l87;
@@ -114436,30 +114533,30 @@ bb1:;
     _l90 = (_l89 < _l88);
     if (_l90) goto bb2; else goto bb4;
 bb2:;
-#line 3089
+#line 3092
     _l91 = &_l86;
     _l94 = _l83.len;
     _l95 = (_l89 < _l94);
     if (_l95) goto bb5; else goto bb6;
 bb3:;
-#line 3088
+#line 3091
     _l99 = 1;
     _l100 = (_l89 + _l99);
     _l89 = _l100;
     goto bb1;
 bb4:;
-#line 3091
+#line 3094
     _l101 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l101, "packages/loam/compiler/ir.loam", 3091);
+    (void)loam_idx(loam_ir_CF, _l101, "packages/loam/compiler/ir.loam", 3094);
     {
         loam_vec _repl = ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].cap_types;
         ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].cap_types = loam_vec_retain(&_l86);
     loam_vec_drop(&_repl);
     }
-#line 3092
+#line 3095
     _l102 = loam_ir_new_block();
     loam_ir_CUR = _l102;
-#line 3094
+#line 3097
     _l105 = loam_types_ty_void();
     _l106 = 1;
     _l104 = loam_types_type_ptr(_l105, _l106);
@@ -114468,37 +114565,37 @@ bb4:;
     _l109 = true;
     _l103 = loam_ir_new_local(_l104, _l107, _l108, _l109);
     _l110 = _l103;
-#line 3095
-    _l111 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l111, "packages/loam/compiler/ir.loam", 3095);
-    ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].env_local = _l110;
-#line 3096
-    loam_ir_bind_module_globals();
-#line 3097
-    loam_ir_bind_params(d);
 #line 3098
+    _l111 = loam_ir_FNS.len;
+    (void)loam_idx(loam_ir_CF, _l111, "packages/loam/compiler/ir.loam", 3098);
+    ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].env_local = _l110;
+#line 3099
+    loam_ir_bind_module_globals();
+#line 3100
+    loam_ir_bind_params(d);
+#line 3101
     _l112 = 1;
     _l113 = loam_ast_NODES.len;
-    (void)loam_idx(d, _l113, "packages/loam/compiler/ir.loam", 3098);
+    (void)loam_idx(d, _l113, "packages/loam/compiler/ir.loam", 3101);
     _l114 = ((Node *)(loam_ast_NODES.ptr))[d].kids.len;
-    _l115 = loam_add_i32(_l112, _l114, "packages/loam/compiler/ir.loam", 3098);
+    _l115 = loam_add_i32(_l112, _l114, "packages/loam/compiler/ir.loam", 3101);
     _l116 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l116, "packages/loam/compiler/ir.loam", 3098);
+    (void)loam_idx(loam_ir_CF, _l116, "packages/loam/compiler/ir.loam", 3101);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].nparams = _l115;
-#line 3099
+#line 3102
     _l117 = loam_ast_INFO.len;
-    (void)loam_idx(d, _l117, "packages/loam/compiler/ir.loam", 3099);
+    (void)loam_idx(d, _l117, "packages/loam/compiler/ir.loam", 3102);
     _l118 = ((NodeInfo *)(loam_ast_INFO.ptr))[d].loc;
     _l119 = _l118;
-#line 3100
+#line 3103
     _l120 = 0;
     _l121 = _l80.len;
     _l122 = _l120;
     goto bb8;
 bb5:;
-#line 3089
+#line 3092
     _l96 = _l83.len;
-    (void)loam_idx(_l89, _l96, "packages/loam/compiler/ir.loam", 3089);
+    (void)loam_idx(_l89, _l96, "packages/loam/compiler/ir.loam", 3092);
     _l97 = ((int32_t *)(_l83.ptr))[_l89];
     _l93 = _l97;
     goto bb7;
@@ -114507,31 +114604,31 @@ bb6:;
     goto bb7;
 bb7:;
     _l92 = loam_ir_ir_subst(_l93);
-    loam_vec_push(_l91, &_l92, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3089);
+    loam_vec_push(_l91, &_l92, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3092);
     goto bb3;
 bb8:;
-#line 3100
+#line 3103
     _l123 = (_l122 < _l121);
     if (_l123) goto bb9; else goto bb11;
 bb9:;
-#line 3101
+#line 3104
     _l125 = _l83.len;
-    (void)loam_idx(_l122, _l125, "packages/loam/compiler/ir.loam", 3101);
+    (void)loam_idx(_l122, _l125, "packages/loam/compiler/ir.loam", 3104);
     _l126 = ((int32_t *)(_l83.ptr))[_l122];
     _l124 = loam_ir_ir_subst(_l126);
     _l127 = _l124;
-#line 3102
+#line 3105
     _l129 = ((loam_str *)(_l80.ptr))[_l122];
     loam_str_retain(_l129);
     _l130 = true;
     _l131 = false;
     _l128 = loam_ir_new_local(_l127, _l129, _l130, _l131);
     _l132 = _l128;
-#line 3103
+#line 3106
     _l133 = ((loam_str *)(_l80.ptr))[_l122];
     loam_str_retain(_l133);
     loam_ir_scope_push(_l133, _l132);
-#line 3104
+#line 3107
     _l135 = 1;
     _l136 = 0;
     _l137 = ((loam_str *)(_l80.ptr))[_l122];
@@ -114541,36 +114638,36 @@ bb9:;
     _l139 = loam_ir_place_local(_l110, _l140);
     _l134 = loam_ir_new_place(_l135, _l136, _l137, _l138, _l139, _l127);
     _l141 = _l134;
-#line 3105
+#line 3108
     _l143 = 4;
     _l142 = loam_ir_emit(_l143, _l119);
     _l144 = _l142;
-#line 3106
+#line 3109
     _l145 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l144, _l145, "packages/loam/compiler/ir.loam", 3106);
+    (void)loam_idx(_l144, _l145, "packages/loam/compiler/ir.loam", 3109);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l144].dst = _l132;
-#line 3107
+#line 3110
     _l146 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l144, _l146, "packages/loam/compiler/ir.loam", 3107);
+    (void)loam_idx(_l144, _l146, "packages/loam/compiler/ir.loam", 3110);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l144].place = _l141;
-#line 3108
+#line 3111
     _l147 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l144, _l147, "packages/loam/compiler/ir.loam", 3108);
+    (void)loam_idx(_l144, _l147, "packages/loam/compiler/ir.loam", 3111);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l144].ty = _l127;
-#line 3113
+#line 3116
     _l149 = loam_types_is_copy(_l127);
     _l148 = _l149;
     if (_l149) goto bb12; else goto bb13;
 bb10:;
-#line 3100
+#line 3103
     _l152 = 1;
     _l153 = (_l122 + _l152);
     _l122 = _l153;
     goto bb8;
 bb11:;
-#line 3117
+#line 3120
     loam_ir_lower_body(d);
-#line 3078
+#line 3081
     loam_str_release(&_l137);
     loam_str_release(&_l133);
     loam_str_release(&_l129);
@@ -114585,7 +114682,7 @@ bb11:;
     loam_str_release(&_l65);
     return;
 bb12:;
-#line 3113
+#line 3116
     _l150 = loam_ir_needs_drop(_l127);
     _l148 = _l150;
     goto bb13;
@@ -114593,18 +114690,18 @@ bb13:;
     _l151 = (!_l148);
     if (_l151) goto bb14; else goto bb15;
 bb14:;
-#line 3114
+#line 3117
     loam_ir_clear_flag(_l132, loam_ir_L_DROP);
     goto bb15;
 bb15:;
-#line 3100
+#line 3103
     loam_str_release(&_l137);
     loam_str_release(&_l133);
     loam_str_release(&_l129);
     goto bb10;
 }
 
-#line 3120
+#line 3123
 void loam_ir_lower_fn(int32_t d) {
     int32_t _l59;
     int32_t _l60;
@@ -114647,23 +114744,23 @@ void loam_ir_lower_fn(int32_t d) {
     int32_t _l100;
     int32_t _l101;
 bb0:;
-#line 3121
+#line 3124
     _l59 = loam_ast_ex(d);
     _l60 = _l59;
-#line 3122
+#line 3125
     _l61 = loam_ir_CNAME_OVERRIDE.len;
     _l62 = 0;
     _l63 = (_l61 > _l62);
     _l64 = _l63;
     if (_l64) goto bb1; else goto bb2;
 bb1:;
-#line 3123
+#line 3126
     _l65 = loam_ir_CNAME_OVERRIDE;
     loam_str_retain(_l65);
     goto bb3;
 bb2:;
     _l67 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l60, _l67, "packages/loam/compiler/ir.loam", 3123);
+    (void)loam_idx(_l60, _l67, "packages/loam/compiler/ir.loam", 3126);
     _l68 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l60].sname;
     loam_str_retain(_l68);
     _l65 = _l68;
@@ -114672,35 +114769,35 @@ bb2:;
 bb3:;
     _l69 = _l65;
     loam_str_retain(_l69);
-#line 3124
+#line 3127
     _l70 = _l64;
     if (_l64) goto bb5; else goto bb4;
 bb4:;
     _l71 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l60, _l71, "packages/loam/compiler/ir.loam", 3124);
+    (void)loam_idx(_l60, _l71, "packages/loam/compiler/ir.loam", 3127);
     _l72 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l60].has_sname;
     _l70 = _l72;
     goto bb5;
 bb5:;
     _l74 = loam_ast_INFO.len;
-    (void)loam_idx(d, _l74, "packages/loam/compiler/ir.loam", 3124);
+    (void)loam_idx(d, _l74, "packages/loam/compiler/ir.loam", 3127);
     _l75 = ((NodeInfo *)(loam_ast_INFO.ptr))[d].name;
     loam_str_retain(_l75);
     _l76 = loam_ast_INFO.len;
-    (void)loam_idx(d, _l76, "packages/loam/compiler/ir.loam", 3124);
+    (void)loam_idx(d, _l76, "packages/loam/compiler/ir.loam", 3127);
     _l77 = ((NodeInfo *)(loam_ast_INFO.ptr))[d].has_name;
     _l80 = loam_ast_NODES.len;
-    (void)loam_idx(d, _l80, "packages/loam/compiler/ir.loam", 3124);
+    (void)loam_idx(d, _l80, "packages/loam/compiler/ir.loam", 3127);
     _l81 = ((Node *)(loam_ast_NODES.ptr))[d].ty;
     _l78 = loam_ir_ir_subst(_l81);
     loam_ir_begin_fn(_l69, _l70, _l75, _l77, _l78);
-#line 3125
+#line 3128
     _l82 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l82, "packages/loam/compiler/ir.loam", 3125);
+    (void)loam_idx(loam_ir_CF, _l82, "packages/loam/compiler/ir.loam", 3128);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].env_local = loam_ir_NONE;
     if (_l64) goto bb6; else goto bb7;
 bb6:;
-#line 3126
+#line 3129
     _l83 = loam_ir_NONE;
     goto bb8;
 bb7:;
@@ -114708,9 +114805,9 @@ bb7:;
     goto bb8;
 bb8:;
     _l84 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l84, "packages/loam/compiler/ir.loam", 3126);
+    (void)loam_idx(loam_ir_CF, _l84, "packages/loam/compiler/ir.loam", 3129);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].decl = _l83;
-#line 3127
+#line 3130
     _l88 = 0;
     _l89 = (loam_ir_CUR_MOD == _l88);
     _l87 = _l89;
@@ -114724,7 +114821,7 @@ bb10:;
     if (_l87) goto bb11; else goto bb12;
 bb11:;
     _l91 = loam_ast_INFO.len;
-    (void)loam_idx(d, _l91, "packages/loam/compiler/ir.loam", 3127);
+    (void)loam_idx(d, _l91, "packages/loam/compiler/ir.loam", 3130);
     _l92 = ((NodeInfo *)(loam_ast_INFO.ptr))[d].has_name;
     _l86 = _l92;
     goto bb12;
@@ -114733,7 +114830,7 @@ bb12:;
     if (_l86) goto bb13; else goto bb14;
 bb13:;
     _l93 = loam_ast_INFO.len;
-    (void)loam_idx(d, _l93, "packages/loam/compiler/ir.loam", 3127);
+    (void)loam_idx(d, _l93, "packages/loam/compiler/ir.loam", 3130);
     _l94 = ((NodeInfo *)(loam_ast_INFO.ptr))[d].name;
     _l95 = ((loam_str){(const char *)"main", 4});
     _l96 = loam_fmt_eq(_l94, _l95);
@@ -114741,25 +114838,25 @@ bb13:;
     goto bb14;
 bb14:;
     _l97 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l97, "packages/loam/compiler/ir.loam", 3127);
+    (void)loam_idx(loam_ir_CF, _l97, "packages/loam/compiler/ir.loam", 3130);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].is_main = _l85;
-#line 3128
+#line 3131
     _l98 = loam_ir_new_block();
     loam_ir_CUR = _l98;
-#line 3129
+#line 3132
     loam_ir_bind_module_globals();
-#line 3130
+#line 3133
     loam_ir_bind_params(d);
-#line 3131
+#line 3134
     _l99 = loam_ast_NODES.len;
-    (void)loam_idx(d, _l99, "packages/loam/compiler/ir.loam", 3131);
+    (void)loam_idx(d, _l99, "packages/loam/compiler/ir.loam", 3134);
     _l100 = ((Node *)(loam_ast_NODES.ptr))[d].kids.len;
     _l101 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l101, "packages/loam/compiler/ir.loam", 3131);
+    (void)loam_idx(loam_ir_CF, _l101, "packages/loam/compiler/ir.loam", 3134);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].nparams = _l100;
-#line 3132
+#line 3135
     loam_ir_lower_body(d);
-#line 3120
+#line 3123
     loam_str_release(&_l95);
     loam_str_release(&_l75);
     loam_str_release(&_l69);
@@ -114768,7 +114865,7 @@ bb14:;
     return;
 }
 
-#line 3136
+#line 3139
 void loam_ir_lower_init(int32_t mi) {
     int32_t _l60;
     loam_str _l61;
@@ -114838,14 +114935,14 @@ void loam_ir_lower_init(int32_t mi) {
     Loc _l128;
     int32_t _l129;
 bb0:;
-#line 3137
+#line 3140
     _l60 = loam_typecheck_MODS.len;
-    (void)loam_idx(mi, _l60, "packages/loam/compiler/ir.loam", 3137);
+    (void)loam_idx(mi, _l60, "packages/loam/compiler/ir.loam", 3140);
     _l61 = ((Module *)(loam_typecheck_MODS.ptr))[mi].name;
     loam_str_retain(_l61);
     _l62 = _l61;
     loam_str_retain(_l62);
-#line 3138
+#line 3141
     _l64 = 0;
     _l65 = (mi == _l64);
     if (_l65) goto bb1; else goto bb2;
@@ -114864,32 +114961,32 @@ bb2:;
 bb3:;
     _l70 = _l63;
     loam_str_retain(_l70);
-#line 3139
+#line 3142
     _l71 = true;
     _l72 = ((loam_str){(const char *)"__init", 6});
     _l73 = true;
     loam_ir_begin_fn(_l70, _l71, _l72, _l73, loam_types_NO_TYPE);
-#line 3140
+#line 3143
     _l75 = loam_ir_FNS.len;
-    (void)loam_idx(loam_ir_CF, _l75, "packages/loam/compiler/ir.loam", 3140);
+    (void)loam_idx(loam_ir_CF, _l75, "packages/loam/compiler/ir.loam", 3143);
     ((IrFn *)(loam_ir_FNS.ptr))[loam_ir_CF].init_mod = mi;
-#line 3141
+#line 3144
     _l76 = loam_ir_new_block();
     loam_ir_CUR = _l76;
-#line 3142
+#line 3145
     loam_ir_bind_module_globals();
-#line 3143
+#line 3146
     _l77 = loam_typecheck_MODS.len;
-    (void)loam_idx(mi, _l77, "packages/loam/compiler/ir.loam", 3143);
+    (void)loam_idx(mi, _l77, "packages/loam/compiler/ir.loam", 3146);
     _l78 = ((Module *)(loam_typecheck_MODS.ptr))[mi].root;
     _l79 = _l78;
-#line 3144
+#line 3147
     _l81 = loam_ast_NODES.len;
-    (void)loam_idx(_l79, _l81, "packages/loam/compiler/ir.loam", 3144);
+    (void)loam_idx(_l79, _l81, "packages/loam/compiler/ir.loam", 3147);
     _l82 = ((Node *)(loam_ast_NODES.ptr))[_l79].kids;
     loam_vec_retain(&_l82);
     _l83 = loam_vec_retain(&_l82);
-#line 3145
+#line 3148
     _l84 = 0;
     _l85 = _l83.len;
     _l86 = _l84;
@@ -114898,49 +114995,49 @@ bb4:;
     _l87 = (_l86 < _l85);
     if (_l87) goto bb5; else goto bb7;
 bb5:;
-#line 3146
+#line 3149
     _l88 = ((int32_t *)(_l83.ptr))[_l86];
     _l89 = _l88;
-#line 3147
+#line 3150
     _l90 = loam_ast_NODES.len;
-    (void)loam_idx(_l89, _l90, "packages/loam/compiler/ir.loam", 3147);
+    (void)loam_idx(_l89, _l90, "packages/loam/compiler/ir.loam", 3150);
     _l91 = ((Node *)(loam_ast_NODES.ptr))[_l89].kind;
     _l92 = 5;
     _l93 = (_l91 != _l92);
     if (_l93) goto bb8; else goto bb9;
 bb6:;
-#line 3145
+#line 3148
     _l123 = 1;
     _l124 = (_l86 + _l123);
     _l86 = _l124;
     goto bb4;
 bb7:;
-#line 3164
+#line 3167
     _l125 = loam_ir_block_closed();
     _l126 = (!_l125);
     if (_l126) goto bb19; else goto bb20;
 bb8:;
     goto bb6;
 bb9:;
-#line 3150
+#line 3153
     _l94 = loam_ast_NODES.len;
-    (void)loam_idx(_l89, _l94, "packages/loam/compiler/ir.loam", 3150);
+    (void)loam_idx(_l89, _l94, "packages/loam/compiler/ir.loam", 3153);
     _l95 = ((Node *)(loam_ast_NODES.ptr))[_l89].b;
     _l96 = _l95;
-#line 3152
+#line 3155
     _l97 = loam_ir_static_data(_l96);
     if (_l97) goto bb10; else goto bb11;
 bb10:;
     goto bb6;
 bb11:;
-#line 3155
+#line 3158
     _l100 = loam_ast_INFO.len;
-    (void)loam_idx(_l89, _l100, "packages/loam/compiler/ir.loam", 3155);
+    (void)loam_idx(_l89, _l100, "packages/loam/compiler/ir.loam", 3158);
     _l101 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l89].name;
     loam_str_retain(_l101);
     _l98 = loam_ir_scope_find(_l101);
     _l102 = _l98;
-#line 3156
+#line 3159
     _l104 = (_l96 != loam_ir_NONE);
     if (_l104) goto bb12; else goto bb13;
 bb12:;
@@ -114952,7 +115049,7 @@ bb13:;
     goto bb14;
 bb14:;
     _l106 = _l103;
-#line 3157
+#line 3160
     _l108 = 0;
     _l109 = (_l106 >= _l108);
     _l107 = _l109;
@@ -114965,50 +115062,50 @@ bb15:;
 bb16:;
     if (_l107) goto bb17; else goto bb18;
 bb17:;
-#line 3158
+#line 3161
     _l113 = 7;
     _l114 = loam_ast_INFO.len;
-    (void)loam_idx(_l89, _l114, "packages/loam/compiler/ir.loam", 3158);
+    (void)loam_idx(_l89, _l114, "packages/loam/compiler/ir.loam", 3161);
     _l115 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l89].loc;
     _l112 = loam_ir_emit(_l113, _l115);
     _l116 = _l112;
-#line 3159
+#line 3162
     _l117 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l116, _l117, "packages/loam/compiler/ir.loam", 3159);
+    (void)loam_idx(_l116, _l117, "packages/loam/compiler/ir.loam", 3162);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l116].dst = _l102;
-#line 3160
+#line 3163
     _l118 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l116, _l118, "packages/loam/compiler/ir.loam", 3160);
+    (void)loam_idx(_l116, _l118, "packages/loam/compiler/ir.loam", 3163);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l116].a = _l106;
-#line 3161
+#line 3164
     _l120 = loam_ast_NODES.len;
-    (void)loam_idx(_l89, _l120, "packages/loam/compiler/ir.loam", 3161);
+    (void)loam_idx(_l89, _l120, "packages/loam/compiler/ir.loam", 3164);
     _l121 = ((Node *)(loam_ast_NODES.ptr))[_l89].ty;
     _l119 = loam_ir_ir_subst(_l121);
     _l122 = loam_ir_SCRATCH.len;
-    (void)loam_idx(_l116, _l122, "packages/loam/compiler/ir.loam", 3161);
+    (void)loam_idx(_l116, _l122, "packages/loam/compiler/ir.loam", 3164);
     ((Inst *)(loam_ir_SCRATCH.ptr))[_l116].ty = _l119;
     goto bb18;
 bb18:;
-#line 3145
+#line 3148
     loam_str_release(&_l101);
     goto bb6;
 bb19:;
-#line 3165
+#line 3168
     _l127 = loam_ast_INFO.len;
-    (void)loam_idx(_l79, _l127, "packages/loam/compiler/ir.loam", 3165);
+    (void)loam_idx(_l79, _l127, "packages/loam/compiler/ir.loam", 3168);
     _l128 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l79].loc;
     loam_ir_term_ret(loam_ir_NONE, _l128);
     goto bb20;
 bb20:;
-#line 3168
+#line 3171
     loam_ir_emit_drops_at_exits();
-#line 3169
+#line 3172
     _l129 = -1;
     loam_ir_scope_pop_to(_l129);
-#line 3170
+#line 3173
     loam_ir_finish_fn();
-#line 3136
+#line 3139
     loam_str_release(&_l101);
     loam_vec_drop(&_l83);
     loam_vec_drop(&_l82);
@@ -115024,7 +115121,7 @@ bb20:;
     return;
 }
 
-#line 3173
+#line 3176
 bool loam_ir_has_var_decl(int32_t root) {
     int32_t _l60;
     loam_vec _l61;
@@ -115043,13 +115140,13 @@ bool loam_ir_has_var_decl(int32_t root) {
     int32_t _l74;
     bool _l75;
 bb0:;
-#line 3174
+#line 3177
     _l60 = loam_ast_NODES.len;
-    (void)loam_idx(root, _l60, "packages/loam/compiler/ir.loam", 3174);
+    (void)loam_idx(root, _l60, "packages/loam/compiler/ir.loam", 3177);
     _l61 = ((Node *)(loam_ast_NODES.ptr))[root].kids;
     loam_vec_retain(&_l61);
     _l62 = loam_vec_retain(&_l61);
-#line 3175
+#line 3178
     _l63 = 0;
     _l64 = _l62.len;
     _l65 = _l63;
@@ -115058,28 +115155,28 @@ bb1:;
     _l66 = (_l65 < _l64);
     if (_l66) goto bb2; else goto bb4;
 bb2:;
-#line 3176
+#line 3179
     _l67 = ((int32_t *)(_l62.ptr))[_l65];
     _l68 = loam_ast_NODES.len;
-    (void)loam_idx(_l67, _l68, "packages/loam/compiler/ir.loam", 3176);
+    (void)loam_idx(_l67, _l68, "packages/loam/compiler/ir.loam", 3179);
     _l69 = ((Node *)(loam_ast_NODES.ptr))[_l67].kind;
     _l70 = 5;
     _l71 = (_l69 == _l70);
     if (_l71) goto bb5; else goto bb6;
 bb3:;
-#line 3175
+#line 3178
     _l73 = 1;
     _l74 = (_l65 + _l73);
     _l65 = _l74;
     goto bb1;
 bb4:;
-#line 3180
+#line 3183
     _l75 = false;
     loam_vec_drop(&_l62);
     loam_vec_drop(&_l61);
     return _l75;
 bb5:;
-#line 3177
+#line 3180
     _l72 = true;
     loam_vec_drop(&_l62);
     loam_vec_drop(&_l61);
@@ -115088,7 +115185,7 @@ bb6:;
     goto bb3;
 }
 
-#line 3185
+#line 3188
 void loam_ir_lower_modules(void) {
     int32_t _l59;
     int32_t _l60;
@@ -115192,12 +115289,12 @@ void loam_ir_lower_modules(void) {
     int32_t _l163;
     bool _l164;
 bb0:;
-#line 3186
+#line 3189
     loam_ir_index_globals();
-#line 3187
+#line 3190
     _l59 = loam_typecheck_MODS.len;
     _l60 = _l59;
-#line 3188
+#line 3191
     _l61 = 0;
     _l62 = _l61;
     goto bb1;
@@ -115205,22 +115302,22 @@ bb1:;
     _l63 = (_l62 < _l60);
     if (_l63) goto bb2; else goto bb4;
 bb2:;
-#line 3189
+#line 3192
     loam_ir_CUR_MOD = _l62;
-#line 3190
+#line 3193
     _l64 = loam_typecheck_MODS.len;
-    (void)loam_idx(_l62, _l64, "packages/loam/compiler/ir.loam", 3190);
+    (void)loam_idx(_l62, _l64, "packages/loam/compiler/ir.loam", 3193);
     _l65 = ((Module *)(loam_typecheck_MODS.ptr))[_l62].root;
     loam_ir_collect_clos(_l65);
     goto bb3;
 bb3:;
-#line 3188
+#line 3191
     _l66 = 1;
     _l67 = (_l62 + _l66);
     _l62 = _l67;
     goto bb1;
 bb4:;
-#line 3193
+#line 3196
     _l68 = 0;
     _l69 = loam_ir_CLOS_NODES.len;
     _l70 = _l68;
@@ -115229,25 +115326,25 @@ bb5:;
     _l71 = (_l70 < _l69);
     if (_l71) goto bb6; else goto bb8;
 bb6:;
-#line 3194
+#line 3197
     _l72 = loam_ir_CLOS_MODS.len;
-    (void)loam_idx(_l70, _l72, "packages/loam/compiler/ir.loam", 3194);
+    (void)loam_idx(_l70, _l72, "packages/loam/compiler/ir.loam", 3197);
     _l73 = ((int32_t *)(loam_ir_CLOS_MODS.ptr))[_l70];
     loam_ir_CUR_MOD = _l73;
-#line 3195
+#line 3198
     _l74 = loam_ir_CLOS_NODES.len;
-    (void)loam_idx(_l70, _l74, "packages/loam/compiler/ir.loam", 3195);
+    (void)loam_idx(_l70, _l74, "packages/loam/compiler/ir.loam", 3198);
     _l75 = ((int32_t *)(loam_ir_CLOS_NODES.ptr))[_l70];
     loam_ir_lower_closure(_l75);
     goto bb7;
 bb7:;
-#line 3193
+#line 3196
     _l76 = 1;
     _l77 = (_l70 + _l76);
     _l70 = _l77;
     goto bb5;
 bb8:;
-#line 3197
+#line 3200
     _l78 = 0;
     _l79 = _l78;
     goto bb9;
@@ -115255,37 +115352,37 @@ bb9:;
     _l80 = (_l79 < _l60);
     if (_l80) goto bb10; else goto bb12;
 bb10:;
-#line 3198
+#line 3201
     _l81 = loam_typecheck_MODS.len;
-    (void)loam_idx(_l79, _l81, "packages/loam/compiler/ir.loam", 3198);
+    (void)loam_idx(_l79, _l81, "packages/loam/compiler/ir.loam", 3201);
     _l82 = ((Module *)(loam_typecheck_MODS.ptr))[_l79].root;
     _l83 = _l82;
-#line 3199
+#line 3202
     _l84 = (_l83 == loam_ir_NONE);
     if (_l84) goto bb13; else goto bb14;
 bb11:;
-#line 3197
+#line 3200
     _l115 = 1;
     _l116 = (_l79 + _l115);
     _l79 = _l116;
     goto bb9;
 bb12:;
-#line 3215
+#line 3218
     _l117 = 0;
     _l118 = _l117;
     goto bb25;
 bb13:;
     goto bb11;
 bb14:;
-#line 3202
+#line 3205
     loam_ir_CUR_MOD = _l79;
-#line 3203
+#line 3206
     _l86 = loam_ast_NODES.len;
-    (void)loam_idx(_l83, _l86, "packages/loam/compiler/ir.loam", 3203);
+    (void)loam_idx(_l83, _l86, "packages/loam/compiler/ir.loam", 3206);
     _l87 = ((Node *)(loam_ast_NODES.ptr))[_l83].kids;
     loam_vec_retain(&_l87);
     _l88 = loam_vec_retain(&_l87);
-#line 3204
+#line 3207
     _l89 = 0;
     _l90 = _l88.len;
     _l91 = _l89;
@@ -115294,33 +115391,33 @@ bb15:;
     _l92 = (_l91 < _l90);
     if (_l92) goto bb16; else goto bb18;
 bb16:;
-#line 3205
+#line 3208
     _l93 = ((int32_t *)(_l88.ptr))[_l91];
     _l94 = _l93;
-#line 3206
+#line 3209
     _l95 = loam_ast_NODES.len;
-    (void)loam_idx(_l94, _l95, "packages/loam/compiler/ir.loam", 3206);
+    (void)loam_idx(_l94, _l95, "packages/loam/compiler/ir.loam", 3209);
     _l96 = ((Node *)(loam_ast_NODES.ptr))[_l94].kind;
     _l97 = 2;
     _l98 = (_l96 != _l97);
     if (_l98) goto bb19; else goto bb20;
 bb17:;
-#line 3204
+#line 3207
     _l113 = 1;
     _l114 = (_l91 + _l113);
     _l91 = _l114;
     goto bb15;
 bb18:;
-#line 3197
+#line 3200
     loam_vec_drop(&_l88);
     loam_vec_drop(&_l87);
     goto bb11;
 bb19:;
     goto bb17;
 bb20:;
-#line 3209
+#line 3212
     _l101 = loam_ast_INFO.len;
-    (void)loam_idx(_l94, _l101, "packages/loam/compiler/ir.loam", 3209);
+    (void)loam_idx(_l94, _l101, "packages/loam/compiler/ir.loam", 3212);
     _l102 = ((NodeInfo *)(loam_ast_INFO.ptr))[_l94].marks;
     _l104 = (_l102 & loam_ast_M_INTRINSIC);
     _l105 = 0;
@@ -115330,7 +115427,7 @@ bb20:;
 bb21:;
     _l108 = loam_ast_ex(_l94);
     _l109 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l108, _l109, "packages/loam/compiler/ir.loam", 3209);
+    (void)loam_idx(_l108, _l109, "packages/loam/compiler/ir.loam", 3212);
     _l110 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l108].strs.len;
     _l111 = 0;
     _l112 = (_l110 > _l111);
@@ -115341,36 +115438,36 @@ bb22:;
 bb23:;
     goto bb17;
 bb24:;
-#line 3212
+#line 3215
     loam_ir_lower_fn(_l94);
     goto bb17;
 bb25:;
-#line 3215
+#line 3218
     _l119 = (_l118 < _l60);
     if (_l119) goto bb26; else goto bb28;
 bb26:;
-#line 3216
+#line 3219
     _l120 = loam_typecheck_MODS.len;
-    (void)loam_idx(_l118, _l120, "packages/loam/compiler/ir.loam", 3216);
+    (void)loam_idx(_l118, _l120, "packages/loam/compiler/ir.loam", 3219);
     _l121 = ((Module *)(loam_typecheck_MODS.ptr))[_l118].root;
     _l122 = _l121;
-#line 3217
+#line 3220
     _l124 = (_l122 == loam_ir_NONE);
     _l123 = _l124;
     if (_l124) goto bb30; else goto bb29;
 bb27:;
-#line 3215
+#line 3218
     _l127 = 1;
     _l128 = (_l118 + _l127);
     _l118 = _l128;
     goto bb25;
 bb28:;
-#line 3223
+#line 3226
     _l129 = 0;
     _l130 = _l129;
     goto bb33;
 bb29:;
-#line 3217
+#line 3220
     _l125 = loam_ir_has_var_decl(_l122);
     _l126 = (!_l125);
     _l123 = _l126;
@@ -115380,36 +115477,36 @@ bb30:;
 bb31:;
     goto bb27;
 bb32:;
-#line 3220
+#line 3223
     loam_ir_CUR_MOD = _l118;
-#line 3221
+#line 3224
     loam_ir_lower_init(_l118);
     goto bb27;
 bb33:;
-#line 3224
+#line 3227
     _l132 = loam_typecheck_MONOS.len;
     _l133 = (_l130 < _l132);
     if (_l133) goto bb34; else goto bb35;
 bb34:;
-#line 3225
+#line 3228
     _l134 = loam_typecheck_MONOS.len;
-    (void)loam_idx(_l130, _l134, "packages/loam/compiler/ir.loam", 3225);
+    (void)loam_idx(_l130, _l134, "packages/loam/compiler/ir.loam", 3228);
     _l135 = ((Mono *)(loam_typecheck_MONOS.ptr))[_l130].fn_;
     _l136 = _l135;
-#line 3226
+#line 3229
     _l137 = (_l136 != loam_ir_NONE);
     if (_l137) goto bb36; else goto bb37;
 bb35:;
-#line 3238
+#line 3241
     _l152 = 0;
     _l153 = loam_ir_FNS.len;
     _l154 = _l152;
     goto bb38;
 bb36:;
-#line 3227
+#line 3230
     _l138 = loam_ast_ex(_l136);
     _l139 = loam_ast_EXTRA.len;
-    (void)loam_idx(_l138, _l139, "packages/loam/compiler/ir.loam", 3227);
+    (void)loam_idx(_l138, _l139, "packages/loam/compiler/ir.loam", 3230);
     _l140 = ((NodeExtra *)(loam_ast_EXTRA.ptr))[_l138].strs;
     loam_vec_retain(&_l140);
     {
@@ -115417,9 +115514,9 @@ bb36:;
         loam_ir_SUBST_NAMES = loam_vec_retain(&_l140);
     loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
     }
-#line 3228
+#line 3231
     _l141 = loam_typecheck_MONOS.len;
-    (void)loam_idx(_l130, _l141, "packages/loam/compiler/ir.loam", 3228);
+    (void)loam_idx(_l130, _l141, "packages/loam/compiler/ir.loam", 3231);
     _l142 = ((Mono *)(loam_typecheck_MONOS.ptr))[_l130].args;
     loam_vec_retain(&_l142);
     {
@@ -115427,9 +115524,9 @@ bb36:;
         loam_ir_SUBST_ARGS = loam_vec_retain(&_l142);
     loam_vec_drop(&_repl);
     }
-#line 3229
+#line 3232
     _l143 = loam_typecheck_MONOS.len;
-    (void)loam_idx(_l130, _l143, "packages/loam/compiler/ir.loam", 3229);
+    (void)loam_idx(_l130, _l143, "packages/loam/compiler/ir.loam", 3232);
     _l144 = ((Mono *)(loam_typecheck_MONOS.ptr))[_l130].cname;
     loam_str_retain(_l144);
     {
@@ -115438,28 +115535,28 @@ bb36:;
             loam_str_retain(loam_ir_CNAME_OVERRIDE);
     loam_str_release(&_repl);
     }
-#line 3230
+#line 3233
     loam_ir_lower_fn(_l136);
-#line 3231
+#line 3234
     _l145 = loam_ast_NODES.len;
-    (void)loam_idx(_l136, _l145, "packages/loam/compiler/ir.loam", 3231);
+    (void)loam_idx(_l136, _l145, "packages/loam/compiler/ir.loam", 3234);
     _l146 = ((Node *)(loam_ast_NODES.ptr))[_l136].b;
     loam_ir_lower_clos_in(_l146);
-#line 3232
+#line 3235
     _l147 = loam_vec_new();
     {
         loam_vec _repl = loam_ir_SUBST_NAMES;
         loam_ir_SUBST_NAMES = loam_vec_retain(&_l147);
     loam_vec_drop_owned(&_repl, sizeof(loam_str), loam_elem_release_1);
     }
-#line 3233
+#line 3236
     _l148 = loam_vec_new();
     {
         loam_vec _repl = loam_ir_SUBST_ARGS;
         loam_ir_SUBST_ARGS = loam_vec_retain(&_l148);
     loam_vec_drop(&_repl);
     }
-#line 3234
+#line 3237
     _l149 = ((loam_str){(const char *)"", 0});
     {
         loam_str _repl = loam_ir_CNAME_OVERRIDE;
@@ -115469,11 +115566,11 @@ bb36:;
     }
     goto bb37;
 bb37:;
-#line 3236
+#line 3239
     _l150 = 1;
-    _l151 = loam_add_i32(_l130, _l150, "packages/loam/compiler/ir.loam", 3236);
+    _l151 = loam_add_i32(_l130, _l150, "packages/loam/compiler/ir.loam", 3239);
     _l130 = _l151;
-#line 3224
+#line 3227
     loam_str_release(&_l149);
     loam_vec_drop(&_l148);
     loam_vec_drop_owned(&_l147, sizeof(loam_str), loam_elem_release_1);
@@ -115482,21 +115579,21 @@ bb37:;
     loam_vec_drop_owned(&_l140, sizeof(loam_str), loam_elem_release_1);
     goto bb33;
 bb38:;
-#line 3238
+#line 3241
     _l155 = (_l154 < _l153);
     if (_l155) goto bb39; else goto bb41;
 bb39:;
-#line 3239
+#line 3242
     loam_ir_borrow_read_only_loads(_l154);
     goto bb40;
 bb40:;
-#line 3238
+#line 3241
     _l156 = 1;
     _l157 = (_l154 + _l156);
     _l154 = _l157;
     goto bb38;
 bb41:;
-#line 3241
+#line 3244
     _l158 = 0;
     _l159 = loam_ir_FNS.len;
     _l160 = _l158;
@@ -115505,20 +115602,20 @@ bb42:;
     _l161 = (_l160 < _l159);
     if (_l161) goto bb43; else goto bb45;
 bb43:;
-#line 3242
+#line 3245
     loam_ir_mark_needs_zero(_l160);
     goto bb44;
 bb44:;
-#line 3241
+#line 3244
     _l162 = 1;
     _l163 = (_l160 + _l162);
     _l160 = _l163;
     goto bb42;
 bb45:;
-#line 3244
+#line 3247
     _l164 = true;
     loam_ir_LOWERED = _l164;
-#line 3185
+#line 3188
     loam_str_release(&_l149);
     loam_vec_drop(&_l148);
     loam_vec_drop_owned(&_l147, sizeof(loam_str), loam_elem_release_1);
@@ -115530,7 +115627,7 @@ bb45:;
     return;
 }
 
-#line 3249
+#line 3252
 bool loam_ir_place_reads_local(int32_t p, int32_t l) {
     int32_t _l60;
     bool _l61;
@@ -115556,30 +115653,30 @@ bool loam_ir_place_reads_local(int32_t p, int32_t l) {
     int32_t _l81;
     bool _l82;
 bb0:;
-#line 3250
+#line 3253
     _l60 = p;
     goto bb1;
 bb1:;
-#line 3251
+#line 3254
     _l61 = (_l60 != loam_ir_NONE);
     if (_l61) goto bb2; else goto bb3;
 bb2:;
-#line 3252
+#line 3255
     _l63 = loam_ir_PLACES.len;
-    (void)loam_idx(_l60, _l63, "packages/loam/compiler/ir.loam", 3252);
+    (void)loam_idx(_l60, _l63, "packages/loam/compiler/ir.loam", 3255);
     _l64 = ((Place *)(loam_ir_PLACES.ptr))[_l60].kind;
     _l65 = 0;
     _l66 = (_l64 == _l65);
     _l62 = _l66;
     if (_l66) goto bb4; else goto bb5;
 bb3:;
-#line 3260
+#line 3263
     _l82 = false;
     return _l82;
 bb4:;
-#line 3252
+#line 3255
     _l67 = loam_ir_PLACES.len;
-    (void)loam_idx(_l60, _l67, "packages/loam/compiler/ir.loam", 3252);
+    (void)loam_idx(_l60, _l67, "packages/loam/compiler/ir.loam", 3255);
     _l68 = ((Place *)(loam_ir_PLACES.ptr))[_l60].local;
     _l69 = (_l68 == l);
     _l62 = _l69;
@@ -115587,13 +115684,13 @@ bb4:;
 bb5:;
     if (_l62) goto bb6; else goto bb7;
 bb6:;
-#line 3253
+#line 3256
     _l70 = true;
     return _l70;
 bb7:;
-#line 3255
+#line 3258
     _l72 = loam_ir_PLACES.len;
-    (void)loam_idx(_l60, _l72, "packages/loam/compiler/ir.loam", 3255);
+    (void)loam_idx(_l60, _l72, "packages/loam/compiler/ir.loam", 3258);
     _l73 = ((Place *)(loam_ir_PLACES.ptr))[_l60].kind;
     _l74 = 2;
     _l75 = (_l73 == _l74);
@@ -115601,7 +115698,7 @@ bb7:;
     if (_l75) goto bb8; else goto bb9;
 bb8:;
     _l76 = loam_ir_PLACES.len;
-    (void)loam_idx(_l60, _l76, "packages/loam/compiler/ir.loam", 3255);
+    (void)loam_idx(_l60, _l76, "packages/loam/compiler/ir.loam", 3258);
     _l77 = ((Place *)(loam_ir_PLACES.ptr))[_l60].index;
     _l78 = (_l77 == l);
     _l71 = _l78;
@@ -115609,19 +115706,19 @@ bb8:;
 bb9:;
     if (_l71) goto bb10; else goto bb11;
 bb10:;
-#line 3256
+#line 3259
     _l79 = true;
     return _l79;
 bb11:;
-#line 3258
+#line 3261
     _l80 = loam_ir_PLACES.len;
-    (void)loam_idx(_l60, _l80, "packages/loam/compiler/ir.loam", 3258);
+    (void)loam_idx(_l60, _l80, "packages/loam/compiler/ir.loam", 3261);
     _l81 = ((Place *)(loam_ir_PLACES.ptr))[_l60].base;
     _l60 = _l81;
     goto bb1;
 }
 
-#line 3263
+#line 3266
 int32_t loam_ir_place_root_local(int32_t p) {
     int32_t _l59;
     bool _l60;
@@ -115640,30 +115737,30 @@ int32_t loam_ir_place_root_local(int32_t p) {
     int32_t _l73;
     int32_t _l74;
 bb0:;
-#line 3264
+#line 3267
     _l59 = p;
     goto bb1;
 bb1:;
-#line 3265
+#line 3268
     _l61 = (_l59 != loam_ir_NONE);
     _l60 = _l61;
     if (_l61) goto bb4; else goto bb5;
 bb2:;
-#line 3266
+#line 3269
     _l65 = loam_ir_PLACES.len;
-    (void)loam_idx(_l59, _l65, "packages/loam/compiler/ir.loam", 3266);
+    (void)loam_idx(_l59, _l65, "packages/loam/compiler/ir.loam", 3269);
     _l66 = ((Place *)(loam_ir_PLACES.ptr))[_l59].base;
     _l59 = _l66;
     goto bb1;
 bb3:;
-#line 3268
+#line 3271
     _l68 = (_l59 != loam_ir_NONE);
     _l67 = _l68;
     if (_l68) goto bb6; else goto bb7;
 bb4:;
-#line 3265
+#line 3268
     _l62 = loam_ir_PLACES.len;
-    (void)loam_idx(_l59, _l62, "packages/loam/compiler/ir.loam", 3265);
+    (void)loam_idx(_l59, _l62, "packages/loam/compiler/ir.loam", 3268);
     _l63 = ((Place *)(loam_ir_PLACES.ptr))[_l59].base;
     _l64 = (_l63 != loam_ir_NONE);
     _l60 = _l64;
@@ -115671,9 +115768,9 @@ bb4:;
 bb5:;
     if (_l60) goto bb2; else goto bb3;
 bb6:;
-#line 3268
+#line 3271
     _l69 = loam_ir_PLACES.len;
-    (void)loam_idx(_l59, _l69, "packages/loam/compiler/ir.loam", 3268);
+    (void)loam_idx(_l59, _l69, "packages/loam/compiler/ir.loam", 3271);
     _l70 = ((Place *)(loam_ir_PLACES.ptr))[_l59].kind;
     _l71 = 0;
     _l72 = (_l70 == _l71);
@@ -115682,16 +115779,16 @@ bb6:;
 bb7:;
     if (_l67) goto bb8; else goto bb9;
 bb8:;
-#line 3269
+#line 3272
     _l73 = loam_ir_PLACES.len;
-    (void)loam_idx(_l59, _l73, "packages/loam/compiler/ir.loam", 3269);
+    (void)loam_idx(_l59, _l73, "packages/loam/compiler/ir.loam", 3272);
     _l74 = ((Place *)(loam_ir_PLACES.ptr))[_l59].local;
     return _l74;
 bb9:;
     return loam_ir_NONE;
 }
 
-#line 3274
+#line 3277
 bool loam_ir_inst_reads_local(int32_t i, int32_t l) {
     int32_t _l60;
     const Inst * _l61;
@@ -115717,12 +115814,12 @@ bool loam_ir_inst_reads_local(int32_t i, int32_t l) {
     bool _l81;
     int32_t _l82;
 bb0:;
-#line 3275
+#line 3278
     _l60 = loam_ir_INSTS.len;
-    (void)loam_idx(i, _l60, "packages/loam/compiler/ir.loam", 3275);
+    (void)loam_idx(i, _l60, "packages/loam/compiler/ir.loam", 3278);
     _l61 = &((Inst *)(loam_ir_INSTS.ptr))[i];
     _l62 = _l61;
-#line 3276
+#line 3279
     _l64 = (_l62)->a;
     _l65 = (_l64 == l);
     _l63 = _l65;
@@ -115735,11 +115832,11 @@ bb1:;
 bb2:;
     if (_l63) goto bb3; else goto bb4;
 bb3:;
-#line 3277
+#line 3280
     _l68 = true;
     return _l68;
 bb4:;
-#line 3279
+#line 3282
     _l69 = 0;
     _l70 = (_l62)->nargs;
     _l71 = _l69;
@@ -115748,34 +115845,34 @@ bb5:;
     _l72 = (_l71 < _l70);
     if (_l72) goto bb6; else goto bb8;
 bb6:;
-#line 3280
+#line 3283
     _l73 = (_l62)->args;
-    _l74 = loam_add_i32(_l73, _l71, "packages/loam/compiler/ir.loam", 3280);
+    _l74 = loam_add_i32(_l73, _l71, "packages/loam/compiler/ir.loam", 3283);
     _l75 = loam_ir_ARGS.len;
-    (void)loam_idx(_l74, _l75, "packages/loam/compiler/ir.loam", 3280);
+    (void)loam_idx(_l74, _l75, "packages/loam/compiler/ir.loam", 3283);
     _l76 = ((int32_t *)(loam_ir_ARGS.ptr))[_l74];
     _l77 = (_l76 == l);
     if (_l77) goto bb9; else goto bb10;
 bb7:;
-#line 3279
+#line 3282
     _l79 = 1;
     _l80 = (_l71 + _l79);
     _l71 = _l80;
     goto bb5;
 bb8:;
-#line 3284
+#line 3287
     _l82 = (_l62)->place;
     _l81 = loam_ir_place_reads_local(_l82, l);
     return _l81;
 bb9:;
-#line 3281
+#line 3284
     _l78 = true;
     return _l78;
 bb10:;
     goto bb7;
 }
 
-#line 3288
+#line 3291
 bool loam_ir_inst_keeps_places(int32_t op) {
     bool _l59;
     bool _l60;
@@ -115813,7 +115910,7 @@ bool loam_ir_inst_keeps_places(int32_t op) {
     int32_t _l92;
     bool _l93;
 bb0:;
-#line 3289
+#line 3292
     _l70 = 0;
     _l71 = (op == _l70);
     _l69 = _l71;
@@ -115843,87 +115940,87 @@ bb6:;
     _l66 = _l67;
     if (_l67) goto bb8; else goto bb7;
 bb7:;
-#line 3290
+#line 3293
     _l78 = 4;
     _l79 = (op == _l78);
-#line 3289
+#line 3292
     _l66 = _l79;
     goto bb8;
 bb8:;
     _l65 = _l66;
     if (_l66) goto bb10; else goto bb9;
 bb9:;
-#line 3290
+#line 3293
     _l80 = 8;
     _l81 = (op == _l80);
-#line 3289
+#line 3292
     _l65 = _l81;
     goto bb10;
 bb10:;
     _l64 = _l65;
     if (_l65) goto bb12; else goto bb11;
 bb11:;
-#line 3290
+#line 3293
     _l82 = 9;
     _l83 = (op == _l82);
-#line 3289
+#line 3292
     _l64 = _l83;
     goto bb12;
 bb12:;
     _l63 = _l64;
     if (_l64) goto bb14; else goto bb13;
 bb13:;
-#line 3290
+#line 3293
     _l84 = 14;
     _l85 = (op == _l84);
-#line 3289
+#line 3292
     _l63 = _l85;
     goto bb14;
 bb14:;
     _l62 = _l63;
     if (_l63) goto bb16; else goto bb15;
 bb15:;
-#line 3290
+#line 3293
     _l86 = 19;
     _l87 = (op == _l86);
-#line 3289
+#line 3292
     _l62 = _l87;
     goto bb16;
 bb16:;
     _l61 = _l62;
     if (_l62) goto bb18; else goto bb17;
 bb17:;
-#line 3291
+#line 3294
     _l88 = 20;
     _l89 = (op == _l88);
-#line 3289
+#line 3292
     _l61 = _l89;
     goto bb18;
 bb18:;
     _l60 = _l61;
     if (_l61) goto bb20; else goto bb19;
 bb19:;
-#line 3291
+#line 3294
     _l90 = 6;
     _l91 = (op == _l90);
-#line 3289
+#line 3292
     _l60 = _l91;
     goto bb20;
 bb20:;
     _l59 = _l60;
     if (_l60) goto bb22; else goto bb21;
 bb21:;
-#line 3291
+#line 3294
     _l92 = 17;
     _l93 = (op == _l92);
-#line 3289
+#line 3292
     _l59 = _l93;
     goto bb22;
 bb22:;
     return _l59;
 }
 
-#line 3295
+#line 3298
 bool loam_ir_inst_reads_string_in_place(int32_t i, int32_t t) {
     int32_t _l60;
     const Inst * _l61;
@@ -115959,12 +116056,12 @@ bool loam_ir_inst_reads_string_in_place(int32_t i, int32_t t) {
     int32_t _l91;
     bool _l92;
 bb0:;
-#line 3296
+#line 3299
     _l60 = loam_ir_INSTS.len;
-    (void)loam_idx(i, _l60, "packages/loam/compiler/ir.loam", 3296);
+    (void)loam_idx(i, _l60, "packages/loam/compiler/ir.loam", 3299);
     _l61 = &((Inst *)(loam_ir_INSTS.ptr))[i];
     _l62 = _l61;
-#line 3297
+#line 3300
     _l64 = (_l62)->dst;
     _l65 = (_l64 == t);
     _l63 = _l65;
@@ -115978,11 +116075,11 @@ bb1:;
 bb2:;
     if (_l63) goto bb3; else goto bb4;
 bb3:;
-#line 3298
+#line 3301
     _l69 = false;
     return _l69;
 bb4:;
-#line 3300
+#line 3303
     _l71 = (_l62)->binop;
     _l72 = 39;
     _l73 = (_l71 != _l72);
@@ -115997,11 +116094,11 @@ bb5:;
 bb6:;
     if (_l70) goto bb7; else goto bb8;
 bb7:;
-#line 3301
+#line 3304
     _l77 = false;
     return _l77;
 bb8:;
-#line 3303
+#line 3306
     _l78 = 0;
     _l79 = (_l62)->nargs;
     _l80 = _l78;
@@ -116010,35 +116107,35 @@ bb9:;
     _l81 = (_l80 < _l79);
     if (_l81) goto bb10; else goto bb12;
 bb10:;
-#line 3304
+#line 3307
     _l82 = (_l62)->args;
-    _l83 = loam_add_i32(_l82, _l80, "packages/loam/compiler/ir.loam", 3304);
+    _l83 = loam_add_i32(_l82, _l80, "packages/loam/compiler/ir.loam", 3307);
     _l84 = loam_ir_ARGS.len;
-    (void)loam_idx(_l83, _l84, "packages/loam/compiler/ir.loam", 3304);
+    (void)loam_idx(_l83, _l84, "packages/loam/compiler/ir.loam", 3307);
     _l85 = ((int32_t *)(loam_ir_ARGS.ptr))[_l83];
     _l86 = (_l85 == t);
     if (_l86) goto bb13; else goto bb14;
 bb11:;
-#line 3303
+#line 3306
     _l88 = 1;
     _l89 = (_l80 + _l88);
     _l80 = _l89;
     goto bb9;
 bb12:;
-#line 3308
+#line 3311
     _l91 = (_l62)->place;
     _l90 = loam_ir_place_reads_local(_l91, t);
     _l92 = (!_l90);
     return _l92;
 bb13:;
-#line 3305
+#line 3308
     _l87 = false;
     return _l87;
 bb14:;
     goto bb11;
 }
 
-#line 3314
+#line 3317
 void loam_ir_borrow_read_only_loads(int32_t f) {
     bool _l59;
     int32_t _l60;
@@ -116305,9 +116402,9 @@ void loam_ir_borrow_read_only_loads(int32_t f) {
     int32_t _l322;
     int32_t _l323;
 bb0:;
-#line 3315
+#line 3318
     _l60 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l60, "packages/loam/compiler/ir.loam", 3315);
+    (void)loam_idx(f, _l60, "packages/loam/compiler/ir.loam", 3318);
     _l61 = ((IrFn *)(loam_ir_FNS.ptr))[f].lowered;
     _l62 = (!_l61);
     _l59 = _l62;
@@ -116321,27 +116418,27 @@ bb2:;
 bb3:;
     return;
 bb4:;
-#line 3318
+#line 3321
     _l65 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l65, "packages/loam/compiler/ir.loam", 3318);
+    (void)loam_idx(f, _l65, "packages/loam/compiler/ir.loam", 3321);
     _l66 = ((IrFn *)(loam_ir_FNS.ptr))[f].locals;
     _l67 = _l66;
-#line 3319
+#line 3322
     _l68 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l68, "packages/loam/compiler/ir.loam", 3319);
+    (void)loam_idx(f, _l68, "packages/loam/compiler/ir.loam", 3322);
     _l69 = ((IrFn *)(loam_ir_FNS.ptr))[f].nlocals;
     _l70 = _l69;
-#line 3320
+#line 3323
     _l71 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l71, "packages/loam/compiler/ir.loam", 3320);
+    (void)loam_idx(f, _l71, "packages/loam/compiler/ir.loam", 3323);
     _l72 = ((IrFn *)(loam_ir_FNS.ptr))[f].blocks;
     _l73 = _l72;
-#line 3321
+#line 3324
     _l74 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l74, "packages/loam/compiler/ir.loam", 3321);
+    (void)loam_idx(f, _l74, "packages/loam/compiler/ir.loam", 3324);
     _l75 = ((IrFn *)(loam_ir_FNS.ptr))[f].nblocks;
     _l76 = _l75;
-#line 3322
+#line 3325
     _l77 = 0;
     _l78 = _l77;
     goto bb5;
@@ -116349,12 +116446,12 @@ bb5:;
     _l79 = (_l78 < _l76);
     if (_l79) goto bb6; else goto bb8;
 bb6:;
-#line 3323
+#line 3326
     _l80 = 0;
     _l81 = _l80;
     goto bb9;
 bb7:;
-#line 3322
+#line 3325
     _l322 = 1;
     _l323 = (_l78 + _l322);
     _l78 = _l323;
@@ -116362,37 +116459,37 @@ bb7:;
 bb8:;
     return;
 bb9:;
-#line 3324
-    _l82 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3324);
+#line 3327
+    _l82 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3327);
     _l83 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l82, _l83, "packages/loam/compiler/ir.loam", 3324);
+    (void)loam_idx(_l82, _l83, "packages/loam/compiler/ir.loam", 3327);
     _l84 = ((Block *)(loam_ir_BLOCKS.ptr))[_l82].count;
     _l85 = (_l81 < _l84);
     if (_l85) goto bb10; else goto bb11;
 bb10:;
-#line 3325
-    _l86 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3325);
+#line 3328
+    _l86 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3328);
     _l87 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l86, _l87, "packages/loam/compiler/ir.loam", 3325);
+    (void)loam_idx(_l86, _l87, "packages/loam/compiler/ir.loam", 3328);
     _l88 = ((Block *)(loam_ir_BLOCKS.ptr))[_l86].first;
     _l89 = _l88;
-#line 3326
-    _l90 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3326);
+#line 3329
+    _l90 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3329);
     _l91 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l90, _l91, "packages/loam/compiler/ir.loam", 3326);
+    (void)loam_idx(_l90, _l91, "packages/loam/compiler/ir.loam", 3329);
     _l92 = ((Block *)(loam_ir_BLOCKS.ptr))[_l90].count;
     _l93 = _l92;
-#line 3327
-    _l94 = loam_add_i32(_l89, _l81, "packages/loam/compiler/ir.loam", 3327);
+#line 3330
+    _l94 = loam_add_i32(_l89, _l81, "packages/loam/compiler/ir.loam", 3330);
     _l95 = _l94;
-#line 3328
+#line 3331
     _l96 = loam_ir_INSTS.len;
-    (void)loam_idx(_l95, _l96, "packages/loam/compiler/ir.loam", 3328);
+    (void)loam_idx(_l95, _l96, "packages/loam/compiler/ir.loam", 3331);
     _l97 = ((Inst *)(loam_ir_INSTS.ptr))[_l95].dst;
     _l98 = _l97;
-#line 3329
+#line 3332
     _l101 = loam_ir_INSTS.len;
-    (void)loam_idx(_l95, _l101, "packages/loam/compiler/ir.loam", 3329);
+    (void)loam_idx(_l95, _l101, "packages/loam/compiler/ir.loam", 3332);
     _l102 = ((Inst *)(loam_ir_INSTS.ptr))[_l95].op;
     _l103 = 4;
     _l104 = (_l102 == _l103);
@@ -116416,13 +116513,13 @@ bb15:;
     _l108 = _l99;
     if (_l108) goto bb16; else goto bb17;
 bb16:;
-#line 3331
-    _l109 = loam_add_i32(_l67, _l98, "packages/loam/compiler/ir.loam", 3331);
+#line 3334
+    _l109 = loam_add_i32(_l67, _l98, "packages/loam/compiler/ir.loam", 3334);
     _l110 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l109, _l110, "packages/loam/compiler/ir.loam", 3331);
+    (void)loam_idx(_l109, _l110, "packages/loam/compiler/ir.loam", 3334);
     _l111 = &((Local *)(loam_ir_LOCALS.ptr))[_l109];
     _l112 = _l111;
-#line 3332
+#line 3335
     _l116 = (_l112)->has_name;
     _l117 = (!_l116);
     _l115 = _l117;
@@ -116451,21 +116548,21 @@ bb21:;
     _l113 = _l114;
     if (_l114) goto bb22; else goto bb23;
 bb22:;
-#line 3333
+#line 3336
     _l128 = (_l112)->ty;
     _l127 = loam_ir_tk(_l128);
     _l129 = 5;
     _l130 = (_l127 == _l129);
-#line 3332
+#line 3335
     _l113 = _l130;
     goto bb23;
 bb23:;
     _l108 = _l113;
     goto bb17;
 bb24:;
-#line 3335
+#line 3338
     _l133 = loam_ir_INSTS.len;
-    (void)loam_idx(_l95, _l133, "packages/loam/compiler/ir.loam", 3335);
+    (void)loam_idx(_l95, _l133, "packages/loam/compiler/ir.loam", 3338);
     _l134 = ((Inst *)(loam_ir_INSTS.ptr))[_l95].place;
     _l132 = loam_ir_place_root_local(_l134);
     _l131 = _l132;
@@ -116475,7 +116572,7 @@ bb25:;
     goto bb26;
 bb26:;
     _l135 = _l131;
-#line 3336
+#line 3339
     _l136 = _l108;
     if (_l108) goto bb27; else goto bb28;
 bb27:;
@@ -116485,38 +116582,38 @@ bb27:;
 bb28:;
     if (_l136) goto bb29; else goto bb30;
 bb29:;
-#line 3337
+#line 3340
     _l138 = false;
     _l108 = _l138;
     goto bb30;
 bb30:;
-#line 3340
+#line 3343
     _l139 = 1;
     _l140 = (-_l139);
     _l141 = _l140;
     if (_l108) goto bb31; else goto bb32;
 bb31:;
-#line 3342
+#line 3345
     _l142 = 1;
-    _l143 = loam_add_i32(_l81, _l142, "packages/loam/compiler/ir.loam", 3342);
+    _l143 = loam_add_i32(_l81, _l142, "packages/loam/compiler/ir.loam", 3345);
     _l144 = _l143;
     goto bb33;
 bb32:;
-#line 3359
+#line 3362
     _l167 = _l108;
     if (_l108) goto bb50; else goto bb51;
 bb33:;
-#line 3343
+#line 3346
     _l146 = (_l144 < _l93);
     _l145 = _l146;
     if (_l146) goto bb36; else goto bb37;
 bb34:;
-#line 3344
-    _l147 = loam_add_i32(_l89, _l144, "packages/loam/compiler/ir.loam", 3344);
+#line 3347
+    _l147 = loam_add_i32(_l89, _l144, "packages/loam/compiler/ir.loam", 3347);
     _l148 = _l147;
-#line 3345
+#line 3348
     _l150 = loam_ir_INSTS.len;
-    (void)loam_idx(_l148, _l150, "packages/loam/compiler/ir.loam", 3345);
+    (void)loam_idx(_l148, _l150, "packages/loam/compiler/ir.loam", 3348);
     _l151 = ((Inst *)(loam_ir_INSTS.ptr))[_l148].op;
     _l152 = 13;
     _l153 = (_l151 == _l152);
@@ -116525,15 +116622,15 @@ bb34:;
 bb35:;
     goto bb32;
 bb36:;
-#line 3343
+#line 3346
     _l145 = _l108;
     goto bb37;
 bb37:;
     if (_l145) goto bb34; else goto bb35;
 bb38:;
-#line 3345
+#line 3348
     _l154 = loam_ir_INSTS.len;
-    (void)loam_idx(_l148, _l154, "packages/loam/compiler/ir.loam", 3345);
+    (void)loam_idx(_l148, _l154, "packages/loam/compiler/ir.loam", 3348);
     _l155 = ((Inst *)(loam_ir_INSTS.ptr))[_l148].a;
     _l156 = (_l155 == _l98);
     _l149 = _l156;
@@ -116542,48 +116639,48 @@ bb39:;
     _l157 = (!_l149);
     if (_l157) goto bb40; else goto bb41;
 bb40:;
-#line 3346
+#line 3349
     _l158 = loam_ir_INSTS.len;
-    (void)loam_idx(_l148, _l158, "packages/loam/compiler/ir.loam", 3346);
+    (void)loam_idx(_l148, _l158, "packages/loam/compiler/ir.loam", 3349);
     _l159 = ((Inst *)(loam_ir_INSTS.ptr))[_l148].dst;
     _l160 = (_l159 == _l98);
     if (_l160) goto bb42; else goto bb43;
 bb41:;
-#line 3356
+#line 3359
     _l165 = 1;
-    _l166 = loam_add_i32(_l144, _l165, "packages/loam/compiler/ir.loam", 3356);
+    _l166 = loam_add_i32(_l144, _l165, "packages/loam/compiler/ir.loam", 3359);
     _l144 = _l166;
     goto bb33;
 bb42:;
-#line 3347
+#line 3350
     _l161 = false;
     _l108 = _l161;
     goto bb44;
 bb43:;
-#line 3348
+#line 3351
     _l162 = loam_ir_inst_reads_local(_l148, _l98);
     if (_l162) goto bb45; else goto bb46;
 bb44:;
     goto bb41;
 bb45:;
-#line 3349
+#line 3352
     _l163 = loam_ir_inst_reads_string_in_place(_l148, _l98);
     if (_l163) goto bb47; else goto bb48;
 bb46:;
     goto bb44;
 bb47:;
-#line 3350
+#line 3353
     _l141 = _l144;
     goto bb49;
 bb48:;
-#line 3352
+#line 3355
     _l164 = false;
     _l108 = _l164;
     goto bb49;
 bb49:;
     goto bb46;
 bb50:;
-#line 3359
+#line 3362
     _l169 = 0;
     _l170 = (_l141 < _l169);
     _l168 = _l170;
@@ -116591,9 +116688,9 @@ bb50:;
 bb51:;
     if (_l167) goto bb54; else goto bb55;
 bb52:;
-    _l171 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3359);
+    _l171 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3362);
     _l172 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l171, _l172, "packages/loam/compiler/ir.loam", 3359);
+    (void)loam_idx(_l171, _l172, "packages/loam/compiler/ir.loam", 3362);
     _l173 = ((Block *)(loam_ir_BLOCKS.ptr))[_l171].term_val;
     _l174 = (_l173 == _l98);
     _l168 = _l174;
@@ -116602,32 +116699,32 @@ bb53:;
     _l167 = _l168;
     goto bb51;
 bb54:;
-#line 3360
+#line 3363
     _l175 = false;
     _l108 = _l175;
     goto bb55;
 bb55:;
     if (_l108) goto bb56; else goto bb57;
 bb56:;
-#line 3363
+#line 3366
     _l176 = 1;
-    _l177 = loam_add_i32(_l81, _l176, "packages/loam/compiler/ir.loam", 3363);
+    _l177 = loam_add_i32(_l81, _l176, "packages/loam/compiler/ir.loam", 3366);
     _l178 = _l177;
     goto bb58;
 bb57:;
     if (_l108) goto bb73; else goto bb74;
 bb58:;
-#line 3364
+#line 3367
     _l180 = (_l178 <= _l141);
     _l179 = _l180;
     if (_l180) goto bb61; else goto bb62;
 bb59:;
-#line 3365
-    _l181 = loam_add_i32(_l89, _l178, "packages/loam/compiler/ir.loam", 3365);
+#line 3368
+    _l181 = loam_add_i32(_l89, _l178, "packages/loam/compiler/ir.loam", 3368);
     _l182 = _l181;
-#line 3366
+#line 3369
     _l184 = loam_ir_INSTS.len;
-    (void)loam_idx(_l182, _l184, "packages/loam/compiler/ir.loam", 3366);
+    (void)loam_idx(_l182, _l184, "packages/loam/compiler/ir.loam", 3369);
     _l185 = ((Inst *)(loam_ir_INSTS.ptr))[_l182].op;
     _l186 = 13;
     _l187 = (_l185 == _l186);
@@ -116636,15 +116733,15 @@ bb59:;
 bb60:;
     goto bb57;
 bb61:;
-#line 3364
+#line 3367
     _l179 = _l108;
     goto bb62;
 bb62:;
     if (_l179) goto bb59; else goto bb60;
 bb63:;
-#line 3366
+#line 3369
     _l188 = loam_ir_INSTS.len;
-    (void)loam_idx(_l182, _l188, "packages/loam/compiler/ir.loam", 3366);
+    (void)loam_idx(_l182, _l188, "packages/loam/compiler/ir.loam", 3369);
     _l189 = ((Inst *)(loam_ir_INSTS.ptr))[_l182].a;
     _l190 = (_l189 == _l98);
     _l183 = _l190;
@@ -116652,32 +116749,32 @@ bb63:;
 bb64:;
     if (_l183) goto bb65; else goto bb66;
 bb65:;
-#line 3367
+#line 3370
     _l191 = false;
     _l108 = _l191;
     goto bb60;
 bb66:;
-#line 3370
+#line 3373
     _l193 = loam_ir_INSTS.len;
-    (void)loam_idx(_l182, _l193, "packages/loam/compiler/ir.loam", 3370);
+    (void)loam_idx(_l182, _l193, "packages/loam/compiler/ir.loam", 3373);
     _l194 = ((Inst *)(loam_ir_INSTS.ptr))[_l182].op;
     _l192 = loam_ir_inst_keeps_places(_l194);
     _l195 = (!_l192);
     if (_l195) goto bb67; else goto bb68;
 bb67:;
-#line 3371
+#line 3374
     _l196 = false;
     _l108 = _l196;
     goto bb68;
 bb68:;
-#line 3373
+#line 3376
     _l198 = 0;
     _l199 = (_l135 >= _l198);
     _l197 = _l199;
     if (_l199) goto bb69; else goto bb70;
 bb69:;
     _l200 = loam_ir_INSTS.len;
-    (void)loam_idx(_l182, _l200, "packages/loam/compiler/ir.loam", 3373);
+    (void)loam_idx(_l182, _l200, "packages/loam/compiler/ir.loam", 3376);
     _l201 = ((Inst *)(loam_ir_INSTS.ptr))[_l182].dst;
     _l202 = (_l201 == _l135);
     _l197 = _l202;
@@ -116685,18 +116782,18 @@ bb69:;
 bb70:;
     if (_l197) goto bb71; else goto bb72;
 bb71:;
-#line 3374
+#line 3377
     _l203 = false;
     _l108 = _l203;
     goto bb72;
 bb72:;
-#line 3376
+#line 3379
     _l204 = 1;
-    _l205 = loam_add_i32(_l178, _l204, "packages/loam/compiler/ir.loam", 3376);
+    _l205 = loam_add_i32(_l178, _l204, "packages/loam/compiler/ir.loam", 3379);
     _l178 = _l205;
     goto bb58;
 bb73:;
-#line 3381
+#line 3384
     _l206 = 0;
     _l207 = _l206;
     goto bb75;
@@ -116706,11 +116803,11 @@ bb75:;
     _l208 = (_l207 < _l76);
     if (_l208) goto bb76; else goto bb78;
 bb76:;
-#line 3382
+#line 3385
     _l209 = (!_l108);
     if (_l209) goto bb79; else goto bb80;
 bb77:;
-#line 3381
+#line 3384
     _l247 = 1;
     _l248 = (_l207 + _l247);
     _l207 = _l248;
@@ -116720,41 +116817,41 @@ bb78:;
 bb79:;
     goto bb78;
 bb80:;
-#line 3385
-    _l210 = loam_add_i32(_l73, _l207, "packages/loam/compiler/ir.loam", 3385);
+#line 3388
+    _l210 = loam_add_i32(_l73, _l207, "packages/loam/compiler/ir.loam", 3388);
     _l211 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l210, _l211, "packages/loam/compiler/ir.loam", 3385);
+    (void)loam_idx(_l210, _l211, "packages/loam/compiler/ir.loam", 3388);
     _l212 = ((Block *)(loam_ir_BLOCKS.ptr))[_l210].term_val;
     _l213 = (_l212 == _l98);
     if (_l213) goto bb81; else goto bb82;
 bb81:;
-#line 3386
+#line 3389
     _l214 = false;
     _l108 = _l214;
     goto bb82;
 bb82:;
-#line 3388
+#line 3391
     _l216 = (_l207 == _l78);
     if (_l216) goto bb83; else goto bb84;
 bb83:;
     _l215 = _l81;
     goto bb85;
 bb84:;
-    _l217 = loam_add_i32(_l73, _l207, "packages/loam/compiler/ir.loam", 3388);
+    _l217 = loam_add_i32(_l73, _l207, "packages/loam/compiler/ir.loam", 3391);
     _l218 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l217, _l218, "packages/loam/compiler/ir.loam", 3388);
+    (void)loam_idx(_l217, _l218, "packages/loam/compiler/ir.loam", 3391);
     _l219 = ((Block *)(loam_ir_BLOCKS.ptr))[_l217].count;
     _l215 = _l219;
     goto bb85;
 bb85:;
     _l220 = _l215;
-#line 3389
-    _l221 = loam_add_i32(_l73, _l207, "packages/loam/compiler/ir.loam", 3389);
+#line 3392
+    _l221 = loam_add_i32(_l73, _l207, "packages/loam/compiler/ir.loam", 3392);
     _l222 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l221, _l222, "packages/loam/compiler/ir.loam", 3389);
+    (void)loam_idx(_l221, _l222, "packages/loam/compiler/ir.loam", 3392);
     _l223 = ((Block *)(loam_ir_BLOCKS.ptr))[_l221].first;
     _l224 = _l223;
-#line 3390
+#line 3393
     _l225 = 0;
     _l226 = _l225;
     goto bb86;
@@ -116762,11 +116859,11 @@ bb86:;
     _l227 = (_l226 < _l220);
     if (_l227) goto bb87; else goto bb89;
 bb87:;
-#line 3391
+#line 3394
     _l228 = (!_l108);
     if (_l228) goto bb90; else goto bb91;
 bb88:;
-#line 3390
+#line 3393
     _l245 = 1;
     _l246 = (_l226 + _l245);
     _l226 = _l246;
@@ -116776,12 +116873,12 @@ bb89:;
 bb90:;
     goto bb89;
 bb91:;
-#line 3394
-    _l229 = loam_add_i32(_l224, _l226, "packages/loam/compiler/ir.loam", 3394);
+#line 3397
+    _l229 = loam_add_i32(_l224, _l226, "packages/loam/compiler/ir.loam", 3397);
     _l230 = _l229;
-#line 3395
+#line 3398
     _l232 = loam_ir_INSTS.len;
-    (void)loam_idx(_l230, _l232, "packages/loam/compiler/ir.loam", 3395);
+    (void)loam_idx(_l230, _l232, "packages/loam/compiler/ir.loam", 3398);
     _l233 = ((Inst *)(loam_ir_INSTS.ptr))[_l230].op;
     _l234 = 13;
     _l235 = (_l233 == _l234);
@@ -116789,7 +116886,7 @@ bb91:;
     if (_l235) goto bb92; else goto bb93;
 bb92:;
     _l236 = loam_ir_INSTS.len;
-    (void)loam_idx(_l230, _l236, "packages/loam/compiler/ir.loam", 3395);
+    (void)loam_idx(_l230, _l236, "packages/loam/compiler/ir.loam", 3398);
     _l237 = ((Inst *)(loam_ir_INSTS.ptr))[_l230].a;
     _l238 = (_l237 == _l98);
     _l231 = _l238;
@@ -116799,9 +116896,9 @@ bb93:;
 bb94:;
     goto bb88;
 bb95:;
-#line 3398
+#line 3401
     _l240 = loam_ir_INSTS.len;
-    (void)loam_idx(_l230, _l240, "packages/loam/compiler/ir.loam", 3398);
+    (void)loam_idx(_l230, _l240, "packages/loam/compiler/ir.loam", 3401);
     _l241 = ((Inst *)(loam_ir_INSTS.ptr))[_l230].dst;
     _l242 = (_l241 == _l98);
     _l239 = _l242;
@@ -116813,119 +116910,119 @@ bb96:;
 bb97:;
     if (_l239) goto bb98; else goto bb99;
 bb98:;
-#line 3399
+#line 3402
     _l244 = false;
     _l108 = _l244;
     goto bb99;
 bb99:;
     goto bb88;
 bb100:;
-#line 3405
+#line 3408
     _l249 = loam_ir_INSTS.len;
-    (void)loam_idx(_l95, _l249, "packages/loam/compiler/ir.loam", 3405);
+    (void)loam_idx(_l95, _l249, "packages/loam/compiler/ir.loam", 3408);
     _l250 = ((Inst *)(loam_ir_INSTS.ptr))[_l95].bits;
     _l251 = (_l250 | loam_ir_I_BORROWED);
     _l252 = loam_ir_INSTS.len;
-    (void)loam_idx(_l95, _l252, "packages/loam/compiler/ir.loam", 3405);
+    (void)loam_idx(_l95, _l252, "packages/loam/compiler/ir.loam", 3408);
     ((Inst *)(loam_ir_INSTS.ptr))[_l95].bits = _l251;
-#line 3406
-    _l253 = loam_add_i32(_l67, _l98, "packages/loam/compiler/ir.loam", 3406);
+#line 3409
+    _l253 = loam_add_i32(_l67, _l98, "packages/loam/compiler/ir.loam", 3409);
     _l254 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l253, _l254, "packages/loam/compiler/ir.loam", 3406);
+    (void)loam_idx(_l253, _l254, "packages/loam/compiler/ir.loam", 3409);
     _l255 = ((Local *)(loam_ir_LOCALS.ptr))[_l253].flags;
-    _l256 = loam_sub_i32(_l255, loam_ir_L_DROP, "packages/loam/compiler/ir.loam", 3406);
-    _l257 = loam_add_i32(_l67, _l98, "packages/loam/compiler/ir.loam", 3406);
+    _l256 = loam_sub_i32(_l255, loam_ir_L_DROP, "packages/loam/compiler/ir.loam", 3409);
+    _l257 = loam_add_i32(_l67, _l98, "packages/loam/compiler/ir.loam", 3409);
     _l258 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l257, _l258, "packages/loam/compiler/ir.loam", 3406);
+    (void)loam_idx(_l257, _l258, "packages/loam/compiler/ir.loam", 3409);
     ((Local *)(loam_ir_LOCALS.ptr))[_l257].flags = _l256;
-#line 3408
+#line 3411
     _l259 = 0;
     _l260 = _l259;
     goto bb102;
 bb101:;
-#line 3433
+#line 3436
     _l320 = 1;
-    _l321 = loam_add_i32(_l81, _l320, "packages/loam/compiler/ir.loam", 3433);
+    _l321 = loam_add_i32(_l81, _l320, "packages/loam/compiler/ir.loam", 3436);
     _l81 = _l321;
     goto bb9;
 bb102:;
-#line 3408
+#line 3411
     _l261 = (_l260 < _l76);
     if (_l261) goto bb103; else goto bb105;
 bb103:;
-#line 3409
-    _l262 = loam_add_i32(_l73, _l260, "packages/loam/compiler/ir.loam", 3409);
+#line 3412
+    _l262 = loam_add_i32(_l73, _l260, "packages/loam/compiler/ir.loam", 3412);
     _l263 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l262, _l263, "packages/loam/compiler/ir.loam", 3409);
+    (void)loam_idx(_l262, _l263, "packages/loam/compiler/ir.loam", 3412);
     _l264 = ((Block *)(loam_ir_BLOCKS.ptr))[_l262].first;
     _l265 = _l264;
-#line 3410
-    _l266 = loam_add_i32(_l73, _l260, "packages/loam/compiler/ir.loam", 3410);
+#line 3413
+    _l266 = loam_add_i32(_l73, _l260, "packages/loam/compiler/ir.loam", 3413);
     _l267 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l266, _l267, "packages/loam/compiler/ir.loam", 3410);
+    (void)loam_idx(_l266, _l267, "packages/loam/compiler/ir.loam", 3413);
     _l268 = ((Block *)(loam_ir_BLOCKS.ptr))[_l266].count;
     _l269 = _l268;
-#line 3411
+#line 3414
     _l270 = 0;
     _l271 = _l270;
-#line 3412
+#line 3415
     _l272 = 0;
     _l273 = _l272;
     goto bb106;
 bb104:;
-#line 3408
+#line 3411
     _l296 = 1;
     _l297 = (_l260 + _l296);
     _l260 = _l297;
     goto bb102;
 bb105:;
-#line 3425
-    _l298 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3425);
+#line 3428
+    _l298 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3428);
     _l299 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l298, _l299, "packages/loam/compiler/ir.loam", 3425);
+    (void)loam_idx(_l298, _l299, "packages/loam/compiler/ir.loam", 3428);
     _l300 = ((Block *)(loam_ir_BLOCKS.ptr))[_l298].first;
     _l301 = _l300;
-#line 3426
+#line 3429
     _l302 = 0;
-    _l303 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3426);
+    _l303 = loam_add_i32(_l73, _l78, "packages/loam/compiler/ir.loam", 3429);
     _l304 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l303, _l304, "packages/loam/compiler/ir.loam", 3426);
+    (void)loam_idx(_l303, _l304, "packages/loam/compiler/ir.loam", 3429);
     _l305 = ((Block *)(loam_ir_BLOCKS.ptr))[_l303].count;
     _l306 = _l302;
     goto bb116;
 bb106:;
-#line 3412
+#line 3415
     _l274 = (_l273 < _l269);
     if (_l274) goto bb107; else goto bb109;
 bb107:;
-#line 3413
-    _l275 = loam_add_i32(_l265, _l273, "packages/loam/compiler/ir.loam", 3413);
+#line 3416
+    _l275 = loam_add_i32(_l265, _l273, "packages/loam/compiler/ir.loam", 3416);
     _l276 = _l275;
-#line 3414
+#line 3417
     _l278 = loam_ir_INSTS.len;
-    (void)loam_idx(_l276, _l278, "packages/loam/compiler/ir.loam", 3414);
+    (void)loam_idx(_l276, _l278, "packages/loam/compiler/ir.loam", 3417);
     _l279 = ((Inst *)(loam_ir_INSTS.ptr))[_l276].op;
     _l280 = 13;
     _l281 = (_l279 == _l280);
     _l277 = _l281;
     if (_l281) goto bb110; else goto bb111;
 bb108:;
-#line 3412
+#line 3415
     _l292 = 1;
     _l293 = (_l273 + _l292);
     _l273 = _l293;
     goto bb106;
 bb109:;
-#line 3422
-    _l294 = loam_add_i32(_l73, _l260, "packages/loam/compiler/ir.loam", 3422);
+#line 3425
+    _l294 = loam_add_i32(_l73, _l260, "packages/loam/compiler/ir.loam", 3425);
     _l295 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l294, _l295, "packages/loam/compiler/ir.loam", 3422);
+    (void)loam_idx(_l294, _l295, "packages/loam/compiler/ir.loam", 3425);
     ((Block *)(loam_ir_BLOCKS.ptr))[_l294].count = _l271;
     goto bb104;
 bb110:;
-#line 3414
+#line 3417
     _l282 = loam_ir_INSTS.len;
-    (void)loam_idx(_l276, _l282, "packages/loam/compiler/ir.loam", 3414);
+    (void)loam_idx(_l276, _l282, "packages/loam/compiler/ir.loam", 3417);
     _l283 = ((Inst *)(loam_ir_INSTS.ptr))[_l276].a;
     _l284 = (_l283 == _l98);
     _l277 = _l284;
@@ -116935,41 +117032,41 @@ bb111:;
 bb112:;
     goto bb108;
 bb113:;
-#line 3417
+#line 3420
     _l285 = (_l271 != _l273);
     if (_l285) goto bb114; else goto bb115;
 bb114:;
-#line 3418
+#line 3421
     _l286 = loam_ir_INSTS.len;
-    (void)loam_idx(_l276, _l286, "packages/loam/compiler/ir.loam", 3418);
+    (void)loam_idx(_l276, _l286, "packages/loam/compiler/ir.loam", 3421);
     _l287 = ((Inst *)(loam_ir_INSTS.ptr))[_l276];
-    _l288 = loam_add_i32(_l265, _l271, "packages/loam/compiler/ir.loam", 3418);
+    _l288 = loam_add_i32(_l265, _l271, "packages/loam/compiler/ir.loam", 3421);
     _l289 = loam_ir_INSTS.len;
-    (void)loam_idx(_l288, _l289, "packages/loam/compiler/ir.loam", 3418);
+    (void)loam_idx(_l288, _l289, "packages/loam/compiler/ir.loam", 3421);
     ((Inst *)(loam_ir_INSTS.ptr))[_l288] = _l287;
     goto bb115;
 bb115:;
-#line 3420
+#line 3423
     _l290 = 1;
-    _l291 = loam_add_i32(_l271, _l290, "packages/loam/compiler/ir.loam", 3420);
+    _l291 = loam_add_i32(_l271, _l290, "packages/loam/compiler/ir.loam", 3423);
     _l271 = _l291;
     goto bb108;
 bb116:;
-#line 3426
+#line 3429
     _l307 = (_l306 < _l305);
     if (_l307) goto bb117; else goto bb119;
 bb117:;
-#line 3427
-    _l309 = loam_add_i32(_l301, _l306, "packages/loam/compiler/ir.loam", 3427);
+#line 3430
+    _l309 = loam_add_i32(_l301, _l306, "packages/loam/compiler/ir.loam", 3430);
     _l310 = loam_ir_INSTS.len;
-    (void)loam_idx(_l309, _l310, "packages/loam/compiler/ir.loam", 3427);
+    (void)loam_idx(_l309, _l310, "packages/loam/compiler/ir.loam", 3430);
     _l311 = ((Inst *)(loam_ir_INSTS.ptr))[_l309].op;
     _l312 = 4;
     _l313 = (_l311 == _l312);
     _l308 = _l313;
     if (_l313) goto bb120; else goto bb121;
 bb118:;
-#line 3426
+#line 3429
     _l318 = 1;
     _l319 = (_l306 + _l318);
     _l306 = _l319;
@@ -116977,10 +117074,10 @@ bb118:;
 bb119:;
     goto bb101;
 bb120:;
-#line 3427
-    _l314 = loam_add_i32(_l301, _l306, "packages/loam/compiler/ir.loam", 3427);
+#line 3430
+    _l314 = loam_add_i32(_l301, _l306, "packages/loam/compiler/ir.loam", 3430);
     _l315 = loam_ir_INSTS.len;
-    (void)loam_idx(_l314, _l315, "packages/loam/compiler/ir.loam", 3427);
+    (void)loam_idx(_l314, _l315, "packages/loam/compiler/ir.loam", 3430);
     _l316 = ((Inst *)(loam_ir_INSTS.ptr))[_l314].dst;
     _l317 = (_l316 == _l98);
     _l308 = _l317;
@@ -116988,14 +117085,14 @@ bb120:;
 bb121:;
     if (_l308) goto bb122; else goto bb123;
 bb122:;
-#line 3428
+#line 3431
     _l81 = _l306;
     goto bb119;
 bb123:;
     goto bb118;
 }
 
-#line 3441
+#line 3444
 bool loam_ir_call_sets_dst_whole(int32_t i) {
     int32_t _l59;
     int32_t _l60;
@@ -117059,28 +117156,28 @@ bool loam_ir_call_sets_dst_whole(int32_t i) {
     bool _l118;
     bool _l119;
 bb0:;
-#line 3442
+#line 3445
     _l59 = loam_ir_INSTS.len;
-    (void)loam_idx(i, _l59, "packages/loam/compiler/ir.loam", 3442);
+    (void)loam_idx(i, _l59, "packages/loam/compiler/ir.loam", 3445);
     _l60 = ((Inst *)(loam_ir_INSTS.ptr))[i].text;
     _l61 = (_l60 == loam_ir_NONE);
     if (_l61) goto bb1; else goto bb2;
 bb1:;
-#line 3443
+#line 3446
     _l62 = false;
     return _l62;
 bb2:;
-#line 3445
+#line 3448
     _l63 = loam_ir_INSTS.len;
-    (void)loam_idx(i, _l63, "packages/loam/compiler/ir.loam", 3445);
+    (void)loam_idx(i, _l63, "packages/loam/compiler/ir.loam", 3448);
     _l64 = ((Inst *)(loam_ir_INSTS.ptr))[i].text;
     _l65 = loam_ir_TEXTS.len;
-    (void)loam_idx(_l64, _l65, "packages/loam/compiler/ir.loam", 3445);
+    (void)loam_idx(_l64, _l65, "packages/loam/compiler/ir.loam", 3448);
     _l66 = ((loam_str *)(loam_ir_TEXTS.ptr))[_l64];
     loam_str_retain(_l66);
     _l67 = _l66;
     loam_str_retain(_l67);
-#line 3446
+#line 3449
     _l69 = _l67.len;
     _l70 = 13;
     _l71 = (_l69 >= _l70);
@@ -117094,14 +117191,14 @@ bb3:;
 bb4:;
     if (_l68) goto bb5; else goto bb6;
 bb5:;
-#line 3447
+#line 3450
     _l74 = false;
     loam_str_release(&_l73);
     loam_str_release(&_l67);
     loam_str_release(&_l66);
     return _l74;
 bb6:;
-#line 3449
+#line 3452
     _l89 = ((loam_str){(const char *)"loam_ch_alloc", 13});
     _l90 = loam_fmt_eq(_l67, _l89);
     _l88 = _l90;
@@ -117131,110 +117228,110 @@ bb12:;
     _l85 = _l86;
     if (_l86) goto bb14; else goto bb13;
 bb13:;
-#line 3450
+#line 3453
     _l97 = ((loam_str){(const char *)"loam_ch_send", 12});
     _l98 = loam_fmt_eq(_l67, _l97);
-#line 3449
+#line 3452
     _l85 = _l98;
     goto bb14;
 bb14:;
     _l84 = _l85;
     if (_l85) goto bb16; else goto bb15;
 bb15:;
-#line 3450
+#line 3453
     _l99 = ((loam_str){(const char *)"loam_ch_try_send", 16});
     _l100 = loam_fmt_eq(_l67, _l99);
-#line 3449
+#line 3452
     _l84 = _l100;
     goto bb16;
 bb16:;
     _l83 = _l84;
     if (_l84) goto bb18; else goto bb17;
 bb17:;
-#line 3450
+#line 3453
     _l101 = ((loam_str){(const char *)"loam_fut_load", 13});
     _l102 = loam_fmt_eq(_l67, _l101);
-#line 3449
+#line 3452
     _l83 = _l102;
     goto bb18;
 bb18:;
     _l82 = _l83;
     if (_l83) goto bb20; else goto bb19;
 bb19:;
-#line 3450
+#line 3453
     _l103 = ((loam_str){(const char *)"loam_fut_push", 13});
     _l104 = loam_fmt_eq(_l67, _l103);
-#line 3449
+#line 3452
     _l82 = _l104;
     goto bb20;
 bb20:;
     _l81 = _l82;
     if (_l82) goto bb22; else goto bb21;
 bb21:;
-#line 3451
+#line 3454
     _l105 = ((loam_str){(const char *)"loam_fut_store", 14});
     _l106 = loam_fmt_eq(_l67, _l105);
-#line 3449
+#line 3452
     _l81 = _l106;
     goto bb22;
 bb22:;
     _l80 = _l81;
     if (_l81) goto bb24; else goto bb23;
 bb23:;
-#line 3451
+#line 3454
     _l107 = ((loam_str){(const char *)"loam_sig_load", 13});
     _l108 = loam_fmt_eq(_l67, _l107);
-#line 3449
+#line 3452
     _l80 = _l108;
     goto bb24;
 bb24:;
     _l79 = _l80;
     if (_l80) goto bb26; else goto bb25;
 bb25:;
-#line 3451
+#line 3454
     _l109 = ((loam_str){(const char *)"loam_sig_push", 13});
     _l110 = loam_fmt_eq(_l67, _l109);
-#line 3449
+#line 3452
     _l79 = _l110;
     goto bb26;
 bb26:;
     _l78 = _l79;
     if (_l79) goto bb28; else goto bb27;
 bb27:;
-#line 3451
+#line 3454
     _l111 = ((loam_str){(const char *)"loam_sig_store", 14});
     _l112 = loam_fmt_eq(_l67, _l111);
-#line 3449
+#line 3452
     _l78 = _l112;
     goto bb28;
 bb28:;
     _l77 = _l78;
     if (_l78) goto bb30; else goto bb29;
 bb29:;
-#line 3452
+#line 3455
     _l113 = ((loam_str){(const char *)"loam_value_key", 14});
     _l114 = loam_fmt_eq(_l67, _l113);
-#line 3449
+#line 3452
     _l77 = _l114;
     goto bb30;
 bb30:;
     _l76 = _l77;
     if (_l77) goto bb32; else goto bb31;
 bb31:;
-#line 3452
+#line 3455
     _l115 = ((loam_str){(const char *)"loam_vec_pop", 12});
     _l116 = loam_fmt_eq(_l67, _l115);
-#line 3449
+#line 3452
     _l76 = _l116;
     goto bb32;
 bb32:;
     _l75 = _l76;
     if (_l76) goto bb34; else goto bb33;
 bb33:;
-#line 3452
+#line 3455
     _l117 = ((loam_str){(const char *)"loam_vec_push", 13});
     _l118 = loam_fmt_eq(_l67, _l117);
-#line 3449
+#line 3452
     _l75 = _l118;
     goto bb34;
 bb34:;
@@ -117260,7 +117357,7 @@ bb34:;
     return _l119;
 }
 
-#line 3455
+#line 3458
 bool loam_ir_str_prefix(loam_str s, loam_str p) {
     int32_t _l60;
     int32_t _l61;
@@ -117278,17 +117375,17 @@ bool loam_ir_str_prefix(loam_str s, loam_str p) {
     int32_t _l73;
     bool _l74;
 bb0:;
-#line 3456
+#line 3459
     _l60 = s.len;
     _l61 = p.len;
     _l62 = (_l60 < _l61);
     if (_l62) goto bb1; else goto bb2;
 bb1:;
-#line 3457
+#line 3460
     _l63 = false;
     return _l63;
 bb2:;
-#line 3459
+#line 3462
     _l64 = 0;
     _l65 = p.len;
     _l66 = _l64;
@@ -117297,30 +117394,30 @@ bb3:;
     _l67 = (_l66 < _l65);
     if (_l67) goto bb4; else goto bb6;
 bb4:;
-#line 3460
+#line 3463
     _l68 = ((int64_t)(unsigned char)(s.ptr[_l66]));
     _l69 = ((int64_t)(unsigned char)(p.ptr[_l66]));
     _l70 = (_l68 != _l69);
     if (_l70) goto bb7; else goto bb8;
 bb5:;
-#line 3459
+#line 3462
     _l72 = 1;
     _l73 = (_l66 + _l72);
     _l66 = _l73;
     goto bb3;
 bb6:;
-#line 3464
+#line 3467
     _l74 = true;
     return _l74;
 bb7:;
-#line 3461
+#line 3464
     _l71 = false;
     return _l71;
 bb8:;
     goto bb5;
 }
 
-#line 3468
+#line 3471
 bool loam_ir_inst_defines_fresh(int32_t i) {
     int32_t _l59;
     int32_t _l60;
@@ -117360,12 +117457,12 @@ bool loam_ir_inst_defines_fresh(int32_t i) {
     bool _l94;
     bool _l95;
 bb0:;
-#line 3469
+#line 3472
     _l59 = loam_ir_INSTS.len;
-    (void)loam_idx(i, _l59, "packages/loam/compiler/ir.loam", 3469);
+    (void)loam_idx(i, _l59, "packages/loam/compiler/ir.loam", 3472);
     _l60 = ((Inst *)(loam_ir_INSTS.ptr))[i].op;
     _l61 = _l60;
-#line 3470
+#line 3473
     _l71 = 0;
     _l72 = (_l61 == _l71);
     _l70 = _l72;
@@ -117403,74 +117500,74 @@ bb8:;
     _l66 = _l67;
     if (_l67) goto bb10; else goto bb9;
 bb9:;
-#line 3471
+#line 3474
     _l81 = 8;
     _l82 = (_l61 == _l81);
-#line 3470
+#line 3473
     _l66 = _l82;
     goto bb10;
 bb10:;
     _l65 = _l66;
     if (_l66) goto bb12; else goto bb11;
 bb11:;
-#line 3471
+#line 3474
     _l83 = 9;
     _l84 = (_l61 == _l83);
-#line 3470
+#line 3473
     _l65 = _l84;
     goto bb12;
 bb12:;
     _l64 = _l65;
     if (_l65) goto bb14; else goto bb13;
 bb13:;
-#line 3471
+#line 3474
     _l85 = 20;
     _l86 = (_l61 == _l85);
-#line 3470
+#line 3473
     _l64 = _l86;
     goto bb14;
 bb14:;
     _l63 = _l64;
     if (_l64) goto bb16; else goto bb15;
 bb15:;
-#line 3471
+#line 3474
     _l87 = 7;
     _l88 = (_l61 == _l87);
-#line 3470
+#line 3473
     _l63 = _l88;
     goto bb16;
 bb16:;
     _l62 = _l63;
     if (_l63) goto bb18; else goto bb17;
 bb17:;
-#line 3471
+#line 3474
     _l89 = 11;
     _l90 = (_l61 == _l89);
-#line 3470
+#line 3473
     _l62 = _l90;
     goto bb18;
 bb18:;
     if (_l62) goto bb19; else goto bb20;
 bb19:;
-#line 3472
+#line 3475
     _l91 = true;
     return _l91;
 bb20:;
-#line 3474
+#line 3477
     _l92 = 10;
     _l93 = (_l61 == _l92);
     if (_l93) goto bb21; else goto bb22;
 bb21:;
-#line 3475
+#line 3478
     _l94 = loam_ir_call_sets_dst_whole(i);
     return _l94;
 bb22:;
-#line 3477
+#line 3480
     _l95 = false;
     return _l95;
 }
 
-#line 3481
+#line 3484
 void loam_ir_use_local(int32_t f, const loam_vec * assigned, int32_t l) {
     bool _l61;
     int32_t _l62;
@@ -117494,14 +117591,14 @@ void loam_ir_use_local(int32_t f, const loam_vec * assigned, int32_t l) {
     int32_t _l80;
     int32_t _l81;
 bb0:;
-#line 3482
+#line 3485
     _l62 = 0;
     _l63 = (l < _l62);
     _l61 = _l63;
     if (_l63) goto bb2; else goto bb1;
 bb1:;
     _l64 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l64, "packages/loam/compiler/ir.loam", 3482);
+    (void)loam_idx(f, _l64, "packages/loam/compiler/ir.loam", 3485);
     _l65 = ((IrFn *)(loam_ir_FNS.ptr))[f].nlocals;
     _l66 = (l >= _l65);
     _l61 = _l66;
@@ -117511,10 +117608,10 @@ bb2:;
 bb3:;
     return;
 bb4:;
-#line 3485
-    _l67 = loam_shr_i32(l, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3485);
+#line 3488
+    _l67 = loam_shr_i32(l, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3488);
     _l68 = (assigned)->len;
-    (void)loam_idx(_l67, _l68, "packages/loam/compiler/ir.loam", 3485);
+    (void)loam_idx(_l67, _l68, "packages/loam/compiler/ir.loam", 3488);
     _l69 = ((int32_t *)(assigned)->ptr)[_l67];
     _l70 = loam_ir_bit_mask(l);
     _l71 = (_l69 & _l70);
@@ -117522,26 +117619,26 @@ bb4:;
     _l73 = (_l71 == _l72);
     if (_l73) goto bb5; else goto bb6;
 bb5:;
-#line 3486
+#line 3489
     _l74 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l74, "packages/loam/compiler/ir.loam", 3486);
+    (void)loam_idx(f, _l74, "packages/loam/compiler/ir.loam", 3489);
     _l75 = ((IrFn *)(loam_ir_FNS.ptr))[f].locals;
-    _l76 = loam_add_i32(_l75, l, "packages/loam/compiler/ir.loam", 3486);
+    _l76 = loam_add_i32(_l75, l, "packages/loam/compiler/ir.loam", 3489);
     _l77 = _l76;
-#line 3487
+#line 3490
     _l78 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l77, _l78, "packages/loam/compiler/ir.loam", 3487);
+    (void)loam_idx(_l77, _l78, "packages/loam/compiler/ir.loam", 3490);
     _l79 = ((Local *)(loam_ir_LOCALS.ptr))[_l77].flags;
     _l80 = (_l79 | loam_ir_L_NEEDS_ZERO);
     _l81 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l77, _l81, "packages/loam/compiler/ir.loam", 3487);
+    (void)loam_idx(_l77, _l81, "packages/loam/compiler/ir.loam", 3490);
     ((Local *)(loam_ir_LOCALS.ptr))[_l77].flags = _l80;
     goto bb6;
 bb6:;
     return;
 }
 
-#line 3491
+#line 3494
 void loam_ir_use_place(int32_t f, const loam_vec * assigned, int32_t p) {
     int32_t _l61;
     bool _l62;
@@ -117560,17 +117657,17 @@ void loam_ir_use_place(int32_t f, const loam_vec * assigned, int32_t p) {
     int32_t _l75;
     int32_t _l76;
 bb0:;
-#line 3492
+#line 3495
     _l61 = p;
     goto bb1;
 bb1:;
-#line 3493
+#line 3496
     _l62 = (_l61 != loam_ir_NONE);
     if (_l62) goto bb2; else goto bb3;
 bb2:;
-#line 3494
+#line 3497
     _l63 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l63, "packages/loam/compiler/ir.loam", 3494);
+    (void)loam_idx(_l61, _l63, "packages/loam/compiler/ir.loam", 3497);
     _l64 = ((Place *)(loam_ir_PLACES.ptr))[_l61].kind;
     _l65 = 0;
     _l66 = (_l64 == _l65);
@@ -117578,37 +117675,37 @@ bb2:;
 bb3:;
     return;
 bb4:;
-#line 3495
+#line 3498
     _l67 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l67, "packages/loam/compiler/ir.loam", 3495);
+    (void)loam_idx(_l61, _l67, "packages/loam/compiler/ir.loam", 3498);
     _l68 = ((Place *)(loam_ir_PLACES.ptr))[_l61].local;
     loam_ir_use_local(f, assigned, _l68);
     goto bb5;
 bb5:;
-#line 3497
+#line 3500
     _l69 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l69, "packages/loam/compiler/ir.loam", 3497);
+    (void)loam_idx(_l61, _l69, "packages/loam/compiler/ir.loam", 3500);
     _l70 = ((Place *)(loam_ir_PLACES.ptr))[_l61].kind;
     _l71 = 2;
     _l72 = (_l70 == _l71);
     if (_l72) goto bb6; else goto bb7;
 bb6:;
-#line 3498
+#line 3501
     _l73 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l73, "packages/loam/compiler/ir.loam", 3498);
+    (void)loam_idx(_l61, _l73, "packages/loam/compiler/ir.loam", 3501);
     _l74 = ((Place *)(loam_ir_PLACES.ptr))[_l61].index;
     loam_ir_use_local(f, assigned, _l74);
     goto bb7;
 bb7:;
-#line 3500
+#line 3503
     _l75 = loam_ir_PLACES.len;
-    (void)loam_idx(_l61, _l75, "packages/loam/compiler/ir.loam", 3500);
+    (void)loam_idx(_l61, _l75, "packages/loam/compiler/ir.loam", 3503);
     _l76 = ((Place *)(loam_ir_PLACES.ptr))[_l61].base;
     _l61 = _l76;
     goto bb1;
 }
 
-#line 3506
+#line 3509
 void loam_ir_assigned_through_block(int32_t f, int32_t b, loam_vec * cur, bool record) {
     int32_t _l62;
     int32_t _l63;
@@ -117682,30 +117779,30 @@ void loam_ir_assigned_through_block(int32_t f, int32_t b, loam_vec * cur, bool r
     int32_t _l131;
     int32_t _l132;
 bb0:;
-#line 3507
+#line 3510
     _l62 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l62, "packages/loam/compiler/ir.loam", 3507);
+    (void)loam_idx(f, _l62, "packages/loam/compiler/ir.loam", 3510);
     _l63 = ((IrFn *)(loam_ir_FNS.ptr))[f].blocks;
-    _l64 = loam_add_i32(_l63, b, "packages/loam/compiler/ir.loam", 3507);
+    _l64 = loam_add_i32(_l63, b, "packages/loam/compiler/ir.loam", 3510);
     _l65 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l64, _l65, "packages/loam/compiler/ir.loam", 3507);
+    (void)loam_idx(_l64, _l65, "packages/loam/compiler/ir.loam", 3510);
     _l66 = ((Block *)(loam_ir_BLOCKS.ptr))[_l64].first;
     _l67 = _l66;
-#line 3508
+#line 3511
     _l68 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l68, "packages/loam/compiler/ir.loam", 3508);
+    (void)loam_idx(f, _l68, "packages/loam/compiler/ir.loam", 3511);
     _l69 = ((IrFn *)(loam_ir_FNS.ptr))[f].blocks;
-    _l70 = loam_add_i32(_l69, b, "packages/loam/compiler/ir.loam", 3508);
+    _l70 = loam_add_i32(_l69, b, "packages/loam/compiler/ir.loam", 3511);
     _l71 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l70, _l71, "packages/loam/compiler/ir.loam", 3508);
+    (void)loam_idx(_l70, _l71, "packages/loam/compiler/ir.loam", 3511);
     _l72 = ((Block *)(loam_ir_BLOCKS.ptr))[_l70].count;
     _l73 = _l72;
-#line 3509
+#line 3512
     _l74 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l74, "packages/loam/compiler/ir.loam", 3509);
+    (void)loam_idx(f, _l74, "packages/loam/compiler/ir.loam", 3512);
     _l75 = ((IrFn *)(loam_ir_FNS.ptr))[f].nlocals;
     _l76 = _l75;
-#line 3510
+#line 3513
     _l77 = 0;
     _l78 = _l77;
     goto bb1;
@@ -117713,22 +117810,22 @@ bb1:;
     _l79 = (_l78 < _l73);
     if (_l79) goto bb2; else goto bb4;
 bb2:;
-#line 3511
-    _l80 = loam_add_i32(_l67, _l78, "packages/loam/compiler/ir.loam", 3511);
+#line 3514
+    _l80 = loam_add_i32(_l67, _l78, "packages/loam/compiler/ir.loam", 3514);
     _l81 = _l80;
-#line 3512
+#line 3515
     _l82 = loam_ir_INSTS.len;
-    (void)loam_idx(_l81, _l82, "packages/loam/compiler/ir.loam", 3512);
+    (void)loam_idx(_l81, _l82, "packages/loam/compiler/ir.loam", 3515);
     _l83 = &((Inst *)(loam_ir_INSTS.ptr))[_l81];
     _l84 = _l83;
-#line 3513
+#line 3516
     _l86 = (_l84)->dst;
     _l87 = 0;
     _l88 = (_l86 >= _l87);
     _l85 = _l88;
     if (_l88) goto bb5; else goto bb6;
 bb3:;
-#line 3510
+#line 3513
     _l126 = 1;
     _l127 = (_l78 + _l126);
     _l78 = _l127;
@@ -117736,7 +117833,7 @@ bb3:;
 bb4:;
     if (record) goto bb21; else goto bb22;
 bb5:;
-#line 3513
+#line 3516
     _l89 = loam_ir_inst_defines_fresh(_l81);
     _l85 = _l89;
     goto bb6;
@@ -117744,48 +117841,48 @@ bb6:;
     _l90 = _l85;
     if (record) goto bb7; else goto bb8;
 bb7:;
-#line 3515
+#line 3518
     _l91 = (_l84)->a;
     loam_ir_use_local(f, cur, _l91);
-#line 3516
+#line 3519
     _l92 = (_l84)->b;
     loam_ir_use_local(f, cur, _l92);
-#line 3517
+#line 3520
     _l93 = 0;
     _l94 = (_l84)->nargs;
     _l95 = _l93;
     goto bb9;
 bb8:;
-#line 3525
+#line 3528
     _l111 = (_l84)->dst;
     _l112 = 0;
     _l113 = (_l111 >= _l112);
     _l110 = _l113;
     if (_l113) goto bb17; else goto bb18;
 bb9:;
-#line 3517
+#line 3520
     _l96 = (_l95 < _l94);
     if (_l96) goto bb10; else goto bb12;
 bb10:;
-#line 3518
+#line 3521
     _l97 = (_l84)->args;
-    _l98 = loam_add_i32(_l97, _l95, "packages/loam/compiler/ir.loam", 3518);
+    _l98 = loam_add_i32(_l97, _l95, "packages/loam/compiler/ir.loam", 3521);
     _l99 = loam_ir_ARGS.len;
-    (void)loam_idx(_l98, _l99, "packages/loam/compiler/ir.loam", 3518);
+    (void)loam_idx(_l98, _l99, "packages/loam/compiler/ir.loam", 3521);
     _l100 = ((int32_t *)(loam_ir_ARGS.ptr))[_l98];
     loam_ir_use_local(f, cur, _l100);
     goto bb11;
 bb11:;
-#line 3517
+#line 3520
     _l101 = 1;
     _l102 = (_l95 + _l101);
     _l95 = _l102;
     goto bb9;
 bb12:;
-#line 3520
+#line 3523
     _l103 = (_l84)->place;
     loam_ir_use_place(f, cur, _l103);
-#line 3521
+#line 3524
     _l105 = (_l84)->dst;
     _l106 = 0;
     _l107 = (_l105 >= _l106);
@@ -117798,14 +117895,14 @@ bb13:;
 bb14:;
     if (_l104) goto bb15; else goto bb16;
 bb15:;
-#line 3522
+#line 3525
     _l109 = (_l84)->dst;
     loam_ir_use_local(f, cur, _l109);
     goto bb16;
 bb16:;
     goto bb8;
 bb17:;
-#line 3525
+#line 3528
     _l114 = (_l84)->dst;
     _l115 = (_l114 < _l76);
     _l110 = _l115;
@@ -117813,31 +117910,31 @@ bb17:;
 bb18:;
     if (_l110) goto bb19; else goto bb20;
 bb19:;
-#line 3526
+#line 3529
     _l116 = (_l84)->dst;
-    _l117 = loam_shr_i32(_l116, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3526);
+    _l117 = loam_shr_i32(_l116, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3529);
     _l118 = (cur)->len;
-    (void)loam_idx(_l117, _l118, "packages/loam/compiler/ir.loam", 3526);
+    (void)loam_idx(_l117, _l118, "packages/loam/compiler/ir.loam", 3529);
     _l119 = ((int32_t *)(cur)->ptr)[_l117];
     _l121 = (_l84)->dst;
     _l120 = loam_ir_bit_mask(_l121);
     _l122 = (_l119 | _l120);
     _l123 = (_l84)->dst;
-    _l124 = loam_shr_i32(_l123, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3526);
+    _l124 = loam_shr_i32(_l123, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3529);
     _l125 = (cur)->len;
-    (void)loam_idx(_l124, _l125, "packages/loam/compiler/ir.loam", 3526);
+    (void)loam_idx(_l124, _l125, "packages/loam/compiler/ir.loam", 3529);
     ((int32_t *)(cur)->ptr)[_l124] = _l122;
     goto bb20;
 bb20:;
     goto bb3;
 bb21:;
-#line 3530
+#line 3533
     _l128 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l128, "packages/loam/compiler/ir.loam", 3530);
+    (void)loam_idx(f, _l128, "packages/loam/compiler/ir.loam", 3533);
     _l129 = ((IrFn *)(loam_ir_FNS.ptr))[f].blocks;
-    _l130 = loam_add_i32(_l129, b, "packages/loam/compiler/ir.loam", 3530);
+    _l130 = loam_add_i32(_l129, b, "packages/loam/compiler/ir.loam", 3533);
     _l131 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l130, _l131, "packages/loam/compiler/ir.loam", 3530);
+    (void)loam_idx(_l130, _l131, "packages/loam/compiler/ir.loam", 3533);
     _l132 = ((Block *)(loam_ir_BLOCKS.ptr))[_l130].term_val;
     loam_ir_use_local(f, cur, _l132);
     goto bb22;
@@ -117845,7 +117942,7 @@ bb22:;
     return;
 }
 
-#line 3536
+#line 3539
 void loam_ir_mark_needs_zero(int32_t f) {
     int32_t _l59;
     int32_t _l60;
@@ -118035,27 +118132,27 @@ void loam_ir_mark_needs_zero(int32_t f) {
     int32_t _l244;
     int32_t _l245;
 bb0:;
-#line 3537
+#line 3540
     _l59 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l59, "packages/loam/compiler/ir.loam", 3537);
+    (void)loam_idx(f, _l59, "packages/loam/compiler/ir.loam", 3540);
     _l60 = ((IrFn *)(loam_ir_FNS.ptr))[f].nblocks;
     _l61 = _l60;
-#line 3538
+#line 3541
     _l62 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l62, "packages/loam/compiler/ir.loam", 3538);
+    (void)loam_idx(f, _l62, "packages/loam/compiler/ir.loam", 3541);
     _l63 = ((IrFn *)(loam_ir_FNS.ptr))[f].nlocals;
     _l64 = _l63;
-#line 3539
+#line 3542
     _l65 = loam_ir_words_for(_l64);
     _l66 = _l65;
-#line 3540
+#line 3543
     _l67 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l67, "packages/loam/compiler/ir.loam", 3540);
+    (void)loam_idx(f, _l67, "packages/loam/compiler/ir.loam", 3543);
     _l68 = ((IrFn *)(loam_ir_FNS.ptr))[f].locals;
     _l69 = _l68;
-#line 3541
+#line 3544
     _l72 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l72, "packages/loam/compiler/ir.loam", 3541);
+    (void)loam_idx(f, _l72, "packages/loam/compiler/ir.loam", 3544);
     _l73 = ((IrFn *)(loam_ir_FNS.ptr))[f].lowered;
     _l74 = (!_l73);
     _l71 = _l74;
@@ -118076,37 +118173,37 @@ bb3:;
 bb4:;
     if (_l70) goto bb5; else goto bb6;
 bb5:;
-#line 3542
+#line 3545
     _l79 = 0;
     _l80 = _l79;
     goto bb7;
 bb6:;
-#line 3548
+#line 3551
     _l90 = loam_vec_new();
     _l91 = loam_vec_move(&_l90);
-#line 3549
+#line 3552
     _l92 = 0;
-    _l93 = loam_mul_i32(_l61, _l66, "packages/loam/compiler/ir.loam", 3549);
+    _l93 = loam_mul_i32(_l61, _l66, "packages/loam/compiler/ir.loam", 3552);
     _l94 = _l92;
     goto bb11;
 bb7:;
-#line 3542
+#line 3545
     _l81 = (_l80 < _l64);
     if (_l81) goto bb8; else goto bb10;
 bb8:;
-#line 3543
-    _l82 = loam_add_i32(_l69, _l80, "packages/loam/compiler/ir.loam", 3543);
+#line 3546
+    _l82 = loam_add_i32(_l69, _l80, "packages/loam/compiler/ir.loam", 3546);
     _l83 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l82, _l83, "packages/loam/compiler/ir.loam", 3543);
+    (void)loam_idx(_l82, _l83, "packages/loam/compiler/ir.loam", 3546);
     _l84 = ((Local *)(loam_ir_LOCALS.ptr))[_l82].flags;
     _l85 = (_l84 | loam_ir_L_NEEDS_ZERO);
-    _l86 = loam_add_i32(_l69, _l80, "packages/loam/compiler/ir.loam", 3543);
+    _l86 = loam_add_i32(_l69, _l80, "packages/loam/compiler/ir.loam", 3546);
     _l87 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l86, _l87, "packages/loam/compiler/ir.loam", 3543);
+    (void)loam_idx(_l86, _l87, "packages/loam/compiler/ir.loam", 3546);
     ((Local *)(loam_ir_LOCALS.ptr))[_l86].flags = _l85;
     goto bb9;
 bb9:;
-#line 3542
+#line 3545
     _l88 = 1;
     _l89 = (_l80 + _l88);
     _l80 = _l89;
@@ -118114,27 +118211,27 @@ bb9:;
 bb10:;
     return;
 bb11:;
-#line 3549
+#line 3552
     _l95 = (_l94 < _l93);
     if (_l95) goto bb12; else goto bb14;
 bb12:;
-#line 3550
+#line 3553
     _l96 = &_l91;
     _l98 = (_l94 < _l66);
     if (_l98) goto bb15; else goto bb16;
 bb13:;
-#line 3549
+#line 3552
     _l100 = 1;
     _l101 = (_l94 + _l100);
     _l94 = _l101;
     goto bb11;
 bb14:;
-#line 3552
+#line 3555
     _l102 = 0;
     _l103 = _l102;
     goto bb18;
 bb15:;
-#line 3550
+#line 3553
     _l99 = 0;
     _l97 = _l99;
     goto bb17;
@@ -118142,17 +118239,17 @@ bb16:;
     _l97 = loam_ir_WORD_ALL;
     goto bb17;
 bb17:;
-    loam_vec_push(_l96, &_l97, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3550);
+    loam_vec_push(_l96, &_l97, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3553);
     goto bb13;
 bb18:;
-#line 3552
+#line 3555
     _l104 = (_l103 < _l64);
     if (_l104) goto bb19; else goto bb21;
 bb19:;
-#line 3553
-    _l105 = loam_add_i32(_l69, _l103, "packages/loam/compiler/ir.loam", 3553);
+#line 3556
+    _l105 = loam_add_i32(_l69, _l103, "packages/loam/compiler/ir.loam", 3556);
     _l106 = loam_ir_LOCALS.len;
-    (void)loam_idx(_l105, _l106, "packages/loam/compiler/ir.loam", 3553);
+    (void)loam_idx(_l105, _l106, "packages/loam/compiler/ir.loam", 3556);
     _l107 = ((Local *)(loam_ir_LOCALS.ptr))[_l105].flags;
     _l108 = (loam_ir_L_PARAM | loam_ir_L_GLOBAL);
     _l109 = (_l107 & _l108);
@@ -118160,63 +118257,63 @@ bb19:;
     _l111 = (_l109 != _l110);
     if (_l111) goto bb22; else goto bb23;
 bb20:;
-#line 3552
+#line 3555
     _l119 = 1;
     _l120 = (_l103 + _l119);
     _l103 = _l120;
     goto bb18;
 bb21:;
-#line 3557
+#line 3560
     _l121 = loam_vec_new();
     _l122 = loam_vec_move(&_l121);
-#line 3558
+#line 3561
     _l123 = 0;
     _l124 = _l123;
     goto bb24;
 bb22:;
-#line 3554
-    _l112 = loam_shr_i32(_l103, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3554);
+#line 3557
+    _l112 = loam_shr_i32(_l103, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3557);
     _l113 = _l91.len;
-    (void)loam_idx(_l112, _l113, "packages/loam/compiler/ir.loam", 3554);
+    (void)loam_idx(_l112, _l113, "packages/loam/compiler/ir.loam", 3557);
     _l114 = ((int32_t *)(_l91.ptr))[_l112];
     _l115 = loam_ir_bit_mask(_l103);
     _l116 = (_l114 | _l115);
-    _l117 = loam_shr_i32(_l103, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3554);
+    _l117 = loam_shr_i32(_l103, loam_ir_WORD_SHIFT, "packages/loam/compiler/ir.loam", 3557);
     _l118 = _l91.len;
-    (void)loam_idx(_l117, _l118, "packages/loam/compiler/ir.loam", 3554);
+    (void)loam_idx(_l117, _l118, "packages/loam/compiler/ir.loam", 3557);
     ((int32_t *)(_l91.ptr))[_l117] = _l116;
     goto bb23;
 bb23:;
     goto bb20;
 bb24:;
-#line 3558
+#line 3561
     _l125 = (_l124 < _l66);
     if (_l125) goto bb25; else goto bb27;
 bb25:;
-#line 3559
+#line 3562
     _l126 = &_l122;
     _l127 = 0;
-    loam_vec_push(_l126, &_l127, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3559);
+    loam_vec_push(_l126, &_l127, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3562);
     goto bb26;
 bb26:;
-#line 3558
+#line 3561
     _l128 = 1;
     _l129 = (_l124 + _l128);
     _l124 = _l129;
     goto bb24;
 bb27:;
-#line 3561
+#line 3564
     _l130 = 0;
     _l131 = loam_vec_new();
-    loam_vec_push(&_l131, &_l130, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3561);
+    loam_vec_push(&_l131, &_l130, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3564);
     _l132 = loam_vec_move(&_l131);
-#line 3562
+#line 3565
     _l133 = loam_vec_new();
     _l134 = loam_vec_move(&_l133);
-#line 3563
+#line 3566
     _l135 = loam_vec_new();
     _l136 = loam_vec_move(&_l135);
-#line 3564
+#line 3567
     _l137 = 0;
     _l138 = _l137;
     goto bb28;
@@ -118224,19 +118321,19 @@ bb28:;
     _l139 = (_l138 < _l61);
     if (_l139) goto bb29; else goto bb31;
 bb29:;
-#line 3565
+#line 3568
     _l140 = &_l134;
     _l141 = 0;
     _l142 = (_l138 == _l141);
-    loam_vec_push(_l140, &_l142, sizeof(bool), "packages/loam/compiler/ir.loam", 3565);
-#line 3566
+    loam_vec_push(_l140, &_l142, sizeof(bool), "packages/loam/compiler/ir.loam", 3568);
+#line 3569
     _l143 = &_l136;
     _l144 = 0;
     _l145 = (_l138 == _l144);
-    loam_vec_push(_l143, &_l145, sizeof(bool), "packages/loam/compiler/ir.loam", 3566);
+    loam_vec_push(_l143, &_l145, sizeof(bool), "packages/loam/compiler/ir.loam", 3569);
     goto bb30;
 bb30:;
-#line 3564
+#line 3567
     _l146 = 1;
     _l147 = (_l138 + _l146);
     _l138 = _l147;
@@ -118244,69 +118341,69 @@ bb30:;
 bb31:;
     goto bb32;
 bb32:;
-#line 3568
+#line 3571
     _l148 = _l132.len;
     _l149 = 0;
     _l150 = (_l148 > _l149);
     if (_l150) goto bb33; else goto bb34;
 bb33:;
-#line 3569
+#line 3572
     _l151 = _l132.len;
     _l152 = 1;
     _l153 = (_l151 - _l152);
     _l154 = _l132.len;
-    (void)loam_idx(_l153, _l154, "packages/loam/compiler/ir.loam", 3569);
+    (void)loam_idx(_l153, _l154, "packages/loam/compiler/ir.loam", 3572);
     _l155 = ((int32_t *)(_l132.ptr))[_l153];
     _l156 = _l155;
-#line 3570
+#line 3573
     _l158 = &_l132;
-    loam_vec_pop(_l158, &_l157, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3570);
-#line 3571
+    loam_vec_pop(_l158, &_l157, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3573);
+#line 3574
     _l159 = false;
     _l160 = _l134.len;
-    (void)loam_idx(_l156, _l160, "packages/loam/compiler/ir.loam", 3571);
+    (void)loam_idx(_l156, _l160, "packages/loam/compiler/ir.loam", 3574);
     ((bool *)(_l134.ptr))[_l156] = _l159;
-#line 3572
+#line 3575
     _l161 = 0;
     _l162 = _l161;
     goto bb35;
 bb34:;
-#line 3596
+#line 3599
     _l226 = 0;
     _l227 = _l226;
     goto bb57;
 bb35:;
-#line 3572
+#line 3575
     _l163 = (_l162 < _l66);
     if (_l163) goto bb36; else goto bb38;
 bb36:;
-#line 3573
-    _l164 = loam_mul_i32(_l156, _l66, "packages/loam/compiler/ir.loam", 3573);
-    _l165 = loam_add_i32(_l164, _l162, "packages/loam/compiler/ir.loam", 3573);
+#line 3576
+    _l164 = loam_mul_i32(_l156, _l66, "packages/loam/compiler/ir.loam", 3576);
+    _l165 = loam_add_i32(_l164, _l162, "packages/loam/compiler/ir.loam", 3576);
     _l166 = _l91.len;
-    (void)loam_idx(_l165, _l166, "packages/loam/compiler/ir.loam", 3573);
+    (void)loam_idx(_l165, _l166, "packages/loam/compiler/ir.loam", 3576);
     _l167 = ((int32_t *)(_l91.ptr))[_l165];
     _l168 = _l122.len;
-    (void)loam_idx(_l162, _l168, "packages/loam/compiler/ir.loam", 3573);
+    (void)loam_idx(_l162, _l168, "packages/loam/compiler/ir.loam", 3576);
     ((int32_t *)(_l122.ptr))[_l162] = _l167;
     goto bb37;
 bb37:;
-#line 3572
+#line 3575
     _l169 = 1;
     _l170 = (_l162 + _l169);
     _l162 = _l170;
     goto bb35;
 bb38:;
-#line 3575
+#line 3578
     _l171 = &_l122;
     _l172 = false;
     loam_ir_assigned_through_block(f, _l156, _l171, _l172);
-#line 3576
+#line 3579
     _l173 = 0;
     _l175 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l175, "packages/loam/compiler/ir.loam", 3576);
+    (void)loam_idx(f, _l175, "packages/loam/compiler/ir.loam", 3579);
     _l176 = ((IrFn *)(loam_ir_FNS.ptr))[f].blocks;
-    _l177 = loam_add_i32(_l176, _l156, "packages/loam/compiler/ir.loam", 3576);
+    _l177 = loam_add_i32(_l176, _l156, "packages/loam/compiler/ir.loam", 3579);
     _l174 = loam_ir_succ_count(_l177);
     _l178 = _l173;
     goto bb39;
@@ -118314,20 +118411,20 @@ bb39:;
     _l179 = (_l178 < _l174);
     if (_l179) goto bb40; else goto bb42;
 bb40:;
-#line 3577
+#line 3580
     _l181 = loam_ir_FNS.len;
-    (void)loam_idx(f, _l181, "packages/loam/compiler/ir.loam", 3577);
+    (void)loam_idx(f, _l181, "packages/loam/compiler/ir.loam", 3580);
     _l182 = ((IrFn *)(loam_ir_FNS.ptr))[f].blocks;
-    _l183 = loam_add_i32(_l182, _l156, "packages/loam/compiler/ir.loam", 3577);
+    _l183 = loam_add_i32(_l182, _l156, "packages/loam/compiler/ir.loam", 3580);
     _l180 = loam_ir_succ_at(_l183, _l178);
     _l184 = _l180;
-#line 3578
+#line 3581
     _l186 = 0;
     _l187 = (_l184 < _l186);
     _l185 = _l187;
     if (_l187) goto bb44; else goto bb43;
 bb41:;
-#line 3576
+#line 3579
     _l224 = 1;
     _l225 = (_l178 + _l224);
     _l178 = _l225;
@@ -118335,7 +118432,7 @@ bb41:;
 bb42:;
     goto bb32;
 bb43:;
-#line 3578
+#line 3581
     _l188 = (_l184 >= _l61);
     _l185 = _l188;
     goto bb44;
@@ -118344,18 +118441,18 @@ bb44:;
 bb45:;
     goto bb41;
 bb46:;
-#line 3581
+#line 3584
     _l189 = _l136.len;
-    (void)loam_idx(_l184, _l189, "packages/loam/compiler/ir.loam", 3581);
+    (void)loam_idx(_l184, _l189, "packages/loam/compiler/ir.loam", 3584);
     _l190 = ((bool *)(_l136.ptr))[_l184];
     _l191 = (!_l190);
     _l192 = _l191;
-#line 3582
+#line 3585
     _l193 = true;
     _l194 = _l136.len;
-    (void)loam_idx(_l184, _l194, "packages/loam/compiler/ir.loam", 3582);
+    (void)loam_idx(_l184, _l194, "packages/loam/compiler/ir.loam", 3585);
     ((bool *)(_l136.ptr))[_l184] = _l193;
-#line 3583
+#line 3586
     _l195 = 0;
     _l196 = _l195;
     goto bb47;
@@ -118363,52 +118460,52 @@ bb47:;
     _l197 = (_l196 < _l66);
     if (_l197) goto bb48; else goto bb50;
 bb48:;
-#line 3584
-    _l198 = loam_mul_i32(_l184, _l66, "packages/loam/compiler/ir.loam", 3584);
-    _l199 = loam_add_i32(_l198, _l196, "packages/loam/compiler/ir.loam", 3584);
+#line 3587
+    _l198 = loam_mul_i32(_l184, _l66, "packages/loam/compiler/ir.loam", 3587);
+    _l199 = loam_add_i32(_l198, _l196, "packages/loam/compiler/ir.loam", 3587);
     _l200 = _l91.len;
-    (void)loam_idx(_l199, _l200, "packages/loam/compiler/ir.loam", 3584);
+    (void)loam_idx(_l199, _l200, "packages/loam/compiler/ir.loam", 3587);
     _l201 = ((int32_t *)(_l91.ptr))[_l199];
     _l202 = _l122.len;
-    (void)loam_idx(_l196, _l202, "packages/loam/compiler/ir.loam", 3584);
+    (void)loam_idx(_l196, _l202, "packages/loam/compiler/ir.loam", 3587);
     _l203 = ((int32_t *)(_l122.ptr))[_l196];
     _l204 = (_l201 & _l203);
     _l205 = _l204;
-#line 3585
-    _l206 = loam_mul_i32(_l184, _l66, "packages/loam/compiler/ir.loam", 3585);
-    _l207 = loam_add_i32(_l206, _l196, "packages/loam/compiler/ir.loam", 3585);
+#line 3588
+    _l206 = loam_mul_i32(_l184, _l66, "packages/loam/compiler/ir.loam", 3588);
+    _l207 = loam_add_i32(_l206, _l196, "packages/loam/compiler/ir.loam", 3588);
     _l208 = _l91.len;
-    (void)loam_idx(_l207, _l208, "packages/loam/compiler/ir.loam", 3585);
+    (void)loam_idx(_l207, _l208, "packages/loam/compiler/ir.loam", 3588);
     _l209 = ((int32_t *)(_l91.ptr))[_l207];
     _l210 = (_l205 != _l209);
     if (_l210) goto bb51; else goto bb52;
 bb49:;
-#line 3583
+#line 3586
     _l215 = 1;
     _l216 = (_l196 + _l215);
     _l196 = _l216;
     goto bb47;
 bb50:;
-#line 3590
+#line 3593
     _l217 = _l192;
     if (_l192) goto bb53; else goto bb54;
 bb51:;
-#line 3586
-    _l211 = loam_mul_i32(_l184, _l66, "packages/loam/compiler/ir.loam", 3586);
-    _l212 = loam_add_i32(_l211, _l196, "packages/loam/compiler/ir.loam", 3586);
+#line 3589
+    _l211 = loam_mul_i32(_l184, _l66, "packages/loam/compiler/ir.loam", 3589);
+    _l212 = loam_add_i32(_l211, _l196, "packages/loam/compiler/ir.loam", 3589);
     _l213 = _l91.len;
-    (void)loam_idx(_l212, _l213, "packages/loam/compiler/ir.loam", 3586);
+    (void)loam_idx(_l212, _l213, "packages/loam/compiler/ir.loam", 3589);
     ((int32_t *)(_l91.ptr))[_l212] = _l205;
-#line 3587
+#line 3590
     _l214 = true;
     _l192 = _l214;
     goto bb52;
 bb52:;
     goto bb49;
 bb53:;
-#line 3590
+#line 3593
     _l218 = _l134.len;
-    (void)loam_idx(_l184, _l218, "packages/loam/compiler/ir.loam", 3590);
+    (void)loam_idx(_l184, _l218, "packages/loam/compiler/ir.loam", 3593);
     _l219 = ((bool *)(_l134.ptr))[_l184];
     _l220 = (!_l219);
     _l217 = _l220;
@@ -118416,36 +118513,36 @@ bb53:;
 bb54:;
     if (_l217) goto bb55; else goto bb56;
 bb55:;
-#line 3591
+#line 3594
     _l221 = true;
     _l222 = _l134.len;
-    (void)loam_idx(_l184, _l222, "packages/loam/compiler/ir.loam", 3591);
+    (void)loam_idx(_l184, _l222, "packages/loam/compiler/ir.loam", 3594);
     ((bool *)(_l134.ptr))[_l184] = _l221;
-#line 3592
+#line 3595
     _l223 = &_l132;
-    loam_vec_push(_l223, &_l184, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3592);
+    loam_vec_push(_l223, &_l184, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3595);
     goto bb56;
 bb56:;
     goto bb41;
 bb57:;
-#line 3596
+#line 3599
     _l228 = (_l227 < _l61);
     if (_l228) goto bb58; else goto bb60;
 bb58:;
-#line 3597
+#line 3600
     _l229 = _l136.len;
-    (void)loam_idx(_l227, _l229, "packages/loam/compiler/ir.loam", 3597);
+    (void)loam_idx(_l227, _l229, "packages/loam/compiler/ir.loam", 3600);
     _l230 = ((bool *)(_l136.ptr))[_l227];
     _l231 = (!_l230);
     if (_l231) goto bb61; else goto bb62;
 bb59:;
-#line 3596
+#line 3599
     _l244 = 1;
     _l245 = (_l227 + _l244);
     _l227 = _l245;
     goto bb57;
 bb60:;
-#line 3536
+#line 3539
     loam_vec_drop(&_l136);
     loam_vec_drop(&_l135);
     loam_vec_drop(&_l134);
@@ -118460,7 +118557,7 @@ bb60:;
 bb61:;
     goto bb59;
 bb62:;
-#line 3600
+#line 3603
     _l232 = 0;
     _l233 = _l232;
     goto bb63;
@@ -118468,31 +118565,31 @@ bb63:;
     _l234 = (_l233 < _l66);
     if (_l234) goto bb64; else goto bb66;
 bb64:;
-#line 3601
-    _l235 = loam_mul_i32(_l227, _l66, "packages/loam/compiler/ir.loam", 3601);
-    _l236 = loam_add_i32(_l235, _l233, "packages/loam/compiler/ir.loam", 3601);
+#line 3604
+    _l235 = loam_mul_i32(_l227, _l66, "packages/loam/compiler/ir.loam", 3604);
+    _l236 = loam_add_i32(_l235, _l233, "packages/loam/compiler/ir.loam", 3604);
     _l237 = _l91.len;
-    (void)loam_idx(_l236, _l237, "packages/loam/compiler/ir.loam", 3601);
+    (void)loam_idx(_l236, _l237, "packages/loam/compiler/ir.loam", 3604);
     _l238 = ((int32_t *)(_l91.ptr))[_l236];
     _l239 = _l122.len;
-    (void)loam_idx(_l233, _l239, "packages/loam/compiler/ir.loam", 3601);
+    (void)loam_idx(_l233, _l239, "packages/loam/compiler/ir.loam", 3604);
     ((int32_t *)(_l122.ptr))[_l233] = _l238;
     goto bb65;
 bb65:;
-#line 3600
+#line 3603
     _l240 = 1;
     _l241 = (_l233 + _l240);
     _l233 = _l241;
     goto bb63;
 bb66:;
-#line 3603
+#line 3606
     _l242 = &_l122;
     _l243 = true;
     loam_ir_assigned_through_block(f, _l227, _l242, _l243);
     goto bb59;
 }
 
-#line 3611
+#line 3614
 bool loam_ir_verify(void) {
     bool _l58;
     bool _l59;
@@ -118636,10 +118733,10 @@ bool loam_ir_verify(void) {
     int32_t _l197;
     int32_t _l198;
 bb0:;
-#line 3612
+#line 3615
     _l58 = false;
     _l59 = _l58;
-#line 3613
+#line 3616
     _l60 = 0;
     _l61 = loam_ir_FNS.len;
     _l62 = _l60;
@@ -118648,23 +118745,23 @@ bb1:;
     _l63 = (_l62 < _l61);
     if (_l63) goto bb2; else goto bb4;
 bb2:;
-#line 3614
+#line 3617
     _l64 = loam_ir_FNS.len;
-    (void)loam_idx(_l62, _l64, "packages/loam/compiler/ir.loam", 3614);
+    (void)loam_idx(_l62, _l64, "packages/loam/compiler/ir.loam", 3617);
     _l65 = &((IrFn *)(loam_ir_FNS.ptr))[_l62];
     _l66 = _l65;
-#line 3615
+#line 3618
     _l67 = (_l66)->lowered;
     _l68 = (!_l67);
     if (_l68) goto bb5; else goto bb6;
 bb3:;
-#line 3613
+#line 3616
     _l197 = 1;
     _l198 = (_l62 + _l197);
     _l62 = _l198;
     goto bb1;
 bb4:;
-#line 3655
+#line 3658
     loam_str_release(&_l189);
     loam_str_release(&_l188);
     loam_str_release(&_l187);
@@ -118697,12 +118794,12 @@ bb4:;
 bb5:;
     goto bb3;
 bb6:;
-#line 3618
+#line 3621
     _l69 = (_l66)->cname;
     loam_str_retain(_l69);
     _l70 = _l69;
     loam_str_retain(_l70);
-#line 3619
+#line 3622
     _l71 = 0;
     _l72 = (_l66)->nblocks;
     _l73 = _l71;
@@ -118711,26 +118808,26 @@ bb7:;
     _l74 = (_l73 < _l72);
     if (_l74) goto bb8; else goto bb10;
 bb8:;
-#line 3620
+#line 3623
     _l75 = (_l66)->blocks;
-    _l76 = loam_add_i32(_l75, _l73, "packages/loam/compiler/ir.loam", 3620);
+    _l76 = loam_add_i32(_l75, _l73, "packages/loam/compiler/ir.loam", 3623);
     _l77 = loam_ir_BLOCKS.len;
-    (void)loam_idx(_l76, _l77, "packages/loam/compiler/ir.loam", 3620);
+    (void)loam_idx(_l76, _l77, "packages/loam/compiler/ir.loam", 3623);
     _l78 = ((Block *)(loam_ir_BLOCKS.ptr))[_l76];
     _l79 = _l78;
-#line 3621
+#line 3624
     _l80 = _l79.term;
     _l81 = 4;
     _l82 = (_l80 == _l81);
     if (_l82) goto bb11; else goto bb12;
 bb9:;
-#line 3619
+#line 3622
     _l195 = 1;
     _l196 = (_l73 + _l195);
     _l73 = _l196;
     goto bb7;
 bb10:;
-#line 3613
+#line 3616
     loam_str_release(&_l189);
     loam_str_release(&_l188);
     loam_str_release(&_l187);
@@ -118761,26 +118858,26 @@ bb10:;
     loam_str_release(&_l69);
     goto bb3;
 bb11:;
-#line 3622
+#line 3625
     _l84 = ((loam_str){(const char *)"ir: ", 4});
     _l85 = ((loam_str){(const char *)" bb", 3});
     _l86 = ((loam_str){(const char *)" has no terminator", 18});
     { uint8_t _id3[20]; int32_t _if3 = loam_decimal_fill(_id3, loam_decimal_magnitude_of((int64_t)(_l73)), (int64_t)(_l73) < 0); int64_t _in = 0 + _l84.len + _l70.len + _l85.len + (int64_t)(20 - _if3) + _l86.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l84.len > 0) { memcpy(_ip + _io, _l84.ptr, (size_t)_l84.len); _io += _l84.len; } if (_l70.len > 0) { memcpy(_ip + _io, _l70.ptr, (size_t)_l70.len); _io += _l70.len; } if (_l85.len > 0) { memcpy(_ip + _io, _l85.ptr, (size_t)_l85.len); _io += _l85.len; } if ((int64_t)(20 - _if3) > 0) { memcpy(_ip + _io, (const char *)_id3 + _if3, (size_t)(int64_t)(20 - _if3)); _io += (int64_t)(20 - _if3); } if (_l86.len > 0) { memcpy(_ip + _io, _l86.ptr, (size_t)_l86.len); _io += _l86.len; } _ip[_in] = 0; _l83 = loam_str_owned(_ip, _in); }
     loam_fmt_ewrite(_l83);
     loam_fmt_ewriteln();
-#line 3623
+#line 3626
     _l87 = true;
     _l59 = _l87;
     goto bb12;
 bb12:;
-#line 3625
+#line 3628
     _l88 = _l79.succ0;
     _l89 = _l79.succ1;
     _l90 = loam_vec_new();
-    loam_vec_push(&_l90, &_l88, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3625);
-    loam_vec_push(&_l90, &_l89, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3625);
+    loam_vec_push(&_l90, &_l88, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3628);
+    loam_vec_push(&_l90, &_l89, sizeof(int32_t), "packages/loam/compiler/ir.loam", 3628);
     _l91 = loam_vec_move(&_l90);
-#line 3626
+#line 3629
     _l92 = 0;
     _l93 = 2;
     _l94 = _l92;
@@ -118789,30 +118886,30 @@ bb13:;
     _l95 = (_l94 < _l93);
     if (_l95) goto bb14; else goto bb16;
 bb14:;
-#line 3627
+#line 3630
     _l97 = _l91.len;
-    (void)loam_idx(_l94, _l97, "packages/loam/compiler/ir.loam", 3627);
+    (void)loam_idx(_l94, _l97, "packages/loam/compiler/ir.loam", 3630);
     _l98 = ((int32_t *)(_l91.ptr))[_l94];
     _l99 = 0;
     _l100 = (_l98 >= _l99);
     _l96 = _l100;
     if (_l100) goto bb17; else goto bb18;
 bb15:;
-#line 3626
+#line 3629
     _l113 = 1;
     _l114 = (_l94 + _l113);
     _l94 = _l114;
     goto bb13;
 bb16:;
-#line 3632
+#line 3635
     _l115 = 0;
     _l116 = _l79.sw_n;
     _l117 = _l115;
     goto bb21;
 bb17:;
-#line 3627
+#line 3630
     _l101 = _l91.len;
-    (void)loam_idx(_l94, _l101, "packages/loam/compiler/ir.loam", 3627);
+    (void)loam_idx(_l94, _l101, "packages/loam/compiler/ir.loam", 3630);
     _l102 = ((int32_t *)(_l91.ptr))[_l94];
     _l103 = (_l66)->nblocks;
     _l104 = (_l102 >= _l103);
@@ -118821,23 +118918,23 @@ bb17:;
 bb18:;
     if (_l96) goto bb19; else goto bb20;
 bb19:;
-#line 3628
+#line 3631
     _l106 = ((loam_str){(const char *)"ir: ", 4});
     _l107 = ((loam_str){(const char *)" bb", 3});
     _l108 = ((loam_str){(const char *)" successor ", 11});
     _l109 = _l91.len;
-    (void)loam_idx(_l94, _l109, "packages/loam/compiler/ir.loam", 3628);
+    (void)loam_idx(_l94, _l109, "packages/loam/compiler/ir.loam", 3631);
     _l110 = ((int32_t *)(_l91.ptr))[_l94];
     _l111 = ((loam_str){(const char *)" out of range", 13});
     { uint8_t _id3[20]; int32_t _if3 = loam_decimal_fill(_id3, loam_decimal_magnitude_of((int64_t)(_l73)), (int64_t)(_l73) < 0); uint8_t _id5[20]; int32_t _if5 = loam_decimal_fill(_id5, loam_decimal_magnitude_of((int64_t)(_l110)), (int64_t)(_l110) < 0); int64_t _in = 0 + _l106.len + _l70.len + _l107.len + (int64_t)(20 - _if3) + _l108.len + (int64_t)(20 - _if5) + _l111.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l106.len > 0) { memcpy(_ip + _io, _l106.ptr, (size_t)_l106.len); _io += _l106.len; } if (_l70.len > 0) { memcpy(_ip + _io, _l70.ptr, (size_t)_l70.len); _io += _l70.len; } if (_l107.len > 0) { memcpy(_ip + _io, _l107.ptr, (size_t)_l107.len); _io += _l107.len; } if ((int64_t)(20 - _if3) > 0) { memcpy(_ip + _io, (const char *)_id3 + _if3, (size_t)(int64_t)(20 - _if3)); _io += (int64_t)(20 - _if3); } if (_l108.len > 0) { memcpy(_ip + _io, _l108.ptr, (size_t)_l108.len); _io += _l108.len; } if ((int64_t)(20 - _if5) > 0) { memcpy(_ip + _io, (const char *)_id5 + _if5, (size_t)(int64_t)(20 - _if5)); _io += (int64_t)(20 - _if5); } if (_l111.len > 0) { memcpy(_ip + _io, _l111.ptr, (size_t)_l111.len); _io += _l111.len; } _ip[_in] = 0; _l105 = loam_str_owned(_ip, _in); }
     loam_fmt_ewrite(_l105);
     loam_fmt_ewriteln();
-#line 3629
+#line 3632
     _l112 = true;
     _l59 = _l112;
     goto bb20;
 bb20:;
-#line 3626
+#line 3629
     loam_str_release(&_l111);
     loam_str_release(&_l108);
     loam_str_release(&_l107);
@@ -118845,36 +118942,36 @@ bb20:;
     loam_str_release(&_l105);
     goto bb15;
 bb21:;
-#line 3632
+#line 3635
     _l118 = (_l117 < _l116);
     if (_l118) goto bb22; else goto bb24;
 bb22:;
-#line 3633
+#line 3636
     _l119 = _l79.sw;
-    _l120 = loam_add_i32(_l119, _l117, "packages/loam/compiler/ir.loam", 3633);
+    _l120 = loam_add_i32(_l119, _l117, "packages/loam/compiler/ir.loam", 3636);
     _l121 = loam_ir_SW_BLOCKS.len;
-    (void)loam_idx(_l120, _l121, "packages/loam/compiler/ir.loam", 3633);
+    (void)loam_idx(_l120, _l121, "packages/loam/compiler/ir.loam", 3636);
     _l122 = ((int32_t *)(loam_ir_SW_BLOCKS.ptr))[_l120];
     _l123 = _l122;
-#line 3634
+#line 3637
     _l125 = 0;
     _l126 = (_l123 < _l125);
     _l124 = _l126;
     if (_l126) goto bb26; else goto bb25;
 bb23:;
-#line 3632
+#line 3635
     _l135 = 1;
     _l136 = (_l117 + _l135);
     _l117 = _l136;
     goto bb21;
 bb24:;
-#line 3639
+#line 3642
     _l137 = 0;
     _l138 = _l79.count;
     _l139 = _l137;
     goto bb29;
 bb25:;
-#line 3634
+#line 3637
     _l127 = (_l66)->nblocks;
     _l128 = (_l123 >= _l127);
     _l124 = _l128;
@@ -118882,7 +118979,7 @@ bb25:;
 bb26:;
     if (_l124) goto bb27; else goto bb28;
 bb27:;
-#line 3635
+#line 3638
     _l130 = ((loam_str){(const char *)"ir: ", 4});
     _l131 = ((loam_str){(const char *)" bb", 3});
     _l132 = ((loam_str){(const char *)" switch target ", 15});
@@ -118890,12 +118987,12 @@ bb27:;
     { uint8_t _id3[20]; int32_t _if3 = loam_decimal_fill(_id3, loam_decimal_magnitude_of((int64_t)(_l73)), (int64_t)(_l73) < 0); uint8_t _id5[20]; int32_t _if5 = loam_decimal_fill(_id5, loam_decimal_magnitude_of((int64_t)(_l123)), (int64_t)(_l123) < 0); int64_t _in = 0 + _l130.len + _l70.len + _l131.len + (int64_t)(20 - _if3) + _l132.len + (int64_t)(20 - _if5) + _l133.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l130.len > 0) { memcpy(_ip + _io, _l130.ptr, (size_t)_l130.len); _io += _l130.len; } if (_l70.len > 0) { memcpy(_ip + _io, _l70.ptr, (size_t)_l70.len); _io += _l70.len; } if (_l131.len > 0) { memcpy(_ip + _io, _l131.ptr, (size_t)_l131.len); _io += _l131.len; } if ((int64_t)(20 - _if3) > 0) { memcpy(_ip + _io, (const char *)_id3 + _if3, (size_t)(int64_t)(20 - _if3)); _io += (int64_t)(20 - _if3); } if (_l132.len > 0) { memcpy(_ip + _io, _l132.ptr, (size_t)_l132.len); _io += _l132.len; } if ((int64_t)(20 - _if5) > 0) { memcpy(_ip + _io, (const char *)_id5 + _if5, (size_t)(int64_t)(20 - _if5)); _io += (int64_t)(20 - _if5); } if (_l133.len > 0) { memcpy(_ip + _io, _l133.ptr, (size_t)_l133.len); _io += _l133.len; } _ip[_in] = 0; _l129 = loam_str_owned(_ip, _in); }
     loam_fmt_ewrite(_l129);
     loam_fmt_ewriteln();
-#line 3636
+#line 3639
     _l134 = true;
     _l59 = _l134;
     goto bb28;
 bb28:;
-#line 3632
+#line 3635
     loam_str_release(&_l133);
     loam_str_release(&_l132);
     loam_str_release(&_l131);
@@ -118903,31 +119000,31 @@ bb28:;
     loam_str_release(&_l129);
     goto bb23;
 bb29:;
-#line 3639
+#line 3642
     _l140 = (_l139 < _l138);
     if (_l140) goto bb30; else goto bb32;
 bb30:;
-#line 3640
+#line 3643
     _l141 = _l79.first;
-    _l142 = loam_add_i32(_l141, _l139, "packages/loam/compiler/ir.loam", 3640);
+    _l142 = loam_add_i32(_l141, _l139, "packages/loam/compiler/ir.loam", 3643);
     _l143 = loam_ir_INSTS.len;
-    (void)loam_idx(_l142, _l143, "packages/loam/compiler/ir.loam", 3640);
+    (void)loam_idx(_l142, _l143, "packages/loam/compiler/ir.loam", 3643);
     _l144 = &((Inst *)(loam_ir_INSTS.ptr))[_l142];
     _l145 = _l144;
-#line 3641
+#line 3644
     _l148 = (_l145)->dst;
     _l149 = (_l66)->nlocals;
     _l150 = (_l148 >= _l149);
     _l147 = _l150;
     if (_l150) goto bb34; else goto bb33;
 bb31:;
-#line 3639
+#line 3642
     _l193 = 1;
     _l194 = (_l139 + _l193);
     _l139 = _l194;
     goto bb29;
 bb32:;
-#line 3619
+#line 3622
     loam_str_release(&_l189);
     loam_str_release(&_l188);
     loam_str_release(&_l187);
@@ -118956,7 +119053,7 @@ bb32:;
     loam_str_release(&_l83);
     goto bb9;
 bb33:;
-#line 3641
+#line 3644
     _l151 = (_l145)->a;
     _l152 = (_l66)->nlocals;
     _l153 = (_l151 >= _l152);
@@ -118974,7 +119071,7 @@ bb35:;
 bb36:;
     if (_l146) goto bb37; else goto bb38;
 bb37:;
-#line 3642
+#line 3645
     _l158 = ((loam_str){(const char *)"ir: ", 4});
     _l159 = ((loam_str){(const char *)" bb", 3});
     _l160 = ((loam_str){(const char *)" inst ", 6});
@@ -118982,12 +119079,12 @@ bb37:;
     { uint8_t _id3[20]; int32_t _if3 = loam_decimal_fill(_id3, loam_decimal_magnitude_of((int64_t)(_l73)), (int64_t)(_l73) < 0); uint8_t _id5[20]; int32_t _if5 = loam_decimal_fill(_id5, loam_decimal_magnitude_of((int64_t)(_l139)), (int64_t)(_l139) < 0); int64_t _in = 0 + _l158.len + _l70.len + _l159.len + (int64_t)(20 - _if3) + _l160.len + (int64_t)(20 - _if5) + _l161.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l158.len > 0) { memcpy(_ip + _io, _l158.ptr, (size_t)_l158.len); _io += _l158.len; } if (_l70.len > 0) { memcpy(_ip + _io, _l70.ptr, (size_t)_l70.len); _io += _l70.len; } if (_l159.len > 0) { memcpy(_ip + _io, _l159.ptr, (size_t)_l159.len); _io += _l159.len; } if ((int64_t)(20 - _if3) > 0) { memcpy(_ip + _io, (const char *)_id3 + _if3, (size_t)(int64_t)(20 - _if3)); _io += (int64_t)(20 - _if3); } if (_l160.len > 0) { memcpy(_ip + _io, _l160.ptr, (size_t)_l160.len); _io += _l160.len; } if ((int64_t)(20 - _if5) > 0) { memcpy(_ip + _io, (const char *)_id5 + _if5, (size_t)(int64_t)(20 - _if5)); _io += (int64_t)(20 - _if5); } if (_l161.len > 0) { memcpy(_ip + _io, _l161.ptr, (size_t)_l161.len); _io += _l161.len; } _ip[_in] = 0; _l157 = loam_str_owned(_ip, _in); }
     loam_fmt_ewrite(_l157);
     loam_fmt_ewriteln();
-#line 3643
+#line 3646
     _l162 = true;
     _l59 = _l162;
     goto bb38;
 bb38:;
-#line 3645
+#line 3648
     _l163 = 0;
     _l164 = (_l145)->nargs;
     _l165 = _l163;
@@ -118996,26 +119093,26 @@ bb39:;
     _l166 = (_l165 < _l164);
     if (_l166) goto bb40; else goto bb42;
 bb40:;
-#line 3646
+#line 3649
     _l167 = (_l145)->args;
-    _l168 = loam_add_i32(_l167, _l165, "packages/loam/compiler/ir.loam", 3646);
+    _l168 = loam_add_i32(_l167, _l165, "packages/loam/compiler/ir.loam", 3649);
     _l169 = loam_ir_ARGS.len;
-    (void)loam_idx(_l168, _l169, "packages/loam/compiler/ir.loam", 3646);
+    (void)loam_idx(_l168, _l169, "packages/loam/compiler/ir.loam", 3649);
     _l170 = ((int32_t *)(loam_ir_ARGS.ptr))[_l168];
     _l171 = _l170;
-#line 3647
+#line 3650
     _l173 = (_l66)->nlocals;
     _l174 = (_l171 >= _l173);
     _l172 = _l174;
     if (_l174) goto bb44; else goto bb43;
 bb41:;
-#line 3645
+#line 3648
     _l191 = 1;
     _l192 = (_l165 + _l191);
     _l165 = _l192;
     goto bb39;
 bb42:;
-#line 3639
+#line 3642
     loam_str_release(&_l189);
     loam_str_release(&_l188);
     loam_str_release(&_l187);
@@ -119028,7 +119125,7 @@ bb42:;
     loam_str_release(&_l157);
     goto bb31;
 bb43:;
-#line 3647
+#line 3650
     _l176 = 0;
     _l177 = (_l171 < _l176);
     _l175 = _l177;
@@ -119054,7 +119151,7 @@ bb48:;
     _l175 = _l184;
     goto bb46;
 bb49:;
-#line 3648
+#line 3651
     _l186 = ((loam_str){(const char *)"ir: ", 4});
     _l187 = ((loam_str){(const char *)" bb", 3});
     _l188 = ((loam_str){(const char *)" inst ", 6});
@@ -119062,12 +119159,12 @@ bb49:;
     { uint8_t _id3[20]; int32_t _if3 = loam_decimal_fill(_id3, loam_decimal_magnitude_of((int64_t)(_l73)), (int64_t)(_l73) < 0); uint8_t _id5[20]; int32_t _if5 = loam_decimal_fill(_id5, loam_decimal_magnitude_of((int64_t)(_l139)), (int64_t)(_l139) < 0); uint8_t _id7[20]; int32_t _if7 = loam_decimal_fill(_id7, loam_decimal_magnitude_of((int64_t)(_l165)), (int64_t)(_l165) < 0); int64_t _in = 0 + _l186.len + _l70.len + _l187.len + (int64_t)(20 - _if3) + _l188.len + (int64_t)(20 - _if5) + _l189.len + (int64_t)(20 - _if7); char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l186.len > 0) { memcpy(_ip + _io, _l186.ptr, (size_t)_l186.len); _io += _l186.len; } if (_l70.len > 0) { memcpy(_ip + _io, _l70.ptr, (size_t)_l70.len); _io += _l70.len; } if (_l187.len > 0) { memcpy(_ip + _io, _l187.ptr, (size_t)_l187.len); _io += _l187.len; } if ((int64_t)(20 - _if3) > 0) { memcpy(_ip + _io, (const char *)_id3 + _if3, (size_t)(int64_t)(20 - _if3)); _io += (int64_t)(20 - _if3); } if (_l188.len > 0) { memcpy(_ip + _io, _l188.ptr, (size_t)_l188.len); _io += _l188.len; } if ((int64_t)(20 - _if5) > 0) { memcpy(_ip + _io, (const char *)_id5 + _if5, (size_t)(int64_t)(20 - _if5)); _io += (int64_t)(20 - _if5); } if (_l189.len > 0) { memcpy(_ip + _io, _l189.ptr, (size_t)_l189.len); _io += _l189.len; } if ((int64_t)(20 - _if7) > 0) { memcpy(_ip + _io, (const char *)_id7 + _if7, (size_t)(int64_t)(20 - _if7)); _io += (int64_t)(20 - _if7); } _ip[_in] = 0; _l185 = loam_str_owned(_ip, _in); }
     loam_fmt_ewrite(_l185);
     loam_fmt_ewriteln();
-#line 3649
+#line 3652
     _l190 = true;
     _l59 = _l190;
     goto bb50;
 bb50:;
-#line 3645
+#line 3648
     loam_str_release(&_l189);
     loam_str_release(&_l188);
     loam_str_release(&_l187);
