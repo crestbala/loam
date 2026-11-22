@@ -1787,7 +1787,7 @@ fn watch_close_os(fd: int) -> int {
 /** *Little-endian 32 bits of `b` at `at`, as the kernel wrote them (the */
 /** *values read here are small and positive). */
 #[os("linux")]
-fn le32(b: []u8, at: int) -> int {
+fn le32(b: &[]u8, at: int) -> int {
     return int(b[at]) | (int(b[at + 1]) << 8) | (int(b[at + 2]) << 16) | (int(b[at + 3] & u8(127)) << 24)
 }
 

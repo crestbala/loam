@@ -134,13 +134,11 @@ const LOG_ROWS: int = 200
 
 /** *The log records, oldest first, as display rows. */
 fn log_rows() -> []Record {
-    let rs = log.records()
-    if rs.len <= LOG_ROWS {
-        return rs
-    }
+    let n = log.count()
+    let first = if n > LOG_ROWS { n - LOG_ROWS } else { 0 }
     let mut out = []Record {}
-    for i in rs.len - LOG_ROWS..rs.len {
-        push(out, rs[i])
+    for i in first..n {
+        push(out, log.record(i))
     }
     return out
 }

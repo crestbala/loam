@@ -20,9 +20,8 @@ fn check(what: string, ok: bool) {
 
 /** *A record in `scope` whose text contains `want`. */
 fn seen(scope: string, want: string) -> bool {
-    let rs = log.records()
-    for i in 0..rs.len {
-        if rs[i].scope == scope && str.contains(rs[i].msg, want) {
+    for i in 0..log.count() {
+        if log.record(i).scope == scope && str.contains(log.record(i).msg, want) {
             return true
         }
     }
@@ -30,9 +29,8 @@ fn seen(scope: string, want: string) -> bool {
 }
 
 fn anywhere(want: string) -> bool {
-    let rs = log.records()
-    for i in 0..rs.len {
-        if str.contains(rs[i].msg, want) {
+    for i in 0..log.count() {
+        if str.contains(log.record(i).msg, want) {
             return true
         }
     }
@@ -97,12 +95,11 @@ fn main() {
     zeus.logger("careful", Log.Warn, scope = "cart")
     zeus.logger("broke", level = Log.Error)
     zeus.logger("hidden", Log.Debug)
-    let rs = log.records()
-    check("debug is below the default level", rs.len == 4)
-    check("info by default, in scope app", rs[0].msg == "plain 3" && rs[0].scope == "app" && rs[0].level == Log.Info)
-    check("success", log.is_success(rs[1].level) && log.level_name(rs[1].level) == "OK")
-    check("scope", rs[2].scope == "cart" && log.is_warn(rs[2].level))
-    check("error", log.is_error(rs[3].level))
+    check("debug is below the default level", log.count() == 4)
+    check("info by default, in scope app", log.record(0).msg == "plain 3" && log.record(0).scope == "app" && log.record(0).level == Log.Info)
+    check("success", log.is_success(log.record(1).level) && log.level_name(log.record(1).level) == "OK")
+    check("scope", log.record(2).scope == "cart" && log.is_warn(log.record(2).level))
+    check("error", log.is_error(log.record(3).level))
 
     // Color: a level's line is painted, anything else is left alone.
     let esc = string_from_bytes([]int { 27 })
@@ -140,7 +137,7 @@ fn main() {
     check("shortcut recorded", seen("zeus.event", "key ctrl+s"))
 
     // An input is named, its text is not, and one visit is one line.
-    let before = log.records().len
+    let before = log.count()
     let mut steps = 0
     while zeus.engine_focus_captures_text() == 0 && steps < 12 {
         zeus.engine_focus_step(0)
@@ -150,7 +147,7 @@ fn main() {
     check("focus reached the input", zeus.engine_focus_captures_text() != 0)
     zeus.engine_insert("hunter2")
     zeus.engine_insert("more")
-    check("edit recorded once", log.records().len == before + 1)
+    check("edit recorded once", log.count() == before + 1)
     check("edit names no text", seen("zeus.event", "edit") && !anywhere("hunter2"))
 
     // A caught trap.
@@ -188,7 +185,7 @@ fn main() {
     log.clear()
     zeus.logger_mode("off")
     zeus.logger("gone", Log.Error)
-    check("off", log.records().len == 0)
+    check("off", log.count() == 0)
 
     if fails > 0 {
         sys.exit(1)
