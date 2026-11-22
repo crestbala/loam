@@ -1,0 +1,47 @@
+// `take` moves a `[]T` or a fn out of a place and leaves the empty value: a
+// field, a fn field, an element of a global table, a whole global, a local.
+// `std:list` hands elements out of a vector that still owns them, in order.
+import "std:fmt"
+import "std:list"
+
+struct Bag {
+    items: []string,
+    cb: fn() -> int,
+}
+
+let mut QUEUE: []fn() -> int = []fn() -> int {}
+
+fn main() {
+    let n = 4
+    let mut b = Bag { items: []string { "a", "b" }, cb: fn() -> int { return n } }
+    let got = take(b.items)
+    fmt.println("{{got.len}} {{b.items.len}}")
+    push(b.items, "c")
+    let f = take(b.cb)
+    fmt.println(f())
+    b.cb = fn() -> int { return n + 1 }
+    fmt.println(b.cb())
+    push(QUEUE, fn() -> int { return n * 2 })
+    push(QUEUE, fn() -> int { return n * 3 })
+    let g = take(QUEUE[1])
+    fmt.println(g())
+    let all = take(QUEUE)
+    fmt.println("{{all.len}} {{QUEUE.len}}")
+
+    let mut fs = []fn() -> int {}
+    for i in 0..4 {
+        push(fs, fn() -> int { return i * 10 })
+    }
+    let second = list.remove_at(&mut fs, 1)
+    fmt.println("{{second()}} {{fs.len}} {{fs[1]()}}")
+    let mut more = []fn() -> int {}
+    push(more, fn() -> int { return n })
+    list.append(&mut fs, more)
+    let mut back = list.reversed(fs)
+    let mut order = ""
+    while back.len > 0 {
+        let h = pop(back)
+        order = "{{order}}{{h()}} "
+    }
+    fmt.println(order)
+}

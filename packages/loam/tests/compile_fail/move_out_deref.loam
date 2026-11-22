@@ -1,0 +1,15 @@
+// `*r` on a reference cannot move a non-Copy value out: `r` does not own it.
+struct Job {
+    run: fn() -> int,
+}
+
+fn steal(r: &Job) -> Job {
+    return *r
+}
+
+fn main() {
+    let n = 1
+    let j = Job { run: fn() -> int { return n } }
+    let k = steal(&j)
+    k.run()
+}

@@ -532,6 +532,12 @@ fn arg_transfers(t: int) -> bool {
     if k == TK.Box || k == TK.Proc {
         return true
     }
+    // A non-Copy value has one owner, and the caller moved it: the callee
+    // adopts it whole. Kept shared, a `[]T` inside would copy its elements on
+    // the callee's first write.
+    if (k == TK.Vec || k == TK.Struct || k == TK.Array) && !is_copy(t) {
+        return true
+    }
     if k == TK.Vec || k == TK.String {
         return false
     }

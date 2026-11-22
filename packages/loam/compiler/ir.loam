@@ -90,6 +90,8 @@ const I_NO_TRAP: int = 16
 // Call of a numeric builtin (`wrapping_add`, `saturating_mul`, ...), whose
 // helper codegen defines.
 const I_NUMERIC_BUILTIN: int = 32
+// With `I_MOVED` on a Load: `take` — the place keeps its empty value.
+const I_TAKE: int = 64
 
 /** *One instruction. `dst`, `a`, `b` are locals (`NONE` when unused). */
 struct Inst {
@@ -1114,6 +1116,10 @@ fn push_moves(t: int) -> bool {
     if k == TK.Box || k == TK.Proc {
         return true
     }
+    // A `[]T` of non-Copy elements has one owner: it moves, never shared.
+    if k == TK.Vec {
+        return !types.is_copy(t)
+    }
     if k == TK.Array {
         return push_moves(types.TYPES[t].elem)
     }
@@ -1291,6 +1297,22 @@ fn lower_call(n: int) -> int {
         }
         return NONE
     }
+    if (marks & ast.M_TAKE) != 0 {
+        // `kids[0]` is `&mut place`: load the value, then the place is emptied.
+        let target = if ac > 0 && kind(kids[0]) == Kind.Addr { ast.NODES[kids[0]].a } else { NONE }
+        let p = lower_place(target)
+        if p == NONE {
+            FNS[CF].lowered = false
+            return NONE
+        }
+        let d = temp(nty)
+        let i = emit(Op.Load, loc)
+        SCRATCH[i].dst = d
+        SCRATCH[i].place = p
+        SCRATCH[i].ty = ir_subst(nty)
+        SCRATCH[i].bits = I_MOVED | I_TAKE
+        return d
+    }
     if (marks & ast.M_VEC_POP) != 0 {
         let a0 = if ac > 0 { lower_expr(kids[0]) } else { NONE }
         let i = emit(Op.Call, loc)
@@ -1398,8 +1420,9 @@ fn lower_call(n: int) -> int {
     } else if callee.len > 0 {
         set_text(i, callee)
     }
-    // The callee adopts a Box or an fn handed to it; a []T arrives retained,
-    // so the caller still drops its own reference.
+    // The callee adopts a Box, an fn, or a `[]T` of non-Copy elements handed
+    // to it; any other []T arrives retained, so the caller still drops its
+    // own reference.
     args_transfer(args)
     return dst
 }

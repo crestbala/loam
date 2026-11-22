@@ -1,0 +1,5 @@
+// `take` leaves the place's empty value behind. A `Box` has none.
+fn main() {
+    let mut b = Box::new(1)
+    let c = take(b)
+}

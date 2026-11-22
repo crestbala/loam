@@ -1,0 +1,12 @@
+// A closure may run more than once, so its body cannot move a non-Copy
+// capture out: the next run would find it gone.
+fn keep(f: fn() -> int) -> int {
+    return f()
+}
+
+fn main() {
+    let n = 1
+    let f = fn() -> int { return n }
+    let g = fn() -> int { return keep(f) }
+    g()
+}

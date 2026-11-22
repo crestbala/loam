@@ -263,6 +263,8 @@ const M_GLOBAL_VAR: int = 4096
 /** *checker already typed. Checking it again would refill the default props */
 /** *of the receiver's own call, with no expected type left for their `none`s. */
 const M_RECV_TYPED: int = 8192
+/** *`take(place)`: the value moves out and the place keeps its empty value. */
+const M_TAKE: int = 16384
 
 /** *On a Fn's `op`, above the `FN_*` bits: a variadic `#[c]` binding's */
 /** *count of fixed parameters, plus one (`#[c("sym", "variadic after N")]`). */
