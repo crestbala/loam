@@ -29,7 +29,7 @@ fn c_fork() -> i32 {}
 
 /** *`status` has one element, which `wait` fills. */
 #[c("wait")]
-fn c_wait(status: []i32) -> i32 {}
+fn c_wait(status: &mut []i32) -> i32 {}
 
 /** *`open` is variadic, so only its two fixed arguments cross: no mode. */
 #[c("open")]

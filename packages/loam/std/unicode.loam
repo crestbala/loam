@@ -194,7 +194,7 @@ let ext_pict_ranges: []int = []int {
 }
 
 /** *Is `cp` inside the sorted `[lo, hi, …]` range table `r`? */
-fn in_ranges(r: []int, cp: int) -> bool {
+fn in_ranges(r: &[]int, cp: int) -> bool {
     let mut lo = 0
     let mut hi = r.len / 2 - 1
     while lo <= hi {

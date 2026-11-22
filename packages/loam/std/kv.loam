@@ -14,6 +14,7 @@
 
 import "std:sys"
 import "std:fmt"
+import "std:list"
 
 /** *Copy handle. The rows live in module tables keyed by `id`. */
 struct Store {
@@ -101,7 +102,7 @@ fn magic_ok(s: string) -> int {
     return 1
 }
 
-fn encode(keys: []string, vals: []string) -> string {
+fn encode(keys: &[]string, vals: &[]string) -> string {
     let n = keys.len
     let mut out = "LOAMKV1\n{{n}}\n"
     let mut i = 0
@@ -129,7 +130,7 @@ fn persist(id: int) {
     if dir.len > 0 {
         sys.mkdir(dir)
     }
-    let body = encode(st_keys[id], st_vals[id])
+    let body = encode(&st_keys[id], &st_vals[id])
     let tmp = "{{path}}.tmp"
     if sys.write_file(tmp, body) != 0 {
         return
@@ -218,7 +219,7 @@ fn find(id: int, key: string) -> int {
     if id >= st_keys.len {
         return -1
     }
-    let keys = st_keys[id]
+    let keys = &st_keys[id]
     let n = keys.len
     let mut i = 0
     while i < n {
@@ -247,12 +248,8 @@ fn set(s: Store, key: string, val: string) {
         persist(s.id)
         return
     }
-    let mut keys = st_keys[s.id]
-    let mut vals = st_vals[s.id]
-    push(keys, key)
-    push(vals, val)
-    st_keys[s.id] = keys
-    st_vals[s.id] = vals
+    push(st_keys[s.id], key)
+    push(st_vals[s.id], val)
     persist(s.id)
 }
 
@@ -262,33 +259,22 @@ fn delete(s: Store, key: string) {
     if at < 0 {
         return
     }
-    let keys = st_keys[s.id]
-    let vals = st_vals[s.id]
-    let n = keys.len
-    let mut nk = []string {}
-    let mut nv = []string {}
-    let mut i = 0
-    while i < n {
-        if i != at {
-            push(nk, keys[i])
-            push(nv, vals[i])
-        }
-        i = i + 1
-    }
-    st_keys[s.id] = nk
-    st_vals[s.id] = nv
+    let gone_key = list.remove_at(&mut st_keys[s.id], at)
+    let gone_val = list.remove_at(&mut st_vals[s.id], at)
     persist(s.id)
 }
 
-/** *Keys in insertion order. */
+/** *Keys in insertion order: the caller's own list (the store keeps its rows). */
 fn list(s: Store) -> []string {
-    if s.id < 0 {
-        return []string {}
+    let mut out = []string {}
+    if s.id < 0 || s.id >= st_keys.len {
+        return out
     }
-    if s.id >= st_keys.len {
-        return []string {}
+    let keys = &st_keys[s.id]
+    for i in 0..keys.len {
+        push(out, keys[i])
     }
-    return st_keys[s.id]
+    return out
 }
 
 /** *Flush (already persisted on each write) so a later `open_path` sees rows. */

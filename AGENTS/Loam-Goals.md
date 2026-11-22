@@ -123,7 +123,7 @@ One phase at a time. Commit it before starting the next. A box is checked only w
 
 - [ ] **`[]T` is linear.** One owner. No refcount, no copy-on-write. A read borrows, a hand-off moves, and `take` pulls a buffer out of a global or a field.
   - [x] `take(v)`: moves a `[]T` or a fn out of any writable place and leaves `[]` or a trapping fn. A type with no empty value cannot be taken.
-  - [ ] std
+  - [x] std: every module compiles with `[]T` not Copy. Read-only vec params borrow (json node pools, `le32`, `in_ranges`, the wait status buffer, `kv.encode`); globals and fields leave by `take` (`JsonDoc.nodes`, `S_out`, `map.grow`). `log.records()` shared the kept buffer: it is `log.count()` + `log.record(i)`. `kv.set` / `kv.delete` edit the table in place, and `kv.list` builds the caller's own copy. Codegen writes futures straight into `fut_data`, so `fut_arena()` and its retain/drop per access are gone.
   - [ ] compiler
   - [ ] nob and zeli
   - [ ] zeus, including `Signal<[]T>` read in place and `Each` taking that handle
