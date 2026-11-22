@@ -288,7 +288,7 @@ fn raster_multi_add_circle(cx: int, cy: int, r: int, sign: int) {
     raster.raster_multi_add_circle(float(cx), float(cy), float(r), sign)
 }
 
-fn raster_multi_add_poly(xs: []float, ys: []float, sign: int) {
+fn raster_multi_add_poly(xs: &[]float, ys: &[]float, sign: int) {
     raster.raster_multi_add_poly(xs, ys, sign)
 }
 

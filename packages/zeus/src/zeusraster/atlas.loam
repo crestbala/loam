@@ -644,10 +644,10 @@ fn atlas_intern(
     gid: int,
     size: int,
     subx: int,
-    xs: []int,
-    ys: []int,
-    on: []int,
-    ends: []int,
+    xs: &[]int,
+    ys: &[]int,
+    on: &[]int,
+    ends: &[]int,
     upm: int
 ) -> int {
     atlas_init()

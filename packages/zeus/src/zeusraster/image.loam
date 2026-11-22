@@ -3395,7 +3395,7 @@ fn mitchell_taps(i: int, in_n: int, out_n: int) {
 }
 
 /** *Horizontal pass: `sw`x`sh` source -> `dw`x`sh` into `out`. */
-fn mitchell_x(sp: []u8, sw: int, sh: int, dw: int, out: &mut []u8) {
+fn mitchell_x(sp: &[]u8, sw: int, sh: int, dw: int, out: &mut []u8) {
     let mut y = 0
     while y < sh {
         let srow = y * sw
@@ -3429,7 +3429,7 @@ fn mitchell_x(sp: []u8, sw: int, sh: int, dw: int, out: &mut []u8) {
 }
 
 /** *Vertical pass: `dw`x`sh` -> `dw`x`dh` into `out`. */
-fn mitchell_y(tp: []u8, dw: int, sh: int, dh: int, out: &mut []u8) {
+fn mitchell_y(tp: &[]u8, dw: int, sh: int, dh: int, out: &mut []u8) {
     let mut i = 0
     while i < dh {
         mitchell_taps(i, sh, dh)

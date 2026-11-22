@@ -3450,7 +3450,7 @@ fn slot_count_role(role: string) -> int {
         return 0
     }
     let mut n = 0
-    let kids = nodes.tree[pid].kids
+    let kids = &nodes.tree[pid].kids
     for i in 0..kids.len {
         if nodes.ui[kids[i]].a11y_role == role {
             n = n + 1
@@ -4296,7 +4296,9 @@ fn Box(p: BoxProps) -> Node {
 /** *is recorded against this label's own effect: setting the signal repaints */
 /** *this one node. The compiler lifts a plain expression — */
 /** *`Text("n={{count.get()}}")` — into that thunk, so callers write data. */
-fn Text(label: fn() -> string, p: TextProps) -> Node {
+fn Text(label: fn() -> string, p_in: TextProps) -> Node {
+    // The keys move on to the element.
+    let mut p = p_in
     return Component(
         raw_label(""),
         text = label,
@@ -4306,7 +4308,7 @@ fn Text(label: fn() -> string, p: TextProps) -> Node {
         bind = p.bind,
         label = p.label,
         role = p.role,
-        keys = p.keys,
+        keys = take(p.keys),
     )
 }
 // --- elevation ------------------------------------------------------------

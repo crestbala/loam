@@ -270,11 +270,7 @@ fn raster_bytes() -> int {
     return fb.len
 }
 
-/** *The framebuffer itself, for the one blit (Phase 4). Handed over as a byte */
-/** *slice so the host wraps these very bytes — it never gets a copy. */
-fn raster_buffer() -> []u8 {
-    return fb
-}
+
 
 fn raster_generation() -> int {
     return fb_gen
@@ -783,7 +779,7 @@ fn raster_copy_out_to_a() {
     }
 }
 
-fn raster_poly_area(pts: []RPoint) -> float {
+fn raster_poly_area(pts: &[]RPoint) -> float {
     let n = pts.len
     if n < 3 {
         return 0.0
@@ -1153,7 +1149,7 @@ fn raster_multi_begin() {
 }
 
 /** *Add a contour given as parallel coordinate arrays. `sign` +1 outer, -1 hole. */
-fn raster_multi_add_poly(xs: []float, ys: []float, sign: int) {
+fn raster_multi_add_poly(xs: &[]float, ys: &[]float, sign: int) {
     if xs.len < 3 {
         return
     }
@@ -1918,7 +1914,7 @@ fn raster_quad_flatten(x0: float, y0: float, x1: float, y1: float, x2: float, y2
     }
 }
 
-fn raster_poly_area_signed(xs: []float, ys: []float) -> float {
+fn raster_poly_area_signed(xs: &[]float, ys: &[]float) -> float {
     let n = xs.len
     if n < 3 {
         return 0.0
@@ -1934,7 +1930,7 @@ fn raster_poly_area_signed(xs: []float, ys: []float) -> float {
 }
 
 /** *Flatten one TrueType contour (points s..e) into tt_fx / tt_fy. */
-fn raster_tt_contour(xs: []float, ys: []float, on: []int, s: int, e: int) {
+fn raster_tt_contour(xs: &[]float, ys: &[]float, on: &[]int, s: int, e: int) {
     while tt_fx.len > 0 {
         pop(tt_fx)
     }
@@ -2013,7 +2009,7 @@ fn mc_push_contour(sign: int) {
 /** *Add every contour of a TrueType glyph (device-space coords) to the */
 /** *multi-contour set, deriving each contour's winding sign from its orientation */
 /** *relative to the first contour. */
-fn raster_multi_add_tt(xs: []float, ys: []float, on: []int, ends: []int) {
+fn raster_multi_add_tt(xs: &[]float, ys: &[]float, on: &[]int, ends: &[]int) {
     let nc = ends.len
     let mut s = 0
     let mut c = 0
@@ -2050,10 +2046,10 @@ let mut tt_uy: []float = []float {}
 /** *Y flips (font Y is up, device Y is down); every contour's orientation flips */
 /** *with it, so the relative winding test still separates the counter. */
 fn raster_multi_add_glyph(
-    xs: []int,
-    ys: []int,
-    on: []int,
-    ends: []int,
+    xs: &[]int,
+    ys: &[]int,
+    on: &[]int,
+    ends: &[]int,
     pen_x: float,
     pen_y: float,
     sc: float

@@ -127,6 +127,9 @@ One phase at a time. Commit it before starting the next. A box is checked only w
   - [x] compiler: every compiler source compiles with `[]T` not Copy. Arena lists are borrowed, or read in place by index where a call may grow the arena (the checker rejects the borrow there; it caught one in `frame_component`). Shared copies became handles: borrowck frames hold block ids, import lists are slots read by index (`typecheck.IMPORT_LISTS`), `ast.full` returns a scalar `NodeView`. A `take` empties a vec, so a range proof on its length ends there, as a `pop` does. Seed 5,806,009 → 5,794,896 bytes of C; `fuzz-borrow 200`: 0 holes.
   - [x] nob and zeli: `nob.loam`, every `packages/zeus/cli` program, `loam-lsp` and `loam-fmt` compile with `[]T` not Copy. Read-only params borrow (suite lists, chunk graphs, watch roots, `WebAssets`, the JS minifier's buffer). Lists leave a node or a chunk plan by `take`; `loamfmt` lends its tokens and takes them back. A page's boot chunks are a route index into `assets.routes`, not a copy.
   - [ ] zeus, including `Signal<[]T>` read in place and `Each` taking that handle
+    - [x] zeus core outside the list-signal paths: lists read then reset leave by `take` (`drop_pool`, `kt_*`, `focus_ring`, `batch_sigs`, `pb_cmds`, a keyed rebuild's rows), a read-only walk of `kids` / `frag` borrows, host seams borrow (`plat_frame` / `plat_blit` take `const loam_vec *`; the web host reads engine buffers in place by symbol, replacing `vec_ptr`). `router.Params`: each page build gets its own `params_copy`.
+    - [ ] `Signal<[]T>` read in place; `flow` keyed lists and `memory` list cells
+    - [ ] `Each` / `EachKeyed` take the `Signal<[]T>` handle; zeus-components
   - [ ] examples, www, and fixtures
   - [ ] codegen drops the vec refcount word
   - [ ] measure size and speed against the refcounted layout, and against C

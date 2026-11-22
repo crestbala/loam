@@ -1106,10 +1106,8 @@ fn sp_parse(markup: string) -> SvgEntry {
     let st = svg_style_from(tag, svg_style_default(), SP_CURRENT)
     pb_walk(markup, te.end, st, "", 0)
     e.ok = 1
-    e.cmds = pb_cmds
-    e.shapes = pb_shapes
-    pb_cmds = []float {}
-    pb_shapes = []SvgShape {}
+    e.cmds = take(pb_cmds)
+    e.shapes = take(pb_shapes)
     return e
 }
 

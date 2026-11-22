@@ -50,7 +50,6 @@ fn c_roots(module_name: string) -> []string {
             "engine_scroll_latch", "engine_scroll_step", "engine_scroll_smooth", "engine_drag",
             "engine_hover",
             "engine_mouseup", "engine_over_button", "engine_cursor", "engine_a11y_dump",
-            "engine_a11y_bytes",
             "engine_layout_gen", "engine_signals_dump", "engine_state_load", "engine_a11y_activate",
             "engine_a11y_focus", "engine_focus_id", "engine_focus_captures_text", "engine_key",
             "engine_key_ev", "engine_key_up", "engine_set_mods", "engine_insert", "engine_marked",
