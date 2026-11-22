@@ -127,8 +127,8 @@ fn may_shrink(n: int, root_res: int, by_ref: bool) -> bool {
         return true
     }
     if node_kind == Kind.Call {
-        let args = ast.NODES[n].kids
-        let pops = (ast.INFO[n].marks & ast.M_VEC_POP) != 0
+        let args = &ast.NODES[n].kids
+        let pops = (ast.INFO[n].marks & (ast.M_VEC_POP | ast.M_TAKE)) != 0
         for i in 0..args.len {
             let arg = args[i]
             if arg == ast.NONE {
@@ -333,7 +333,7 @@ fn mark_index(n: int) {
 }
 
 /** *Mark safe indexes in every module, given each module's `Program` node. */
-fn boundscheck_modules(roots: []int) {
+fn boundscheck_modules(roots: &[]int) {
     for i in 0..roots.len {
         walk(roots[i])
     }

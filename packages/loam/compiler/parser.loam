@@ -1478,7 +1478,8 @@ fn parse_let_tuple(p: &mut Parser, loc: Loc, is_const: bool) -> int {
         p.had_error = true
         return fail(p)
     }
-    let mut vals = ast.NODES[rhs].kids
+    // The tuple node is not kept: its values move into the lets.
+    let mut vals = take(ast.NODES[rhs].kids)
     let nv = vals.len
     if nv != n {
         diag(p, rhs_loc, "`let` tuple has {{n}} name(s) but {{nv}} value(s)")
@@ -1743,7 +1744,7 @@ fn parse_stmt(p: &mut Parser) -> int {
         if bad(p, clos) {
             return clos
         }
-        let ps = ast.NODES[clos].kids
+        let ps = &ast.NODES[clos].kids
         for i in 0..ps.len {
             if ast.NODES[ps[i]].a == ast.NONE && !p.had_error {
                 let pname = ast.INFO[ps[i]].name
@@ -1820,8 +1821,8 @@ fn frame_component(p: &mut Parser, body: int, loc: Loc, returns: bool) {
     if ast.NODES[body].kind != Kind.Block || ast.NODES[body].kids.len == 0 {
         return
     }
-    let stmts = ast.NODES[body].kids
-    let last = stmts[stmts.len - 1]
+    let nstmts = ast.NODES[body].kids.len
+    let last = ast.NODES[body].kids[nstmts - 1]
     let tail = returns && ast.NODES[last].kind == Kind.ExprStmt
     if (ast.NODES[last].kind != Kind.Return && !tail) || ast.NODES[last].a == ast.NONE {
         return
@@ -1843,8 +1844,9 @@ fn frame_component(p: &mut Parser, body: int, loc: Loc, returns: bool) {
     let begin = call_node(p, begin_fn, []int {}, loc)
     let decl = var_node(p, "__zv", ast.NONE, begin, 0, loc)
     let mut st = []int { decl }
-    for i in 0..stmts.len - 1 {
-        push(st, stmts[i])
+    // Read by index: the nodes built above may have grown `NODES`.
+    for i in 0..nstmts - 1 {
+        push(st, ast.NODES[body].kids[i])
     }
     push(st, build)
     push(st, last)

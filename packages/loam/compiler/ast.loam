@@ -175,6 +175,53 @@ struct NodeBuild {
     cap_types: []int,
 }
 
+/** *What `full` returns: a node's scalar fields, without its lists. */
+struct NodeView {
+    kind: int,
+    loc: Loc,
+    flags: int,
+    op: int,
+    aux: int,
+    /** *Whether `name` / `text` / `doc` are present (C's non-NULL). */
+    has_name: bool,
+    has_text: bool,
+    has_doc: bool,
+    name: string,
+    text: string,
+    doc: string,
+    num: i64,
+    fnum: f64,
+    a: int,
+    b: int,
+    c: int,
+    // What typecheck sets (C's ast.h fields of the same names).
+    /** *The node's type, an index into `types.TYPES`, or -1. */
+    ty: int,
+    place_mut: int,
+    /** *The declaration a name or field resolved to, or `NONE`. */
+    res: int,
+    /** *Ident: where the definition is (`def_loc`), 0 when unknown. */
+    def_line: int,
+    def_col: int,
+    /** *Fn / Closure: C name. Program: module name. Import: resolved path. */
+    /** *Try: the fn's return type name. Call: the resolved callee's C name. */
+    sname: string,
+    has_sname: bool,
+    /** *Call: the C symbol a builtin emits. */
+    cbuiltin: string,
+    has_cbuiltin: bool,
+    /** *`M_*` bits below. */
+    marks: int,
+    /** *Call: `NumericBuiltin`, signal / future / channel cell ops. */
+    numb: int,
+    sig: int,
+    fut: int,
+    ch: int,
+    /** *Closure id; Cast conversion mode. */
+    clos_id: int,
+    conv: int,
+}
+
 /** *The part of a node every pass walks: kind, children, resolution, type. */
 /** *Kept to 56 bytes so a walk touches one cache line per node; the rest of */
 /** *the node is `NodeInfo` in `INFO`, at the same index (see `add`). */
@@ -530,10 +577,11 @@ fn ex_mut(i: int) -> int {
     return INFO[i].extra
 }
 
-/** *A copy of node `i`, whole. */
-fn full(i: int) -> NodeBuild {
+/** *Node `i`'s scalar fields, copied. Its lists (`kids`, `kids2`, `strs`, */
+/** *`caps`, `cap_types`) stay in the arena: borrow them there. */
+fn full(i: int) -> NodeView {
     let x = INFO[i].extra
-    return NodeBuild {
+    return NodeView {
         kind: NODES[i].kind,
         loc: INFO[i].loc,
         flags: NODES[i].flags,
@@ -550,9 +598,6 @@ fn full(i: int) -> NodeBuild {
         a: NODES[i].a,
         b: NODES[i].b,
         c: NODES[i].c,
-        kids: NODES[i].kids,
-        kids2: EXTRA[x].kids2,
-        strs: EXTRA[x].strs,
         ty: NODES[i].ty,
         place_mut: INFO[i].place_mut,
         res: NODES[i].res,
@@ -569,22 +614,60 @@ fn full(i: int) -> NodeBuild {
         ch: EXTRA[x].ch,
         clos_id: EXTRA[x].clos_id,
         conv: EXTRA[x].conv,
-        caps: EXTRA[x].caps,
-        cap_types: EXTRA[x].cap_types,
     }
 }
 
-/** *Node `dst` becomes a copy of node `src` (its extras and literal field */
-/** *names copied, not shared). */
-fn copy_node(dst: int, src: int) {
-    NODES[dst] = NODES[src]
+/** *Node `dst` becomes node `src`. `src`'s lists move to `dst`, so `src` is */
+/** *left empty and must not be read again (its literal field names are */
+/** *copied into the pool, which is append-only). */
+fn move_node(dst: int, src: int) {
+    // A struct literal's field names are read by its kid count: first.
+    let is_lit = NODES[src].kind == Kind.StructLit
+    let names = if is_lit { lit_names(src) } else { []string {} }
+    let kids = take(NODES[src].kids)
+    NODES[dst] = Node {
+        kind: NODES[src].kind,
+        flags: NODES[src].flags,
+        a: NODES[src].a,
+        b: NODES[src].b,
+        c: NODES[src].c,
+        ty: NODES[src].ty,
+        res: NODES[src].res,
+        op: NODES[src].op,
+        kids: kids,
+    }
     INFO[dst] = INFO[src]
-    if INFO[src].extra != 0 {
-        push(EXTRA, EXTRA[INFO[src].extra])
+    let x = INFO[src].extra
+    if x != 0 {
+        let kids2 = take(EXTRA[x].kids2)
+        let strs = take(EXTRA[x].strs)
+        let caps = take(EXTRA[x].caps)
+        let cap_types = take(EXTRA[x].cap_types)
+        push(EXTRA, NodeExtra {
+            has_text: EXTRA[x].has_text,
+            has_doc: EXTRA[x].has_doc,
+            text: EXTRA[x].text,
+            doc: EXTRA[x].doc,
+            fnum: EXTRA[x].fnum,
+            kids2: kids2,
+            strs: strs,
+            sname: EXTRA[x].sname,
+            has_sname: EXTRA[x].has_sname,
+            cbuiltin: EXTRA[x].cbuiltin,
+            has_cbuiltin: EXTRA[x].has_cbuiltin,
+            numb: EXTRA[x].numb,
+            sig: EXTRA[x].sig,
+            fut: EXTRA[x].fut,
+            ch: EXTRA[x].ch,
+            clos_id: EXTRA[x].clos_id,
+            conv: EXTRA[x].conv,
+            caps: caps,
+            cap_types: cap_types,
+        })
         INFO[dst].extra = EXTRA.len - 1
     }
-    if NODES[src].kind == Kind.StructLit {
-        NODES[dst].c = new_lit_names(lit_names(src))
+    if is_lit {
+        NODES[dst].c = new_lit_names(names)
     }
 }
 

@@ -63,7 +63,7 @@ fn tk(t: int) -> int {
 /** *`#![c_*]` directives. */
 fn decls_of(prog: int) -> []int {
     let mut out = []int {}
-    let kids = ast.NODES[prog].kids
+    let kids = &ast.NODES[prog].kids
     for i in 0..kids.len {
         let k = ast.NODES[kids[i]].kind
         if k != Kind.Import && k != Kind.CDir {
@@ -73,15 +73,20 @@ fn decls_of(prog: int) -> []int {
     return out
 }
 
-// imports_of per program node, and the kid count it was built at: name lookup
-// asks on every bare identifier, so the scan runs only when the tree grew.
-let mut IMPORTS_BY_PROGRAM: Map<[]int> = map.new([]int {})
-let mut IMPORTS_BUILT_AT: Map<int> = map.new(-1)
+// The imports of each program node, one list per slot, and the kid count
+// each was built at: name lookup asks on every bare identifier, so the scan
+// runs only when the tree grew. Callers read a slot by index
+// (`IMPORT_LISTS[s][i]`): no list is copied.
+let mut IMPORT_LISTS: [][]int = [][]int {}
+let mut IMPORT_BUILT_AT: []int = []int {}
+let mut IMPORT_SLOT_OF: Map<int> = map.new(-1)
 
-fn imports_of(prog: int) -> []int {
+/** *The `IMPORT_LISTS` slot holding `prog`'s imports, built if stale. */
+fn imports_slot(prog: int) -> int {
     let kid_count = ast.NODES[prog].kids.len
-    if map.get(&mut IMPORTS_BUILT_AT, map.key_int(prog)) == kid_count {
-        return map.get(&mut IMPORTS_BY_PROGRAM, map.key_int(prog))
+    let mut slot = map.get(&mut IMPORT_SLOT_OF, map.key_int(prog))
+    if slot >= 0 && IMPORT_BUILT_AT[slot] == kid_count {
+        return slot
     }
     let mut imports = []int {}
     for i in 0..kid_count {
@@ -90,9 +95,16 @@ fn imports_of(prog: int) -> []int {
             push(imports, kid)
         }
     }
-    map.put(&mut IMPORTS_BY_PROGRAM, map.key_int(prog), imports)
-    map.put(&mut IMPORTS_BUILT_AT, map.key_int(prog), kid_count)
-    return imports
+    if slot < 0 {
+        push(IMPORT_LISTS, imports)
+        push(IMPORT_BUILT_AT, kid_count)
+        slot = IMPORT_LISTS.len - 1
+        map.put(&mut IMPORT_SLOT_OF, map.key_int(prog), slot)
+    } else {
+        IMPORT_LISTS[slot] = imports
+        IMPORT_BUILT_AT[slot] = kid_count
+    }
+    return slot
 }
 
 fn substr(s: string, a: int, b: int) -> string {
@@ -224,7 +236,8 @@ let mut loop_depth: int = 0
 let mut switch_depth: int = 0
 let mut cur_async: bool = false
 let mut cur_mod_name: string = ""
-let mut cur_tparams: []string = []string {}
+/** *The decl whose type parameters (`strs`) are in scope, or `NONE`. */
+let mut cur_tp_decl: int = NONE
 let mut cur_clos: int = NONE
 let mut clos_scope: int = -1
 let mut clos_stack: []int = []int {}
@@ -263,7 +276,7 @@ fn add_cap(clos: int, name: string, ty: int) {
     if clos == NONE {
         return
     }
-    let caps = ast.EXTRA[ast.ex(clos)].caps
+    let caps = &ast.EXTRA[ast.ex(clos)].caps
     for i in 0..caps.len {
         if caps[i] == name {
             return
@@ -369,56 +382,55 @@ const ASTF_MOVED_LINEAR: int = 2048
 // --- generics ------------------------------------------------------------------------
 
 /** *Substitute type parameters in `t` (monomorphization). */
-fn subst_type(t: int, names: []string, args: []int) -> int {
+fn subst_type(t: int, names: &[]string, args: &[]int) -> int {
     if t == NO_TYPE {
         return t
     }
-    let x = types.TYPES[t]
-    if x.kind == TK.Param {
+    if types.TYPES[t].kind == TK.Param {
         for i in 0..names.len {
-            if x.has_name && names[i] == x.name && i < args.len && args[i] != NO_TYPE {
+            if types.TYPES[t].has_name && names[i] == types.TYPES[t].name && i < args.len && args[i] != NO_TYPE {
                 return args[i]
             }
         }
         return t
     }
-    if x.kind == TK.Ptr {
-        return types.type_ptr(subst_type(x.elem, names, args), x.is_mut)
+    if types.TYPES[t].kind == TK.Ptr {
+        return types.type_ptr(subst_type(types.TYPES[t].elem, names, args), types.TYPES[t].is_mut)
     }
-    if x.kind == TK.Box {
-        return types.type_box(subst_type(x.elem, names, args))
+    if types.TYPES[t].kind == TK.Box {
+        return types.type_box(subst_type(types.TYPES[t].elem, names, args))
     }
-    if x.kind == TK.Array {
-        return types.type_array(subst_type(x.elem, names, args), x.array_len)
+    if types.TYPES[t].kind == TK.Array {
+        return types.type_array(subst_type(types.TYPES[t].elem, names, args), types.TYPES[t].array_len)
     }
-    if x.kind == TK.Vec {
-        return types.type_vec(subst_type(x.elem, names, args))
+    if types.TYPES[t].kind == TK.Vec {
+        return types.type_vec(subst_type(types.TYPES[t].elem, names, args))
     }
-    if x.kind == TK.Struct && x.params.len > 0 {
+    if types.TYPES[t].kind == TK.Struct && types.TYPES[t].params.len > 0 {
         let mut ps = []int {}
         let mut changed = false
-        for i in 0..x.params.len {
-            let p = subst_type(x.params[i], names, args)
+        for i in 0..types.TYPES[t].params.len {
+            let p = subst_type(types.TYPES[t].params[i], names, args)
             push(ps, p)
-            if p != x.params[i] {
+            if p != types.TYPES[t].params[i] {
                 changed = true
             }
         }
         if !changed {
             return t
         }
-        let st = find_struct(x.name)
+        let st = find_struct(types.TYPES[t].name)
         if st == NONE {
             return t
         }
         return make_struct_inst(st, ps, ast.INFO[st].loc, false)
     }
-    if x.kind == TK.Proc {
+    if types.TYPES[t].kind == TK.Proc {
         let mut ps = []int {}
-        for i in 0..x.params.len {
-            push(ps, subst_type(x.params[i], names, args))
+        for i in 0..types.TYPES[t].params.len {
+            push(ps, subst_type(types.TYPES[t].params[i], names, args))
         }
-        let r = if x.ret == NO_TYPE { types.ty_void() } else { x.ret }
+        let r = if types.TYPES[t].ret == NO_TYPE { types.ty_void() } else { types.TYPES[t].ret }
         return types.type_proc(ps, subst_type(r, names, args))
     }
     return t
@@ -428,7 +440,7 @@ fn type_has_param(t: int) -> bool {
     if t == NO_TYPE {
         return false
     }
-    let x = types.TYPES[t]
+    let x = &types.TYPES[t]
     if x.kind == TK.Param {
         return true
     }
@@ -449,19 +461,19 @@ fn type_has_param(t: int) -> bool {
 /** *Unify generic pattern `pat` with `got`, filling `bound`. */
 /** *A value passed to a `&T` parameter auto-borrows, so `T` is inferred from */
 /** *the value: `result.is_some(p.on_click)` against `o: &Option<T>`. */
-fn unify_borrowed(pat: int, got: int, names: []string, bound: &mut []int) -> bool {
+fn unify_borrowed(pat: int, got: int, names: &[]string, bound: &mut []int) -> bool {
     if pat == NO_TYPE || got == NO_TYPE || tk(pat) != TK.Ptr || tk(got) == TK.Ptr {
         return false
     }
     return unify(types.TYPES[pat].elem, got, names, bound)
 }
 
-fn unify(pat: int, got: int, names: []string, bound: &mut []int) -> bool {
+fn unify(pat: int, got: int, names: &[]string, bound: &mut []int) -> bool {
     if pat == NO_TYPE || got == NO_TYPE {
         return false
     }
-    let p = types.TYPES[pat]
-    let g = types.TYPES[got]
+    let p = &types.TYPES[pat]
+    let g = &types.TYPES[got]
     if p.kind == TK.Param {
         for i in 0..names.len {
             if !p.has_name || names[i] != p.name {
@@ -552,7 +564,7 @@ fn cname_append_ty(b: &mut []u8, t: int) {
     }
 }
 
-fn mono_cname(fn_: int, args: []int) -> string {
+fn mono_cname(fn_: int, args: &[]int) -> string {
     let n = ast.full(fn_)
     let mut b = []u8 {}
     let base = if n.has_sname { n.sname } else { n.name }
@@ -573,12 +585,14 @@ fn mono_cname(fn_: int, args: []int) -> string {
     return buf.to_string(&b)
 }
 
-fn record_mono(fn_: int, args: []int, cname: string) {
+/** *The mono of `fn_` at `args` (named `cname`): an existing one, or a new */
+/** *one that takes `args`. -1 past `LOAM_MAX_MONOS`. */
+fn record_mono(fn_: int, args: []int, cname: string) -> int {
     for i in 0..MONOS.len {
         // One C definition per name: two type objects that print the same are
         // the same instance.
         if MONOS[i].fn_ == fn_ && MONOS[i].cname == cname {
-            return
+            return i
         }
         if MONOS[i].fn_ != fn_ || MONOS[i].args.len != args.len {
             continue
@@ -590,14 +604,15 @@ fn record_mono(fn_: int, args: []int, cname: string) {
             }
         }
         if same {
-            return
+            return i
         }
     }
     if MONOS.len >= LOAM_MAX_MONOS {
         err(ast.INFO[fn_].loc, "too many generic instantiations (max {{LOAM_MAX_MONOS}})")
-        return
+        return -1
     }
     push(MONOS, Mono { fn_: fn_, args: args, cname: cname })
+    return MONOS.len - 1
 }
 
 // --- modules and name lookup -------------------------------------------------------
@@ -606,9 +621,9 @@ fn module_imported(prog: int, name: string) -> bool {
     if prog == NONE {
         return false
     }
-    let ims = imports_of(prog)
-    for i in 0..ims.len {
-        if ast.INFO[ims[i]].name == name && (ast.NODES[ims[i]].flags & ast.F_IMPLICIT) == 0 {
+    let ims_slot = imports_slot(prog)
+    for i in 0..IMPORT_LISTS[ims_slot].len {
+        if ast.INFO[IMPORT_LISTS[ims_slot][i]].name == name && (ast.NODES[IMPORT_LISTS[ims_slot][i]].flags & ast.F_IMPLICIT) == 0 {
             return true
         }
     }
@@ -619,9 +634,9 @@ fn module_imported(prog: int, name: string) -> bool {
 /** *one it imported under that alias, else the first module so named; -1. */
 fn find_mod_scan(name: string) -> int {
     if Gcur >= 0 && Gcur < MODS.len {
-        let ims = imports_of(MODS[Gcur].root)
-        for i in 0..ims.len {
-            let import_node = ims[i]
+        let ims_slot = imports_slot(MODS[Gcur].root)
+        for i in 0..IMPORT_LISTS[ims_slot].len {
+            let import_node = IMPORT_LISTS[ims_slot][i]
             if !ast.EXTRA[ast.ex(import_node)].has_sname || ast.INFO[import_node].name != name {
                 continue
             }
@@ -726,8 +741,9 @@ fn lookup_reset() {
         push(MODULE_BY_ALIAS, map.new(-2))
     }
     unqualified_lookups_clear()
-    IMPORTS_BY_PROGRAM = map.new([]int {})
-    IMPORTS_BUILT_AT = map.new(-1)
+    IMPORT_LISTS = [][]int {}
+    IMPORT_BUILT_AT = []int {}
+    IMPORT_SLOT_OF = map.new(-1)
 }
 
 /** *Point `mod.fn` / `mod.global` prefixes at the module file for hover/def. */
@@ -764,11 +780,11 @@ struct SelSrc {
 }
 
 fn selective_import_source(name: string) -> SelSrc {
-    let ims = imports_of(MODS[Gcur].root)
-    let mut i = ims.len
+    let ims_slot = imports_slot(MODS[Gcur].root)
+    let mut i = IMPORT_LISTS[ims_slot].len
     while i > 0 {
         i = i - 1
-        let import_node = ims[i]
+        let import_node = IMPORT_LISTS[ims_slot][i]
         for k in 0..ast.NODES[import_node].kids.len {
             let imported_name = ast.NODES[import_node].kids[k]
             if ast.EXTRA[ast.ex(imported_name)].text == name {
@@ -834,11 +850,11 @@ fn lookup_unqualified_scan(name: string, k: int) -> int {
             return d
         }
     }
-    let ims = imports_of(MODS[Gcur].root)
-    let mut i = ims.len
+    let ims_slot = imports_slot(MODS[Gcur].root)
+    let mut i = IMPORT_LISTS[ims_slot].len
     while i > 0 {
         i = i - 1
-        let import_node = ims[i]
+        let import_node = IMPORT_LISTS[ims_slot][i]
         if ast.NODES[import_node].kids.len > 0 {
             continue
         }
@@ -847,10 +863,10 @@ fn lookup_unqualified_scan(name: string, k: int) -> int {
             return d
         }
     }
-    i = ims.len
+    i = IMPORT_LISTS[ims_slot].len
     while i > 0 {
         i = i - 1
-        let import_node = ims[i]
+        let import_node = IMPORT_LISTS[ims_slot][i]
         if ast.NODES[import_node].kids.len > 0 {
             continue
         }
@@ -858,11 +874,11 @@ fn lookup_unqualified_scan(name: string, k: int) -> int {
         if m < 0 {
             continue
         }
-        let ims2 = imports_of(MODS[m].root)
-        let mut j = ims2.len
+        let ims2_slot = imports_slot(MODS[m].root)
+        let mut j = IMPORT_LISTS[ims2_slot].len
         while j > 0 {
             j = j - 1
-            let nested_import = ims2[j]
+            let nested_import = IMPORT_LISTS[ims2_slot][j]
             if ast.NODES[nested_import].kids.len > 0 {
                 continue
             }
@@ -885,27 +901,27 @@ fn lookup_through(root: int, name: string, k: int) -> int {
     if d != NONE {
         return d
     }
-    let ims = imports_of(MODS[root].root)
-    let mut i = ims.len
+    let ims_slot = imports_slot(MODS[root].root)
+    let mut i = IMPORT_LISTS[ims_slot].len
     while i > 0 {
         i = i - 1
-        d = pick(find_mod(ast.INFO[ims[i]].name), k, name)
+        d = pick(find_mod(ast.INFO[IMPORT_LISTS[ims_slot][i]].name), k, name)
         if d != NONE {
             return d
         }
     }
-    i = ims.len
+    i = IMPORT_LISTS[ims_slot].len
     while i > 0 {
         i = i - 1
-        let m = find_mod(ast.INFO[ims[i]].name)
+        let m = find_mod(ast.INFO[IMPORT_LISTS[ims_slot][i]].name)
         if m < 0 {
             continue
         }
-        let ims2 = imports_of(MODS[m].root)
-        let mut j = ims2.len
+        let ims2_slot = imports_slot(MODS[m].root)
+        let mut j = IMPORT_LISTS[ims2_slot].len
         while j > 0 {
             j = j - 1
-            d = pick(find_mod(ast.INFO[ims2[j]].name), k, name)
+            d = pick(find_mod(ast.INFO[IMPORT_LISTS[ims2_slot][j]].name), k, name)
             if d != NONE {
                 return d
             }
@@ -932,7 +948,7 @@ fn enum_value(en: int, v: string) -> EnumVal {
     if en == NONE {
         return EnumVal { found: false, v: i64(0) }
     }
-    let ks = ast.NODES[en].kids
+    let ks = &ast.NODES[en].kids
     for i in 0..ks.len {
         if ast.INFO[ks[i]].name == v {
             return EnumVal { found: true, v: ast.INFO[ks[i]].num }
@@ -969,7 +985,7 @@ fn int_lit_fits(v: i64, t: int) -> bool {
     if tk(t) != TK.Int {
         return false
     }
-    let x = types.TYPES[t]
+    let x = &types.TYPES[t]
     if x.is_unsigned != 0 {
         if v < i64(0) {
             return false
@@ -1075,31 +1091,31 @@ fn find_method(fnn: string, recv: int) -> int {
     if f != NONE && method_recv_matches(f, recv) {
         return f
     }
-    let ims = imports_of(MODS[Gcur].root)
-    if ims.len == 0 {
+    let ims_slot = imports_slot(MODS[Gcur].root)
+    if IMPORT_LISTS[ims_slot].len == 0 {
         return NONE
     }
-    let mut i = ims.len
+    let mut i = IMPORT_LISTS[ims_slot].len
     while i > 0 {
         i = i - 1
-        let m = find_mod(ast.INFO[ims[i]].name)
+        let m = find_mod(ast.INFO[IMPORT_LISTS[ims_slot][i]].name)
         f = if m >= 0 { find_fn_in(m, fnn) } else { NONE }
         if f != NONE && method_recv_matches(f, recv) {
             return f
         }
     }
-    i = ims.len
+    i = IMPORT_LISTS[ims_slot].len
     while i > 0 {
         i = i - 1
-        let m = find_mod(ast.INFO[ims[i]].name)
+        let m = find_mod(ast.INFO[IMPORT_LISTS[ims_slot][i]].name)
         if m < 0 {
             continue
         }
-        let ims2 = imports_of(MODS[m].root)
-        let mut k = ims2.len
+        let ims2_slot = imports_slot(MODS[m].root)
+        let mut k = IMPORT_LISTS[ims2_slot].len
         while k > 0 {
             k = k - 1
-            let m2 = find_mod(ast.INFO[ims2[k]].name)
+            let m2 = find_mod(ast.INFO[IMPORT_LISTS[ims2_slot][k]].name)
             f = if m2 >= 0 { find_fn_in(m2, fnn) } else { NONE }
             if f != NONE && method_recv_matches(f, recv) {
                 return f
@@ -1166,7 +1182,7 @@ fn find_struct(name: string) -> int {
             continue
         }
         if (mi + 1) * DECL_KIND_SLOTS > DECL_TABLES.len {
-            let kids = ast.NODES[MODS[mi].root].kids
+            let kids = &ast.NODES[MODS[mi].root].kids
             for i in 0..kids.len {
                 if kind(kids[i]) == Kind.Struct && ast.INFO[kids[i]].name == name {
                     return kids[i]
@@ -1289,7 +1305,7 @@ fn tparam_index(fn_: int, name: string) -> int {
     if fn_ == NONE || name.len == 0 {
         return -1
     }
-    let tps = ast.EXTRA[ast.ex(fn_)].strs
+    let tps = &ast.EXTRA[ast.ex(fn_)].strs
     for i in 0..tps.len {
         if i >= 64 {
             break
@@ -1321,8 +1337,13 @@ fn note_boxed(elem: int) {
     }
 }
 
-fn record_gen_call(callee: int, bound: []int, loc: Loc) {
-    push(GEN_CALLS, GenCall { caller: cur_gfn, callee: callee, bound: bound, loc: loc })
+fn record_gen_call(callee: int, bound: &[]int, loc: Loc) {
+    // The call keeps its own bound types (one per type parameter).
+    let mut own = []int {}
+    for i in 0..bound.len {
+        push(own, bound[i])
+    }
+    push(GEN_CALLS, GenCall { caller: cur_gfn, callee: callee, bound: own, loc: loc })
 }
 
 /** *Propagate box marks through generic calls, then reject boxing a */
@@ -1332,7 +1353,7 @@ fn check_boxed_tparams() {
     while changed {
         changed = false
         for c in 0..GEN_CALLS.len {
-            let g = GEN_CALLS[c]
+            let g = &GEN_CALLS[c]
             let cm = box_mask_of(g.callee, false)
             if cm < 0 || BOX_MASKS[cm].mask == i64(0) || g.caller == NONE {
                 continue
@@ -1357,7 +1378,7 @@ fn check_boxed_tparams() {
         }
     }
     for c in 0..GEN_CALLS.len {
-        let g = GEN_CALLS[c]
+        let g = &GEN_CALLS[c]
         let cm = box_mask_of(g.callee, false)
         if cm < 0 || BOX_MASKS[cm].mask == i64(0) {
             continue
@@ -1448,9 +1469,9 @@ fn struct_type_of(st: int) -> int {
         Gcur = home
         cur_mod_name = MODS[home].name
     }
-    let save_tp = cur_tparams
+    let save_tp = cur_tp_decl
     let sn = ast.full(st)
-    cur_tparams = sn.strs
+    cur_tp_decl = st
     let t = types.type_new(TK.Struct)
     types.TYPES[t].name = sn.name
     types.TYPES[t].has_name = true
@@ -1462,30 +1483,30 @@ fn struct_type_of(st: int) -> int {
     types.TYPES[t].must_check = if (sn.op & 4) != 0 { 1 } else { 0 }
     types.TYPES[t].no_send = if (sn.op & 8) != 0 { 1 } else { 0 }
     let mut ps = []int {}
-    for i in 0..sn.strs.len {
-        push(ps, types.type_param(sn.strs[i]))
+    for i in 0..ast.EXTRA[ast.ex(st)].strs.len {
+        push(ps, types.type_param(ast.EXTRA[ast.ex(st)].strs[i]))
     }
     types.TYPES[t].params = ps
     // Publish before resolving fields: `struct Node { kids: []Node }`.
     ast.NODES[st].ty = t
     let mut fnames = []string {}
     let mut ftys = []int {}
-    for i in 0..sn.kids.len {
-        push(fnames, ast.INFO[sn.kids[i]].name)
+    for i in 0..ast.NODES[st].kids.len {
+        push(fnames, ast.INFO[ast.NODES[st].kids[i]].name)
         push(ftys, NO_TYPE)
     }
     types.TYPES[t].field_names = fnames
     types.TYPES[t].field_types = ftys
-    for i in 0..sn.kids.len {
-        let tn = ast.NODES[sn.kids[i]].a
+    for i in 0..ast.NODES[st].kids.len {
+        let tn = ast.NODES[ast.NODES[st].kids[i]].a
         let ft = resolve_type(tn)
         types.TYPES[t].field_types[i] = ft
         if tk(ft) == TK.Ptr {
             let at = if tn != NONE { ast.INFO[tn].loc } else { sn.loc }
-            reject_ref_field(at, sn.name, fnames[i], ft)
+            reject_ref_field(at, sn.name, types.TYPES[t].field_names[i], ft)
         }
     }
-    cur_tparams = save_tp
+    cur_tp_decl = save_tp
     Gcur = save_cur
     cur_mod_name = save_mod
     return t
@@ -1523,7 +1544,7 @@ fn cap_type_for(dnode: int, ty: int) -> int {
 
 /** *`Name<args>`. `at` (with `has_at`) is where it is written, for errors; */
 /** *otherwise the declaration. */
-fn make_struct_inst(st: int, args: []int, at: Loc, has_at: bool) -> int {
+fn make_struct_inst(st: int, args: &[]int, at: Loc, has_at: bool) -> int {
     if st == NONE {
         return types.ty_void()
     }
@@ -1569,23 +1590,33 @@ fn make_struct_inst(st: int, args: []int, at: Loc, has_at: bool) -> int {
     types.TYPES[t].has_cname = types.TYPES[tmpl].has_cname
     types.TYPES[t].must_check = types.TYPES[tmpl].must_check
     types.TYPES[t].no_send = types.TYPES[tmpl].no_send
-    types.TYPES[t].params = args
-    let fnames = types.TYPES[tmpl].field_names
-    types.TYPES[t].field_names = fnames
+    // The instance owns its args (one int per type parameter); `args` stays
+    // the caller's, read below while `TYPES` grows.
+    let mut own_args = []int {}
+    for k in 0..args.len {
+        push(own_args, args[k])
+    }
+    types.TYPES[t].params = own_args
+    // The instance owns its field names: one string copy per field, once.
+    let mut own_names = []string {}
+    for i in 0..types.TYPES[tmpl].field_names.len {
+        push(own_names, types.TYPES[tmpl].field_names[i])
+    }
+    types.TYPES[t].field_names = own_names
     let mut ftys = []int {}
-    for i in 0..fnames.len {
+    for i in 0..types.TYPES[tmpl].field_names.len {
         push(ftys, NO_TYPE)
     }
     types.TYPES[t].field_types = ftys
     // Registered before its fields, which may name this same instance.
     push(STRUCT_INSTS, t)
-    let tps = ast.EXTRA[ast.ex(st)].strs
-    for i in 0..fnames.len {
+    let tps = &ast.EXTRA[ast.ex(st)].strs
+    for i in 0..types.TYPES[tmpl].field_names.len {
         let tf = types.TYPES[tmpl].field_types[i]
         let ft = subst_type(tf, tps, args)
         types.TYPES[t].field_types[i] = ft
         if type_holds_ref(ft) && !type_holds_ref(tf) {
-            reject_ref_field(if has_at { at } else { ast.INFO[st].loc }, types.TYPES[t].name, fnames[i], ft)
+            reject_ref_field(if has_at { at } else { ast.INFO[st].loc }, types.TYPES[t].name, types.TYPES[tmpl].field_names[i], ft)
         }
         let fk = tk(ft)
         if fk == TK.Box || fk == TK.Array || fk == TK.Vec {
@@ -1636,8 +1667,7 @@ fn resolve_type(tn: int) -> int {
     let n = view(tn)
     let name = ast.INFO[tn].name
     let has_name = ast.INFO[tn].has_name
-    let kids = ast.NODES[tn].kids
-    let kids2 = ast.EXTRA[ast.ex(tn)].kids2
+    let kids2 = &ast.EXTRA[ast.ex(tn)].kids2
     let tag = n.op
     if tag == 0 || tag == 1 {
         return types.type_ptr(resolve_type(n.a), tag)
@@ -1662,8 +1692,8 @@ fn resolve_type(tn: int) -> int {
     }
     if tag == 5 {
         let mut ps = []int {}
-        for i in 0..kids.len {
-            push(ps, resolve_type(kids[i]))
+        for i in 0..ast.NODES[tn].kids.len {
+            push(ps, resolve_type(ast.NODES[tn].kids[i]))
         }
         return types.type_proc(ps, resolve_type(n.a))
     }
@@ -1684,9 +1714,12 @@ fn resolve_type(tn: int) -> int {
     if nm == "void" {
         return types.ty_void()
     }
-    for i in 0..cur_tparams.len {
-        if cur_tparams[i] == nm {
-            return types.type_param(nm)
+    if cur_tp_decl != NONE {
+        let tps = &ast.EXTRA[ast.ex(cur_tp_decl)].strs
+        for i in 0..tps.len {
+            if tps[i] == nm {
+                return types.type_param(nm)
+            }
         }
     }
     let en = find_enum(nm)
@@ -1731,14 +1764,13 @@ fn fn_type_of(fn_: int) -> int {
         Gcur = home
         cur_mod_name = MODS[home].name
     }
-    let save_tp = cur_tparams
-    cur_tparams = ast.EXTRA[ast.ex(fn_)].strs
+    let save_tp = cur_tp_decl
+    cur_tp_decl = fn_
     let save_gfn = cur_gfn
     cur_gfn = if ast.EXTRA[ast.ex(fn_)].strs.len > 0 { fn_ } else { NONE }
     let mut ps = []int {}
-    let params = ast.NODES[fn_].kids
-    for i in 0..params.len {
-        let pty = ast.NODES[params[i]].a
+    for i in 0..ast.NODES[fn_].kids.len {
+        let pty = ast.NODES[ast.NODES[fn_].kids[i]].a
         if pty != NONE {
             push(ps, resolve_type(pty))
         } else {
@@ -1750,7 +1782,7 @@ fn fn_type_of(fn_: int) -> int {
     let t = types.type_proc(ps, ret)
     ast.NODES[fn_].ty = t
     cur_gfn = save_gfn
-    cur_tparams = save_tp
+    cur_tp_decl = save_tp
     Gcur = save_cur
     cur_mod_name = save_mod
     return t
@@ -2013,14 +2045,14 @@ fn clone_const(e: int) -> int {
             return new_field(clone_const(x.a), x.name, x.op, x.loc)
         case Kind.Call:
             let mut args = []int {}
-            for i in 0..x.kids.len {
-                push(args, clone_const(x.kids[i]))
+            for i in 0..ast.NODES[e].kids.len {
+                push(args, clone_const(ast.NODES[e].kids[i]))
             }
             return new_call(clone_const(x.a), args, x.loc)
         case Kind.StructLit:
             let mut values = []int {}
-            for i in 0..x.kids.len {
-                push(values, clone_const(x.kids[i]))
+            for i in 0..ast.NODES[e].kids.len {
+                push(values, clone_const(ast.NODES[e].kids[i]))
             }
             let c = new_struct_lit("", ast.lit_names(e), values, x.loc)
             ast.INFO[c].name = x.name
@@ -2035,7 +2067,7 @@ fn struct_all_defaulted(st: int) -> bool {
     if st == NONE || kind(st) != Kind.Struct {
         return false
     }
-    let fs = ast.NODES[st].kids
+    let fs = &ast.NODES[st].kids
     for i in 0..fs.len {
         if ast.NODES[fs[i]].b == NONE {
             return false
@@ -2085,7 +2117,7 @@ fn peek_type(a: int) -> int {
         if tk(bt) != TK.Struct {
             return NO_TYPE
         }
-        let fns = types.TYPES[bt].field_names
+        let fns = &types.TYPES[bt].field_names
         for i in 0..fns.len {
             if fns[i] == x.name {
                 return types.TYPES[bt].field_types[i]
@@ -2212,14 +2244,14 @@ fn check_state_style(field: string, value: int) {
     }
     let c = ast.full(v.a)
     let cn = if c.kind == Kind.Ident { c.name } else if c.kind == Kind.Field { c.name } else { "" }
-    if cn != "Style" || v.kids.len == 0 {
+    if cn != "Style" || ast.NODES[value].kids.len == 0 {
         return
     }
-    let lit = v.kids[v.kids.len - 1]
+    let lit = ast.NODES[value].kids[ast.NODES[value].kids.len - 1]
     if lit == NONE || kind(lit) != Kind.StructLit {
         return
     }
-    let ks = ast.NODES[lit].kids
+    let ks = &ast.NODES[lit].kids
     for k in 0..ks.len {
         let key = ast.init_name(lit, k)
         let ok = key == "background" || key == "color" || key == "opacity" || key == "borderWidth" ||
@@ -2314,7 +2346,7 @@ fn not_signal(a: int) -> bool {
             if kind(b) != Kind.Block || ast.NODES[b].kids.len == 0 {
                 return false
             }
-            let bk = ast.NODES[b].kids
+            let bk = &ast.NODES[b].kids
             let last = bk[bk.len - 1]
             if last == NONE || kind(last) != Kind.ExprStmt || !not_signal(ast.NODES[last].a) {
                 return false
@@ -2439,7 +2471,7 @@ fn takes_children_block(inner: int) -> bool {
     if st == NONE {
         return false
     }
-    let sf = ast.NODES[st].kids
+    let sf = &ast.NODES[st].kids
     for i in 0..sf.len {
         if ast.INFO[sf[i]].name == "children" {
             return true
@@ -2572,7 +2604,7 @@ fn fold_children_block(n: int) -> bool {
     }
     ast.append_inits(lit, []string { "children" }, []int { blk })
     ast.NODES[n].a = ast.NODES[inner].a
-    ast.NODES[n].kids = ast.NODES[inner].kids
+    ast.NODES[n].kids = take(ast.NODES[inner].kids)
     return true
 }
 
@@ -2596,7 +2628,7 @@ fn add_empty_props(n: int, pc: int, last: int) {
     if st == NONE || extra > ast.NODES[st].kids.len {
         return
     }
-    let sf = ast.NODES[st].kids
+    let sf = &ast.NODES[st].kids
     let mut i = extra
     while i < sf.len {
         if ast.NODES[sf[i]].b == NONE {
@@ -2621,7 +2653,13 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
         err(ast.INFO[n].loc, "invalid call")
         return types.ty_void()
     }
-    let tps = if named != NONE { ast.EXTRA[ast.ex(named)].strs } else { []string {} }
+    // The callee's type parameters, copied: checking the args adds nodes.
+    let mut tps = []string {}
+    if named != NONE {
+        for k in 0..ast.EXTRA[ast.ex(named)].strs.len {
+            push(tps, ast.EXTRA[ast.ex(named)].strs[k])
+        }
+    }
     let nt = tps.len
     let mut bound = []int {}
     for i in 0..nt {
@@ -2649,14 +2687,13 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
                 let lit = ast.NODES[n].kids[ac - 1]
                 let st = find_struct(types.TYPES[last].name)
                 if st != NONE && extra <= ast.NODES[st].kids.len {
-                    let args = ast.NODES[n].kids
                     let mut values = []int {}
                     let mut names = []string {}
                     for i in 0..extra {
                         push(names, ast.INFO[ast.NODES[st].kids[i]].name)
-                        push(values, args[i])
+                        push(values, ast.NODES[n].kids[i])
                     }
-                    let old_values = ast.NODES[lit].kids
+                    let old_values = &ast.NODES[lit].kids
                     for i in 0..old_values.len {
                         push(names, ast.init_name(lit, i))
                         push(values, old_values[i])
@@ -2667,7 +2704,7 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
                     let mut na = []int {}
                     let mut i = 0
                     while i + 1 < pc {
-                        push(na, args[extra + i])
+                        push(na, ast.NODES[n].kids[extra + i])
                         i = i + 1
                     }
                     push(na, lit)
@@ -2683,11 +2720,10 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
     let pre = ast.NODES[n].kids.len
     let mut filled = false
     if named != NONE && pre < pc {
-        let params = ast.NODES[named].kids
         let mut ok = true
         let mut i = pre
         while i < pc {
-            if i >= params.len || ast.NODES[params[i]].b == NONE {
+            if i >= ast.NODES[named].kids.len || ast.NODES[ast.NODES[named].kids[i]].b == NONE {
                 ok = false
             }
             i = i + 1
@@ -2695,7 +2731,7 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
         if ok {
             i = pre
             while i < pc {
-                let pnode = ast.full(params[i])
+                let pnode = ast.full(ast.NODES[named].kids[i])
                 let cp0 = clone_const(pnode.b)
                 if cp0 == NONE {
                     err(nloc, "default for parameter '{{pnode.name}}' of '{{nm}}' is not a constant expression")
@@ -2808,23 +2844,25 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
                 concrete = false
             }
         }
+        // `bound` moves into the mono below; the cell checks read its first.
+        let bound0 = bound[0]
         if concrete {
-            let cn = mono_cname(named, bound)
+            let cn = mono_cname(named, &bound)
             ast.EXTRA[ast.ex_mut(n)].sname = cn
             ast.EXTRA[ast.ex_mut(n)].has_sname = true
-            record_mono(named, bound, cn)
+            let _ = record_mono(named, bound, cn)
         }
         let fcn = ast.EXTRA[ast.ex(named)].sname
-        if ast.EXTRA[ast.ex(named)].has_sname && bound[0] != NO_TYPE {
-            if (fcn == "loam_zeus_signal" || fcn == "loam_zeus_get" || fcn == "loam_zeus_set") && !types.is_copy(bound[0]) {
-                err(nloc, "Signal<{{types.type_name(bound[0])}}> requires a Copy type")
+        if ast.EXTRA[ast.ex(named)].has_sname && bound0 != NO_TYPE {
+            if (fcn == "loam_zeus_signal" || fcn == "loam_zeus_get" || fcn == "loam_zeus_set") && !types.is_copy(bound0) {
+                err(nloc, "Signal<{{types.type_name(bound0)}}> requires a Copy type")
             }
-            if (fcn == "loam_async_future" || fcn == "loam_async_resolve" || fcn == "loam_async_await_value") && !types.is_copy(bound[0]) {
-                err(nloc, "Future<{{types.type_name(bound[0])}}> requires a Copy type")
+            if (fcn == "loam_async_future" || fcn == "loam_async_resolve" || fcn == "loam_async_await_value") && !types.is_copy(bound0) {
+                err(nloc, "Future<{{types.type_name(bound0)}}> requires a Copy type")
             }
             if (fcn == "loam_thread_chan" || fcn == "loam_thread_send" || fcn == "loam_thread_try_send" ||
-                fcn == "loam_thread_recv" || fcn == "loam_thread_try_recv") && !types.is_send(bound[0]) {
-                err(nloc, "Chan<{{types.type_name(bound[0])}}> requires a Send type (plain data: no []T, fn, Box, or borrows)")
+                fcn == "loam_thread_recv" || fcn == "loam_thread_try_recv") && !types.is_send(bound0) {
+                err(nloc, "Chan<{{types.type_name(bound0)}}> requires a Send type (plain data: no []T, fn, Box, or borrows)")
             }
         }
     }
@@ -2871,7 +2909,7 @@ fn try_vec_builtin(n: int) -> bool {
         let recv = ast.NODES[cal].a
         ast.NODES[cal].a = NONE
         let mut na = []int { recv }
-        let old = ast.NODES[n].kids
+        let old = &ast.NODES[n].kids
         for i in 0..old.len {
             push(na, old[i])
         }
@@ -2992,7 +3030,7 @@ fn reject_multi_child(n: int) -> bool {
         return false
     }
     let md = is_mod_field(cal)
-    let args = ast.NODES[n].kids
+    let args = &ast.NODES[n].kids
     let ac = args.len
     let mut many = false
     if !md && ac >= 2 {
@@ -3025,7 +3063,7 @@ fn expand_children(n: int) -> bool {
     }
     let bt = peel_ref(peek_type(ast.NODES[cal].a))
     if tk(bt) == TK.Struct {
-        let fns = types.TYPES[bt].field_names
+        let fns = &types.TYPES[bt].field_names
         for i in 0..fns.len {
             if fns[i] == "children" {
                 return false
@@ -3034,20 +3072,19 @@ fn expand_children(n: int) -> bool {
     }
     let md = is_mod_field(cal)
     let nloc = ast.INFO[n].loc
-    let args = ast.NODES[n].kids
-    let ac = args.len
+    let ac = ast.NODES[n].kids.len
     if ac == 0 || (md && ac == 1) {
         err(nloc, "'.children' needs at least one node")
         return false
     }
-    if ac == 1 && kind(args[0]) == Kind.Tuple {
-        let els = ast.NODES[args[0]].kids
-        let nc = els.len
+    if ac == 1 && kind(ast.NODES[n].kids[0]) == Kind.Tuple {
+        let tuple = ast.NODES[n].kids[0]
+        let nc = ast.NODES[tuple].kids.len
         if nc == 0 {
             return false
         }
         if nc == 1 {
-            ast.NODES[n].kids[0] = els[0]
+            ast.NODES[n].kids[0] = ast.NODES[tuple].kids[0]
             ast.INFO[cal].name = "child"
             return true
         }
@@ -3055,31 +3092,31 @@ fn expand_children(n: int) -> bool {
         let mut i = 0
         while i + 1 < nc {
             let fld = new_field(inner, "child", 0, nloc)
-            inner = new_call(fld, []int { els[i] }, nloc)
+            inner = new_call(fld, []int { ast.NODES[tuple].kids[i] }, nloc)
             i = i + 1
         }
         ast.NODES[cal].a = inner
-        ast.NODES[n].kids[0] = els[nc - 1]
+        ast.NODES[n].kids[0] = ast.NODES[tuple].kids[nc - 1]
         ast.INFO[cal].name = "child"
         return true
     }
-    if md && ac == 2 && kind(args[1]) == Kind.Tuple {
-        let els = ast.NODES[args[1]].kids
-        let nc = els.len
+    if md && ac == 2 && kind(ast.NODES[n].kids[1]) == Kind.Tuple {
+        let tuple = ast.NODES[n].kids[1]
+        let nc = ast.NODES[tuple].kids.len
         if nc == 0 {
             return false
         }
         let tgt = ast.NODES[cal].a
         let modn = ast.INFO[tgt].name
-        let mut acc = args[0]
+        let mut acc = ast.NODES[n].kids[0]
         let mut i = 0
         while i + 1 < nc {
             let fld = new_field(new_ident(modn, ast.INFO[tgt].loc), "child", 0, nloc)
-            acc = new_call(fld, []int { acc, els[i] }, nloc)
+            acc = new_call(fld, []int { acc, ast.NODES[tuple].kids[i] }, nloc)
             i = i + 1
         }
         ast.NODES[n].kids[0] = acc
-        ast.NODES[n].kids[1] = els[nc - 1]
+        ast.NODES[n].kids[1] = ast.NODES[tuple].kids[nc - 1]
         ast.INFO[cal].name = "child"
         return true
     }
@@ -3092,11 +3129,11 @@ fn expand_children(n: int) -> bool {
         let mut i = 0
         while i + 1 < ac {
             let fld = new_field(inner, "child", 0, nloc)
-            inner = new_call(fld, []int { args[i] }, nloc)
+            inner = new_call(fld, []int { ast.NODES[n].kids[i] }, nloc)
             i = i + 1
         }
         ast.NODES[cal].a = inner
-        ast.NODES[n].kids = []int { args[ac - 1] }
+        ast.NODES[n].kids = []int { ast.NODES[n].kids[ac - 1] }
         ast.INFO[cal].name = "child"
         return true
     }
@@ -3107,14 +3144,14 @@ fn expand_children(n: int) -> bool {
     if md && ac >= 3 {
         let tgt = ast.NODES[cal].a
         let modn = ast.INFO[tgt].name
-        let mut acc = args[0]
+        let mut acc = ast.NODES[n].kids[0]
         let mut i = 1
         while i + 1 < ac {
             let fld = new_field(new_ident(modn, ast.INFO[tgt].loc), "child", 0, nloc)
-            acc = new_call(fld, []int { acc, args[i] }, nloc)
+            acc = new_call(fld, []int { acc, ast.NODES[n].kids[i] }, nloc)
             i = i + 1
         }
-        ast.NODES[n].kids = []int { acc, args[ac - 1] }
+        ast.NODES[n].kids = []int { acc, ast.NODES[n].kids[ac - 1] }
         ast.INFO[cal].name = "child"
         return true
     }
@@ -3150,13 +3187,15 @@ fn as_struct_ctor(n: int) -> bool {
     if sname.len == 0 {
         return false
     }
-    let args = ast.NODES[n].kids
+    let nargs = ast.NODES[n].kids.len
     let mut values = []int {}
     let mut names = []string {}
-    if args.len == 1 && is_props_lit(args[0]) {
-        values = ast.NODES[args[0]].kids
-        names = ast.lit_names(args[0])
-    } else if args.len != 0 {
+    if nargs == 1 && is_props_lit(ast.NODES[n].kids[0]) {
+        // The props literal is not kept: its values move to the struct.
+        let props = ast.NODES[n].kids[0]
+        names = ast.lit_names(props)
+        values = take(ast.NODES[props].kids)
+    } else if nargs != 0 {
         err(ast.INFO[n].loc, "'{{sname}}' is a struct — construct it with named fields")
         return false
     }
@@ -3371,10 +3410,11 @@ fn check_call(n: int, expect: int) -> int {
         // allocation (an integer's digits on the stack). A lone string is
         // itself, a lone integer `loam_decimal_of_*`.
         if nm == "__interp" {
-            let parts = ast.NODES[n].kids
+            // Parts are read by index: checking one may add nodes.
+            let nparts = ast.NODES[n].kids.len
             let mut acc = NONE
-            for i in 0..parts.len {
-                let part = parts[i]
+            for i in 0..nparts {
+                let part = ast.NODES[n].kids[i]
                 let t = check_expr(part)
                 let k = tk(t)
                 if k != TK.String && k != TK.Int && k != TK.Float && k != TK.Bool {
@@ -3382,9 +3422,9 @@ fn check_call(n: int, expect: int) -> int {
                     ast.NODES[n].ty = types.ty_string()
                     return ast.NODES[n].ty
                 }
-                if parts.len == 1 && k == TK.String {
+                if nparts == 1 && k == TK.String {
                     acc = part
-                } else if parts.len == 1 && k == TK.Int {
+                } else if nparts == 1 && k == TK.Int {
                     acc = new_call(NONE, []int { part }, ast.INFO[part].loc)
                     let wide_unsigned = types.TYPES[t].is_unsigned != 0 && types.TYPES[t].bits == 64
                     ast.EXTRA[ast.ex_mut(acc)].cbuiltin = if wide_unsigned { "loam_decimal_of_u64" } else { "loam_decimal_of_int" }
@@ -3392,8 +3432,8 @@ fn check_call(n: int, expect: int) -> int {
                     ast.NODES[acc].ty = types.ty_string()
                 }
             }
-            if acc == NONE && parts.len >= 1 {
-                acc = new_call(NONE, parts, nloc)
+            if acc == NONE && nparts >= 1 {
+                acc = new_call(NONE, take(ast.NODES[n].kids), nloc)
                 ast.EXTRA[ast.ex_mut(acc)].cbuiltin = "loam_interp"
                 ast.EXTRA[ast.ex_mut(acc)].has_cbuiltin = true
                 ast.NODES[acc].ty = types.ty_string()
@@ -3402,7 +3442,7 @@ fn check_call(n: int, expect: int) -> int {
                 acc = new_string("", nloc)
                 ast.NODES[acc].ty = types.ty_string()
             }
-            ast.copy_node(n, acc)
+            ast.move_node(n, acc)
             return ast.NODES[n].ty
         }
         let ops = cell_ops()
@@ -3514,11 +3554,10 @@ fn check_call(n: int, expect: int) -> int {
             err(nloc, "unknown module 'fmt' — add `import \"std:fmt\"`")
             return types.ty_void()
         }
-        let args = ast.NODES[n].kids
-        for i in 0..args.len {
-            let t = check_expr(args[i])
+        for i in 0..ast.NODES[n].kids.len {
+            let t = check_expr(ast.NODES[n].kids[i])
             if !is_printable(t) {
-                err(ast.INFO[args[i]].loc, "fmt.{{field}} cannot print {{types.type_name(t)}}")
+                err(ast.INFO[ast.NODES[n].kids[i]].loc, "fmt.{{field}} cannot print {{types.type_name(t)}}")
             }
         }
         ast.INFO[n].marks = ast.INFO[n].marks | ast.M_PRINTLN
@@ -3554,10 +3593,9 @@ fn check_call(n: int, expect: int) -> int {
                 // `h.f(x)`: a field of fn type, not a method.
                 let base = peel_ref(recv_ty)
                 if tk(base) == TK.Struct {
-                    let fns = types.TYPES[base].field_names
-                    for i in 0..fns.len {
+                    for i in 0..types.TYPES[base].field_names.len {
                         let ft = types.TYPES[base].field_types[i]
-                        if fns[i] == fnn && tk(ft) == TK.Proc {
+                        if types.TYPES[base].field_names[i] == fnn && tk(ft) == TK.Proc {
                             ast.NODES[cal].ty = ft
                             ast.INFO[n].marks = ast.INFO[n].marks | ast.M_FN_VAL
                             return finish_proc_call(n, ft, NONE)
@@ -3592,7 +3630,7 @@ fn check_call(n: int, expect: int) -> int {
                 ast.INFO[n].marks = ast.INFO[n].marks | ast.M_RECV_TYPED
             }
             let mut na = []int { recv_arg }
-            let old = ast.NODES[n].kids
+            let old = &ast.NODES[n].kids
             for i in 0..old.len {
                 push(na, old[i])
             }
@@ -3680,8 +3718,8 @@ fn check_c_fn_ptr_args(n: int, f: int) {
     if ft == NO_TYPE || tk(ft) != TK.Proc {
         return
     }
-    let ps = types.TYPES[ft].params
-    let args = ast.NODES[n].kids
+    let ps = &types.TYPES[ft].params
+    let args = &ast.NODES[n].kids
     for k in 0..ps.len {
         if k >= args.len || tk(ps[k]) != TK.Proc {
             continue
@@ -3732,7 +3770,7 @@ fn block_ends_in_value(blk: int) -> bool {
     if kind(blk) != Kind.Block || ast.NODES[blk].kids.len == 0 {
         return false
     }
-    let ks = ast.NODES[blk].kids
+    let ks = &ast.NODES[blk].kids
     let last = ks[ks.len - 1]
     if last == NONE {
         return false
@@ -3819,7 +3857,7 @@ fn stage_event_param(n: int, expect: int) {
         return
     }
     let mut st = []int { let_ }
-    let old = ast.NODES[body].kids
+    let old = &ast.NODES[body].kids
     for i in 0..old.len {
         push(st, old[i])
     }
@@ -3829,8 +3867,7 @@ fn stage_event_param(n: int, expect: int) {
 
 fn check_closure(n: int, expect0: int) -> int {
     stage_event_param(n, expect0)
-    let params = ast.NODES[n].kids
-    let npc = params.len
+    let npc = ast.NODES[n].kids.len
     let nloc = ast.INFO[n].loc
     let mut expect = expect0
     // A trailing block borrows into `&fn()`: look through the reference, so
@@ -3847,7 +3884,7 @@ fn check_closure(n: int, expect0: int) -> int {
     }
     let mut ps = []int {}
     for i in 0..npc {
-        let prm = ast.full(params[i])
+        let prm = ast.full(ast.NODES[n].kids[i])
         if prm.a != NONE {
             let t = resolve_type(prm.a)
             push(ps, t)
@@ -3886,7 +3923,7 @@ fn check_closure(n: int, expect0: int) -> int {
         push(clos_scope_stack, SCOPE_START.len - 1)
     }
     for i in 0..npc {
-        let prm = ast.full(params[i])
+        let prm = ast.full(ast.NODES[n].kids[i])
         scope_add(prm.name, ps[i], 0, 0, prm.loc, n)
     }
     if ast.EXTRA[ast.ex(n)].clos_id == 0 {
@@ -3988,8 +4025,8 @@ fn field_uses(n: int, root: string, decl: int, uses: &mut []int) -> bool {
 /** *way. A `#[no_send]` struct is never narrowed. */
 fn narrow_captures(clos: int) {
     let x = ast.ex(clos)
-    let caps = ast.EXTRA[x].caps
-    let cap_types = ast.EXTRA[x].cap_types
+    let caps = &ast.EXTRA[x].caps
+    let cap_types = &ast.EXTRA[x].cap_types
     let mut narrowed = false
     let mut out_caps = []string {}
     let mut out_types = []int {}
@@ -4164,7 +4201,7 @@ fn module_binds_c(m: int) -> bool {
     if m < 0 || m >= MODS.len || MODS[m].root == NONE {
         return false
     }
-    let decls = ast.NODES[MODS[m].root].kids
+    let decls = &ast.NODES[MODS[m].root].kids
     for i in 0..decls.len {
         if kind(decls[i]) == Kind.Fn && ast.EXTRA[ast.ex(decls[i])].has_text {
             return true
@@ -4216,16 +4253,15 @@ fn dicey_leave(loc: Loc, what: string) {
 /** *`raw_addr` / `raw_read` / `raw_write`, the raw memory ops, when no fn */
 /** *of that name is in scope. Each is one `memcpy` or pointer cast in C. */
 fn check_raw_op(n: int, nm: string, nloc: Loc) -> int {
-    let kids = ast.NODES[n].kids
     note_dicey(nloc, "{{nm}}")
     if nm == "raw_addr" {
-        if kids.len != 1 {
+        if ast.NODES[n].kids.len != 1 {
             err(nloc, "raw_addr expects 1 argument: a string or a buffer of numbers")
             return types.ty_void()
         }
-        let t = check_expr(kids[0])
+        let t = check_expr(ast.NODES[n].kids[0])
         if t != NO_TYPE && tk(t) != TK.String && !c_number_buf(t) && !c_borrowed_buf(t) {
-            err(ast.INFO[kids[0]].loc, "raw_addr takes a string or a []T / &[]T of numbers or bools, not {{types.type_name(t)}}")
+            err(ast.INFO[ast.NODES[n].kids[0]].loc, "raw_addr takes a string or a []T / &[]T of numbers or bools, not {{types.type_name(t)}}")
         }
         ast.EXTRA[ast.ex_mut(n)].cbuiltin = "__loam_raw_addr"
         ast.EXTRA[ast.ex_mut(n)].has_cbuiltin = true
@@ -4233,23 +4269,23 @@ fn check_raw_op(n: int, nm: string, nloc: Loc) -> int {
         ast.INFO[n].place_mut = 0
         return ast.NODES[n].ty
     }
-    if kids.len != 2 {
+    if ast.NODES[n].kids.len != 2 {
         err(nloc, "{{nm}} expects 2 arguments: an address (i64) and a reference to the value")
         return types.ty_void()
     }
     let i64t = types.ty_int_bits(64, false)
-    let at = check_expr_ty(kids[0], i64t)
+    let at = check_expr_ty(ast.NODES[n].kids[0], i64t)
     if at != NO_TYPE && !types.type_eq(at, i64t) {
-        err(ast.INFO[kids[0]].loc, "{{nm}}'s address is an i64, not {{types.type_name(at)}}")
+        err(ast.INFO[ast.NODES[n].kids[0]].loc, "{{nm}}'s address is an i64, not {{types.type_name(at)}}")
     }
-    let vt = check_expr(kids[1])
+    let vt = check_expr(ast.NODES[n].kids[1])
     let want_mut = nm == "raw_read"
     let is_ref = vt != NO_TYPE && tk(vt) == TK.Ptr && (!want_mut || types.TYPES[vt].is_mut != 0)
     let elem = if is_ref { types.TYPES[vt].elem } else { NO_TYPE }
     let plain = elem != NO_TYPE && (tk(elem) == TK.Bool || c_scalar_type(elem) || c_plain_struct(elem))
     if vt != NO_TYPE && !plain {
         let shape = if want_mut { "&mut T" } else { "&T" }
-        err(ast.INFO[kids[1]].loc, "{{nm}} takes {{shape}} of a number, a bool or a plain-data struct, not {{types.type_name(vt)}}")
+        err(ast.INFO[ast.NODES[n].kids[1]].loc, "{{nm}} takes {{shape}} of a number, a bool or a plain-data struct, not {{types.type_name(vt)}}")
     }
     ast.EXTRA[ast.ex_mut(n)].cbuiltin = if want_mut { "__loam_raw_read" } else { "__loam_raw_write" }
     ast.EXTRA[ast.ex_mut(n)].has_cbuiltin = true
@@ -4264,7 +4300,7 @@ fn resolve_fn_value(n: int, f: int) -> int {
     }
     // Called through a value, its callback arguments would be trampolines.
     if ast.EXTRA[ast.ex(f)].has_text && fn_type_of(f) != NO_TYPE && tk(fn_type_of(f)) == TK.Proc {
-        let ps = types.TYPES[fn_type_of(f)].params
+        let ps = &types.TYPES[fn_type_of(f)].params
         for k in 0..ps.len {
             if tk(ps[k]) == TK.Proc {
                 err(ast.INFO[n].loc, "#[c] fn '{{ast.INFO[f].name}}' takes a C function pointer, so it can only be called directly, not used as a value")
@@ -4607,7 +4643,7 @@ fn check_field(n: int) -> int {
         err(x.loc, "field access on non-struct {{types.type_name(t)}}")
         return set_ty(n, types.ty_void())
     }
-    let fns = types.TYPES[base].field_names
+    let fns = &types.TYPES[base].field_names
     for i in 0..fns.len {
         if fns[i] == name {
             ast.NODES[n].ty = types.TYPES[base].field_types[i]
@@ -4627,7 +4663,7 @@ fn check_struct_lit(n: int, expect: int) -> int {
     let x = view(n)
     let name = ast.INFO[n].name
     let has_name = ast.INFO[n].has_name
-    let kids2 = ast.EXTRA[ast.ex(n)].kids2
+    let kids2 = &ast.EXTRA[ast.ex(n)].kids2
     let nloc = x.loc
     let mut st = if has_name { find_struct(name) } else { NONE }
     if st != NONE && tk(expect) == TK.Struct && types.TYPES[expect].has_name && types.TYPES[expect].name == name &&
@@ -4646,8 +4682,7 @@ fn check_struct_lit(n: int, expect: int) -> int {
         return set_ty(n, types.ty_void())
     }
     let tmpl = struct_type_of(st)
-    let tps = ast.EXTRA[ast.ex(st)].strs
-    let nt = tps.len
+    let nt = ast.EXTRA[ast.ex(st)].strs.len
     let mut bound = []int {}
     for i in 0..nt {
         push(bound, NO_TYPE)
@@ -4668,9 +4703,8 @@ fn check_struct_lit(n: int, expect: int) -> int {
             }
         }
     }
-    let fnames = types.TYPES[tmpl].field_names
     let mut seen = []bool {}
-    for f in 0..fnames.len {
+    for f in 0..types.TYPES[tmpl].field_names.len {
         push(seen, false)
     }
     // The values are read in place: `check_arg_ty` may rewrite each one.
@@ -4678,8 +4712,8 @@ fn check_struct_lit(n: int, expect: int) -> int {
     for i in 0..given {
         let fname = ast.init_name(n, i)
         let mut found = -1
-        for f in 0..fnames.len {
-            if fnames[f] == fname {
+        for f in 0..types.TYPES[tmpl].field_names.len {
+            if types.TYPES[tmpl].field_names[f] == fname {
                 found = f
                 break
             }
@@ -4700,30 +4734,29 @@ fn check_struct_lit(n: int, expect: int) -> int {
                 }
             }
             if all {
-                want = subst_type(ftype, tps, bound)
+                want = subst_type(ftype, ast.EXTRA[ast.ex(st)].strs, bound)
             }
         }
         let r = check_arg_ty(ast.NODES[n].kids[i], want)
         ast.NODES[n].kids[i] = r.node
         let it = r.ty
         if nt > 0 {
-            if !unify(ftype, it, tps, &mut bound) {
+            if !unify(ftype, it, ast.EXTRA[ast.ex(st)].strs, &mut bound) {
                 err(ast.INFO[r.node].loc, "cannot match {{types.type_name(it)}} to {{types.type_name(ftype)}}")
             }
         } else if !types.type_eq(it, ftype) {
             err(ast.INFO[r.node].loc, "field '{{fname}}' has type {{types.type_name(ftype)}}, got {{types.type_name(it)}}")
         }
     }
-    let sfields = ast.NODES[st].kids
     // Fields left out take their defaults, appended together at the end.
     let mut default_names = []string {}
     let mut default_values = []int {}
-    for f in 0..fnames.len {
+    for f in 0..types.TYPES[tmpl].field_names.len {
         if seen[f] {
             continue
         }
-        let fname = fnames[f]
-        let def = if f < sfields.len { ast.NODES[sfields[f]].b } else { NONE }
+        let fname = types.TYPES[tmpl].field_names[f]
+        let def = if f < ast.NODES[st].kids.len { ast.NODES[ast.NODES[st].kids[f]].b } else { NONE }
         let cp = clone_const(def)
         if cp == NONE && (ast.INFO[n].marks & ast.M_ZERO_REST) != 0 {
             continue
@@ -4757,7 +4790,7 @@ fn check_struct_lit(n: int, expect: int) -> int {
     if nt > 0 {
         for i in 0..nt {
             if bound[i] == NO_TYPE {
-                err(nloc, "cannot infer type parameter '{{tps[i]}}'")
+                err(nloc, "cannot infer type parameter '{{ast.EXTRA[ast.ex(st)].strs[i]}}'")
                 bound[i] = types.ty_void()
             }
         }
@@ -4838,7 +4871,7 @@ fn check_expr_ty(n: int, expect: int) -> int {
                 return set_ty(n, types.ty_void())
             }
             let mut val_ty = NO_TYPE
-            let fns = types.TYPES[ot].field_names
+            let fns = &types.TYPES[ot].field_names
             for i in 0..fns.len {
                 if fns[i] == "val" {
                     val_ty = types.TYPES[ot].field_types[i]
@@ -4930,16 +4963,15 @@ fn check_expr_ty(n: int, expect: int) -> int {
         case Kind.StructLit:
             return check_struct_lit(n, expect)
         case Kind.ArrayLit:
-            let kids = ast.NODES[n].kids
             let et = resolve_type(x.a)
-            let cnt = kids.len
+            let cnt = ast.NODES[n].kids.len
             if x.num >= i64(0) && i64(cnt) != x.num {
                 err(x.loc, "array literal has {{cnt}} elements, expected {{x.num}}")
             }
             for i in 0..cnt {
-                let e = check_expr_ty(kids[i], et)
+                let e = check_expr_ty(ast.NODES[n].kids[i], et)
                 if !types.type_eq(e, et) {
-                    err(ast.INFO[kids[i]].loc, "array element type mismatch")
+                    err(ast.INFO[ast.NODES[n].kids[i]].loc, "array element type mismatch")
                 }
             }
             let t = if x.num < i64(0) { types.type_vec(et) } else { types.type_array(et, x.num) }
@@ -5132,9 +5164,8 @@ fn check_stmt(n: int) {
             let mut saw_default = false
             let mut seen = []i64 {}
             switch_depth = switch_depth + 1
-            let cases = ast.NODES[n].kids
-            for i in 0..cases.len {
-                let cs = cases[i]
+            for i in 0..ast.NODES[n].kids.len {
+                let cs = ast.NODES[n].kids[i]
                 if cs == NONE || kind(cs) != Kind.Case {
                     continue
                 }
@@ -5144,9 +5175,8 @@ fn check_stmt(n: int) {
                     }
                     saw_default = true
                 }
-                let pats = ast.NODES[cs].kids
-                for p in 0..pats.len {
-                    let pat = pats[p]
+                for p in 0..ast.NODES[cs].kids.len {
+                    let pat = ast.NODES[cs].kids[p]
                     let pt = check_expr_ty(pat, if tk(st) == TK.Int { st } else { NO_TYPE })
                     if st != NO_TYPE && pt != NO_TYPE && !types.type_eq(st, pt) {
                         err(ast.INFO[pat].loc, "case label type {{types.type_name(pt)}} does not match {{types.type_name(st)}}")
@@ -5186,8 +5216,8 @@ fn check_stmt(n: int) {
 /** *One function body, its parameters in scope. */
 fn check_fn(f: int) {
     let ft = fn_type_of(f)
-    let save_tp = cur_tparams
-    cur_tparams = ast.EXTRA[ast.ex(f)].strs
+    let save_tp = cur_tp_decl
+    cur_tp_decl = f
     let save_gfn = cur_gfn
     cur_gfn = if ast.EXTRA[ast.ex(f)].strs.len > 0 { f } else { NONE }
     cur_ret = ret_of(ft)
@@ -5195,11 +5225,10 @@ fn check_fn(f: int) {
     switch_depth = 0
     let saved_async = cur_async
     cur_async = (ast.NODES[f].op & 1) != 0
-    let params = ast.NODES[f].kids
-    if params.len > 0 {
+    if ast.NODES[f].kids.len > 0 {
         let mut seen_default = false
-        for i in 0..params.len {
-            let prm = ast.full(params[i])
+        for i in 0..ast.NODES[f].kids.len {
+            let prm = ast.full(ast.NODES[f].kids[i])
             let def = prm.b
             if def == NONE {
                 if seen_default {
@@ -5221,8 +5250,8 @@ fn check_fn(f: int) {
         }
     }
     scope_push()
-    for i in 0..params.len {
-        let prm = ast.full(params[i])
+    for i in 0..ast.NODES[f].kids.len {
+        let prm = ast.full(ast.NODES[f].kids[i])
         scope_add(prm.name, types.TYPES[ft].params[i], 0, 0, prm.loc, f)
     }
     if cur_ret != NO_TYPE && tk(cur_ret) != TK.Void {
@@ -5243,7 +5272,7 @@ fn check_fn(f: int) {
     cur_ret = NO_TYPE
     cur_async = saved_async
     cur_gfn = save_gfn
-    cur_tparams = save_tp
+    cur_tp_decl = save_tp
 }
 
 // --- injected declarations: #[proto] / #[json] codecs ------------------------------
@@ -5446,7 +5475,7 @@ fn proto_tag_chain(t: int, from: int, loc: Loc) -> int {
 fn proto_encode_body(t: int, loc: Loc) -> int {
     let mut stmts = []int { new_var("out", NONE, proto_empty_bytes(loc), 1, loc) }
     if t != NO_TYPE {
-        let fns = types.TYPES[t].field_names
+        let fns = &types.TYPES[t].field_names
         for f in 0..fns.len {
             let fnm = fns[f]
             let ft = types.TYPES[t].field_types[f]
@@ -5480,7 +5509,7 @@ fn proto_zero_lit(st: int, t: int, loc: Loc) -> int {
     let mut names = []string {}
     let mut values = []int {}
     if t != NO_TYPE {
-        let fns = types.TYPES[t].field_names
+        let fns = &types.TYPES[t].field_names
         for f in 0..fns.len {
             let ft = types.TYPES[t].field_types[f]
             let mut init = NONE
@@ -5580,7 +5609,7 @@ fn inject_proto_codecs(m: int) {
             continue
         }
         let t = struct_type_of(d)
-        let fns = types.TYPES[t].field_names
+        let fns = &types.TYPES[t].field_names
         for f in 0..fns.len {
             if !proto_field_ok(types.TYPES[t].field_types[f]) {
                 err(ast.INFO[d].loc, "#[proto] field '{{fns[f]}}' must be int, string, or a list of those")
@@ -5618,7 +5647,7 @@ fn json_range_fail(st: int, t: int, px: int, loc: Loc) -> int {
 fn json_encode_body(t: int, loc: Loc) -> int {
     let mut stmts = []int { new_expr_stmt(json_call("enc_obj_begin", []int {}, loc), loc) }
     if t != NO_TYPE {
-        let fns = types.TYPES[t].field_names
+        let fns = &types.TYPES[t].field_names
         for f in 0..fns.len {
             let fnm = fns[f]
             let ft = types.TYPES[t].field_types[f]
@@ -5643,7 +5672,7 @@ fn json_encode_body(t: int, loc: Loc) -> int {
 fn json_decode_body(st: int, t: int, loc: Loc) -> int {
     let mut stmts = []int { new_var("m", NONE, proto_zero_lit(st, t, loc), 1, loc) }
     if t != NO_TYPE {
-        let fns = types.TYPES[t].field_names
+        let fns = &types.TYPES[t].field_names
         for f in 0..fns.len {
             let fnm = fns[f]
             let ft = types.TYPES[t].field_types[f]
@@ -5707,7 +5736,7 @@ fn inject_json_codecs(m: int) {
             continue
         }
         let t = struct_type_of(d)
-        let fns = types.TYPES[t].field_names
+        let fns = &types.TYPES[t].field_names
         for f in 0..fns.len {
             if !json_field_ok(types.TYPES[t].field_types[f]) {
                 err(ast.INFO[d].loc, "#[json] field '{{fns[f]}}' must be int or string")
@@ -5829,88 +5858,91 @@ fn call_generic_fn(call: int) -> int {
 
 /** *Instantiate the generic callee of `call` under the caller's substitution */
 /** *(typecheck_callee_cname); records the instance when every T is bound. */
-fn callee_instantiate(call: int, names: []string, args: []int) {
+/** *Instantiate generic call `call` inside mono `mono` (an index into */
+/** *`MONOS`). `MONOS` grows here, so the mono is read by index each time. */
+fn callee_instantiate(call: int, mono: int) {
     let f = call_generic_fn(call)
-    if f == NONE || names.len == 0 {
+    let mf = MONOS[mono].fn_
+    if f == NONE || ast.EXTRA[ast.ex(mf)].strs.len == 0 {
         return
     }
     let ft = fn_type_of(f)
     if ft == NO_TYPE {
         return
     }
-    let tps = ast.EXTRA[ast.ex(f)].strs
+    let tps = &ast.EXTRA[ast.ex(f)].strs
     let mut bound = []int {}
     for i in 0..tps.len {
         push(bound, NO_TYPE)
     }
-    let cargs = ast.NODES[call].kids
     let mut i = 0
-    while i < cargs.len && i < types.TYPES[ft].params.len {
-        if cargs[i] != NONE {
-            let at = subst_type(ast.NODES[cargs[i]].ty, names, args)
+    while i < ast.NODES[call].kids.len && i < types.TYPES[ft].params.len {
+        if ast.NODES[call].kids[i] != NONE {
+            let at = subst_type(ast.NODES[ast.NODES[call].kids[i]].ty, &ast.EXTRA[ast.ex(mf)].strs, &MONOS[mono].args)
             unify(types.TYPES[ft].params[i], at, tps, &mut bound)
         }
         i = i + 1
     }
     for k in 0..tps.len {
         if bound[k] != NO_TYPE {
-            bound[k] = subst_type(bound[k], names, args)
+            bound[k] = subst_type(bound[k], &ast.EXTRA[ast.ex(mf)].strs, &MONOS[mono].args)
         }
         if bound[k] == NO_TYPE || type_has_param(bound[k]) {
             return
         }
     }
-    record_mono(f, bound, mono_cname(f, bound))
+    let cn = mono_cname(f, &bound)
+    let _ = record_mono(f, bound, cn)
 }
 
-fn walk_instantiate(n: int, names: []string, args: []int) {
+fn walk_instantiate(n: int, mono: int) {
     if n == NONE {
         return
     }
     let x = ast.full(n)
     switch x.kind {
         case Kind.Call:
-            callee_instantiate(n, names, args)
-            walk_instantiate(x.a, names, args)
-            for i in 0..x.kids.len {
-                walk_instantiate(x.kids[i], names, args)
+            callee_instantiate(n, mono)
+            walk_instantiate(x.a, mono)
+            for i in 0..ast.NODES[n].kids.len {
+                walk_instantiate(ast.NODES[n].kids[i], mono)
             }
             break
         case Kind.Closure, Kind.Fn:
-            walk_instantiate(x.b, names, args)
+            walk_instantiate(x.b, mono)
             break
         case Kind.Block, Kind.ArrayLit, Kind.Tuple:
-            for i in 0..x.kids.len {
-                walk_instantiate(x.kids[i], names, args)
+            for i in 0..ast.NODES[n].kids.len {
+                walk_instantiate(ast.NODES[n].kids[i], mono)
             }
             break
         case Kind.If:
-            walk_instantiate(x.a, names, args)
-            walk_instantiate(x.b, names, args)
-            walk_instantiate(x.c, names, args)
+            walk_instantiate(x.a, mono)
+            walk_instantiate(x.b, mono)
+            walk_instantiate(x.c, mono)
             break
         case Kind.For, Kind.While, Kind.Assign, Kind.Binary, Kind.Index:
-            walk_instantiate(x.a, names, args)
-            walk_instantiate(x.b, names, args)
+            walk_instantiate(x.a, mono)
+            walk_instantiate(x.b, mono)
             break
         case Kind.Switch:
-            walk_instantiate(x.a, names, args)
-            for i in 0..x.kids.len {
-                walk_instantiate(x.kids[i], names, args)
+            walk_instantiate(x.a, mono)
+            for i in 0..ast.NODES[n].kids.len {
+                walk_instantiate(ast.NODES[n].kids[i], mono)
             }
             break
         case Kind.Case:
-            walk_instantiate(x.a, names, args)
+            walk_instantiate(x.a, mono)
             break
         case Kind.Return, Kind.ExprStmt, Kind.IncDec, Kind.Unary, Kind.Cast, Kind.Try, Kind.Deref, Kind.Addr, Kind.Field:
-            walk_instantiate(x.a, names, args)
+            walk_instantiate(x.a, mono)
             break
         case Kind.Var:
-            walk_instantiate(x.b, names, args)
+            walk_instantiate(x.b, mono)
             break
         case Kind.StructLit:
-            for i in 0..x.kids.len {
-                walk_instantiate(x.kids[i], names, args)
+            for i in 0..ast.NODES[n].kids.len {
+                walk_instantiate(ast.NODES[n].kids[i], mono)
             }
             break
         default:
@@ -5927,7 +5959,7 @@ fn instantiate_nested() {
         for i in 0..n {
             let f = MONOS[i].fn_
             let before = MONOS.len
-            walk_instantiate(ast.NODES[f].b, ast.EXTRA[ast.ex(f)].strs, MONOS[i].args)
+            walk_instantiate(ast.NODES[f].b, i)
             if MONOS.len > before {
                 added = true
             }
@@ -5937,18 +5969,18 @@ fn instantiate_nested() {
 
 /** *Each selectively imported name must exist; no local name may repeat. */
 fn check_selective_imports(m: int) {
-    let ims = imports_of(MODS[m].root)
-    for i in 0..ims.len {
-        let im = ast.full(ims[i])
-        if im.kids.len == 0 {
+    let ims_slot = imports_slot(MODS[m].root)
+    for i in 0..IMPORT_LISTS[ims_slot].len {
+        let im = ast.full(IMPORT_LISTS[ims_slot][i])
+        if ast.NODES[IMPORT_LISTS[ims_slot][i]].kids.len == 0 {
             continue
         }
         let tm = find_mod(im.name)
-        for k in 0..im.kids.len {
-            let src = ast.INFO[im.kids[k]].name
-            let local = ast.EXTRA[ast.ex(im.kids[k])].text
+        for k in 0..ast.NODES[IMPORT_LISTS[ims_slot][i]].kids.len {
+            let src = ast.INFO[ast.NODES[IMPORT_LISTS[ims_slot][i]].kids[k]].name
+            let local = ast.EXTRA[ast.ex(ast.NODES[IMPORT_LISTS[ims_slot][i]].kids[k])].text
             for j in 0..k {
-                if ast.EXTRA[ast.ex(im.kids[j])].text == local {
+                if ast.EXTRA[ast.ex(ast.NODES[IMPORT_LISTS[ims_slot][i]].kids[j])].text == local {
                     err(im.loc, "duplicate import name '{{local}}'")
                 }
             }
@@ -6013,7 +6045,7 @@ fn c_plain_struct(t: int) -> bool {
     if t == NO_TYPE || tk(t) != TK.Struct {
         return false
     }
-    let fts = types.TYPES[t].field_types
+    let fts = &types.TYPES[t].field_types
     if fts.len == 0 {
         return false
     }
@@ -6065,7 +6097,7 @@ fn c_callback_type(t: int) -> bool {
     if tk(t) != TK.Proc {
         return false
     }
-    let ps = types.TYPES[t].params
+    let ps = &types.TYPES[t].params
     for k in 0..ps.len {
         if !(tk(ps[k]) == TK.Bool || c_scalar_type(ps[k])) {
             return false
@@ -6108,7 +6140,7 @@ fn check_c_fn(d: int) {
     if name == "main" {
         err(x.loc, "#[c] cannot apply to main")
     }
-    if x.strs.len > 0 {
+    if ast.EXTRA[ast.ex(d)].strs.len > 0 {
         err(x.loc, "#[c] fn '{{name}}' must not be generic")
     }
     let body = x.b
@@ -6117,7 +6149,7 @@ fn check_c_fn(d: int) {
     }
     let ft = x.ty
     if ft != NO_TYPE {
-        let ps = types.TYPES[ft].params
+        let ps = &types.TYPES[ft].params
         for k in 0..ps.len {
             if !c_param_type(ps[k]) {
                 err(x.loc, "#[c] fn '{{name}}': parameter {{k + 1}} has a type C cannot take (use a number, bool, string, [] or &[] or &mut [] of numbers or bools, a struct of numbers and bools, or a fn of numbers and bools)")
@@ -6217,7 +6249,7 @@ fn typecheck_modules() -> int {
     STRUCT_INSTS = []int {}
     GVARS = []GVar {}
     next_clos_id = 1
-    cur_tparams = []string {}
+    cur_tp_decl = NONE
     cur_clos = NONE
     clos_scope = -1
     clos_stack = []int {}
@@ -6258,13 +6290,13 @@ fn typecheck_modules() -> int {
             fn_type_of(d)
             let x = ast.full(d)
             if (x.op & 2) != 0 {
-                if x.kids.len != 0 {
+                if ast.NODES[d].kids.len != 0 {
                     err(x.loc, "#[test] fn '{{x.name}}' must take no parameters")
                 }
                 if x.a != NONE {
                     err(x.loc, "#[test] fn '{{x.name}}' must not return a value")
                 }
-                if x.strs.len > 0 {
+                if ast.EXTRA[ast.ex(d)].strs.len > 0 {
                     err(x.loc, "#[test] fn '{{x.name}}' must not be generic")
                 }
             }
@@ -6373,15 +6405,16 @@ fn reset() {
     MODS = []Module {}
     Gcur = 0
     Gerr = 0
-    IMPORTS_BY_PROGRAM = map.new([]int {})
-    IMPORTS_BUILT_AT = map.new(-1)
+    IMPORT_LISTS = [][]int {}
+    IMPORT_BUILT_AT = []int {}
+    IMPORT_SLOT_OF = map.new(-1)
     scopes_clear()
     cur_ret = NO_TYPE
     loop_depth = 0
     switch_depth = 0
     cur_async = false
     cur_mod_name = ""
-    cur_tparams = []string {}
+    cur_tp_decl = NONE
     cur_clos = NONE
     clos_scope = -1
     clos_stack = []int {}

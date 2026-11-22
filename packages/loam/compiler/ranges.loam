@@ -457,7 +457,7 @@ fn walk(n: int) {
 }
 
 /** *Mark provably safe arithmetic, conversions and indexes in every module. */
-fn ranges_modules(roots: []int) {
+fn ranges_modules(roots: &[]int) {
     for i in 0..roots.len {
         walk(roots[i])
     }

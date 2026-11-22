@@ -451,7 +451,7 @@ fn is_send(t: int) -> bool {
         if TYPES[t].no_send != 0 {
             return false
         }
-        let fts = TYPES[t].field_types
+        let fts = &TYPES[t].field_types
         for i in 0..fts.len {
             if !is_send(fts[i]) {
                 return false
@@ -492,7 +492,7 @@ fn needs_drop(t: int) -> bool {
         return needs_drop(TYPES[t].elem)
     }
     if k == TK.Struct {
-        let fts = TYPES[t].field_types
+        let fts = &TYPES[t].field_types
         for i in 0..fts.len {
             if needs_drop(fts[i]) {
                 return true
@@ -514,7 +514,7 @@ fn owns_string(t: int) -> bool {
         return owns_string(TYPES[t].elem)
     }
     if k == TK.Struct {
-        let fts = TYPES[t].field_types
+        let fts = &TYPES[t].field_types
         for i in 0..fts.len {
             if owns_string(fts[i]) {
                 return true
@@ -545,7 +545,7 @@ fn arg_transfers(t: int) -> bool {
         return arg_transfers(TYPES[t].elem)
     }
     if k == TK.Struct {
-        let fts = TYPES[t].field_types
+        let fts = &TYPES[t].field_types
         for i in 0..fts.len {
             if !needs_drop(fts[i]) {
                 continue
@@ -588,7 +588,7 @@ fn name_of(t: int, symbol: bool) -> string {
     if t == NO_TYPE {
         return "<unknown>"
     }
-    let x = TYPES[t]
+    let x = &TYPES[t]
     switch x.kind {
         case TK.Void:
             return "void"
@@ -683,7 +683,7 @@ fn type_c_name(t: int) -> string {
     if t == NO_TYPE || TYPES[t].kind != TK.Struct {
         return "int64_t"
     }
-    let x = TYPES[t]
+    let x = &TYPES[t]
     let mut b = []u8 {}
     if x.has_cname {
         buf.push_str(&mut b, x.cname)
