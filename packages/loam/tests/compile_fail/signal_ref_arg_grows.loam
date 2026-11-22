@@ -1,0 +1,18 @@
+// A signal's value passed by reference to a fn that may create signals: the
+// store could move under the callee's parameter.
+import "std:fmt"
+import "zeus"
+
+struct Doc {
+    size: Box<int>,
+}
+
+fn grow(d: &Doc) -> int {
+    let s = zeus.signal(1)
+    return *d.size + s.get()
+}
+
+fn main() {
+    let doc = zeus.signal(Doc { size: Box::new(3) })
+    fmt.println(grow(doc.get()))
+}

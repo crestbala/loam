@@ -1,0 +1,15 @@
+// `set` frees the value it replaces: a reference read from `get()` before it
+// would point at freed memory, so it cannot be held across the write.
+import "std:fmt"
+import "zeus"
+
+struct Doc {
+    size: Box<int>,
+}
+
+fn main() {
+    let doc = zeus.signal(Doc { size: Box::new(3) })
+    let size = &doc.get().size
+    doc.set(Doc { size: Box::new(4) })
+    fmt.println(**size)
+}
