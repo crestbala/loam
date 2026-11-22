@@ -579,12 +579,12 @@ fn MenuItem(p: MenuItemProps) -> Node {
     // controller. A pick closes the menu the way everything else does. The
     // action is interned once; `run` and the enter key each wrap the id, so
     // the two triggers share one owner (a closure value has exactly one).
-    let action = intern_fn(fn() {
+    let action = share_handler(result.some(fn() {
         if !off {
             emit(click)
             active.set(-1)
         }
-    })
+    }))
     fn run() {
         invoke_fn(action)
     }
@@ -1131,14 +1131,8 @@ fn Navbar(brand: string, dark: bool = true) -> Node {
 
 /** *Docs-style nav item: muted text, a raised fill when active, 36px tall. */
 fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
-    fn active() -> bool {
-        return page.get() == index
-    }
-    // `active()` is called in props and in the trailing block: hoist the
-    // result once. Calling the closure borrows it, but a thunk the checker
-    // wraps around a prop value would capture (move) it instead, and the
-    // trailing block captures it too — one owner each.
-    let is_active = active()
+    // Each prop is its own thunk and reads `page` itself (Copy), so the fill
+    // and the text colour follow the active page.
     return Box(
         style = Style(
             height = px(36),
@@ -1148,7 +1142,7 @@ fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
             paddingX = Space.Xs,
             radius = RAD_CONTROL,
             cursor = "pointer",
-            background = if is_active { raised() } else { paper() },
+            background = if page.get() == index { raised() } else { paper() },
         ),
         on_click = fn() => page.set(index),
         role = "button",
@@ -1156,7 +1150,7 @@ fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
     ) {
         Text(
             label,
-            style = Style(font = FONT_BODY, ellipsis = true, color = if is_active {
+            style = Style(font = FONT_BODY, ellipsis = true, color = if page.get() == index {
                 ink()
             } else {
                 mute()
@@ -1504,17 +1498,9 @@ fn CalWeekRow() -> Node {
 }
 
 fn CalCell(y: Signal<int>, m: Signal<int>, d: Signal<int>, open: Signal<bool>, idx: int) -> Node {
-    // controller. Fill, label and text colour all track y / m / d. `day`
-    // is only called (never captured by another closure), so sharing it is
-    // a borrow; `picked` and `pick` inline the same read over Copy captures
-    // instead of capturing `day` a second time.
-    fn day() -> int {
-        return cal_day_at(y.get(), m.get(), idx)
-    }
-    fn picked() -> bool {
-        let dd = cal_day_at(y.get(), m.get(), idx)
-        return dd > 0 && d.get() == dd
-    }
+    // controller. Fill, label and text colour all track y / m / d. Each prop
+    // is its own thunk, so each reads through the module-level helpers over
+    // Copy state: no closure is captured twice.
     fn pick() {
         let dd = cal_day_at(y.get(), m.get(), idx)
         if dd > 0 {
@@ -1522,12 +1508,6 @@ fn CalCell(y: Signal<int>, m: Signal<int>, d: Signal<int>, open: Signal<bool>, i
             open.set(false)
         }
     }
-    // `picked()` / `day()` are called in props and again in the trailing
-    // block: hoist the results once (a call borrows, but the block would
-    // capture the closures a second time). The cell builds once, so freezing
-    // the values here matches the original evaluation order.
-    let is_picked = picked()
-    let dayv = day()
 
     // view. The picked day is the grid's one tab stop while the sheet is
     // open, and takes focus as the pick moves (opening lands on it).
@@ -1541,19 +1521,31 @@ fn CalCell(y: Signal<int>, m: Signal<int>, d: Signal<int>, open: Signal<bool>, i
             paddingX = GAP_HAIR,
             radius = RAD_LG,
             cursor = "pointer",
-            background = if is_picked { accent() } else { plate() },
+            background = if cal_picked(y, m, d, idx) { accent() } else { plate() },
         ),
         on_click = pick,
         role = "button",
-        label = if dayv == 0 { "" } else { "{{dayv}}" },
-        roving = is_picked && open.get(),
+        label = cal_day_label(y, m, idx),
+        roving = cal_picked(y, m, d, idx) && open.get(),
         rovingGrab = true,
     ) {
         Text(
-            if dayv > 0 { "{{dayv}}" } else { "" },
-            style = Style(font = FONT_BODY, color = if is_picked { on_ink() } else { ink() }),
+            cal_day_label(y, m, idx),
+            style = Style(font = FONT_BODY, color = if cal_picked(y, m, d, idx) { on_ink() } else { ink() }),
         )
     }
+}
+
+/** *Cell `idx` shows the picked day. */
+fn cal_picked(y: Signal<int>, m: Signal<int>, d: Signal<int>, idx: int) -> bool {
+    let dd = cal_day_at(y.get(), m.get(), idx)
+    return dd > 0 && d.get() == dd
+}
+
+/** *Cell `idx`'s day number, or empty outside the month. */
+fn cal_day_label(y: Signal<int>, m: Signal<int>, idx: int) -> string {
+    let dd = cal_day_at(y.get(), m.get(), idx)
+    return if dd == 0 { "" } else { "{{dd}}" }
 }
 
 /** *One 7×6 grid for whichever month `m` names: 42 fixed cells whose content */
@@ -1992,10 +1984,10 @@ fn PromptDialog(open: Signal<bool>, value: Signal<string>, p: PromptDialogProps)
     // `ok` runs from the Enter key and from the confirm button: intern it
     // once and wrap the id twice (a Copy), instead of moving one closure
     // into two owners.
-    let ok_id = intern_fn(fn() {
+    let ok_id = share_handler(result.some(fn() {
         open.set(false)
         emit_with(submit, value.get())
-    })
+    }))
     return Dialog(open, title = ptitle) {
         if pbody.len > 0 {
             Text(pbody, style = Style(wrap = true, font = FONT_BODY, color = mute()))
@@ -2166,13 +2158,13 @@ fn TreeRow(
     // `toggle` runs from two key bindings and the chevron: intern it once
     // and wrap the id (a Copy) at each trigger, instead of moving one
     // closure into three owners.
-    let toggle_id = intern_fn(fn() {
+    let toggle_id = share_handler(result.some(fn() {
         let was = int_has(peek(open), index)
         open.set(int_toggle(peek(open), index))
         if !was {
             opened(index)
         }
-    })
+    }))
     fn toggle() {
         invoke_fn(toggle_id)
     }
@@ -2969,12 +2961,26 @@ fn carousel_place(sources: Signal<[]string>, index: Signal<int>) -> string {
     return "{{i + 1}} / {{n}}"
 }
 
+/** *The current image's height at the frame width, capped at `cap` (when */
+/** *above 0); `tall` until the image decodes. */
+fn carousel_frame_h(img_w: Signal<int>, img_h: Signal<int>, frame_w: Signal<int>, tall: int, cap: int) -> int {
+    let w = img_w.get()
+    let h = img_h.get()
+    let fw = frame_w.get()
+    if w <= 0 || h <= 0 || fw <= 0 {
+        return tall
+    }
+    let fit_h = fw * h / w
+    if fit_h <= 0 {
+        return tall
+    }
+    return if cap > 0 && fit_h > cap { cap } else { fit_h }
+}
+
 fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
     let index = signal(0)
     let frame_w = signal(0)
     let tall = if p.height > 0 { p.height } else { 240 }
-    // Hoisted: `frame_h` would otherwise capture `p` for one int field while
-    // the trailing block captures it too. Copy it out once instead.
     let capheight = p.height
     // The current image's laid-out size, for its aspect ratio; 0 until the
     // host decodes it.
@@ -2984,21 +2990,8 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
     // The clamped index is read through module fns over Copy signals
     // (`carousel_shift`, `carousel_current`, `carousel_place`), so any number
     // of closures can call them. The dots jump with `carousel_jump`.
-    // The current image's height at the frame width, capped at `height`;
-    // `tall` until the image decodes.
-    fn frame_h() -> int {
-        let w = img_w.get()
-        let h = img_h.get()
-        let fw = frame_w.get()
-        if w <= 0 || h <= 0 || fw <= 0 {
-            return tall
-        }
-        let fit_h = fw * h / w
-        if fit_h <= 0 {
-            return tall
-        }
-        return if capheight > 0 && fit_h > capheight { capheight } else { fit_h }
-    }
+    // The frame's height is `carousel_frame_h` over Copy state, so each
+    // prop thunk that reads it follows the decoded image.
     // A shorter list must not leave the page past the last slide.
     effect(fn() {
         let n = sources.get().len
@@ -3055,10 +3048,6 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
         }),
     }
 
-    // `frame_h()` runs in props and twice more in the trailing block: hoist
-    // the value once (the block runs once; a call borrows, but the block
-    // would capture the closure a second time).
-    let frame_hv = frame_h()
     return Box(
         style = Style(direction = Direction.Column, gap = Space.Exs, width = pct(100)),
         restyle = cstyle,
@@ -3069,7 +3058,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
         Box(
             style = Style(
                 width = pct(100),
-                height = px(frame_hv),
+                height = px(carousel_frame_h(img_w, img_h, frame_w, tall, capheight)),
                 overflow = Overflow.Hidden,
                 radius = RAD_LG,
                 background = raised(),
@@ -3111,7 +3100,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                     label = "Slides",
                     style = Style(
                         width = pct(100),
-                        height = px(frame_hv),
+                        height = px(carousel_frame_h(img_w, img_h, frame_w, tall, capheight)),
                         shiftX = -carousel_shift(sources, index, frame_w),
                         transition = MOTION_ENTER,
                     ),
@@ -3126,7 +3115,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                                 top = 0,
                                 left = i * frame_w.get(),
                                 width = px(frame_w.get()),
-                                height = px(frame_hv),
+                                height = px(carousel_frame_h(img_w, img_h, frame_w, tall, capheight)),
                             ),
                             fit = p.fit,
                             label = "Slide {{i + 1}}",
@@ -3319,6 +3308,32 @@ fn TableRowCols(cols: []string, spec: []TableCol, p: TableRowProps) -> Node {
     return shell
 }
 
+/** *true when `a` and `b` show the same cells in the same order. */
+fn rows_in_order<T>(a: &[]T, b: &[]T, cells: &fn(T) -> []string) -> bool {
+    if a.len != b.len {
+        return false
+    }
+    for i in 0..a.len {
+        if !fmt.eq(cells_key(cells(a[i])), cells_key(cells(b[i]))) {
+            return false
+        }
+    }
+    return true
+}
+
+/** *Index of the row whose cells key is `k` in `rows` (-1 when it is gone). */
+/** *Resolved at click time: a sort moves the row node, so the index it was */
+/** *built with is not where it sits now. */
+fn table_index_of<T>(rows: Signal<[]T>, cells: &fn(T) -> []string, k: string) -> int {
+    let xs = rows.get()
+    for i in 0..xs.len {
+        if fmt.eq(cells_key(cells(xs[i])), k) {
+            return i
+        }
+    }
+    return -1
+}
+
 /** *Extras for `Table`. */
 struct TableProps {
     /** *Sort state (see `TableColsProps`). A change rewrites `rows` into that */
@@ -3345,12 +3360,12 @@ fn Table<T>(spec: []TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: Ta
     let hover = p.hover
     // One owner for `cells`: an interned mapper over the rows by index, owned
     // by this table. The sort and every row read it by id.
-    let mapper = intern_fn(fn() {
+    let mapper = share_handler(result.some(fn() {
         let xs = peek(rows)
         if table_cells_row >= 0 && table_cells_row < xs.len {
             table_cells_out = cells(xs[table_cells_row])
         }
-    })
+    }))
     let pick = share_pick(p.on_pick)
 
     effect(|| {

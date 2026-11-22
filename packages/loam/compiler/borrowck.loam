@@ -1683,7 +1683,12 @@ fn check_expr(n: int, as_move: bool) -> bool {
         case Kind.Addr:
             let path = path_of(ast.NODES[n].a)
             if path.len > 0 {
-                if check_dangling(find_b(root_of_path(path)), ast.INFO[n].loc) {
+                let root_binding = find_b(root_of_path(path))
+                // Borrowing a `#[must_check]` value to inspect it reads it.
+                if root_binding >= 0 && BINDINGS[root_binding].must_check {
+                    BINDINGS[root_binding].checked = true
+                }
+                if check_dangling(root_binding, ast.INFO[n].loc) {
                     return true
                 }
                 let before = head_id()
