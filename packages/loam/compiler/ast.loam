@@ -453,7 +453,9 @@ fn empty_extra() -> NodeExtra {
 }
 
 /** *Store a built node; returns its index. */
-fn add(n: NodeBuild) -> int {
+fn add(n_in: NodeBuild) -> int {
+    // Split into the arenas: each list moves to its slot.
+    let mut n = n_in
     let mut extra = 0
     if n.has_text ||
         n.has_doc ||
@@ -480,8 +482,8 @@ fn add(n: NodeBuild) -> int {
             text: n.text,
             doc: n.doc,
             fnum: n.fnum,
-            kids2: n.kids2,
-            strs: n.strs,
+            kids2: take(n.kids2),
+            strs: take(n.strs),
             sname: n.sname,
             has_sname: n.has_sname,
             cbuiltin: n.cbuiltin,
@@ -492,8 +494,8 @@ fn add(n: NodeBuild) -> int {
             ch: n.ch,
             clos_id: n.clos_id,
             conv: n.conv,
-            caps: n.caps,
-            cap_types: n.cap_types,
+            caps: take(n.caps),
+            cap_types: take(n.cap_types),
         })
         extra = EXTRA.len - 1
     }
@@ -506,7 +508,7 @@ fn add(n: NodeBuild) -> int {
         ty: n.ty,
         res: n.res,
         op: n.op,
-        kids: n.kids,
+        kids: take(n.kids),
     })
     push(INFO, NodeInfo {
         loc: n.loc,

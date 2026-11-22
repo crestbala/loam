@@ -108,20 +108,21 @@ fn home() -> string {
         HOME = sys.env("LOAM_HOME")
         if HOME.len == 0 {
             let exe = exe_path()
-            HOME = if exe.len > 0 { parent_dir(parent_dir(exe)) } else { "." }
+            let d = if exe.len > 0 { parent_dir(parent_dir(exe)) } else { sys.cwd() }
+            HOME = if d.len > 0 { d } else { "." }
         }
     }
     return HOME
 }
 
 fn std_dir() -> string {
-    return "{{home()}}/packages/loam/std"
+    return join2(home(), "packages/loam/std")
 }
 
 /** *Where loamc caches the C objects it compiles once (the Zeus hosts, */
 /** *`#![c_source]` files). `nob clean` removes it. */
 fn obj_dir() -> string {
-    return "{{home()}}/obj"
+    return join2(home(), "obj")
 }
 
 /** *The framework roots a build always searches, after `LOAM_PATH`. */
@@ -131,7 +132,7 @@ fn default_roots() -> string {
     let mut s = ""
     for i in 0..ps.len {
         let sep = if i > 0 { list_sep() } else { "" }
-        s = "{{s}}{{sep}}{{h}}/packages/{{ps[i]}}"
+        s = "{{s}}{{sep}}{{join2(h, \"packages/{{ps[i]}}\")}}"
     }
     return s
 }

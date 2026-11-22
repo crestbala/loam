@@ -24,7 +24,7 @@ fn append_file(p: string, s: string) {
 }
 
 /** *Wait for the burst and print what it named, as `hit` lines the caller greps. */
-fn report(h: int, roots: []string, label: string, wait_ms: int) {
+fn report(h: int, roots: &[]string, label: string, wait_ms: int) {
     let hits = zeli.watch_batch(h, roots, wait_ms)
     fmt.println("case", label)
     if hits.len == 0 {
