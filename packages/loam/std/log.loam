@@ -22,7 +22,7 @@
 //
 // The level comes from `LOAM_LOG` (`debug`, `info`, `success`, `warn`,
 // `error`, `off`; default `info`) on hosts with an environment, or
-// `log.set_level("debug")` from code. The last `KEEP` records stay in memory for `records()`, and
+// `log.set_level("debug")` from code. The last `KEEP` records stay in memory for `count()` / `record(i)`, and
 // `listen(cb)` sees each one as it is written (`devtools.LogPanel` does).
 // Records are plain module state: write them from the UI / main thread, not
 // from `std:thread` workers.
@@ -43,7 +43,7 @@ struct Record {
     msg: string,
 }
 
-/** *Records kept in memory for `records()`. */
+/** *Records kept in memory for `count` / `record`. */
 const KEEP: int = 500
 
 const L_DEBUG: int = 0
@@ -293,16 +293,22 @@ fn stamp(ms: int) -> string {
     return "+{{ms / 1000}}.{{f}}s"
 }
 
-/** *The most recent records (up to `KEEP`), oldest first. */
-fn records() -> []Record {
-    if kept.len <= KEEP {
-        return kept
+/** *How many recent records `record` reads (at most `KEEP`). */
+fn count() -> int {
+    if kept.len < KEEP {
+        return kept.len
     }
-    let mut out = []Record {}
-    for i in kept.len - KEEP..kept.len {
-        push(out, kept[i])
+    return KEEP
+}
+
+/** *Recent record `i`, oldest first, for `i` in `0..count()`. An index into */
+/** *the one kept buffer: nothing is copied. */
+fn record(i: int) -> Record {
+    let n = count()
+    if i < 0 || i >= n {
+        panic("log.record index out of range")
     }
-    return out
+    return kept[kept.len - n + i]
 }
 
 /** *Drop the kept records (listeners and the level are unchanged). */
