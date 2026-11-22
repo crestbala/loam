@@ -269,7 +269,7 @@ fn lines(s: string) -> []string {
 }
 
 /** *`parts` with `sep` between each pair. */
-fn join(parts: []string, sep: string) -> string {
+fn join(parts: &[]string, sep: string) -> string {
     let mut x = []int {}
     for i in 0..parts.len {
         if i > 0 {

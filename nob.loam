@@ -1220,7 +1220,7 @@ fn program_jobs() -> []Job {
     let mut out = []Job {}
     let groups = [][]Job { pass_jobs(), example_jobs(), oob_jobs(), draw_jobs(), argv_jobs(), fs_jobs(), watch_jobs() }
     for g in 0..groups.len {
-        let js = groups[g]
+        let js = &groups[g]
         for i in 0..js.len {
             push(out, js[i])
         }

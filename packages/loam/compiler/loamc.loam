@@ -213,7 +213,12 @@ fn cc() -> []string {
             }
         }
     }
-    return CC
+    // Callers append their arguments: each gets its own list of the words.
+    let mut words_out = []string {}
+    for i in 0..CC.len {
+        push(words_out, CC[i])
+    }
+    return words_out
 }
 
 /** *The C compiler is clang (a shard build's precompiled header is clang's */
@@ -504,7 +509,7 @@ fn module_uses_c(m: int) -> bool {
     if root == ast.NONE {
         return false
     }
-    let decls = ast.NODES[root].kids
+    let decls = &ast.NODES[root].kids
     for i in 0..decls.len {
         let d = decls[i]
         if ast.NODES[d].kind == Kind.Fn && codegen.c_sym_of(d).len > 0 && dce.keep(d) &&
@@ -620,7 +625,7 @@ fn expand_c_arg(arg: string, cflags: bool, out: &mut []string) -> bool {
 /** *headers beside it are dependencies; the object's name hashes the path */
 /** *and flags, so two flag sets never share an object. */
 fn c_source_obj(loam_path: string, d: int, link: &mut []string) -> bool {
-    let args = ast.EXTRA[ast.ex(d)].strs
+    let args = &ast.EXTRA[ast.ex(d)].strs
     let line = ast.INFO[d].loc.line
     let slash = str.last_index_of_byte(loam_path, '/')
     let srcdir = if slash >= 0 { str.slice(loam_path, 0, slash) } else { "." }
@@ -676,7 +681,7 @@ fn c_inputs(link: &mut []string) -> bool {
             if root == ast.NONE || !module_uses_c(m) {
                 continue
             }
-            let kids = ast.NODES[root].kids
+            let kids = &ast.NODES[root].kids
             for i in 0..kids.len {
                 let d = kids[i]
                 if ast.NODES[d].kind != Kind.CDir || ast.NODES[d].op != pass {
@@ -694,7 +699,7 @@ fn c_inputs(link: &mut []string) -> bool {
                     }
                     continue
                 }
-                let args = ast.EXTRA[ast.ex(d)].strs
+                let args = &ast.EXTRA[ast.ex(d)].strs
                 for k in 0..args.len {
                     if !expand_c_arg(args[k], false, link) {
                         return cdir_error(typecheck.MODS[m].path, ast.INFO[d].loc.line, "#![c_link] argument '{{args[k]}}' names no library pkg-config could look up")
@@ -727,7 +732,7 @@ fn binding_libs(link: &mut []string) {
         if root == ast.NONE {
             continue
         }
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             if ast.NODES[d].kind != Kind.Fn || codegen.c_sym_of(d).len == 0 {
@@ -1187,7 +1192,7 @@ fn client_c_ok() -> bool {
         if root == ast.NONE {
             continue
         }
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             if ast.NODES[d].kind != Kind.Fn || codegen.c_sym_of(d).len == 0 || !dce.keep(d) {
@@ -1804,7 +1809,7 @@ fn print_ffi_report() {
         let full = typecheck.MODS[m].path
         let file = if str.starts_with(full, here) { str.slice_from(full, here.len) } else { full }
         let mut lines = []string {}
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             if ast.NODES[d].kind != Kind.Fn {

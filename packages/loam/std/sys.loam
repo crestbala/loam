@@ -628,15 +628,15 @@ fn read(path: string) -> Result<string> {
 }
 
 /** *Write the bytes of `b` to `path` without building a string first (see */
-/** *`std:buf`). `0` on success. Native only; wasm returns `1`. By value: the */
-/** *call shares the buffer (one refcount bump, no byte copy). */
-fn write_bytes(path: string, b: []u8) -> int {
+/** *`std:buf`). `0` on success. Native only; wasm returns `1`. Borrowed: no */
+/** *byte copy, and the caller keeps the buffer. */
+fn write_bytes(path: string, b: &[]u8) -> int {
     return write_bytes_os(path, b)
 }
 
 /** *Native `write_bytes`: one `fwrite` of the buffer, like the C it replaces. */
 #[os("posix", "windows")]
-fn write_bytes_os(path: string, b: []u8) -> int {
+fn write_bytes_os(path: string, b: &[]u8) -> int {
     let f = c_fopen(path, "wb")
     if f == 0 {
         return 1
@@ -650,7 +650,7 @@ fn write_bytes_os(path: string, b: []u8) -> int {
 
 /** *No filesystem on wasm: nothing is written. */
 #[os("wasm")]
-fn write_bytes_os(path: string, b: []u8) -> int {
+fn write_bytes_os(path: string, b: &[]u8) -> int {
     return 1
 }
 

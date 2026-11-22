@@ -342,24 +342,28 @@ fn elem_of(t: int) -> int {
     return types.TYPES[t].elem
 }
 
-/** *The generic instance being emitted: its type parameters and arguments, */
-/** *and its C name ("" when not an instance). */
-let mut SUBST_NAMES: []string = []string {}
-let mut SUBST_ARGS: []int = []int {}
+/** *The generic instance being emitted, an index into `typecheck.MONOS` (-1 */
+/** *when none): its fn's type parameters and its args are read there. Plus */
+/** *its C name ("" when not an instance). */
+let mut SUBST_MONO: int = -1
 let mut CNAME_OVERRIDE: string = ""
 
 /** *`t` with the instance's parameters substituted. Only a type that names a */
 /** *parameter is rebuilt: substituting any other gives an equal type. */
 fn resolve(t: int) -> int {
-    if t == NO_TYPE || SUBST_NAMES.len == 0 || !typecheck.type_has_param(t) {
+    if t == NO_TYPE || !subst_active() || !typecheck.type_has_param(t) {
         return t
     }
-    let s = typecheck.subst_type(t, SUBST_NAMES, SUBST_ARGS)
+    let f = typecheck.MONOS[SUBST_MONO].fn_
+    let s = typecheck.subst_type(t, &ast.EXTRA[ast.ex(f)].strs, &typecheck.MONOS[SUBST_MONO].args)
     if s != NO_TYPE && types.TYPES[s].kind == TK.Param && types.TYPES[s].has_name {
-        let n = if SUBST_NAMES.len < SUBST_ARGS.len { SUBST_NAMES.len } else { SUBST_ARGS.len }
+        let nn = ast.EXTRA[ast.ex(f)].strs.len
+        let na = typecheck.MONOS[SUBST_MONO].args.len
+        let n = if nn < na { nn } else { na }
         for i in 0..n {
-            if SUBST_NAMES[i] == types.TYPES[s].name && SUBST_ARGS[i] != NO_TYPE {
-                return resolve(SUBST_ARGS[i])
+            let arg = typecheck.MONOS[SUBST_MONO].args[i]
+            if ast.EXTRA[ast.ex(f)].strs[i] == types.TYPES[s].name && arg != NO_TYPE {
+                return resolve(arg)
             }
         }
     }
@@ -430,7 +434,7 @@ fn ctype(t0: int) -> string {
             break
     }
     // Memoized only where no substitution could reach inside it.
-    if SUBST_NAMES.len == 0 {
+    if !subst_active() {
         while CTYPE_READY.len < types.TYPES.len {
             push(CTYPE_READY, false)
             push(CTYPE_MEMO, "")
@@ -506,7 +510,7 @@ fn key_walk(h0: i64, t: int) -> i64 {
 }
 
 fn handle_key(t: int) -> i64 {
-    let memo = SUBST_NAMES.len == 0 && t >= 0
+    let memo = !subst_active() && t >= 0
     if memo && t < HKEY_MEMO.len && HKEY_MEMO[t] != 0 {
         return HKEY_MEMO[t]
     }
@@ -893,11 +897,9 @@ fn value_key(t0: int, place: string, b: string) {
             w("loam_key_push_addr({{b}}, (uint64_t)(uintptr_t)({{place}}).fn, 70); ")
             break
         case TK.Struct:
-            let names = types.TYPES[t].field_names
-            let fts = types.TYPES[t].field_types
-            vk_lit(b, "R{{names.len}}{")
-            for fi in 0..names.len {
-                value_key(fts[fi], "{{place}}.{{cid(names[fi])}}", b)
+            vk_lit(b, "R{{types.TYPES[t].field_names.len}}{")
+            for fi in 0..types.TYPES[t].field_names.len {
+                value_key(types.TYPES[t].field_types[fi], "{{place}}.{{cid(types.TYPES[t].field_names[fi])}}", b)
             }
             vk_lit(b, "}")
             break
@@ -959,9 +961,8 @@ fn ve_deep(t0: int) -> bool {
             return false
         }
         push(VK_STACK, t)
-        let fts = types.TYPES[t].field_types
-        for i in 0..fts.len {
-            if ve_deep(fts[i]) {
+        for i in 0..types.TYPES[t].field_types.len {
+            if ve_deep(types.TYPES[t].field_types[i]) {
                 pop(VK_STACK)
                 return true
             }
@@ -993,12 +994,10 @@ fn value_eq(t0: int, a: string, b: string) {
         case TK.Struct:
             push(VK_STACK, t)
             w("(1")
-            let names = types.TYPES[t].field_names
-            let fts = types.TYPES[t].field_types
-            for fi in 0..names.len {
+            for fi in 0..types.TYPES[t].field_names.len {
                 w(" && ")
-                let f = cid(names[fi])
-                value_eq(fts[fi], "{{a}}.{{f}}", "{{b}}.{{f}}")
+                let f = cid(types.TYPES[t].field_names[fi])
+                value_eq(types.TYPES[t].field_types[fi], "{{a}}.{{f}}", "{{b}}.{{f}}")
             }
             w(")")
             pop(VK_STACK)
@@ -3080,11 +3079,9 @@ fn se_add(t: int) {
 fn struct_body(t: int) {
     let cn = types.type_c_name(t)
     w("struct {{cn}} {\n")
-    let names = types.TYPES[t].field_names
-    let fts = types.TYPES[t].field_types
-    for i in 0..fts.len {
+    for i in 0..types.TYPES[t].field_types.len {
         w("    ")
-        var_decl(fts[i], cid(names[i]))
+        var_decl(types.TYPES[t].field_types[i], cid(types.TYPES[t].field_names[i]))
         w(";\n")
     }
     w("};\n\n")
@@ -3111,9 +3108,8 @@ fn se_emit(i: int) {
     }
     SE_STATE[i] = 1
     let t = SE_TYPES[i]
-    let fts = types.TYPES[t].field_types
-    for f in 0..fts.len {
-        se_emit_dep(fts[f])
+    for f in 0..types.TYPES[t].field_types.len {
+        se_emit_dep(types.TYPES[t].field_types[f])
     }
     struct_body(t)
     SE_STATE[i] = 2
@@ -3372,7 +3368,7 @@ fn own_leaves(t: int) -> int {
     let k = types.TYPES[t].kind
     if k == TK.Struct {
         let mut n = 0
-        let fts = types.TYPES[t].field_types
+        let fts = &types.TYPES[t].field_types
         for i in 0..fts.len {
             n = n + own_leaves(fts[i])
         }
@@ -3443,8 +3439,8 @@ fn steal(pl: string, t: int, ind: int) {
         return
     }
     if k == TK.Struct {
-        let names = types.TYPES[t].field_names
-        let fts = types.TYPES[t].field_types
+        let names = &types.TYPES[t].field_names
+        let fts = &types.TYPES[t].field_types
         for i in 0..fts.len {
             if needs_drop(fts[i]) {
                 steal("{{pl}}.{{cid(names[i])}}", fts[i], ind)
@@ -3520,11 +3516,9 @@ fn drop_place(pl: string, t: int, ind: int) {
         return
     }
     if k == TK.Struct {
-        let names = types.TYPES[t].field_names
-        let fts = types.TYPES[t].field_types
-        for i in 0..fts.len {
-            if needs_drop(fts[i]) {
-                drop_place("{{pl}}.{{cid(names[i])}}", fts[i], ind)
+        for i in 0..types.TYPES[t].field_types.len {
+            if needs_drop(types.TYPES[t].field_types[i]) {
+                drop_place("{{pl}}.{{cid(types.TYPES[t].field_names[i])}}", types.TYPES[t].field_types[i], ind)
             }
         }
     }
@@ -3582,11 +3576,9 @@ fn nested_keeps(pl: string, t: int, ind: int) {
         return
     }
     if k == TK.Struct {
-        let names = types.TYPES[t].field_names
-        let fts = types.TYPES[t].field_types
-        for i in 0..fts.len {
-            if needs_drop(fts[i]) {
-                nested_keeps("{{pl}}.{{cid(names[i])}}", fts[i], ind)
+        for i in 0..types.TYPES[t].field_types.len {
+            if needs_drop(types.TYPES[t].field_types[i]) {
+                nested_keeps("{{pl}}.{{cid(types.TYPES[t].field_names[i])}}", types.TYPES[t].field_types[i], ind)
             }
         }
     }
@@ -3624,8 +3616,8 @@ fn nested_transfers(pl: string, t: int, ind: int) {
         return
     }
     if k == TK.Struct {
-        let names = types.TYPES[t].field_names
-        let fts = types.TYPES[t].field_types
+        let names = &types.TYPES[t].field_names
+        let fts = &types.TYPES[t].field_types
         for i in 0..fts.len {
             if needs_drop(fts[i]) {
                 nested_transfers("{{pl}}.{{cid(names[i])}}", fts[i], ind)
@@ -4169,10 +4161,9 @@ fn call_inst(x: &Inst) {
         w_ctype(ret)
         w("(*)(void *")
         if is_proc {
-            let ps = types.TYPES[ft].params
-            for k in 0..ps.len {
+            for k in 0..types.TYPES[ft].params.len {
                 w(", ")
-                w_ctype(ps[k])
+                w_ctype(types.TYPES[ft].params[k])
             }
         }
         w(")){{fv}}.fn)({{fv}}.env")
@@ -4202,7 +4193,7 @@ fn struct_lit(x: &Inst) {
     let is_struct = tkind(t) == TK.Struct
     let cn = if is_struct { types.type_c_name(t) } else if t != NO_TYPE && types.TYPES[t].has_name { types.TYPES[t].name } else { "struct" }
     let d = lv(x.dst)
-    let names = if t != NO_TYPE { types.TYPES[t].field_names } else { []string {} }
+    let nnames = if t != NO_TYPE { types.TYPES[t].field_names.len } else { 0 }
     if x.dflt != NONE {
         // Start from the struct's default template and store only the fields
         // it does not supply.
@@ -4214,7 +4205,7 @@ fn struct_lit(x: &Inst) {
                 continue
             }
             indent(1)
-            w("{{d}}.{{cid(names[k])}} = {{lv(a)}};\n")
+            w("{{d}}.{{cid(types.TYPES[t].field_names[k])}} = {{lv(a)}};\n")
         }
     } else {
         w("{{d}} = ({{cn}}){ ")
@@ -4222,8 +4213,8 @@ fn struct_lit(x: &Inst) {
             if k > 0 {
                 w(", ")
             }
-            if k < names.len {
-                w(".{{cid(names[k])}} = {{lv(arg_of(x, k))}}")
+            if k < nnames {
+                w(".{{cid(types.TYPES[t].field_names[k])}} = {{lv(arg_of(x, k))}}")
             } else {
                 w(lv(arg_of(x, k)))
             }
@@ -4233,12 +4224,11 @@ fn struct_lit(x: &Inst) {
     // A struct that owns a string retains every refcounted leaf it was given.
     if types.string_owns && is_struct && types.owns_string(t) {
         if x.dflt != NONE {
-            let fts = types.TYPES[t].field_types
             for k in 0..x.nargs {
                 if arg_of(x, k) < 0 {
                     continue
                 }
-                nested_keeps("{{d}}.{{cid(names[k])}}", fts[k], 1)
+                nested_keeps("{{d}}.{{cid(types.TYPES[t].field_names[k])}}", types.TYPES[t].field_types[k], 1)
             }
         } else {
             nested_keeps(d, t, 1)
@@ -4685,7 +4675,7 @@ fn test_runner() {
             continue
         }
         let module_name = typecheck.MODS[m].name
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             if !is_fn(d) || (ast.NODES[d].op & dce.FN_TEST) == 0 || !dce.keep(d) {
@@ -4741,7 +4731,7 @@ fn import_nodes(m: int) -> []int {
     if root == NONE {
         return out
     }
-    let kids = ast.NODES[root].kids
+    let kids = &ast.NODES[root].kids
     for k in 0..kids.len {
         if ast.NODES[kids[k]].kind == Kind.Import {
             push(out, kids[k])
@@ -4757,7 +4747,7 @@ fn batch_mark(edges: &[][]int, m: int, seen: &mut []bool) {
         return
     }
     seen[m] = true
-    let next = edges[m]
+    let next = &edges[m]
     for i in 0..next.len {
         batch_mark(edges, next[i], seen)
     }
@@ -5146,19 +5136,19 @@ fn clos_sig(n: int, proto: bool) {
 
 fn clos_env(n: int) {
     let x = ast.ex(n)
-    let caps = ast.EXTRA[x].caps
+    let caps = &ast.EXTRA[x].caps
     if caps.len == 0 {
         return
     }
     w("struct loam_env_{{ast.EXTRA[x].clos_id}} {\n")
-    let cts = ast.EXTRA[x].cap_types
+    let cts = &ast.EXTRA[x].cap_types
     for i in 0..caps.len {
         w("    ")
         var_decl(if i < cts.len { cts[i] } else { NO_TYPE }, cid(caps[i]))
         w(";\n")
     }
     w("};\n")
-    env_drop_def("loam_env_{{ast.EXTRA[x].clos_id}}", &caps, &cts, true)
+    env_drop_def("loam_env_{{ast.EXTRA[x].clos_id}}", caps, cts, true)
 }
 
 fn closure_fn(n: int) {
@@ -5265,7 +5255,7 @@ fn const_init(e: int) {
             w("\", {{c_len(s)}}}")
             break
         case Kind.StructLit:
-            let kids = ast.NODES[e].kids
+            let kids = &ast.NODES[e].kids
             if kids.len == 0 {
                 w("{0}")
                 break
@@ -5281,7 +5271,7 @@ fn const_init(e: int) {
             w(" }")
             break
         case Kind.ArrayLit:
-            let elems = ast.NODES[e].kids
+            let elems = &ast.NODES[e].kids
             w("{ ")
             for k in 0..elems.len {
                 if k > 0 {
@@ -5366,7 +5356,7 @@ fn lit_template_decls() {
 
 fn lit_template_defs() {
     for j in 0..LT_NAMES.len {
-        let d = LT_DEFAULTS[j]
+        let d = &LT_DEFAULTS[j]
         let cn = LT_NAMES[j]
         // A template no emitted site used keeps its tentative zero (a shard
         // build has no tentative definition, so it defines the zero).
@@ -5377,7 +5367,7 @@ fn lit_template_defs() {
             continue
         }
         w("{{unit_static()}}const {{cn}} loam_dflt_{{cn}} = { ")
-        let names = types.TYPES[LT_TYPES[j]].field_names
+        let names = &types.TYPES[LT_TYPES[j]].field_names
         let mut first = true
         for k in 0..names.len {
             if k >= d.len || d[k] == NONE {
@@ -5419,22 +5409,20 @@ fn own_helpers() {
         }
         let t = SE_TYPES[i]
         let cn = SE_NAMES[i]
-        let names = types.TYPES[t].field_names
-        let fts = types.TYPES[t].field_types
         for k in 0..3 {
             let what = if k == 0 { "keep" } else if k == 1 { "rel" } else { "steal" }
             w("__attribute__((unused)) static void loam_{{what}}__{{cn}}({{cn}} *p) {\n")
-            for f in 0..fts.len {
-                if !needs_drop(fts[f]) {
+            for f in 0..types.TYPES[t].field_types.len {
+                if !needs_drop(types.TYPES[t].field_types[f]) {
                     continue
                 }
-                let pl = "p->{{cid(names[f])}}"
+                let pl = "p->{{cid(types.TYPES[t].field_names[f])}}"
                 if k == 0 {
-                    nested_keeps(pl, fts[f], 1)
+                    nested_keeps(pl, types.TYPES[t].field_types[f], 1)
                 } else if k == 1 {
-                    drop_place(pl, fts[f], 1)
+                    drop_place(pl, types.TYPES[t].field_types[f], 1)
                 } else {
-                    steal(pl, fts[f], 1)
+                    steal(pl, types.TYPES[t].field_types[f], 1)
                 }
             }
             w("}\n")
@@ -5489,9 +5477,8 @@ fn c_bindings() {
         if root == NONE {
             continue
         }
-        let decls = ast.NODES[root].kids
-        for i in 0..decls.len {
-            let d = decls[i]
+        for i in 0..ast.NODES[root].kids.len {
+            let d = ast.NODES[root].kids[i]
             if ast.NODES[d].kind != Kind.Fn || c_sym_of(d).len == 0 || !dce.keep(d) {
                 continue
             }
@@ -5673,16 +5660,22 @@ fn as_fn_tramp(d: int, proto: bool) {
     w(");\n}\n\n")
 }
 
+/** *An instance with type parameters is being emitted. */
+fn subst_active() -> bool {
+    if SUBST_MONO < 0 {
+        return false
+    }
+    let f = typecheck.MONOS[SUBST_MONO].fn_
+    return f != NONE && ast.EXTRA[ast.ex(f)].strs.len > 0
+}
+
 fn set_mono_subst(i: int) {
-    let f = typecheck.MONOS[i].fn_
-    SUBST_NAMES = if f != NONE { ast.EXTRA[ast.ex(f)].strs } else { []string {} }
-    SUBST_ARGS = typecheck.MONOS[i].args
+    SUBST_MONO = i
     CNAME_OVERRIDE = typecheck.MONOS[i].cname
 }
 
 fn clear_subst() {
-    SUBST_NAMES = []string {}
-    SUBST_ARGS = []int {}
+    SUBST_MONO = -1
     CNAME_OVERRIDE = ""
 }
 
@@ -5737,8 +5730,7 @@ fn emit_c() {
     vec_pop_reset()
     core_ops_reset()
     rt_verbs_reset()
-    PRELUDE = OUT
-    OUT = []u8 {}
+    PRELUDE = take(OUT)
     wc('\n')
 
     // Closures only from kept fn bodies, plus module-level inits.
@@ -5747,7 +5739,7 @@ fn emit_c() {
         if root == NONE {
             continue
         }
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             if is_fn(d) {
@@ -5771,7 +5763,7 @@ fn emit_c() {
             continue
         }
         let mod_name = typecheck.MODS[m].name
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             if ast.NODES[d].kind != Kind.Struct {
@@ -5862,9 +5854,8 @@ fn emit_c() {
         // Zeus, or the app) is a C seam and gets an extern prototype.
         let std_mod = typecheck.MODS[m].is_std
         let runtime_seam = std_mod && !typecheck.user_seam_mod(typecheck.MODS[m].path)
-        let decls = ast.NODES[root].kids
-        for i in 0..decls.len {
-            let d = decls[i]
+        for i in 0..ast.NODES[root].kids.len {
+            let d = ast.NODES[root].kids[i]
             if !is_fn(d) || is_generic(d) || !dce.keep(d) {
                 continue
             }
@@ -5935,9 +5926,8 @@ fn emit_c() {
                 continue
             }
             let std_mod = typecheck.MODS[m].is_std
-            let decls = ast.NODES[root].kids
-            for i in 0..decls.len {
-                let d = decls[i]
+            for i in 0..ast.NODES[root].kids.len {
+                let d = ast.NODES[root].kids[i]
                 // A user seam has a prototype above, so it can be a value too.
                 // Each `#[os]` variant gets its adapter under its own `#if`
                 // (a value names the primary, which holds the mark), so a
@@ -5999,9 +5989,8 @@ fn emit_c() {
     while m >= 0 {
         let root = typecheck.MODS[m].root
         if root != NONE {
-            let decls = ast.NODES[root].kids
-            for i in 0..decls.len {
-                let d = decls[i]
+            for i in 0..ast.NODES[root].kids.len {
+                let d = ast.NODES[root].kids[i]
                 if !is_fn(d) || is_intrinsic(d) || is_generic(d) || !dce.keep(d) {
                     continue
                 }
@@ -6066,9 +6055,8 @@ fn emit_c() {
     }
     // The header, the integer helpers, core ops and vec pushes and pops the
     // unit calls, then the unit.
-    let body = OUT
-    OUT = PRELUDE
-    PRELUDE = []u8 {}
+    let body = take(OUT)
+    OUT = take(PRELUDE)
     int_helper_defs()
     core_op_defs()
     rt_verb_defs()

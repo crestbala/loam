@@ -1,0 +1,11 @@
+// A generic body that copies its `T` cannot be instantiated at a non-Copy
+// type: `first` would hand out a second owner of the same Box.
+import "std:fmt"
+fn first<T>(v: &[]T) -> T {
+    return v[0]
+}
+fn main() {
+    let rows = []Box<int> { Box::new(1) }
+    let a = first(&rows)
+    fmt.println(*a)
+}
