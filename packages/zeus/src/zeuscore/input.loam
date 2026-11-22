@@ -343,7 +343,7 @@ fn text_under(id: int) -> string {
     if nodes.look[id].text.len > 0 {
         return nodes.look[id].text
     }
-    let kids = nodes.tree[id].kids
+    let kids = &nodes.tree[id].kids
     for i in 0..kids.len {
         let t = text_under(kids[i])
         if t.len > 0 {

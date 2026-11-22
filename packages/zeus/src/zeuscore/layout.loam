@@ -1531,7 +1531,7 @@ fn box_mark_moved() {
 /** *`arena.take_dirty_layout_nodes()`), paint-marking only what moved. Returns */
 /** *0 when there is nothing to target, leaving the caller to solve and repaint */
 /** *the whole surface. */
-fn relayout(dirty: []int) -> int {
+fn relayout(dirty: &[]int) -> int {
     if dirty.len == 0 {
         return 0
     }

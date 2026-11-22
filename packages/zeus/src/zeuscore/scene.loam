@@ -359,7 +359,7 @@ fn lower_svg(d: Draw) {
     if svgpath.sp_cache[k].ok == 0 {
         return
     }
-    let e = svgpath.sp_cache[k]
+    let e = &svgpath.sp_cache[k]
     let mut scale = float(d.w) / e.vb_w
     let sy = float(d.h) / e.vb_h
     if sy < scale {
@@ -1687,14 +1687,15 @@ fn patch_node(id: int) -> int {
         arena.paint_sy = prev_y + nodes.scrl[id].scroll_y
         arena.paint_sx = prev_x + nodes.scrl[id].scroll_x
     }
-    let kids = nodes.tree[id].kids
-    let n = kids.len
+    // Read in place: a patch writes the tree, never this node's children.
+    let n = nodes.tree[id].kids.len
     let mut ok = 1
     for i in 0..n {
-        if op_len_len(kids[i]) == 0 && node_culled(kids[i]) != 0 {
+        let c = nodes.tree[id].kids[i]
+        if op_len_len(c) == 0 && node_culled(c) != 0 {
             continue
         }
-        if ok != 0 && patch_node(kids[i]) == 0 {
+        if ok != 0 && patch_node(c) == 0 {
             ok = 0
         }
     }
@@ -1710,7 +1711,7 @@ fn patch_node(id: int) -> int {
 
 /** *1 when a floater (a z-indexed node or an overlay) lives under `id`. */
 fn has_floater_inside(id: int) -> int {
-    let kids = nodes.tree[id].kids
+    let kids = &nodes.tree[id].kids
     for i in 0..kids.len {
         let c = kids[i]
         if c > 0 {
@@ -1914,7 +1915,7 @@ fn under_rerec(id: int) -> int {
 
 /** *Where retained offset `p` lands after the splice: shifted by every patch */
 /** *that ends at or before it. */
-fn splice_map(p: int, ord: []int) -> int {
+fn splice_map(p: int, ord: &[]int) -> int {
     let mut q = p
     let n = ord.len
     for k in 0..n {
@@ -2000,7 +2001,7 @@ fn fl_clear() {
 
 /** *Paint the gathered floaters as the section's runs. `reuse` = 1 on a patched */
 /** *frame: `old` holds the previous section (which started at `old_base`). */
-fn paint_floaters_runs(old: []Draw, old_base: int, reuse: int) {
+fn paint_floaters_runs(old: &[]Draw, old_base: int, reuse: int) {
     let n = arena.floater_id.len
     let mut ids = []int {}
     let mut starts = []int {}

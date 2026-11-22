@@ -208,14 +208,14 @@ int64_t loam_platform_native_clock_ms(void) {
 #endif
 }
 
-/* Phase 4: the one blit. `buf` is the Loam framebuffer vector handed over by
-   value — we pass its first byte and its length straight through, so not one
-   pixel is copied here. */
-int32_t loam_platform_native_blit(loam_vec buf, int32_t w, int32_t h, int32_t gen,
+/* Phase 4: the one blit. `buf` is the Loam framebuffer, borrowed — we pass its
+   first byte and its length straight through, so not one pixel is copied
+   here. */
+int32_t loam_platform_native_blit(const loam_vec *buf, int32_t w, int32_t h, int32_t gen,
                                   int32_t scale) {
     int64_t need = (int64_t)w * (int64_t)h * 4;
-    if (!blit_fn || !buf.ptr || w <= 0 || h <= 0 || (int64_t)buf.len < need) return 0;
-    return (int32_t)blit_fn(blit_ctx, (const uint8_t *)buf.ptr, w, h, gen, scale);
+    if (!blit_fn || !buf->ptr || w <= 0 || h <= 0 || (int64_t)buf->len < need) return 0;
+    return (int32_t)blit_fn(blit_ctx, (const uint8_t *)buf->ptr, w, h, gen, scale);
 }
 
 /* The title and the clipboard text are kept in Loam. These hand a native host
@@ -292,25 +292,27 @@ void zeus_bind_frame(void (*sink)(const ZeusFrame *f)) {
     frame_sink = sink;
 }
 
-/* The Loam vectors arrive by value (int32 elements, loam_str elements). The
-   header's counts are clamped to what the vectors hold, so a short buffer
-   hands over less instead of reading past its end. */
-void loam_platform_plat_frame(loam_vec head, loam_vec ops, loam_vec strs, loam_vec path) {
-    const int32_t *hd = (const int32_t *)head.ptr;
+/* The Loam vectors arrive borrowed (int32 elements, loam_str elements): the
+   frame lives in the engine's buffers until the next paint. The header's
+   counts are clamped to what the vectors hold, so a short buffer hands over
+   less instead of reading past its end. */
+void loam_platform_plat_frame(const loam_vec *head, const loam_vec *ops, const loam_vec *strs,
+                              const loam_vec *path) {
+    const int32_t *hd = (const int32_t *)head->ptr;
     ZeusFrame f;
-    if (!frame_sink || !hd || head.len < 6 || hd[0] != ZEUS_FRAME_MAGIC) return;
+    if (!frame_sink || !hd || head->len < 6 || hd[0] != ZEUS_FRAME_MAGIC) return;
     f.version = hd[1];
     f.stride = hd[2];
     f.n = hd[3];
     f.ns = hd[4];
     f.np = hd[5];
-    if (f.stride <= 0 || !ops.ptr) return;
-    if (f.n * f.stride > ops.len) f.n = ops.len / f.stride;
-    if (!strs.ptr || f.ns > strs.len) f.ns = strs.ptr ? strs.len : 0;
-    if (!path.ptr || f.np > path.len) f.np = path.ptr ? path.len : 0;
-    f.ops = (const int32_t *)ops.ptr;
-    f.strs = (const loam_str *)strs.ptr;
-    f.path = (const int32_t *)path.ptr;
+    if (f.stride <= 0 || !ops->ptr) return;
+    if (f.n * f.stride > ops->len) f.n = ops->len / f.stride;
+    if (!strs->ptr || f.ns > strs->len) f.ns = strs->ptr ? strs->len : 0;
+    if (!path->ptr || f.np > path->len) f.np = path->ptr ? path->len : 0;
+    f.ops = (const int32_t *)ops->ptr;
+    f.strs = (const loam_str *)strs->ptr;
+    f.path = (const int32_t *)path->ptr;
     if (f.n <= 0) return;
     frame_sink(&f);
 }

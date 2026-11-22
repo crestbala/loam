@@ -20,12 +20,13 @@ let mut metrics_font: string = ""
 /** *Scratch buffer the web loader writes fetched font bytes into. */
 let mut font_buf: []u8 = []u8 {}
 
-/** *Ensure `font_buf` holds at least `n` bytes and return it (`zeus_font_reserve`). */
-fn font_reserve(n: int) -> []u8 {
+/** *Ensure `font_buf` holds at least `n` bytes; returns its length. The host */
+/** *writes into `font_buf` in place (`zeus_font_reserve`). */
+fn font_reserve(n: int) -> int {
     if n > font_buf.len {
         font_buf = buf.with_len(n)
     }
-    return font_buf
+    return font_buf.len
 }
 
 /** *Bind the first `n` bytes of `font_buf` (`zeus_font_set`). */

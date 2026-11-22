@@ -1187,19 +1187,11 @@ fn chrome_sync_count() -> int {
 /** *`NSAccessibility` on native. A node with a label but no role is a `text` */
 /** *node; the label falls back to its visible text. */
 /** */
-/** *Builds a fresh string, and strings are never freed: a host that polls */
-/** *(the web mirror) reads `engine_a11y_bytes` instead, which hands back the */
-/** *refcounted byte buffer to copy and drop. */
+/** *Builds a fresh string: a host that polls (the web mirror) reads */
+/** *`engine_a11y_sync`'s buffer in place instead. */
 fn engine_a11y_dump() -> string {
     a11y_build()
-    return string_from_bytes(A11Y_out)
-}
-
-/** *The semantic-tree lines as bytes (same content as `engine_a11y_dump`), in */
-/** *a `[]int` the host copies out and drops — no string, nothing leaks. */
-fn engine_a11y_bytes() -> []int {
-    a11y_build()
-    return A11Y_out
+    return a11y_text()
 }
 
 fn a11y_keep(i: int) -> bool {
@@ -1351,7 +1343,7 @@ fn click_text(id: int) -> string {
     if (k == 3 || k == 4) && nodes.look[id].text.len > 0 {
         return nodes.look[id].text
     }
-    let kids = nodes.tree[id].kids
+    let kids = &nodes.tree[id].kids
     for i in 0..kids.len {
         let t = click_text(kids[i])
         if t.len > 0 {
@@ -1400,7 +1392,7 @@ fn engine_text_outline() -> string {
         a11y_push(txt)
         push(A11Y_out, 10)
     }
-    return string_from_bytes(A11Y_out)
+    return a11y_text()
 }
 
 /** *Assistive tech activated node `id` (a screen reader's "press"): focus it */
@@ -1468,7 +1460,7 @@ fn engine_tree_dump() -> string {
         }
         i = i + 1
     }
-    return string_from_bytes(A11Y_out)
+    return a11y_text()
 }
 
 /** *Inspector dump of live signal values (devtools §2.4): one `id<TAB>value` */
@@ -1484,7 +1476,7 @@ fn engine_signals_dump() -> string {
         push(A11Y_out, 10)
         i = i + 1
     }
-    return string_from_bytes(A11Y_out)
+    return a11y_text()
 }
 
 /** *Restore signal values from an `engine_signals_dump()` snapshot. Returns how */
@@ -1807,11 +1799,19 @@ fn frame_wide_writes() -> int {
     return arena.frame_wide_writes
 }
 
-/** *Per effect id, the runs that reported no node (`track.silent_of`): the dev */
+/** *Effect ids `silent_runs_of` can be asked about. */
+fn silent_effects() -> int {
+    return track.silent_of.len
+}
+
+/** *The runs of effect `eid` that reported no node (`track.silent_of`): the dev */
 /** *counter for finding an effect that touches the arena without reporting. */
 /** *Pair with `effect_owner_node` to find where it was created. */
-fn silent_runs_by_effect() -> []int {
-    return track.silent_of
+fn silent_runs_of(eid: int) -> int {
+    if eid < 0 || eid >= track.silent_of.len {
+        return 0
+    }
+    return track.silent_of[eid]
 }
 
 /** *The node an effect id is owned by (0 for a top-level effect). */
@@ -2315,6 +2315,13 @@ let mut cursor_sync_buf: []u8 = []u8 {}
 const HOST_TEXT_CAP: int = 4096
 let mut host_text_buf: []u8 = []u8 {}
 
+/** *`A11Y_out` as a string (the bytes, without `fill_u8_from_ints`'s NUL). */
+fn a11y_text() -> string {
+    let mut b = []u8 {}
+    fill_u8_from_ints(&mut b, &A11Y_out)
+    return buf.prefix_to_string(&b, b.len - 1)
+}
+
 fn fill_u8_from_ints(dst: &mut []u8, src: &[]int) {
     while dst.len > 0 {
         pop(*dst)
@@ -2326,19 +2333,21 @@ fn fill_u8_from_ints(dst: &mut []u8, src: &[]int) {
 }
 
 /** *Re-dump the semantic tree into `a11y_sync_buf` when a layout ran since the */
-/** *last call or `force` is non-zero; empty when unchanged. */
-fn engine_a11y_sync(force: int) -> []u8 {
+/** *last call or `force` is non-zero. Returns the bytes written, 0 when */
+/** *unchanged; the host reads the buffer in place. */
+fn engine_a11y_sync(force: int) -> int {
     if layout_gen == a11y_last_gen && force == 0 {
-        return []u8 {}
+        return 0
     }
     a11y_last_gen = layout_gen
     a11y_build()
     fill_u8_from_ints(&mut a11y_sync_buf, &A11Y_out)
-    return a11y_sync_buf
+    return a11y_sync_buf.len
 }
 
-/** *Signal snapshot as NUL-terminated UTF-8 bytes in `state_snap_buf`. */
-fn engine_state_snapshot() -> []u8 {
+/** *Signal snapshot as NUL-terminated UTF-8 bytes in `state_snap_buf`, read */
+/** *in place by the host. Returns the bytes written. */
+fn engine_state_snapshot() -> int {
     while A11Y_out.len > 0 {
         pop(A11Y_out)
     }
@@ -2350,11 +2359,12 @@ fn engine_state_snapshot() -> []u8 {
         push(A11Y_out, 10)
     }
     fill_u8_from_ints(&mut state_snap_buf, &A11Y_out)
-    return state_snap_buf
+    return state_snap_buf.len
 }
 
-/** *Current CSS cursor name as NUL-terminated UTF-8 bytes in `cursor_sync_buf`. */
-fn engine_cursor_sync() -> []u8 {
+/** *Current CSS cursor name as NUL-terminated UTF-8 bytes in `cursor_sync_buf`, */
+/** *read in place by the host. Returns the bytes written. */
+fn engine_cursor_sync() -> int {
     let name = engine_cursor()
     while cursor_sync_buf.len > 0 {
         pop(cursor_sync_buf)
@@ -2363,14 +2373,16 @@ fn engine_cursor_sync() -> []u8 {
         push(cursor_sync_buf, u8(name[i] & 255))
     }
     push(cursor_sync_buf, u8(0))
-    return cursor_sync_buf
+    return cursor_sync_buf.len
 }
 
-fn engine_text_buf() -> []u8 {
+/** *Make `host_text_buf` hold `HOST_TEXT_CAP` bytes; the host writes typed */
+/** *text into it in place. Returns its length. */
+fn engine_text_buf() -> int {
     if host_text_buf.len < HOST_TEXT_CAP {
         host_text_buf = buf.with_len(HOST_TEXT_CAP)
     }
-    return host_text_buf
+    return host_text_buf.len
 }
 
 fn engine_text_buf_cap() -> int {

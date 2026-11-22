@@ -174,7 +174,7 @@ void zeus_set_font_hooks(int (*load)(const char *family, const char *src),
                          void (*set_family)(const char *family));
 void loam_platform_plat_set_font_family(loam_str name);
 int32_t loam_platform_plat_load_font(loam_str family, loam_str src);
-loam_vec loam_metrics_font_reserve(int32_t n);
+int32_t loam_metrics_font_reserve(int32_t n);
 int32_t loam_metrics_font_commit(int32_t n);
 
 void zeus_set_insets(int64_t top, int64_t right, int64_t bottom, int64_t left);
@@ -210,7 +210,7 @@ void loam_platform_native_set_font_family(loam_str name);
 int32_t loam_platform_native_load_font(loam_str family, loam_str src);
 void loam_platform_native_image_size(loam_str src, int32_t *w, int32_t *h);
 loam_str loam_platform_native_pick_image(int32_t *w, int32_t *h);
-int32_t loam_platform_native_blit(loam_vec buf, int32_t w, int32_t h, int32_t gen,
+int32_t loam_platform_native_blit(const loam_vec *buf, int32_t w, int32_t h, int32_t gen,
                                   int32_t scale);
 void loam_platform_plat_measure(loam_str s, int32_t px, int32_t *w, int32_t *h);
 void loam_platform_plat_measure_int(int32_t v, int32_t px, int32_t *w, int32_t *h);
@@ -250,10 +250,12 @@ void loam_replay_draw_xform(int32_t dx, int32_t dy, int32_t scale, int32_t rot, 
                             int32_t oy);
 void loam_replay_draw_path(const loam_vec *path, int32_t start, int32_t n, int32_t rgb, int32_t a,
                            int32_t width, int32_t style);
-/* Phase 4 blit. The Loam `[]u8` arrives as a `loam_vec` (ptr/len/cap) BY VALUE,
-   so the pixels are handed over rather than copied. */
-void loam_platform_plat_frame(loam_vec head, loam_vec ops, loam_vec strs, loam_vec path);
-int32_t loam_platform_plat_blit(loam_vec buf, int32_t w, int32_t h, int32_t gen,
+/* Phase 4 blit and the frame sink. The Loam vectors arrive borrowed
+   (`const loam_vec *`): the host reads the engine's own buffers, so no pixel or
+   op is copied, and nothing is handed over. */
+void loam_platform_plat_frame(const loam_vec *head, const loam_vec *ops, const loam_vec *strs,
+                              const loam_vec *path);
+int32_t loam_platform_plat_blit(const loam_vec *buf, int32_t w, int32_t h, int32_t gen,
                                 int32_t scale);
 /* Startup preset, filled by the web loader before `main`. */
 void loam_runtime_preset_store(int32_t seq, loam_str msg);
@@ -296,10 +298,10 @@ int32_t loam_zeus_engine_touch_began(int32_t x256, int32_t y256);
 int32_t loam_zeus_engine_touch_moved(int32_t x256, int32_t y256);
 void loam_zeus_engine_touch_ended(void);
 int32_t loam_zeus_engine_ios_insert(loam_str text);
-loam_vec loam_zeus_engine_a11y_sync(int32_t force);
-loam_vec loam_zeus_engine_state_snapshot(void);
-loam_vec loam_zeus_engine_cursor_sync(void);
-loam_vec loam_zeus_engine_text_buf(void);
+int32_t loam_zeus_engine_a11y_sync(int32_t force);
+int32_t loam_zeus_engine_state_snapshot(void);
+int32_t loam_zeus_engine_cursor_sync(void);
+int32_t loam_zeus_engine_text_buf(void);
 int32_t loam_zeus_engine_text_buf_cap(void);
 void loam_zeus_engine_text_commit(int32_t n);
 void loam_zeus_engine_marked_commit(int32_t n);
