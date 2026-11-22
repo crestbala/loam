@@ -808,6 +808,11 @@ fn writes_add_global(index: int, global: int) -> bool {
         return false
     }
     push(GLOBAL_WRITES[index].globals, global)
+    // Freeing or rebinding a cell drops its payload in place: to a reference
+    // into the store, that is a write to the store.
+    if global == SIG_CELLS {
+        writes_add_global(index, SIG_BYTES)
+    }
     return true
 }
 
@@ -938,6 +943,10 @@ fn collect_writes(n: int, index: int) {
             if target.runs_unknown {
                 GLOBAL_WRITES[index].writes_any = true
             }
+            // A new cell may grow the signal arena; a take empties one.
+            if ast.EXTRA[ast.ex(n)].sig == 1 || ast.EXTRA[ast.ex(n)].sig == 5 {
+                writes_add_global(index, SIG_BYTES)
+            }
             if target.callee != ast.NONE {
                 writes_add_callee(index, target.callee)
             }
@@ -955,14 +964,138 @@ fn collect_writes(n: int, index: int) {
     }
 }
 
+/** *The signal store's byte arena (`sigcells.bytes`), or `ast.NONE` when the */
+/** *program has no signals. A `__sig_ref` result points into it. */
+let mut SIG_BYTES: int = -1
+/** *The signal store's cell table (`sigcells.cells`). */
+let mut SIG_CELLS: int = -1
+/** *fn decl -> 1 when it returns a reference into the signal store, 2 when */
+/** *not, 3 while being worked out (a recursive call answers no). */
+let mut RET_SIG: Map<int> = map.new(0)
+
+/** *Name of the loans a signal-store reference holds. */
+const SIG_PATH: string = "signal store"
+
+/** *`e` is a reference into the signal store: a `__sig_ref`, a call of a fn */
+/** *that returns one (`zeus.get` on a non-Copy cell), or either arm of an */
+/** *`if` that is one. */
+fn sig_ref_expr(e: int) -> bool {
+    if e == ast.NONE || SIG_BYTES == ast.NONE {
+        return false
+    }
+    let node_kind = ast.NODES[e].kind
+    if node_kind == Kind.Call {
+        if !is_ref_ty(ast.NODES[e].ty) {
+            return false
+        }
+        if ast.EXTRA[ast.ex(e)].sig == 4 {
+            return true
+        }
+        let target = call_callee(e)
+        return target.callee != ast.NONE && fn_returns_sig_ref(target.callee)
+    }
+    if node_kind == Kind.If {
+        return sig_ref_expr(arm_tail(ast.NODES[e].b)) || sig_ref_expr(arm_tail(ast.NODES[e].c))
+    }
+    return false
+}
+
+/** *A place read through a signal-store reference (`get(s)[i]`, `get(s).f`). */
+fn sig_place(place: int) -> bool {
+    let mut p = place
+    while p != ast.NONE {
+        let place_kind = ast.NODES[p].kind
+        if place_kind != Kind.Field && place_kind != Kind.Index && place_kind != Kind.Deref {
+            return sig_ref_expr(p)
+        }
+        p = ast.NODES[p].a
+    }
+    return false
+}
+
+/** *A reference argument or binding value that points into the signal store. */
+fn sig_borrow_expr(e: int) -> bool {
+    if e == ast.NONE {
+        return false
+    }
+    if ast.NODES[e].kind == Kind.Addr {
+        return sig_place(ast.NODES[e].a)
+    }
+    return sig_ref_expr(e)
+}
+
+fn fn_returns_sig_ref(fn_decl: int) -> bool {
+    let key = map.key_int(fn_decl)
+    let known = map.get(&mut RET_SIG, key)
+    if known != 0 {
+        return known == 1
+    }
+    map.put(&mut RET_SIG, key, 3)
+    let fn_type = ast.NODES[fn_decl].ty
+    let returns_ref = fn_type != types.NO_TYPE && types.kind_of(fn_type) == TK.Proc && is_ref_ty(types.TYPES[fn_type].ret)
+    let yes = returns_ref && ast.NODES[fn_decl].b != ast.NONE && returns_sig_ref_in(ast.NODES[fn_decl].b)
+    map.put(&mut RET_SIG, key, if yes { 1 } else { 2 })
+    return yes
+}
+
+/** *Some `return` under `n` hands back a signal-store reference. */
+fn returns_sig_ref_in(n: int) -> bool {
+    if n == ast.NONE {
+        return false
+    }
+    let node_kind = ast.NODES[n].kind
+    if node_kind == Kind.Return {
+        return sig_borrow_expr(ast.NODES[n].a)
+    }
+    if node_kind == Kind.Block || node_kind == Kind.Switch || node_kind == Kind.Case {
+        for i in 0..ast.NODES[n].kids.len {
+            if returns_sig_ref_in(ast.NODES[n].kids[i]) {
+                return true
+            }
+        }
+        return false
+    }
+    if node_kind == Kind.If || node_kind == Kind.While || node_kind == Kind.For {
+        return returns_sig_ref_in(ast.NODES[n].b) || returns_sig_ref_in(ast.NODES[n].c)
+    }
+    return false
+}
+
+/** *A statement temp loan on the signal store, for a reference argument that */
+/** *points into it: the call must not grow the store under it. */
+fn push_sig_temp() {
+    push(BORROWS, Borrow {
+        id: new_borrow_id(),
+        path: SIG_PATH,
+        is_mut: false,
+        stored: false,
+        depth: DEPTH,
+        owner: -1,
+        target: -1,
+        global_decl: SIG_BYTES,
+    })
+}
+
 /** *Every fn's direct writes, then its callees' until nothing changes. */
 fn global_writes_build() {
     GLOBAL_DECLS = map.new(0)
     GLOBAL_WRITES = []GlobalWrites {}
     WRITES_INDEX = map.new(0)
+    SIG_BYTES = ast.NONE
+    SIG_CELLS = ast.NONE
+    RET_SIG = map.new(0)
     for g in 0..typecheck.GVARS.len {
-        if typecheck.GVARS[g].var != ast.NONE {
-            map.put(&mut GLOBAL_DECLS, map.key_int(typecheck.GVARS[g].var), 1)
+        let var = typecheck.GVARS[g].var
+        if var != ast.NONE {
+            map.put(&mut GLOBAL_DECLS, map.key_int(var), 1)
+            let m = typecheck.GVARS[g].mod
+            if m >= 0 && m < typecheck.MODS.len && typecheck.MODS[m].name == "sigcells" {
+                if ast.INFO[var].name == "bytes" {
+                    SIG_BYTES = var
+                } else if ast.INFO[var].name == "cells" {
+                    SIG_CELLS = var
+                }
+            }
         }
     }
     for m in 0..typecheck.MODS.len {
@@ -1059,6 +1192,10 @@ fn check_call_keeps_borrowed_globals(call: int) -> bool {
             continue
         }
         let callee_name = if target.callee != ast.NONE && ast.INFO[target.callee].has_name { ast.INFO[target.callee].name } else { "a fn value" }
+        if global == SIG_BYTES {
+            report(ast.INFO[call].loc, "cannot call '{{callee_name}}' while a signal's value is borrowed (`let xs = s.get()`): the call may create, write or free signals and move it. Read in place instead (`s.get()[i]`, `s.get().len`)")
+            return true
+        }
         report(ast.INFO[call].loc, "cannot call '{{callee_name}}' while '{{BORROWS[i].path}}' is borrowed: the call may change the global '{{ast.INFO[global].name}}' and move what the borrow points into")
         return true
     }
@@ -1327,6 +1464,9 @@ fn gather_loans_ex(e: int, result_mut: bool, loans: &mut []Loan, loc: Loc, rebor
     if node_kind == Kind.Addr {
         let path = path_of(ast.NODES[e].a)
         if path.len == 0 {
+            if sig_place(ast.NODES[e].a) {
+                push(loans, Loan { temp: -1, path: SIG_PATH, is_mut: false, target: -1, global_decl: SIG_BYTES })
+            }
             return false
         }
         let temp = find_temp(path)
@@ -1370,6 +1510,9 @@ fn gather_loans_ex(e: int, result_mut: bool, loans: &mut []Loan, loc: Loc, rebor
     if node_kind == Kind.Call {
         if !is_ref_ty(ast.NODES[e].ty) {
             return false
+        }
+        if sig_ref_expr(e) {
+            push(loans, Loan { temp: -1, path: SIG_PATH, is_mut: false, target: -1, global_decl: SIG_BYTES })
         }
         for i in 0..ast.NODES[e].kids.len {
             let arg = ast.NODES[e].kids[i]
@@ -2009,7 +2152,8 @@ fn check_call(n: int) -> bool {
             }
             let mut move_arg = arg != ast.NONE && ast.NODES[arg].kind != Kind.Addr && not_copy(ast.NODES[arg].ty) &&
                 types.kind_of(ast.NODES[arg].ty) != TK.Ptr
-            if (marks & (ast.M_PRINTLN | ast.M_BOX_NEW | ast.M_VALUE_KEY)) != 0 {
+            // `__sizeof` reads only the type: its argument is not consumed.
+            if (marks & (ast.M_PRINTLN | ast.M_BOX_NEW | ast.M_VALUE_KEY | ast.M_SIZEOF)) != 0 {
                 move_arg = false
             }
             if (marks & ast.M_BOX_NEW) != 0 && not_copy(ast.NODES[arg].ty) {
@@ -2024,6 +2168,12 @@ fn check_call(n: int) -> bool {
             if check_expr(arg, move_arg) {
                 return true
             }
+        }
+    }
+    for i in 0..ast.NODES[n].kids.len {
+        let arg = ast.NODES[n].kids[i]
+        if arg != ast.NONE && is_ref_ty(ast.NODES[arg].ty) && sig_borrow_expr(arg) {
+            push_sig_temp()
         }
     }
     if check_call_keeps_borrowed_globals(n) {
