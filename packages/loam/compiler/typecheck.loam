@@ -378,6 +378,9 @@ const ASTF_C_FN_PTR: int = 1024
 /** *A use the borrow checker moves at an instance that is not Copy at some */
 /** *type parameter (see `borrowck.check_generic_instances`). */
 const ASTF_MOVED_LINEAR: int = 2048
+/** *A generic call whose `&T` result (`T` Copy) is read by value: the call */
+/** *sits under a `*` typecheck added (`read_through`). */
+const ASTF_REF_READ: int = 4096
 
 // --- generics ------------------------------------------------------------------------
 
@@ -1146,7 +1149,20 @@ fn is_place_path(n: int) -> bool {
         if k != Kind.Field && k != Kind.Index && k != Kind.Deref {
             return k == Kind.Ident
         }
-        t = ast.NODES[t].a
+        // A place in what a call's reference points at (`&s.get()[0]`). With
+        // no reference arguments the call can only point into the signal
+        // store, whose loan borrowck tracks.
+        let base = ast.NODES[t].a
+        if base != NONE && ast.NODES[base].kind == Kind.Call && tk(ast.NODES[base].ty) == TK.Ptr {
+            for i in 0..ast.NODES[base].kids.len {
+                let arg = ast.NODES[base].kids[i]
+                if arg != NONE && tk(ast.NODES[arg].ty) == TK.Ptr {
+                    return false
+                }
+            }
+            return true
+        }
+        t = base
     }
     return false
 }
@@ -1957,6 +1973,28 @@ fn check_block_value(blk: int, expect: int) -> int {
     }
     scope_pop()
     return t
+}
+
+/** *Call `n` (typed `&T`, `T` Copy) becomes `*call`, in place: the parent */
+/** *still points at `n`, now the read. The call keeps `ASTF_REF_READ`, so a */
+/** *second check does not wrap it again. */
+fn read_through(n: int, ref_type: int) -> int {
+    let loc = ast.INFO[n].loc
+    let call = new_deref(NONE, loc)
+    ast.move_node(call, n)
+    ast.NODES[n].kind = Kind.Deref
+    ast.NODES[n].a = call
+    ast.NODES[n].b = NONE
+    ast.NODES[n].c = NONE
+    ast.NODES[n].res = NONE
+    ast.NODES[n].op = 0
+    ast.NODES[n].flags = 0
+    ast.INFO[n].extra = 0
+    ast.INFO[n].marks = 0
+    ast.INFO[n].has_name = false
+    ast.INFO[call].place_mut = 0
+    ast.INFO[n].place_mut = 0
+    return set_ty(n, types.TYPES[ref_type].elem)
 }
 
 /** *`&inner` / `&mut inner`, typed. */
@@ -2836,7 +2874,15 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
                 return ret
             }
         }
+        // A generic fn's `&T` result, with `T` Copy, is handed back by value:
+        // the call reads through the reference (`*f(..)`).
+        let declared = ret_of(ft)
+        let collapse = tk(declared) == TK.Ptr && types.TYPES[declared].is_mut == 0 &&
+            tk(types.TYPES[declared].elem) == TK.Param && (ast.NODES[n].flags & ASTF_REF_READ) == 0
         ret = subst_type(ret, tps, bound)
+        if collapse && types.is_copy(types.TYPES[ret].elem) {
+            ast.NODES[n].flags = ast.NODES[n].flags | ASTF_REF_READ
+        }
         record_gen_call(named, bound, nloc)
         let mut concrete = true
         for b in 0..nt {
@@ -3226,6 +3272,8 @@ fn cell_ops() -> []CellOp {
         CellOp { name: "__sig_push", arity: 1, family: 1, cell: 1, what: "", ret: 0 },
         CellOp { name: "__sig_load", arity: 1, family: 1, cell: 2, what: "id", ret: 2 },
         CellOp { name: "__sig_store", arity: 2, family: 1, cell: 3, what: "id", ret: 1 },
+        CellOp { name: "__sig_ref", arity: 1, family: 1, cell: 4, what: "id", ret: 2 },
+        CellOp { name: "__sig_take", arity: 1, family: 1, cell: 5, what: "id", ret: 2 },
         CellOp { name: "__fut_push", arity: 1, family: 2, cell: 1, what: "", ret: 0 },
         CellOp { name: "__fut_load", arity: 1, family: 2, cell: 2, what: "id", ret: 2 },
         CellOp { name: "__fut_store", arity: 2, family: 2, cell: 3, what: "id", ret: 1 },
@@ -3256,6 +3304,13 @@ fn check_cell_op(n: int, op: CellOp, expect: int) -> int {
     }
     if op.ret == 2 && (expect == NO_TYPE || tk(expect) == TK.Void) {
         err(nloc, "cannot infer type of {{op.name}}")
+        ast.NODES[n].ty = types.ty_void()
+        return ast.NODES[n].ty
+    }
+    // A reference into the cell, read in place: never `&mut`, since a write
+    // goes through `__sig_store` so readers are notified.
+    if op.family == 1 && op.cell == 4 && (tk(expect) != TK.Ptr || types.TYPES[expect].is_mut != 0) {
+        err(nloc, "__sig_ref yields a shared reference (&T)")
         ast.NODES[n].ty = types.ty_void()
         return ast.NODES[n].ty
     }
@@ -4957,7 +5012,12 @@ fn check_expr_ty(n: int, expect: int) -> int {
             ast.INFO[n].place_mut = 0
             return set_ty(n, a)
         case Kind.Call:
-            return check_call(n, expect)
+            let read_before = ast.NODES[n].flags & ASTF_REF_READ
+            let call_type = check_call(n, expect)
+            if read_before == 0 && (ast.NODES[n].flags & ASTF_REF_READ) != 0 {
+                return read_through(n, call_type)
+            }
+            return call_type
         case Kind.Closure:
             return check_closure(n, expect)
         case Kind.StructLit:

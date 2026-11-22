@@ -1,0 +1,16 @@
+// `get()` on a non-Copy signal reads in place through a reference into the
+// signal store. Creating a signal may grow the store and move the value, so
+// the compiler rejects it while the reference lives: read in place instead.
+import "std:fmt"
+import "zeus"
+
+struct Doc {
+    size: Box<int>,
+}
+
+fn main() {
+    let doc = zeus.signal(Doc { size: Box::new(3) })
+    let d = doc.get()
+    let other = zeus.signal(0)
+    fmt.println(*d.size, other.get())
+}
