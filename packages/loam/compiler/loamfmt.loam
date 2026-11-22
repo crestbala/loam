@@ -1225,12 +1225,12 @@ struct Formatted {
 }
 
 fn format_source(src: string) -> Formatted {
-    let lx = lex(src)
+    let mut lx = lex(src)
     if lx.err.len > 0 {
         return Formatted { ok: false, text: "", err: lx.err }
     }
     SRC = lx.src
-    T = lx.toks
+    T = take(lx.toks)
     let nt = T.len
     BLOCK = []bool {}
     for i in 0..nt + 1 {
@@ -1261,6 +1261,8 @@ fn format_source(src: string) -> Formatted {
     }
     let out = buf.to_string(&OUT)
     let back = lex(out)
+    // The tokens lent to `T` for formatting come back for the check.
+    lx.toks = take(T)
     if back.err.len > 0 || !same_tokens(&lx, &back) {
         return Formatted { ok: false, text: "", err: "internal error: output does not match the input's tokens (file left as is)" }
     }

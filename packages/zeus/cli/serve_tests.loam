@@ -402,7 +402,7 @@ fn fixture_plan(min_size: int) -> Plan {
     return chunks.plan(&g, roots, entries, min_size)
 }
 
-fn has_fn(g: &Graph, c: Chunk, name: string) -> bool {
+fn has_fn(g: &Graph, c: &Chunk, name: string) -> bool {
     for i in 0..c.fns.len {
         if g.names[c.fns[i]] == name {
             return true
@@ -426,7 +426,7 @@ fn a_route_keeps_its_own_code_and_the_shell_keeps_the_primary() {
     let p = fixture_plan(1)
     test.assert_eq_int(p.chunks.len, 2)
     /* A closure goes where the code that names it goes. */
-    let home = p.route_chunks[0]
+    let home = &p.route_chunks[0]
     test.assert_eq_int(home.len, 1)
     test.assert(has_fn(&g, p.chunks[home[0]], "loam_home_only"))
     test.assert(has_fn(&g, p.chunks[home[0]], "loam_clos_1"))

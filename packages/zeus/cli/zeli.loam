@@ -1420,7 +1420,7 @@ fn segment_count(rel: string) -> int {
     return n
 }
 
-fn index_of(keys: []string, key: string) -> int {
+fn index_of(keys: &[]string, key: string) -> int {
     for i in 0..keys.len {
         if keys[i] == key {
             return i
@@ -1827,7 +1827,7 @@ fn live_snippet() -> string {
 /** *checkout that happens to live under a dotted directory still reloads. With no */
 /** *roots the whole path is judged, which is all a path with no known root can be */
 /** *held to. */
-fn is_watched_source(file: string, roots: []string) -> bool {
+fn is_watched_source(file: string, roots: &[]string) -> bool {
     let mut rel = file
     for i in 0..roots.len {
         if starts_with(rel, cat(roots[i], "/")) {
@@ -2653,7 +2653,7 @@ fn watch_forget_missing() -> []string {
 }
 
 /** *The sources `hits` names, each once, and only the ones a reload reacts to. */
-fn watch_keep(hits: []string, roots: []string) -> []string {
+fn watch_keep(hits: []string, roots: &[]string) -> []string {
     let mut out = []string {}
     for i in 0..hits.len {
         if !is_watched_source(hits[i], roots) {
@@ -2680,7 +2680,7 @@ fn watch_keep(hits: []string, roots: []string) -> []string {
 /** *rebuild each. A file event names the file; a directory event names only the */
 /** *directory, so its entries are listed — that is the only way a brand-new route */
 /** *file can be named at all, and the only way a deleted one can be. */
-fn watch_batch(h: int, roots: []string, wait_ms: int) -> []string {
+fn watch_batch(h: int, roots: &[]string, wait_ms: int) -> []string {
     let mut hits = []string {}
     let mut dirs = []string {}
     let mut ev = sys.watch_next(h, wait_ms)
@@ -3778,7 +3778,7 @@ fn path_less(a: string, b: string) -> bool {
     return a.len < b.len
 }
 
-fn insert_sorted(v: []string, s: string) -> []string {
+fn insert_sorted(v: &[]string, s: string) -> []string {
     let mut out = []string {}
     let mut placed = 0
     for i in 0..v.len {
@@ -4866,7 +4866,7 @@ fn meta_dump_source() -> string {
 /** *A string member of a parsed record, or `""` when the field is absent or is */
 /** *not a string. `JSON.parse` gives the TypeScript CLI `undefined` for a missing */
 /** *key, which reads the same way at every use site here. */
-fn fld(doc: JsonDoc, key: string) -> string {
+fn fld(doc: &JsonDoc, key: string) -> string {
     let v = json.field(doc.nodes, doc.root, key, key)
     if v.ok == 0 {
         return ""
@@ -5090,7 +5090,7 @@ fn prepaint_css() -> string {
 
 /** *The `<head>` a crawler and a link preview read, then the canvas the wasm */
 /** *module paints into. `canonical` arrives already resolved against `--base`. */
-fn shell_html(r: MetaRec, canonical: string, assets: WebAssets) -> string {
+fn shell_html(r: MetaRec, canonical: string, assets: &WebAssets) -> string {
     let paper = css_hex(r.paper)
     let title = esc(r.title)
     let desc = esc(r.description)
@@ -5112,7 +5112,9 @@ fn shell_html(r: MetaRec, canonical: string, assets: WebAssets) -> string {
     // the document, so it is named here too.
     push(lines, "<link rel=\"preload\" href=\"{{assets.loader}}\" as=\"script\" />")
     push(lines, preload_link(assets.wasm))
-    let boot = boot_chunks(r, assets)
+    let none = []string {}
+    let route = boot_route(r, assets)
+    let boot = if route >= 0 { &assets.routes[route] } else { &none }
     for i in 0..boot.len {
         push(lines, preload_link(chunk_url(assets, boot[i])))
     }
@@ -5245,7 +5247,7 @@ fn short_hash(file: string) -> string {
 
 /** *`short_hash` of each of `names` under `dir`, in one process however many there */
 /** *are. Relative, so a build's chunks fit in what `sys.exec` accepts. */
-fn short_hashes(dir: string, names: []string) -> []string {
+fn short_hashes(dir: string, names: &[]string) -> []string {
     if hash_tool == "" {
         hash_tool = if has_tool("sha256sum") { "sha256sum" } else { "shasum -a 256" }
     }
@@ -5324,16 +5326,17 @@ fn preload_link(url: string) -> string {
     return "<link rel=\"preload\" href=\"{{url}}\" as=\"fetch\" type=\"application/wasm\" crossorigin=\"anonymous\" />"
 }
 
-/** *The chunks a page needs before its first frame. */
-fn boot_chunks(r: MetaRec, assets: WebAssets) -> []string {
+/** *The route whose chunks a page needs before its first frame, as an index into */
+/** *`assets.routes`, or -1 when it needs none. */
+fn boot_route(r: MetaRec, assets: &WebAssets) -> int {
     let route = int_of(r.route)
-    if r.route == "" || route >= assets.routes.len {
-        return []string {}
+    if r.route == "" || route < 0 || route >= assets.routes.len {
+        return -1
     }
-    return assets.routes[route]
+    return route
 }
 
-fn chunk_url(assets: WebAssets, name: string) -> string {
+fn chunk_url(assets: &WebAssets, name: string) -> string {
     for i in 0..assets.chunks.len {
         if assets.chunks[i].name == name {
             return assets.chunks[i].url
@@ -5342,7 +5345,7 @@ fn chunk_url(assets: WebAssets, name: string) -> string {
     return ""
 }
 
-fn json_names(names: []string) -> string {
+fn json_names(names: &[]string) -> string {
     let mut out = "["
     for i in 0..names.len {
         let sep = if i > 0 { "," } else { "" }
@@ -5354,7 +5357,7 @@ fn json_names(names: []string) -> string {
 
 /** *What the loader needs in order to find a route's chunks, inline so that it */
 /** *costs no request. */
-fn chunk_table_json(assets: WebAssets, boot: []string) -> string {
+fn chunk_table_json(assets: &WebAssets, boot: &[]string) -> string {
     let mut urls = ""
     for i in 0..assets.chunks.len {
         let sep = if i > 0 { "," } else { "" }
@@ -5505,7 +5508,7 @@ fn split_web(appdir: string, web: string, stem: string, opt_flag: string) -> Web
     let mut routes = [][]string {}
     for r in 0..plan.route_chunks.len {
         let mut mine = []string {}
-        let cs = plan.route_chunks[r]
+        let cs = &plan.route_chunks[r]
         for j in 0..cs.len {
             push(mine, plan.chunks[cs[j]].name)
         }
@@ -5594,7 +5597,7 @@ fn kb_text(n: int) -> string {
 
 /** *What a visitor actually downloads: each file, raw and on the wire, then the */
 /** *range of first loads. All of a first load arrives before the first frame. */
-fn report_web_sizes(web: string, assets: WebAssets) {
+fn report_web_sizes(web: string, assets: &WebAssets) {
     let dir = join(web, "_zeus")
     let names = sys.list_dir(dir)
     chat("zeli: web assets, raw and compressed")
@@ -5661,7 +5664,7 @@ fn minify_js(file: string) {
 }
 
 /** *Whether a `/` after `out` opens a regular expression, not a division. */
-fn regex_may_start(out: []int) -> bool {
+fn regex_may_start(out: &[]int) -> bool {
     let mut end = out.len
     while end > 0 && out[end - 1] == 32 {
         end -= 1
@@ -5799,7 +5802,7 @@ fn strip_js(s: string) -> string {
 }
 
 /** *The panel's name for a set of targets. */
-fn platform_list(targets: []string) -> string {
+fn platform_list(targets: &[]string) -> string {
     let mut out = ""
     for i in 0..targets.len {
         out = cat(out, cat(if i > 0 { ", " } else { "" }, platform_name(targets[i])))
@@ -5814,7 +5817,7 @@ fn platform_list(targets: []string) -> string {
 /** *pattern, and a dynamic one contributes each entry of its `paths()`. A route */
 /** *with no `meta()` still gets a shell, from the empty record. The metadata dump */
 /** *must already be compiled (`meta_compile_cmd`). */
-fn emit_web_shell(appdir: string, assets: WebAssets, base: string) {
+fn emit_web_shell(appdir: string, assets: &WebAssets, base: string) {
     ui_step(ui_bundle, 92, 100, "Writing HTML shells")
     let web = join(join(appdir, "build"), "web")
     // Generated files are written after this, so they win over `public/`.
