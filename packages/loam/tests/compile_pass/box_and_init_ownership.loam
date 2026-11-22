@@ -122,6 +122,52 @@ fn generic_moves() -> string {
     return "{{j.run()}} {{f()}} {{i}} {{k.run()}} {{first_of([]int { 9, 8 })}} {{u.run()}}"
 }
 
+// A temporary borrowed into a `&` parameter lives in its own local and
+// drops after the call: a vec, a string, a struct, a field of one, a box,
+// and a capturing closure, spelled with `&` or auto-borrowed.
+fn mk_ints(n: int) -> []int {
+    let mut v = []int {}
+    for i in 0..n {
+        push(v, i)
+    }
+    return v
+}
+
+fn len_ints(v: &[]int) -> int {
+    return v.len
+}
+
+fn len_text(s: &string) -> int {
+    return s.len
+}
+
+fn len_slot(s: &Slot<[]int>) -> int {
+    return s.tag.len + s.v.len
+}
+
+fn read_int(b: &int) -> int {
+    return *b
+}
+
+fn call_ref(f: &fn() -> int) -> int {
+    return f()
+}
+
+fn borrowed_temporaries() -> int {
+    let tag = "cap"
+    let mut total = 0
+    for i in 0..3 {
+        total = total + len_ints(&mk_ints(i + 2)) + len_ints(mk_ints(i))
+        total = total + len_text(&"ab{{i}}") + len_text("c{{i}}")
+        total = total + len_slot(&Slot { v: mk_ints(3), tag: "xy!" })
+        total = total + len_ints(&Slot { v: mk_ints(3), tag: "q" }.v)
+        total = total + read_int(&*Box::new(i)) + read_int(Box::new(i))
+        total = total + len_ints(Box::new(mk_ints(i))) + len_ints(&*Box::new(mk_ints(i + 1)))
+        total = total + call_ref(&fn() -> int { return tag.len }) + call_ref(fn() -> int { return tag.len + 1 })
+    }
+    return total
+}
+
 fn main() {
     let b = mk(2)
     fmt.println(b.name)
@@ -171,4 +217,5 @@ fn main() {
     fmt.println("{{g(1)}} {{g(2)}}")
 
     fmt.println(generic_moves())
+    fmt.println(borrowed_temporaries())
 }
