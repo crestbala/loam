@@ -361,8 +361,8 @@ fn tick() {
 //
 // The store lives here, not in the runtime header (docs/runtime-in-loam.md,
 // R3.1): one `[]u8` arena plus parallel slot metadata. Codegen lowers the
-// `__fut_*` builtins to per-type byte moves through `fut_arena_*` + `memcpy`
-// (see `builtin_call`), so a heterogeneous `T` never crosses Loam as a value.
+// `__fut_*` builtins to per-type byte moves: `memcpy` straight into
+// `fut_data`'s buffer at `fut_off` (see `builtin_call`), so a heterogeneous `T` never crosses Loam as a value.
 // S0 typed cells hold: the slot records `handle_key(T)` at push (the key is
 // FNV-1a over the type's spelling, never 0), and every access passes the key
 // it expects — a mismatch panics, as the `handle_forge_future` trap proves.
@@ -427,12 +427,6 @@ fn fut_check(id: int, key: i64) {
     if fut_slots[id].key != key {
         panic("future handle used at the wrong type")
     }
-}
-
-/** *The arena itself, for codegen's per-type byte moves (a `[]u8` shares its */
-/** *buffer, so no bytes copy; the caller drops its handle). */
-fn fut_arena() -> []u8 {
-    return fut_data
 }
 
 /** *Slot `id`'s byte offset in the arena. */

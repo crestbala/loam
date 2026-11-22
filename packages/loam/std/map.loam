@@ -301,7 +301,7 @@ fn grow<T>(m: &mut Map<T>, absent: T) {
     if m.len * 4 < m.entries.len {
         cap = m.entries.len
     }
-    let old = m.entries
+    let old = take(m.entries)
     let mut es = []Entry<T> {}
     let mut i = 0
     while i < cap {

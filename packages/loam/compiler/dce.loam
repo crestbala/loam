@@ -230,7 +230,6 @@ fn walk(n: int) {
         // What they call (`panic`, vec growth) follows the ordinary walk.
         if ast.EXTRA[ast.ex(n)].fut != 0 {
             mark_cname("loam_async_fut_alloc")
-            mark_cname("loam_async_fut_arena")
             mark_cname("loam_async_fut_off")
             mark_cname("loam_async_fut_live")
             mark_cname("loam_async_fut_check")
