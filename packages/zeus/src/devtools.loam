@@ -114,12 +114,14 @@ fn Panel() -> Node {
         zeus.Text("tree")
         let ts = tree_lines()
         for i in 0..ts.len {
-            zeus.Text(ts[i])
+            let line = ts[i]
+            zeus.Text(line)
         }
         zeus.Text("signals")
         let ss = signal_lines()
         for i in 0..ss.len {
-            zeus.Text(ss[i])
+            let line = ss[i]
+            zeus.Text(line)
         }
     })
     return root

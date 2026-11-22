@@ -20,15 +20,22 @@ void zeus_js_measure(const char *s, int32_t px, int32_t *w, int32_t *h);
 __attribute__((import_module("zeus"), import_name("frame")))
 void zeus_js_frame(const int32_t *head);
 
-static char *vec_ptr(loam_vec b) {
-    char *p = b.len > 0 ? (char *)b.ptr : NULL;
-    loam_abi_vec_drop(&b);
-    return p;
+/* The engine fills a buffer it owns and returns the bytes written; JS reads or
+   writes it in place through this pointer (NULL when empty). Nothing is
+   handed over, so nothing is dropped here. */
+extern loam_vec loam_metrics_font_buf;
+extern loam_vec loam_zeus_a11y_sync_buf;
+extern loam_vec loam_zeus_cursor_sync_buf;
+extern loam_vec loam_zeus_state_snap_buf;
+extern loam_vec loam_zeus_host_text_buf;
+
+static char *buf_ptr(int32_t n, const loam_vec *b) {
+    return n > 0 ? (char *)b->ptr : NULL;
 }
 
 __attribute__((export_name("zeus_font_reserve")))
 char *zeus_font_reserve(int32_t n) {
-    return vec_ptr(loam_metrics_font_reserve(n));
+    return buf_ptr(loam_metrics_font_reserve(n), &loam_metrics_font_buf);
 }
 
 __attribute__((export_name("zeus_font_set")))
@@ -151,12 +158,12 @@ void zeus_pointer_up(void) {
 
 __attribute__((export_name("zeus_cursor_sync")))
 const char *zeus_cursor_sync(void) {
-    return vec_ptr(loam_zeus_engine_cursor_sync());
+    return buf_ptr(loam_zeus_engine_cursor_sync(), &loam_zeus_cursor_sync_buf);
 }
 
 __attribute__((export_name("zeus_a11y_sync")))
 const char *zeus_a11y_sync(int32_t force) {
-    return vec_ptr(loam_zeus_engine_a11y_sync(force));
+    return buf_ptr(loam_zeus_engine_a11y_sync(force), &loam_zeus_a11y_sync_buf);
 }
 
 __attribute__((export_name("zeus_a11y_activate")))
@@ -192,7 +199,7 @@ void zeus_chunks_slow(int32_t index) {
 #ifndef LOAM_WEB_RELEASE
 __attribute__((export_name("zeus_state_snapshot")))
 const char *zeus_state_snapshot(void) {
-    return vec_ptr(loam_zeus_engine_state_snapshot());
+    return buf_ptr(loam_zeus_engine_state_snapshot(), &loam_zeus_state_snap_buf);
 }
 
 __attribute__((export_name("zeus_state_restore")))
@@ -233,7 +240,7 @@ void zeus_key(int32_t key, int32_t mods) {
 
 __attribute__((export_name("zeus_text_buf")))
 char *zeus_text_buf(void) {
-    return vec_ptr(loam_zeus_engine_text_buf());
+    return buf_ptr(loam_zeus_engine_text_buf(), &loam_zeus_host_text_buf);
 }
 
 __attribute__((export_name("zeus_text_buf_cap")))

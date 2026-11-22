@@ -389,7 +389,7 @@ fn record_intern(id: int, owner: int) {
 
 // --- ownership record lists ---
 
-fn slot_map_get(m: []int, k: int) -> int {
+fn slot_map_get(m: &[]int, k: int) -> int {
     if k >= 0 && k < m.len {
         return m[k]
     }
@@ -882,11 +882,11 @@ fn kt_place(host: int, k: string, node: int, serial: int) {
 /** *Resize to `cap` slots and re-insert every live entry (dropping */
 /** *tombstones). Chains are rebuilt from scratch. */
 fn kt_rehash(cap: int) {
-    let o_used = kt_used
-    let o_host = kt_host
-    let o_key = kt_key
-    let o_node = kt_node
-    let o_serial = kt_serial
+    let o_used = take(kt_used)
+    let o_host = take(kt_host)
+    let o_key = take(kt_key)
+    let o_node = take(kt_node)
+    let o_serial = take(kt_serial)
     kt_used = []int {}
     kt_hash = []int {}
     kt_host = []int {}
@@ -1031,7 +1031,7 @@ fn key_reset() {
 
 /** *1 when `keys` holds no duplicate. One hash per key into a scratch table of */
 /** *indices, so O(n) where a pairwise scan is O(n^2). */
-fn keys_unique(keys: []string) -> int {
+fn keys_unique(keys: &[]string) -> int {
     let n = keys.len
     if n < 2 {
         return 1
@@ -1081,7 +1081,8 @@ fn keys_unique(keys: []string) -> int {
 /** *ids are dropped. */
 fn frag_set(host: int, order: []int) {
     let parent = nodes.frag_parent(host)
-    let old = nodes.tree[host].frag
+    // `frag` is rebuilt below; the old list is read, then dropped.
+    let old = take(nodes.tree[host].frag)
     let g = stamp_begin()
     let on = old.len
     for i in 0..on {
@@ -1103,7 +1104,7 @@ fn frag_set(host: int, order: []int) {
             if nodes.tree[r].frag_of == host &&
                 nodes.tree[r].exiting != 0 &&
                 int(nodes.tree[r].kind) != 0 {
-                if kfor_in(order, r) == 0 {
+                if kfor_in(&rows, r) == 0 {
                     push(rows, r)
                 }
             }
@@ -1114,13 +1115,19 @@ fn frag_set(host: int, order: []int) {
         nodes.tree[rows[i]].parent = parent
         nodes.tree[rows[i]].frag_of = host
     }
-    nodes.tree[host].frag = rows
     if parent == host {
-        nodes.tree[host].kids = rows
+        // The host is its own parent: its children and its fragment are two
+        // lists with the same ids.
+        let mut kids = []int {}
+        for i in 0..rn {
+            push(kids, rows[i])
+        }
+        nodes.tree[host].kids = kids
+        nodes.tree[host].frag = rows
         mark_tree_at(host)
         return
     }
-    let cur = nodes.tree[parent].kids
+    let cur = &nodes.tree[parent].kids
     let cn = cur.len
     let mut out = []int {}
     let mut placed = 0
@@ -1144,10 +1151,11 @@ fn frag_set(host: int, order: []int) {
         }
     }
     nodes.tree[parent].kids = out
+    nodes.tree[host].frag = rows
     mark_tree_at(parent)
 }
 
-fn kfor_in(ids: []int, v: int) -> int {
+fn kfor_in(ids: &[]int, v: int) -> int {
     let n = ids.len
     for i in 0..n {
         if ids[i] == v {
@@ -1465,9 +1473,9 @@ fn flush_drops() {
     if drop_pool.len == 0 {
         return
     }
-    track.free_nodes_effects(drop_pool)
-    anim_free_pool(drop_pool)
-    drop_pool = []int {}
+    let pool = take(drop_pool)
+    track.free_nodes_effects(&pool)
+    anim_free_pool(&pool)
 }
 
 /** *Free `id` and its whole subtree, releasing the signals and interned handlers */
@@ -1581,7 +1589,7 @@ fn child_detach(child: int) -> int {
         nodes.tree[child].parent = 0
         return 0
     }
-    let kids = nodes.tree[parent].kids
+    let kids = &nodes.tree[parent].kids
     let n = kids.len
     let mut found = 0
     for i in 0..n {
@@ -1625,7 +1633,7 @@ fn child_insert(parent: int, child: int, at: int) -> int {
         return 0
     }
     child_detach(child)
-    let kids = nodes.tree[parent].kids
+    let kids = &nodes.tree[parent].kids
     let n = kids.len
     let mut i = at
     if i < 0 {
@@ -2353,7 +2361,7 @@ fn exit_snapshot(id: int) -> []int {
 }
 
 /** *Put back what `exit_snapshot` saved; `id` stops exiting. */
-fn exit_restore(id: int, save: []int) {
+fn exit_restore(id: int, save: &[]int) {
     nodes.tree[id].exiting = 0
     if save.len < 10 {
         return
@@ -2402,9 +2410,9 @@ fn exit_cancel(id: int) -> int {
     let n = exit_nodes.len
     for i in 0..n {
         if exit_nodes[i] == id && exit_hide[i] != 0 {
-            let save = exit_save[i]
+            let save = take(exit_save[i])
             exit_drop_at(i)
-            exit_restore(id, save)
+            exit_restore(id, &save)
             return 1
         }
     }
@@ -2423,7 +2431,7 @@ fn exit_drop_at(at: int) {
             push(kn, exit_nodes[i])
             push(kt, exit_until[i])
             push(kh, exit_hide[i])
-            push(ks, exit_save[i])
+            push(ks, take(exit_save[i]))
         }
     }
     exit_nodes = kn
@@ -2455,10 +2463,10 @@ fn exit_tick() {
                 push(keep_n, id)
                 push(keep_t, exit_until[i])
                 push(keep_h, exit_hide[i])
-                push(keep_s, exit_save[i])
+                push(keep_s, take(exit_save[i]))
             } else if exit_hide[i] != 0 {
                 push(hidden, id)
-                push(hidden_s, exit_save[i])
+                push(hidden_s, take(exit_save[i]))
             } else {
                 push(done, id)
             }
@@ -2487,7 +2495,7 @@ fn exit_tick() {
             let parent = nodes.tree[id].parent
             let host = nodes.tree[id].frag_of
             if host > 0 && host < nodes.tree.len {
-                let fr = nodes.tree[host].frag
+                let fr = &nodes.tree[host].frag
                 let mut keep = []int {}
                 let fn2 = fr.len
                 for j in 0..fn2 {
@@ -2648,7 +2656,8 @@ fn refresh_hosts() {
     // each entry is re-checked at the moment it runs, and duplicates (a
     // rolled-back id registered again) are skipped by flipping the mode while
     // the pass is on it.
-    let polled = poll_hosts
+    // Replaced by `live` below.
+    let polled = take(poll_hosts)
     let mut live = []int {}
     let n = polled.len
     for i in 0..n {
@@ -2660,10 +2669,15 @@ fn refresh_hosts() {
             }
         }
     }
-    poll_hosts = live
+    // A hook may register or drop hosts, so the run walks its own list.
     let ln = live.len
+    let mut run = []int {}
     for i in 0..ln {
-        let id = live[i]
+        push(run, live[i])
+    }
+    poll_hosts = live
+    for i in 0..ln {
+        let id = run[i]
         if id < nodes.tree.len {
             if nodes.tree[id].list_mode == 3 {
                 nodes.tree[id].list_mode = 1
@@ -2676,8 +2690,7 @@ fn refresh_hosts() {
     }
     let mut rounds = 0
     while host_queue.len > 0 && rounds < 64 {
-        let q = host_queue
-        host_queue = []int {}
+        let q = take(host_queue)
         let qn = q.len
         for i in 0..qn {
             let id = q[i]
@@ -2935,8 +2948,7 @@ fn batch_end() {
     }
     let mh0 = memo_host_hits
     track.batch_end()
-    let ids = batch_sigs
-    batch_sigs = []int {}
+    let ids = take(batch_sigs)
     let n = ids.len
     for i in 0..n {
         let r = track.reader_count(ids[i])
@@ -3962,7 +3974,7 @@ fn spring_tick(i: int, a: Track, delta_ms: int, is_sig: bool) {
 }
 
 /** *Drop tracks owned by a batched set of freed nodes (one sweep per subtree). */
-fn anim_free_pool(ids: []int) {
+fn anim_free_pool(ids: &[]int) {
     if ids.len == 0 {
         return
     }
@@ -4848,8 +4860,7 @@ fn take_layout_full() -> int {
 /** *The nodes a layout prop landed on since the last call, copied and cleared. */
 /** *`engine_layout` hands them to `layout.relayout`. */
 fn take_dirty_layout_nodes() -> []int {
-    let out = dirty_layout_nodes
-    dirty_layout_nodes = []int {}
+    let out = take(dirty_layout_nodes)
     let n = out.len
     for i in 0..n {
         let mut id = out[i]
@@ -5249,7 +5260,7 @@ fn paint_rgb(c: int) -> int {
         }
     }
     if paint_pal > 0 && paint_pal < pal_slot.len {
-        let ps = pal_slot[paint_pal]
+        let ps = &pal_slot[paint_pal]
         let pn = ps.len
         for i in 0..pn {
             if ps[i] == slot {
@@ -7910,8 +7921,7 @@ fn claim_trap(id: int) {
         trap_restore = focus_id
         trap_id = id
     }
-    let keep = focus_ring
-    focus_ring = []int {}
+    let keep = take(focus_ring)
     collect_focus(id)
     let mut first = 0
     let n = focus_ring.len

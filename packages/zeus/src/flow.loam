@@ -420,7 +420,8 @@ fn virtual_refresh_keyed<T>(
     }
     // Free any current child the new order does not keep (a replaced spacer or
     // a row already freed above leaves a stale id here).
-    let cur = nodes.tree[node_id].kids
+    // Replaced by `order` below.
+    let cur = take(nodes.tree[node_id].kids)
     let mut c = 0
     arena.defer_drops_begin()
     while c < cur.len {
@@ -437,7 +438,7 @@ fn virtual_refresh_keyed<T>(
     arena.mark_tree_at(node_id)
 }
 
-fn virtual_row_h(heights: []int, i: int, fallback: int) -> int {
+fn virtual_row_h(heights: &[]int, i: int, fallback: int) -> int {
     if i >= 0 {
         if i < heights.len {
             if heights[i] > 0 {
@@ -448,7 +449,7 @@ fn virtual_row_h(heights: []int, i: int, fallback: int) -> int {
     return fallback
 }
 
-fn virtual_prefix(heights: []int, n: int, fallback: int) -> int {
+fn virtual_prefix(heights: &[]int, n: int, fallback: int) -> int {
     let mut y = 0
     let mut i = 0
     while i < n {
@@ -458,7 +459,7 @@ fn virtual_prefix(heights: []int, n: int, fallback: int) -> int {
     return y
 }
 
-fn virt_window_var(node_id: int, n: int, heights: []int, fallback: int) -> VirtWin {
+fn virt_window_var(node_id: int, n: int, heights: &[]int, fallback: int) -> VirtWin {
     if heights.len == 0 {
         return virtual_window(node_id, n, fallback)
     }
@@ -566,7 +567,7 @@ fn virt_refresh_var<T>(
     arena.rebuild_end(previous)
 }
 
-fn kfor_has(keys: []string, k: string) -> int {
+fn kfor_has(keys: &[]string, k: string) -> int {
     let n = keys.len
     for i in 0..n {
         if keys[i] == k {
@@ -576,7 +577,7 @@ fn kfor_has(keys: []string, k: string) -> int {
     return 0
 }
 
-fn kfor_has_id(ids: []int, v: int) -> int {
+fn kfor_has_id(ids: &[]int, v: int) -> int {
     let n = ids.len
     for i in 0..n {
         if ids[i] == v {
@@ -912,10 +913,10 @@ fn kfor_reconcile<T>(
     // A row the key table no longer names (the earlier of two rows a duplicate
     // key mapped to) would be dropped from the tree but never freed: free every
     // row of this host the new order does not keep, except one playing an exit.
-    let fr = nodes.tree[host].frag
-    let frn = fr.len
+    // Read in place: freeing a row writes the tree, never this host's rows.
+    let frn = nodes.tree[host].frag.len
     for k in 0..frn {
-        let r = fr[k]
+        let r = nodes.tree[host].frag[k]
         if r > 0 && r < nodes.tree.len {
             if nodes.tree[r].frag_of == host && int(nodes.tree[r].kind) != 0 {
                 if arena.stamp_has(r, g) == false && nodes.tree[r].exiting == 0 {
@@ -948,7 +949,7 @@ fn kfor_wrap(parent: int, before: int) -> int {
     let w = raw_box()
     // Appended to the open build parent, after the row's nodes.
     Component(w, style = Style(direction = Direction.Column))
-    let kids = nodes.tree[parent].kids
+    let kids = &nodes.tree[parent].kids
     let last = kids.len - 1
     let mut keep = []int {}
     for i in 0..before {
@@ -969,7 +970,8 @@ fn kfor_wrap(parent: int, before: int) -> int {
 /** *Full rebuild: free every row and re-create them all. The fallback for */
 /** *duplicate keys, which cannot be matched one-to-one. */
 fn kfor_rebuild<T>(host: int, m: int, nk: []string, xs: []T, build: &fn(int, T) -> Node) {
-    let olds = nodes.tree[host].frag
+    // Every row is freed and the list rebuilt.
+    let olds = take(nodes.tree[host].frag)
     arena.key_clear(host)
     // Free what the host's earlier builds left it owning, then every row
     // (each releases what it adopted).
@@ -1056,7 +1058,8 @@ fn match_rebuild(node_id: int, on_id: int, body: fn()) {
     // host's children before the rebuild drops them, play their exit pinned
     // where they were, and are put back (last, out of flow) after the new arm.
     let mut leaving = []int {}
-    let cur = nodes.tree[node_id].kids
+    // Replaced by `kept` below.
+    let cur = take(nodes.tree[node_id].kids)
     let cn = cur.len
     let mut kept = []int {}
     for i in 0..cn {
@@ -1256,7 +1259,7 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(T) -> string, bui
         arena.key_set(node_id, k, arm)
         // An exit transition on the arm's root plays when the arm is hidden:
         // the host toggles the arm column, so the column carries it.
-        let ak = nodes.tree[arm].kids
+        let ak = &nodes.tree[arm].kids
         if ak.len == 1 && nodes.anim[ak[0]].exit_fx != 0 {
             let r = ak[0]
             arena.set_exit(
@@ -1267,10 +1270,10 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(T) -> string, bui
             )
         }
     }
-    let kids = nodes.tree[node_id].kids
-    let kn = kids.len
+    // Read in place: showing and hiding an arm never reorders the children.
+    let kn = nodes.tree[node_id].kids.len
     for i in 0..kn {
-        let c = kids[i]
+        let c = nodes.tree[node_id].kids[i]
         if c == arm {
             arena.exit_cancel(c)
             if i32(nodes.tree[c].show_on) != 1 {

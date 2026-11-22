@@ -115,7 +115,7 @@ fn draw_path(path: &[]int, start: int, n: int, rgb: int, alpha: int, width: int,
 
 /** *Present one frame: `head` is magic, version, stride, op count, string */
 /** *count, path length; the vectors may hold more than this frame uses. */
-fn present(head: []int, ops: []int, strs: []string, path: []int) {
+fn present(head: &[]int, ops: &[]int, strs: &[]string, path: &[]int) {
     if head.len < 6 || head[2] != STRIDE {
         return
     }
@@ -143,7 +143,7 @@ fn present(head: []int, ops: []int, strs: []string, path: []int) {
         np = path.len
     }
     for i in 0..n {
-        op(caps, &ops, i * STRIDE, &strs, ns, &path, np)
+        op(caps, ops, i * STRIDE, strs, ns, path, np)
     }
 }
 
@@ -715,7 +715,7 @@ fn trace_text(name: string, n: int, a: int, b: int, c: int, d: int, e: int, text
     fmt.println("{{trace_ints(name, n, []int { a, b, c, d, e })}} {{text}}")
 }
 
-fn trace_ints(name: string, n: int, vals: []int) -> string {
+fn trace_ints(name: string, n: int, vals: &[]int) -> string {
     let mut line = "T {{name}}"
     for k in 0..n {
         line = "{{line}} {{vals[k]}}"

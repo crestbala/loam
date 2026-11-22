@@ -28,7 +28,7 @@ fn plat_measure(s: string, px: int, w: &mut int, h: &mut int) {
 /** *`np` ints path ops index. The runtime either replays it into the host's */
 /** *`ZeusDraw` (`zeus_replay`) or hands it whole to a frame sink */
 /** *(`zeus_bind_frame`), which is how the web host decodes it in JS. */
-fn plat_frame(head: []int, ops: []int, strs: []string, path: []int) {}
+fn plat_frame(head: &[]int, ops: &[]int, strs: &[]string, path: &[]int) {}
 /** *Set the family every later measure and draw uses. One global family, not */
 /** *a per-node field: the text ABI carries a pixel size only, and every host */
 /** *(Cocoa / Canvas2D / Android) would have to change to thread a family */
@@ -216,7 +216,7 @@ fn plat_fullscreen(on: int) -> int {
 /** *the pixels once and rebuilds its wrapper only when this number moves, which */
 /** *is what keeps a frame from churning a second full-size buffer. Returns 1 when */
 /** *the host presented, 0 when it has no display to present to. */
-fn plat_blit(px_buf: []u8, w: int, h: int, gen: int, scale: int) -> int {
+fn plat_blit(px_buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {
     if w <= 0 || h <= 0 || i64(px_buf.len) < i64(w) * i64(h) * 4 {
         return 0
     }
@@ -540,7 +540,7 @@ fn native_load_font(family: string, src: string) -> int {}
 fn native_image_size(src: string, w: &mut int, h: &mut int) {}
 fn native_pick_image(w: &mut int, h: &mut int) -> string {}
 /** *To the host's software-rasterizer blit hook (`zeus_set_blit`). */
-fn native_blit(px_buf: []u8, w: int, h: int, gen: int, scale: int) -> int {}
+fn native_blit(px_buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {}
 
 // --- per target -------------------------------------------------------------
 // The web host's side of the contract is its `zeus` imports (`#[os("wasm")]`
@@ -638,12 +638,12 @@ fn pick_image_os(w: &mut int, h: &mut int) -> string {
 }
 
 #[os("wasm")]
-fn blit_os(buf: []u8, w: int, h: int, gen: int, scale: int) -> int {
+fn blit_os(buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {
     return 0
 }
 
 #[os("posix", "windows")]
-fn blit_os(buf: []u8, w: int, h: int, gen: int, scale: int) -> int {
+fn blit_os(buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {
     return native_blit(buf, w, h, gen, scale)
 }
 

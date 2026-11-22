@@ -257,7 +257,7 @@ fn cell_write_list_str(c: &mut Cell, value: []string) -> int {
 /** *`memcmp` was. Comparing elements by value answers the question the signal */
 /** *actually asks — "is this the same state?" — so re-writing an equal list is a */
 /** *no-op, just as re-writing an equal string is. */
-fn same_list_int(a: []int, b: []int) -> int {
+fn same_list_int(a: &[]int, b: &[]int) -> int {
     if a.len != b.len {
         return 0
     }
@@ -271,7 +271,7 @@ fn same_list_int(a: []int, b: []int) -> int {
     return 1
 }
 
-fn same_list_str(a: []string, b: []string) -> int {
+fn same_list_str(a: &[]string, b: &[]string) -> int {
     if a.len != b.len {
         return 0
     }
