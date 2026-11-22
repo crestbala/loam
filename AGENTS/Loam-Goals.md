@@ -98,3 +98,50 @@ Code must be highly reusable without sacrificing simplicity or performance.
 Windows is a first-class platform.  
 Simplicity, correctness, and clarity come first.  
 `dicey` is the explicit escape hatch and must stay rare and obvious.
+
+## Phases
+
+One phase at a time. Commit it before starting the next. A box is checked only when that work is in this tree.
+
+### Done
+
+- [x] **`dicey`.** `dicey fn` and `dicey { }` are the escape hatch. A plain `dicey` is a name. Only in a module that declares a `#[c]` binding, private to that module, and the region does a raw memory op or calls another dicey fn.
+- [x] **Drop on the paths that still own a value.** A move of a non-Copy local clears its drop only when every reached return moved it. A whole store after the move still drops. A move of a Copy value stays a copy.
+- [x] **Call through `&fn`.** A `&fn` or `&mut fn` is called through the reference, and a fn value auto-borrows into one. A handler borrowed out of a global table cannot be called.
+- [x] **Caught panic is written down.** `panic.guard` (Zeus `Boundary`) jumps over frames and does not drop what they owned, once per panic. Running drops on the way out would put cleanup in every frame.
+- [x] **S0. Typed handle cells.** A channel, future, or signal used at the wrong type panics.
+- [x] **S3 report.** `loamc --ffi` lists every `#[c]` binding, dicey fn, and dicey block, with file and line.
+- [x] **S10. Reproducible seed.** `nob selfhost` fails when the C this compiler emits for itself differs from `bootstrap/loamc.c`.
+- [x] **Language runtime directory is gone.** `packages/loam/runtime/` is deleted. What remains is emitted by the compiler, or is a host seam.
+- [x] **Windows is a language target.** `#[os("windows")]` covers Winsock TCP and SChannel TLS. The Zeus desktop host is still open (below).
+
+### Open
+
+- [ ] **Closure environment.** A closure with no captures is a bare fn pointer. A capturing closure owns its environment and frees it when the closure is dropped. No refcount. Zeus intern takes that ownership. This is security **S8**.
+- [ ] **An `if` arm that always leaves** does not move for the code after the `if`.
+- [ ] **Move-out is an error.**
+  - [ ] Moving out of an element, through an index or a reference, through `*`, or out of one field of a struct.
+  - [x] A generic that copies its `T` is rejected when that `T` is not Copy. Each such instance re-checks the body with `T` not Copy; its moves are marked for the IR. Filter: one extra borrowck pass per non-Copy instance, no runtime cost, closes a use-after-free.
+  - [ ] A closure body cannot move a non-Copy capture out.
+- [ ] **A temporary borrowed into a `&` parameter** lowers. It lives in its own dropped local.
+- [ ] **`[]T` is linear.** One owner. No refcount, no copy-on-write. A read borrows, a hand-off moves, and `take` pulls a buffer out of a global or a field.
+  - [ ] `take(v)`
+  - [ ] std
+  - [ ] compiler
+  - [ ] nob and zeli
+  - [ ] zeus, including `Signal<[]T>` read in place and `Each` taking that handle
+  - [ ] examples, www, and fixtures
+  - [ ] codegen drops the vec refcount word
+  - [ ] measure size and speed against the refcounted layout, and against C
+- [ ] **`string` is linear.** Same rule as `[]T`: no refcount.
+- [ ] **S1. Soundness fuzzing in CI.** Moves, globals, closures, threads, vec growth, and `Box`, under ASan and UBSan.
+- [ ] **S2. Fuzz the trusted C** that takes outside bytes (`std:conv`, `std:json`, HTTP, UTF-8, `read_line`).
+- [ ] **S3 lock.** `loam.lock` records which packages use FFI.
+- [ ] **S4. Shell-free by default.** New code uses `sys.run` / `sys.spawn`. `sys.exec` stays documented as "runs a shell".
+- [ ] **S5. Hardened release builds.** Stack protector, fortify, PIE, and full RELRO where the linker has them. Dev builds keep their flags.
+- [ ] **S6. Stack overflow prints `panic: stack overflow`.** Same on worker threads. `std:json` gets a depth limit.
+- [ ] **S7. Keyed map hash.** Seed `std:map` per process. Emitted C stays deterministic.
+- [ ] **S9. A trap stays in one worker.** The process-per-worker model is the answer. Do not add unwinding.
+- [ ] **Emit assembly.** The compiler emits C today. Emission becomes assembly or machine code. C remains only for optional external FFI.
+- [ ] **Zeus on Windows.** A Win64 host selected by `--target native` on Windows.
+- [ ] **Embedded.** A freestanding target: no libc, a static arena, panic as a trap hook, and a Cortex-M demo whose size is compared with C.

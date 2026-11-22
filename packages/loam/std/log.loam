@@ -199,8 +199,8 @@ fn write(level: int, scope: string, msg: string) {
         kept = keep
     }
     for i in 0..sinks.len {
-        let cb = sinks[i]
-        cb(r)
+        // The sink stays in the table. The call borrows it.
+        sinks[i](r)
     }
 }
 

@@ -127,6 +127,39 @@ fn OutLine(line: string, tone: string) -> Node {
     }
 }
 
+/** *The playground's signals. Copy, so every handler carries its own. */
+struct PlaygroundState {
+    pick: Signal<int>,
+    src: Signal<string>,
+    out: Signal<string>,
+    err: Signal<string>,
+    /** *0 not run, 1 ok, 2 error. */
+    state: Signal<int>,
+    err_line: Signal<int>,
+}
+
+/** *Run the program in the editor and show what it printed or why it failed. */
+fn playground_run(pg: PlaygroundState) {
+    let r = runner.run_source(pg.src.get())
+    pg.out.set(r.out)
+    pg.err.set(r.err)
+    pg.err_line.set(r.line)
+    pg.state.set(if r.ok { 1 } else { 2 })
+    if r.ok {
+        zeus.logger("ran · {{r.out.len}} bytes of output", Log.Success, scope = "playground")
+    } else {
+        zeus.logger("line {{r.line}}: {{r.err}}", Log.Error, scope = "playground")
+    }
+}
+
+/** *Clear the output for a fresh example. */
+fn playground_reset(pg: PlaygroundState) {
+    zeus.logger("example {{pg.pick.peek()}}", Log.Debug, scope = "playground")
+    pg.out.set("")
+    pg.err.set("")
+    pg.state.set(0)
+}
+
 fn Playground() -> Node {
     let pick = zeus.signal(0)
     let src = zeus.signal(example(0))
@@ -134,28 +167,12 @@ fn Playground() -> Node {
     let err = zeus.signal("")
     let state = zeus.signal(0)
     let err_line = zeus.signal(0)
-    fn run() {
-        let r = runner.run_source(src.get())
-        out.set(r.out)
-        err.set(r.err)
-        err_line.set(r.line)
-        state.set(if r.ok { 1 } else { 2 })
-        if r.ok {
-            zeus.logger("ran · {{r.out.len}} bytes of output", Log.Success, scope = "playground")
-        } else {
-            zeus.logger("line {{r.line}}: {{r.err}}", Log.Error, scope = "playground")
-        }
-    }
-    fn reset_output() {
-        zeus.logger("example {{pick.peek()}}", Log.Debug, scope = "playground")
-        out.set("")
-        err.set("")
-        state.set(0)
-    }
+    // Copy: the Run button, the editor, and Reset each hold their own.
+    let pg = PlaygroundState { pick: pick, src: src, out: out, err: err, state: state, err_line: err_line }
     zeus.effect(fn() {
         let i = pick.get()
         src.set(example(i))
-        reset_output()
+        playground_reset(pg)
     })
     return zui.Column(Space.Xl) {
         zui.Column(prose.HEAD_GAP) {
@@ -178,11 +195,11 @@ fn Playground() -> Node {
                 zui.Grow()
                 zui.Button("Reset", look = zeus.Look.Ghost, on_click = fn() {
                     src.set(example(pick.get()))
-                    reset_output()
+                    playground_reset(pg)
                 })
-                zui.Button("Run", look = zeus.Look.Solid, on_click = fn() => run())
+                zui.Button("Run", look = zeus.Look.Solid, on_click = fn() => playground_run(pg))
             }
-            editor.CodeEditor(src, fn() => run())
+            editor.CodeEditor(src, fn() => playground_run(pg))
             zeus.Box(style = Style(
                 direction = Direction.Row,
                 align = Align.Center,

@@ -1,0 +1,16 @@
+// A generic that uses its `T` twice copies it. At a `T` that is not Copy
+// (a capturing fn) the second use is a use after move.
+import "std:fmt"
+
+fn keep<T>(x: T) -> T {
+    let a = x
+    let b = x
+    return b
+}
+
+fn main() {
+    fmt.println(keep(1))
+    let m = 4
+    let f = keep(fn() -> int { return m })
+    fmt.println(f())
+}

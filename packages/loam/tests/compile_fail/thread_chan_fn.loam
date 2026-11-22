@@ -1,7 +1,7 @@
 import "std:thread"
 import "std:fmt"
 
-// fn values are Copy handles but not Send: their bodies may touch module
+// fn values are not Send: their bodies may touch module
 // state or the C seam. Chan<fn()> must be rejected at the chan<> call.
 
 fn noop() {}

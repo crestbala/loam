@@ -102,9 +102,9 @@ the two hid each other. Both halves are fixed, and the
    one bad request kills a server. A stack overflow ends as a bare
    `SIGSEGV` from the guard page. That is memory-safe, but it prints no Loam
    message, and deep input (nested JSON, a deep expression) can trigger it.
-6. **Unbounded memory growth.** Capturing closures are never freed,
-   so a long-running server that makes one per request grows until it is
-   killed.
+6. **Unbounded memory growth.** Fixed with S8. A capturing closure owns its
+   environment and frees it when the closure is dropped. A closure with no
+   captures allocates nothing.
 7. **Hash flooding.** `std:map` hashes with unkeyed FNV, truncated to 26
    bits. A program that keys a map by untrusted input (headers, JSON object
    keys) can be pushed to quadratic time.
@@ -189,9 +189,11 @@ the two hid each other. Both halves are fixed, and the
 - [ ] **S7. Keyed map hash.** Seed `std:map`'s hash per process from the OS
       random source, so an attacker cannot predict collisions. Emitted C
       stays deterministic, because the compiler never iterates a map. Check the cost on the compiler building itself.
-- [ ] **S8. Fix the closure env leak** (self-hosting §2.4) before recommending
-      Loam for long-running servers. Then any per-request allocation is
-      bounded by the request.
+- [x] **S8. Fix the closure env leak.** A closure with no captures is a bare
+      fn pointer. A capturing closure owns its environment and frees it when
+      the closure is dropped. No refcount. Zeus intern takes that ownership
+      and drops the handler when the id is freed, the row is reused, or the
+      table is reset. A per-request closure dies with the request.
 - [ ] **S9. Trap containment for servers**, with no unwinding (self-hosting
       §2.5): the T4 process-per-worker model ([threads.md](threads.md))
       already confines a trap to one worker, whose parent restarts it.

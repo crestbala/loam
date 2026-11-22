@@ -160,6 +160,21 @@ fn cid(name: string) -> string {
     if map.has(&mut RESERVED_SET, map.key_str(name)) {
         return "loam_kw_{{name}}"
     }
+    // A capture of one field, `p.f`, is the env field `loam_cap_p__f`.
+    for i in 0..name.len {
+        if name[i] == '.' {
+            let mut b = []u8 {}
+            buf.push_str(&mut b, "loam_cap_")
+            for j in 0..name.len {
+                if name[j] == '.' {
+                    buf.push_str(&mut b, "__")
+                } else {
+                    push(b, u8(name[j]))
+                }
+            }
+            return buf.to_string(&b)
+        }
+    }
     return name
 }
 
@@ -1507,8 +1522,7 @@ fn vec_pop_defs() {
 // (`loam_vec_new`, `loam_vec_rc`, `loam_vec_reserve`, `loam_vec_grown_cap`,
 // `loam_str_rc`, `loam_alloc_note`, `loam_panic`) and each other
 // (`loam_vec_reserve_owned` calls `loam_vec_unique_owned`, defined first).
-// A fn value is copy and never dropped (its env is borrowed), so it has no
-// move or drop op at all.
+// A fn value owns its env. `loam_fn_drop` in the core releases it.
 
 enum CoreOp {
     MovePtr = 0,
@@ -2740,6 +2754,7 @@ fn rt_verb_def(gi: int) {
             w("    loam_fn cb = a->cb;\n")
             w("    free(a);\n")
             w("    ((void (*)(void *))cb.fn)(cb.env);\n")
+            w("    loam_fn_drop(&cb);\n")
             w("    pthread_mutex_lock(&loam_thread_mtx);\n")
             w("    loam_thread_live--;\n")
             w("    pthread_mutex_unlock(&loam_thread_mtx);\n")
@@ -2747,15 +2762,19 @@ fn rt_verb_def(gi: int) {
             w("}\n")
             w("\n")
             w("/* Bodyless `thread.spawn(cb: fn())`. Detached: results come back through\n")
-            w("   channel<T>, never through join. The fn env is leaked by design (fn values\n")
-            w("   are never freed), so the worker outlives the spawn callsite safely. */\n")
+            w("   channel<T>, never through join. The worker owns `cb` and drops it when\n")
+            w("   the body returns. */\n")
             w("static inline void loam_thread_spawn(loam_fn cb) {\n")
             w("    pthread_t t;\n")
             w("    loam_thread_arg *a;\n")
-            w("    if (!cb.fn) return;\n")
+            w("    if (!cb.fn) {\n")
+            w("        loam_fn_drop(&cb);\n")
+            w("        return;\n")
+            w("    }\n")
             w("    a = (loam_thread_arg *)loam_new(sizeof(loam_thread_arg), \"thread.spawn\", 0);\n")
             w("    a->cb = cb;\n")
             w("    if (pthread_create(&t, NULL, loam_thread_entry, a) != 0) {\n")
+            w("        loam_fn_drop(&a->cb);\n")
             w("        free(a);\n")
             w("        loam_panic(__FILE__, __LINE__, \"thread.spawn: pthread_create failed\");\n")
             w("    }\n")
@@ -2810,7 +2829,7 @@ fn rt_verb_def(gi: int) {
             w("    return 0;\n")
             w("}\n")
             w("static inline void loam_thread_spawn(loam_fn cb) {\n")
-            w("    (void)cb; /* wasm has no threads; spawn is a no-op */\n")
+            w("    loam_fn_drop(&cb); /* wasm has no threads; spawn is a no-op */\n")
             w("}\n")
             w("static inline int64_t loam_thread_running(void) { return 0; }\n")
             w("#endif\n")
@@ -2820,25 +2839,26 @@ fn rt_verb_def(gi: int) {
             w("   Run `build` on the stack of an installed arm: 0 when the body completed, 1\n")
             w("   when it panicked (`loam_panic_message` holds why). Nesting works: the arm\n")
             w("   chains to the previous target, so the innermost wins and an outer one stays\n")
-            w("   installed. `build`'s env is borrowed: the call is synchronous.\n")
+            w("   installed. `build` is borrowed (`&fn()`): the call is synchronous,\n")
+            w("   and the caller still owns the env.\n")
             w("\n")
             w("   On wasm there is no setjmp, so the body runs unprotected and a trap unwinds\n")
             w("   to the host, which recovers at the export boundary. */\n")
-            w("static inline int32_t loam_panic_arm(loam_fn build) {\n")
+            w("static inline int32_t loam_panic_arm(const loam_fn *build) {\n")
             w("#ifndef __wasm32__\n")
             w("    LoamJmp b;\n")
             w("    b.prev = loam_jmp_top;\n")
             w("    loam_jmp_top = &b;\n")
             w("    loam_jmp_msg[0] = 0;\n")
             w("    if (setjmp(b.jb) == 0) {\n")
-            w("        if (build.fn) ((void (*)(void *))build.fn)(build.env);\n")
+            w("        if (build && build->fn) ((void (*)(void *))build->fn)(build->env);\n")
             w("        loam_jmp_top = b.prev;\n")
             w("        return 0;\n")
             w("    }\n")
             w("    loam_jmp_top = b.prev;\n")
             w("    return 1;\n")
             w("#else\n")
-            w("    if (build.fn) ((void (*)(void *))build.fn)(build.env);\n")
+            w("    if (build && build->fn) ((void (*)(void *))build->fn)(build->env);\n")
             w("    return 0;\n")
             w("#endif\n")
             w("}\n")
@@ -3402,7 +3422,7 @@ fn steal(pl: string, t: int, ind: int) {
     }
     if k == TK.Proc {
         indent(ind)
-        w("{{pl}}.fn = NULL; {{pl}}.env = NULL;\n")
+        w("{{pl}}.fn = NULL; {{pl}}.env = NULL; {{pl}}.drop = NULL;\n")
         return
     }
     if k == TK.Vec {
@@ -3459,6 +3479,11 @@ fn drop_place(pl: string, t: int, ind: int) {
     if k == TK.String {
         indent(ind)
         w("loam_str_release(&{{pl}});\n")
+        return
+    }
+    if k == TK.Proc {
+        indent(ind)
+        w("loam_fn_drop(&{{pl}});\n")
         return
     }
     if k == TK.Vec {
@@ -3577,7 +3602,7 @@ fn nested_transfers(pl: string, t: int, ind: int) {
     }
     if k == TK.Proc {
         indent(ind)
-        w("{{pl}}.fn = NULL; {{pl}}.env = NULL;\n")
+        w("{{pl}}.fn = NULL; {{pl}}.env = NULL; {{pl}}.drop = NULL;\n")
         return
     }
     if k == TK.Vec {
@@ -3737,8 +3762,12 @@ fn move_inst(x: &Inst) {
         w_ctype(ty)
         w("){{core_op(CoreOp.MovePtr)}}((void **)&{{a}});\n")
     } else if k == TK.Proc {
-        // A fn value is copy: its env is a borrowed record, never owned.
+        // The move empties the source. A fn global is a bare fn pointer
+        // (nothing is stored in it that owns an env): it is copied.
         w("{{d}} = {{a}};\n")
+        if x.a < 0 || (ir.LOCALS[ir.FNS[CF].locals + x.a].flags & ir.L_GLOBAL) == 0 {
+            steal(a, ty, 1)
+        }
     } else if k == TK.Vec {
         if types.is_copy(ty) && (x.bits & ir.I_MOVED) == 0 {
             w("{{d}} = {{core_op(CoreOp.VecRetain)}}(&{{a}});\n")
@@ -4270,12 +4299,14 @@ fn clos_inst(x: &Inst) {
     let d = lv(x.dst)
     let callee = callee_of(x)
     if x.nargs == 0 {
-        w("{{d}} = ((loam_fn){(void *){{callee}}, NULL, 0});\n")
+        // No captures: a bare fn pointer. Nothing to free.
+        w("{{d}} = ((loam_fn){(void *){{callee}}, NULL, NULL});\n")
         return
     }
     let id = int(x.imm)
     let cf = find_ir_fn(if x.text == NONE { "" } else { callee })
     let tag = env_tag(id, callee)
+    let release = if cf != NONE && env_owns(&ir.FNS[cf].cap_types) { env_drop_name(tag) } else { "(loam_env_drop)free" }
     w("{\n")
     indent(2)
     w("struct {{tag}} *_ce = (struct {{tag}} *)loam_new(sizeof(struct {{tag}}), ")
@@ -4294,24 +4325,26 @@ fn clos_inst(x: &Inst) {
             }
         }
         let a = lv(arg_of(x, k))
+        let aid = arg_of(x, k)
+        let global_cap = aid >= 0 && (ir.LOCALS[ir.FNS[CF].locals + aid].flags & ir.L_GLOBAL) != 0
         indent(2)
         if is_copy_vec(ct) {
             w("_ce->{{fnm}} = {{core_op(CoreOp.VecRetain)}}(&{{a}});\n")
-        } else if ct != NO_TYPE && !types.is_copy(ct) && needs_drop(ct) {
+        } else if ct != NO_TYPE && !types.is_copy(ct) && needs_drop(ct) && !global_cap {
             // A non-Copy owned capture is moved into the env.
             w("_ce->{{fnm}} = {{a}};\n")
             steal(a, ct, 2)
         } else {
             w("_ce->{{fnm}} = {{a}};\n")
             // The env outlives the frame that captured it: its own reference
-            // to every []T the capture reaches.
-            if ct != NO_TYPE && needs_drop(ct) && !types.arg_transfers(ct) {
+            // to every []T the capture reaches. A bare fn pointer has none.
+            if ct != NO_TYPE && needs_drop(ct) && !types.arg_transfers(ct) && types.is_copy(ct) {
                 nested_keeps("_ce->{{fnm}}", ct, 2)
             }
         }
     }
     indent(2)
-    w("{{d}} = ((loam_fn){(void *){{callee}}, _ce, sizeof(struct {{tag}})});\n")
+    w("{{d}} = ((loam_fn){(void *){{callee}}, _ce, {{release}}});\n")
     indent(1)
     w("}\n")
 }
@@ -4344,9 +4377,16 @@ fn inst(i: int) {
             place(x.place)
             w(";\n")
             // A read of an owning value is an owned copy, unless it is only
-            // compared (borrowed).
+            // compared (borrowed). A move clears the place: one owner.
             if x.ty != NO_TYPE && needs_drop(x.ty) && (x.bits & ir.I_BORROWED) == 0 {
-                nested_keeps(lv(x.dst), x.ty, 1)
+                if !types.is_copy(x.ty) && (x.bits & ir.I_MOVED) != 0 {
+                    indent(1)
+                    w("memset((void *)&")
+                    place(x.place)
+                    w(", 0, sizeof {{lv(x.dst)}});\n")
+                } else if types.is_copy(x.ty) {
+                    nested_keeps(lv(x.dst), x.ty, 1)
+                }
             }
             break
         case Op.Store:
@@ -5028,6 +5068,49 @@ fn collect_clos(n: int) {
     }
 }
 
+/** *An env holds a capture that must be released when the closure is dropped. */
+fn env_owns(cap_types: &[]int) -> bool {
+    for k in 0..cap_types.len {
+        if needs_drop(cap_types[k]) {
+            return true
+        }
+    }
+    return false
+}
+
+/** *The C name of the drop glue for env struct `tag` (`loam_env_<id>..`). */
+fn env_drop_name(tag: string) -> string {
+    let pre = "loam_env_"
+    let mut b = []u8 {}
+    buf.push_str(&mut b, "loam_envdrop_")
+    for i in pre.len..tag.len {
+        push(b, u8(tag[i]))
+    }
+    return buf.to_string(&b)
+}
+
+/** *Drop glue for an env that owns captures: release each, then free it. */
+/** *An env of plain captures is released with `free` itself. */
+fn env_drop_def(tag: string, caps: &[]string, cap_types: &[]int, proto: bool) {
+    if !env_owns(cap_types) {
+        return
+    }
+    w("void {{env_drop_name(tag)}}(void *_e)")
+    if proto {
+        w(";\n")
+        return
+    }
+    w(" {\n")
+    w("    struct {{tag}} *_ce = (struct {{tag}} *)_e;\n")
+    for k in 0..caps.len {
+        if k < cap_types.len && needs_drop(cap_types[k]) {
+            drop_place("_ce->{{cid(caps[k])}}", cap_types[k], 1)
+        }
+    }
+    w("    free(_e);\n")
+    w("}\n")
+}
+
 fn clos_sig(n: int, proto: bool) {
     let ft = ast.NODES[n].ty
     w_ctype(ret_type(ft))
@@ -5057,12 +5140,16 @@ fn clos_env(n: int) {
         w(";\n")
     }
     w("};\n")
+    env_drop_def("loam_env_{{ast.EXTRA[x].clos_id}}", &caps, &cts, true)
 }
 
 fn closure_fn(n: int) {
     let cn = "loam_clos_{{ast.EXTRA[ast.ex(n)].clos_id}}"
     let f = find_ir_fn(cn)
     shard_mark(cn)
+    if ast.EXTRA[ast.ex(n)].caps.len > 0 {
+        env_drop_def("loam_env_{{ast.EXTRA[ast.ex(n)].clos_id}}", &ast.EXTRA[ast.ex(n)].caps, &ast.EXTRA[ast.ex(n)].cap_types, false)
+    }
     clos_sig(n, false)
     if f == NONE || !ir.FNS[f].lowered {
         fatal("internal: closure '{{cn}}' was not lowered to IR")
@@ -5107,6 +5194,7 @@ fn mono_clos_env(f: int, seen: &mut Map<int>) {
         w(";\n")
     }
     w("};\n")
+    env_drop_def(tag, &fx.caps, &fx.cap_types, true)
 }
 
 fn mono_clos_sig(f: int, proto: bool) {
@@ -5865,6 +5953,7 @@ fn emit_c() {
             continue
         }
         shard_mark(ir.FNS[f].cname)
+        env_drop_def(env_tag(ir.FNS[f].clos_id, ir.FNS[f].cname), &ir.FNS[f].caps, &ir.FNS[f].cap_types, false)
         mono_clos_sig(f, false)
         fn_body(f, false)
     }
@@ -5932,8 +6021,13 @@ fn emit_c() {
         let id = h + 1
         shard_mark("loam_elem_{{id}}")
         w("{{unit_static()}}void loam_elem_retain_{{id}}(void *p) {\n")
-        w("    {{hcn}} *_e = ({{hcn}} *)p;\n")
-        nested_keeps("(*_e)", ht, 1)
+        if types.is_copy(ht) {
+            w("    {{hcn}} *_e = ({{hcn}} *)p;\n")
+            nested_keeps("(*_e)", ht, 1)
+        } else {
+            // A non-Copy element only moves, so nothing retains one.
+            w("    (void)p;\n")
+        }
         w("}\n")
         w("{{unit_static()}}void loam_elem_release_{{id}}(void *p) {\n")
         w("    {{hcn}} *_e = ({{hcn}} *)p;\n")

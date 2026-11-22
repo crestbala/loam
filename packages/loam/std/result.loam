@@ -78,15 +78,17 @@ fn none<T>(dflt: T) -> Option<T> {
     return Option { tag: OptionTag.None, val: dflt }
 }
 
-fn is_ok<T>(r: Result<T>) -> bool {
+/** *Borrows `r`: asking does not move what it holds. */
+fn is_ok<T>(r: &Result<T>) -> bool {
     return r.tag == ResultTag.Ok
 }
 
-fn is_err<T>(r: Result<T>) -> bool {
+fn is_err<T>(r: &Result<T>) -> bool {
     return r.tag == ResultTag.Err
 }
 
-fn is_some<T>(o: Option<T>) -> bool {
+/** *Borrows `o`: asking does not move a non-Copy value out. */
+fn is_some<T>(o: &Option<T>) -> bool {
     return o.tag == OptionTag.Some
 }
 

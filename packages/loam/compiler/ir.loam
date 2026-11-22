@@ -1111,7 +1111,7 @@ fn push_moves(t: int) -> bool {
         return false
     }
     let k = tk(t)
-    if k == TK.Box {
+    if k == TK.Box || k == TK.Proc {
         return true
     }
     if k == TK.Array {
@@ -1647,6 +1647,16 @@ fn lower_block_value(blk: int, dst: int, ty: int) {
     SDEPTH = SDEPTH - 1
 }
 
+/** *The checker moved this use: always, or at this instance of a generic */
+/** *(`ASTF_MOVED_LINEAR`) when the use's type is not Copy here. */
+fn read_moves(n: int) -> bool {
+    let flags = ast.NODES[n].flags
+    if (flags & typecheck.ASTF_MOVED) != 0 {
+        return true
+    }
+    return (flags & typecheck.ASTF_MOVED_LINEAR) != 0 && !types.is_copy(ir_subst(ast.NODES[n].ty))
+}
+
 /** *A load of a place (or the local it is), then a move when the use moved */
 /** *a value that owns something. */
 fn lower_read(n: int) -> int {
@@ -1668,9 +1678,20 @@ fn lower_read(n: int) -> int {
         SCRATCH[i].dst = d
         SCRATCH[i].place = p
         SCRATCH[i].ty = ir_subst(nty)
+        let moved_out = read_moves(n) && needs_drop(ir_subst(nty))
+        if moved_out {
+            // This temp owns the value. The load clears the place.
+            SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
+            return d
+        }
+        if tk(ir_subst(nty)) == TK.Proc && needs_drop(ir_subst(nty)) {
+            // A call borrows the fn. The place keeps the env.
+            SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
+            clear_flag(d, L_DROP)
+        }
         src = d
     }
-    if (ast.NODES[n].flags & typecheck.ASTF_MOVED) != 0 && nty != types.NO_TYPE && needs_drop(nty) {
+    if read_moves(n) && nty != types.NO_TYPE && needs_drop(ir_subst(nty)) {
         let d = temp(nty)
         let mv = emit(Op.Move, loc)
         SCRATCH[mv].dst = d
@@ -1678,7 +1699,7 @@ fn lower_read(n: int) -> int {
         SCRATCH[mv].ty = ir_subst(nty)
         // A shared `[]u8` moved (into `string_from_bytes`): the buffer goes
         // over whole and the source is left empty, not retained.
-        if tk(nty) == TK.Vec && types.is_copy(nty) {
+        if tk(ir_subst(nty)) == TK.Vec && types.is_copy(ir_subst(nty)) {
             SCRATCH[mv].bits = SCRATCH[mv].bits | I_MOVED
         }
         return d
@@ -1880,7 +1901,15 @@ fn lower_expr(n: int) -> int {
         case Kind.Field, Kind.Index, Kind.Deref:
             return lower_read(n)
         case Kind.Addr:
-            let p = lower_place(ast.NODES[n].a)
+            let mut p = lower_place(ast.NODES[n].a)
+            if p == NONE && !is_place_kind(kind(ast.NODES[n].a)) {
+                // A temporary borrowed into a `&` parameter: it lives in its
+                // own local, dropped like any other temp.
+                let v = lower_expr(ast.NODES[n].a)
+                if v >= 0 {
+                    p = place_local(v, local_ty(v))
+                }
+            }
             if p == NONE {
                 FNS[CF].lowered = false
                 return NONE
@@ -2160,6 +2189,46 @@ fn clos_cname(id: int) -> string {
     return "loam_clos_{{id}}"
 }
 
+/** *A capture `p.f` (typecheck narrowed it): read field `f` of local `p` into */
+/** *a temp the env takes. A non-Copy field moves out, and the load clears it, */
+/** *so `p` does not drop it too. A Copy field is read in place: the env keeps */
+/** *its own reference. `-1` when `cap` is not a path or `p` is not in scope. */
+fn capture_field(cap: string, cap_types: []int, k: int, loc: Loc) -> int {
+    let mut dot = -1
+    for i in 0..cap.len {
+        if dot < 0 && cap[i] == '.' {
+            dot = i
+        }
+    }
+    if dot <= 0 || k >= cap_types.len {
+        return -1
+    }
+    let root = scope_find(typecheck.substr(cap, 0, dot))
+    if root < 0 {
+        return -1
+    }
+    let ty = ir_subst(cap_types[k])
+    let d = temp(ty)
+    let i = emit(Op.Load, loc)
+    SCRATCH[i].dst = d
+    SCRATCH[i].place = new_place(PlaceKind.Field, 0, typecheck.substr(cap, dot + 1, cap.len), 0, place_local(root, local_ty(root)), ty)
+    SCRATCH[i].ty = ty
+    if needs_drop(ty) {
+        if types.is_copy(ty) {
+            SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
+            clear_flag(d, L_DROP)
+        } else {
+            SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
+        }
+    }
+    return d
+}
+
+/** *A kind that names storage. A `&` of anything else borrows a temporary. */
+fn is_place_kind(k: int) -> bool {
+    return k == Kind.Ident || k == Kind.Field || k == Kind.Index || k == Kind.Deref
+}
+
 fn lower_clos_value(n: int) -> int {
     let loc = ast.INFO[n].loc
     if ast.EXTRA[ast.ex(n)].clos_id == 0 {
@@ -2169,7 +2238,10 @@ fn lower_clos_value(n: int) -> int {
     let caps = ast.EXTRA[x].caps
     let mut args = []int {}
     for k in 0..caps.len {
-        let id = scope_find(caps[k])
+        let mut id = scope_find(caps[k])
+        if id < 0 {
+            id = capture_field(caps[k], ast.EXTRA[x].cap_types, k, loc)
+        }
         if id < 0 {
             FNS[CF].lowered = false
             return NONE
@@ -3034,8 +3106,13 @@ fn lower_closure(d: int) {
         SCRATCH[ld].dst = cid
         SCRATCH[ld].place = fp
         SCRATCH[ld].ty = ct
-        // Caps live in the env; the local is an alias.
-        clear_flag(cid, L_DROP)
+        // Caps live in the env, which releases them when the closure is
+        // dropped. A Copy capture that holds a reference (`[]T`, string) is
+        // read as an owned copy the body drops, so a `return` or a move of it
+        // hands out its own reference. Any other capture is an alias.
+        if !(types.is_copy(ct) && needs_drop(ct)) {
+            clear_flag(cid, L_DROP)
+        }
     }
     lower_body(d)
 }

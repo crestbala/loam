@@ -565,7 +565,7 @@ fn vertical(st: EdState, lines: int, extend: bool) {
     st.typing.set(false)
 }
 
-fn on_key(st: EdState, run: fn()) {
+fn on_key(st: EdState, run: &fn()) {
     let ev = zeus.current_key()
     let k = ev.key
     st.focused.set(true)
