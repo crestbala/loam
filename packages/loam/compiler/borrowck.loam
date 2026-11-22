@@ -517,7 +517,7 @@ fn holds_loans(binding: int) -> bool {
 // --- Loan sets, saved across branches -------------------------------------------
 
 /** *A copy of a borrow list; the copies are new borrows (fresh ids). */
-fn dup_borrows(list: []Borrow) -> []Borrow {
+fn dup_borrows(list: &[]Borrow) -> []Borrow {
     let mut copy = []Borrow {}
     for i in 0..list.len {
         let mut borrow = list[i]
@@ -530,7 +530,7 @@ fn dup_borrows(list: []Borrow) -> []Borrow {
 /** *Add to `dst` every loan of `other` it lacks (join after a branch); */
 /** *`temps`: statement temps too. C prepends each in head order, so the */
 /** *oldest of `other` ends up newest. */
-fn union_into_ex(dst: &mut []Borrow, other: []Borrow, temps: bool) {
+fn union_into_ex(dst: &mut []Borrow, other: &[]Borrow, temps: bool) {
     let mut i = other.len
     while i > 0 {
         i = i - 1
@@ -555,7 +555,7 @@ fn union_into_ex(dst: &mut []Borrow, other: []Borrow, temps: bool) {
 }
 
 fn union_borrows(other: []Borrow) {
-    union_into_ex(&mut BORROWS, other, false)
+    union_into_ex(&mut BORROWS, &other, false)
 }
 
 fn set_borrows(list: []Borrow) {
@@ -571,7 +571,7 @@ enum Access {
 }
 
 /** *First access to `name` along a run of statements. */
-fn seq_access(stmts: []int, from: int, name: string) -> int {
+fn seq_access(stmts: &[]int, from: int, name: string) -> int {
     for j in from..stmts.len {
         let st = stmts[j]
         // A nested `let name` shadows it for the rest of this block.
@@ -604,7 +604,7 @@ fn first_access(n: int, name: string) -> int {
             }
             return if expr_uses(left, name) { Access.Read } else { Access.Untouched }
         case Kind.Block:
-            return seq_access(ast.NODES[n].kids, 0, name)
+            return seq_access(&ast.NODES[n].kids, 0, name)
         case Kind.If:
             if expr_uses(ast.NODES[n].a, name) {
                 return Access.Read
@@ -644,8 +644,9 @@ fn first_access(n: int, name: string) -> int {
 // --- The blocks being walked, for the liveness of outer bindings ------------------
 
 struct Frame {
-    /* `has_stmts` false: a closure body starts here (runs later). */
-    stmts: []int,
+    /* The block whose statements run, read in place. `has_stmts` false: */
+    /* a closure body starts here (runs later). */
+    block: int,
     has_stmts: bool,
     /* The statement being checked. */
     idx: int,
@@ -656,8 +657,8 @@ struct Frame {
 
 let mut FRAMES: []Frame = []Frame {}
 
-fn push_frame(stmts: []int, has_stmts: bool, frame_depth: int, stop_live: bool) {
-    push(FRAMES, Frame { stmts: stmts, has_stmts: has_stmts, idx: 0, depth: frame_depth, stop_live: stop_live })
+fn push_frame(block: int, has_stmts: bool, frame_depth: int, stop_live: bool) {
+    push(FRAMES, Frame { block: block, has_stmts: has_stmts, idx: 0, depth: frame_depth, stop_live: stop_live })
 }
 
 fn pop_frame() {
@@ -674,16 +675,16 @@ fn outer_live(binding: int) -> bool {
     }
     let name = BINDINGS[binding].name
     let top = FRAMES.len - 1
-    let mut access = seq_access(FRAMES[top].stmts, FRAMES[top].idx, name)
+    let mut access = if FRAMES[top].has_stmts { seq_access(&ast.NODES[FRAMES[top].block].kids, FRAMES[top].idx, name) } else { Access.Untouched }
     if access != Access.Untouched {
         return access == Access.Read
     }
     let mut f = FRAMES.len - 2
     while f >= 0 {
-        if FRAMES[f + 1].stop_live || !FRAMES[f].has_stmts || FRAMES[f].idx >= FRAMES[f].stmts.len {
+        if FRAMES[f + 1].stop_live || !FRAMES[f].has_stmts || FRAMES[f].idx >= ast.NODES[FRAMES[f].block].kids.len {
             return true
         }
-        let statement = FRAMES[f].stmts[FRAMES[f].idx]
+        let statement = ast.NODES[FRAMES[f].block].kids[FRAMES[f].idx]
         if statement == ast.NONE {
             return true
         }
@@ -699,7 +700,7 @@ fn outer_live(binding: int) -> bool {
         } else if statement_kind != Kind.If && statement_kind != Kind.Block {
             return true
         }
-        access = seq_access(FRAMES[f].stmts, FRAMES[f].idx + 1, name)
+        access = seq_access(&ast.NODES[FRAMES[f].block].kids, FRAMES[f].idx + 1, name)
         if access != Access.Untouched {
             return access == Access.Read
         }
@@ -713,7 +714,7 @@ fn outer_live(binding: int) -> bool {
 
 /** *NLL: end the loans of any binding of this block not read again from */
 /** *statement `at` on, along any path, before being overwritten. */
-fn end_dead_borrows(stmts: []int, at: int, block_depth: int) {
+fn end_dead_borrows(stmts: &[]int, at: int, block_depth: int) {
     let mut i = ACTIVE.len
     // Only locals and params qualify: stop at the globals.
     while i > N_GLOBALS {
@@ -1448,7 +1449,7 @@ let mut SNAP_TOP: int = 0
 
 /** *A copy of a moved-paths set: snapshots restore the set, so they hold
  * their own copy. */
-fn copy_strings(v: []string) -> []string {
+fn copy_strings(v: &[]string) -> []string {
     let mut out = []string {}
     for i in 0..v.len {
         push(out, v[i])
@@ -1472,7 +1473,7 @@ fn snapshot() -> Snap {
             ref_root_kind: BINDINGS[binding].ref_root_kind,
             ref_root: BINDINGS[binding].ref_root,
             dangling: BINDINGS[binding].dangling,
-            moved: copy_strings(BINDINGS[binding].moved_paths),
+            moved: copy_strings(&BINDINGS[binding].moved_paths),
         }
         if SNAP_TOP < SNAP_POOL.len {
             SNAP_POOL[SNAP_TOP] = state
@@ -1491,7 +1492,7 @@ fn snap_free(first: Snap) {
 
 fn restore(snaps: Snap) {
     for i in snaps.start..snaps.start + snaps.len {
-        let snap = SNAP_POOL[i]
+        let snap = &SNAP_POOL[i]
         BINDINGS[snap.binding].own = snap.own
         BINDINGS[snap.binding].shared = snap.shared
         BINDINGS[snap.binding].mutb = snap.mutb
@@ -1501,14 +1502,14 @@ fn restore(snaps: Snap) {
         BINDINGS[snap.binding].dangling = snap.dangling
         // Path moves are a set per binding: restore the snapshot's set, so a
         // move on a path that always leaves does not poison the join.
-        BINDINGS[snap.binding].moved_paths = copy_strings(snap.moved)
+        BINDINGS[snap.binding].moved_paths = copy_strings(&SNAP_POOL[i].moved)
     }
 }
 
 /** *A reference may point at what it pointed at on either path. */
 fn join_refs(snaps: Snap) {
     for i in snaps.start..snaps.start + snaps.len {
-        let snap = SNAP_POOL[i]
+        let snap = &SNAP_POOL[i]
         if snap.ref_depth > BINDINGS[snap.binding].ref_depth {
             BINDINGS[snap.binding].ref_depth = snap.ref_depth
             BINDINGS[snap.binding].ref_root_kind = snap.ref_root_kind
@@ -1576,15 +1577,15 @@ fn check_value_arm(block: int, as_move: bool, acc: &mut Root) -> bool {
         return check_expr(block, as_move)
     }
     DEPTH = DEPTH + 1
-    let stmts = ast.NODES[block].kids
+    // Read in place: checking a statement may grow `NODES`.
     let mut failed = false
-    push_frame(stmts, true, DEPTH, true)
+    push_frame(block, true, DEPTH, true)
     let mut i = 0
-    while i < stmts.len && !failed {
+    while i < ast.NODES[block].kids.len && !failed {
         FRAMES[FRAMES.len - 1].idx = i
-        end_dead_borrows(stmts, i, DEPTH)
-        let st = stmts[i]
-        if i + 1 == stmts.len && st != ast.NONE && ast.NODES[st].kind == Kind.ExprStmt {
+        end_dead_borrows(&ast.NODES[block].kids, i, DEPTH)
+        let st = ast.NODES[block].kids[i]
+        if i + 1 == ast.NODES[block].kids.len && st != ast.NONE && ast.NODES[st].kind == Kind.ExprStmt {
             let value = ast.NODES[st].a
             let before = head_id()
             failed = check_expr(value, as_move)
@@ -1775,12 +1776,12 @@ fn check_expr(n: int, as_move: bool) -> bool {
                 return true
             }
             let before_arms = snapshot()
-            let loans_before = dup_borrows(BORROWS)
+            let loans_before = dup_borrows(&BORROWS)
             let mut acc = no_root()
             let mut failed = check_value_arm(ast.NODES[n].b, as_move, &mut acc)
             if !failed {
                 let after_then = snapshot()
-                let then_loans = dup_borrows(BORROWS)
+                let then_loans = dup_borrows(&BORROWS)
                 let then_continues = stmt_continues(ast.NODES[n].b)
                 restore(before_arms)
                 set_borrows(loans_before)
@@ -1797,7 +1798,7 @@ fn check_expr(n: int, as_move: bool) -> bool {
                     } else if then_continues && else_continues {
                         join_moved(after_then)
                         join_refs(after_then)
-                        union_into_ex(&mut BORROWS, then_loans, true)
+                        union_into_ex(&mut BORROWS, &then_loans, true)
                     } else if then_continues {
                         // Only `then` reaches the end: the `else` arm left
                         // (the current state is its dead end).
@@ -1907,7 +1908,7 @@ fn check_field_capture(n: int, path: string, i: int) -> bool {
 }
 
 fn check_closure(n: int) -> bool {
-    let captures = ast.EXTRA[ast.ex(n)].caps
+    let captures = &ast.EXTRA[ast.ex(n)].caps
     for i in 0..captures.len {
         let source = find_b(captures[i])
         if source < 0 && check_field_capture(n, captures[i], i) {
@@ -1941,7 +1942,7 @@ fn check_closure(n: int) -> bool {
     }
     DEPTH = DEPTH + 1
     let fn_type = ast.NODES[n].ty
-    let params = ast.NODES[n].kids
+    let params = &ast.NODES[n].kids
     for k in 0..params.len {
         let param_type = if fn_type != types.NO_TYPE && k < types.TYPES[fn_type].params.len { types.TYPES[fn_type].params[k] } else { types.NO_TYPE }
         let param = push_b(ast.INFO[params[k]].name, param_type)
@@ -1954,7 +1955,7 @@ fn check_closure(n: int) -> bool {
         BINDINGS[capture].kind = BindKind.Capture
     }
     // The body runs later: outer holders stay as they are.
-    push_frame([]int {}, false, DEPTH, true)
+    push_frame(ast.NONE, false, DEPTH, true)
     let failed = if ast.NODES[n].b != ast.NONE { check_stmt(ast.NODES[n].b) } else { false }
     pop_frame()
     pop_to_depth(DEPTH - 1)
@@ -1995,13 +1996,13 @@ fn consume_bytes_arg(arg: int) -> bool {
 
 fn check_call(n: int) -> bool {
     let call_mark = head_id()
-    let args = ast.NODES[n].kids
+    // Arguments are read in place: checking one may grow `NODES`.
     let marks = ast.INFO[n].marks
     // Two phases: every other argument first, then the `&mut place` ones and
     // the borrows through an index.
     for phase in 0..2 {
-        for i in 0..args.len {
-            let arg = args[i]
+        for i in 0..ast.NODES[n].kids.len {
+            let arg = ast.NODES[n].kids[i]
             let late = arg != ast.NONE && ast.NODES[arg].kind == Kind.Addr && (ast.NODES[arg].op != 0 || addr_through_index(arg))
             if (if late { 1 } else { 0 }) != phase {
                 continue
@@ -2035,8 +2036,8 @@ fn check_call(n: int) -> bool {
         callee_type = types.NO_TYPE
     }
     let before_reborrows = head_id()
-    for i in 0..args.len {
-        let arg = args[i]
+    for i in 0..ast.NODES[n].kids.len {
+        let arg = ast.NODES[n].kids[i]
         let param_type = if callee_type != types.NO_TYPE && i < types.TYPES[callee_type].params.len { types.TYPES[callee_type].params[i] } else { types.NO_TYPE }
         if param_type != types.NO_TYPE && !ref_is_mut(param_type) {
             continue
@@ -2055,8 +2056,8 @@ fn check_call(n: int) -> bool {
     }
     // `aim(&mut p, &v)` with `p` a reference: the callee may store any of its
     // other reference arguments in `p`.
-    for i in 0..args.len {
-        let arg = args[i]
+    for i in 0..ast.NODES[n].kids.len {
+        let arg = ast.NODES[n].kids[i]
         if arg == ast.NONE || ast.NODES[arg].kind != Kind.Addr || ast.NODES[arg].op == 0 {
             continue
         }
@@ -2070,8 +2071,8 @@ fn check_call(n: int) -> bool {
         }
         let mut r = Root { depth: BINDINGS[holder].ref_depth, name_kind: BINDINGS[holder].ref_root_kind, name: ROOT_NAMES[BINDINGS[holder].ref_root] }
         let mut loans = []Loan {}
-        for k in 0..args.len {
-            let other = args[k]
+        for k in 0..ast.NODES[n].kids.len {
+            let other = ast.NODES[n].kids[k]
             if k == i || other == ast.NONE || !is_ref_ty(ast.NODES[other].ty) {
                 continue
             }
@@ -2156,12 +2157,12 @@ fn check_stmt(n: int) -> bool {
             return false
         case Kind.Block:
             DEPTH = DEPTH + 1
-            let stmts = ast.NODES[n].kids
-            push_frame(stmts, true, DEPTH, false)
-            for i in 0..stmts.len {
+            // Read in place: checking a statement may grow `NODES`.
+            push_frame(n, true, DEPTH, false)
+            for i in 0..ast.NODES[n].kids.len {
                 FRAMES[FRAMES.len - 1].idx = i
-                end_dead_borrows(stmts, i, DEPTH)
-                if check_stmt(stmts[i]) {
+                end_dead_borrows(&ast.NODES[n].kids, i, DEPTH)
+                if check_stmt(ast.NODES[n].kids[i]) {
                     pop_frame()
                     pop_to_depth(DEPTH - 1)
                     DEPTH = DEPTH - 1
@@ -2179,13 +2180,13 @@ fn check_stmt(n: int) -> bool {
             release_temps()
             // Each arm starts from the state before the branch.
             let before_arms = snapshot()
-            let loans_before = dup_borrows(BORROWS)
+            let loans_before = dup_borrows(&BORROWS)
             let mut failed = check_stmt(ast.NODES[n].b)
             if !failed {
                 let after_then = snapshot()
-                let then_loans = dup_borrows(BORROWS)
+                let then_loans = dup_borrows(&BORROWS)
                 restore(before_arms)
-                set_borrows(loans_before)
+                set_borrows(dup_borrows(&loans_before))
                 if ast.NODES[n].c != ast.NONE {
                     failed = check_stmt(ast.NODES[n].c)
                 }
@@ -2380,30 +2381,30 @@ fn check_switch(n: int) -> bool {
     let before_switch = snapshot()
     // Loans: each case starts from those before the switch, plus the case
     // above's by fallthrough; after it, any case's (or none).
-    let loans_before = dup_borrows(BORROWS)
-    let mut all_loans = dup_borrows(BORROWS)
-    let cases = ast.NODES[n].kids
+    let loans_before = dup_borrows(&BORROWS)
+    let mut all_loans = dup_borrows(&BORROWS)
+    // Cases are read in place: checking one may grow `NODES`.
     let mut case_snaps: []Snap = []Snap {}
     let mut failed = false
-    for i in 0..cases.len {
+    for i in 0..ast.NODES[n].kids.len {
         // Entered from the dispatch, and by falling out of the case above.
         restore(before_switch)
-        let fell = i > 0 && case_falls_through(cases[i - 1])
-        let above = if fell { dup_borrows(BORROWS) } else { []Borrow {} }
-        set_borrows(loans_before)
+        let fell = i > 0 && case_falls_through(ast.NODES[n].kids[i - 1])
+        let above = if fell { dup_borrows(&BORROWS) } else { []Borrow {} }
+        set_borrows(dup_borrows(&loans_before))
         union_borrows(above)
         if fell {
             join_moved(case_snaps[i - 1])
             join_refs(case_snaps[i - 1])
         }
-        let case_node = cases[i]
+        let case_node = ast.NODES[n].kids[i]
         if case_node != ast.NONE && ast.NODES[case_node].kind == Kind.Case {
             failed = check_stmt(ast.NODES[case_node].a)
         }
         if failed {
             break
         }
-        union_into_ex(&mut all_loans, BORROWS, false)
+        union_into_ex(&mut all_loans, &BORROWS, false)
         push(case_snaps, snapshot())
     }
     if !failed {
@@ -2444,7 +2445,7 @@ fn borrowck_modules() -> int {
 
 /** *Check one fn of module `m`. */
 fn check_fn(m: int, fn_decl: int) {
-    let imports = typecheck.imports_of(typecheck.MODS[m].root)
+    let imports_slot = typecheck.imports_slot(typecheck.MODS[m].root)
     // Every binding of the last fn died at its `pop_to_depth(0)`, and
     // no table outlives a fn with a binding index in it: empty the
     // arena (keeping its capacity), as C frees each binding.
@@ -2461,8 +2462,8 @@ fn check_fn(m: int, fn_decl: int) {
     FRAMES = []Frame {}
     DEPTH = 1
     // `store.ITEMS`: each fully imported module, under its alias.
-    for k in 0..imports.len {
-        let import_node = imports[k]
+    for k in 0..typecheck.IMPORT_LISTS[imports_slot].len {
+        let import_node = typecheck.IMPORT_LISTS[imports_slot][k]
         if ast.NODES[import_node].kids.len > 0 || !ast.INFO[import_node].has_name {
             continue
         }
@@ -2490,7 +2491,7 @@ fn check_fn(m: int, fn_decl: int) {
         }
     }
     let fn_type = ast.NODES[fn_decl].ty
-    let params = ast.NODES[fn_decl].kids
+    let params = &ast.NODES[fn_decl].kids
     for k in 0..params.len {
         let param_type = if fn_type != types.NO_TYPE && k < types.TYPES[fn_type].params.len { types.TYPES[fn_type].params[k] } else { types.NO_TYPE }
         let param = push_b(ast.INFO[params[k]].name, param_type)
@@ -2513,8 +2514,8 @@ fn check_generic_instances() {
         if fn_decl == ast.NONE {
             continue
         }
-        let names = ast.EXTRA[ast.ex(fn_decl)].strs
-        let args = typecheck.MONOS[i].args
+        let names = &ast.EXTRA[ast.ex(fn_decl)].strs
+        let args = &typecheck.MONOS[i].args
         let mut linear = []string {}
         let mut key = "{{fn_decl}}"
         let mut culprit = ""

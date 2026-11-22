@@ -5611,7 +5611,7 @@ fn report_web_sizes(web: string, assets: WebAssets) {
     let mut most = 0
     for r in 0..assets.routes.len {
         let mut total = base
-        let mine = assets.routes[r]
+        let mine = &assets.routes[r]
         for i in 0..mine.len {
             total += wire_size(join(web, strip_lead_slash(chunk_url(assets, mine[i]))))
         }

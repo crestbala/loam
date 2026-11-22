@@ -248,7 +248,7 @@ fn reach(g: &Graph, starts: []int, stop: []bool, seen: &mut []bool) {
             continue
         }
         seen[f] = true
-        let cs = g.calls[f]
+        let cs = &g.calls[f]
         for j in 0..cs.len {
             if !seen[cs[j]] && !stop[cs[j]] {
                 push(todo, cs[j])
@@ -306,7 +306,7 @@ fn union_sorted(a: []int, b: []int) -> []int {
 
 /** *Fold chunk `from` into `into`, leaving `from` empty. */
 fn merge_into(cs: &mut []Chunk, from: int, into: int) {
-    let fns = cs[from].fns
+    let fns = take(cs[from].fns)
     for i in 0..fns.len {
         push(cs[into].fns, fns[i])
     }
@@ -515,7 +515,7 @@ fn manifest(g: &Graph, p: &Plan) -> string {
     let mut lines = []string {}
     for i in 0..p.chunks.len {
         push(lines, p.chunks[i].name)
-        let fns = p.chunks[i].fns
+        let fns = &p.chunks[i].fns
         for j in 0..fns.len {
             push(lines, g.names[fns[j]])
         }

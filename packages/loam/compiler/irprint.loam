@@ -282,7 +282,7 @@ fn put_term(b: &mut []u8, blk: &Block) {
 /** *The whole program's IR, as `--emit-ir` writes it. */
 fn print_ir(b: &mut []u8) {
     for f in 0..ir.FNS.len {
-        let fx = ir.FNS[f]
+        let fx = &ir.FNS[f]
         buf.push_str(b, "fn ")
         buf.push_str(b, if fx.has_cname { fx.cname } else { fx.name })
         buf.push_str(b, "  ; ")
