@@ -1074,7 +1074,7 @@ fn class_of(src: string) -> string {
     return "plain"
 }
 
-fn has_str(v: []string, x: string) -> bool {
+fn has_str(v: &[]string, x: string) -> bool {
     for i in 0..v.len {
         if v[i] == x {
             return true
@@ -1083,7 +1083,7 @@ fn has_str(v: []string, x: string) -> bool {
     return false
 }
 
-fn index_of(v: []string, x: string) -> int {
+fn index_of(v: &[]string, x: string) -> int {
     for i in 0..v.len {
         if v[i] == x {
             return i
@@ -1096,7 +1096,7 @@ fn suite_path(class: string, ext: string) -> string {
     return "{{NOB}}/suite_{{class}}{{ext}}"
 }
 
-fn unlines(v: []string) -> string {
+fn unlines(v: &[]string) -> string {
     let mut b = []int {}
     for i in 0..v.len {
         let l = v[i]
@@ -1110,7 +1110,7 @@ fn unlines(v: []string) -> string {
 
 /** *The program that holds `files`: each is imported as `case<N>`, and `LOAM_CASE` */
 /** *picks the one whose `main` this process runs. */
-fn suite_source(files: []string) -> string {
+fn suite_source(files: &[]string) -> string {
     // `std:batch` is the fork-per-case runner the generated `main` calls first.
     let mut lines = []string { "import \"std:sys\"", "import \"std:batch\"" }
     for i in 0..files.len {
@@ -1274,10 +1274,7 @@ fn test_batched(t0: int) -> int {
     let classes = []string { "zeus", "plain" }
     for c in 0..classes.len {
         let class = classes[c]
-        let mut files = zeus
-        if class == "plain" {
-            files = plain
-        }
+        let files = if class == "plain" { &plain } else { &zeus }
         sys.remove_path(suite_path(class, ".built"))
         sys.remove_path(suite_path(class, "_serve"))
         write_if_changed(suite_path(class, ".loam"), suite_source(files))
@@ -1294,7 +1291,7 @@ fn test_batched(t0: int) -> int {
     let tests = [][]Job { inlang_jobs(), ztests_jobs() }
     let mut imports = []string {}
     for g in 0..tests.len {
-        let js = tests[g]
+        let js = &tests[g]
         for i in 0..js.len {
             push(imports, "import \"{{js[i].src}}\" as t{{g}}_{{i}}")
         }
@@ -1302,7 +1299,7 @@ fn test_batched(t0: int) -> int {
     write_if_changed(suite_path("tests", ".loam"), unlines(imports))
     let groups = [][]Job { fail_jobs(), irgolden_jobs() }
     for g in 0..groups.len {
-        let js = groups[g]
+        let js = &groups[g]
         for i in 0..js.len {
             push(setup, js[i])
         }
@@ -1342,7 +1339,7 @@ fn test_batched(t0: int) -> int {
     let mut cases = []Job {}
     if sys.exists(suite_path("tests", ".failed")) == 1 {
         for g in 0..tests.len {
-            let js = tests[g]
+            let js = &tests[g]
             for i in 0..js.len {
                 push(cases, js[i])
             }
@@ -1362,7 +1359,7 @@ fn test_batched(t0: int) -> int {
 }
 
 /** *`j` run from its batch binary when that batch kept it, and on its own when not. */
-fn batched_case(j: Job, built_zeus: []string, built_plain: []string) -> Job {
+fn batched_case(j: Job, built_zeus: &[]string, built_plain: &[]string) -> Job {
     let z = index_of(built_zeus, j.src)
     let p = index_of(built_plain, j.src)
     if z >= 0 {

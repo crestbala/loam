@@ -236,7 +236,7 @@ fn find_suffix(g: &Graph, suffix: string) -> int {
 }
 
 /** *Mark everything reachable from `starts`, never entering a `stop` node. */
-fn reach(g: &Graph, starts: []int, stop: []bool, seen: &mut []bool) {
+fn reach(g: &Graph, starts: &[]int, stop: &[]bool, seen: &mut []bool) {
     let mut todo = []int {}
     for i in 0..starts.len {
         push(todo, starts[i])
@@ -257,7 +257,7 @@ fn reach(g: &Graph, starts: []int, stop: []bool, seen: &mut []bool) {
     }
 }
 
-fn int_list_key(xs: []int) -> string {
+fn int_list_key(xs: &[]int) -> string {
     let mut out = ""
     for i in 0..xs.len {
         let x = xs[i]
@@ -266,7 +266,7 @@ fn int_list_key(xs: []int) -> string {
     return out
 }
 
-fn contains_int(xs: []int, x: int) -> bool {
+fn contains_int(xs: &[]int, x: int) -> bool {
     for i in 0..xs.len {
         if xs[i] == x {
             return true
@@ -275,7 +275,7 @@ fn contains_int(xs: []int, x: int) -> bool {
     return false
 }
 
-fn subset(a: []int, b: []int) -> bool {
+fn subset(a: &[]int, b: &[]int) -> bool {
     for i in 0..a.len {
         if !contains_int(b, a[i]) {
             return false
@@ -284,7 +284,7 @@ fn subset(a: []int, b: []int) -> bool {
     return true
 }
 
-fn union_sorted(a: []int, b: []int) -> []int {
+fn union_sorted(a: &[]int, b: &[]int) -> []int {
     let mut out = []int {}
     let mut i = 0
     let mut j = 0
@@ -420,7 +420,8 @@ fn plan(g: &Graph, roots: []int, entries: []int, min_size: int) -> Plan {
             c = map.at(&mut by_sig, map.key_str(key))
         } else {
             c = cs.len
-            push(cs, Chunk { name: "", fns: []int {}, routes: users[i], size: 0 })
+            // Each user set seeds one chunk, read nowhere after.
+            push(cs, Chunk { name: "", fns: []int {}, routes: take(users[i]), size: 0 })
             map.put(&mut by_sig, map.key_str(key), c)
         }
         push(cs[c].fns, i)
@@ -437,8 +438,8 @@ fn plan(g: &Graph, roots: []int, entries: []int, min_size: int) -> Plan {
             let c = out.len
             push(out, Chunk {
                 name: "c{{c}}",
-                fns: cs[i].fns,
-                routes: cs[i].routes,
+                fns: take(cs[i].fns),
+                routes: take(cs[i].routes),
                 size: cs[i].size,
             })
         }
@@ -459,7 +460,7 @@ fn plan(g: &Graph, roots: []int, entries: []int, min_size: int) -> Plan {
 /** *Chunks worth fetching while the browser is idle: shared by several routes, so */
 /** *each saves the most next-page waits, and small enough to be a fair guess. Most */
 /** *shared first. `sizes` are file sizes in bytes, by chunk. */
-fn idle_chunks(p: &Plan, sizes: []int) -> []int {
+fn idle_chunks(p: &Plan, sizes: &[]int) -> []int {
     let mut out = []int {}
     let mut users = p.route_chunks.len
     while users >= 2 {
@@ -476,7 +477,7 @@ fn idle_chunks(p: &Plan, sizes: []int) -> []int {
 /** *What a touch screen also fetches at idle, as it gets no hover to go on: the */
 /** *smallest of the rest, up to `MAX_TOUCH_BYTES` in all, so it covers the most */
 /** *pages for the data. `idle` is what `idle_chunks` already took. */
-fn touch_chunks(p: &Plan, sizes: []int, idle: []int) -> []int {
+fn touch_chunks(p: &Plan, sizes: &[]int, idle: &[]int) -> []int {
     let mut left = []int {}
     for i in 0..p.chunks.len {
         if !contains_int(idle, i) {
