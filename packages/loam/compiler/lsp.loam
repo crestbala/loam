@@ -463,7 +463,7 @@ fn pick_in(c: int, line: int, col: int, inner: &mut Pick, here: int) {
     }
 }
 
-fn pick_kids(kids: []int, line: int, col: int, inner: &mut Pick, here: int) {
+fn pick_kids(kids: &[]int, line: int, col: int, inner: &mut Pick, here: int) {
     for i in 0..kids.len {
         pick_node(kids[i], line, col, inner, here)
     }
@@ -478,7 +478,7 @@ fn pick_node(n: int, line: int, col: int, best: &mut Pick, enclosing: int) {
     let k = kind(n)
     let a = ast.NODES[n].a
     let b = ast.NODES[n].b
-    let kids = ast.NODES[n].kids
+    let kids = &ast.NODES[n].kids
     switch k {
         case Kind.Program:
             for i in 0..kids.len {
@@ -740,7 +740,7 @@ fn decls_of_mod(m: int) -> []int {
     if root == NONE {
         return out
     }
-    let kids = ast.NODES[root].kids
+    let kids = &ast.NODES[root].kids
     for i in 0..kids.len {
         let kk = kind(kids[i])
         if kk != Kind.Import && kk != Kind.CDir {
@@ -758,7 +758,7 @@ fn struct_field_doc(stname: string, field: string) -> string {
             if kind(d) != Kind.Struct || !has_name(d) || name(d) != stname {
                 continue
             }
-            let fs = ast.NODES[d].kids
+            let fs = &ast.NODES[d].kids
             for f in 0..fs.len {
                 if has_name(fs[f]) && name(fs[f]) == field {
                     return doc_of(fs[f])
@@ -871,7 +871,7 @@ fn ident_def(n: int) -> DefLoc {
             if rl.line == dl && rl.col == dc {
                 return def_at(rl)
             }
-            let kids = ast.NODES[res].kids
+            let kids = &ast.NODES[res].kids
             if is_fn_like(res) {
                 for i in 0..kids.len {
                     let pl = ast.INFO[kids[i]].loc
@@ -1130,7 +1130,7 @@ fn add_enum_variants(c: &mut []Completion, en: int, prefix: string) {
     if en == NONE {
         return
     }
-    let vs = ast.NODES[en].kids
+    let vs = &ast.NODES[en].kids
     for i in 0..vs.len {
         add_comp(c, name(vs[i]), name(en), 20, prefix)
     }
@@ -1141,8 +1141,8 @@ fn add_struct_fields(c: &mut []Completion, t0: int, prefix: string) {
     if t == NO_TYPE || types.TYPES[t].kind != TK.Struct {
         return
     }
-    let names = types.TYPES[t].field_names
-    let tys = types.TYPES[t].field_types
+    let names = &types.TYPES[t].field_names
+    let tys = &types.TYPES[t].field_types
     for i in 0..names.len {
         let ft = if i < tys.len { type_text(tys[i]) } else { "" }
         add_comp(c, names[i], ft, 5, prefix)
@@ -1166,7 +1166,7 @@ fn add_vars_in(n: int, c: &mut []Completion, prefix: string, line: int, col: int
             add_vars_in(ast.NODES[n].b, c, prefix, line, col)
             break
         case Kind.Block, Kind.Call:
-            let kids = ast.NODES[n].kids
+            let kids = &ast.NODES[n].kids
             for i in 0..kids.len {
                 add_vars_in(kids[i], c, prefix, line, col)
             }
@@ -1215,7 +1215,7 @@ fn ident_is_module(n: int, cur: int) -> bool {
         return true
     }
     if cur >= 0 && typecheck.MODS[cur].root != NONE {
-        let kids = ast.NODES[typecheck.MODS[cur].root].kids
+        let kids = &ast.NODES[typecheck.MODS[cur].root].kids
         for i in 0..kids.len {
             if kind(kids[i]) == Kind.Import && has_name(kids[i]) && name(kids[i]) == name(n) {
                 return true
@@ -1313,7 +1313,7 @@ fn handle_completion(msg: string, id: string) {
         }
     } else {
         if cur >= 0 && typecheck.MODS[cur].root != NONE {
-            let kids = ast.NODES[typecheck.MODS[cur].root].kids
+            let kids = &ast.NODES[typecheck.MODS[cur].root].kids
             for i in 0..kids.len {
                 if kind(kids[i]) == Kind.Import && has_name(kids[i]) {
                     add_comp(&mut c, name(kids[i]), "module", 9, prefix)
@@ -1323,7 +1323,7 @@ fn handle_completion(msg: string, id: string) {
         }
         let pk = pick_at(uri, line, if col > 0 { col - 1 } else { 0 })
         if pk.fn_ != NONE {
-            let ps = ast.NODES[pk.fn_].kids
+            let ps = &ast.NODES[pk.fn_].kids
             for i in 0..ps.len {
                 add_comp(&mut c, name(ps[i]), type_text(param_type(pk.fn_, i)), 6, prefix)
             }

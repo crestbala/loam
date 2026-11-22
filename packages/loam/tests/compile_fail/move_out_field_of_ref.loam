@@ -1,0 +1,12 @@
+// Moving a field out of a borrowed struct: its owner frees it again.
+struct H {
+    b: Box<int>,
+}
+fn give(r: &H) -> Box<int> {
+    return r.b
+}
+fn main() {
+    let h = H { b: Box::new(1) }
+    let x = give(&h)
+    let _ = x
+}

@@ -359,7 +359,7 @@ fn root_full_package_imports() {
     if typecheck.MODS.len == 0 || typecheck.MODS[0].root == NONE {
         return
     }
-    let entry_kids = ast.NODES[typecheck.MODS[0].root].kids
+    let entry_kids = &ast.NODES[typecheck.MODS[0].root].kids
     for i in 0..entry_kids.len {
         let im = entry_kids[i]
         if kind(im) != Kind.Import || ast.NODES[im].kids.len != 0 {
@@ -380,7 +380,7 @@ fn root_full_package_imports() {
             if typecheck.MODS[m].is_std || root == NONE {
                 break
             }
-            let decls = ast.NODES[root].kids
+            let decls = &ast.NODES[root].kids
             for d in 0..decls.len {
                 mark_fn(decls[d])
             }
@@ -406,7 +406,7 @@ fn run() {
         if root == NONE {
             continue
         }
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             if kind(d) == Kind.Fn && ast.EXTRA[ast.ex(d)].has_sname {
@@ -422,7 +422,7 @@ fn run() {
         let module_name = typecheck.MODS[m].name
         let test_mod = TEST_MODE && module_name == "test"
         let roots = c_roots(module_name)
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             let k = kind(d)
@@ -467,7 +467,7 @@ fn run() {
         if root == NONE {
             continue
         }
-        let decls = ast.NODES[root].kids
+        let decls = &ast.NODES[root].kids
         for i in 0..decls.len {
             let d = decls[i]
             if kind(d) != Kind.Fn ||

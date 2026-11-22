@@ -305,7 +305,7 @@ fn scan_spawn(call: int) {
     }
     let callback = ast.NODES[call].kids[0]
     if ast.NODES[callback].kind == Kind.Closure {
-        let captures = ast.EXTRA[ast.ex(callback)].caps
+        let captures = &ast.EXTRA[ast.ex(callback)].caps
         for i in 0..captures.len {
             let capture_type = if i < ast.EXTRA[ast.ex(callback)].cap_types.len { ast.EXTRA[ast.ex(callback)].cap_types[i] } else { types.NO_TYPE }
             if capture_type == types.NO_TYPE || !types.is_send(capture_type) {
@@ -390,7 +390,7 @@ fn scan_walk(n: int) {
 
 /** *Check every module, given each module's name and `Program` node. Returns */
 /** *the number of errors reported. */
-fn threadcheck_modules(module_names: []string, roots: []int) -> int {
+fn threadcheck_modules(module_names: &[]string, roots: &[]int) -> int {
     let errors_before = ast.DIAGS.len
     let mut have_thread = false
     for m in 0..module_names.len {

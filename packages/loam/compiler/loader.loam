@@ -40,7 +40,7 @@ fn warn_full_package_imports(idx: int, root: int) {
     if !RELEASE_IMPORTS || idx != 0 {
         return
     }
-    let kids = ast.NODES[root].kids
+    let kids = &ast.NODES[root].kids
     for k in 0..kids.len {
         let im = kids[k]
         if ast.NODES[im].kind != Kind.Import || ast.NODES[im].kids.len != 0 {
@@ -1135,7 +1135,7 @@ fn implicit_imports(root: int, alias: string) {
     if alias == "http" {
         return
     }
-    let kids = ast.NODES[root].kids
+    let kids = &ast.NODES[root].kids
     let mut has_proto = false
     let mut has_json = false
     let mut has_http = false
@@ -1172,7 +1172,7 @@ fn implicit_imports(root: int, alias: string) {
 
 /** *`root` already imports `spec`. */
 fn imports_spec(root: int, spec: string) -> bool {
-    let kids = ast.NODES[root].kids
+    let kids = &ast.NODES[root].kids
     for k in 0..kids.len {
         let d = kids[k]
         if ast.NODES[d].kind == Kind.Import && ast.EXTRA[ast.ex(d)].has_text && ast.EXTRA[ast.ex(d)].text == spec {
@@ -1230,9 +1230,8 @@ fn load_module(path: string, alias: string) -> bool {
     // Before `#[proto]` injects `import "http"`, so that import does not warn.
     warn_full_package_imports(idx, root)
     implicit_imports(root, alias)
-    let kids = ast.NODES[root].kids
-    for k in 0..kids.len {
-        let im = kids[k]
+    for k in 0..ast.NODES[root].kids.len {
+        let im = ast.NODES[root].kids[k]
         if ast.NODES[im].kind != Kind.Import {
             continue
         }
