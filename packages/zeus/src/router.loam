@@ -262,17 +262,33 @@ fn match_route(pattern: string, path: string) -> int {
     return 1
 }
 
-/** *Captured `:name` keys from the last successful `match_route`. */
+/** *Captured `:name` keys from the last successful `match_route`, handed */
+/** *over: a second call returns none. */
 fn match_keys() -> []string {
-    return mr_keys
+    return take(mr_keys)
 }
 
-/** *Captured path values from the last successful `match_route`. */
+/** *Captured path values from the last successful `match_route`, handed */
+/** *over: a second call returns none. */
 fn match_vals() -> []string {
-    return mr_vals
+    return take(mr_vals)
 }
 
-fn param(p: Params, name: string) -> string {
+/** *A page's own copy of `p`: the router keeps the current params, and the */
+/** *page it builds holds its own. A few strings per navigation. */
+fn params_copy(p: &Params) -> Params {
+    let mut keys = []string {}
+    let mut vals = []string {}
+    for i in 0..p.keys.len {
+        push(keys, p.keys[i])
+    }
+    for i in 0..p.vals.len {
+        push(vals, p.vals[i])
+    }
+    return Params { keys: keys, vals: vals }
+}
+
+fn param(p: &Params, name: string) -> string {
     let mut i = 0
     while i < p.keys.len {
         if p.keys[i] == name {
@@ -286,7 +302,7 @@ fn param(p: Params, name: string) -> string {
 }
 
 /** *Decimal `:param` as an int (0 when absent or non-numeric). */
-fn param_int(p: Params, name: string) -> int {
+fn param_int(p: &Params, name: string) -> int {
     let s = param(p, name)
     let mut n = 0
     let mut i = 0
@@ -311,17 +327,21 @@ fn param_int(p: Params, name: string) -> int {
 fn params_live() -> Params {
     ensure_path()
     params_gen.get()
-    return cur_params
+    return params_copy(&cur_params)
 }
 
-/** *`param` over `params_live()`. */
+/** *`param` over `params_live()`, with no copy. */
 fn param_live(name: string) -> string {
-    return param(params_live(), name)
+    ensure_path()
+    params_gen.get()
+    return param(&cur_params, name)
 }
 
-/** *`param_int` over `params_live()`. */
+/** *`param_int` over `params_live()`, with no copy. */
 fn param_int_live(name: string) -> int {
-    return param_int(params_live(), name)
+    ensure_path()
+    params_gen.get()
+    return param_int(&cur_params, name)
 }
 
 // --- history + current path ---
@@ -413,7 +433,7 @@ fn set_path(path: string) {
         }
     }
     if keep != 0 {
-        apply_meta(cur_routes[idx].meta(cur_params))
+        apply_meta(cur_routes[idx].meta(params_copy(&cur_params)))
     } else {
         page_key.set(page_key.get() + 1)
     }
@@ -515,8 +535,8 @@ fn push_path(path: string) {
         i = i + 1
     }
     push(out, path)
-    hist = out
     hist_at = out.len - 1
+    hist = out
     start_loaders(path)
     set_path(path)
     platform.plat_history_push(path)
@@ -642,9 +662,10 @@ fn RouterPage() -> Node {
         return router_not_found()
     }
     let i = cur_index
-    let params = cur_params
-    apply_meta(cur_routes[i].meta(params))
-    return zui.Boundary(fn() { return cur_routes[i].build(params) }, fn(msg) {
+    apply_meta(cur_routes[i].meta(params_copy(&cur_params)))
+    // A boundary may build its page again (a retry): each build gets its own.
+    let params = params_copy(&cur_params)
+    return zui.Boundary(fn() { return cur_routes[i].build(params_copy(&params)) }, fn(msg) {
         return router_error(msg)
     })
 }

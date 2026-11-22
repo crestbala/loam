@@ -69,10 +69,9 @@ fn main() {
     must(zeus.engine_layout_gen() == gen0, "and runs no layout")
     must(zeus.paint_full_frames() == full0, "and records no full paint")
     must(zeus.silent_runs() == silent0 + 1, "the run is counted as silent")
-    let per = zeus.silent_runs_by_effect()
     let mut any = 0
-    for i in 0..per.len {
-        if per[i] > 0 {
+    for i in 0..zeus.silent_effects() {
+        if zeus.silent_runs_of(i) > 0 {
             any = any + 1
         }
     }

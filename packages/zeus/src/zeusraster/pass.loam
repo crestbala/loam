@@ -705,8 +705,9 @@ fn raster_blit() -> int {
     if w <= 0 || h <= 0 {
         return 0
     }
+    // The framebuffer itself, borrowed: the host wraps these very bytes.
     return platform.plat_blit(
-        raster.raster_buffer(),
+        &raster.fb,
         w,
         h,
         raster.raster_generation(),

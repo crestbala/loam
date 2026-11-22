@@ -685,7 +685,7 @@ fn drop_sig(signal_id: int) {
 /** *node and are freed there; this only drops the dependency edges and */
 /** *compacts the tables. Effect ids are table positions, so surviving edges */
 /** *are remapped. */
-fn member(v: int, ids: []int) -> int {
+fn member(v: int, ids: &[]int) -> int {
     let n = ids.len
     for i in 0..n {
         if ids[i] == v {
@@ -713,7 +713,7 @@ let mut dead_gen: int = 0
 /** *reconcile shares one sweep across all its freed rows (diagnostics). */
 let mut sweeps: int = 0
 
-fn free_nodes_effects(ids: []int) {
+fn free_nodes_effects(ids: &[]int) {
     boot()
     let k = ids.len
     if k == 0 {
@@ -1238,7 +1238,7 @@ fn pending_push(effect_id: int) {
 
 /** *A copy of `ids` stably ordered by effect rank. Insertion sort: the dirty */
 /** *set per flush is small, and ties must keep registration order. */
-fn sorted_by_rank(ids: []int) -> []int {
+fn sorted_by_rank(ids: &[]int) -> []int {
     let mut out = []int {}
     let n = ids.len
     for i in 0..n {

@@ -140,7 +140,6 @@ heading; keep one entry per line.
 - `zeus.emit_with`
 - `zeus.empty_text`
 - `zeus.engine_a11y_activate`
-- `zeus.engine_a11y_bytes`
 - `zeus.engine_a11y_dump`
 - `zeus.engine_a11y_focus`
 - `zeus.engine_click`
@@ -539,8 +538,9 @@ heading; keep one entry per line.
 - `zeus.shrink`
 - `zeus.signal`
 - `zeus.signal_handle`
+- `zeus.silent_effects`
 - `zeus.silent_runs`
-- `zeus.silent_runs_by_effect`
+- `zeus.silent_runs_of`
 - `zeus.size_px`
 - `zeus.skip_exit`
 - `zeus.skip_exit_node`
