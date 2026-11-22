@@ -1,0 +1,10 @@
+// An index cannot move an element out: the vector still owns it, and the
+// emptied slot would be read again. `take`, `pop` or `list.remove_at` hand
+// it over.
+fn main() {
+    let n = 1
+    let mut fs = []fn() -> int {}
+    push(fs, fn() -> int { return n })
+    let f = fs[0]
+    f()
+}

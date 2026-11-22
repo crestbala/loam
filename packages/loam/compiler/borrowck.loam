@@ -822,7 +822,7 @@ fn writes_add_callee(index: int, callee: int) {
 /** *A call the compiler expands itself: it runs no Loam code. */
 fn is_builtin_call(call: int) -> bool {
     let marks = ast.INFO[call].marks
-    let builtin_marks = ast.M_PRINTLN | ast.M_VEC_PUSH | ast.M_VEC_POP | ast.M_SIZEOF | ast.M_BOX_NEW | ast.M_PANIC | ast.M_VALUE_KEY
+    let builtin_marks = ast.M_PRINTLN | ast.M_VEC_PUSH | ast.M_VEC_POP | ast.M_TAKE | ast.M_SIZEOF | ast.M_BOX_NEW | ast.M_PANIC | ast.M_VALUE_KEY
     return (marks & builtin_marks) != 0 || ast.EXTRA[ast.ex(call)].has_cbuiltin || ast.EXTRA[ast.ex(call)].numb != Numb.None ||
         ast.EXTRA[ast.ex(call)].fut != 0 || ast.EXTRA[ast.ex(call)].ch != 0 || (ast.EXTRA[ast.ex(call)].sig != 0 && ast.EXTRA[ast.ex(call)].sig != 3)
 }
@@ -1761,10 +1761,11 @@ fn check_expr(n: int, as_move: bool) -> bool {
             if check_expr(ast.NODES[n].b, false) {
                 return true
             }
-            // The element moves out. Codegen clears the slot, so the buffer
-            // does not free it too.
+            // The container still owns its element: moving it out would leave
+            // an empty slot behind that the next read finds.
             if as_move && not_copy(ast.NODES[n].ty) {
-                mark_moved(n)
+                report(ast.INFO[n].loc, "cannot move an element out through an index; the container still owns it — borrow it with `&`, or `pop` / `remove_at` it")
+                return true
             }
             return false
         case Kind.If:

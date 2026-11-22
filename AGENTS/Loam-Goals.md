@@ -115,17 +115,14 @@ One phase at a time. Commit it before starting the next. A box is checked only w
 - [x] **Language runtime directory is gone.** `packages/loam/runtime/` is deleted. What remains is emitted by the compiler, or is a host seam.
 - [x] **Closure environment (S8).** A closure with no captures is a bare fn pointer. A capturing closure owns its environment and frees it through drop glue when the closure is dropped. No refcount. Zeus intern takes that ownership. A component whose tail is a trailing block builds it in place, with or without `return`. A handler a re-runnable block needs goes through `share_handler`. ASan clean and 0 leaks on the closure and Zeus fixtures.
 - [x] **An `if` arm that always leaves** does not move for the code after the `if`.
+- [x] **Move-out is an error.** Nothing non-Copy moves out of an element through an index, through a reference, or through `*` (a `Box` may). A field of a value the fn owns may still move out. A generic that copies its `T` is rejected when that `T` is not Copy: each such instance re-checks the body with `T` not Copy. A closure body cannot move a capture out. Elements leave through `take`, `pop` or `std:list` (`remove_at`, `append`, `reversed`). A `[]T` of non-Copy elements has one owner: an argument, a literal field and a `push` hand it over, never share it. Filter: no runtime cost, one extra borrowck pass per non-Copy instance, closes a use-after-free and a double free.
 - [x] **Windows is a language target.** `#[os("windows")]` covers Winsock TCP and SChannel TLS. The Zeus desktop host is still open (below).
 
 ### Open
 
-- [ ] **Move-out is an error.**
-  - [ ] Moving out of an element, through an index or a reference, through `*`, or out of one field of a struct.
-  - [x] A generic that copies its `T` is rejected when that `T` is not Copy. Each such instance re-checks the body with `T` not Copy; its moves are marked for the IR. Filter: one extra borrowck pass per non-Copy instance, no runtime cost, closes a use-after-free.
-  - [ ] A closure body cannot move a non-Copy capture out.
 - [ ] **A temporary borrowed into a `&` parameter** lowers. It lives in its own dropped local.
 - [ ] **`[]T` is linear.** One owner. No refcount, no copy-on-write. A read borrows, a hand-off moves, and `take` pulls a buffer out of a global or a field.
-  - [ ] `take(v)`
+  - [x] `take(v)`: moves a `[]T` or a fn out of any writable place and leaves `[]` or a trapping fn. A type with no empty value cannot be taken.
   - [ ] std
   - [ ] compiler
   - [ ] nob and zeli

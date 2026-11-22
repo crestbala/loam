@@ -1,0 +1,9 @@
+// `take` writes the place it empties, so it needs `&mut`, not `&`.
+fn drain(v: &[]int) -> []int {
+    return take(*v)
+}
+
+fn main() {
+    let v = []int { 1 }
+    let w = drain(&v)
+}

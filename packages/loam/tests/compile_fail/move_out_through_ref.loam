@@ -1,0 +1,20 @@
+// A reference does not own what it points at: a non-Copy field cannot move
+// out through it.
+struct Job {
+    run: fn() -> int,
+}
+
+struct Holder {
+    job: Job,
+}
+
+fn steal(h: &Holder) -> Job {
+    return h.job
+}
+
+fn main() {
+    let n = 1
+    let h = Holder { job: Job { run: fn() -> int { return n } } }
+    let j = steal(&h)
+    j.run()
+}
