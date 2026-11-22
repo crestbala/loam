@@ -1925,7 +1925,10 @@ fn lower_expr(n: int) -> int {
             return lower_read(n)
         case Kind.Addr:
             let target = ast.NODES[n].a
-            let mut p = lower_place(target)
+            // A shared borrow only reads, so its path may be rooted in a
+            // temporary (`&*make_box()`, `&make().field`): that root lives in
+            // its own local, dropped like any other temp.
+            let mut p = if ast.NODES[n].op == 0 { lower_place_rv(target) } else { lower_place(target) }
             let names_fn = target != NONE && (ast.NODES[target].flags & typecheck.ASTF_FN_VAL) != 0
             if p == NONE && (!is_place_kind(kind(target)) || names_fn) {
                 // A temporary borrowed into a `&` parameter: it lives in its

@@ -638,7 +638,7 @@ fn body(j: Job, id: string) -> string {
         return "if {{shq(LOAMC)}} {{shq(j.src)}} -o {{shq(j.out)}} >\"$RES/{{id}}.build\" 2>&1; then\n  echo \"FAIL should-reject {{j.desc}}\"\n  st=1\nelse\n  echo \"ok   {{j.desc}} (rejected)\"\n  st=0\nfi\n"
     }
     if j.kind == "ir" {
-        return "if {{shq(LOAMC)}} --emit-ir {{shq(j.src)}} -o {{shq(j.out)}} >\"$RES/{{id}}.build\" 2>&1; then\n  st=0\n  if grep -q PARTIAL {{shq(j.out)}}; then\n    echo \"warn ir {{j.desc}} (partial lowering)\"\n  fi\nelse\n  echo \"FAIL ir {{j.desc}}\"\n  cat \"$RES/{{id}}.build\"\n  st=1\nfi\n"
+        return "if {{shq(LOAMC)}} --emit-ir {{shq(j.src)}} -o {{shq(j.out)}} >\"$RES/{{id}}.build\" 2>&1; then\n  st=0\n  if grep -qF '[PARTIAL]' {{shq(j.out)}}; then\n    echo \"warn ir {{j.desc}} (partial lowering)\"\n  fi\nelse\n  echo \"FAIL ir {{j.desc}}\"\n  cat \"$RES/{{id}}.build\"\n  st=1\nfi\n"
     }
     if j.kind == "irgold" {
         return "if ! {{shq(LOAMC)}} --emit-ir {{shq(j.src)}} -o {{shq(j.out)}} >\"$RES/{{id}}.build\" 2>&1; then\n  echo \"FAIL ir golden emit {{j.desc}}\"\n  cat \"$RES/{{id}}.build\"\n  st=1\nelif ! diff -u {{shq(j.want)}} {{shq(j.out)}} >\"$RES/{{id}}.diff\" 2>&1; then\n  echo \"FAIL ir golden {{j.desc}}\"\n  cat \"$RES/{{id}}.diff\"\n  st=1\nelse\n  echo \"ok   ir golden {{j.desc}}\"\n  st=0\nfi\n"
