@@ -1937,6 +1937,9 @@ fn wrap_addr(inner: int, is_mut: int) -> int {
 
 /** *Auto-borrow: when `at` is owned and `pt` is `&T` / `&mut T`, the argument */
 /** *becomes `&arg`. Returns the (possibly new) argument node. */
+/** *The argument node being checked: `&` on a temporary is allowed there. */
+let mut arg_borrow_node: int = -1
+
 fn match_arg(arg: int, pt: int, at: int) -> int {
     if pt == NO_TYPE || at == NO_TYPE {
         return arg
@@ -2752,7 +2755,10 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
         }
         let kid = ast.NODES[n].kids[k]
         let typed = k == 0 && (ast.INFO[n].marks & ast.M_RECV_TYPED) != 0 && ast.NODES[kid].ty != NO_TYPE
+        let save_arg = arg_borrow_node
+        arg_borrow_node = kid
         let r = if typed { Arg { node: kid, ty: ast.NODES[kid].ty } } else { check_arg_ty(kid, expect) }
+        arg_borrow_node = save_arg
         ast.NODES[n].kids[k] = r.node
         let at = r.ty
         if nt > 0 {
@@ -4850,7 +4856,11 @@ fn check_expr_ty(n: int, expect: int) -> int {
             return set_ty(n, val_ty)
         case Kind.Addr:
             let t = check_expr(x.a)
-            if tk(t) != TK.Void && !is_place_path(x.a) {
+            // `f(&make())`: a temporary borrowed straight into a `&` parameter
+            // lives in its own local, dropped after the call. Anywhere else
+            // the borrow would outlive it.
+            let into_arg = n == arg_borrow_node && x.op == 0
+            if tk(t) != TK.Void && !is_place_path(x.a) && !into_arg {
                 err(x.loc, "cannot borrow a temporary; bind it to a name with `let` first")
             }
             if x.op != 0 && ast.INFO[x.a].place_mut == 0 {
