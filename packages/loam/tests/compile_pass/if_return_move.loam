@@ -1,0 +1,34 @@
+// An `if` arm that always returns does not move anything for the code after
+// the `if`: only arms that reach its end flow on.
+import "std:fmt"
+
+fn early_then(stop: bool) -> Box<int> {
+    let mut b = Box::new(1)
+    if stop {
+        return b
+    }
+    *b = 2
+    return b
+}
+
+fn take(b: Box<int>) -> int {
+    return *b
+}
+
+fn early_else(go: bool) -> int {
+    let b = Box::new(3)
+    let mut n = 0
+    if go {
+        n = 1
+    } else {
+        return take(b)
+    }
+    return n + take(b)
+}
+
+fn main() {
+    fmt.println(*early_then(true))
+    fmt.println(*early_then(false))
+    fmt.println(early_else(true))
+    fmt.println(early_else(false))
+}

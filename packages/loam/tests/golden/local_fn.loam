@@ -12,9 +12,8 @@ fn main() {
     fn add(d: int) -> int {
         return base + d
     }
-    fn twice(d: int) -> int {
-        return add(d) + add(d)
-    }
+    // `twice` is created after `add` has been called. Creating it moves `add`
+    // in, so the calls of `add` itself come first.
     fn say() {
         fmt.println("hello")
     }
@@ -29,8 +28,11 @@ fn main() {
         }
     }
     fmt.println(add(5))
+    fn twice(d: int) -> int {
+        return add(d) + add(d)
+    }
     fmt.println(twice(1))
-    fmt.println(run(add, 32))
+    fmt.println(run(fn(d: int) -> int { return base + d }, 32))
     say()
     report()
 }

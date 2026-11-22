@@ -376,6 +376,14 @@ let mut copy_walking: []int = []int {}
 
 /** *Copied on use, not moved. */
 fn is_copy(t: int) -> bool {
+    return is_copy_except(t, &NO_LINEAR_PARAMS)
+}
+
+let NO_LINEAR_PARAMS: []string = []string {}
+
+/** *`is_copy`, with the type parameters named in `linear` taken as not Copy: */
+/** *how the borrow checker sees a generic body at an instance that is not Copy. */
+fn is_copy_except(t: int, linear: &[]string) -> bool {
     if t == NO_TYPE {
         return false
     }
@@ -383,14 +391,21 @@ fn is_copy(t: int) -> bool {
     if k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.String || k == TK.Void {
         return true
     }
-    if k == TK.Param || k == TK.Proc {
+    // A generic body is checked with its type parameters Copy. An instance
+    // that is not Copy at some is checked again with those in `linear`.
+    if k == TK.Param {
+        for i in 0..linear.len {
+            if TYPES[t].has_name && linear[i] == TYPES[t].name {
+                return false
+            }
+        }
         return true
     }
     if k == TK.Ptr {
         return TYPES[t].is_mut == 0
     }
     if k == TK.Array || k == TK.Vec {
-        return is_copy(TYPES[t].elem)
+        return is_copy_except(TYPES[t].elem, linear)
     }
     if k == TK.Struct {
         // A struct reaching itself through `[]T` is assumed Copy while asked
@@ -406,7 +421,7 @@ fn is_copy(t: int) -> bool {
         push(copy_walking, t)
         let mut copy = true
         for i in 0..TYPES[t].field_types.len {
-            if !is_copy(TYPES[t].field_types[i]) {
+            if !is_copy_except(TYPES[t].field_types[i], linear) {
                 copy = false
                 break
             }
@@ -414,6 +429,9 @@ fn is_copy(t: int) -> bool {
         pop(copy_walking)
         return copy
     }
+    // A fn value owns its environment: one owner, like a `Box`. A closure
+    // with no captures is a bare fn pointer (nothing to free) and the
+    // checker copies that value. The type itself is not Copy.
     return false
 }
 
@@ -464,7 +482,7 @@ fn needs_drop(t: int) -> bool {
         return false
     }
     let k = TYPES[t].kind
-    if k == TK.Box || k == TK.Vec {
+    if k == TK.Box || k == TK.Vec || k == TK.Proc {
         return true
     }
     if k == TK.String {

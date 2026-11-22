@@ -1,0 +1,30 @@
+// A capturing closure owns its env and drops it with the closure. A closure
+// with no captures is a bare fn pointer and can be called twice. Passing a
+// capturing closure moves it. `ownership_asan` runs the sibling fixture under
+// ASan; this one checks the values.
+import "std:fmt"
+
+fn takes(f: fn() -> int) -> int {
+    return f()
+}
+
+fn use_cap(n: int) -> int {
+    let f = fn() -> int { return n + 1 }
+    return f()
+}
+
+fn main() {
+    fmt.println(use_cap(40))
+    let mut sum = 0
+    for i in 0..20 {
+        sum = sum + use_cap(i)
+    }
+    fmt.println(sum)
+    let g = fn(x: int) -> int { return x + 1 }
+    fmt.println("{{g(1)}} {{g(2)}}")
+    fmt.println(takes(fn() -> int { return 7 }))
+    let n = 3
+    let f = fn() -> int { return n }
+    fmt.println(f())
+    fmt.println(f())
+}

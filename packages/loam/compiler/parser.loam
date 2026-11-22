@@ -1812,8 +1812,9 @@ fn parse_params(p: &mut Parser) -> []int {
 }
 
 /** *A component (a fn whose tail returns `slot(...)`) opens a view frame: */
-/** *`let __zv = __view_begin()` first, `return __view_end(__zv, || { slot(...) })` */
-/** *last. */
+/** *`let __zv = __view_begin()` first, then the tree is built in place, */
+/** *`slot(...)`, and `return __view_end(__zv)` closes the frame. No closure: */
+/** *the build runs once, here. */
 fn frame_component(p: &mut Parser, body: int, loc: Loc) {
     if ast.NODES[body].kind != Kind.Block || ast.NODES[body].kids.len == 0 {
         return
@@ -1831,18 +1832,19 @@ fn frame_component(p: &mut Parser, body: int, loc: Loc) {
     if ast.NODES[callee].kind != Kind.Ident || ast.INFO[callee].name != "slot" {
         return
     }
-    let bblk = one_stmt_block(p, e, loc)
-    let clos = closure_node(p, []int {}, ast.NONE, bblk, loc)
+    let build = ast.add_plain(Kind.ExprStmt, loc, 0, 0, e, NONE, []int {}, "", false, i64(0))
     let zv = ident_node(p, "__zv", loc)
     let end_fn = ident_node(p, "__view_end", loc)
-    ast.NODES[last].a = call_node(p, end_fn, []int { zv, clos }, loc)
+    ast.NODES[last].a = call_node(p, end_fn, []int { zv }, loc)
     let begin_fn = ident_node(p, "__view_begin", loc)
     let begin = call_node(p, begin_fn, []int {}, loc)
     let decl = var_node(p, "__zv", ast.NONE, begin, 0, loc)
     let mut st = []int { decl }
-    for i in 0..stmts.len {
+    for i in 0..stmts.len - 1 {
         push(st, stmts[i])
     }
+    push(st, build)
+    push(st, last)
     ast.NODES[body].kids = st
 }
 

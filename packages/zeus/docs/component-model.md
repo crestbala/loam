@@ -1061,7 +1061,8 @@ the whole body in a frame:
 fn Name(p: NameProps) -> Node {
     let __zv = __view_begin()                    // first statement: open the frame
     ...state / controller / keys, unchanged...
-    return __view_end(__zv, || { slot(Element(...), || { children }) })
+    slot(Element(...), || { children })          // the tree, built in place
+    return __view_end(__zv)                      // close the frame
 }
 ```
 
@@ -1070,8 +1071,9 @@ SomeComponent(...)`, `return node`, or a fragment that emits into its caller's
 slot — needs no frame, and gets none. That is the whole replacement for the
 `View` marker: the returned element is the marker.
 
-`__view_begin` / `__view_end` live in `zeusbase.loam`. `__view_end` builds the
-body, then:
+`__view_begin` / `__view_end` live in `zeusbase.loam`. The tree is built as a
+plain statement, so no closure is made and the body may move its props into
+the tree. `__view_end` then:
 
 1. checks that exactly one element was attached to the frame's parent slot
    (a trap otherwise),

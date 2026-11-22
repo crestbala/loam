@@ -1,0 +1,16 @@
+// The `then` arm returns, but the `else` arm moves `b` and reaches the end of
+// the `if`, so the read after it is a use after move.
+fn take(b: Box<int>) {
+    let _ = b
+}
+
+fn main() {
+    let b = Box::new(1)
+    let stop = false
+    if stop {
+        return
+    } else {
+        take(b)
+    }
+    take(b)
+}

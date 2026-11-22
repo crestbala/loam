@@ -626,20 +626,26 @@ fn engine_history_back() {
 // --- the router ---
 
 /** *Mount the page for the resolved route (`cur_index` / `cur_params`). */
-fn RouterPage(p: RouterProps) -> Node {
+/** *The pages `Router` shows when no route matches and when a page traps. */
+/** *Module state: the page slot rebuilds on every navigation, and each */
+/** *rebuild calls these in place. */
+let mut router_not_found: fn() -> Node = RouterDefaultNotFound
+let mut router_error: fn(string) -> Node = RouterDefaultError
+
+fn RouterPage() -> Node {
     if cur_index < 0 {
         // Nothing here to index, and nothing of the last page's to keep.
         if logs.tracking() {
             logs.nav_warn("not found {{cur_path.peek()}}")
         }
         apply_meta(Meta { robots: "noindex" })
-        return p.notFound()
+        return router_not_found()
     }
     let i = cur_index
     let params = cur_params
     apply_meta(cur_routes[i].meta(params))
     return zui.Boundary(fn() { return cur_routes[i].build(params) }, fn(msg) {
-        return p.error(msg)
+        return router_error(msg)
     })
 }
 
@@ -653,11 +659,13 @@ fn Router(routes: []Route, p: RouterProps) -> Node {
     // host fetches only on web.
     input.set_href_preload(preload)
     cur_routes = routes
+    router_not_found = p.notFound
+    router_error = p.error
     resolve(cur_path.get())
     if initial_loads_done == 0 {
         initial_loads_done = 1
         logs.nav("open {{cur_path.peek()}}")
         start_loaders(cur_path.get())
     }
-    return zui.Match(page_key, fn(k: int) { return RouterPage(p) })
+    return zui.Match(page_key, fn(k: int) { return RouterPage() })
 }

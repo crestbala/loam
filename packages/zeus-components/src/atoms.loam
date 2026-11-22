@@ -83,9 +83,10 @@ struct ImageProps {
 /** *220 point cells as the width allows — three at most, the `columns` cap — */
 /** *and `autoColumns = 0` instead sizes a cell to the widest child. */
 fn Grid(p: GridProps) -> Node {
+    let cfg = p.config
     return Component(
-        set_auto_columns(raw_grid(p.config.columns, p.config.gap), p.config.autoColumns),
-        style = Style(padding = opt_dim(p.config.padding)),
+        set_auto_columns(raw_grid(cfg.columns, cfg.gap), cfg.autoColumns),
+        style = Style(padding = opt_dim(cfg.padding)),
         restyle = p.style,
         keys = p.keys,
     )
@@ -308,6 +309,10 @@ struct ChipProps {
 fn Chip(label: Signal<string>, kind: int, p: ChipProps) -> Node {
     // state. The X carries its own hit box, so the trailing gutter shrinks.
     let removable = result.is_some(p.on_remove)
+    // The pill and its label both read the caller style: one shared thunk.
+    // The X may be built again, so it runs the remove handler by id.
+    let chip_style = share_style(p.style)
+    let remove = share_handler(p.on_remove)
 
     // view. The label takes the caller's `color` / `font` when given. The pill
     // gutter is `PAD_PILL_*` — one pair shared by Chip, Badge, and Kbd, so the
@@ -327,7 +332,7 @@ fn Chip(label: Signal<string>, kind: int, p: ChipProps) -> Node {
             borderColor = rule(),
             background = raised(),
         ),
-        restyle = p.style,
+        restyle = shared_style(chip_style),
         keys = p.keys,
     ) {
         if p.dot {
@@ -336,7 +341,7 @@ fn Chip(label: Signal<string>, kind: int, p: ChipProps) -> Node {
         Text(
             label,
             style = Style(font = FONT_CAPTION, color = tint_of(kind), ellipsis = true),
-            restyle = text_of(p.style),
+            restyle = text_keys_of(shared_style(chip_style)),
         )
         if removable {
             Box(
@@ -349,7 +354,7 @@ fn Chip(label: Signal<string>, kind: int, p: ChipProps) -> Node {
                     radius = RAD_CONTROL,
                     cursor = "pointer",
                 ),
-                on_click = p.on_remove,
+                on_click = shared_handler(remove),
                 role = "button",
                 label = "Remove {{label.get()}}",
                 hoverFade = true,
@@ -441,6 +446,8 @@ struct BadgeProps {
 }
 
 fn Badge(label: Signal<string>, kind: int, p: BadgeProps) -> Node {
+    // The pill and its label both read the caller style: one shared thunk.
+    let bst = share_style(p.style)
     return Box(
         style = Style(
             height = px(badge_h(p.size)),
@@ -454,7 +461,7 @@ fn Badge(label: Signal<string>, kind: int, p: BadgeProps) -> Node {
             borderColor = opt_color(badge_border_color(kind)),
             background = opt_color(badge_background(kind)),
         ),
-        restyle = p.style,
+        restyle = shared_style(bst),
         keys = p.keys,
     ) {
         if p.dot {
@@ -463,7 +470,7 @@ fn Badge(label: Signal<string>, kind: int, p: BadgeProps) -> Node {
         Text(
             label,
             style = Style(font = FONT_CAPTION, color = badge_color(kind)),
-            restyle = text_of(p.style),
+            restyle = text_keys_of(shared_style(bst)),
         )
     }
 }
@@ -1358,11 +1365,27 @@ fn sort_by<T>(items: []T, key: fn(T) -> string, desc: bool) -> []T {
     let n = items.len
     let mut raw = []string {}
     let mut keys = [][]int {}
-    let mut idx = []int {}
     for i in 0..n {
         let k = key(items[i])
         push(raw, k)
         push(keys, sort_key(k))
+    }
+    let idx = sort_by_order(raw, keys, desc)
+    let mut out = []T {}
+    for i in 0..n {
+        push(out, items[idx[i]])
+    }
+    return out
+}
+
+/** *Stable bottom-up merge sort over precomputed keys: the order `sort_by`
+ * would produce, with no closure. Callers that only *call* their key fn
+ * (like `sort_cells` with a borrowed `&fn`) precompute here instead of
+ * capturing. */
+fn sort_by_order(raw: []string, keys: [][]int, desc: bool) -> []int {
+    let n = raw.len
+    let mut idx = []int {}
+    for i in 0..n {
         push(idx, i)
     }
     // Bottom-up merge sort over indices: O(n log n), stable.
@@ -1402,11 +1425,7 @@ fn sort_by<T>(items: []T, key: fn(T) -> string, desc: bool) -> []T {
         }
         width = width * 2
     }
-    let mut out = []T {}
-    for i in 0..n {
-        push(out, items[idx[i]])
-    }
-    return out
+    return idx
 }
 
 /** *true when row `x` sorts strictly before row `y`: empty keys last in both */
@@ -1430,10 +1449,11 @@ fn sort_before(raw: []string, keys: [][]int, x: int, y: int, desc: bool) -> bool
 
 /** *Items ordered by a `sort` value (`TableColsProps`) over their `cells`: */
 /** *0 returns them as given; otherwise that column, ascending or descending, */
-/** *in natural order (`sort_by`). `Table` writes this order back onto its */
-/** *rows signal. A `VirtualTable` app does the same: */
-/** *`rows.set(sort_cells(rows.get(), cells, sort.get()))`. */
-fn sort_cells<T>(items: []T, cells: fn(T) -> []string, sort: int) -> []T {
+/** *in natural order (`sort_by`). `cells` is borrowed: sorting only calls it, */
+/** *so one fn value serves every call site. `Table` writes this order back */
+/** *onto its rows signal. A `VirtualTable` app does the same: */
+/** *`rows.set(sort_cells(rows.get(), &cells, sort.get()))`. */
+fn sort_cells<T>(items: []T, cells: &fn(T) -> []string, sort: int) -> []T {
     let col = sort_col(sort)
     if col < 0 {
         let mut out = []T {}
@@ -1442,17 +1462,22 @@ fn sort_cells<T>(items: []T, cells: fn(T) -> []string, sort: int) -> []T {
         }
         return out
     }
-    return sort_by(
-        items,
-        fn(t: T) -> string {
-            let c = cells(t)
-            if col < c.len {
-                return c[col]
-            }
-            return ""
-        },
-        sort_desc(sort),
-    )
+    // The key loop calls the borrowed `cells` directly; `sort_by_order`
+    // sorts the precomputed keys with no closure at all.
+    let mut raw = []string {}
+    let mut keys = [][]int {}
+    for i in 0..items.len {
+        let c = cells(items[i])
+        let k = if col < c.len { c[col] } else { "" }
+        push(raw, k)
+        push(keys, sort_key(k))
+    }
+    let idx = sort_by_order(raw, keys, sort_desc(sort))
+    let mut out = []T {}
+    for i in 0..idx.len {
+        push(out, items[idx[i]])
+    }
+    return out
 }
 
 /** *Cells joined by tabs: `Table`'s row key. */
@@ -2598,21 +2623,6 @@ fn chart_bars(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
     // Shared hovered mark: zones, cursor, tooltip, and the marks read it.
     let act = signal(0)
     // Each column's tooltip anchor: the top of its tallest bar.
-    let ys = fn(i: int) -> int {
-        let vals = d.get().vals
-        let dom = domain.get()
-        let mut top = base_y
-        for j in 0..s {
-            let v = chart_val(vals, s, i, j)
-            if v > 0 {
-                let t = base_y - max2(v * plot_h / dom, 1)
-                if t < top {
-                    top = t
-                }
-            }
-        }
-        return top
-    }
     let plot = Box(style = || { return Style(width = px(chart_gw(gw)), height = px(h)) })
     slot(plot, || {
         chart_axes(gw, h, domain)
@@ -2647,9 +2657,43 @@ fn chart_bars(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
         }
         // The tooltip clears the bar group, half its width either side, at
         // whatever width the plot has when it shows (`CHART_REACH_BARS`).
+        // Each column's tooltip anchor, built in the block that hands it over.
+        let ys = fn(i: int) -> int {
+            let vals = d.get().vals
+            let dom = domain.get()
+            let mut top = base_y
+            for j in 0..s {
+                let v = chart_val(vals, s, i, j)
+                if v > 0 {
+                    let t = base_y - max2(v * plot_h / dom, 1)
+                    if t < top {
+                        top = t
+                    }
+                }
+            }
+            return top
+        }
         chart_tooltips(d, s, n, h, gw, act, 0, ys, CHART_REACH_BARS)
     })
     chart_legend(d)
+}
+
+/** *Series `j`'s line path at the current data, y span, and plot width. A */
+/** *module fn, so the light and the dark layer each call it from their own */
+/** *closure. */
+fn chart_line_path(d: Signal<ChartData>, s: int, j: int, sp: Signal<[]int>, gw: Signal<int>, plot_h: int, n: int) -> string {
+    let lh = sp.get()
+    return chart_fline_d(d.get().vals, s, j, lh[0], lh[1], CHART_GUTTER, chart_colw(gw, n), plot_h, CHART_TOP, n)
+}
+
+/** *Series `j`'s filled area path, as `chart_line_path` is for a line. */
+fn chart_area_path(d: Signal<ChartData>, s: int, j: int, domain: Signal<int>, gw: Signal<int>, plot_h: int, n: int) -> string {
+    return chart_area_d(d.get().vals, s, j, domain.get(), CHART_GUTTER, chart_colw(gw, n), plot_h, CHART_TOP, n)
+}
+
+/** *Series `j`'s top edge over its area, on the area chart's y domain. */
+fn chart_area_line_path(d: Signal<ChartData>, s: int, j: int, domain: Signal<int>, gw: Signal<int>, plot_h: int, n: int) -> string {
+    return chart_line_d(d.get().vals, s, j, domain.get(), CHART_GUTTER, chart_colw(gw, n), plot_h, CHART_TOP, n)
 }
 
 fn chart_lines(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int, p: LineChartProps) {
@@ -2661,21 +2705,6 @@ fn chart_lines(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int, p:
     // Shared hovered mark: zones, cursor, tooltip, and the marks read it.
     let act = signal(0)
     // Each column's tooltip anchor: its highest drawn point.
-    let ys = fn(i: int) -> int {
-        let vals = d.get().vals
-        let lh = sp.get()
-        let mut top = CHART_TOP + plot_h
-        for j in 0..s {
-            let v = chart_val(vals, s, i, j)
-            if v != CHART_GAP {
-                let y = chart_fy(lh[0], lh[1], plot_h, CHART_TOP, v)
-                if y < top {
-                    top = y
-                }
-            }
-        }
-        return top
-    }
     // A 45° label longer than a few characters reaches below CHART_XLAB;
     // the extra height keeps the legend clear of it. Short labels add none.
     let plot = Box(style = || {
@@ -2686,31 +2715,16 @@ fn chart_lines(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int, p:
         chart_cursor(act, n, gw, plot_h, 1)
         for j in 0..s {
             let jj = j
-            let path = fn() -> string {
-                let lh = sp.get()
-                return chart_fline_d(
-                    d.get().vals,
-                    s,
-                    jj,
-                    lh[0],
-                    lh[1],
-                    CHART_GUTTER,
-                    chart_colw(gw, n),
-                    plot_h,
-                    CHART_TOP,
-                    n,
-                )
-            }
             let line_l = chart_layer_live(
                 fn() -> string {
-                    return chart_svg(path(), chart_gw(gw), h, "none", chart_stroke_light(jj), 2)
+                    return chart_svg(chart_line_path(d, s, jj, sp, gw, plot_h, n), chart_gw(gw), h, "none", chart_stroke_light(jj), 2)
                 },
                 gw,
                 h,
             )
             let line_d = chart_layer_live(
                 fn() -> string {
-                    return chart_svg(path(), chart_gw(gw), h, "none", chart_stroke_dark(jj), 2)
+                    return chart_svg(chart_line_path(d, s, jj, sp, gw, plot_h, n), chart_gw(gw), h, "none", chart_stroke_dark(jj), 2)
                 },
                 gw,
                 h,
@@ -2748,6 +2762,22 @@ fn chart_lines(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int, p:
                 chart_xlab(d, i, gw, plot_h, 1, n)
             }
         }
+        // Each column's tooltip anchor, built in the block that hands it over.
+        let ys = fn(i: int) -> int {
+            let vals = d.get().vals
+            let lh = sp.get()
+            let mut top = CHART_TOP + plot_h
+            for j in 0..s {
+                let v = chart_val(vals, s, i, j)
+                if v != CHART_GAP {
+                    let y = chart_fy(lh[0], lh[1], plot_h, CHART_TOP, v)
+                    if y < top {
+                        top = y
+                    }
+                }
+            }
+            return top
+        }
         chart_tooltips(d, s, n, h, gw, act, 1, ys, 3, p.decimals)
     })
     chart_legend(d)
@@ -2759,18 +2789,6 @@ fn chart_areas(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
     // Shared hovered mark: zones, cursor, tooltip, and the marks read it.
     let act = signal(0)
     // Each column's tooltip anchor: its highest point.
-    let ys = fn(i: int) -> int {
-        let vals = d.get().vals
-        let dom = domain.get()
-        let mut top = CHART_TOP + plot_h
-        for j in 0..s {
-            let y = chart_y(dom, plot_h, CHART_TOP, chart_val(vals, s, i, j))
-            if y < top {
-                top = y
-            }
-        }
-        return top
-    }
     let plot = Box(style = || { return Style(width = px(chart_gw(gw)), height = px(h)) })
     slot(plot, || {
         chart_axes(gw, h, domain)
@@ -2781,52 +2799,26 @@ fn chart_areas(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
         // them empty, so a bar chart can draw its cursor first; an area cannot.
         for j in 0..s {
             let jj = j
-            let fill_d = fn() -> string {
-                return chart_area_d(
-                    d.get().vals,
-                    s,
-                    jj,
-                    domain.get(),
-                    CHART_GUTTER,
-                    chart_colw(gw, n),
-                    plot_h,
-                    CHART_TOP,
-                    n,
-                )
-            }
             let area_l = chart_layer_live(
                 fn() -> string {
-                    return chart_svg(fill_d(), chart_gw(gw), h, chart_fl(jj), "none", 0)
+                    return chart_svg(chart_area_path(d, s, jj, domain, gw, plot_h, n), chart_gw(gw), h, chart_fl(jj), "none", 0)
                 },
                 gw,
                 h,
             )
             let area_d = chart_layer_live(
                 fn() -> string {
-                    return chart_svg(fill_d(), chart_gw(gw), h, chart_fd(jj), "none", 0)
+                    return chart_svg(chart_area_path(d, s, jj, domain, gw, plot_h, n), chart_gw(gw), h, chart_fd(jj), "none", 0)
                 },
                 gw,
                 h,
             )
             show_eq(area_l, appearance(), 0)
             show_eq(area_d, appearance(), 1)
-            let line_d_of = fn() -> string {
-                return chart_line_d(
-                    d.get().vals,
-                    s,
-                    jj,
-                    domain.get(),
-                    CHART_GUTTER,
-                    chart_colw(gw, n),
-                    plot_h,
-                    CHART_TOP,
-                    n,
-                )
-            }
             let line_l = chart_layer_live(
                 fn() -> string {
                     return chart_svg(
-                        line_d_of(),
+                        chart_area_line_path(d, s, jj, domain, gw, plot_h, n),
                         chart_gw(gw),
                         h,
                         "none",
@@ -2839,7 +2831,7 @@ fn chart_areas(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
             )
             let line_d = chart_layer_live(
                 fn() -> string {
-                    return chart_svg(line_d_of(), chart_gw(gw), h, "none", chart_stroke_dark(jj), 2)
+                    return chart_svg(chart_area_line_path(d, s, jj, domain, gw, plot_h, n), chart_gw(gw), h, "none", chart_stroke_dark(jj), 2)
                 },
                 gw,
                 h,
@@ -2875,6 +2867,19 @@ fn chart_areas(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
         // After the marks, before the labels: the rule crosses the fills and
         // sits under the x-label strip. The dots are above it either way.
         chart_cursor(act, n, gw, plot_h, 1)
+        // Each column's tooltip anchor, built in the block that hands it over.
+        let ys = fn(i: int) -> int {
+            let vals = d.get().vals
+            let dom = domain.get()
+            let mut top = CHART_TOP + plot_h
+            for j in 0..s {
+                let y = chart_y(dom, plot_h, CHART_TOP, chart_val(vals, s, i, j))
+                if y < top {
+                    top = y
+                }
+            }
+            return top
+        }
         chart_tooltips(d, s, n, h, gw, act, 1, ys, 3)
     })
     chart_legend(d)
@@ -3241,6 +3246,10 @@ struct TagProps {
 /** *told apart from the pill `Badge` (a status) and the dotted `Chip`. */
 fn Tag(label: Signal<string>, p: TagProps) -> Node {
     let removable = result.is_some(p.on_remove)
+    // The pill and its label both read the caller style: one shared thunk.
+    // The X may be built again, so it runs the remove handler by id.
+    let chip_style = share_style(p.style)
+    let remove = share_handler(p.on_remove)
     return Box(
         style = Style(
             height = px(badge_h(p.size)),
@@ -3254,12 +3263,12 @@ fn Tag(label: Signal<string>, p: TagProps) -> Node {
             borderColor = tint_line(p.tint),
             background = tint_bg(p.tint),
         ),
-        restyle = p.style,
+        restyle = shared_style(chip_style),
     ) {
         Text(
             label,
             style = Style(font = FONT_CAPTION, color = tint_ink(p.tint), ellipsis = true),
-            restyle = text_of(p.style),
+            restyle = text_keys_of(shared_style(chip_style)),
         )
         if removable {
             Box(
@@ -3272,7 +3281,7 @@ fn Tag(label: Signal<string>, p: TagProps) -> Node {
                     radius = RAD_SM,
                     cursor = "pointer",
                 ),
-                on_click = p.on_remove,
+                on_click = shared_handler(remove),
                 role = "button",
                 label = "Remove {{label.get()}}",
                 hoverFade = true,
