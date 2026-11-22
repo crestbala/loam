@@ -20,12 +20,13 @@ struct Props {
 }
 
 fn describe(p: Props) {
-    fmt.println("click", result.is_some(p.on_click), "pick", result.is_some(p.on_pick),
-                "label", result.is_some(p.label), "width", result.is_some(p.width),
+    fmt.println("click", p.on_click.tag == OptionTag.Some, "pick", p.on_pick.tag == OptionTag.Some,
+                "label", p.label.tag == OptionTag.Some, "width", result.is_some(p.width),
                 "title", result.is_some(p.title), "items", result.is_some(p.items),
                 "inner", result.is_some(p.inner))
-    if result.is_some(p.on_click) {
-        p.on_click.val()
+    if p.on_click.tag == OptionTag.Some {
+        let click = p.on_click.val
+        click()
     }
     if result.is_some(p.title) {
         fmt.println("title =", p.title.val)

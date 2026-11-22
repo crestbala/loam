@@ -82,6 +82,43 @@ fn moved_on_one_path(take: bool) -> int {
     return n + kept.len
 }
 
+// A generic is checked with `T` Copy. At a `T` that is not Copy (a
+// capturing fn, a struct holding one, a box) its reads move the value out of
+// the field, element or box the fn owns, so the caller gets the only owner.
+struct Slot<T> {
+    v: T,
+    tag: string,
+}
+
+struct Job {
+    run: fn() -> int,
+}
+
+fn unwrap_slot<T>(s: Slot<T>) -> T {
+    return s.v
+}
+
+fn first_of<T>(xs: []T) -> T {
+    return xs[0]
+}
+
+fn unbox<T>(b: Box<T>) -> T {
+    return *b
+}
+
+fn generic_moves() -> string {
+    let n = 5
+    let j = unwrap_slot(Slot { v: Job { run: fn() -> int { return n + 1 } }, tag: "a" })
+    let f = unwrap_slot(Slot { v: fn() -> int { return n + 2 }, tag: "b" })
+    let i = unwrap_slot(Slot { v: 7, tag: "c" })
+    let mut jobs = []Job {}
+    push(jobs, Job { run: fn() -> int { return n + 3 } })
+    push(jobs, Job { run: fn() -> int { return n + 4 } })
+    let k = first_of(jobs)
+    let u = unbox(Box::new(Job { run: fn() -> int { return n + 5 } }))
+    return "{{j.run()}} {{f()}} {{i}} {{k.run()}} {{first_of([]int { 9, 8 })}} {{u.run()}}"
+}
+
 fn main() {
     let b = mk(2)
     fmt.println(b.name)
@@ -118,4 +155,17 @@ fn main() {
     LIT = []int {}
     WORD = "x"
     fmt.println("{{INTS.len}} {{LIT.len}} {{WORD}}")
+
+    // A capturing closure owns its env. The loop drops one per pass. A bare
+    // fn pointer allocates nothing and is called twice.
+    let mut sum = 0
+    for i in 0..8 {
+        let f = fn() -> int { return i }
+        sum = sum + f()
+    }
+    fmt.println(sum)
+    let g = fn(x: int) -> int { return x + 1 }
+    fmt.println("{{g(1)}} {{g(2)}}")
+
+    fmt.println(generic_moves())
 }

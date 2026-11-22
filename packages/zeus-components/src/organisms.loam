@@ -79,7 +79,7 @@ fn VirtualTable<T>(
 /** *other widget — pass them here, do not call `ui_push` / `bind` / `show`. */
 fn Comp(p: BoxProps) -> Node {
     // A clickable custom widget presses like a button.
-    let press = p.press || result.is_some(p.on_click)
+    let press = p.press || p.on_click.tag == OptionTag.Some
     return Component(
         raw_box(),
         style = p.style,
@@ -100,7 +100,6 @@ fn Comp(p: BoxProps) -> Node {
         pressScale = p.pressScale,
         lift = p.lift,
         enter = p.enter,
-        label = p.label,
         loading = p.loading,
         on_hover = p.on_hover,
     )
@@ -153,6 +152,14 @@ fn Combobox(text: Signal<string>, options: []string, p: ComboboxProps) -> Node {
             active.set(0)
         }
     }
+    // `open_list` moves into the first `on_click` that names it; the field
+    // takes a second closure over the same Copy captures.
+    fn open_list_field() {
+        focus(input)
+        if active.get() < 0 {
+            active.set(0)
+        }
+    }
     // A focused text field consumes Enter before any keymap chord sees it, so
     // the list keys are read in `on_key_down` via `current_key()`.
     fn list_key() {
@@ -167,6 +174,14 @@ fn Combobox(text: Signal<string>, options: []string, p: ComboboxProps) -> Node {
     }
 
     // view. The scrim comes first so the field and list draw over it.
+    // Each field goes to the one closure that owns it: hoist them before the
+    // trailing block, which captures the locals (not `p` itself).
+    let cbsize = p.size
+    let cbinvalid = p.invalid
+    let cbstyle = p.style
+    let cbdisabled = p.disabled
+    let cbplaceholder = p.placeholder
+    let cblabel = p.label
     return Box(style = Style(direction = Direction.Column, alignSelf = Align.Start)) {
         Overlay(
             on_click = fn() { active.set(-1) },
@@ -174,28 +189,28 @@ fn Combobox(text: Signal<string>, options: []string, p: ComboboxProps) -> Node {
         )
         Box(
             ref = field,
-            style = field_chrome(p.size, invalid = p.invalid, width = w, zIndex = Z_FIELD),
-            restyle = p.style,
+            style = field_chrome(cbsize, invalid = cbinvalid, width = w, zIndex = Z_FIELD),
+            restyle = cbstyle,
             on_click = open_list,
             focusable = false,
-            enabled = !p.disabled,
+            enabled = !cbdisabled,
         ) {
             Input(
                 ref = input,
                 bind = text,
-                placeholder = p.placeholder,
-                style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
-                label = field_name(p.label, p.placeholder),
-                on_click = open_list,
+                placeholder = cbplaceholder,
+                style = Style(grow = 1, font = control_font(cbsize), padding = 0, color = ink()),
+                label = field_name(cblabel, cbplaceholder),
+                on_click = open_list_field,
                 on_key_down = list_key,
             )
             InputClear(text, input)
-            Icon(IC_CHEV_DOWN, control_icon(p.size), dim())
+            Icon(IC_CHEV_DOWN, control_icon(cbsize), dim())
         }
         Box(
             style = floating_panel(0, width = w),
             anchor = Anchor(to = field, place = Place.PlaceBelow, gap = Space.Exxxs),
-            visible = open(),
+            visible = active.get() >= 0,
             enter = ENTER_SURFACE,
         ) {
             Each(matches.get(), fn(i, s) {
@@ -323,19 +338,27 @@ fn AccordionItem(p: AccordionItemProps) -> Node {
     fn toggle() {
         open.set(if is_open() { -1 } else { idx })
     }
-    // Focus moves between headers; the open item does not follow it.
-    fn focus_head(i: int) {
-        if i >= 0 && i < p.heads.len {
-            focus(p.heads[i])
-        }
+    // `toggle` owns `is_open`. The view shares one computed signal over the
+    // same Copy captures instead: a Signal is Copy, a closure is not.
+    fn is_open_for_view() -> bool {
+        return open.get() == idx
     }
+    let open_view = computed(is_open_for_view)
+    // Focus moves between headers; the open item does not follow it. Each
+    // binding owns its target ref (a Copy): the closures capture one ref
+    // each, never the shared `heads` vec or a shared closure.
+    let heads = p.heads
+    let head_next = if idx + 1 < heads.len { heads[idx + 1] } else { ref() }
+    let head_prev = if idx - 1 >= 0 && idx - 1 < heads.len { heads[idx - 1] } else { ref() }
+    let head_first = if heads.len > 0 { heads[0] } else { ref() }
+    let head_last = if heads.len > 0 { heads[heads.len - 1] } else { ref() }
     let keys = []KeyBind {
-        key_bind("down", "accordion.next", fn() { focus_head(idx + 1) }),
-        key_bind("up", "accordion.prev", fn() { focus_head(idx - 1) }),
-        key_bind("home", "accordion.first", fn() { focus_head(0) }),
-        key_bind("end", "accordion.last", fn() { focus_head(p.heads.len - 1) }),
+        key_bind("down", "accordion.next", fn() { focus(head_next) }),
+        key_bind("up", "accordion.prev", fn() { focus(head_prev) }),
+        key_bind("home", "accordion.first", fn() { focus(head_first) }),
+        key_bind("end", "accordion.last", fn() { focus(head_last) }),
     }
-    let head = if idx < p.heads.len { p.heads[idx] } else { ref() }
+    let head = if idx < heads.len { heads[idx] } else { ref() }
 
     // view. A rule between items; the body is its own block under the head,
     // so the copy never sits on the title or on the next rule.
@@ -343,8 +366,8 @@ fn AccordionItem(p: AccordionItemProps) -> Node {
         if idx > 0 {
             Separator()
         }
-        DisclosureHead(p.title, is_open, toggle, icon = p.icon, keys = keys, ref = head)
-        DisclosureBody(is_open) {
+        DisclosureHead(p.title, open_view, toggle, icon = p.icon, keys = keys, ref = head)
+        DisclosureBody(open_view) {
             Text(p.body, style = Style(wrap = true, font = FONT_BODY, color = mute()))
         }
     }
@@ -378,6 +401,11 @@ fn Popover(p: PopoverProps) -> Node {
     fn close() {
         open.set(false)
     }
+    // `close` moves into the first `on_click` that names it; the overlay
+    // takes a second closure over the same Copy capture.
+    fn close_overlay() {
+        open.set(false)
+    }
 
     // keys
     let keys = []KeyBind { key_bind(p.closeKey, "popover.close", close) }
@@ -387,7 +415,7 @@ fn Popover(p: PopoverProps) -> Node {
     // Focus moves into the open panel, so Escape reaches it.
     return Box(ref = host) {
         p.trigger()
-        Overlay(visible = open.get(), on_click = close, style = Style(zIndex = Z_SCRIM))
+        Overlay(visible = open.get(), on_click = close_overlay, style = Style(zIndex = Z_SCRIM))
         Box(
             style = floating_panel(0, gap = Space.Xs, padding = Space.Sm),
             restyle = p.style,
@@ -430,8 +458,18 @@ struct MenuProps {
 /** *`MenuLabel` / `MenuSeparator`). */
 fn Menu(p: MenuProps) -> Node {
     // state. `active` is the menu's only state; omitted, the menu owns it.
-    let active = if result.is_some(p.active) { p.active.val } else { signal(-1) }
+    let active = if p.active.tag == OptionTag.Some { p.active.val } else { signal(-1) }
     let host = ref()
+    // Every item runs the one `on_select`, by id.
+    let select = share_pick(p.on_select)
+    // Each field goes to the one closure that owns it: hoist them before the
+    // trailing block, which captures the locals (not `p` itself).
+    let mitems = p.items
+    let mlabel = p.label
+    let mplace = p.place
+    let mgap = p.gap
+    let mchildren = p.children
+    let mtrigger = p.trigger
     fn open() -> bool {
         return active.get() >= 0
     }
@@ -443,6 +481,13 @@ fn Menu(p: MenuProps) -> Node {
     fn close() {
         active.set(-1)
     }
+    // `close` moves into the key binding; the overlay takes a second closure
+    // over the same Copy capture. `open` is only called, so sharing it is a
+    // borrow; the `visible` thunk inlines the same read instead of capturing
+    // `open` a second time through a thunk.
+    fn close_overlay() {
+        active.set(-1)
+    }
 
     // keys. Escape closes while focus is inside the menu.
     let keys = []KeyBind { key_bind(p.closeKey, "menu.dismiss", close) }
@@ -451,24 +496,24 @@ fn Menu(p: MenuProps) -> Node {
     // `click_built` puts the toggle on the trigger itself: that node is
     // what the pointer hits.
     return Box(ref = host) {
-        click_built(p.trigger, toggle)
+        click_built(mtrigger, toggle)
         Overlay(
-            on_click = close,
-            style = Style(display = shown(open()), zIndex = Z_SCRIM),
+            on_click = close_overlay,
+            style = Style(display = shown(active.get() >= 0), zIndex = Z_SCRIM),
         )
         Box(
             style = floating_panel(MENU_MIN_W, cursor = "pointer"),
             restyle = p.style,
-            anchor = Anchor(to = host, place = p.place, gap = p.gap),
-            visible = open(),
+            anchor = Anchor(to = host, place = mplace, gap = mgap),
+            visible = active.get() >= 0,
             role = "menu",
             enter = ENTER_SURFACE,
             keys = keys,
         ) {
-            if p.label.len > 0 {
-                MenuLabel(p.label)
+            if mlabel.len > 0 {
+                MenuLabel(mlabel)
             }
-            Each(p.items, fn(index, item) {
+            Each(mitems, fn(index, item) {
                 if item.isSeparated {
                     // One root per row: the separator rides with its item,
                     // spaced as if both were rows of the panel.
@@ -477,23 +522,23 @@ fn Menu(p: MenuProps) -> Node {
                         MenuItem(
                             active = active,
                             index = index,
-                            count = p.items.len,
+                            count = mitems.len,
                             label = item.label,
                             danger = item.danger,
-                            on_click = fn() => emit_with(p.on_select, index),
+                            on_click = fn() => emit_with(shared_pick(select), index),
                         )
                     }
                 }
                 return MenuItem(
                     active = active,
                     index = index,
-                    count = p.items.len,
+                    count = mitems.len,
                     label = item.label,
                     danger = item.danger,
-                    on_click = fn() => emit_with(p.on_select, index),
+                    on_click = fn() => emit_with(shared_pick(select), index),
                 )
             })
-            p.children()
+            mchildren()
         }
     }
 }
@@ -525,13 +570,23 @@ fn MenuItem(p: MenuItemProps) -> Node {
     let n = p.count
     let off = p.disabled
     let row_ink = if p.danger { danger_ink() } else { ink() }
+    // Each field goes to the one closure that owns it: hoist them before the
+    // trailing block, which captures the locals (not `p` itself).
+    let click = p.on_click
+    let plabel = p.label
+    let picon = p.icon
 
-    // controller. A pick closes the menu the way everything else does.
-    fn run() {
+    // controller. A pick closes the menu the way everything else does. The
+    // action is interned once; `run` and the enter key each wrap the id, so
+    // the two triggers share one owner (a closure value has exactly one).
+    let action = intern_fn(fn() {
         if !off {
-            emit(p.on_click)
+            emit(click)
             active.set(-1)
         }
+    })
+    fn run() {
+        invoke_fn(action)
     }
     fn next() {
         if active.get() >= 0 {
@@ -553,7 +608,7 @@ fn MenuItem(p: MenuItemProps) -> Node {
         key_bind("up", "menu.prev", prev),
         key_bind("enter", "menu.activate", fn() {
             if active.get() == idx {
-                run()
+                invoke_fn(action)
             }
         }),
     }
@@ -574,7 +629,7 @@ fn MenuItem(p: MenuItemProps) -> Node {
             cursor = "pointer",
         ),
         role = "menuitem",
-        label = p.label.get(),
+        label = plabel.get(),
         enabled = !off,
         press = true,
         on_click = run,
@@ -587,10 +642,10 @@ fn MenuItem(p: MenuItemProps) -> Node {
         roving = active.get() == idx,
         rovingGrab = true,
     ) {
-        if p.icon.len > 0 {
-            Icon(p.icon, IconSize.Md, dim())
+        if picon.len > 0 {
+            Icon(picon, IconSize.Md, dim())
         }
-        Text(p.label, style = Style(grow = 1, font = FONT_BODY, color = row_ink, ellipsis = true))
+        Text(plabel, style = Style(grow = 1, font = FONT_BODY, color = row_ink, ellipsis = true))
     }
 }
 
@@ -770,6 +825,16 @@ fn Tooltip(p: TooltipProps) -> Node {
     let host = ref()
     let above = tooltip_above(p.place)
     let edge = 0 - (TOOLTIP_PAD_Y + TOOLTIP_ARROW / 2)
+    // Each field goes to the one closure that owns it: hoist them before the
+    // trailing block, which captures the locals (never `p` itself). Copy
+    // reads do not move; the `fn` field moves once into its local. (A thunk
+    // the checker wraps around `label = p.text` would otherwise capture `p`
+    // whole and move it before the block runs.)
+    let ttext = p.text
+    let tplace = p.place
+    let tgap = p.gap
+    let ttrigger = p.trigger
+    let tarrow = p.arrow
 
     // view. The host holds only the trigger in flow: it reports the hover and
     // the panel anchors to it. A tooltip never takes the pointer from its
@@ -778,7 +843,7 @@ fn Tooltip(p: TooltipProps) -> Node {
     // children sit against the panel's content box, so the offset adds the
     // padding back to land the caret's centre on the edge.
     return Box(ref = host, on_hover = fn(on: bool) { hovered.set(on) }) {
-        p.trigger()
+        ttrigger()
         Box(
             style = Style(
                 direction = Direction.Column,
@@ -789,19 +854,19 @@ fn Tooltip(p: TooltipProps) -> Node {
                 radius = RAD_SM,
                 background = ink(),
             ),
-            anchor = Anchor(to = host, place = p.place, gap = p.gap),
+            anchor = Anchor(to = host, place = tplace, gap = tgap),
             passThrough = true,
             visible = shown.get(),
             role = "tooltip",
-            label = p.text.get(),
+            label = ttext.get(),
             enter = ENTER_SURFACE,
         ) {
-            Text(p.text, style = Style(font = FONT_CAPTION, color = on_ink()))
-            if p.arrow && tooltip_arrow_ok(p.place) {
+            Text(ttext, style = Style(font = FONT_CAPTION, color = on_ink()))
+            if tarrow && tooltip_arrow_ok(tplace) {
                 Box(style = Style(
                     height = px(TOOLTIP_ARROW),
                     direction = Direction.Row,
-                    justify = tooltip_justify(p.place),
+                    justify = tooltip_justify(tplace),
                     position = pos_absolute(),
                     top = opt_when(!above, edge),
                     right = 0,
@@ -903,18 +968,26 @@ struct ToastProps {
 /** *bool signal; it dismisses itself after `ms`, or on click. It comes in from */
 /** *its edge and falls back to it. Trailing block is the message. */
 fn Toast(open: Signal<bool>, p: ToastProps) -> Node {
+    // Each field goes to the one closure that owns it: hoist them before any
+    // closure captures `p` (the effect below borrows `open`; `ms` is Copy).
+    let ms = p.ms
     // controller. Dismisses itself after `ms`.
     effect(|| {
         if open.get() {
-            async.after(p.ms, fn() { open.set(false) })
+            async.after(ms, fn() { open.set(false) })
         }
     })
+    // Each field goes to the one closure that owns it: hoist them before the
+    // trailing block, which captures the locals (not `p` itself).
+    let tplace = p.place
+    let tstyle = p.style
+    let tchildren = p.children
 
     // view
     return Overlay(
         visible = open.get(),
         on_click = fn() { open.set(false) },
-        style = toast_dock(p.place),
+        style = toast_dock(tplace),
     ) {
         Box(
             style = Style(
@@ -928,14 +1001,14 @@ fn Toast(open: Signal<bool>, p: ToastProps) -> Node {
                 background = ink(),
                 cursor = "pointer",
             ),
-            restyle = p.style,
+            restyle = tstyle,
             on_click = fn() { open.set(false) },
             // A toast enters from the *edge it is anchored to*, not from a
             // control: no pop (nothing was clicked to grow out of), and the
             // travel direction follows `place` — `enter_edge` names that shape.
-            enter = enter_edge(p.place),
+            enter = enter_edge(tplace),
         ) {
-            p.children()
+            tchildren()
         }
     }
 }
@@ -1061,6 +1134,11 @@ fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
     fn active() -> bool {
         return page.get() == index
     }
+    // `active()` is called in props and in the trailing block: hoist the
+    // result once. Calling the closure borrows it, but a thunk the checker
+    // wraps around a prop value would capture (move) it instead, and the
+    // trailing block captures it too — one owner each.
+    let is_active = active()
     return Box(
         style = Style(
             height = px(36),
@@ -1070,7 +1148,7 @@ fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
             paddingX = Space.Xs,
             radius = RAD_CONTROL,
             cursor = "pointer",
-            background = if active() { raised() } else { paper() },
+            background = if is_active { raised() } else { paper() },
         ),
         on_click = fn() => page.set(index),
         role = "button",
@@ -1078,7 +1156,7 @@ fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
     ) {
         Text(
             label,
-            style = Style(font = FONT_BODY, ellipsis = true, color = if active() {
+            style = Style(font = FONT_BODY, ellipsis = true, color = if is_active {
                 ink()
             } else {
                 mute()
@@ -1087,174 +1165,6 @@ fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
     }
 }
 
-/** *Header row: muted label cells above a hairline. Cells use zero basis + */
-/** *grow so columns split the row evenly and line up with `TableRow`. */
-fn TableHead(cols: []string) -> Node {
-    return Column(Space.Exs) {
-        // Same gutter as `TableRow`, so header and cells share column edges.
-        Box(style = Style(
-            direction = Direction.Row,
-            gap = Space.Sm,
-            align = Align.Center,
-            paddingX = Space.Exs,
-        )) {
-            Each(cols, fn(i, t) {
-                return TableCell(t, 0, Align.Start, mute())
-            })
-        }
-        Separator()
-    }
-}
-
-/** *Is the node about to be built an odd-numbered body row? Counts the */
-/** *current slot parent's `TableRow` kids so far (role `row`), so a header */
-/** *or separator sibling does not shift the stripe. */
-fn table_row_odd() -> bool {
-    return slot_count_role("row") % 2 == 1
-}
-
-/** *Shell every body row shares: stripe, hover, click, role `row`. */
-fn TableRowShell(p: TableRowProps) -> Node {
-    let fill = if p.zebra && table_row_odd() { raised() } else { "" }
-    let cursor = if result.is_some(p.on_click) { "pointer" } else { "" }
-    return Box(
-        style = Style(
-            direction = Direction.Row,
-            gap = Space.Sm,
-            align = Align.Center,
-            padding = Space.Exs,
-            radius = RAD_SM,
-            background = opt_color(fill),
-            cursor = opt_color(cursor),
-        ),
-        on_click = p.on_click,
-        role = "row",
-        hoverFade = p.hover || result.is_some(p.on_click),
-    )
-}
-
-/** *A `TableCol.width` as a `Box` width prop: 0 (share the row) is -1 (unset). */
-fn table_col_width(w: int) -> int {
-    if w <= 0 {
-        return -1
-    }
-    return w
-}
-
-/** *One cell: `width` 0 shares the row, `align` is `Align.*`. */
-fn TableCell(text: string, width: int, align: int, tint: string) -> Node {
-    return Box(style = Style(
-        width = if width <= 0 { pct(0) } else { px(table_col_width(width)) },
-        grow = if width <= 0 { 1 } else { 0 },
-        direction = Direction.Row,
-        justify = align,
-    )) {
-        Text(text, style = Style(font = FONT_BODY, color = tint, ellipsis = true))
-    }
-}
-
-/** *Body row: cells under a hairline, foreground text. Pair with `TableHead`. */
-/** *`zebra` / `hover` / `on_click` are `TableRowProps`. */
-fn TableRow(cols: []string, p: TableRowProps) -> Node {
-    let shell = TableRowShell(p) {
-        Each(cols, fn(i, t) {
-            return TableCell(t, 0, Align.Start, ink())
-        })
-    }
-    Separator()
-    return shell
-}
-
-/** *Body row laid out by a `[]TableCol` spec: fixed widths and per-column */
-/** *alignment match the `TableCols` header. `cols` beyond `spec` share the */
-/** *row, start-aligned. */
-fn TableRowCols(cols: []string, spec: []TableCol, p: TableRowProps) -> Node {
-    let shell = TableRowShell(p) {
-        Each(cols, fn(i, t) {
-            let w = if i < spec.len { spec[i].width } else { 0 }
-            let al = if i < spec.len { spec[i].align } else { Align.Start }
-            return TableCell(t, w, al, ink())
-        })
-    }
-    Separator()
-    return shell
-}
-
-/** *true when `a` and `b` show the same cells in the same order. */
-fn rows_in_order<T>(a: []T, b: []T, cells: fn(T) -> []string) -> bool {
-    if a.len != b.len {
-        return false
-    }
-    for i in 0..a.len {
-        if !fmt.eq(cells_key(cells(a[i])), cells_key(cells(b[i]))) {
-            return false
-        }
-    }
-    return true
-}
-
-/** *Index of the row whose cells key is `k` in `rows` (-1 when it is gone). */
-/** *Resolved at click time: a sort moves the row node, so the index it was */
-/** *built with is not where it sits now. */
-fn table_index_of<T>(rows: Signal<[]T>, cells: fn(T) -> []string, k: string) -> int {
-    let xs = rows.get()
-    for i in 0..xs.len {
-        if fmt.eq(cells_key(cells(xs[i])), k) {
-            return i
-        }
-    }
-    return -1
-}
-
-/** *Extras for `Table`. */
-struct TableProps {
-    /** *Sort state (see `TableColsProps`). A change rewrites `rows` into that */
-    /** *column's ascending or descending order. */
-    sort: Option<Signal<int>> = none,
-    zebra: bool = false,
-    hover: bool = false,
-    /** *Row click: index into `rows` as they stand, so `rows.get()[i]` is the item. */
-    on_pick: Option<fn(int)> = none,
-}
-
-/** *Data table: a `TableCols` header over rows from a `Signal<[]T>`, each */
-/** *row's text from `cells(t)` (one string per column). Pass `sort` and a */
-/** *header click writes `rows` into that column's order (`sort_cells`): */
-/** *ascending, then descending. Rows are keyed by value, so the reorder moves */
-/** *the existing nodes. A later push is placed by the same column. Clearing */
-/** *the sort (the third click) leaves the rows where the last column put them. */
-/** *`zebra` / `hover` / `on_pick` go to every row. A long list wants */
-/** *`VirtualTable` (windowed) instead. */
-fn Table<T>(spec: []TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: TableProps) -> Node {
-    let sort_set = result.is_some(p.sort)
-    let sort = result.some_or(p.sort, no_signal())
-
-    effect(|| {
-        if sort_set {
-            let cur = rows.get()
-            let next = sort_cells(cur, cells, sort.get())
-            if !rows_in_order(cur, next, cells) {
-                rows.set(next)
-            }
-        }
-    })
-
-    // One top-level child per item, so `Each` can reorder rows.
-    return Box(style = Style(direction = Direction.Column, gap = 0), role = "table") {
-        TableCols(spec, sort = p.sort)
-        Each(rows.get(), fn(i: int, t: T) {
-            return Column(0) {
-                if result.is_some(p.on_pick) {
-                    TableRowCols(cells(t), spec, zebra = p.zebra, hover = p.hover, on_click = fn() {
-                        emit_with(p.on_pick, table_index_of(rows, cells, cells_key(cells(t))))
-                    })
-                } else {
-                    TableRowCols(cells(t), spec, zebra = p.zebra, hover = p.hover)
-                }
-            }
-        })
-    }
-}
 
 /** *Header from `[]TableCol` (`title` + `width`; 0 = equal share of the row). */
 /** *A `sortable` column is a button that cycles `sort`; the sorted column */
@@ -1594,19 +1504,30 @@ fn CalWeekRow() -> Node {
 }
 
 fn CalCell(y: Signal<int>, m: Signal<int>, d: Signal<int>, open: Signal<bool>, idx: int) -> Node {
-    // controller. Fill, label and text colour all track y / m / d.
+    // controller. Fill, label and text colour all track y / m / d. `day`
+    // is only called (never captured by another closure), so sharing it is
+    // a borrow; `picked` and `pick` inline the same read over Copy captures
+    // instead of capturing `day` a second time.
     fn day() -> int {
         return cal_day_at(y.get(), m.get(), idx)
     }
     fn picked() -> bool {
-        return day() > 0 && d.get() == day()
+        let dd = cal_day_at(y.get(), m.get(), idx)
+        return dd > 0 && d.get() == dd
     }
     fn pick() {
-        if day() > 0 {
-            d.set(day())
+        let dd = cal_day_at(y.get(), m.get(), idx)
+        if dd > 0 {
+            d.set(dd)
             open.set(false)
         }
     }
+    // `picked()` / `day()` are called in props and again in the trailing
+    // block: hoist the results once (a call borrows, but the block would
+    // capture the closures a second time). The cell builds once, so freezing
+    // the values here matches the original evaluation order.
+    let is_picked = picked()
+    let dayv = day()
 
     // view. The picked day is the grid's one tab stop while the sheet is
     // open, and takes focus as the pick moves (opening lands on it).
@@ -1620,17 +1541,17 @@ fn CalCell(y: Signal<int>, m: Signal<int>, d: Signal<int>, open: Signal<bool>, i
             paddingX = GAP_HAIR,
             radius = RAD_LG,
             cursor = "pointer",
-            background = if picked() { accent() } else { plate() },
+            background = if is_picked { accent() } else { plate() },
         ),
         on_click = pick,
         role = "button",
-        label = if day() == 0 { "" } else { "{{day()}}" },
-        roving = picked() && open.get(),
+        label = if dayv == 0 { "" } else { "{{dayv}}" },
+        roving = is_picked && open.get(),
         rovingGrab = true,
     ) {
         Text(
-            if day() > 0 { "{{day()}}" } else { "" },
-            style = Style(font = FONT_BODY, color = if picked() { on_ink() } else { ink() }),
+            if dayv > 0 { "{{dayv}}" } else { "" },
+            style = Style(font = FONT_BODY, color = if is_picked { on_ink() } else { ink() }),
         )
     }
 }
@@ -1659,6 +1580,64 @@ struct DatePickerProps {
     style: Option<fn() -> Style> = none,
 }
 
+/** *Step the picker's date by `delta` months, clamping the day to the new */
+/** *month's length. Module-level so key bindings call it with Copy state */
+/** *instead of capturing a closure: one closure value has exactly one owner. */
+fn step_month_to(y: Signal<int>, m: Signal<int>, d: Signal<int>, open: Signal<bool>, delta: int) {
+    if !open.get() {
+        return
+    }
+    let mut yy = y.get()
+    let mut mm = m.get() + delta
+    while mm < 1 {
+        mm = mm + 12
+        yy = yy - 1
+    }
+    while mm > 12 {
+        mm = mm - 12
+        yy = yy + 1
+    }
+    let len = cal_len(yy, mm)
+    let dd = if d.get() > len { len } else { d.get() }
+    batch(|| {
+        y.set(yy)
+        m.set(mm)
+        d.set(dd)
+    })
+}
+
+/** *Step the picker's date by `delta` days, staying on real dates and staying */
+/** *silent while the sheet is closed. Module-level for the same reason. */
+fn step_day_to(y: Signal<int>, m: Signal<int>, d: Signal<int>, open: Signal<bool>, delta: int) {
+    if !open.get() {
+        return
+    }
+    let mut yy = y.get()
+    let mut mm = m.get()
+    let mut dd = d.get() + delta
+    while dd < 1 {
+        mm = mm - 1
+        if mm < 1 {
+            mm = 12
+            yy = yy - 1
+        }
+        dd = dd + cal_len(yy, mm)
+    }
+    while dd > cal_len(yy, mm) {
+        dd = dd - cal_len(yy, mm)
+        mm = mm + 1
+        if mm > 12 {
+            mm = 1
+            yy = yy + 1
+        }
+    }
+    batch(|| {
+        y.set(yy)
+        m.set(mm)
+        d.set(dd)
+    })
+}
+
 /** *Calendar picker: label, input-like trigger with a calendar icon, and a */
 /** *floating sheet (kind-9 so the page scroller cannot clip it). Month and */
 /** *year rails step with chevron icons; picking a day closes the sheet. */
@@ -1673,90 +1652,49 @@ fn DatePicker(y: Signal<int>, m: Signal<int>, d: Signal<int>, p: DatePickerProps
 
     // controller. Every move lands on a real date: a month step clamps the
     // day to the new month's length (Jan 31 → Feb 28). Steps only run while
-    // the sheet is open, in case focus outlives the close.
-    fn set_date(year: int, month: int, day: int) {
-        batch(|| {
-            y.set(year)
-            m.set(month)
-            d.set(day)
-        })
-    }
+    // the sheet is open, in case focus outlives the close. The key bindings
+    // call the module-level steppers with Copy state (never a closure), and
+    // the rails call small local forwarders that each have exactly one owner.
     fn step_month(delta: int) {
-        if !open.get() {
-            return
-        }
-        let mut yy = y.get()
-        let mut mm = m.get() + delta
-        while mm < 1 {
-            mm = mm + 12
-            yy = yy - 1
-        }
-        while mm > 12 {
-            mm = mm - 12
-            yy = yy + 1
-        }
-        let len = cal_len(yy, mm)
-        set_date(yy, mm, if d.get() > len { len } else { d.get() })
+        step_month_to(y, m, d, open, delta)
     }
     fn step_day(delta: int) {
-        if !open.get() {
-            return
-        }
-        let mut yy = y.get()
-        let mut mm = m.get()
-        let mut dd = d.get() + delta
-        while dd < 1 {
-            mm = mm - 1
-            if mm < 1 {
-                mm = 12
-                yy = yy - 1
-            }
-            dd = dd + cal_len(yy, mm)
-        }
-        while dd > cal_len(yy, mm) {
-            dd = dd - cal_len(yy, mm)
-            mm = mm + 1
-            if mm > 12 {
-                mm = 1
-                yy = yy + 1
-            }
-        }
-        set_date(yy, mm, dd)
+        step_day_to(y, m, d, open, delta)
+    }
+    fn prev_month() {
+        step_month_to(y, m, d, open, -1)
+    }
+    fn next_month() {
+        step_month_to(y, m, d, open, 1)
     }
     // Monday-first, matching the grid: 0 = Mo … 6 = Su.
-    fn weekday() -> int {
-        return (cal_first_monday(y.get(), m.get()) + d.get() - 1) % 7
-    }
+    // `weekday()` is called in `week_start` and `week_end`: inline the same
+    // read over Copy captures instead of capturing it twice.
     fn week_start() {
         if !open.get() {
             return
         }
-        let to = d.get() - weekday()
+        let to = d.get() - (cal_first_monday(y.get(), m.get()) + d.get() - 1) % 7
         d.set(if to < 1 { 1 } else { to })
     }
     fn week_end() {
         if !open.get() {
             return
         }
-        let to = d.get() + 6 - weekday()
+        let to = d.get() + 6 - (cal_first_monday(y.get(), m.get()) + d.get() - 1) % 7
         let len = cal_len(y.get(), m.get())
         d.set(if to > len { len } else { to })
     }
-    fn prev_month() {
-        step_month(-1)
-    }
-    fn next_month() {
-        step_month(1)
-    }
-
     // keys. On the sheet, so they answer wherever focus sits inside it.
+    // Each binding calls a module-level stepper with Copy state: no closure
+    // is captured twice.
     let keys = []KeyBind {
-        key_bind("left", "date.prev_day", fn() { step_day(-1) }),
-        key_bind("right", "date.next_day", fn() { step_day(1) }),
-        key_bind("up", "date.prev_week", fn() { step_day(-7) }),
-        key_bind("down", "date.next_week", fn() { step_day(7) }),
-        key_bind("pageup", "date.prev_month", prev_month),
-        key_bind("pagedown", "date.next_month", next_month),
+        key_bind("left", "date.prev_day", fn() { step_day_to(y, m, d, open, -1) }),
+        key_bind("right", "date.next_day", fn() { step_day_to(y, m, d, open, 1) }),
+        key_bind("up", "date.prev_week", fn() { step_day_to(y, m, d, open, -7) }),
+        key_bind("down", "date.next_week", fn() { step_day_to(y, m, d, open, 7) }),
+        key_bind("pageup", "date.prev_month", fn() { step_month_to(y, m, d, open, -1) }),
+        key_bind("pagedown", "date.next_month", fn() { step_month_to(y, m, d, open, 1) }),
         key_bind("home", "date.week_start", week_start),
         key_bind("end", "date.week_end", week_end),
     }
@@ -1764,21 +1702,27 @@ fn DatePicker(y: Signal<int>, m: Signal<int>, d: Signal<int>, p: DatePickerProps
     // view. An invisible full-window scrim closes the sheet on a click that
     // misses it; floaters hit-test in z order, so the scrim takes the Z_SCRIM
     // tier and the sheet Z_POPUP, which also swallows its own clicks.
+    // Each field goes to the one closure that owns it: hoist them before the
+    // trailing block, which captures the locals (not `p` itself).
+    let dplabel = p.label
+    let dpinvalid = p.invalid
+    let dpstyle = p.style
+    let dpdisabled = p.disabled
     return Column(Space.Exs) {
         Overlay(
             style = Style(zIndex = Z_SCRIM),
             visible = open.get(),
             on_click = fn() => open.set(false),
         )
-        if p.label.len > 0 {
-            Label(p.label)
+        if dplabel.len > 0 {
+            Label(dplabel)
         }
         Box(
             ref = trigger,
-            style = field_chrome(size, invalid = p.invalid, width = SELECT_W, cursor = "pointer"),
-            restyle = p.style,
+            style = field_chrome(size, invalid = dpinvalid, width = SELECT_W, cursor = "pointer"),
+            restyle = dpstyle,
             on_click = fn() => open.set(!open.get()),
-            enabled = !p.disabled,
+            enabled = !dpdisabled,
             role = "button",
             label = "Pick a date",
         ) {
@@ -1861,15 +1805,26 @@ fn SplitButton(label: string, p: SplitButtonProps) -> Node {
     // the face the menu should line up with.
     let bordered = button_border_width(p.look) > 0
     let seam = if bordered { -HAIRLINE } else { 1 }
+    // Each field goes to the one closure that owns it: hoist them before the
+    // trailing block, which captures the locals (not `p` itself).
+    let click = p.on_click
+    let sitems = p.items
+    let sselect = p.on_select
+    let slook = p.look
+    let ssize = p.size
+    let smenu = p.menuLabel
+    fn run() {
+        emit(click)
+    }
     return Row(0) {
         Box(style = Style(direction = Direction.Row, align = Align.Center), role = "group") {
-            GroupSegment(label, 0, 2, p.look, p.size, fn() => emit(p.on_click), true, "")
+            GroupSegment(label, 0, 2, slook, ssize, run, true, "")
             Box(style = Style(marginLeft = seam)) {
                 Menu(
-                    items = p.items,
-                    on_select = p.on_select,
+                    items = sitems,
+                    on_select = sselect,
                     place = Place.PlaceBelow,
-                    trigger = fn() { SplitCaret(p.look, p.size, p.menuLabel) },
+                    trigger = fn() { SplitCaret(slook, ssize, smenu) },
                 )
             }
         }
@@ -1911,8 +1866,10 @@ struct DropdownMenuProps {
 
 /** *A button with a trailing chevron that opens a `Menu` of `items`. */
 fn DropdownMenu(label: string, p: DropdownMenuProps) -> Node {
+    let dlook = p.look
+    let dsize = p.size
     return Menu(items = p.items, on_select = p.on_select, place = p.place, trigger = fn() {
-        GroupSegment(label, 0, 1, p.look, p.size, noop, true, IC_CHEV_DOWN)
+        GroupSegment(label, 0, 1, dlook, dsize, noop, true, IC_CHEV_DOWN)
     })
 }
 
@@ -1937,8 +1894,13 @@ fn ContextMenu(p: ContextMenuProps) -> Node {
     // view. A 1px point, absolutely placed where the click landed, is the
     // menu host. The panel anchors below that point (gap 0), so it opens on
     // the pointer. The point is out of flow and does not change the region.
+    // Hoisted: the trailing blocks capture the locals (one owner each).
+    let citems = p.items
+    let cselect = p.on_select
+    let cchildren = p.children
+    let cdisabled = p.disabled
     return Box(ref = region, style = Style(direction = Direction.Column), on_context_menu = fn() {
-        if p.disabled {
+        if cdisabled {
             return
         }
         let m = current_mouse()
@@ -1947,7 +1909,7 @@ fn ContextMenu(p: ContextMenuProps) -> Node {
         at_y.set(m.y - r.y)
         active.set(0)
     }) {
-        p.children()
+        cchildren()
         Box(style = Style(
             position = pos_absolute(),
             left = at_x.get(),
@@ -1955,7 +1917,7 @@ fn ContextMenu(p: ContextMenuProps) -> Node {
             width = px(1),
             height = px(1),
         )) {
-            Menu(active = active, items = p.items, on_select = p.on_select, gap = 0, trigger = fn(
+            Menu(active = active, items = citems, on_select = cselect, gap = 0, trigger = fn(
             ) {
                 Box(style = Style(width = px(1), height = px(1)), role = "presentation")
             })
@@ -1977,21 +1939,31 @@ struct ConfirmDialogProps {
 
 /** *A yes / no question over a scrim. Either button closes it. */
 fn ConfirmDialog(open: Signal<bool>, p: ConfirmDialogProps) -> Node {
-    return AlertDialog(open, title = p.title) {
-        if p.body.len > 0 {
-            Text(p.body, style = Style(wrap = true, font = FONT_BODY, color = mute()))
+    // Hoist every prop the trailing block reads: a thunk the checker wraps
+    // around `p.body` would capture `p` whole (and move it) instead.
+    // The dialog may run its block again: its buttons run these by id.
+    let on_cancel = share_handler(p.on_cancel)
+    let on_confirm = share_handler(p.on_confirm)
+    let ctitle = p.title
+    let cbody = p.body
+    let ccancel = p.cancel
+    let cconfirm = p.confirm
+    let cdanger = p.danger
+    return AlertDialog(open, title = ctitle) {
+        if cbody.len > 0 {
+            Text(cbody, style = Style(wrap = true, font = FONT_BODY, color = mute()))
         }
         Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center, justify = Align.End)) {
-            Button(p.cancel, look = Look.Outline, on_click = fn() {
+            Button(ccancel, look = Look.Outline, on_click = fn() {
                 open.set(false)
-                emit(p.on_cancel)
+                emit(shared_handler(on_cancel))
             })
             Button(
-                p.confirm,
-                look = if p.danger { Look.Danger } else { Look.Solid },
+                cconfirm,
+                look = if cdanger { Look.Danger } else { Look.Solid },
                 on_click = fn() {
                     open.set(false)
-                    emit(p.on_confirm)
+                    emit(shared_handler(on_confirm))
                 },
             )
         }
@@ -2011,18 +1983,27 @@ struct PromptDialogProps {
 
 /** *A dialog that asks for one line of text, bound to `value`. */
 fn PromptDialog(open: Signal<bool>, value: Signal<string>, p: PromptDialogProps) -> Node {
-    fn ok() {
+    let submit = p.on_submit
+    let ptitle = p.title
+    let pbody = p.body
+    let pholder = p.placeholder
+    let pcancel = p.cancel
+    let pconfirm = p.confirm
+    // `ok` runs from the Enter key and from the confirm button: intern it
+    // once and wrap the id twice (a Copy), instead of moving one closure
+    // into two owners.
+    let ok_id = intern_fn(fn() {
         open.set(false)
-        emit_with(p.on_submit, value.get())
-    }
-    return Dialog(open, title = p.title) {
-        if p.body.len > 0 {
-            Text(p.body, style = Style(wrap = true, font = FONT_BODY, color = mute()))
+        emit_with(submit, value.get())
+    })
+    return Dialog(open, title = ptitle) {
+        if pbody.len > 0 {
+            Text(pbody, style = Style(wrap = true, font = FONT_BODY, color = mute()))
         }
-        TextInput(value, p.placeholder, keys = []KeyBind { key_bind("enter", "prompt.ok", ok) })
+        TextInput(value, pholder, keys = []KeyBind { key_bind("enter", "prompt.ok", fn() { invoke_fn(ok_id) }) })
         Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center, justify = Align.End)) {
-            Button(p.cancel, look = Look.Outline, on_click = fn() { open.set(false) })
-            Button(p.confirm, look = Look.Solid, on_click = ok)
+            Button(pcancel, look = Look.Outline, on_click = fn() { open.set(false) })
+            Button(pconfirm, look = Look.Solid, on_click = fn() { invoke_fn(ok_id) })
         }
     }
 }
@@ -2182,12 +2163,18 @@ fn TreeRow(
     let folder = tree_folder(rows, index)
     let depth = tree_depth(rows, index)
     let opened = result.some_or(on_open, tree_noop)
-    fn toggle() {
+    // `toggle` runs from two key bindings and the chevron: intern it once
+    // and wrap the id (a Copy) at each trigger, instead of moving one
+    // closure into three owners.
+    let toggle_id = intern_fn(fn() {
         let was = int_has(peek(open), index)
         open.set(int_toggle(peek(open), index))
         if !was {
             opened(index)
         }
+    })
+    fn toggle() {
+        invoke_fn(toggle_id)
     }
     let row_keys = []KeyBind {
         key_bind("down", "tree.next", fn() {
@@ -2202,12 +2189,12 @@ fn TreeRow(
         }),
         key_bind("right", "tree.open", fn() {
             if peek(selected) == index && folder && !int_has(peek(open), index) {
-                toggle()
+                invoke_fn(toggle_id)
             }
         }),
         key_bind("left", "tree.close", fn() {
             if peek(selected) == index && folder && int_has(peek(open), index) {
-                toggle()
+                invoke_fn(toggle_id)
             }
         }),
     }
@@ -2278,14 +2265,18 @@ fn Tree(
     effect(|| {
         visible.set(tree_visible(items.get(), open.get()))
     })
+    let tstyle = p.style
+    let tlabel = p.label
+    // Every row runs the one `on_open`, by id.
+    let ton_open = share_pick(p.on_open)
     return Box(
         style = Style(direction = Direction.Column),
-        restyle = p.style,
+        restyle = tstyle,
         role = "tree",
-        label = p.label,
+        label = tlabel,
     ) {
         Each(visible.get(), fn(row, index) {
-            return TreeRow(items.get(), visible, selected, open, p.on_open, index)
+            return TreeRow(items.get(), visible, selected, open, shared_pick(ton_open), index)
         })
     }
 }
@@ -2428,6 +2419,10 @@ struct AppShellProps {
 /** *Sidebar, then a column of header and the page body. The header is inset */
 /** *by the same 16px as the body, so its label does not sit on the rail. */
 fn AppShell(p: AppShellProps) -> Node {
+    let sb = p.sidebar
+    let hd = p.header
+    let st = p.style
+    let ch = p.children
     return Box(
         style = Style(
             direction = Direction.Row,
@@ -2435,15 +2430,15 @@ fn AppShell(p: AppShellProps) -> Node {
             width = pct(100),
             minHeight = 200,
         ),
-        restyle = p.style,
+        restyle = st,
     ) {
-        p.sidebar()
+        sb()
         Box(style = Style(direction = Direction.Column, grow = 1, minWidth = 0)) {
             Box(style = Style(paddingTop = Space.Sm, paddingX = Space.Sm)) {
-                p.header()
+                hd()
             }
             Box(style = Style(grow = 1, padding = Space.Sm)) {
-                p.children()
+                ch()
             }
         }
     }
@@ -2461,6 +2456,9 @@ struct MasterDetailProps {
 /** *A fixed master column, a hairline, and the detail. */
 fn MasterDetail(p: MasterDetailProps) -> Node {
     let w = if p.masterWidth > 0 { p.masterWidth } else { 280 }
+    let mmaster = p.master
+    let mstyle = p.style
+    let mchildren = p.children
     return Box(
         style = Style(
             direction = Direction.Row,
@@ -2468,7 +2466,7 @@ fn MasterDetail(p: MasterDetailProps) -> Node {
             width = pct(100),
             minHeight = 120,
         ),
-        restyle = p.style,
+        restyle = mstyle,
     ) {
         Box(style = Style(
             width = px(w),
@@ -2477,7 +2475,7 @@ fn MasterDetail(p: MasterDetailProps) -> Node {
             background = raised(),
             padding = Space.Xs,
         )) {
-            p.master()
+            mmaster()
         }
         Box(style = Style(
             width = px(HAIRLINE),
@@ -2486,7 +2484,7 @@ fn MasterDetail(p: MasterDetailProps) -> Node {
             background = rule(),
         ))
         Box(style = Style(grow = 1, minWidth = 0, direction = Direction.Column, padding = Space.Xs)) {
-            p.children()
+            mchildren()
         }
     }
 }
@@ -2514,15 +2512,19 @@ fn SplitPane(p: SplitPaneProps) -> Node {
     let host = ref()
     let vertical = p.vertical
     let mn = if p.min > 0 { p.min } else { SPLIT_MIN }
+    let ssize = p.size
+    let sstyle = p.style
+    let sfirst = p.first
+    let schildren = p.children
     return Box(
         ref = host,
         style = Style(
             direction = if vertical { Direction.Column } else { Direction.Row },
             align = Align.Stretch,
             width = pct(100),
-            height = px(if vertical { 320 } else { p.size }),
+            height = px(if vertical { 320 } else { ssize }),
         ),
-        restyle = p.style,
+        restyle = sstyle,
         role = "group",
         label = "Split",
     ) {
@@ -2536,7 +2538,7 @@ fn SplitPane(p: SplitPaneProps) -> Node {
             role = "region",
             label = "First pane",
         ) {
-            p.first()
+            sfirst()
         }
         Box(
             style = Style(
@@ -2571,7 +2573,7 @@ fn SplitPane(p: SplitPaneProps) -> Node {
             overflow = Overflow.Hidden,
             direction = Direction.Column,
         )) {
-            p.children()
+            schildren()
         }
     }
 }
@@ -2667,16 +2669,18 @@ fn NoticeHistory(title: string, body: string) -> Node {
 
 /** *The live stack (`TOAST_W`) and a History toggle. Dismissing a notice moves */
 /** *it into `history`. */
+/** *Move live notice `i` into the history. */
+fn notice_dismiss(live: Signal<[]Notice>, history: Signal<[]Notice>, i: int) {
+    let xs = peek(live)
+    if i < 0 || i >= xs.len {
+        return
+    }
+    history.set(notice_plus(peek(history), xs[i]))
+    live.set(notice_without(xs, i))
+}
+
 fn NotificationCenter(live: Signal<[]Notice>, history: Signal<[]Notice>) -> Node {
     let show = signal(false)
-    fn dismiss(i: int) {
-        let xs = peek(live)
-        if i < 0 || i >= xs.len {
-            return
-        }
-        history.set(notice_plus(peek(history), xs[i]))
-        live.set(notice_without(xs, i))
-    }
     return Box(style = Style(direction = Direction.Column, gap = Space.Exs, width = px(TOAST_W))) {
         Box(style = Style(direction = Direction.Row, align = Align.Center)) {
             Text("Notifications", style = Style(font = FONT_BODY, color = ink()))
@@ -2686,7 +2690,7 @@ fn NotificationCenter(live: Signal<[]Notice>, history: Signal<[]Notice>) -> Node
             })
         }
         Each(live.get(), fn(i, n) {
-            return Notification(n.title, n.body, n.tint, fn() { dismiss(i) })
+            return Notification(n.title, n.body, n.tint, fn() { notice_dismiss(live, history, i) })
         })
         Show(when = show.get()) {
             Each(history.get(), fn(i, n) {
@@ -2726,7 +2730,8 @@ fn CommandRow(
     active: Signal<int>,
     row: int,
     index: int,
-    pick: fn(int)
+    fire: Signal<int>,
+    dismiss: Signal<bool>
 ) -> Node {
     let sec = items[index].section
     let mut lead = false
@@ -2760,7 +2765,10 @@ fn CommandRow(
                 cursor = "pointer",
                 background = if active.get() == row { raised() } else { "" },
             ),
-            on_click = fn() { pick(index) },
+            on_click = fn() {
+                fire.set(index)
+                dismiss.set(false)
+            },
             role = "option",
             label = items[index].label,
         ) {
@@ -2779,6 +2787,21 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
     let input = ref()
     let cmds = items
     let choose = result.some_or(p.on_select, fn(index: int) { return })
+    // `pick` runs from the Enter key and from a row click. Both triggers set
+    // `fire` and close; one effect owns `pick` and runs it: a closure value
+    // has exactly one owner, but a Signal is Copy and shares freely.
+    let fire = signal(-1)
+    fn pick(index: int) {
+        choose(index)
+        open.set(false)
+    }
+    effect(|| {
+        let i = fire.get()
+        if i >= 0 {
+            pick(i)
+            fire.set(-1)
+        }
+    })
     effect(|| {
         let ms = command_matches(cmds, query.get())
         matches.set(ms)
@@ -2788,10 +2811,6 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
             active.set(0)
         }
     })
-    fn pick(index: int) {
-        choose(index)
-        open.set(false)
-    }
     fn key() {
         let k = current_key().key
         let ms = peek(matches)
@@ -2811,7 +2830,8 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
         } else if k == Key.Enter {
             let a = peek(active)
             if a >= 0 && a < n {
-                pick(ms[a])
+                fire.set(ms[a])
+                open.set(false)
             }
         }
     }
@@ -2858,7 +2878,7 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
             }
             Scroll(style = Style(width = pct(100), height = px(320))) {
                 Each(matches.get(), fn(row, index) {
-                    return CommandRow(cmds, matches, active, row, index, pick)
+                    return CommandRow(cmds, matches, active, row, index, fire, open)
                 })
             }
         }
@@ -2897,63 +2917,73 @@ struct CarouselProps {
 /** *let photos = zeus.signal([]string {}) */
 /** *zui.Carousel(photos.get(), height = 240) */
 /** *``` */
+/** *Show slide `i` when it exists. */
+fn carousel_jump(sources: Signal<[]string>, index: Signal<int>, i: int) {
+    if i >= 0 && i < sources.get().len {
+        index.set(i)
+    }
+}
+
+/** *How far the strip is shifted: the shown slide's offset in frame widths. */
+fn carousel_shift(sources: Signal<[]string>, index: Signal<int>, frame_w: Signal<int>) -> int {
+    let n = sources.get().len
+    let mut i = index.get()
+    if i < 0 {
+        i = 0
+    }
+    if n > 0 && i >= n {
+        i = n - 1
+    }
+    return i * frame_w.get()
+}
+
+/** *The source of the slide a carousel shows, or "" with no slides. */
+fn carousel_current(sources: Signal<[]string>, index: Signal<int>) -> string {
+    let list = sources.get()
+    if list.len == 0 {
+        return ""
+    }
+    let mut i = index.get()
+    if i < 0 {
+        i = 0
+    }
+    if i >= list.len {
+        i = list.len - 1
+    }
+    return list[i]
+}
+
+/** *The counter under a carousel: `"2 / 5"`, or "" with no slides. */
+fn carousel_place(sources: Signal<[]string>, index: Signal<int>) -> string {
+    let n = sources.get().len
+    if n <= 0 {
+        return ""
+    }
+    let mut i = index.get()
+    if i < 0 {
+        i = 0
+    }
+    if i >= n {
+        i = n - 1
+    }
+    return "{{i + 1}} / {{n}}"
+}
+
 fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
     let index = signal(0)
     let frame_w = signal(0)
     let tall = if p.height > 0 { p.height } else { 240 }
+    // Hoisted: `frame_h` would otherwise capture `p` for one int field while
+    // the trailing block captures it too. Copy it out once instead.
+    let capheight = p.height
     // The current image's laid-out size, for its aspect ratio; 0 until the
     // host decodes it.
     let img_w = signal(0)
     let img_h = signal(0)
 
-    fn count() -> int {
-        return sources.get().len
-    }
-    fn at() -> int {
-        let n = count()
-        if n <= 0 {
-            return 0
-        }
-        let mut i = index.get()
-        if i < 0 {
-            i = 0
-        }
-        if i >= n {
-            i = n - 1
-        }
-        return i
-    }
-    fn go(delta: int) {
-        let n = count()
-        if n <= 1 {
-            return
-        }
-        let mut m = (index.peek() + delta) % n
-        if m < 0 {
-            m = m + n
-        }
-        index.set(m)
-    }
-    fn jump(i: int) {
-        let n = count()
-        if i < 0 {
-            return
-        }
-        if i >= n {
-            return
-        }
-        index.set(i)
-    }
-    fn slide() -> int {
-        return at() * frame_w.get()
-    }
-    fn place() -> string {
-        let n = count()
-        if n <= 0 {
-            return ""
-        }
-        return "{{at() + 1}} / {{n}}"
-    }
+    // The clamped index is read through module fns over Copy signals
+    // (`carousel_shift`, `carousel_current`, `carousel_place`), so any number
+    // of closures can call them. The dots jump with `carousel_jump`.
     // The current image's height at the frame width, capped at `height`;
     // `tall` until the image decodes.
     fn frame_h() -> int {
@@ -2967,14 +2997,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
         if fit_h <= 0 {
             return tall
         }
-        return if p.height > 0 && fit_h > p.height { p.height } else { fit_h }
-    }
-    fn current() -> string {
-        let list = sources.get()
-        if list.len == 0 {
-            return ""
-        }
-        return list[at()]
+        return if capheight > 0 && fit_h > capheight { capheight } else { fit_h }
     }
     // A shorter list must not leave the page past the last slide.
     effect(fn() {
@@ -2991,24 +3014,62 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
         }
     })
 
+    // `go` and `jump` are each called from two key bindings: inline their
+    // small bodies over Copy captures instead of capturing them twice.
+    // (One closure value has exactly one owner.)
+    let ckeys = p.keys
+    let cstyle = p.style
+    let clabel = p.label
     let keys = []KeyBind {
-        key_bind("left", "carousel.prev", fn() { go(-1) }),
-        key_bind("right", "carousel.next", fn() { go(1) }),
-        key_bind("home", "carousel.first", fn() { jump(0) }),
-        key_bind("end", "carousel.last", fn() { jump(count() - 1) }),
+        key_bind("left", "carousel.prev", fn() {
+            let n = sources.get().len
+            if n > 1 {
+                let mut m = (index.peek() - 1) % n
+                if m < 0 {
+                    m = m + n
+                }
+                index.set(m)
+            }
+        }),
+        key_bind("right", "carousel.next", fn() {
+            let n = sources.get().len
+            if n > 1 {
+                let mut m = (index.peek() + 1) % n
+                if m < 0 {
+                    m = m + n
+                }
+                index.set(m)
+            }
+        }),
+        key_bind("home", "carousel.first", fn() {
+            let n = sources.get().len
+            if 0 < n {
+                index.set(0)
+            }
+        }),
+        key_bind("end", "carousel.last", fn() {
+            let n = sources.get().len
+            if n > 0 {
+                index.set(n - 1)
+            }
+        }),
     }
 
+    // `frame_h()` runs in props and twice more in the trailing block: hoist
+    // the value once (the block runs once; a call borrows, but the block
+    // would capture the closure a second time).
+    let frame_hv = frame_h()
     return Box(
         style = Style(direction = Direction.Column, gap = Space.Exs, width = pct(100)),
-        restyle = p.style,
+        restyle = cstyle,
         role = "group",
-        label = p.label,
-        keys = keys_concat(keys, p.keys),
+        label = clabel,
+        keys = keys_concat(keys, ckeys),
     ) {
         Box(
             style = Style(
                 width = pct(100),
-                height = px(frame_h()),
+                height = px(frame_hv),
                 overflow = Overflow.Hidden,
                 radius = RAD_LG,
                 background = raised(),
@@ -3020,7 +3081,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                 }
             },
         ) {
-            Show(when = count() == 0) {
+            Show(when = sources.get().len == 0) {
                 Box(style = Style(
                     width = pct(100),
                     height = px(tall),
@@ -3031,7 +3092,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                     Text("No images yet", style = Style(font = FONT_CAPTION, color = mute()))
                 }
             }
-            Show(when = count() > 0) {
+            Show(when = sources.get().len > 0) {
                 // An unpainted copy of the current image at its natural size,
                 // which layout keeps at the source aspect ratio (and never
                 // scales up). The frame takes that ratio at its own width.
@@ -3044,14 +3105,14 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                         img_h.set(r.h)
                     }
                 }) {
-                    Image(fn() => current(), style = Style(opacity = 0))
+                    Image(fn() => carousel_current(sources, index), style = Style(opacity = 0))
                 }
                 Box(
                     label = "Slides",
                     style = Style(
                         width = pct(100),
-                        height = px(frame_h()),
-                        shiftX = -slide(),
+                        height = px(frame_hv),
+                        shiftX = -carousel_shift(sources, index, frame_w),
                         transition = MOTION_ENTER,
                     ),
                 ) {
@@ -3065,7 +3126,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                                 top = 0,
                                 left = i * frame_w.get(),
                                 width = px(frame_w.get()),
-                                height = px(frame_h()),
+                                height = px(frame_hv),
                             ),
                             fit = p.fit,
                             label = "Slide {{i + 1}}",
@@ -3082,14 +3143,23 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                     direction = Direction.Column,
                     justify = Align.Center,
                 ),
-                visible = count() > 1,
+                visible = sources.get().len > 1,
             ) {
                 IconButton(
                     IC_CHEV_LEFT,
                     Look.Ghost,
                     Size.Sm,
                     "Previous image",
-                    on_click = fn() { go(-1) },
+                    on_click = fn() {
+                        let n = sources.get().len
+                        if n > 1 {
+                            let mut m = (index.peek() - 1) % n
+                            if m < 0 {
+                                m = m + n
+                            }
+                            index.set(m)
+                        }
+                    },
                     style = Style(background = plate(), radius = RAD_FULL),
                 )
             }
@@ -3102,19 +3172,28 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                     direction = Direction.Column,
                     justify = Align.Center,
                 ),
-                visible = count() > 1,
+                visible = sources.get().len > 1,
             ) {
                 IconButton(
                     IC_CHEV_RIGHT,
                     Look.Ghost,
                     Size.Sm,
                     "Next image",
-                    on_click = fn() { go(1) },
+                    on_click = fn() {
+                        let n = sources.get().len
+                        if n > 1 {
+                            let mut m = (index.peek() + 1) % n
+                            if m < 0 {
+                                m = m + n
+                            }
+                            index.set(m)
+                        }
+                    },
                     style = Style(background = plate(), radius = RAD_FULL),
                 )
             }
         }
-        Show(when = count() > 0) {
+        Show(when = sources.get().len > 0) {
             Box(style = Style(
                 direction = Direction.Row,
                 gap = Space.Exxs,
@@ -3130,7 +3209,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                             justify = Align.Center,
                             cursor = "pointer",
                         ),
-                        on_click = fn() { jump(i) },
+                        on_click = fn() { carousel_jump(sources, index, i) },
                         role = "button",
                         label = "Image {{i + 1}}",
                     ) {
@@ -3142,8 +3221,226 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                         ))
                     }
                 })
-                Text(place, style = Style(font = FONT_CAPTION, color = mute()))
+                Text(carousel_place(sources, index), style = Style(font = FONT_CAPTION, color = mute()))
             }
         }
     }
+}/** *Header row: muted label cells above a hairline. Cells use zero basis + */
+/** *grow so columns split the row evenly and line up with `TableRow`. */
+fn TableHead(cols: []string) -> Node {
+    return Column(Space.Exs) {
+        // Same gutter as `TableRow`, so header and cells share column edges.
+        Box(style = Style(
+            direction = Direction.Row,
+            gap = Space.Sm,
+            align = Align.Center,
+            paddingX = Space.Exs,
+        )) {
+            Each(cols, fn(i, t) {
+                return TableCell(t, 0, Align.Start, mute())
+            })
+        }
+        Separator()
+    }
 }
+
+/** *Is the node about to be built an odd-numbered body row? Counts the */
+/** *current slot parent's `TableRow` kids so far (role `row`), so a header */
+/** *or separator sibling does not shift the stripe. */
+fn table_row_odd() -> bool {
+    return slot_count_role("row") % 2 == 1
+}
+
+/** *Shell every body row shares: stripe, hover, click, role `row`. */
+fn TableRowShell(p: TableRowProps) -> Node {
+    let fill = if p.zebra && table_row_odd() { raised() } else { "" }
+    let has_click = p.on_click.tag == OptionTag.Some
+    let cursor = if has_click { "pointer" } else { "" }
+    return Box(
+        style = Style(
+            direction = Direction.Row,
+            gap = Space.Sm,
+            align = Align.Center,
+            padding = Space.Exs,
+            radius = RAD_SM,
+            background = opt_color(fill),
+            cursor = opt_color(cursor),
+        ),
+        on_click = p.on_click,
+        role = "row",
+        hoverFade = p.hover || has_click,
+    )
+}
+
+/** *A `TableCol.width` as a `Box` width prop: 0 (share the row) is -1 (unset). */
+fn table_col_width(w: int) -> int {
+    if w <= 0 {
+        return -1
+    }
+    return w
+}
+
+/** *One cell: `width` 0 shares the row, `align` is `Align.*`. */
+fn TableCell(text: string, width: int, align: int, tint: string) -> Node {
+    return Box(style = Style(
+        width = if width <= 0 { pct(0) } else { px(table_col_width(width)) },
+        grow = if width <= 0 { 1 } else { 0 },
+        direction = Direction.Row,
+        justify = align,
+    )) {
+        Text(text, style = Style(font = FONT_BODY, color = tint, ellipsis = true))
+    }
+}
+
+/** *Body row: cells under a hairline, foreground text. Pair with `TableHead`. */
+/** *`zebra` / `hover` / `on_click` are `TableRowProps`. */
+fn TableRow(cols: []string, p: TableRowProps) -> Node {
+    let shell = TableRowShell(p) {
+        Each(cols, fn(i, t) {
+            return TableCell(t, 0, Align.Start, ink())
+        })
+    }
+    Separator()
+    return shell
+}
+
+/** *Body row laid out by a `[]TableCol` spec: fixed widths and per-column */
+/** *alignment match the `TableCols` header. `cols` beyond `spec` share the */
+/** *row, start-aligned. */
+fn TableRowCols(cols: []string, spec: []TableCol, p: TableRowProps) -> Node {
+    let shell = TableRowShell(p) {
+        Each(cols, fn(i, t) {
+            let w = if i < spec.len { spec[i].width } else { 0 }
+            let al = if i < spec.len { spec[i].align } else { Align.Start }
+            return TableCell(t, w, al, ink())
+        })
+    }
+    Separator()
+    return shell
+}
+
+/** *Extras for `Table`. */
+struct TableProps {
+    /** *Sort state (see `TableColsProps`). A change rewrites `rows` into that */
+    /** *column's ascending or descending order. */
+    sort: Option<Signal<int>> = none,
+    zebra: bool = false,
+    hover: bool = false,
+    /** *Row click: index into `rows` as they stand, so `rows.get()[i]` is the item. */
+    on_pick: Option<fn(int)> = none,
+}
+
+/** *Data table: a `TableCols` header over rows from a `Signal<[]T>`, each */
+/** *row's text from `cells(t)` (one string per column). Pass `sort` and a */
+/** *header click writes `rows` into that column's order (`sort_cells`): */
+/** *ascending, then descending. Rows are keyed by value, so the reorder moves */
+/** *the existing nodes. A later push is placed by the same column. Clearing */
+/** *the sort (the third click) leaves the rows where the last column put them. */
+/** *`zebra` / `hover` / `on_pick` go to every row. A long list wants */
+/** *`VirtualTable` (windowed) instead. */
+fn Table<T>(spec: []TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: TableProps) -> Node {
+    let sort_set = p.sort.tag == OptionTag.Some
+    let sort = result.some_or(p.sort, no_signal())
+    let zebra = p.zebra
+    let hover = p.hover
+    // One owner for `cells`: an interned mapper over the rows by index, owned
+    // by this table. The sort and every row read it by id.
+    let mapper = intern_fn(fn() {
+        let xs = peek(rows)
+        if table_cells_row >= 0 && table_cells_row < xs.len {
+            table_cells_out = cells(xs[table_cells_row])
+        }
+    })
+    let pick = share_pick(p.on_pick)
+
+    effect(|| {
+        if sort_set {
+            let cur = rows.get()
+            let order = table_sort_order(mapper, cur.len, sort.get())
+            if !is_identity(order) {
+                let mut next = []T {}
+                for i in 0..order.len {
+                    push(next, cur[order[i]])
+                }
+                rows.set(next)
+            }
+        }
+    })
+
+    // One top-level child per item, so `Each` can reorder rows.
+    return Box(style = Style(direction = Direction.Column, gap = 0), role = "table") {
+        TableCols(spec, sort = p.sort)
+        Each(rows.get(), fn(i: int, t: T) {
+            let row_cells = table_cells_at(mapper, i)
+            let key = cells_key(row_cells)
+            return Column(0) {
+                if pick != 0 {
+                    TableRowCols(row_cells, spec, zebra = zebra, hover = hover, on_click = fn() {
+                        emit_with(shared_pick(pick), table_row_index(mapper, rows, key))
+                    })
+                } else {
+                    TableRowCols(row_cells, spec, zebra = zebra, hover = hover)
+                }
+            }
+        })
+    }
+}
+
+/** *The row a table's mapper reads next, and the cells it read. */
+let mut table_cells_row: int = 0
+let mut table_cells_out: []string = []string {}
+
+/** *Row `i`'s cells through a table's interned mapper (`Table`). */
+fn table_cells_at(mapper: int, i: int) -> []string {
+    table_cells_row = i
+    table_cells_out = []string {}
+    invoke_fn(mapper)
+    let out = table_cells_out
+    table_cells_out = []string {}
+    return out
+}
+
+/** *Where the row whose cells key is `k` sits now, or -1. */
+fn table_row_index<T>(mapper: int, rows: Signal<[]T>, k: string) -> int {
+    let n = peek(rows).len
+    for i in 0..n {
+        if fmt.eq(cells_key(table_cells_at(mapper, i)), k) {
+            return i
+        }
+    }
+    return -1
+}
+
+/** *The order a sort puts `n` rows in, by their cells (`sort_cells`), read */
+/** *through the table's mapper. The identity when no column is sorted. */
+fn table_sort_order(mapper: int, n: int, sort: int) -> []int {
+    let col = sort_col(sort)
+    let mut raw = []string {}
+    let mut keys = [][]int {}
+    for i in 0..n {
+        let c = if col >= 0 { table_cells_at(mapper, i) } else { []string {} }
+        let k = if col >= 0 && col < c.len { c[col] } else { "" }
+        push(raw, k)
+        push(keys, sort_key(k))
+    }
+    if col < 0 {
+        let mut same = []int {}
+        for i in 0..n {
+            push(same, i)
+        }
+        return same
+    }
+    return sort_by_order(raw, keys, sort_desc(sort))
+}
+
+/** *`order` leaves every row where it is. */
+fn is_identity(order: []int) -> bool {
+    for i in 0..order.len {
+        if order[i] != i {
+            return false
+        }
+    }
+    return true
+}
+
+

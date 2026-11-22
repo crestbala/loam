@@ -362,6 +362,9 @@ const ASTF_CONV_SAFE: int = 512
 /** *A named fn passed to a `#[c]` fn-typed parameter: lowered to its own C */
 /** *symbol (a C function pointer), not a `loam_fn` trampoline. */
 const ASTF_C_FN_PTR: int = 1024
+/** *A use the borrow checker moves at an instance that is not Copy at some */
+/** *type parameter (see `borrowck.check_generic_instances`). */
+const ASTF_MOVED_LINEAR: int = 2048
 
 // --- generics ------------------------------------------------------------------------
 
@@ -444,6 +447,15 @@ fn type_has_param(t: int) -> bool {
 }
 
 /** *Unify generic pattern `pat` with `got`, filling `bound`. */
+/** *A value passed to a `&T` parameter auto-borrows, so `T` is inferred from */
+/** *the value: `result.is_some(p.on_click)` against `o: &Option<T>`. */
+fn unify_borrowed(pat: int, got: int, names: []string, bound: &mut []int) -> bool {
+    if pat == NO_TYPE || got == NO_TYPE || tk(pat) != TK.Ptr || tk(got) == TK.Ptr {
+        return false
+    }
+    return unify(types.TYPES[pat].elem, got, names, bound)
+}
+
 fn unify(pat: int, got: int, names: []string, bound: &mut []int) -> bool {
     if pat == NO_TYPE || got == NO_TYPE {
         return false
@@ -2404,21 +2416,9 @@ fn peek_value_type(a: int) -> int {
     return peek_type(a)
 }
 
-/** *`slot(C(...), || { block })` where C's props have a `children` field: */
-/** *the block becomes that field. Rewrites `n` into the inner call. */
-fn fold_children_block(n: int) -> bool {
-    let cal = ast.NODES[n].a
-    if cal == NONE || kind(cal) != Kind.Ident || ast.INFO[cal].name != "slot" {
-        return false
-    }
-    if ast.NODES[n].kids.len != 2 {
-        return false
-    }
-    let inner = ast.NODES[n].kids[0]
-    let blk = ast.NODES[n].kids[1]
-    if inner == NONE || kind(inner) != Kind.Call || blk == NONE || kind(blk) != Kind.Closure {
-        return false
-    }
+/** *Call `inner` is a component whose props have a `children` field, which */
+/** *a trailing block fills. */
+fn takes_children_block(inner: int) -> bool {
     let f = call_target_decl(inner)
     if f == NONE || ast.EXTRA[ast.ex(f)].strs.len > 0 {
         return false
@@ -2436,16 +2436,117 @@ fn fold_children_block(n: int) -> bool {
     if st == NONE {
         return false
     }
-    let mut has = false
     let sf = ast.NODES[st].kids
     for i in 0..sf.len {
         if ast.INFO[sf[i]].name == "children" {
-            has = true
+            return true
         }
     }
-    if !has {
+    return false
+}
+
+/** *Control in `n` stays inside it: no `return`, and no `break` / `continue` */
+/** *out past `loops` / `switches` it opened (a nested fn is its own). */
+fn stays_in_block(n: int, loops: int, switches: int) -> bool {
+    if n == NONE {
+        return true
+    }
+    let k = kind(n)
+    if k == Kind.Return {
         return false
     }
+    if k == Kind.Break {
+        return loops > 0 || switches > 0
+    }
+    if k == Kind.Continue {
+        return loops > 0
+    }
+    if k == Kind.Closure || k == Kind.Fn || k == Kind.Type || k == Kind.Param {
+        return true
+    }
+    let inner_loops = if k == Kind.For || k == Kind.While { loops + 1 } else { loops }
+    let inner_switches = if k == Kind.Switch { switches + 1 } else { switches }
+    if !stays_in_block(ast.NODES[n].a, inner_loops, inner_switches) || !stays_in_block(ast.NODES[n].b, inner_loops, inner_switches) {
+        return false
+    }
+    if k != Kind.StructLit && !stays_in_block(ast.NODES[n].c, inner_loops, inner_switches) {
+        return false
+    }
+    for i in 0..ast.NODES[n].kids.len {
+        if !stays_in_block(ast.NODES[n].kids[i], inner_loops, inner_switches) {
+            return false
+        }
+    }
+    return true
+}
+
+/** *A trailing block in statement position, `slot(host, || { block })`, runs */
+/** *once, right here, so it is built in place: `slot_open(host)`, the block's */
+/** *statements, `slot_close()`. No closure and no env is made, and a move in */
+/** *the block is a move in this fn. It stays a closure when it returns or */
+/** *breaks out, when the host takes it as `children`, or when `slot_open` is */
+/** *not in reach. Rewrites statement `n` into that block. */
+fn inline_slot_block(n: int) -> bool {
+    let e = ast.NODES[n].a
+    if e == NONE || kind(e) != Kind.Call || ast.NODES[e].kids.len != 2 {
+        return false
+    }
+    let cal = ast.NODES[e].a
+    if cal == NONE || kind(cal) != Kind.Ident || ast.INFO[cal].name != "slot" {
+        return false
+    }
+    let host = ast.NODES[e].kids[0]
+    let blk = ast.NODES[e].kids[1]
+    if blk == NONE || kind(blk) != Kind.Closure || ast.NODES[blk].kids.len != 0 || ast.NODES[blk].a != NONE {
+        return false
+    }
+    if host == NONE || (kind(host) == Kind.Call && takes_children_block(host)) {
+        return false
+    }
+    let body = ast.NODES[blk].b
+    if body == NONE || kind(body) != Kind.Block || !stays_in_block(body, 0, 0) {
+        return false
+    }
+    if scope_find("slot_open") || lookup_unqualified("slot_open", Kind.Fn) == NONE {
+        return false
+    }
+    let loc = ast.INFO[n].loc
+    let open = new_expr_stmt(new_call(new_ident("slot_open", loc), []int { host }, loc), loc)
+    let close = new_expr_stmt(new_call(new_ident("slot_close", loc), []int {}, loc), loc)
+    let mut stmts = []int { open }
+    for i in 0..ast.NODES[body].kids.len {
+        push(stmts, ast.NODES[body].kids[i])
+    }
+    push(stmts, close)
+    ast.NODES[n].kind = Kind.Block
+    ast.NODES[n].kids = stmts
+    ast.NODES[n].a = NONE
+    return true
+}
+
+/** *`slot(C(...), || { block })` where C's props have a `children` field: */
+/** *the block becomes that field. Rewrites `n` into the inner call. */
+fn fold_children_block(n: int) -> bool {
+    let cal = ast.NODES[n].a
+    if cal == NONE || kind(cal) != Kind.Ident || ast.INFO[cal].name != "slot" {
+        return false
+    }
+    if ast.NODES[n].kids.len != 2 {
+        return false
+    }
+    let inner = ast.NODES[n].kids[0]
+    let blk = ast.NODES[n].kids[1]
+    if inner == NONE || kind(inner) != Kind.Call || blk == NONE || kind(blk) != Kind.Closure {
+        return false
+    }
+    if !takes_children_block(inner) {
+        return false
+    }
+    let f = call_target_decl(inner)
+    let ft = fn_type_of(f)
+    let pc = types.TYPES[ft].params.len
+    let last = types.TYPES[ft].params[pc - 1]
+    let st = find_struct(types.TYPES[last].name)
     let ac = ast.NODES[inner].kids.len
     let mut lit = NONE
     if ac > 0 && is_props_lit(ast.NODES[inner].kids[ac - 1]) {
@@ -2655,12 +2756,16 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
         ast.NODES[n].kids[k] = r.node
         let at = r.ty
         if nt > 0 {
-            if !unify(pt, at, tps, &mut bound) {
+            let borrowed = !unify(pt, at, tps, &mut bound)
+            if borrowed && !unify_borrowed(pt, at, tps, &mut bound) {
                 err(ast.INFO[r.node].loc, "cannot match {{types.type_name(at)}} to {{types.type_name(pt)}}")
             }
             let want = subst_type(pt, tps, bound)
             if !type_has_param(want) {
                 ast.NODES[n].kids[k] = match_arg(ast.NODES[n].kids[k], want, at)
+            } else if borrowed && tk(pt) == TK.Ptr && tk(at) != TK.Ptr {
+                // In a generic body: borrow now, so each instance sees `&T`.
+                ast.NODES[n].kids[k] = wrap_addr(ast.NODES[n].kids[k], types.TYPES[pt].is_mut)
             }
         } else {
             ast.NODES[n].kids[k] = match_arg(ast.NODES[n].kids[k], pt, at)
@@ -3683,6 +3788,12 @@ fn check_closure(n: int, expect0: int) -> int {
     let npc = params.len
     let nloc = ast.INFO[n].loc
     let mut expect = expect0
+    // A trailing block borrows into `&fn()`: look through the reference, so
+    // the body still infers against the fn type (e.g. void).
+    if expect != NO_TYPE && tk(expect) == TK.Ptr && types.TYPES[expect].elem != NO_TYPE &&
+        tk(types.TYPES[expect].elem) == TK.Proc {
+        expect = types.TYPES[expect].elem
+    }
     if expect != NO_TYPE && tk(expect) != TK.Proc {
         expect = NO_TYPE
     }
@@ -3773,7 +3884,109 @@ fn check_closure(n: int, expect0: int) -> int {
     loop_depth = saved_loop
     switch_depth = saved_switch
     ast.INFO[n].place_mut = 0
+    narrow_captures(n)
     return ast.NODES[n].ty
+}
+
+/** *Is `n` the identifier `root` that resolved to `decl`? */
+fn names_capture(n: int, root: string, decl: int) -> bool {
+    return n != NONE && kind(n) == Kind.Ident && ast.INFO[n].name == root && ast.NODES[n].res == decl
+}
+
+/** *Collect into `uses` every read of `root` through one field in `n`: a */
+/** *`root.f` node, or a `root.f` capture an inner closure already narrowed. */
+/** *`false` when `root` is used whole somewhere. */
+fn field_uses(n: int, root: string, decl: int, uses: &mut []int) -> bool {
+    if n == NONE {
+        return true
+    }
+    let k = kind(n)
+    if k == Kind.Type || k == Kind.Param {
+        return true
+    }
+    if k == Kind.Ident {
+        if names_capture(n, root, decl) {
+            return false
+        }
+        if names_capture(ast.NODES[n].a, root, decl) {
+            push(uses, n)
+        }
+        return true
+    }
+    if k == Kind.Field && names_capture(ast.NODES[n].a, root, decl) {
+        if ast.NODES[n].op != 0 {
+            return false
+        }
+        push(uses, n)
+        return true
+    }
+    if !field_uses(ast.NODES[n].a, root, decl, uses) || !field_uses(ast.NODES[n].b, root, decl, uses) {
+        return false
+    }
+    // A struct literal's `c` is its names' list, not a node.
+    if k != Kind.StructLit && !field_uses(ast.NODES[n].c, root, decl, uses) {
+        return false
+    }
+    for i in 0..ast.NODES[n].kids.len {
+        if !field_uses(ast.NODES[n].kids[i], root, decl, uses) {
+            return false
+        }
+    }
+    return true
+}
+
+/** *A closure that reads a captured struct only through its fields captures */
+/** *those fields (`p.a`, `p.b`), not the whole `p`. The env holds only what */
+/** *the body reads, and another field of `p` may still move elsewhere. Each */
+/** *`p.a` node becomes the identifier `p.a`, which names the capture. It */
+/** *keeps the original `p` in `a`, so an enclosing closure narrows the same */
+/** *way. A `#[no_send]` struct is never narrowed. */
+fn narrow_captures(clos: int) {
+    let x = ast.ex(clos)
+    let caps = ast.EXTRA[x].caps
+    let cap_types = ast.EXTRA[x].cap_types
+    let mut narrowed = false
+    let mut out_caps = []string {}
+    let mut out_types = []int {}
+    for i in 0..caps.len {
+        let ty = if i < cap_types.len { cap_types[i] } else { NO_TYPE }
+        let found = scope_find_s(caps[i])
+        let decl = if found.s >= 0 { SC_NODES[found.i] } else { NONE }
+        let mut uses = []int {}
+        // A `#[no_send]` handle (`Signal`, `Future`) is captured whole, so the
+        // thread check still sees what the closure holds.
+        if decl == NONE || ty == NO_TYPE || tk(ty) != TK.Struct || types.TYPES[ty].no_send != 0 ||
+            !field_uses(ast.NODES[clos].b, caps[i], decl, &mut uses) || uses.len == 0 {
+            push(out_caps, caps[i])
+            push(out_types, ty)
+            continue
+        }
+        narrowed = true
+        for u in 0..uses.len {
+            let node = uses[u]
+            if kind(node) == Kind.Field {
+                ast.INFO[node].name = "{{caps[i]}}.{{ast.INFO[node].name}}"
+                ast.INFO[node].has_name = true
+                ast.NODES[node].kind = Kind.Ident
+                ast.NODES[node].res = NONE
+            }
+            let path = ast.INFO[node].name
+            let mut seen = false
+            for j in 0..out_caps.len {
+                if out_caps[j] == path {
+                    seen = true
+                }
+            }
+            if !seen {
+                push(out_caps, path)
+                push(out_types, ast.NODES[node].ty)
+            }
+        }
+    }
+    if narrowed {
+        ast.EXTRA[ast.ex_mut(clos)].caps = out_caps
+        ast.EXTRA[ast.ex_mut(clos)].cap_types = out_types
+    }
 }
 
 /** *Both operands of a binary expression; an untyped literal adopts the */
@@ -4798,6 +5011,10 @@ fn check_stmt(n: int) {
             }
             break
         case Kind.ExprStmt:
+            if inline_slot_block(n) {
+                check_stmt(n)
+                break
+            }
             check_expr(x.a)
             break
         case Kind.Return:

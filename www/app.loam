@@ -5,13 +5,13 @@
 // directory. Analytics post to `/api/track`, on the server in `server/`, which is
 // not deployed yet.
 
-import "zeus"
+import { App } "zeus"
 import "zeus:analytics"
 import "app_routes.loam" as approutes
 import "tests/smoke.loam" as smoketest
 
 fn main() {
-    zeus.App("Loam", fn() -> Node {
+    App("Loam", fn() -> Node {
         analytics.start(AnalyticsProps {})
         return approutes.app()
     })

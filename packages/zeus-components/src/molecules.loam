@@ -188,6 +188,8 @@ struct IconButtonProps {
 }
 
 fn IconButton(markup: string, look: int, size: int, label: string, p: IconButtonProps) -> Node {
+    // Read before the box takes the style.
+    let icon_ink = text_color(style_of(p.style), button_color(look))
     return // `hoverFade`: the square stays a hover target without a handler.
     Box(
         style = Style(
@@ -212,7 +214,7 @@ fn IconButton(markup: string, look: int, size: int, label: string, p: IconButton
         hoverFade = true,
         keys = p.keys,
     ) {
-        Icon(markup, control_icon(size), text_color(style_of(p.style), button_color(look)))
+        Icon(markup, control_icon(size), icon_ink)
     }
 }
 
@@ -300,6 +302,11 @@ struct SliderProps {
 /** *surface. Keys follow the ARIA slider: the arrows step 1 (the native node */
 /** *binds left / right; up / down are added here), Page Up / Page Down step */
 /** *10, and Home / End jump to the ends. */
+/** *Move `value` by `d`, snapped to `step` inside `lo..hi`. */
+fn slider_nudge(value: Signal<int>, lo: int, hi: int, step: int, d: int) {
+    value.set(slider_snap(value.get() + d, lo, hi, step))
+}
+
 fn Slider(value: Signal<int>, p: SliderProps) -> Node {
     // state. The native track runs 0..100; `pos` is that track when the
     // caller's range differs, kept in step with `value` both ways.
@@ -331,18 +338,15 @@ fn Slider(value: Signal<int>, p: SliderProps) -> Node {
     }
 
     // controller
-    fn nudge(d: int) {
-        value.set(slider_snap(value.get() + d, lo, hi, step))
-    }
     let page = slider_snap(lo + (hi - lo) / 10, lo, hi, step) - lo
 
     // keys
     let keys = []KeyBind {
-        key_bind("up", "slider.up", fn() { nudge(step) }),
-        key_bind("down", "slider.down", fn() { nudge(-step) }),
-        key_bind("pageup", "slider.page_up", fn() { nudge(if page > step { page } else { step }) }),
+        key_bind("up", "slider.up", fn() { slider_nudge(value, lo, hi, step, step) }),
+        key_bind("down", "slider.down", fn() { slider_nudge(value, lo, hi, step, -step) }),
+        key_bind("pageup", "slider.page_up", fn() { slider_nudge(value, lo, hi, step, if page > step { page } else { step }) }),
         key_bind("pagedown", "slider.page_down", fn() {
-            nudge(-(if page > step { page } else { step }))
+            slider_nudge(value, lo, hi, step, -(if page > step { page } else { step }))
         }),
         key_bind("home", "slider.min", fn() { value.set(lo) }),
         key_bind("end", "slider.max", fn() { value.set(slider_snap(hi, lo, hi, step)) }),
@@ -633,12 +637,14 @@ fn invalid_edge(invalid: bool) -> string {
 fn TextInput(value: Signal<string>, placeholder: string, p: TextInputProps) -> Node {
     // state
     let field = ref()
+    // The frame and the text both read the caller style: one shared thunk.
+    let field_style = share_style(p.style)
 
     // view. A click anywhere on the frame focuses the field; the frame itself
     // is not a tab stop.
     return Box(
         style = field_chrome(p.size, invalid = p.invalid),
-        restyle = p.style,
+        restyle = shared_style(field_style),
         on_click = fn() { focus(field) },
         focusable = false,
         enabled = !p.disabled,
@@ -649,7 +655,7 @@ fn TextInput(value: Signal<string>, placeholder: string, p: TextInputProps) -> N
             bind = value,
             placeholder = placeholder,
             style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
-            restyle = text_of(p.style),
+            restyle = text_keys_of(shared_style(field_style)),
             label = field_name(p.label, placeholder),
             on_key_down = fn() {
                 if current_key().key == Key.Enter {
@@ -785,14 +791,18 @@ struct FieldProps {
 }
 
 fn Field(label: string, value: Signal<string>, placeholder: string, p: FieldProps) -> Node {
+    // `FormField` may run its block again: the input reads the caller style
+    // and keys by id.
+    let input_style = share_style(p.style)
+    let input_keys = share_keys(p.keys)
     return FormField(label, description = p.description, error = p.error, required = p.required) {
         TextInput(
             value,
             placeholder,
             size = p.size,
             invalid = p.error.get().len > 0,
-            style = p.style,
-            keys = p.keys,
+            style = shared_style(input_style),
+            keys = shared_keys(input_keys),
         )
     }
 }
@@ -814,17 +824,19 @@ struct CheckboxProps {
 /** *with a white 16px SVG check. The mark fades in when ticked and fades out */
 /** *when cleared (paint-only, so a toggle never re-lays out); the first */
 /** *frame settles without motion, and reduced motion snaps. */
+/** *A checkbox shows the dash while it has a mixed signal that is true. */
+fn checkbox_mixed(has_mix: bool, mix: Signal<bool>) -> bool {
+    return has_mix && mix.get()
+}
+
 fn Checkbox(label: string, on: Signal<bool>, p: CheckboxProps) -> Node {
     // state
     let has_mix = result.is_some(p.indeterminate)
     let mix = result.some_or(p.indeterminate, no_flag_signal())
-    fn mixed() -> bool {
-        return has_mix && mix.get()
-    }
 
     // controller
     fn toggle() {
-        if mixed() {
+        if checkbox_mixed(has_mix, mix) {
             on.set(true)
         } else {
             on.set(!on.get())
@@ -844,7 +856,7 @@ fn Checkbox(label: string, on: Signal<bool>, p: CheckboxProps) -> Node {
         role = "checkbox",
         label = label,
         enabled = !p.disabled,
-        checked = on.get() && !mixed(),
+        checked = on.get() && !checkbox_mixed(has_mix, mix),
     ) {
         Box(style = Style(
             width = px(CHECK),
@@ -854,7 +866,7 @@ fn Checkbox(label: string, on: Signal<bool>, p: CheckboxProps) -> Node {
             radius = RAD_CHECK,
             borderWidth = HAIRLINE,
             borderColor = accent(),
-            background = if on.get() || mixed() { accent() } else { plate() },
+            background = if on.get() || checkbox_mixed(has_mix, mix) { accent() } else { plate() },
         )) {
             // The mark pops in with the state; it is inset 2dp inside the
             // hairline, so the box keeps its square.
@@ -863,14 +875,14 @@ fn Checkbox(label: string, on: Signal<bool>, p: CheckboxProps) -> Node {
                 CHECK - 4,
                 on_ink(),
                 style = Style(
-                    display = shown(!mixed()),
+                    display = shown(!checkbox_mixed(has_mix, mix)),
                     opacity = if on.get() { 100 } else { 0 },
                     scale = if on.get() { 100 } else { 60 },
                     transition = MOTION_STATE,
                 ),
             )
             if has_mix {
-                Icon(IC_MINUS, CHECK - 4, on_ink(), style = Style(display = shown(mixed())))
+                Icon(IC_MINUS, CHECK - 4, on_ink(), style = Style(display = shown(checkbox_mixed(has_mix, mix))))
             }
         }
         Text(label, style = Style(font = control_font(p.size), color = ink()))
@@ -930,9 +942,6 @@ fn TrayItem(
     underline: bool,
     inTray: bool
 ) -> Node {
-    fn on() -> bool {
-        return selected.get() == index
-    }
     // In a tray the tray's one indicator marks the selection. On its own a
     // trigger has to mark itself.
     let solo = !inTray
@@ -944,21 +953,21 @@ fn TrayItem(
             align = Align.Center,
             paddingX = Space.Xs,
             radius = RAD_CONTROL,
-            background = if solo && on() && !underline { plate() } else { "" },
+            background = if solo && selected.get() == index && !underline { plate() } else { "" },
             borderColor = ink(),
-            borderBottom = if solo && on() && underline { 2 } else { 0 },
+            borderBottom = if solo && selected.get() == index && underline { 2 } else { 0 },
             cursor = "pointer",
         ),
         on_click = fn() => selected.set(index),
         role = if radio { "radio" } else { "tab" },
         label = label,
-        checked = on(),
+        checked = selected.get() == index,
         keys = roving_keys(if radio { "choice" } else { "tab" }, selected, index, count),
-        roving = on(),
+        roving = selected.get() == index,
     ) {
         Text(
             label,
-            style = Style(font = control_font(size), ellipsis = true, color = if on() {
+            style = Style(font = control_font(size), ellipsis = true, color = if selected.get() == index {
                 ink()
             } else {
                 mute()
@@ -1222,8 +1231,9 @@ fn Select(value: Signal<int>, labels: []string, p: SelectProps) -> Node {
     // outside click lands on it and closes. The open menu holds focus, so the
     // arrows and Enter reach it.
     return Box(style = Style(direction = Direction.Column, alignSelf = Align.Start)) {
+        // Its own closure: `close` went to the Escape binding.
         Overlay(
-            on_click = close,
+            on_click = fn() { active.set(-1) },
             style = Style(display = shown(active.get() >= 0), zIndex = Z_SCRIM),
         )
         Box(
@@ -1286,11 +1296,6 @@ struct RadioProps {
 }
 
 fn Radio(label: string, value: Signal<int>, index: int, p: RadioProps) -> Node {
-    // controller
-    fn active() -> bool {
-        return value.get() == index
-    }
-
     // keys
     let keys = roving_keys("radio", value, index, p.count, true)
 
@@ -1307,9 +1312,9 @@ fn Radio(label: string, value: Signal<int>, index: int, p: RadioProps) -> Node {
         role = "radio",
         label = label,
         enabled = !p.disabled,
-        checked = active(),
+        checked = value.get() == index,
         keys = keys,
-        roving = active(),
+        roving = value.get() == index,
     ) {
         // The dot pops in when picked and shrinks away when the pick moves on.
         Box(style = Style(
@@ -1327,8 +1332,8 @@ fn Radio(label: string, value: Signal<int>, index: int, p: RadioProps) -> Node {
                 height = px(RADIO_DOT),
                 radius = RAD_FULL,
                 background = accent(),
-                opacity = if active() { 100 } else { 0 },
-                scale = if active() { 100 } else { 40 },
+                opacity = if value.get() == index { 100 } else { 0 },
+                scale = if value.get() == index { 100 } else { 40 },
                 transition = MOTION_STATE,
             ))
         }
@@ -1403,11 +1408,6 @@ fn ToggleItem(
     count: int,
     size: int = Size.Md
 ) -> Node {
-    // controller
-    fn active() -> bool {
-        return value.get() == index
-    }
-
     // keys
     let keys = roving_keys("toggle", value, index, count)
 
@@ -1423,21 +1423,21 @@ fn ToggleItem(
             borderWidth = HAIRLINE,
             borderColor = rule(),
             cursor = "pointer",
-            background = if active() { raised() } else { plate() },
+            background = if value.get() == index { raised() } else { plate() },
         ),
         on_click = fn() => value.set(index),
         role = "radio",
         label = label,
-        checked = active(),
+        checked = value.get() == index,
         keys = keys,
-        roving = active(),
+        roving = value.get() == index,
         hoverOff = false,
         hoverFade = true,
         press = true,
     ) {
         Text(
             label,
-            style = Style(font = control_font(size), color = if active() { ink() } else { mute() }),
+            style = Style(font = control_font(size), color = if value.get() == index { ink() } else { mute() }),
         )
     }
 }
@@ -1550,21 +1550,16 @@ fn DisclosureBody(open: Signal<bool>, p: DisclosureBodyProps) -> Node {
 /** *outline button. The current page is an effect, not a prop, so the row */
 /** *repaints when `page` moves. */
 fn PageButton(page: Signal<int>, n: int, size: int = Size.Md) -> Node {
-    // controller
-    fn current() -> bool {
-        return page.get() == n
-    }
-
     // view. The outline only exists on the current page.
     return Box(
-        style = page_style(size, current(), true),
+        style = page_style(size, page.get() == n, true),
         on_click = fn() => page.set(n),
         role = "button",
         label = "{{n}}",
     ) {
         Text(
             "{{n}}",
-            style = Style(font = control_font(size), color = if current() { ink() } else { mute() }),
+            style = Style(font = control_font(size), color = if page.get() == n { ink() } else { mute() }),
         )
     }
 }
@@ -1591,11 +1586,8 @@ fn page_style(size: int, current: bool, live: bool) -> Style {
 fn PageSlot(current_value: Signal<int>, pages: int, slot: int, size: int = Size.Md) -> Node {
     // controller. The number this slot shows follows `current_value`, so the
     // row never rebuilds; an ellipsis slot (0) is inert.
-    fn shown_page() -> int {
-        return page_at(current_value.get(), pages, slot)
-    }
     fn go() {
-        let n = shown_page()
+        let n = page_at(current_value.get(), pages, slot)
         if n > 0 {
             current_value.set(n)
         }
@@ -1603,14 +1595,14 @@ fn PageSlot(current_value: Signal<int>, pages: int, slot: int, size: int = Size.
 
     // view
     return Box(
-        style = page_style(size, shown_page() == current_value.get(), shown_page() > 0),
+        style = page_style(size, page_at(current_value.get(), pages, slot) == current_value.get(), page_at(current_value.get(), pages, slot) > 0),
         on_click = go,
         role = "button",
-        label = if shown_page() == 0 { "More pages" } else { "{{shown_page()}}" },
+        label = if page_at(current_value.get(), pages, slot) == 0 { "More pages" } else { "{{page_at(current_value.get(), pages, slot)}}" },
     ) {
         Text(
-            if shown_page() == 0 { "…" } else { "{{shown_page()}}" },
-            style = Style(font = control_font(size), color = if shown_page() == current_value.get(
+            if page_at(current_value.get(), pages, slot) == 0 { "…" } else { "{{page_at(current_value.get(), pages, slot)}}" },
+            style = Style(font = control_font(size), color = if page_at(current_value.get(), pages, slot) == current_value.get(
             ) { ink() } else { mute() }),
         )
     }
@@ -1623,24 +1615,26 @@ struct PaginationProps {
     size: int = Size.Md,
 }
 
+/** *Step `current_value` back one page, stopping at 1. */
+fn page_previous(current_value: Signal<int>) {
+    if current_value.get() > 1 {
+        current_value.set(current_value.get() - 1)
+    }
+}
+
+/** *Step `current_value` on one page, stopping at `pages`. */
+fn page_next(current_value: Signal<int>, pages: int) {
+    if current_value.get() < pages {
+        current_value.set(current_value.get() + 1)
+    }
+}
+
 fn Pagination(current_value: Signal<int>, pages: int, p: PaginationProps) -> Node {
     let size = p.size
-    // controller
-    fn previous() {
-        if current_value.get() > 1 {
-            current_value.set(current_value.get() - 1)
-        }
-    }
-    fn next() {
-        if current_value.get() < pages {
-            current_value.set(current_value.get() + 1)
-        }
-    }
-
     // keys. On the row, so they answer wherever focus sits inside it.
     let keys = []KeyBind {
-        key_bind("left", "page.prev", previous),
-        key_bind("right", "page.next", next),
+        key_bind("left", "page.prev", fn() { page_previous(current_value) }),
+        key_bind("right", "page.next", fn() { page_next(current_value, pages) }),
         key_bind("home", "page.first", fn() { current_value.set(1) }),
         key_bind("end", "page.last", fn() { current_value.set(pages) }),
     }
@@ -1662,7 +1656,7 @@ fn Pagination(current_value: Signal<int>, pages: int, p: PaginationProps) -> Nod
                 radius = RAD_CONTROL,
                 cursor = "pointer",
             ),
-            on_click = previous,
+            on_click = fn() { page_previous(current_value) },
             role = "button",
             label = "Previous page",
         ) {
@@ -1689,7 +1683,7 @@ fn Pagination(current_value: Signal<int>, pages: int, p: PaginationProps) -> Nod
                 radius = RAD_CONTROL,
                 cursor = "pointer",
             ),
-            on_click = next,
+            on_click = fn() { page_next(current_value, pages) },
             role = "button",
             label = "Next page",
         ) {
@@ -1709,6 +1703,10 @@ fn BtnLook(p: ButtonProps) -> Node {
     let edge = if on { button_border_color(look) } else { rule() }
     let busy = result.is_some(p.loading)
     let ls = result.some_or(p.loading, no_flag_signal())
+    // The icon and spinner take the caller's color, read once here; the box
+    // and the label both read the caller style, through one shared thunk.
+    let glyph_ink = text_color(style_of(p.style), ink_c)
+    let btn_style = share_style(p.style)
 
     // view. Disabled: the muted fill is the styling, the shared overlay turns
     // hover / press / activation off, and a lighter 70% replaces the 40% dim
@@ -1735,7 +1733,7 @@ fn BtnLook(p: ButtonProps) -> Node {
             opacity = if !on || (busy && ls.get()) { 70 } else { 100 },
             cursor = "pointer",
         ),
-        restyle = p.style,
+        restyle = shared_style(btn_style),
         on_click = p.on_click,
         role = "button",
         label = p.label.get(),
@@ -1750,7 +1748,7 @@ fn BtnLook(p: ButtonProps) -> Node {
         if busy {
             Spinner(
                 size = control_icon(size),
-                color = text_color(style_of(p.style), ink_c),
+                color = glyph_ink,
                 style = Style(display = shown(ls.get())),
             )
         }
@@ -1758,14 +1756,14 @@ fn BtnLook(p: ButtonProps) -> Node {
             Icon(
                 p.icon,
                 control_icon(size),
-                text_color(style_of(p.style), ink_c),
+                glyph_ink,
                 style = Style(display = shown(!busy || !ls.get())),
             )
         }
         Text(
             p.label,
             style = Style(font = control_font(size), color = ink_c),
-            restyle = text_of(p.style),
+            restyle = text_keys_of(shared_style(btn_style)),
         )
     }
 }
@@ -1882,6 +1880,8 @@ struct ButtonGroupProps {
 /** *`ToggleGroup`; this is a row of actions. */
 fn ButtonGroup(labels: []string, p: ButtonGroupProps) -> Node {
     let n = labels.len
+    // Every segment runs the one `on_click`, by id.
+    let pick = share_pick(p.on_click)
     return Row(0) {
         Box(style = Style(direction = Direction.Row, align = Align.Center), role = "group", label = p.label) {
             Each(labels, fn(i, lab) {
@@ -1891,7 +1891,7 @@ fn ButtonGroup(labels: []string, p: ButtonGroupProps) -> Node {
                     n,
                     p.look,
                     p.size,
-                    fn() => emit_with(p.on_click, i),
+                    fn() => emit_with(shared_pick(pick), i),
                     !p.disabled,
                     "",
                 )
@@ -2016,6 +2016,33 @@ fn StepButton(markup: string, label: string, size: int, on_click: fn(), enabled:
 /** *Number field: − and + either side of an editable value. Up / Down step by */
 /** *`step`; Enter commits the typed text, clamped to `min..max`. A typed value */
 /** *already in range commits as you type; one out of range waits for Enter. */
+/** *Show `v` in a number field's `text`, unless it already does. */
+fn number_put_text(text: Signal<string>, v: int) {
+    let s = "{{v}}"
+    if !fmt.eq(peek(text), s) {
+        text.set(s)
+    }
+}
+
+/** *Commit `v`, clamped to `lo..hi`, to `value` and its field `text`. */
+fn number_commit(value: Signal<int>, text: Signal<string>, lo: int, hi: int, v: int) {
+    let c = clamp_int(v, lo, hi)
+    value.set(c)
+    number_put_text(text, c)
+}
+
+/** *A number field's keys: Up / Down step by `step`, Enter commits the text. */
+fn number_key(value: Signal<int>, text: Signal<string>, lo: int, hi: int, step: int) {
+    let k = current_key().key
+    if k == Key.Up {
+        number_commit(value, text, lo, hi, peek(value) + step)
+    } else if k == Key.Down {
+        number_commit(value, text, lo, hi, peek(value) - step)
+    } else if k == Key.Enter {
+        number_commit(value, text, lo, hi, parse_int_or(peek(text), peek(value)))
+    }
+}
+
 fn NumberInput(value: Signal<int>, p: NumberInputProps) -> Node {
     // state
     let field = ref()
@@ -2024,31 +2051,6 @@ fn NumberInput(value: Signal<int>, p: NumberInputProps) -> Node {
     let hi = if p.max >= p.min { p.max } else { p.min }
     let step = if p.step > 0 { p.step } else { 1 }
 
-    // controller
-    fn put_text(v: int) {
-        let s = "{{v}}"
-        if !fmt.eq(peek(text), s) {
-            text.set(s)
-        }
-    }
-    fn commit(v: int) {
-        let c = clamp_int(v, lo, hi)
-        value.set(c)
-        put_text(c)
-    }
-    fn bump(d: int) {
-        commit(peek(value) + d)
-    }
-    fn key() {
-        let k = current_key().key
-        if k == Key.Up {
-            bump(step)
-        } else if k == Key.Down {
-            bump(-step)
-        } else if k == Key.Enter {
-            commit(parse_int_or(peek(text), peek(value)))
-        }
-    }
     // Typing an in-range number commits it at once.
     effect(|| {
         let n = parse_int_or(text.get(), lo - 1)
@@ -2060,7 +2062,7 @@ fn NumberInput(value: Signal<int>, p: NumberInputProps) -> Node {
     effect(|| {
         let v = value.get()
         if parse_int_or(peek(text), v + 1) != v {
-            put_text(v)
+            number_put_text(text, v)
         }
     })
 
@@ -2077,7 +2079,7 @@ fn NumberInput(value: Signal<int>, p: NumberInputProps) -> Node {
             IC_MINUS,
             "Decrease",
             p.size,
-            fn() { bump(-step) },
+            fn() { number_commit(value, text, lo, hi, peek(value) - step) },
             !p.disabled && value.get() > lo,
         )
         Input(
@@ -2085,13 +2087,13 @@ fn NumberInput(value: Signal<int>, p: NumberInputProps) -> Node {
             bind = text,
             style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
             label = p.label,
-            on_key_down = key,
+            on_key_down = fn() { number_key(value, text, lo, hi, step) },
         )
         StepButton(
             IC_PLUS,
             "Increase",
             p.size,
-            fn() { bump(step) },
+            fn() { number_commit(value, text, lo, hi, peek(value) + step) },
             !p.disabled && value.get() < hi,
         )
     }
@@ -2099,18 +2101,20 @@ fn NumberInput(value: Signal<int>, p: NumberInputProps) -> Node {
 
 /** *Compact counter: − value + with no text field (quantities, guests). Up / */
 /** *Down and the buttons step by `step` within `min..max`. */
+/** *Step `value` by `d` inside `lo..hi`. */
+fn stepper_bump(value: Signal<int>, lo: int, hi: int, d: int) {
+    value.set(clamp_int(value.get() + d, lo, hi))
+}
+
 fn Stepper(value: Signal<int>, p: NumberInputProps) -> Node {
     let lo = p.min
     let hi = if p.max >= p.min { p.max } else { p.min }
     let step = if p.step > 0 { p.step } else { 1 }
-    fn bump(d: int) {
-        value.set(clamp_int(value.get() + d, lo, hi))
-    }
     let keys = []KeyBind {
-        key_bind("up", "stepper.up", fn() { bump(step) }),
-        key_bind("down", "stepper.down", fn() { bump(-step) }),
-        key_bind("right", "stepper.right", fn() { bump(step) }),
-        key_bind("left", "stepper.left", fn() { bump(-step) }),
+        key_bind("up", "stepper.up", fn() { stepper_bump(value, lo, hi, step) }),
+        key_bind("down", "stepper.down", fn() { stepper_bump(value, lo, hi, -step) }),
+        key_bind("right", "stepper.right", fn() { stepper_bump(value, lo, hi, step) }),
+        key_bind("left", "stepper.left", fn() { stepper_bump(value, lo, hi, -step) }),
     }
     // The row wrapper lets the control hug its content in a column.
     return Row(0) {
@@ -2132,12 +2136,12 @@ fn Stepper(value: Signal<int>, p: NumberInputProps) -> Node {
             keys = keys,
             enabled = !p.disabled,
         ) {
-            StepButton(IC_MINUS, "Decrease", p.size, fn() { bump(-step) }, value.get() > lo)
+            StepButton(IC_MINUS, "Decrease", p.size, fn() { stepper_bump(value, lo, hi, -step) }, value.get() > lo)
             Text(
                 "{{value.get()}}",
                 style = Style(minWidth = 24, font = control_font(p.size), color = ink()),
             )
-            StepButton(IC_PLUS, "Increase", p.size, fn() { bump(step) }, value.get() < hi)
+            StepButton(IC_PLUS, "Increase", p.size, fn() { stepper_bump(value, lo, hi, step) }, value.get() < hi)
         }
     }
 }
@@ -2423,48 +2427,27 @@ fn RangeSlider(lo: Signal<int>, hi: Signal<int>, p: RangeSliderProps) -> Node {
     // A step under 1% of the range is not a detent: the thumb follows the
     // pointer between values. A coarser one snaps.
     let glides = step * 100 <= mx - mn
+    let g = RangeGeom { tw: tw, t: t, mn: mn, mx: mx, step: step, glides: glides, lo: lo, hi: hi }
 
     // controller
-    fn room() -> int {
-        return if tw.get() - t > 1 { tw.get() - t } else { 1 }
-    }
-    fn pos(v: int) -> int {
-        return (clamp_int(v, mn, mx) - mn) * (tw.get() - t) / (mx - mn)
-    }
-    fn value_at(off: int) -> int {
-        return slider_snap(mn + off * (mx - mn) / room(), mn, mx, step)
-    }
-    // A drag's place stands while it still names the value: a key, a write or
-    // the other thumb's stop moved the thumb otherwise.
-    fn shown(value: Signal<int>, at: Signal<int>) -> int {
-        let off = at.get()
-        let v = value.get()
-        return if glides && off >= 0 && value_at(off) == v { off } else { pos(v) }
-    }
-    fn set_lo(v: int) {
-        lo.set(clamp_int(slider_snap(v, mn, mx, step), mn, peek(hi)))
-    }
-    fn set_hi(v: int) {
-        hi.set(clamp_int(slider_snap(v, mn, mx, step), peek(lo), mx))
-    }
     // A press or drag on the track moves the nearer thumb; on a tie, the one
     // on the side the point is.
     fn drag() {
         if p.disabled {
             return
         }
-        let off = clamp_int(current_mouse().x - screen_rect(track).x - t / 2, 0, room())
-        let v = value_at(off)
+        let off = clamp_int(current_mouse().x - screen_rect(track).x - t / 2, 0, range_room(g))
+        let v = range_value_at(g, off)
         let a = peek(lo)
         let b = peek(hi)
         let dl = if v > a { v - a } else { a - v }
         let dh = if v > b { v - b } else { b - v }
         if dl < dh || (dl == dh && v < a) {
             lo_at.set(off)
-            set_lo(v)
+            range_put(g, true, v)
         } else {
             hi_at.set(off)
-            set_hi(v)
+            range_put(g, false, v)
         }
     }
 
@@ -2499,59 +2482,83 @@ fn RangeSlider(lo: Signal<int>, hi: Signal<int>, p: RangeSliderProps) -> Node {
             style = Style(
                 position = pos_absolute(),
                 top = (20 - SLIDER_TRACK) / 2,
-                left = t / 2 + shown(lo, lo_at),
-                width = px(shown(hi, hi_at) - shown(lo, lo_at)),
+                left = t / 2 + range_shown(g, lo, lo_at),
+                width = px(range_shown(g, hi, hi_at) - range_shown(g, lo, lo_at)),
                 height = px(SLIDER_TRACK),
                 radius = RAD_NONE,
                 background = accent(),
             ),
             role = "presentation",
         )
-        RangeThumb(
-            lo,
-            "Minimum",
-            fn() -> int { return shown(lo, lo_at) },
-            fn(v: int) { set_lo(v) },
-            step,
-            page,
-            mn,
-            mx,
-        )
-        RangeThumb(
-            hi,
-            "Maximum",
-            fn() -> int { return shown(hi, hi_at) },
-            fn(v: int) { set_hi(v) },
-            step,
-            page,
-            mn,
-            mx,
-        )
+        RangeThumb(g, true, "Minimum", fn() -> int { return range_shown(g, lo, lo_at) }, page)
+        RangeThumb(g, false, "Maximum", fn() -> int { return range_shown(g, hi, hi_at) }, page)
+    }
+}
+
+/** *A `RangeSlider`'s geometry and its two values. Copy: every handler */
+/** *carries its own. */
+struct RangeGeom {
+    /** *The track's measured width. */
+    tw: Signal<int>,
+    /** *Thumb diameter. */
+    t: int,
+    mn: int,
+    mx: int,
+    step: int,
+    /** *A step under 1% of the range glides instead of snapping. */
+    glides: bool,
+    lo: Signal<int>,
+    hi: Signal<int>,
+}
+
+/** *Travel of a thumb along the track, at least 1. */
+fn range_room(g: RangeGeom) -> int {
+    return if g.tw.get() - g.t > 1 { g.tw.get() - g.t } else { 1 }
+}
+
+/** *Offset along the track of value `v`. */
+fn range_pos(g: RangeGeom, v: int) -> int {
+    return (clamp_int(v, g.mn, g.mx) - g.mn) * (g.tw.get() - g.t) / (g.mx - g.mn)
+}
+
+/** *The snapped value at offset `off`. */
+fn range_value_at(g: RangeGeom, off: int) -> int {
+    return slider_snap(g.mn + off * (g.mx - g.mn) / range_room(g), g.mn, g.mx, g.step)
+}
+
+/** *Where a thumb shows. A drag's place stands while it still names the */
+/** *value: a key, a write or the other thumb's stop moved the thumb otherwise. */
+fn range_shown(g: RangeGeom, value: Signal<int>, at: Signal<int>) -> int {
+    let off = at.get()
+    let v = value.get()
+    return if g.glides && off >= 0 && range_value_at(g, off) == v { off } else { range_pos(g, v) }
+}
+
+/** *Set the low (`low`) or high thumb's value, snapped, never past the other. */
+fn range_put(g: RangeGeom, low: bool, v: int) {
+    let snapped = slider_snap(v, g.mn, g.mx, g.step)
+    if low {
+        g.lo.set(clamp_int(snapped, g.mn, peek(g.hi)))
+    } else {
+        g.hi.set(clamp_int(snapped, peek(g.lo), g.mx))
     }
 }
 
 /** *One thumb of a `RangeSlider`: a focusable slider at `left()`. A thunk, read */
 /** *inside the style, so the thumb follows its value and the track's measured */
-/** *width (0 at build time). */
-fn RangeThumb(
-    value: Signal<int>,
-    label: string,
-    left: Signal<int>,
-    put: fn(int),
-    step: int,
-    page: int,
-    mn: int,
-    mx: int
-) -> Node {
+/** *width (0 at build time). `low` picks the thumb. */
+fn RangeThumb(g: RangeGeom, low: bool, label: string, left: Signal<int>, page: int) -> Node {
+    let value = if low { g.lo } else { g.hi }
+    let step = g.step
     let keys = []KeyBind {
-        key_bind("right", "range.up", fn() { put(peek(value) + step) }),
-        key_bind("up", "range.up2", fn() { put(peek(value) + step) }),
-        key_bind("left", "range.down", fn() { put(peek(value) - step) }),
-        key_bind("down", "range.down2", fn() { put(peek(value) - step) }),
-        key_bind("pageup", "range.page_up", fn() { put(peek(value) + page) }),
-        key_bind("pagedown", "range.page_down", fn() { put(peek(value) - page) }),
-        key_bind("home", "range.min", fn() { put(mn) }),
-        key_bind("end", "range.max", fn() { put(mx) }),
+        key_bind("right", "range.up", fn() { range_put(g, low, peek(value) + step) }),
+        key_bind("up", "range.up2", fn() { range_put(g, low, peek(value) + step) }),
+        key_bind("left", "range.down", fn() { range_put(g, low, peek(value) - step) }),
+        key_bind("down", "range.down2", fn() { range_put(g, low, peek(value) - step) }),
+        key_bind("pageup", "range.page_up", fn() { range_put(g, low, peek(value) + page) }),
+        key_bind("pagedown", "range.page_down", fn() { range_put(g, low, peek(value) - page) }),
+        key_bind("home", "range.min", fn() { range_put(g, low, g.mn) }),
+        key_bind("end", "range.max", fn() { range_put(g, low, g.mx) }),
     }
     return Box(
         style = Style(
@@ -2778,6 +2785,8 @@ struct StepsProps {
 fn Steps(current: Signal<int>, labels: []string, p: StepsProps) -> Node {
     let n = labels.len
     let descs = p.descriptions
+    // Every row runs the one `on_select`, by id.
+    let pick = share_pick(p.on_select)
     return Box(
         style = Style(
             direction = if p.vertical { Direction.Column } else { Direction.Row },
@@ -2795,7 +2804,7 @@ fn Steps(current: Signal<int>, labels: []string, p: StepsProps) -> Node {
                 lab,
                 if i < descs.len { descs[i] } else { "" },
                 p.vertical,
-                p.on_select,
+                shared_pick(pick),
             )
         })
     }
@@ -2822,12 +2831,6 @@ fn StepItem(
     vertical: bool,
     pick: Option<fn(int)>
 ) -> Node {
-    fn done() -> bool {
-        return index < current.get()
-    }
-    fn here() -> bool {
-        return index == current.get()
-    }
     let clickable = result.is_some(pick)
     let last = index == count - 1
     return Box(
@@ -2837,7 +2840,7 @@ fn StepItem(
             Align.Center
         }),
         role = "listitem",
-        label = "{{label}}{{step_state(done(), here())}}",
+        label = "{{label}}{{step_state(index < current.get(), index == current.get())}}",
     ) {
         Box(style = Style(direction = Direction.Column, gap = Space.Exxxs, align = Align.Center)) {
             Box(
@@ -2849,10 +2852,10 @@ fn StepItem(
                     align = Align.Center,
                     justify = Align.Center,
                     radius = RAD_CONTROL,
-                    borderWidth = if done() { 0 } else { 2 },
-                    borderColor = if here() { accent() } else { rule() },
-                    background = if done() { accent() } else { plate() },
-                    cursor = if clickable && done() { "pointer" } else { "" },
+                    borderWidth = if index < current.get() { 0 } else { 2 },
+                    borderColor = if index == current.get() { accent() } else { rule() },
+                    background = if index < current.get() { accent() } else { plate() },
+                    cursor = if clickable && index < current.get() { "pointer" } else { "" },
                 ),
                 on_click = fn() {
                     if index < peek(current) {
@@ -2862,10 +2865,10 @@ fn StepItem(
                 role = if clickable { "button" } else { "" },
                 label = label,
             ) {
-                Icon(IC_CHECK, IconSize.Sm, on_ink(), style = Style(display = shown(done())))
+                Icon(IC_CHECK, IconSize.Sm, on_ink(), style = Style(display = shown(index < current.get())))
                 Text(
                     "{{index + 1}}",
-                    style = Style(display = shown(!done()), font = FONT_CAPTION, color = if here() {
+                    style = Style(display = shown(index >= current.get()), font = FONT_CAPTION, color = if index == current.get() {
                         ink()
                     } else {
                         mute()
@@ -2878,7 +2881,7 @@ fn StepItem(
                     grow = 1,
                     minHeight = Space.Sm,
                     radius = RAD_NONE,
-                    background = if done() { accent() } else { rule() },
+                    background = if index < current.get() { accent() } else { rule() },
                 ))
             }
         }
@@ -2889,7 +2892,7 @@ fn StepItem(
         )) {
             Text(
                 label,
-                style = Style(font = FONT_CONTROL, color = if here() || done() {
+                style = Style(font = FONT_CONTROL, color = if index == current.get() || index < current.get() {
                     ink()
                 } else {
                     mute()
@@ -2905,7 +2908,7 @@ fn StepItem(
                 height = px(RING_W),
                 shrink = 0,
                 radius = RAD_NONE,
-                background = if done() { accent() } else { rule() },
+                background = if index < current.get() { accent() } else { rule() },
             ))
         }
     }
@@ -3035,6 +3038,12 @@ struct MultiSelectProps {
 /** *Chips for the current pick, plus a field that filters `options`. Choosing */
 /** *a row adds a chip; the chip's X removes it. Backspace in an empty field */
 /** *removes the last chip. */
+/** *Add `s` to a multi-select's pick and clear its query. */
+fn multi_add(selected: Signal<[]string>, query: Signal<string>, s: string) {
+    selected.set(str_add(peek(selected), s))
+    query.set("")
+}
+
 fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProps) -> Node {
     let query = signal("")
     let open = signal(false)
@@ -3045,10 +3054,6 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
     effect(|| {
         matches.set(multi_filter(opts, selected.get(), query.get()))
     })
-    fn add(s: string) {
-        selected.set(str_add(peek(selected), s))
-        query.set("")
-    }
     fn key() {
         let k = current_key().key
         if k == Key.Backspace && peek(query).len == 0 {
@@ -3056,7 +3061,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
         } else if k == Key.Enter {
             let ms = peek(matches)
             if ms.len > 0 {
-                add(ms[0])
+                multi_add(selected, query, ms[0])
             }
         } else if k == Key.Escape {
             open.set(false)
@@ -3126,7 +3131,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
                         cursor = "pointer",
                     ),
                     hoverStyle = Style(background = raised()),
-                    on_click = fn() { add(s) },
+                    on_click = fn() { multi_add(selected, query, s) },
                     role = "option",
                     label = s,
                 ) {
@@ -3306,9 +3311,14 @@ struct RatingProps {
     style: Option<fn() -> Style> = none,
 }
 
+/** *Set a rating to `v`, kept inside `0..cap`. */
+fn rating_put(value: Signal<int>, cap: int, v: int) {
+    value.set(clamp_int(v, 0, cap))
+}
+
 /** *One star. Kind 0/1/2 is empty, half, or full. A half is the filled glyph */
 /** *clipped to its left half, over the outline, so the right half stays empty. */
-fn RatingStar(value: Signal<int>, index: int, half: bool, read_only: bool, put: fn(int)) -> Node {
+fn RatingStar(value: Signal<int>, index: int, half: bool, read_only: bool, cap: int) -> Node {
     let star = ref()
     fn pick() {
         if read_only {
@@ -3322,10 +3332,7 @@ fn RatingStar(value: Signal<int>, index: int, half: bool, read_only: bool, put: 
         } else if half {
             n = index * 2 + 2
         }
-        put(n)
-    }
-    fn kind() -> int {
-        return star_kind(value.get(), index, half)
+        rating_put(value, cap, n)
     }
     return Box(
         ref = star,
@@ -3340,11 +3347,11 @@ fn RatingStar(value: Signal<int>, index: int, half: bool, read_only: bool, put: 
         on_click = pick,
         role = "radio",
         label = "Star {{index + 1}}",
-        checked = kind() == 2,
+        checked = star_kind(value.get(), index, half) == 2,
         focusable = !read_only,
     ) {
-        Icon(IC_STAR_OFF, 20, mute(), style = Style(display = shown(kind() < 2)))
-        Icon(IC_STAR, 20, accent(), style = Style(display = shown(kind() == 2)))
+        Icon(IC_STAR_OFF, 20, mute(), style = Style(display = shown(star_kind(value.get(), index, half) < 2)))
+        Icon(IC_STAR, 20, accent(), style = Style(display = shown(star_kind(value.get(), index, half) == 2)))
         // Absolute, so the 20px glyph is not squeezed into this 10px window.
         // Overflow hidden paints only the left half.
         Box(style = Style(
@@ -3354,7 +3361,7 @@ fn RatingStar(value: Signal<int>, index: int, half: bool, read_only: bool, put: 
             width = px(10),
             height = px(20),
             overflow = Overflow.Hidden,
-            display = shown(kind() == 1),
+            display = shown(star_kind(value.get(), index, half) == 1),
         )) {
             Icon(IC_STAR, 20, accent(), style = Style(position = pos_absolute(), top = 0, left = 0))
         }
@@ -3368,20 +3375,11 @@ fn Rating(value: Signal<int>, p: RatingProps) -> Node {
     let half = p.half
     let cap = if half { max * 2 } else { max }
     let read_only = p.readOnly || p.disabled
-    fn put(v: int) {
-        let mut n = v
-        if v < 0 {
-            n = 0
-        } else if v > cap {
-            n = cap
-        }
-        value.set(n)
-    }
     let rate_keys = []KeyBind {
-        key_bind("right", "rate.up", fn() { put(peek(value) + 1) }),
-        key_bind("left", "rate.down", fn() { put(peek(value) - 1) }),
-        key_bind("home", "rate.min", fn() { put(0) }),
-        key_bind("end", "rate.max", fn() { put(cap) }),
+        key_bind("right", "rate.up", fn() { rating_put(value, cap, peek(value) + 1) }),
+        key_bind("left", "rate.down", fn() { rating_put(value, cap, peek(value) - 1) }),
+        key_bind("home", "rate.min", fn() { rating_put(value, cap, 0) }),
+        key_bind("end", "rate.max", fn() { rating_put(value, cap, cap) }),
     }
     return Box(
         style = Style(direction = Direction.Row, gap = GAP_HAIR, align = Align.Center),
@@ -3392,7 +3390,7 @@ fn Rating(value: Signal<int>, p: RatingProps) -> Node {
         keys = if read_only { no_keys() } else { rate_keys },
     ) {
         for i in 0..max {
-            RatingStar(value, i, half, read_only, put)
+            RatingStar(value, i, half, read_only, cap)
         }
     }
 }
@@ -3430,9 +3428,6 @@ fn choice_mark(on: Signal<bool>, radio: bool) -> Node {
 /** *A selectable card: the whole surface toggles `on`. The mark is drawn, not a */
 /** *nested `Checkbox`, so the click happens once. */
 fn CheckboxCard(title: string, body: string, on: Signal<bool>, p: ChoiceCardProps) -> Node {
-    fn picked() -> bool {
-        return on.get()
-    }
     return Box(
         style = Style(
             direction = Direction.Column,
@@ -3441,8 +3436,8 @@ fn CheckboxCard(title: string, body: string, on: Signal<bool>, p: ChoiceCardProp
             radius = RAD_LG,
             cursor = "pointer",
             borderWidth = HAIRLINE,
-            borderColor = if picked() { accent() } else { rule() },
-            background = if picked() { wash() } else { plate() },
+            borderColor = if on.get() { accent() } else { rule() },
+            background = if on.get() { wash() } else { plate() },
             opacity = if p.disabled { 60 } else { 100 },
         ),
         restyle = p.style,
@@ -3453,11 +3448,11 @@ fn CheckboxCard(title: string, body: string, on: Signal<bool>, p: ChoiceCardProp
         },
         role = "checkbox",
         label = title,
-        checked = picked,
+        checked = on.get(),
         enabled = !p.disabled,
     ) {
         Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center)) {
-            choice_mark(picked, false)
+            choice_mark(on, false)
             Text(title, style = Style(font = FONT_BODY, color = ink()))
         }
         if body.len > 0 {
@@ -3475,9 +3470,6 @@ fn RadioCard(
     index: int,
     p: ChoiceCardProps
 ) -> Node {
-    fn picked() -> bool {
-        return value.get() == index
-    }
     return Box(
         style = Style(
             direction = Direction.Column,
@@ -3486,8 +3478,8 @@ fn RadioCard(
             radius = RAD_LG,
             cursor = "pointer",
             borderWidth = HAIRLINE,
-            borderColor = if picked() { accent() } else { rule() },
-            background = if picked() { wash() } else { plate() },
+            borderColor = if value.get() == index { accent() } else { rule() },
+            background = if value.get() == index { wash() } else { plate() },
         ),
         restyle = p.style,
         on_click = fn() {
@@ -3497,11 +3489,11 @@ fn RadioCard(
         },
         role = "radio",
         label = title,
-        checked = picked,
+        checked = value.get() == index,
         enabled = !p.disabled,
     ) {
         Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center)) {
-            choice_mark(picked, true)
+            choice_mark(value.get() == index, true)
             Text(title, style = Style(font = FONT_BODY, color = ink()))
         }
         if body.len > 0 {
@@ -3773,10 +3765,11 @@ struct ErrorViewProps {
 /** *`on_retry` is set. */
 fn ErrorView(title: Signal<string>, body: Signal<string>, p: ErrorViewProps) -> Node {
     let has_retry = result.is_some(p.on_retry)
-    let retry = result.some_or(p.on_retry, noop)
+    // `EmptyState` may run its block again: the button runs `on_retry` by id.
+    let retry = share_handler(p.on_retry)
     return EmptyState(icon = IC_ALERT_CIRCLE, title = title, body = body, style = p.style) {
         if has_retry {
-            Button("Try again", look = Look.Solid, on_click = retry)
+            Button("Try again", look = Look.Solid, on_click = shared_handler(retry))
         }
     }
 }

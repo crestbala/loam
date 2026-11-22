@@ -269,6 +269,19 @@ fn next_due() -> int {
     return soon
 }
 
+/** *Take `timers[idx]` out of the table. The caller owns it and drops it. */
+fn detach_timer(idx: int) -> Timer {
+    let mut tail = []Timer {}
+    while timers.len > idx + 1 {
+        push(tail, pop(timers))
+    }
+    let fired = pop(timers)
+    while tail.len > 0 {
+        push(timers, pop(tail))
+    }
+    return fired
+}
+
 /** *Advance the async world one frame: run steppers (in-flight socket state */
 /** *machines), then spawns, then timers that are due. Callbacks run on this */
 /** *(the UI) thread. The zeus engine calls this at the top of every */
@@ -325,20 +338,16 @@ fn tick() {
         if idx >= 0 {
             if timers[idx].at <= now_ms() {
                 let every = timers[idx].every
-                let cb = timers[idx].cb
                 if every > 0 {
+                    // Still owned by the slot. The call borrows it.
                     timers[idx].at = now_ms() + i64(every)
+                    timers[idx].cb()
                 } else {
-                    let mut keep = []Timer {}
-                    let m2 = timers.len
-                    for j2 in 0..m2 {
-                        if j2 != idx {
-                            push(keep, timers[j2])
-                        }
-                    }
-                    timers = keep
+                    // One-shot: the timer leaves the table before the callback,
+                    // so a callback that arms another cannot see this one as due.
+                    let fired = detach_timer(idx)
+                    fired.cb()
                 }
-                cb()
             }
         }
     }

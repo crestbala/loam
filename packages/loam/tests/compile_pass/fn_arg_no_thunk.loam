@@ -4,7 +4,6 @@
 import "std:fmt"
 
 let mut handlers: []fn() = []fn() {}
-let mut kept: fn() = fn() { fmt.println("kept") }
 
 fn run(body: fn()) {
     body()
@@ -16,8 +15,11 @@ fn make(tag: string) -> fn() {
 
 fn main() {
     push(handlers, fn() { fmt.println("element") })
-    run(handlers[0])
+    let element = handlers[0]
+    run(element)
+    let kept = fn() { fmt.println("kept") }
     run(kept)
-    run(make("made"))
+    let made = make("made")
+    run(made)
     run(fmt.println("thunk"))
 }

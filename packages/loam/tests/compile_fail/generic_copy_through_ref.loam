@@ -1,0 +1,25 @@
+// A generic is checked with `T` Copy, so `return h.v` reads a copy. At a `T`
+// that is not Copy that read would move out through a reference, as the same
+// code without generics: the instance is rejected.
+import "std:fmt"
+
+struct Holder<T> {
+    v: T,
+}
+
+struct Job {
+    run: fn() -> int,
+}
+
+fn peek<T>(h: &Holder<T>) -> T {
+    return h.v
+}
+
+fn main() {
+    let m = 9
+    let h = Holder { v: Job { run: fn() -> int { return m } } }
+    let k = peek(&h)
+    fmt.println(k.run())
+    let plain = Holder { v: 1 }
+    fmt.println(peek(&plain))
+}
