@@ -3549,6 +3549,10 @@ fn nested_keeps(pl: string, t: int, ind: int) {
         return
     }
     if k == TK.Vec {
+        // A `[]T` of non-Copy elements is moved in, never shared.
+        if !types.is_copy(t) {
+            return
+        }
         indent(ind)
         w("{{core_op(CoreOp.VecRetain)}}(&{{pl}});\n")
         let e = types.TYPES[t].elem
@@ -3669,7 +3673,7 @@ fn call_arg_type(x: &Inst, k: int) -> int {
 /** *An argument the caller keeps a reference for across the call. */
 fn arg_kept(at: int) -> bool {
     let k = tkind(at)
-    return at != NO_TYPE && needs_drop(at) && k != TK.Box && k != TK.Proc && k != TK.String
+    return at != NO_TYPE && needs_drop(at) && k != TK.String && !types.arg_transfers(at)
 }
 
 fn hook_suffix(h: int) {
@@ -4376,6 +4380,20 @@ fn inst(i: int) {
             w("{{lv(x.dst)}} = ")
             place(x.place)
             w(";\n")
+            if (x.bits & ir.I_TAKE) != 0 {
+                // `take`: the value is the reader's; the place keeps the
+                // empty one. A taken fn traps if it is called.
+                indent(1)
+                if tkind(x.ty) == TK.Proc {
+                    place(x.place)
+                    w(" = ((loam_fn){(void *)loam_fn_taken, NULL, NULL});\n")
+                } else {
+                    w("memset((void *)&")
+                    place(x.place)
+                    w(", 0, sizeof {{lv(x.dst)}});\n")
+                }
+                break
+            }
             // A read of an owning value is an owned copy, unless it is only
             // compared (borrowed). A move clears the place: one owner.
             if x.ty != NO_TYPE && needs_drop(x.ty) && (x.bits & ir.I_BORROWED) == 0 {

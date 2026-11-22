@@ -6,6 +6,7 @@
 // under ASan (and `leaks` on macOS): no read after free and no leak.
 import "std:fmt"
 import "std:result"
+import "std:list"
 
 struct Node {
     v: int,
@@ -84,7 +85,8 @@ fn moved_on_one_path(take: bool) -> int {
 
 // A generic is checked with `T` Copy. At a `T` that is not Copy (a
 // capturing fn, a struct holding one, a box) its reads move the value out of
-// the field, element or box the fn owns, so the caller gets the only owner.
+// the field or box the fn owns, so the caller gets the only owner. An
+// element leaves its vector through `list.remove_at`.
 struct Slot<T> {
     v: T,
     tag: string,
@@ -99,7 +101,8 @@ fn unwrap_slot<T>(s: Slot<T>) -> T {
 }
 
 fn first_of<T>(xs: []T) -> T {
-    return xs[0]
+    let mut rest = xs
+    return list.remove_at(&mut rest, 0)
 }
 
 fn unbox<T>(b: Box<T>) -> T {

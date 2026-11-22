@@ -37,6 +37,7 @@
 // every worker is done and its result channel is drained.
 
 import "std:thread"
+import "std:list"
 
 struct Timer {
     id: int,
@@ -196,14 +197,14 @@ fn cancel(id: int) {
     if timers.len == 0 {
         return
     }
-    let mut keep = []Timer {}
-    let n = timers.len
-    for i in 0..n {
-        if timers[i].id != id {
-            push(keep, timers[i])
+    let mut i = 0
+    while i < timers.len {
+        if timers[i].id == id {
+            let gone = list.remove_at(&mut timers, i)
+        } else {
+            i = i + 1
         }
     }
-    timers = keep
 }
 
 /** *Run `cb` on the UI thread at the start of the next `tick` (next frame). */
@@ -271,15 +272,7 @@ fn next_due() -> int {
 
 /** *Take `timers[idx]` out of the table. The caller owns it and drops it. */
 fn detach_timer(idx: int) -> Timer {
-    let mut tail = []Timer {}
-    while timers.len > idx + 1 {
-        push(tail, pop(timers))
-    }
-    let fired = pop(timers)
-    while tail.len > 0 {
-        push(timers, pop(tail))
-    }
-    return fired
+    return list.remove_at(&mut timers, idx)
 }
 
 /** *Advance the async world one frame: run steppers (in-flight socket state */
@@ -295,17 +288,22 @@ fn tick() {
     // tick (they are past the snapshot).
     n = spawns.len
     if n > 0 {
-        let mut run = []fn() {}
-        for i in 0..n {
-            push(run, spawns[i])
-        }
+        // Split the queue: `rest` takes what is past the snapshot (reversed),
+        // `run` the snapshot (reversed), then `rest` goes back in order.
         let mut rest = []fn() {}
-        let k = spawns.len
-        for i in n..k {
-            push(rest, spawns[i])
+        while spawns.len > n {
+            push(rest, pop(spawns))
         }
-        spawns = rest
-        for i in 0..n {
+        let mut run = []fn() {}
+        while spawns.len > 0 {
+            push(run, pop(spawns))
+        }
+        while rest.len > 0 {
+            push(spawns, pop(rest))
+        }
+        let mut i = run.len
+        while i > 0 {
+            i = i - 1
             run[i]()
         }
     }

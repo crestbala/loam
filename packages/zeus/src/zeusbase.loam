@@ -29,6 +29,7 @@ import "zeuscore/track.loam"
 import "zeuscore/style.loam"
 import "std:log"
 import "std:result"
+import "std:list"
 import "std:sys"
 
 // --- handles --------------------------------------------------------------
@@ -1395,21 +1396,18 @@ fn no_keys() -> []KeyBind {
 
 /** *`own` followed by `more`: a component's bindings plus its caller's. */
 fn keys_concat(own: []KeyBind, more: []KeyBind) -> []KeyBind {
-    let mut out = []KeyBind {}
-    for i in 0..own.len {
-        push(out, own[i])
-    }
-    for i in 0..more.len {
-        push(out, more[i])
-    }
+    let mut out = own
+    list.append(&mut out, more)
     return out
 }
 
 /** *Install `keys` on `node`. A binding with no `run` uses the node's click */
 /** *handler, so install after `on_click`. */
 fn install_keys(node: Node, keys: []KeyBind) -> Node {
-    for i in 0..keys.len {
-        let k = keys[i]
+    // Each binding is handed out in order; its handler moves into the table.
+    let mut rest = list.reversed(keys)
+    while rest.len > 0 {
+        let k = pop(rest)
         let mut kfn = 0
         if k.run.tag == OptionTag.Some {
             kfn = intern_fn(k.run.val)
@@ -2823,7 +2821,7 @@ fn __view_end(frame: int) -> Node {
     while i < mount_fns.len {
         // Untracked: a component mounting inside a running effect (a list
         // row, a `Show`) must not subscribe that effect to what it reads.
-        let f = mount_fns[i]
+        let f = take(mount_fns[i])
         untrack(f)
         i = i + 1
     }

@@ -132,7 +132,7 @@ fn worker_call(call: int) {
     let callee = ast.NODES[call].a
     let marks = ast.INFO[call].marks
     // Vec and interpolation builtins operate on worker-local storage only.
-    if (marks & (ast.M_VEC_PUSH | ast.M_VEC_POP | ast.M_PRINTLN | ast.M_SIZEOF | ast.M_PANIC | ast.M_VALUE_KEY)) != 0 ||
+    if (marks & (ast.M_VEC_PUSH | ast.M_VEC_POP | ast.M_TAKE | ast.M_PRINTLN | ast.M_SIZEOF | ast.M_PANIC | ast.M_VALUE_KEY)) != 0 ||
         ast.EXTRA[ast.ex(call)].numb != Numb.None {
         walk_args(call)
         return
