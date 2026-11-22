@@ -1,6 +1,7 @@
 // A fn that is only called, not kept, is borrowed: `&fn` and `&mut fn`
 // parameters call through the reference, a fn local is auto-borrowed into
-// one, and a `&fn` parameter passes on as is.
+// one, and a `&fn` parameter passes on as is. A named fn borrows as a
+// temporary, in a fn body or a closure body.
 import "std:fmt"
 
 fn twice(f: &fn(int) -> int, x: int) -> int {
@@ -15,7 +16,15 @@ fn four_times(f: &fn(int) -> int, x: int) -> int {
     return twice(f, twice(f, x))
 }
 
+fn inc(a: int) -> int {
+    return a + 1
+}
+
 fn main() {
+    fmt.println(twice(inc, 1))
+    let n = 5
+    let later = fn() -> int { return twice(inc, n) }
+    fmt.println(later())
     let k = 3
     let mut add = fn(a: int) -> int { return a + k }
     fmt.println(twice(&add, 1))

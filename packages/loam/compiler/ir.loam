@@ -1901,10 +1901,13 @@ fn lower_expr(n: int) -> int {
         case Kind.Field, Kind.Index, Kind.Deref:
             return lower_read(n)
         case Kind.Addr:
-            let mut p = lower_place(ast.NODES[n].a)
-            if p == NONE && !is_place_kind(kind(ast.NODES[n].a)) {
+            let target = ast.NODES[n].a
+            let mut p = lower_place(target)
+            let names_fn = target != NONE && (ast.NODES[target].flags & typecheck.ASTF_FN_VAL) != 0
+            if p == NONE && (!is_place_kind(kind(target)) || names_fn) {
                 // A temporary borrowed into a `&` parameter: it lives in its
-                // own local, dropped like any other temp.
+                // own local, dropped like any other temp. A named fn is a
+                // value (a bare fn pointer), not a place.
                 let v = lower_expr(ast.NODES[n].a)
                 if v >= 0 {
                     p = place_local(v, local_ty(v))

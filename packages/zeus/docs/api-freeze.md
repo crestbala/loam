@@ -1213,7 +1213,7 @@ were `zeus.*` before.
 - `value.shown`
 - `value.style_of`
 - `value.text_color`
-- `value.text_of`
+- `value.text_keys_of`
 - `value.text_part`
 - `value.under`
 
