@@ -47,8 +47,9 @@ struct Timer {
 }
 
 /** *A single-use mailbox: created by `future` / `future_str`, filled by */
-/** *`resolve`, drained by `await_value` (the `await` sugar). `T` must be Copy */
-/** *(`int`, `string`, `float`, `bool`, `[]U` when `U` is Copy, or a Copy struct). */
+/** *`resolve`, drained by `await_value` (the `await` sugar). `T` is Copy, */
+/** *or has an empty value to leave behind (`[]U`, `string`, a struct of those): */
+/** *`resolve` moves it in and `await` moves it out. */
 /** */
 /** *`#[no_send]`: the cell lives in the UI-thread async store, like a */
 /** *`Signal<T>` lives in the signal arena. It is plain bytes (`{ id: int }`), so */
@@ -450,6 +451,7 @@ fn resolve<T>(f: Future<T>, v: T) {
     __fut_store(f.id, v)
 }
 
+/** *A value that is not Copy moves out, and the mailbox keeps its empty value. */
 /** *Wait for `f` while pumping the async world. Bounded (~20s at 1ms ticks) */
 /** *so a never-resolved future fails instead of hanging the process. */
 fn await_value<T>(f: Future<T>) -> T {

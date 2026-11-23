@@ -814,6 +814,18 @@ fn is_global_decl(decl: int) -> bool {
     return decl != ast.NONE && map.get(&mut GLOBAL_DECLS, map.key_int(decl)) != 0
 }
 
+/** *A global some fn may write: a reference into it may not be kept. */
+fn is_mutable_global(decl: int) -> bool {
+    return decl != ast.NONE && ast.NODES[decl].op != 0
+}
+
+/** *An immutable global holding a string literal: static text, so a use of */
+/** *its value is the literal again and moves nothing. */
+fn is_literal_global(decl: int) -> bool {
+    return is_global_decl(decl) && ast.NODES[decl].op == 0 && ast.NODES[decl].b != ast.NONE &&
+        ast.NODES[ast.NODES[decl].b].kind == Kind.String
+}
+
 /** *The global a place roots in (`ITEMS[i].kids`, `store.ITEMS[i]`), or */
 /** *`ast.NONE` for a local, a parameter, or anything through a reference. */
 fn global_of_place(start: int) -> int {
@@ -1388,6 +1400,10 @@ fn place_root(n: int) -> Root {
         }
         return place_root(target)
     }
+    // A literal is static.
+    if node_kind == Kind.String {
+        return no_root()
+    }
     return Root { depth: DEPTH, name_kind: RootName.Temporary, name: TEMP_ROOT_TEXT }
 }
 
@@ -1431,8 +1447,9 @@ fn refers_into_global(e: int) -> bool {
     let node_kind = ast.NODES[e].kind
     if node_kind == Kind.Addr {
         let mut place = ast.NODES[e].a
-        if global_of_place(place) != ast.NONE {
-            return true
+        let global = global_of_place(place)
+        if global != ast.NONE {
+            return is_mutable_global(global)
         }
         while place != ast.NONE && (ast.NODES[place].kind == Kind.Field || ast.NODES[place].kind == Kind.Index ||
             ast.NODES[place].kind == Kind.Deref) {
@@ -1450,7 +1467,7 @@ fn refers_into_global(e: int) -> bool {
             return false
         }
         for i in 0..BORROWS.len {
-            if BORROWS[i].stored && BORROWS[i].owner == holder && BORROWS[i].global_decl != ast.NONE {
+            if BORROWS[i].stored && BORROWS[i].owner == holder && is_mutable_global(BORROWS[i].global_decl) {
                 return true
             }
         }
@@ -1898,6 +1915,9 @@ fn check_expr(n: int, as_move: bool) -> bool {
             }
             if as_move && !BINDINGS[binding].is_copy {
                 if BINDINGS[binding].kind == BindKind.Global {
+                    if is_literal_global(ast.NODES[n].res) {
+                        return false
+                    }
                     global_move_error(ast.INFO[n].loc, name)
                     return true
                 }
@@ -2090,7 +2110,11 @@ fn move_out_of_place(n: int) -> bool {
     }
     if path.len > 0 {
         let binding = find_path_b(path)
-        if global_of_place(n) != ast.NONE {
+        let global = global_of_place(n)
+        if is_literal_global(global) {
+            return false
+        }
+        if global != ast.NONE {
             global_move_error(loc, path)
             return true
         }
@@ -2220,12 +2244,6 @@ fn consumes_bytes(call: int) -> bool {
         (ast.EXTRA[x].cbuiltin == "loam_string_from_u8" || ast.EXTRA[x].cbuiltin == "loam_string_from_bytes")
 }
 
-/** *`raw_addr(v)`: reads where `v`'s bytes are, so `v` stays owned. */
-fn reads_addr(call: int) -> bool {
-    let x = ast.ex(call)
-    return ast.EXTRA[x].has_cbuiltin && ast.EXTRA[x].cbuiltin == "__loam_raw_addr"
-}
-
 /** *Check the argument of `string_from_bytes`: a local list is moved into the */
 /** *string, so a later use is an error. A global, a field or an index is read */
 /** *(the runtime copies its bytes). `true` on error. */
@@ -2267,7 +2285,9 @@ fn check_call(n: int) -> bool {
                 types.kind_of(ast.NODES[arg].ty) != TK.Ptr
             // `__sizeof` reads only the type, and `raw_addr` only the address:
             // the argument is not consumed.
-            if (marks & (ast.M_PRINTLN | ast.M_BOX_NEW | ast.M_VALUE_KEY | ast.M_SIZEOF)) != 0 || reads_addr(n) {
+            // A compiler builtin (an interpolation) only reads too.
+            if (marks & (ast.M_PRINTLN | ast.M_PANIC | ast.M_BOX_NEW | ast.M_VALUE_KEY | ast.M_SIZEOF)) != 0 ||
+                ast.EXTRA[ast.ex(n)].has_cbuiltin {
                 move_arg = false
             }
             if (marks & ast.M_BOX_NEW) != 0 && not_copy(ast.NODES[arg].ty) {

@@ -322,11 +322,18 @@ fn float_lit(f: f64, is_f32: bool) {
 
 /** *A `loam_str` compound literal with its length known at compile time. */
 fn str_lit(s: string) {
-    w("((loam_str){(const char *)\"")
+    w("((loam_str)")
+    str_lit_body(s)
+    w(")")
+}
+
+/** *The initializer of a `loam_str` that is literal `s`. */
+fn str_lit_body(s: string) {
+    w("{(const char *)\"")
     c_string_body(s)
     w("\", ")
     wi(c_len(s))
-    w("})")
+    w("}")
 }
 
 // --- types ---------------------------------------------------------------------------
@@ -826,7 +833,7 @@ fn interp(x: &Inst) {
 /** *Append literal `s` to the key buffer `b`. */
 fn vk_lit(b: string, s: string) {
     rt_note_name("loam_buf_push_str")
-    w("loam_buf_push_str({{b}}, ")
+    w("loam_buf_push_str({{b}}, &")
     str_lit(s)
     w("); ")
 }
@@ -852,13 +859,13 @@ fn value_key(t0: int, place: string, b: string) {
     VK_TMP = VK_TMP + 1
     switch k {
         case TK.String:
-            w("loam_key_push_str({{b}}, {{place}}); ")
+            w("loam_key_push_str({{b}}, &{{place}}); ")
             break
         case TK.Bool:
             rt_note_name("loam_buf_push_str")
-            w("loam_buf_push_str({{b}}, ({{place}}) ? ")
+            w("loam_buf_push_str({{b}}, ({{place}}) ? &")
             str_lit("b1")
-            w(" : ")
+            w(" : &")
             str_lit("b0")
             w("); ")
             break
@@ -1847,6 +1854,7 @@ let RT_VERB_NAMES: []string = []string {
     "loam_fmt_ewrite",
     "loam_fmt_eq",
     "loam_str_slice",
+    "loam_str_dup",
     "loam_string_from_bytes",
     "loam_string_from_u8",
     "loam_string_adopt_u8",
@@ -1899,7 +1907,7 @@ let RT_VERB_NAMES: []string = []string {
 }
 
 /** *`RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`. */
-let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20 }
+let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20 }
 const RT_VERB_GROUPS: int = 21
 
 let mut RT_GROUP_USED: []bool = []bool {}
@@ -1960,32 +1968,37 @@ fn rt_note_text(t: int) {
 fn rt_verb_def(gi: int) {
     switch gi {
         case 0: // fmt
-            w("static inline void loam_fmt_write(loam_str s) {\n")
-            w("    if (!s.ptr || s.len <= 0) return;\n")
-            w("    loam_write_bytes(s.ptr, (size_t)s.len);\n")
+            w("static inline void loam_fmt_write(const loam_str *s) {\n")
+            w("    if (!s->ptr || s->len <= 0) return;\n")
+            w("    loam_write_bytes(s->ptr, (size_t)s->len);\n")
             w("}\n")
             w("\n")
             w("/* The stderr twins of the writers above, for `fmt.eprintln` / `fmt.ewrite`:\n")
             w("   diagnostics must not mix with output a program sends to stdout. */\n")
-            w("static inline void loam_fmt_ewrite(loam_str s) {\n")
-            w("    if (!s.ptr || s.len <= 0) return;\n")
-            w("    loam_ewrite_bytes(s.ptr, (size_t)s.len);\n")
+            w("static inline void loam_fmt_ewrite(const loam_str *s) {\n")
+            w("    if (!s->ptr || s->len <= 0) return;\n")
+            w("    loam_ewrite_bytes(s->ptr, (size_t)s->len);\n")
             w("}\n")
             w("\n")
-            w("static inline bool loam_fmt_eq(loam_str a, loam_str b) {\n")
-            w("    if (a.len != b.len) return false;\n")
-            w("    if (a.len <= 0) return true;\n")
-            w("    if (!a.ptr || !b.ptr) return a.ptr == b.ptr;\n")
-            w("    return memcmp(a.ptr, b.ptr, (size_t)a.len) == 0;\n")
+            w("static inline bool loam_fmt_eq(const loam_str *a, const loam_str *b) {\n")
+            w("    if (a->len != b->len) return false;\n")
+            w("    if (a->len <= 0) return true;\n")
+            w("    if (!a->ptr || !b->ptr) return a->ptr == b->ptr;\n")
+            w("    return memcmp(a->ptr, b->ptr, (size_t)a->len) == 0;\n")
             w("}\n")
             break
         case 1: // str_slice
             w("/** std:str `slice`: `s[a..b]`, bounds clamped to the string, in one copy. */\n")
-            w("static inline loam_str loam_str_slice(loam_str s, int32_t a, int32_t b) {\n")
+            w("static inline loam_str loam_str_slice(const loam_str *s, int32_t a, int32_t b) {\n")
             w("    int64_t lo = a < 0 ? 0 : a;\n")
-            w("    int64_t hi = b > s.len ? s.len : b;\n")
+            w("    int64_t hi = b > s->len ? s->len : b;\n")
             w("    if (lo >= hi) return (loam_str){\"\", 0, 0};\n")
-            w("    return loam_str_copy(s.ptr + lo, hi - lo);\n")
+            w("    return loam_str_copy(s->ptr + lo, hi - lo);\n")
+            w("}\n")
+            w("\n")
+            w("/** A lone interpolated string, copied. A literal is static, so it is itself. */\n")
+            w("static inline loam_str loam_str_dup(loam_str s) {\n")
+            w("    return s.own ? loam_str_copy(s.ptr, s.len) : s;\n")
             w("}\n")
             break
         case 2: // string_from
@@ -2021,11 +2034,11 @@ fn rt_verb_def(gi: int) {
             w("/* --- std:buf — byte builders over `[]u8` ----------------------------------\n")
             w("   One memcpy per append, amortized O(1) growth from loam_vec_reserve: N pieces\n")
             w("   cost O(total bytes), not the O(N^2) of re-concatenating strings. */\n")
-            w("static inline void loam_buf_push_str(loam_vec *b, loam_str s) {\n")
-            w("    if (!b || !s.ptr || s.len <= 0) return;\n")
-            w("    loam_vec_reserve(b, b->len + s.len, 1, \"buf.push_str\", 0);\n")
-            w("    memcpy((char *)b->ptr + b->len, s.ptr, (size_t)s.len);\n")
-            w("    b->len += s.len;\n")
+            w("static inline void loam_buf_push_str(loam_vec *b, const loam_str *s) {\n")
+            w("    if (!b || !s->ptr || s->len <= 0) return;\n")
+            w("    loam_vec_reserve(b, b->len + s->len, 1, \"buf.push_str\", 0);\n")
+            w("    memcpy((char *)b->ptr + b->len, s->ptr, (size_t)s->len);\n")
+            w("    b->len += s->len;\n")
             w("}\n")
             w("\n")
             w("static inline void loam_buf_push_bytes(loam_vec *b, const loam_vec *src) {\n")
@@ -3135,7 +3148,7 @@ fn place(p: int) {
                 w("((int64_t)(unsigned char)(")
                 place(x.base)
                 if is_ptrish(bt) {
-                    w(")->ptr[{{lv(x.index)}}]))")
+                    w(")->ptr[{{lv(x.index)}}])")
                 } else {
                     w(".ptr[{{lv(x.index)}}]))")
                 }
@@ -3757,6 +3770,10 @@ fn builtin_call(x: &Inst) -> bool {
         w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{lv(x.dst)}}), &{{a0}}, sizeof(")
         w_ctype(x.ty)
         w("));\n")
+        // The mailbox owns its value: one that is not Copy moved in.
+        if needs_drop(x.ty) && types.is_copy(x.ty) {
+            nested_keeps(a0, x.ty, 1)
+        }
         return true
     }
     if name == "loam_fut_load" && x.nargs >= 1 && has_dst {
@@ -3765,9 +3782,19 @@ fn builtin_call(x: &Inst) -> bool {
         w("{ if (loam_async_fut_live({{lv(arg_of(x, 0))}})) { loam_async_fut_check({{lv(arg_of(x, 0))}}, {{handle_key(x.ty)}}); ")
         w("memcpy(&{{d}}, (char *)loam_async_fut_data.ptr + loam_async_fut_off({{lv(arg_of(x, 0))}}), sizeof(")
         w_ctype(x.ty)
-        w(")); } else { memset(&{{d}}, 0, sizeof(")
+        w(")); ")
+        // A value that is not Copy moves out: the mailbox is left empty.
+        if needs_drop(x.ty) && !types.is_copy(x.ty) {
+            w("memset((char *)loam_async_fut_data.ptr + loam_async_fut_off({{lv(arg_of(x, 0))}}), 0, sizeof(")
+            w_ctype(x.ty)
+            w(")); ")
+        }
+        w("} else { memset(&{{d}}, 0, sizeof(")
         w_ctype(x.ty)
         w(")); } }\n")
+        if needs_drop(x.ty) && types.is_copy(x.ty) {
+            nested_keeps(d, x.ty, 1)
+        }
         return true
     }
     if name == "loam_fut_store" && x.nargs >= 2 {
@@ -3780,10 +3807,33 @@ fn builtin_call(x: &Inst) -> bool {
         let v = lv(a1)
         // A dead id is a no-op (as before); a live one checks S0, moves the
         // bytes, and marks ready.
+        let owns = needs_drop(vt)
         w("{ if (loam_async_fut_live({{s}})) { loam_async_fut_check({{s}}, {{handle_key(vt)}}); ")
+        if owns {
+            var_decl(vt, "_old")
+            w("; memcpy(&_old, (char *)loam_async_fut_data.ptr + loam_async_fut_off({{s}}), sizeof _old); ")
+        }
         w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{s}}), &{{v}}, sizeof(")
         w_ctype(vt)
-        w(")); loam_async_fut_mark_ready({{s}}); } }\n")
+        w(")); loam_async_fut_mark_ready({{s}});")
+        // The mailbox owns its value: the new one is kept or moved in, and
+        // what it held before is dropped.
+        if owns {
+            w("\n")
+            if types.is_copy(vt) {
+                nested_keeps(v, vt, 2)
+            }
+            drop_place("_old", vt, 2)
+            w("    }")
+            if !types.is_copy(vt) {
+                w(" else {\n")
+                drop_place(v, vt, 2)
+                w("    }")
+            }
+            w(" }\n")
+        } else {
+            w(" } }\n")
+        }
         return true
     }
     if name == "loam_fut_ready" && x.nargs >= 1 && has_dst {
@@ -3805,7 +3855,9 @@ fn builtin_call(x: &Inst) -> bool {
     if (name == "loam_ch_send" && x.nargs >= 2) || (name == "loam_ch_try_send" && x.nargs >= 2 && has_dst) {
         // S0 + cookie in Loam (`ch_begin` panics on a forged id, returns 0
         // on a dead one); the bytes move in one atomic C section.
-        let h = elem_hook(x.ty)
+        // A Copy value is kept for the receiver; any other moves in.
+        let moved_in = needs_drop(x.ty) && !types.is_copy(x.ty)
+        let h = if moved_in { 0 } else { elem_hook(x.ty) }
         w("{ int64_t _ck = loam_thread_ch_begin({{lv(arg_of(x, 0))}}, {{handle_key(x.ty)}}); ")
         if name == "loam_ch_try_send" {
             w("{{lv(x.dst)}} = ")
@@ -3821,6 +3873,14 @@ fn builtin_call(x: &Inst) -> bool {
             w("), loam_elem_retain_{{h}});\n")
         } else {
             w("));\n")
+        }
+        // A value no slot took (a full or dead channel) is dropped.
+        if moved_in {
+            indent(1)
+            w(if name == "loam_ch_try_send" { "if (!{{lv(x.dst)}}) {\n" } else { "if (!_ck) {\n" })
+            drop_place(lv(arg_of(x, 1)), x.ty, 2)
+            indent(1)
+            w("}\n")
         }
         w("}\n")
         return true
@@ -3910,9 +3970,14 @@ fn call_inst(x: &Inst) {
     if x.op == Op.Call {
         w(callee_of(x))
         wc('(')
+        let writes_text = x.text != NONE && (is_callee(x, "loam_fmt_write") || is_callee(x, "loam_fmt_ewrite"))
         for k in 0..x.nargs {
             if k > 0 {
                 w(", ")
+            }
+            // `fmt.println` calls the writer with the string it holds.
+            if writes_text && tkind(local_ty(arg_of(x, k))) == TK.String {
+                wc('&')
             }
             w(lv(arg_of(x, k)))
         }
@@ -4140,6 +4205,12 @@ fn inst(i: int) {
             w(if x.imm != i64(0) { " = true;\n" } else { " = false;\n" })
             break
         case Op.ConstStr:
+            if tkind(x.ty) == TK.Ptr {
+                w("{ static const loam_str _t = ")
+                str_lit_body(if x.text == NONE { "" } else { ir.TEXTS[x.text] })
+                w("; {{lv(x.dst)}} = &_t; }\n")
+                break
+            }
             w("{{lv(x.dst)}} = ")
             str_lit(if x.text == NONE { "" } else { ir.TEXTS[x.text] })
             w(";\n")
@@ -4207,7 +4278,7 @@ fn inst(i: int) {
             if (x.binop == Tok.EqEq || x.binop == Tok.BangEq) && tkind(at) == TK.String {
                 let neg = if x.binop == Tok.BangEq { "!" } else { "" }
                 rt_note_name("loam_fmt_eq")
-                w("{{lv(x.dst)}} = {{neg}}loam_fmt_eq({{lv(x.a)}}, {{lv(x.b)}});\n")
+                w("{{lv(x.dst)}} = {{neg}}loam_fmt_eq(&{{lv(x.a)}}, &{{lv(x.b)}});\n")
             } else if cf.len > 0 {
                 w("{{lv(x.dst)}} = {{cf}}({{lv(x.a)}}, {{lv(x.b)}}, ")
                 ir_loc(x.file, x.line)
@@ -5233,9 +5304,19 @@ fn c_borrowed_buf(t: int) -> bool {
     return tkind(types.TYPES[t].elem) == TK.Vec
 }
 
+/** *A `string` or a `&string`: C receives its bytes. */
+fn c_takes_string(t: int) -> bool {
+    return tkind(t) == TK.String || (tkind(t) == TK.Ptr && tkind(types.TYPES[t].elem) == TK.String)
+}
+
+/** *The C value of string parameter `name` in a `#[c]` wrapper. */
+fn c_string_value(name: string, t: int) -> string {
+    return if tkind(t) == TK.Ptr { "(*{{name}})" } else { name }
+}
+
 fn c_abi_type(t: int) {
     let k = tkind(t)
-    if k == TK.String {
+    if c_takes_string(t) {
         w("const char *")
     } else if k == TK.Vec || k == TK.Proc || c_borrowed_buf(t) {
         w("void *")
@@ -5335,7 +5416,7 @@ fn c_bindings() {
                     w(", ")
                 }
                 c_abi_type(param_type(ft, k))
-                if host_import && tkind(param_type(ft, k)) == TK.String {
+                if host_import && c_takes_string(param_type(ft, k)) {
                     w(", int32_t")
                 }
             }
@@ -5353,9 +5434,10 @@ fn c_bindings() {
             // A host import reads a string as its bytes and count, so it is
             // passed in place: no NUL-terminated copy.
             for k in 0..np {
-                if tkind(param_type(ft, k)) == TK.String && !host_import {
+                let pt = param_type(ft, k)
+                if c_takes_string(pt) && !host_import {
                     w("    char _cb{{k}}[256];\n")
-                    w("    char *_cs{{k}} = loam_csym_cstr({{cid(param_name(d, k))}}, _cb{{k}}, sizeof _cb{{k}});\n")
+                    w("    char *_cs{{k}} = loam_csym_cstr({{c_string_value(cid(param_name(d, k)), pt)}}, _cb{{k}}, sizeof _cb{{k}});\n")
                 }
             }
             w("    ")
@@ -5372,9 +5454,10 @@ fn c_bindings() {
                 }
                 let pt = param_type(ft, k)
                 let pk = tkind(pt)
-                if pk == TK.String && host_import {
-                    w("{{cid(param_name(d, k))}}.ptr, (int32_t){{cid(param_name(d, k))}}.len")
-                } else if pk == TK.String {
+                if c_takes_string(pt) && host_import {
+                    let text = c_string_value(cid(param_name(d, k)), pt)
+                    w("{{text}}.ptr, (int32_t){{text}}.len")
+                } else if c_takes_string(pt) {
                     w("_cs{{k}}")
                 } else if pk == TK.Vec {
                     w("{{cid(param_name(d, k))}}.ptr")
@@ -5392,7 +5475,7 @@ fn c_bindings() {
             }
             for k in 0..np {
                 let pk = tkind(param_type(ft, k))
-                if pk == TK.String && !host_import {
+                if c_takes_string(param_type(ft, k)) && !host_import {
                     w("    if (_cs{{k}} != _cb{{k}}) free(_cs{{k}});\n")
                 } else if pk == TK.Vec {
                     // An owned buffer moved in. A borrowed one (`&[]T` /

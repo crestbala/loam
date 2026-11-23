@@ -79,9 +79,9 @@ is not until a store fills that part again. An element, or a field of one,
 cannot move out through an index, and nothing moves out through a reference or
 from under a live borrow. To hand
 an element over, `pop` it, call `list.remove_at(&mut v, i)` (`std:list`, with
-`append` and `reversed`), or `take` it: `take(place)` moves a `[]T`, a fn or a
-plain struct out of any writable place (a local, a field, an element, a
-global) and leaves the empty value: `[]`, a fn that traps when called, or
+`append` and `reversed`), or `take` it: `take(place)` moves a `[]T`, a `string`,
+a fn or a plain struct out of any writable place (a local, a field, an element, a
+global) and leaves the empty value: `[]`, `""`, a fn that traps when called, or
 zero bytes. A type with no empty value (`Box`, a struct holding a `Box` or a
 fn) cannot be taken. A variable that was moved may be assigned again.
 
@@ -114,6 +114,13 @@ rules, all checked at compile time:
 
 Instead of a stored reference, store an owned value, a `Box`, an index into a
 list, or a handle (`Signal`).
+
+A comparison (`==`, `!=`), an interpolation, a print and a `panic` message
+only read, so there a reference to a number, bool or string is read through:
+`fn is_x(s: &string) -> bool { return s == "x" }`. A string literal is static,
+so `&"text"` is a reference that may be kept or returned. So may a reference
+into an immutable global (`const`, or `let` without `mut`): nothing writes it.
+A lone interpolation copies: `"{{s}}"` is a new string.
 
 ## Repository map
 

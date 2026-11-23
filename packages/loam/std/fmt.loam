@@ -24,7 +24,7 @@ import "std:decimal"
 /** *``` */
 /** *fmt.write("hi") */
 /** *``` */
-fn write(s: string) {}
+fn write(s: &string) {}
 
 /** *Write integer `n` in decimal. */
 /** */
@@ -56,7 +56,7 @@ fn println() {}
 
 /** *Write `s` to stderr. Diagnostics go here, so they never mix with what a */
 /** *program prints to stdout. */
-fn ewrite(s: string) {}
+fn ewrite(s: &string) {}
 
 /** *`write_bool` to stderr. */
 fn ewrite_bool(b: bool) {
@@ -84,4 +84,4 @@ fn eprintln() {}
 /** *fmt.println("yes") */
 /** *} */
 /** *``` */
-fn eq(a: string, b: string) -> bool {}
+fn eq(a: &string, b: &string) -> bool {}

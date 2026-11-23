@@ -2001,6 +2001,15 @@ fn read_through(n: int, ref_type: int) -> int {
     return set_ty(n, types.TYPES[ref_type].elem)
 }
 
+/** *Check an operand that is only read (a comparison, an interpolation, a */
+/** *print, a panic message): a reference to a printable value is read through. */
+fn read_operand(n: int, t: int) -> int {
+    if tk(t) == TK.Ptr && is_printable(types.TYPES[t].elem) {
+        return read_through(n, t)
+    }
+    return t
+}
+
 /** *`&inner` / `&mut inner`, typed. */
 fn wrap_addr(inner: int, is_mut: int) -> int {
     let a = new_addr(inner, is_mut, ast.INFO[inner].loc)
@@ -2907,8 +2916,9 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
             if (fcn == "loam_zeus_signal" || fcn == "loam_zeus_get" || fcn == "loam_zeus_set") && !types.is_copy(bound0) {
                 err(nloc, "Signal<{{types.type_name(bound0)}}> requires a Copy type")
             }
-            if (fcn == "loam_async_future" || fcn == "loam_async_resolve" || fcn == "loam_async_await_value") && !types.is_copy(bound0) {
-                err(nloc, "Future<{{types.type_name(bound0)}}> requires a Copy type")
+            if (fcn == "loam_async_future" || fcn == "loam_async_resolve" || fcn == "loam_async_await_value") &&
+                !types.is_copy(bound0) && !zero_is_value(bound0, 0) {
+                err(nloc, "Future<{{types.type_name(bound0)}}> requires a type with an empty value for `await` to leave behind (no `Box`, no fn)")
             }
             if (fcn == "loam_thread_chan" || fcn == "loam_thread_send" || fcn == "loam_thread_try_send" ||
                 fcn == "loam_thread_recv" || fcn == "loam_thread_try_recv") && !types.is_send(bound0) {
@@ -3063,8 +3073,8 @@ fn try_take_builtin(n: int) -> bool {
     }
     let t = check_expr(arg)
     stale_check_write(arg, nloc)
-    if tk(t) != TK.Vec && tk(t) != TK.Proc && !(tk(t) == TK.Struct && zero_is_value(t, 0)) {
-        err(nloc, "take works on a `[]T`, a fn, or a struct whose zero bytes are a value (no `Box`, no fn); a {{types.type_name(t)}} has no empty value to leave behind")
+    if tk(t) != TK.Vec && tk(t) != TK.String && tk(t) != TK.Proc && !(tk(t) == TK.Struct && zero_is_value(t, 0)) {
+        err(nloc, "take works on a `[]T`, a `string`, a fn, or a struct whose zero bytes are a value (no `Box`, no fn); a {{types.type_name(t)}} has no empty value to leave behind")
         ast.NODES[n].ty = t
         return true
     }
@@ -3476,7 +3486,7 @@ fn check_call(n: int, expect: int) -> int {
                 err(nloc, "panic expects 1 argument")
                 return types.ty_void()
             }
-            let at = check_expr(ast.NODES[n].kids[0])
+            let at = read_operand(ast.NODES[n].kids[0], check_expr(ast.NODES[n].kids[0]))
             if tk(at) != TK.String {
                 err(ast.INFO[ast.NODES[n].kids[0]].loc, "panic expects a string")
             }
@@ -3490,23 +3500,29 @@ fn check_call(n: int, expect: int) -> int {
         }
         // `"a {{x}} b"` arrives as __interp(parts...): one `loam_interp`
         // call over the raw parts, which codegen builds in one exact
-        // allocation (an integer's digits on the stack). A lone string is
-        // itself, a lone integer `loam_decimal_of_*`.
+        // allocation (an integer's digits on the stack). A lone string is a
+        // copy of it (itself, when it is a value nobody else owns), a lone
+        // integer `loam_decimal_of_*`.
         if nm == "__interp" {
             // Parts are read by index: checking one may add nodes.
             let nparts = ast.NODES[n].kids.len
             let mut acc = NONE
             for i in 0..nparts {
                 let part = ast.NODES[n].kids[i]
-                let t = check_expr(part)
+                let t = read_operand(part, check_expr(part))
                 let k = tk(t)
                 if k != TK.String && k != TK.Int && k != TK.Float && k != TK.Bool {
                     err(ast.INFO[part].loc, "cannot interpolate {{types.type_name(t)}}")
                     ast.NODES[n].ty = types.ty_string()
                     return ast.NODES[n].ty
                 }
-                if nparts == 1 && k == TK.String {
+                if nparts == 1 && k == TK.String && (kind(part) == Kind.Call || kind(part) == Kind.String) {
                     acc = part
+                } else if nparts == 1 && k == TK.String {
+                    acc = new_call(NONE, []int { part }, ast.INFO[part].loc)
+                    ast.EXTRA[ast.ex_mut(acc)].cbuiltin = "loam_str_dup"
+                    ast.EXTRA[ast.ex_mut(acc)].has_cbuiltin = true
+                    ast.NODES[acc].ty = types.ty_string()
                 } else if nparts == 1 && k == TK.Int {
                     acc = new_call(NONE, []int { part }, ast.INFO[part].loc)
                     let wide_unsigned = types.TYPES[t].is_unsigned != 0 && types.TYPES[t].bits == 64
@@ -3638,7 +3654,7 @@ fn check_call(n: int, expect: int) -> int {
             return types.ty_void()
         }
         for i in 0..ast.NODES[n].kids.len {
-            let t = check_expr(ast.NODES[n].kids[i])
+            let t = read_operand(ast.NODES[n].kids[i], check_expr(ast.NODES[n].kids[i]))
             if !is_printable(t) {
                 err(ast.INFO[ast.NODES[n].kids[i]].loc, "fmt.{{field}} cannot print {{types.type_name(t)}}")
             }
@@ -4343,7 +4359,7 @@ fn check_raw_op(n: int, nm: string, nloc: Loc) -> int {
             return types.ty_void()
         }
         let t = check_expr(ast.NODES[n].kids[0])
-        if t != NO_TYPE && tk(t) != TK.String && !c_number_buf(t) && !c_borrowed_buf(t) {
+        if t != NO_TYPE && tk(t) != TK.String && !c_number_buf(t) && !c_borrowed_buf(t) && !c_borrowed_string(t) {
             err(ast.INFO[ast.NODES[n].kids[0]].loc, "raw_addr takes a string or a []T / &[]T of numbers or bools, not {{types.type_name(t)}}")
         }
         ast.EXTRA[ast.ex_mut(n)].cbuiltin = "__loam_raw_addr"
@@ -4528,7 +4544,9 @@ fn check_binary(n: int, expect: int) -> int {
     }
     let ordering = op == Tok.Lt || op == Tok.Gt || op == Tok.LtEq || op == Tok.GtEq
     if op == Tok.EqEq || op == Tok.BangEq || ordering {
-        let p = check_bin_ops(n, NO_TYPE)
+        let mut p = check_bin_ops(n, NO_TYPE)
+        p.l = read_operand(ast.NODES[n].a, p.l)
+        p.r = read_operand(ast.NODES[n].b, p.r)
         if !types.type_eq(p.l, p.r) {
             err(nloc, "cannot compare {{types.type_name(p.l)}} with {{types.type_name(p.r)}}")
         }
@@ -4976,7 +4994,9 @@ fn check_expr_ty(n: int, expect: int) -> int {
             // lives in its own local, dropped after the call. Anywhere else
             // the borrow would outlive it.
             let into_arg = n == arg_borrow_node && x.op == 0
-            if tk(t) != TK.Void && !is_place_path(x.a) && !into_arg {
+            // `&"text"`: a literal is static, so a reference to it may be kept.
+            let literal = x.op == 0 && kind(x.a) == Kind.String
+            if tk(t) != TK.Void && !is_place_path(x.a) && !into_arg && !literal {
                 err(x.loc, "cannot borrow a temporary; bind it to a name with `let` first")
             }
             if x.op != 0 && ast.INFO[x.a].place_mut == 0 {
@@ -6166,6 +6186,12 @@ fn c_borrowed_buf(t: int) -> bool {
     return t != NO_TYPE && tk(t) == TK.Ptr && c_number_buf(types.TYPES[t].elem)
 }
 
+/** *`&string`: the wrapper passes a NUL-terminated copy (a host import its */
+/** *bytes and count); the caller keeps the string. */
+fn c_borrowed_string(t: int) -> bool {
+    return t != NO_TYPE && tk(t) == TK.Ptr && types.TYPES[t].is_mut == 0 && tk(types.TYPES[t].elem) == TK.String
+}
+
 /** *A type C's `...` reads as itself: no default promotion changes it, so */
 /** *the callee's `va_arg` type is the binding's. Narrower ints, `f32` and */
 /** *`bool` promote, and a struct by value is not portable through `...`. */
@@ -6174,7 +6200,7 @@ fn c_variadic_type(t: int) -> bool {
         return false
     }
     // A borrowed buffer is a pointer. `...` reads a pointer unchanged.
-    if tk(t) == TK.String || tk(t) == TK.Vec || c_borrowed_buf(t) {
+    if tk(t) == TK.String || tk(t) == TK.Vec || c_borrowed_buf(t) || c_borrowed_string(t) {
         return true
     }
     if !c_scalar_type(t) {
@@ -6207,7 +6233,7 @@ fn c_param_type(t: int) -> bool {
     if c_callback_type(t) {
         return true
     }
-    if tk(t) == TK.Bool || tk(t) == TK.String || c_scalar_type(t) || c_plain_struct(t) {
+    if tk(t) == TK.Bool || tk(t) == TK.String || c_borrowed_string(t) || c_scalar_type(t) || c_plain_struct(t) {
         return true
     }
     // An owned buffer, or a borrow of one. Both hand C the element pointer.
