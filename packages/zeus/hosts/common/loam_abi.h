@@ -41,7 +41,8 @@ typedef struct {
     int64_t own;
 } loam_str;
 
-/* A `[]T`: `ptr` is a refcounted buffer of `len` elements. */
+/* A `[]T`: `ptr` is a heap buffer of `len` elements (room for `cap`) with one
+   owner. */
 typedef struct {
     void *ptr;
     int64_t len;
@@ -62,7 +63,7 @@ extern char loam_jmp_msg[512];
 loam_str loam_abi_str_copy(const char *p, int64_t n);
 /* Drop one reference to a string Loam returned; the last one frees it. */
 void loam_abi_str_release(loam_str *s);
-/* Drop one reference to a vec Loam returned. */
+/* Free a vec Loam returned: the caller is its one owner. */
 void loam_abi_vec_drop(loam_vec *v);
 
 #endif /* LOAM_ABI_H */

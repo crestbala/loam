@@ -113,7 +113,7 @@ fn wl(n: i64) {
 /** *The runtime header, set aside while the rest of the unit is built: the */
 /** *integer helpers, core ops, vec pushes and vec pops go between the two, */
 /** *and which ones is known only at the end (`int_helper_defs`, */
-/** *`core_op_defs`, `vec_push_defs`, `vec_pop_defs`). */
+/** *`core_op_defs`, `vec_op_defs`). */
 let mut PRELUDE: []u8 = []u8 {}
 
 fn flush() {
@@ -544,16 +544,9 @@ fn is_ptrish(t: int) -> bool {
     return k == TK.Ptr || k == TK.Box
 }
 
-fn is_copy_vec(t: int) -> bool {
-    return tkind(t) == TK.Vec && types.is_copy(t)
-}
-
-/** *A Copy handle whose refcount the backend manages: a Copy `[]T`, and an */
-/** *owned `string`. */
+/** *A Copy handle whose refcount the backend manages: an owned `string`. A */
+/** *`[]T` has one owner, so it has none. */
 fn is_refcounted(t: int) -> bool {
-    if is_copy_vec(t) {
-        return true
-    }
     return types.string_owns && tkind(t) == TK.String
 }
 
@@ -1353,57 +1346,46 @@ fn int_helper_defs() {
     }
 }
 
-// --- vec push ----------------------------------------------------------------------------
+// --- vec push and pop ---------------------------------------------------------------------
 //
-// `loam_vec_push`, `_owned` and `_take` used to sit in the runtime header,
-// in every program. Codegen notes each variant as it writes a call and
-// defines only those, after the header and before anything that calls them.
-// The bodies are the header's C: the fast path is still `static inline`, the
-// grow and un-share path is still the out-of-line call into `loam_vec_reserve`
-// (which stays in the header, with the refcount word and copy-on-write).
+// Codegen notes each variant as it writes a call and defines only those,
+// after the core and before anything that calls them. A `[]T` has one owner:
+// a push copies the element into spare room, or grows the buffer through the
+// out-of-line `loam_vec_reserve` (the core); a pop shortens it.
 
-let mut VEC_PUSH_PLAIN: bool = false
+let mut VEC_PUSH: bool = false
 let mut VEC_PUSH_OWNED: bool = false
-let mut VEC_PUSH_TAKE: bool = false
+let mut VEC_POP: bool = false
 
-fn vec_push_reset() {
-    VEC_PUSH_PLAIN = false
+fn vec_ops_reset() {
+    VEC_PUSH = false
     VEC_PUSH_OWNED = false
-    VEC_PUSH_TAKE = false
+    VEC_POP = false
 }
 
-/** *The suffix just written (`""`, `_owned`, `_take`), noted so its definition */
-/** *is emitted. A moved element is `_take`; any other owning element is */
-/** *`_owned`; a plain element is `loam_vec_push`. */
-fn w_vec_push_name(h: int, moved: bool) {
+/** *The call of a push up to its arguments. `shares`: the element is Copy and */
+/** *owns references, so the slot takes its own (`loam_vec_push_owned`); */
+/** *otherwise the element moves in whole. */
+fn w_vec_push_name(shares: bool) {
+    VEC_PUSH = true
     w("loam_vec_push")
-    if h > 0 && moved {
-        w("_take")
-        VEC_PUSH_TAKE = true
-        note_core_op(CoreOp.VecReserveOwned)
-    } else if h > 0 {
+    if shares {
         w("_owned")
         VEC_PUSH_OWNED = true
-        note_core_op(CoreOp.VecReserveOwned)
-    } else {
-        VEC_PUSH_PLAIN = true
     }
 }
 
-fn vec_push_defs() {
-    if !VEC_PUSH_PLAIN && !VEC_PUSH_OWNED && !VEC_PUSH_TAKE {
-        return
-    }
-    w("#if defined(__GNUC__) || defined(__clang__)\n")
-    w("#define LOAM_NOINLINE __attribute__((noinline, unused))\n")
-    w("#define LOAM_LIKELY(x) __builtin_expect(!!(x), 1)\n")
-    w("#else\n")
-    w("#define LOAM_NOINLINE\n")
-    w("#define LOAM_LIKELY(x) (x)\n")
-    w("#endif\n")
-    if VEC_PUSH_PLAIN {
-        w("/* The push that grows or un-shares the buffer: out of line, so the common\n")
-        w("   push below stays small enough to inline with its element size known. */\n")
+fn vec_op_defs() {
+    if VEC_PUSH {
+        w("#if defined(__GNUC__) || defined(__clang__)\n")
+        w("#define LOAM_NOINLINE __attribute__((noinline, unused))\n")
+        w("#define LOAM_LIKELY(x) __builtin_expect(!!(x), 1)\n")
+        w("#else\n")
+        w("#define LOAM_NOINLINE\n")
+        w("#define LOAM_LIKELY(x) (x)\n")
+        w("#endif\n")
+        w("/* The push that grows the buffer: out of line, so the common push below\n")
+        w("   stays small enough to inline with its element size known. */\n")
         w("static LOAM_NOINLINE void loam_vec_push_slow(loam_vec *v, const void *elem, size_t esz,\n")
         w("                                             const char *f, int l) {\n")
         w("    if (!v) loam_panic(f, l, \"push on null array\");\n")
@@ -1412,8 +1394,8 @@ fn vec_push_defs() {
         w("    v->len++;\n")
         w("}\n")
         w("static inline void loam_vec_push(loam_vec *v, const void *elem, size_t esz, const char *f, int l) {\n")
-        w("    /* An owned buffer with room: one element copy. */\n")
-        w("    if (LOAM_LIKELY(v && v->ptr && v->len < v->cap && *loam_vec_rc(v->ptr) == 1)) {\n")
+        w("    /* Room left: one element copy. */\n")
+        w("    if (LOAM_LIKELY(v && v->len < v->cap)) {\n")
         w("        if (esz && elem) memcpy((char *)v->ptr + (size_t)v->len * esz, elem, esz);\n")
         w("        v->len++;\n")
         w("        return;\n")
@@ -1421,90 +1403,18 @@ fn vec_push_defs() {
         w("    loam_vec_push_slow(v, elem, esz, f, l);\n")
         w("}\n")
     }
-    if VEC_PUSH_OWNED || VEC_PUSH_TAKE {
-        w("static LOAM_NOINLINE void loam_vec_push_owned_slow(loam_vec *v, const void *elem, size_t esz,\n")
-        w("                                                   loam_elem_fn retain, const char *f, int l) {\n")
-        w("    loam_vec_reserve_owned(v, v->len + 1, esz, retain, f, l);\n")
-        w("    if (esz && elem) memcpy((char *)v->ptr + (size_t)v->len * esz, elem, esz);\n")
-        w("    v->len++;\n")
-        w("}\n")
-    }
     if VEC_PUSH_OWNED {
+        w("/* A Copy element that owns references: the slot takes its own. */\n")
         w("static inline void loam_vec_push_owned(loam_vec *v, const void *elem, size_t esz,\n")
         w("                                       loam_elem_fn retain, const char *f, int l) {\n")
-        w("    if (!v) loam_panic(f, l, \"push on null array\");\n")
-        w("    if (retain) retain((void *)elem);\n")
-        w("    /* An owned buffer with room: one element copy (see loam_vec_push). */\n")
-        w("    if (LOAM_LIKELY(v->ptr && v->len < v->cap && *loam_vec_rc(v->ptr) == 1)) {\n")
-        w("        if (esz && elem) memcpy((char *)v->ptr + (size_t)v->len * esz, elem, esz);\n")
-        w("        v->len++;\n")
-        w("        return;\n")
-        w("    }\n")
-        w("    loam_vec_push_owned_slow(v, elem, esz, retain, f, l);\n")
+        w("    retain((void *)elem);\n")
+        w("    loam_vec_push(v, elem, esz, f, l);\n")
         w("}\n")
     }
-    if VEC_PUSH_TAKE {
-        w("/* As loam_vec_push_owned, for an element handed over whole (a temporary or\n")
-        w("   a moved value): the slot takes the references it holds, so nothing is\n")
-        w("   retained. `retain` still copies the elements if the buffer is shared. */\n")
-        w("static inline void loam_vec_push_take(loam_vec *v, const void *elem, size_t esz,\n")
-        w("                                      loam_elem_fn retain, const char *f, int l) {\n")
-        w("    if (!v) loam_panic(f, l, \"push on null array\");\n")
-        w("    if (LOAM_LIKELY(v->ptr && v->len < v->cap && *loam_vec_rc(v->ptr) == 1)) {\n")
-        w("        if (esz && elem) memcpy((char *)v->ptr + (size_t)v->len * esz, elem, esz);\n")
-        w("        v->len++;\n")
-        w("        return;\n")
-        w("    }\n")
-        w("    loam_vec_push_owned_slow(v, elem, esz, retain, f, l);\n")
-        w("}\n")
-    }
-}
-
-// --- vec pop -----------------------------------------------------------------------------
-//
-// `loam_vec_pop` and `_owned` left the runtime header the same way push did.
-// The body calls `loam_vec_unique` (in the header, beside `loam_vec_reserve`)
-// or `loam_vec_unique_owned` (a core op, noted with the pop).
-
-let mut VEC_POP_PLAIN: bool = false
-let mut VEC_POP_OWNED: bool = false
-
-fn vec_pop_reset() {
-    VEC_POP_PLAIN = false
-    VEC_POP_OWNED = false
-}
-
-/** *`loam_vec_pop` or `loam_vec_pop_owned`, noted so its definition is emitted. */
-fn w_vec_pop_name(h: int) {
-    w("loam_vec_pop")
-    if h > 0 {
-        w("_owned")
-        VEC_POP_OWNED = true
-        note_core_op(CoreOp.VecUniqueOwned)
-    } else {
-        VEC_POP_PLAIN = true
-    }
-}
-
-fn vec_pop_defs() {
-    if VEC_POP_PLAIN {
+    if VEC_POP {
+        w("/* The element moves to `out`: its slot is past `len` now. */\n")
         w("static inline void loam_vec_pop(loam_vec *v, void *out, size_t esz, const char *f, int l) {\n")
         w("    if (!v || v->len <= 0) loam_panic(f, l, \"pop from empty array\");\n")
-        w("    loam_vec_unique(v, esz, f, l);\n")
-        w("    v->len--;\n")
-        w("    if (esz && out) memcpy(out, (char *)v->ptr + (size_t)v->len * esz, esz);\n")
-        w("}\n")
-    }
-    if VEC_POP_OWNED {
-        w("/* Pop an element that owns a string. The copy-on-write reallocation retains\n")
-        w("   every element it duplicates, so the popped slot's own reference transfers to\n")
-        w("   `out` (the slot is now past `len`, so the buffer never releases it) and the\n")
-        w("   remaining elements stay owned by the buffer. Without the retain hook the\n")
-        w("   shared element is released by both buffers. */\n")
-        w("static inline void loam_vec_pop_owned(loam_vec *v, void *out, size_t esz, loam_elem_fn retain,\n")
-        w("                                      const char *f, int l) {\n")
-        w("    if (!v || v->len <= 0) loam_panic(f, l, \"pop from empty array\");\n")
-        w("    loam_vec_unique_owned(v, esz, retain, f, l);\n")
         w("    v->len--;\n")
         w("    if (esz && out) memcpy(out, (char *)v->ptr + (size_t)v->len * esz, esz);\n")
         w("}\n")
@@ -1513,28 +1423,21 @@ fn vec_pop_defs() {
 
 // --- moves, copies and drops of owning values ---------------------------------------------
 //
-// Box and vec moves, the Box free, the string and vec retains, the owned-vec
-// drop, copy-on-write and reserve of owning elements, and the constant table
-// used to sit in the runtime header, in every program. Codegen notes each one
-// as it writes a call (`core_op`) and defines only those, after the header.
-// The bodies are the header's C. They call only what stays there
-// (`loam_vec_new`, `loam_vec_rc`, `loam_vec_reserve`, `loam_vec_grown_cap`,
-// `loam_str_rc`, `loam_alloc_note`, `loam_panic`) and each other
-// (`loam_vec_reserve_owned` calls `loam_vec_unique_owned`, defined first).
-// A fn value owns its env. `loam_fn_drop` in the core releases it.
+// Codegen notes each one as it writes a call (`core_op`) and defines only
+// those, after the core. They call only what stays there (`loam_vec_new`,
+// `loam_vec_reserve`, `loam_str_rc`, `loam_alloc_note`, `loam_panic`). A
+// `[]T` has one owner, so it has no retain. A fn value owns its env, which
+// `loam_fn_drop` in the core releases.
 
 enum CoreOp {
     MovePtr = 0,
     VecMove = 1,
-    VecRetain = 2,
-    VecDropOwned = 3,
-    VecOf = 4,
-    Drop = 5,
-    StrRetain = 6,
-    VecUniqueOwned = 7,
-    VecReserveOwned = 8,
+    VecDropOwned = 2,
+    VecOf = 3,
+    Drop = 4,
+    StrRetain = 5,
 }
-const CORE_OPS: int = 9
+const CORE_OPS: int = 6
 
 /** *`CORE_OP_USED[op]`: a call to that op was written. */
 let mut CORE_OP_USED: []bool = []bool {}
@@ -1552,8 +1455,6 @@ fn core_op_name(op: int) -> string {
             return "loam_move_ptr"
         case CoreOp.VecMove:
             return "loam_vec_move"
-        case CoreOp.VecRetain:
-            return "loam_vec_retain"
         case CoreOp.VecDropOwned:
             return "loam_vec_drop_owned"
         case CoreOp.VecOf:
@@ -1562,24 +1463,17 @@ fn core_op_name(op: int) -> string {
             return "loam_drop"
         case CoreOp.StrRetain:
             return "loam_str_retain"
-        case CoreOp.VecUniqueOwned:
-            return "loam_vec_unique_owned"
-        case CoreOp.VecReserveOwned:
-            return "loam_vec_reserve_owned"
     }
     fatal("internal: no core op {{op}}")
     return ""
 }
 
-/** *Note `op` (and the op its body calls) so its definition is emitted. */
+/** *Note `op` so its definition is emitted. */
 fn note_core_op(op: int) {
     if CORE_OP_USED.len == 0 {
         core_ops_reset()
     }
     CORE_OP_USED[op] = true
-    if op == CoreOp.VecReserveOwned {
-        CORE_OP_USED[CoreOp.VecUniqueOwned] = true
-    }
 }
 
 /** *The C name of `op`, noted so its definition is emitted. */
@@ -1612,42 +1506,14 @@ fn core_op_def(op: int) {
             w("    return v;\n")
             w("}\n")
             break
-        case CoreOp.VecRetain:
-            w("static inline loam_vec loam_vec_retain(const loam_vec *src) {\n")
-            w("    loam_vec v = loam_vec_new();\n")
-            w("    if (!src) return v;\n")
-            w("    v = *src;\n")
-            w("    if (v.ptr) (*loam_vec_rc(v.ptr))++;\n")
-            w("    return v;\n")
-            w("}\n")
-            break
         case CoreOp.VecDropOwned:
-            w("/* Drop one reference to a buffer whose elements own strings: only the\n")
-            w("   last reference releases them, so a shared parameter's drop leaves the\n")
-            w("   slots its caller still reads. */\n")
+            w("/* Drop a buffer whose elements own something: release each, then free. */\n")
             w("static inline void loam_vec_drop_owned(loam_vec *v, size_t esz, loam_elem_fn release) {\n")
-            w("    int64_t *rc;\n")
-            w("    int64_t i, n;\n")
+            w("    int64_t i;\n")
             w("    if (!v) return;\n")
-            w("    if (!v->ptr) {\n")
-            w("        v->len = 0;\n")
-            w("        v->cap = 0;\n")
-            w("        return;\n")
-            w("    }\n")
-            w("    rc = loam_vec_rc(v->ptr);\n")
-            w("    if (--(*rc) > 0) {\n")
-            w("        v->ptr = NULL;\n")
-            w("        v->len = 0;\n")
-            w("        v->cap = 0;\n")
-            w("        return;\n")
-            w("    }\n")
-            w("    n = v->len;\n")
             w("    if (release)\n")
-            w("        for (i = 0; i < n; i++) release((char *)v->ptr + (size_t)i * esz);\n")
-            w("    free(rc);\n")
-            w("    v->ptr = NULL;\n")
-            w("    v->len = 0;\n")
-            w("    v->cap = 0;\n")
+            w("        for (i = 0; i < v->len; i++) release((char *)v->ptr + (size_t)i * esz);\n")
+            w("    loam_vec_drop(v);\n")
             w("}\n")
             break
         case CoreOp.VecOf:
@@ -1683,60 +1549,6 @@ fn core_op_def(op: int) {
             w("#if defined(__GNUC__) && !defined(__clang__)\n")
             w("#pragma GCC diagnostic pop\n")
             w("#endif\n")
-            break
-        case CoreOp.VecUniqueOwned:
-            w("/* Un-share a buffer whose elements own strings: the copy retains every\n")
-            w("   element it duplicates. */\n")
-            w("static inline void loam_vec_unique_owned(loam_vec *v, size_t esz, loam_elem_fn retain,\n")
-            w("                                         const char *f, int l) {\n")
-            w("    int64_t *rc;\n")
-            w("    void *raw;\n")
-            w("    size_t bytes;\n")
-            w("    int64_t i;\n")
-            w("    if (!v || !v->ptr) return;\n")
-            w("    rc = loam_vec_rc(v->ptr);\n")
-            w("    if (*rc <= 1) return;\n")
-            w("    bytes = sizeof(int64_t) + (esz ? (size_t)v->cap * esz : 1);\n")
-            w("    raw = malloc(bytes);\n")
-            w("    if (!raw) loam_panic(f, l, \"out of memory\");\n")
-            w("    loam_alloc_note(bytes);\n")
-            w("    *(int64_t *)raw = 1;\n")
-            w("    if (v->len > 0 && esz) {\n")
-            w("        memcpy((char *)raw + sizeof(int64_t), v->ptr, (size_t)v->len * esz);\n")
-            w("        if (retain)\n")
-            w("            for (i = 0; i < v->len; i++)\n")
-            w("                retain((char *)raw + sizeof(int64_t) + (size_t)i * esz);\n")
-            w("    }\n")
-            w("    (*rc)--;\n")
-            w("    v->ptr = (char *)raw + sizeof(int64_t);\n")
-            w("}\n")
-            break
-        case CoreOp.VecReserveOwned:
-            w("static inline void loam_vec_reserve_owned(loam_vec *v, int64_t n, size_t esz,\n")
-            w("                                          loam_elem_fn retain, const char *f, int l) {\n")
-            w("    int64_t cap;\n")
-            w("    void *raw;\n")
-            w("    if (!v) return;\n")
-            w("    /* As loam_vec_reserve: a writer past `len` must own the buffer. */\n")
-            w("    loam_vec_unique_owned(v, esz, retain, f, l);\n")
-            w("    if (n <= v->cap) return;\n")
-            w("    cap = loam_vec_grown_cap(v->cap, n, esz, f, l);\n")
-            w("    if (!v->ptr) {\n")
-            w("        raw = malloc(sizeof(int64_t) + (esz ? (size_t)cap * esz : 1));\n")
-            w("        if (!raw) loam_panic(f, l, \"out of memory\");\n")
-            w("        loam_alloc_note((size_t)cap * esz);\n")
-            w("        *(int64_t *)raw = 1;\n")
-            w("        v->ptr = (char *)raw + sizeof(int64_t);\n")
-            w("        v->cap = cap;\n")
-            w("        return;\n")
-            w("    }\n")
-            w("    raw = realloc((char *)v->ptr - sizeof(int64_t),\n")
-            w("                  sizeof(int64_t) + (esz ? (size_t)cap * esz : 1));\n")
-            w("    if (!raw) loam_panic(f, l, \"out of memory\");\n")
-            w("    loam_alloc_note((size_t)cap * esz);\n")
-            w("    v->ptr = (char *)raw + sizeof(int64_t);\n")
-            w("    v->cap = cap;\n")
-            w("}\n")
             break
     }
 }
@@ -2197,13 +2009,8 @@ fn rt_verb_def(gi: int) {
             w("    return loam_str_owned(p, n);\n")
             w("}\n")
             w("\n")
-            w("/** `string_from_bytes` for a `[]u8` that was moved in. A vec and a string\n")
-            w(" *  share a layout, so a buffer with room for the NUL becomes the string. */\n")
+            w("/** `string_from_bytes` for a `[]u8` that was moved in: freed here. */\n")
             w("static inline loam_str loam_string_adopt_u8(loam_vec b) {\n")
-            w("    if (b.ptr && b.cap > b.len) {\n")
-            w("        ((char *)b.ptr)[b.len] = 0;\n")
-            w("        return loam_str_owned((char *)b.ptr, b.len);\n")
-            w("    }\n")
             w("    loam_str s = loam_string_from_u8(b);\n")
             w("    loam_vec_drop(&b);\n")
             w("    return s;\n")
@@ -2221,8 +2028,7 @@ fn rt_verb_def(gi: int) {
             w("}\n")
             w("\n")
             w("static inline void loam_buf_push_bytes(loam_vec *b, const loam_vec *src) {\n")
-            w("    /* The borrow rules keep `src` from being `b`; a copy-on-write sibling of\n")
-            w("       `b` keeps its own reference, so its bytes outlive the reserve below. */\n")
+            w("    /* The borrow rules keep `src` from being `b`. */\n")
             w("    if (!b || !src || !src->ptr || src->len <= 0) return;\n")
             w("    int64_t n = src->len;\n")
             w("    loam_vec_reserve(b, b->len + n, 1, \"buf.push_bytes\", 0);\n")
@@ -2244,12 +2050,11 @@ fn rt_verb_def(gi: int) {
             w("}\n")
             w("\n")
             w("/* `buf.with_len(n)`: one allocation of `n` zeroed bytes, for a buffer C fills\n")
-            w("   (`fread`, `getcwd`), instead of a push loop's check per byte. The spare\n")
-            w("   byte keeps `string_from_bytes` copy-free when `n` is a power of two. */\n")
+            w("   (`fread`, `getcwd`), instead of a push loop's check per byte. */\n")
             w("static inline loam_vec loam_buf_with_len(int64_t n) {\n")
             w("    loam_vec v = loam_vec_new();\n")
             w("    if (n > 0) {\n")
-            w("        loam_vec_reserve(&v, n + 1, 1, \"buf.with_len\", 0);\n")
+            w("        loam_vec_reserve(&v, n, 1, \"buf.with_len\", 0);\n")
             w("        memset(v.ptr, 0, (size_t)n);\n")
             w("        v.len = n;\n")
             w("    }\n")
@@ -2540,7 +2345,7 @@ fn rt_verb_def(gi: int) {
             w("static inline loam_vec loam_sys_read_fd(int64_t fd, int64_t n) {\n")
             w("    loam_vec v = loam_vec_new();\n")
             w("    if (n <= 0) return v;\n")
-            w("    loam_vec_reserve(&v, n + 1, 1, \"sys.read_fd\", 0);\n")
+            w("    loam_vec_reserve(&v, n, 1, \"sys.read_fd\", 0);\n")
             w("    while (v.len < n) {\n")
             w("        ssize_t r = read((int)fd, (char *)v.ptr + v.len, (size_t)(n - v.len));\n")
             w("        if (r < 0 && errno == EINTR) continue;\n")
@@ -3492,8 +3297,6 @@ fn drop_place(pl: string, t: int, ind: int) {
         let e = types.TYPES[t].elem
         let h = elem_hook(e)
         if h > 0 {
-            // The buffer owns its elements: they go only when this handle
-            // frees it.
             indent(ind)
             w("{{core_op(CoreOp.VecDropOwned)}}(&{{pl}}, sizeof({{ctype(e)}}), loam_elem_release_{{h}});\n")
             return
@@ -3530,11 +3333,14 @@ fn drop_place(pl: string, t: int, ind: int) {
     }
 }
 
-/** *Take a reference for every owning leaf of `pl` the callee or the new */
-/** *owner will drop. */
+/** *Take a reference for every owning leaf of the Copy value `pl` that the */
+/** *callee or the new owner will drop. */
 fn nested_keeps(pl: string, t: int, ind: int) {
     if t == NO_TYPE || !needs_drop(t) {
         return
+    }
+    if !types.is_copy(t) {
+        fatal("internal: a {{types.type_name(t)}} has one owner; nothing keeps a second reference to {{pl}}")
     }
     let cn = own_helper_for(t)
     if cn.len > 0 {
@@ -3546,28 +3352,6 @@ fn nested_keeps(pl: string, t: int, ind: int) {
     if k == TK.String {
         indent(ind)
         w("{{core_op(CoreOp.StrRetain)}}({{pl}});\n")
-        return
-    }
-    if k == TK.Vec {
-        // A `[]T` of non-Copy elements is moved in, never shared.
-        if !types.is_copy(t) {
-            return
-        }
-        indent(ind)
-        w("{{core_op(CoreOp.VecRetain)}}(&{{pl}});\n")
-        let e = types.TYPES[t].elem
-        // Elements belong to the buffer, so a copy shares them.
-        if elem_hook(e) > 0 {
-            return
-        }
-        if e != NO_TYPE && needs_drop(e) {
-            let cn2 = ctype(e)
-            indent(ind)
-            w("{ int64_t _di; for (_di = 0; _di < {{pl}}.len; _di++) {\n")
-            nested_keeps("(({{cn2}} *){{pl}}.ptr)[_di]", e, ind + 1)
-            indent(ind)
-            w("} }\n")
-        }
         return
     }
     if k == TK.Array {
@@ -3585,48 +3369,6 @@ fn nested_keeps(pl: string, t: int, ind: int) {
         for i in 0..types.TYPES[t].field_types.len {
             if needs_drop(types.TYPES[t].field_types[i]) {
                 nested_keeps("{{pl}}.{{cid(types.TYPES[t].field_names[i])}}", types.TYPES[t].field_types[i], ind)
-            }
-        }
-    }
-}
-
-/** *Clear the `Box` / fn leaves a call adopted, so the caller's own drop */
-/** *does not release them again; a retained `[]T` leaf stays. */
-fn nested_transfers(pl: string, t: int, ind: int) {
-    if t == NO_TYPE || !needs_drop(t) {
-        return
-    }
-    let k = types.TYPES[t].kind
-    if k == TK.Box {
-        indent(ind)
-        w("{{pl}} = NULL;\n")
-        return
-    }
-    if k == TK.Proc {
-        indent(ind)
-        w("{{pl}}.fn = NULL; {{pl}}.env = NULL; {{pl}}.drop = NULL;\n")
-        return
-    }
-    if k == TK.Vec {
-        return
-    }
-    if k == TK.Array {
-        let e = types.TYPES[t].elem
-        if e != NO_TYPE && needs_drop(e) {
-            indent(ind)
-            w("{ int64_t _ti; for (_ti = 0; _ti < {{types.TYPES[t].array_len}}; _ti++) {\n")
-            nested_transfers("{{pl}}[_ti]", e, ind + 1)
-            indent(ind)
-            w("} }\n")
-        }
-        return
-    }
-    if k == TK.Struct {
-        let names = &types.TYPES[t].field_names
-        let fts = &types.TYPES[t].field_types
-        for i in 0..fts.len {
-            if needs_drop(fts[i]) {
-                nested_transfers("{{pl}}.{{cid(names[i])}}", fts[i], ind)
             }
         }
     }
@@ -3668,10 +3410,10 @@ fn call_arg_type(x: &Inst, k: int) -> int {
     return at
 }
 
-/** *An argument the caller keeps a reference for across the call. */
+/** *An argument the caller keeps a reference for across the call: a Copy value */
+/** *that owns strings. A plain string is borrowed; any other owner moves. */
 fn arg_kept(at: int) -> bool {
-    let k = tkind(at)
-    return at != NO_TYPE && needs_drop(at) && k != TK.String && !types.arg_transfers(at)
+    return at != NO_TYPE && needs_drop(at) && tkind(at) != TK.String && types.is_copy(at)
 }
 
 fn hook_suffix(h: int) {
@@ -3719,14 +3461,6 @@ fn store(x: &Inst) {
     if aop.len > 0 {
         place(x.place)
         w(" {{aop}} {{lv(x.a)}};\n")
-    } else if k == TK.Vec && types.is_copy(x.ty) {
-        w("{\n        loam_vec _repl = ")
-        place(x.place)
-        w(";\n        ")
-        place(x.place)
-        w(" = {{core_op(CoreOp.VecRetain)}}(&{{lv(x.a)}});\n")
-        drop_place("_repl", x.ty, 1)
-        w("    }\n")
     } else if k == TK.String && types.string_owns {
         w("{\n        loam_str _repl = ")
         place(x.place)
@@ -3857,11 +3591,7 @@ fn builtin_call(x: &Inst) -> bool {
         }
         w("{{d}} = loam_arena_sig_new_zero(loam_arena_sig_reserve());\n")
         indent(1)
-        if is_copy_vec(vt) {
-            w("{ loam_vec _sigv = {{core_op(CoreOp.VecRetain)}}(&{{a0}}); ")
-            sig_bind_vec(vt, d, "_sigv")
-            w(" }\n")
-        } else if tkind(vt) == TK.Vec {
+        if tkind(vt) == TK.Vec {
             // A linear list moves in: the cell is its one owner and frees it.
             w("{ loam_vec _sigv = {{a0}}; ")
             sig_bind_vec(vt, d, "_sigv")
@@ -3917,10 +3647,7 @@ fn builtin_call(x: &Inst) -> bool {
         let d = lv(x.dst)
         sig_get(x.ty, lv(arg_of(x, 0)), d)
         wc('\n')
-        if is_copy_vec(x.ty) {
-            indent(1)
-            w("{{d}} = {{core_op(CoreOp.VecRetain)}}(&{{d}});\n")
-        } else if is_refcounted(x.ty) {
+        if is_refcounted(x.ty) {
             indent(1)
             w("{{core_op(CoreOp.StrRetain)}}({{d}});\n")
         } else if tkind(x.ty) == TK.Struct && needs_drop(x.ty) {
@@ -3938,23 +3665,6 @@ fn builtin_call(x: &Inst) -> bool {
         let v = lv(a1)
         if tkind(vt) == TK.Int && types.TYPES[vt].bits == 32 {
             w("loam_arena_store_sig({{s}}, {{v}});\n")
-        } else if is_copy_vec(vt) {
-            w("if (")
-            sig_changed(vt, s, v)
-            w(") {\n")
-            indent(2)
-            w("loam_vec _old; ")
-            sig_get(vt, s, "_old")
-            wc('\n')
-            indent(2)
-            w("loam_vec _new = {{core_op(CoreOp.VecRetain)}}(&{{v}}); ")
-            sig_bind_vec(vt, s, "_new")
-            w("\n")
-            drop_place("_old", vt, 2)
-            indent(2)
-            w("loam_arena_note_write({{s}});\n")
-            indent(1)
-            w("}\n")
         } else if tkind(vt) == TK.Vec {
             // A linear list moves in and the cell drops the one it held. An
             // equal list is not taken, so the store drops it.
@@ -4039,18 +3749,13 @@ fn builtin_call(x: &Inst) -> bool {
         let a0 = lv(arg_of(x, 0))
         // The table lives in `std:async` (R3.1): alloc the slot in Loam,
         // then move the bytes. `memcpy` is libc, always linked.
-        if is_copy_vec(x.ty) {
-            w("{ loam_vec _fv = {{core_op(CoreOp.VecRetain)}}(&{{a0}}); {{lv(x.dst)}} = loam_async_fut_alloc(sizeof(_fv), {{handle_key(x.ty)}}); ")
-            w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{lv(x.dst)}}), &_fv, sizeof(_fv)); }\n")
-        } else {
-            w("{{lv(x.dst)}} = loam_async_fut_alloc(sizeof(")
-            w_ctype(x.ty)
-            w("), {{handle_key(x.ty)}});\n")
-            indent(1)
-            w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{lv(x.dst)}}), &{{a0}}, sizeof(")
-            w_ctype(x.ty)
-            w("));\n")
-        }
+        w("{{lv(x.dst)}} = loam_async_fut_alloc(sizeof(")
+        w_ctype(x.ty)
+        w("), {{handle_key(x.ty)}});\n")
+        indent(1)
+        w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{lv(x.dst)}}), &{{a0}}, sizeof(")
+        w_ctype(x.ty)
+        w("));\n")
         return true
     }
     if name == "loam_fut_load" && x.nargs >= 1 && has_dst {
@@ -4062,10 +3767,6 @@ fn builtin_call(x: &Inst) -> bool {
         w(")); } else { memset(&{{d}}, 0, sizeof(")
         w_ctype(x.ty)
         w(")); } }\n")
-        if is_copy_vec(x.ty) {
-            indent(1)
-            w("{{d}} = {{core_op(CoreOp.VecRetain)}}(&{{d}});\n")
-        }
         return true
     }
     if name == "loam_fut_store" && x.nargs >= 2 {
@@ -4078,18 +3779,10 @@ fn builtin_call(x: &Inst) -> bool {
         let v = lv(a1)
         // A dead id is a no-op (as before); a live one checks S0, moves the
         // bytes, and marks ready.
-        if is_copy_vec(vt) {
-            let key = handle_key(vt)
-            w("{ if (loam_async_fut_live({{s}})) { loam_async_fut_check({{s}}, {{key}}); ")
-            w("loam_vec _old; memcpy(&_old, (char *)loam_async_fut_data.ptr + loam_async_fut_off({{s}}), sizeof(_old)); ")
-            w("loam_vec _new = {{core_op(CoreOp.VecRetain)}}(&{{v}}); memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{s}}), &_new, sizeof(_new)); ")
-            w("loam_vec_drop(&_old); loam_async_fut_mark_ready({{s}}); } }\n")
-        } else {
-            w("{ if (loam_async_fut_live({{s}})) { loam_async_fut_check({{s}}, {{handle_key(vt)}}); ")
-            w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{s}}), &{{v}}, sizeof(")
-            w_ctype(vt)
-            w(")); loam_async_fut_mark_ready({{s}}); } }\n")
-        }
+        w("{ if (loam_async_fut_live({{s}})) { loam_async_fut_check({{s}}, {{handle_key(vt)}}); ")
+        w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{s}}), &{{v}}, sizeof(")
+        w_ctype(vt)
+        w(")); loam_async_fut_mark_ready({{s}}); } }\n")
         return true
     }
     if name == "loam_fut_ready" && x.nargs >= 1 && has_dst {
@@ -4153,10 +3846,14 @@ fn builtin_call(x: &Inst) -> bool {
         let amp = if tkind(local_ty(a0)) == TK.Vec { "&" } else { "" }
         let h = elem_hook(x.ty)
         // A moved element's references go to the slot as they are.
-        w_vec_push_name(h, (x.bits & ir.I_MOVED) != 0)
+        let shares = h > 0 && (x.bits & ir.I_MOVED) == 0
+        if shares && !types.is_copy(x.ty) {
+            fatal("internal: a push copies a {{types.type_name(x.ty)}}, which has one owner")
+        }
+        w_vec_push_name(shares)
         w("({{amp}}{{lv(a0)}}, &{{lv(arg_of(x, 1))}}, sizeof(")
         w_ctype(x.ty)
-        hook_suffix(h)
+        hook_suffix(if shares { h } else { 0 })
         ir_loc(x.file, x.line)
         w(");\n")
         return true
@@ -4169,12 +3866,10 @@ fn builtin_call(x: &Inst) -> bool {
         if is_ptrish(vt) {
             vt = types.TYPES[vt].elem
         }
-        let et = if tkind(vt) == TK.Vec && types.TYPES[vt].elem != NO_TYPE { types.TYPES[vt].elem } else { x.ty }
-        let h = elem_hook(et)
-        w_vec_pop_name(h)
-        w("({{amp}}{{lv(a0)}}, &{{lv(x.dst)}}, sizeof(")
+        VEC_POP = true
+        w("loam_vec_pop({{amp}}{{lv(a0)}}, &{{lv(x.dst)}}, sizeof(")
         w_ctype(x.ty)
-        hook_suffix(h)
+        w("), ")
         ir_loc(x.file, x.line)
         w(");\n")
         return true
@@ -4246,16 +3941,6 @@ fn call_inst(x: &Inst) {
         w(");\n")
     }
     if nkeep > 0 {
-        // After the call: the callee owns the handles it adopted.
-        for k in 0..x.nargs {
-            let at = call_arg_type(x, k)
-            if at == NO_TYPE || !needs_drop(at) {
-                continue
-            }
-            if !types.arg_transfers(at) {
-                nested_transfers(lv(arg_of(x, k)), at, 2)
-            }
-        }
         w("    }\n")
     }
 }
@@ -4355,22 +4040,18 @@ fn array_lit(x: &Inst) {
         w("}\n")
     } else if tkind(x.ty) == TK.Vec {
         let e = types.TYPES[x.ty].elem
-        let h = elem_hook(e)
+        // A Copy owning element keeps its source's reference and the slot
+        // takes its own; any other moves in whole.
+        let h = if types.is_copy(e) { elem_hook(e) } else { 0 }
         w("{{d}} = loam_vec_new();\n")
         for k in 0..x.nargs {
-            let a = arg_of(x, k)
             indent(1)
-            w_vec_push_name(h, false)
-            w("(&{{d}}, &{{lv(a)}}, sizeof(")
+            w_vec_push_name(h > 0)
+            w("(&{{d}}, &{{lv(arg_of(x, k))}}, sizeof(")
             w_ctype(e)
             hook_suffix(h)
             ir_loc(x.file, x.line)
             w(");\n")
-            // An owning element's source keeps its own reference (the push
-            // took one for the slot); a plain element is moved.
-            if h == 0 && a >= 0 && a < LV.len && needs_drop(local_ty(a)) {
-                steal(lv(a), local_ty(a), 1)
-            }
         }
     } else {
         for k in 0..x.nargs {
@@ -4418,9 +4099,7 @@ fn clos_inst(x: &Inst) {
         let aid = arg_of(x, k)
         let global_cap = aid >= 0 && (ir.LOCALS[ir.FNS[CF].locals + aid].flags & ir.L_GLOBAL) != 0
         indent(2)
-        if is_copy_vec(ct) {
-            w("_ce->{{fnm}} = {{core_op(CoreOp.VecRetain)}}(&{{a}});\n")
-        } else if ct != NO_TYPE && !types.is_copy(ct) && needs_drop(ct) && !global_cap {
+        if types.has_one_owner(ct) && !global_cap {
             // A non-Copy owned capture is moved into the env.
             w("_ce->{{fnm}} = {{a}};\n")
             steal(a, ct, 2)
@@ -4429,8 +4108,8 @@ fn clos_inst(x: &Inst) {
         } else {
             w("_ce->{{fnm}} = {{a}};\n")
             // The env outlives the frame that captured it: its own reference
-            // to every []T the capture reaches. A bare fn pointer has none.
-            if ct != NO_TYPE && needs_drop(ct) && !types.arg_transfers(ct) && types.is_copy(ct) {
+            // to every string the capture reaches. A bare fn pointer has none.
+            if ct != NO_TYPE && needs_drop(ct) && types.is_copy(ct) {
                 nested_keeps("_ce->{{fnm}}", ct, 2)
             }
         }
@@ -5504,7 +5183,10 @@ fn own_helpers() {
             continue
         }
         let cn = SE_NAMES[i]
-        w("static void loam_keep__{{cn}}({{cn}} *p);\n")
+        // A value that is not Copy only moves: it has no keep.
+        if types.is_copy(SE_TYPES[i]) {
+            w("static void loam_keep__{{cn}}({{cn}} *p);\n")
+        }
         w("static void loam_rel__{{cn}}({{cn}} *p);\n")
         w("static void loam_steal__{{cn}}({{cn}} *p);\n")
     }
@@ -5514,7 +5196,8 @@ fn own_helpers() {
         }
         let t = SE_TYPES[i]
         let cn = SE_NAMES[i]
-        for k in 0..3 {
+        let first = if types.is_copy(t) { 0 } else { 1 }
+        for k in first..3 {
             let what = if k == 0 { "keep" } else if k == 1 { "rel" } else { "steal" }
             w("__attribute__((unused)) static void loam_{{what}}__{{cn}}({{cn}} *p) {\n")
             for f in 0..types.TYPES[t].field_types.len {
@@ -5695,7 +5378,6 @@ fn c_bindings() {
                 } else if pk == TK.Vec {
                     w("{{cid(param_name(d, k))}}.ptr")
                 } else if c_borrowed_buf(pt) {
-                    // No retain on the way in: the caller still owns the buffer.
                     w("{{cid(param_name(d, k))}}->ptr")
                 } else if pk == TK.Proc {
                     w("{{cid(param_name(d, k))}}.fn")
@@ -5712,8 +5394,8 @@ fn c_bindings() {
                 if pk == TK.String && !host_import {
                     w("    if (_cs{{k}} != _cb{{k}}) free(_cs{{k}});\n")
                 } else if pk == TK.Vec {
-                    // An owned buffer was retained by the caller. A borrowed
-                    // one (`&[]T` / `&mut []T`) is not: C only saw `->ptr`.
+                    // An owned buffer moved in. A borrowed one (`&[]T` /
+                    // `&mut []T`) stays the caller's: C only saw `->ptr`.
                     w("    loam_vec_drop(&{{cid(param_name(d, k))}});\n")
                 }
             }
@@ -5831,8 +5513,7 @@ fn emit_c() {
     w("/* Generated by loam */\n")
     copy_runtime()
     int_helpers_reset()
-    vec_push_reset()
-    vec_pop_reset()
+    vec_ops_reset()
     core_ops_reset()
     rt_verbs_reset()
     PRELUDE = take(OUT)
@@ -6132,15 +5813,13 @@ fn emit_c() {
         let hcn = ctype(ht)
         let id = h + 1
         shard_mark("loam_elem_{{id}}")
-        w("{{unit_static()}}void loam_elem_retain_{{id}}(void *p) {\n")
+        // A non-Copy element only moves, so nothing retains one.
         if types.is_copy(ht) {
+            w("{{unit_static()}}void loam_elem_retain_{{id}}(void *p) {\n")
             w("    {{hcn}} *_e = ({{hcn}} *)p;\n")
             nested_keeps("(*_e)", ht, 1)
-        } else {
-            // A non-Copy element only moves, so nothing retains one.
-            w("    (void)p;\n")
+            w("}\n")
         }
-        w("}\n")
         w("{{unit_static()}}void loam_elem_release_{{id}}(void *p) {\n")
         w("    {{hcn}} *_e = ({{hcn}} *)p;\n")
         drop_place("(*_e)", ht, 1)
@@ -6166,8 +5845,7 @@ fn emit_c() {
     core_op_defs()
     rt_verb_defs()
     host_abi_defs()
-    vec_push_defs()
-    vec_pop_defs()
+    vec_op_defs()
     wasm_libc_defs()
     buf.push_bytes(&mut OUT, &body)
     flush()

@@ -87,7 +87,7 @@ the two hid each other. Both halves are fixed, and the
    There are likely more. `nob fuzz-borrow` exists (ASan over generated
    programs) but is run by hand, and only on borrowck.
 2. **Trusted C.** The C core codegen writes into every program
-   (`compiler/rtcore.loam`, 424 lines, plus about 1,100 lines of templates it
+   (`compiler/rtcore.loam`, 387 lines, plus about 960 lines of templates it
    emits only when called) and the host C (about 6,250 lines under
    `packages/zeus/hosts`) carry every safety guarantee. The generated C
    trusts them, and nothing fuzzes them. `nob trusted` counts both.
