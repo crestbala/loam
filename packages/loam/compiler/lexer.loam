@@ -108,6 +108,23 @@ fn lexer_new(src: string) -> Lexer {
     return Lexer { src: src, pos: 0, line: 1, col: 1 }
 }
 
+/** *Where a lexer is in its source: `rewind` returns to it. */
+struct LexMark {
+    pos: int,
+    line: int,
+    col: int,
+}
+
+fn mark(l: &Lexer) -> LexMark {
+    return LexMark { pos: l.pos, line: l.line, col: l.col }
+}
+
+fn rewind(l: &mut Lexer, m: LexMark) {
+    l.pos = m.pos
+    l.line = m.line
+    l.col = m.col
+}
+
 /** *The byte at `i`, or 0 past the end (the C lexer's NUL terminator). */
 fn at(l: &Lexer, i: int) -> int {
     if i < l.src.len {
@@ -220,7 +237,7 @@ fn is_xdigit(c: int) -> bool {
 }
 
 /** *The source bytes `[start, start + len)` spell `kw`. */
-fn word_is(l: &Lexer, start: int, len: int, kw: string) -> bool {
+fn word_is(l: &Lexer, start: int, len: int, kw: &string) -> bool {
     if len != kw.len {
         return false
     }

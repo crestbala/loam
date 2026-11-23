@@ -42,8 +42,8 @@ fn local_ref(b: &mut []u8, local: int) {
     buf.push_int(b, local)
 }
 
-fn text_or(index: int, fallback: string) -> string {
-    return if index == ir.NONE { fallback } else { ir.TEXTS[index] }
+fn text_or(index: int, fallback: &string) -> string {
+    return if index == ir.NONE { "{{fallback}}" } else { "{{ir.TEXTS[index]}}" }
 }
 
 fn put_place(b: &mut []u8, p: int) {
@@ -51,13 +51,13 @@ fn put_place(b: &mut []u8, p: int) {
         buf.push_str(b, "<null>")
         return
     }
-    let x = ir.PLACES[p]
+    let x = &ir.PLACES[p]
     if x.kind == PlaceKind.Local {
         local_ref(b, x.local)
     } else if x.kind == PlaceKind.Field {
         put_place(b, x.base)
         push(b, u8('.'))
-        buf.push_str(b, x.field)
+        buf.push_str(b, ir.TEXTS[x.field])
     } else if x.kind == PlaceKind.Index {
         put_place(b, x.base)
         buf.push_str(b, "[%")
@@ -284,7 +284,7 @@ fn print_ir(b: &mut []u8) {
     for f in 0..ir.FNS.len {
         let fx = &ir.FNS[f]
         buf.push_str(b, "fn ")
-        buf.push_str(b, if fx.has_cname { fx.cname } else { fx.name })
+        buf.push_str(b, if fx.has_cname { &fx.cname } else { &fx.name })
         buf.push_str(b, "  ; ")
         buf.push_int(b, fx.nlocals)
         buf.push_str(b, " locals, ")
@@ -295,10 +295,10 @@ fn print_ir(b: &mut []u8) {
         }
         push(b, u8('\n'))
         for l in 0..fx.nlocals {
-            let lo = ir.LOCALS[fx.locals + l]
+            let lo = &ir.LOCALS[fx.locals + l]
             buf.push_str(b, "  %")
             buf.push_int(b, l)
-            if lo.has_name {
+            if lo.name != ir.NONE {
                 push(b, u8(' '))
                 buf.push_str(b, ir.local_name(f, l))
             }

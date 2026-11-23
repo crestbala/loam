@@ -9,7 +9,7 @@ let mut PATHS: []string = []string {}
 
 fn path_of(file: int) -> string {
     if file >= 0 && file < PATHS.len {
-        return PATHS[file]
+        return "{{PATHS[file]}}"
     }
     return "-"
 }
@@ -19,14 +19,14 @@ fn path_of(file: int) -> string {
 fn diags_text() -> string {
     let mut e = []u8 {}
     for k in 0..ast.DIAGS.len {
-        let g = ast.DIAGS[k]
+        let g = &ast.DIAGS[k]
         buf.push_str(&mut e, path_of(g.loc.file))
         push(e, u8(':'))
         buf.push_int(&mut e, g.loc.line)
         push(e, u8(':'))
         buf.push_int(&mut e, g.loc.col)
         buf.push_str(&mut e, ": error: ")
-        let m = g.msg
+        let m = &g.msg
         if m.len > 1023 {
             for i in 0..1023 {
                 push(e, u8(m[i]))
