@@ -160,7 +160,7 @@ const MAX_HEADER_VALUE: int = 8192
 let mut body_cap: int = 65536
 let mut request_cap: int = 65536 + HEAD_ROOM
 let mut handlers: []fn(string) -> string = []fn(string) -> string {}
-let mut mw_fns: []fn(string, string) -> string = []fn(string, string) -> string {}
+let mut mw_fns: []fn(&string, string) -> string = []fn(&string, string) -> string {}
 let mut next_app: int = 0
 
 // --- Auth/session convention (Phase 1b) --------------------------------
@@ -182,17 +182,17 @@ fn set_token(t: string) {
 
 /** *Current client token ("" = anonymous). */
 fn token() -> string {
-    return auth_tok
+    return "{{auth_tok}}"
 }
 
 /** *Bearer token of the request being dispatched (server side). */
 fn req_token() -> string {
-    return req_tok
+    return "{{req_tok}}"
 }
 
 /** *Header `name`, in lowercase, of the HTTP/1.1 request being dispatched. "" when */
 /** *absent. The first wins if it repeats. */
-fn req_header(name: string) -> string {
+fn req_header(name: &string) -> string {
     let mut pos = 0
     while pos < req_hdrs.len {
         let name_end = find_nul(req_hdrs, pos)
@@ -206,7 +206,7 @@ fn req_header(name: string) -> string {
 }
 
 /** *The index of the next NUL in `s` from `at`, or `s.len`. */
-fn find_nul(s: string, at: int) -> int {
+fn find_nul(s: &string, at: int) -> int {
     let mut i = at
     while i < s.len && s[i] != 0 {
         i += 1
@@ -215,7 +215,7 @@ fn find_nul(s: string, at: int) -> int {
 }
 
 /** *The value of cookie `name` on the request being dispatched. "" when absent. */
-fn req_cookie(name: string) -> string {
+fn req_cookie(name: &string) -> string {
     let mut pos = 0
     while pos < req_hdrs.len {
         let name_end = find_nul(req_hdrs, pos)
@@ -237,7 +237,7 @@ struct CookieValue {
 }
 
 /** *Find `name` in a `Cookie` header: `a=1; b=2`. */
-fn cookie_in(header: string, name: string) -> CookieValue {
+fn cookie_in(header: &string, name: &string) -> CookieValue {
     let mut at = 0
     while at < header.len {
         let mut end = find_char(header, at, header.len, 59)
@@ -278,7 +278,7 @@ struct CookieProps {
 }
 
 /** *A cookie name: an RFC 6265 token. */
-fn cookie_name_ok(s: string) -> bool {
+fn cookie_name_ok(s: &string) -> bool {
     if s.len == 0 {
         return false
     }
@@ -292,7 +292,7 @@ fn cookie_name_ok(s: string) -> bool {
 }
 
 /** *A cookie value or path: printable, with nothing that ends the attribute. */
-fn cookie_text_ok(s: string) -> bool {
+fn cookie_text_ok(s: &string) -> bool {
     for i in 0..s.len {
         let c = s[i]
         if c <= 32 || c >= 127 || c == 34 || c == 44 || c == 59 || c == 92 {
@@ -304,7 +304,7 @@ fn cookie_text_ok(s: string) -> bool {
 
 /** *Add a `Set-Cookie` to the reply being built, from a handler or `before` hook of */
 /** *an HTTP/1.1 request. False, and no cookie, when a value could change the header. */
-fn set_cookie(name: string, value: string, p: CookieProps) -> bool {
+fn set_cookie(name: &string, value: &string, p: &CookieProps) -> bool {
     let site_ok = eq(p.same_site, "Strict") || eq(p.same_site, "Lax") || eq(p.same_site, "None")
     if !cookie_name_ok(name) || !cookie_text_ok(value) || !cookie_text_ok(p.path) || !site_ok {
         log.warn("http.server", "refused a cookie that would break its header")
@@ -325,7 +325,7 @@ fn set_cookie(name: string, value: string, p: CookieProps) -> bool {
 }
 
 /** *Tell the browser to drop cookie `name`. Pass the `path` it was set with. */
-fn clear_cookie(name: string, path: string = "/") -> bool {
+fn clear_cookie(name: &string, path: string = "/") -> bool {
     return set_cookie(name, "", CookieProps { max_age: 0, path: path })
 }
 
@@ -335,7 +335,7 @@ fn reject() {
 }
 
 /** *Middleware alias matching the roadmap convention: `app.before(fn)`. */
-fn before(app: App, hook: fn(string, string) -> string) -> App {
+fn before(app: App, hook: fn(&string, string) -> string) -> App {
     return use(app, hook)
 }
 
@@ -353,7 +353,7 @@ fn app() -> App {
 }
 
 /** *Length-based string equality (not C `strcmp`). */
-fn eq(a: string, b: string) -> bool {
+fn eq(a: &string, b: &string) -> bool {
     let mut same = true
     if a.len != b.len {
         same = false
@@ -384,7 +384,7 @@ fn string_of(b: []int) -> string {
 }
 
 /** *Copy a `string` into `[]int` bytes (0..255). */
-fn bytes_of(s: string) -> []int {
+fn bytes_of(s: &string) -> []int {
     let mut out = []int {}
     for i in 0..s.len {
         out.push(s[i])
@@ -420,7 +420,7 @@ fn u_itoa(n: int) -> []int {
 /** *Minimal single-field JSON body: `{"key":123}`. Not a general JSON writer — */
 /** *each `json_from_*` has a matching `json_get_*` that reads back exactly */
 /** *what it wrote, not arbitrary JSON from elsewhere. */
-fn json_from_int(key: string, value: int) -> string {
+fn json_from_int(key: &string, value: int) -> string {
     let mut b = []int {}
     b.push(123)
     b.push(34)
@@ -440,7 +440,7 @@ fn json_from_int(key: string, value: int) -> string {
 
 /** *Read the int value out of a `json_from_int` body — the digits between the */
 /** *last `:` and the end of the string. */
-fn json_get_int(body: string, key: string) -> int {
+fn json_get_int(body: &string, key: &string) -> int {
     let mut colon = -1
     for i in 0..body.len {
         if body[i] == 58 {
@@ -464,7 +464,7 @@ fn json_get_int(body: string, key: string) -> int {
 }
 
 /** *`{"key":"value"}` — the string counterpart to `json_from_int`. */
-fn json_from_string(key: string, value: string) -> string {
+fn json_from_string(key: &string, value: &string) -> string {
     let mut b = []int {}
     b.push(123)
     b.push(34)
@@ -486,7 +486,7 @@ fn json_from_string(key: string, value: string) -> string {
 
 /** *Read the string value out of a `json_from_string` body — the text between */
 /** *the quotes that follow the last `:`. */
-fn json_get_string(body: string, key: string) -> string {
+fn json_get_string(body: &string, key: &string) -> string {
     let mut colon = -1
     for i in 0..body.len {
         if body[i] == 58 {
@@ -523,7 +523,7 @@ fn json_get_string(body: string, key: string) -> string {
 }
 
 /** *`/Service/Method` → `Service.Method`. Last `/` splits; empty on a bad path. */
-fn path_to_name(path: string) -> string {
+fn path_to_name(path: &string) -> string {
     if path.len < 3 {
         return ""
     }
@@ -560,7 +560,7 @@ fn path_to_name(path: string) -> string {
 }
 
 /** *`Service.Method` → `/Service/Method`. Last `.` splits; empty on a bad name. */
-fn name_to_path(name: string) -> string {
+fn name_to_path(name: &string) -> string {
     if name.len < 3 {
         return ""
     }
@@ -686,7 +686,7 @@ fn append_bytes(dst: &mut []int, src: []int) {
 }
 
 /** *Strip a gRPC data-frame header from a wire `string`. Compressed payloads are empty. */
-fn unframe_str(s: string) -> string {
+fn unframe_str(s: &string) -> string {
     if s.len < 5 {
         return ""
     }
@@ -699,14 +699,14 @@ fn unframe_str(s: string) -> string {
 }
 
 /** *Wrap protobuf bytes as a gRPC data frame (`string`). */
-fn frame_str(s: string) -> string {
+fn frame_str(s: &string) -> string {
     let b = bytes_of(s)
     let f = frame(b)
     return string_of(f)
 }
 
 /** *gRPC-Web body: data frame plus a `grpc-status` trailer frame. */
-fn grpc_web_frame(proto: string, status: int) -> string {
+fn grpc_web_frame(proto: &string, status: int) -> string {
     let mut trail = bytes_of("grpc-status: ")
     append_bytes(trail, u_itoa(status))
     append_bytes(trail, bytes_of("\r\n"))
@@ -729,7 +729,7 @@ fn encode_int_field(tag: int, v: int) -> []int {
 }
 
 /** *Proto3 key + length-delimited string. Empty is omitted. */
-fn encode_string_field(tag: int, s: string) -> []int {
+fn encode_string_field(tag: int, s: &string) -> []int {
     let mut out = []int {}
     if s.len > 0 {
         append_bytes(out, put_varint(tag * 8 + 2))
@@ -753,7 +753,7 @@ fn encode_int_elem(tag: int, v: int) -> []int {
 }
 
 /** *One element of a `repeated string` field. */
-fn encode_string_elem(tag: int, s: string) -> []int {
+fn encode_string_elem(tag: int, s: &string) -> []int {
     let mut out = []int {}
     append_bytes(out, put_varint(tag * 8 + 2))
     append_bytes(out, put_varint(s.len))
@@ -839,12 +839,12 @@ fn invoke_handler(id: int, body: string) -> string {
     return handlers[id](body)
 }
 
-fn intern_mw(h: fn(string, string) -> string) -> int {
+fn intern_mw(h: fn(&string, string) -> string) -> int {
     mw_fns.push(h)
     return mw_fns.len - 1
 }
 
-fn invoke_mw(id: int, name: string, body: string) -> string {
+fn invoke_mw(id: int, name: &string, body: string) -> string {
     if id < 0 {
         return ""
     }
@@ -854,7 +854,7 @@ fn invoke_mw(id: int, name: string, body: string) -> string {
     return mw_fns[id](name, body)
 }
 
-fn parse_port(s: string) -> int {
+fn parse_port(s: &string) -> int {
     let mut n = 0
     if s.len == 0 {
         return 0
@@ -879,11 +879,11 @@ fn parse_port(s: string) -> int {
 /** *`https://` scheme — the caller must use a TLS transport. A scheme with no */
 /** *port defaults to 443 (`https`) or 80 (`http`); a bare `host:port` keeps */
 /** *its explicit port. `port == 0` means parse failed. */
-fn parse_addr(addr: string) -> HostPort {
+fn parse_addr(addr: &string) -> HostPort {
     if addr.len < 3 {
         return HostPort { host: "", port: 0, tls: 0 }
     }
-    let mut a = addr
+    let mut a = "{{addr}}"
     let mut tls = 0
     let mut scheme = 0
     if starts_at(addr, 0, "https://") == 1 {
@@ -938,7 +938,7 @@ fn parse_addr(addr: string) -> HostPort {
     return HostPort { host: string_of(hb), port: port, tls: tls }
 }
 
-fn concat_str(a: string, b: string) -> string {
+fn concat_str(a: &string, b: &string) -> string {
     let mut out = bytes_of(a)
     append_bytes(out, bytes_of(b))
     return string_of(out)
@@ -946,7 +946,7 @@ fn concat_str(a: string, b: string) -> string {
 
 /** *Unary gRPC-Web POST request (headers + framed body). Carries the bearer */
 /** *token set by `set_token` (the auth/session convention, Phase 1b). */
-fn client_post(host: string, port: int, path: string, body: string) -> string {
+fn client_post(host: &string, port: int, path: &string, body: &string) -> string {
     let mut b = bytes_of("POST ")
     append_bytes(b, bytes_of(path))
     append_bytes(b, bytes_of(" HTTP/1.1\r\nHost: "))
@@ -967,8 +967,8 @@ fn client_post(host: string, port: int, path: string, body: string) -> string {
 /** *Parse `http(s)://host[:port][/base]` for the optional REST client. A */
 /** *bare `host:port` (no scheme) is also accepted. `ok == 0` means malformed — */
 /** *including a scheme-less name with no explicit port. */
-fn parse_url(addr: string) -> Url {
-    let mut rest = addr
+fn parse_url(addr: &string) -> Url {
+    let mut rest = "{{addr}}"
     let mut tls = 0
     let mut scheme = 0
     if starts_at(addr, 0, "https://") == 1 {
@@ -996,7 +996,7 @@ fn parse_url(addr: string) -> Url {
             i = i + 1
         }
     }
-    let mut hp = rest
+    let mut hp = "{{rest}}"
     let mut base = ""
     if has_slash == 1 {
         hp = slice_str(rest, 0, slash)
@@ -1016,7 +1016,7 @@ fn parse_url(addr: string) -> Url {
             return Url { ok: 0, tls: 0, host: "", port: 0, path: "" }
         }
     }
-    let mut host = hp
+    let mut host = "{{hp}}"
     let mut port = 80
     if tls == 1 {
         port = 443
@@ -1036,7 +1036,7 @@ fn parse_url(addr: string) -> Url {
 
 /** *HTTP/1.1 request for the optional REST client. `method` is `GET`/`POST`/… */
 /** *Carries the bearer token set by `set_token`, same as `client_post`. */
-fn client_rest(host: string, port: int, method: string, path: string, ctype: string, body: string) -> string {
+fn client_rest(host: &string, port: int, method: &string, path: &string, ctype: &string, body: &string) -> string {
     let mut b = bytes_of(method)
     append_bytes(b, bytes_of(" "))
     append_bytes(b, bytes_of(path))
@@ -1081,7 +1081,7 @@ fn h1_read_all(fd: int) -> string {
 /** *gRPC (`call` / `async_call`). `addr` is `http(s)://host[:port]`; `path` is */
 /** *the request path, appended to any base path in `addr`. Native only: wasm */
 /** *returns `ok == 0`, so reach REST from a `#[server]` fn, not client code. */
-fn rest_send(addr: string, method: string, path: string, ctype: string, body: string) -> RestResult {
+fn rest_send(addr: &string, method: &string, path: &string, ctype: &string, body: &string) -> RestResult {
     let u = parse_url(addr)
     if u.ok == 0 {
         return RestResult { ok: 0, status: 0, body: "" }
@@ -1115,17 +1115,17 @@ fn rest_send(addr: string, method: string, path: string, ctype: string, body: st
 }
 
 /** *`GET` a JSON document (optional interop; see `rest_send`). */
-fn rest_get(addr: string, path: string) -> RestResult {
+fn rest_get(addr: &string, path: &string) -> RestResult {
     return rest_send(addr, "GET", path, "application/json", "")
 }
 
 /** *`POST` a JSON body (optional interop; see `rest_send`). */
-fn rest_post(addr: string, path: string, body: string) -> RestResult {
+fn rest_post(addr: &string, path: &string, body: &string) -> RestResult {
     return rest_send(addr, "POST", path, "application/json", body)
 }
 
 /** *Unary h2c request: preface, SETTINGS, HEADERS (`POST` + `:path`), DATA. */
-fn client_h2(path: string, body: string) -> string {
+fn client_h2(path: &string, body: &string) -> string {
     let mut b = bytes_of("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
     append_bytes(b, bytes_of(h2.frame(4, 0, 0, "")))
     let mut hdrp = []int {}
@@ -1138,7 +1138,7 @@ fn client_h2(path: string, body: string) -> string {
 }
 
 /** *Bytes after the first `\r\n\r\n`. Empty if the splitter is missing. */
-fn http_payload(resp: string) -> string {
+fn http_payload(resp: &string) -> string {
     let mut hit = 0
     let mut at = 0
     for i in 0..resp.len {
@@ -1168,7 +1168,7 @@ fn http_payload(resp: string) -> string {
 }
 
 /** *Concatenate HTTP/2 DATA payloads. Ignores SETTINGS / HEADERS / trailers. */
-fn h2_data(raw: string) -> string {
+fn h2_data(raw: &string) -> string {
     let mut i = 0
     let mut out = []int {}
     let mut more = 1
@@ -1205,7 +1205,7 @@ fn h2_data(raw: string) -> string {
 }
 
 /** *`grpc-status` from trailing HEADERS. `-1` if the trailer is missing. */
-fn h2_grpc_status(raw: string) -> int {
+fn h2_grpc_status(raw: &string) -> int {
     let mut i = 0
     let mut st = -1
     let mut more = 1
@@ -1244,7 +1244,7 @@ fn h2_grpc_status(raw: string) -> int {
     return st
 }
 
-fn slice_str(s: string, start: int, end: int) -> string {
+fn slice_str(s: &string, start: int, end: int) -> string {
     let mut b = []int {}
     let mut i = start
     if i < 0 {
@@ -1293,7 +1293,7 @@ fn lower_byte(c: int) -> int {
     return c
 }
 
-fn find_char(s: string, start: int, end: int, ch: int) -> int {
+fn find_char(s: &string, start: int, end: int, ch: int) -> int {
     let mut at = -1
     let mut e = end
     if e > s.len {
@@ -1313,7 +1313,7 @@ fn find_char(s: string, start: int, end: int, ch: int) -> int {
     return at
 }
 
-fn find_dbl_crlf(s: string) -> int {
+fn find_dbl_crlf(s: &string) -> int {
     let mut at = -1
     for i in 0..s.len {
         if at < 0 {
@@ -1333,7 +1333,7 @@ fn find_dbl_crlf(s: string) -> int {
     return at
 }
 
-fn has_nul(s: string, start: int, end: int) -> int {
+fn has_nul(s: &string, start: int, end: int) -> int {
     let mut hit = 0
     let mut e = end
     if e > s.len {
@@ -1351,7 +1351,7 @@ fn has_nul(s: string, start: int, end: int) -> int {
     return hit
 }
 
-fn starts_at(s: string, off: int, lit: string) -> int {
+fn starts_at(s: &string, off: int, lit: &string) -> int {
     let mut ok = 1
     if off + lit.len > s.len {
         ok = 0
@@ -1366,7 +1366,7 @@ fn starts_at(s: string, off: int, lit: string) -> int {
     return ok
 }
 
-fn http_method_err(m: string) -> int {
+fn http_method_err(m: &string) -> int {
     let mut e = 501
     if eq(m, "GET") {
         e = 0
@@ -1392,7 +1392,7 @@ fn http_method_err(m: string) -> int {
     return e
 }
 
-fn parse_cl(s: string) -> int {
+fn parse_cl(s: &string) -> int {
     let mut n = 0
     let mut bad = 0
     if s.len == 0 {
@@ -1423,7 +1423,7 @@ fn parse_cl(s: string) -> int {
 }
 
 /** *Decode `%XX`. Reject `%00`, truncated `%`, backslash, raw NUL. */
-fn pct_decode(s: string) -> Decoded {
+fn pct_decode(s: &string) -> Decoded {
     let mut ok = 1
     let mut out = []int {}
     let mut i = 0
@@ -1475,7 +1475,7 @@ fn pct_decode(s: string) -> Decoded {
 }
 
 /** *Decode, require a leading `/`, drop `.`, reject `..`. */
-fn norm_path(raw: string) -> Decoded {
+fn norm_path(raw: &string) -> Decoded {
     let d = pct_decode(raw)
     let mut ok = d.ok
     let s = d.val
@@ -1550,7 +1550,7 @@ fn norm_path(raw: string) -> Decoded {
     return Decoded { ok: ok, val: string_of(out) }
 }
 
-fn hdr_name_ok(s: string) -> int {
+fn hdr_name_ok(s: &string) -> int {
     let mut ok = 1
     if s.len == 0 {
         ok = 0
@@ -1567,7 +1567,7 @@ fn hdr_name_ok(s: string) -> int {
     return ok
 }
 
-fn hdr_has_crlf(s: string) -> int {
+fn hdr_has_crlf(s: &string) -> int {
     let mut hit = 0
     for i in 0..s.len {
         if s[i] == 13 {
@@ -1580,7 +1580,7 @@ fn hdr_has_crlf(s: string) -> int {
     return hit
 }
 
-fn eq_ci(a: string, b: string) -> int {
+fn eq_ci(a: &string, b: &string) -> int {
     let mut ok = 1
     if a.len != b.len {
         ok = 0
@@ -1596,7 +1596,7 @@ fn eq_ci(a: string, b: string) -> int {
 }
 
 /** *HTTP/1.1 request line + headers + body. `err` is an HTTP status on failure. */
-fn parse_http11(raw: string) -> ParsedReq {
+fn parse_http11(raw: &string) -> ParsedReq {
     let mut err = 0
     let mut method = ""
     let mut path = ""
@@ -1693,7 +1693,7 @@ fn parse_http11(raw: string) -> ParsedReq {
     }
     let uri = slice_str(raw, sp1 + 1, sp2)
     let qat = find_char(uri, 0, uri.len, 63)
-    let mut path_raw = uri
+    let mut path_raw = "{{uri}}"
     if qat >= 0 {
         path_raw = slice_str(uri, 0, qat)
         query = slice_str(uri, qat + 1, uri.len)
@@ -1811,10 +1811,10 @@ fn parse_http11(raw: string) -> ParsedReq {
                                         nh = nh + 1
                                         if eq_ci(hname, "host") == 1 {
                                             has_host = 1
-                                            host = hval
+                                            host = "{{hval}}"
                                         }
                                         if eq_ci(hname, "content-type") == 1 {
-                                            ctype = hval
+                                            ctype = "{{hval}}"
                                         }
                                         if eq_ci(hname, "transfer-encoding") == 1 {
                                             err = 400
@@ -1881,7 +1881,7 @@ fn parse_http11(raw: string) -> ParsedReq {
     }
 }
 
-fn header_cl(raw: string, hdr_end: int) -> int {
+fn header_cl(raw: &string, hdr_end: int) -> int {
     let first_nl = find_char(raw, 0, hdr_end + 2, 10)
     let mut line = first_nl + 1
     let hend = hdr_end + 2
@@ -1942,7 +1942,7 @@ fn header_cl(raw: string, hdr_end: int) -> int {
 }
 
 /** *`1` when `raw` has a full HTTP/1.1 message (headers + declared body). */
-fn request_ready(raw: string) -> int {
+fn request_ready(raw: &string) -> int {
     let mut ready = 0
     if raw.len > request_cap {
         ready = 1
@@ -2011,7 +2011,7 @@ fn reason_phrase(code: int) -> string {
     return s
 }
 
-fn ctype_grpc_web(ct: string) -> int {
+fn ctype_grpc_web(ct: &string) -> int {
     let lit = "application/grpc-web"
     let mut ok = 1
     if ct.len < lit.len {
@@ -2027,7 +2027,7 @@ fn ctype_grpc_web(ct: string) -> int {
     return ok
 }
 
-fn ctype_json(ct: string) -> int {
+fn ctype_json(ct: &string) -> int {
     let lit = "application/json"
     let mut ok = 1
     if ct.len < lit.len {
@@ -2044,7 +2044,7 @@ fn ctype_json(ct: string) -> int {
 }
 
 /** *HTTP/1.1 response with the same security headers as the old C writer. */
-fn http_reply(code: int, ctype: string, body: string) -> string {
+fn http_reply(code: int, ctype: &string, body: &string) -> string {
     let mut b = bytes_of("HTTP/1.1 ")
     append_bytes(b, u_itoa(code))
     append_bytes(b, bytes_of(" "))
@@ -2066,7 +2066,7 @@ fn http_reply(code: int, ctype: string, body: string) -> string {
 }
 
 /** *Unary gRPC-Web POST, or an HTTP error. GET and other REST methods are 404. */
-fn str_slice(s: string, a: int, b: int) -> string {
+fn str_slice(s: &string, a: int, b: int) -> string {
     let mut out = []int {}
     let mut i = a
     if i < 0 {
@@ -2085,7 +2085,7 @@ fn str_slice(s: string, a: int, b: int) -> string {
 
 /** *Bearer token from the lowercased `name\0value\0` header pairs */
 /** *(`ParsedReq.hdrs`). "" when absent. */
-fn bearer_of(hdrs: string) -> string {
+fn bearer_of(hdrs: &string) -> string {
     let mut pos = 0
     let n = hdrs.len
     let mut val = ""
@@ -2114,7 +2114,7 @@ fn bearer_of(hdrs: string) -> string {
         pos = vend + 1
     }
     // strip a "Bearer " prefix (case-insensitive); otherwise use it raw
-    let mut out = val
+    let mut out = "{{val}}"
     if val.len > 7 {
         let lit = "bearer "
         let mut ok = 1
@@ -2130,7 +2130,7 @@ fn bearer_of(hdrs: string) -> string {
     return out
 }
 
-fn serve_h1(app: App, raw: string) -> string {
+fn serve_h1(app: App, raw: &string) -> string {
     reply_cookies = []string {}
     let req = parse_http11(raw)
     if req.err != 0 {
@@ -2169,15 +2169,15 @@ fn serve_h1(app: App, raw: string) -> string {
     return http_reply(404, "text/plain; charset=utf-8", "Not Found")
 }
 
-fn h2_frame(ty: int, flags: int, stream: int, payload: string) -> string {
+fn h2_frame(ty: int, flags: int, stream: int, payload: &string) -> string {
     return h2.frame(ty, flags, stream, payload)
 }
 
-fn hpack_lit(name: string, value: string) -> string {
+fn hpack_lit(name: &string, value: &string) -> string {
     return h2.lit(name, value)
 }
 
-fn huff_encode(s: string) -> string {
+fn huff_encode(s: &string) -> string {
     return h2.encode_huff(s)
 }
 
@@ -2186,7 +2186,7 @@ fn h2_rst_stream(stream: int, code: int) -> string {
 }
 
 /** *Last GOAWAY error code in `raw`, or `-1` if none. */
-fn h2_goaway_code(raw: string) -> int {
+fn h2_goaway_code(raw: &string) -> int {
     let mut i = 0
     let mut st = -1
     let mut more = 1
@@ -2231,7 +2231,7 @@ fn h2_goaway_code(raw: string) -> int {
 }
 
 /** *RFC 7540 frame checks. `0` means the frame is acceptable. */
-fn h2_check_frame(ty: int, flags: int, stream: int, payload: string) -> int {
+fn h2_check_frame(ty: int, flags: int, stream: int, payload: &string) -> int {
     let mut code = 0
     if ty == 4 {
         if stream != 0 {
@@ -2283,7 +2283,7 @@ fn h2_conn_err(stream: int, code: int) -> string {
     return string_of(b)
 }
 
-fn hpack_path(buf: string) -> string {
+fn hpack_path(buf: &string) -> string {
     let r = h2.decode_path(buf)
     if r.ok == 0 {
         return ""
@@ -2291,7 +2291,7 @@ fn hpack_path(buf: string) -> string {
     return r.path
 }
 
-fn h2_reply(app: App, path: string, data: string, stream: int) -> string {
+fn h2_reply(app: App, path: &string, data: &string, stream: int) -> string {
     let name = path_to_name(path)
     let mut b = []int {}
     if name.len != 0 {
@@ -2393,7 +2393,7 @@ fn h2_serve(fd: int, app: App) {
                                 }
                             }
                             if hdr.ty == 0 {
-                                data = payload
+                                data = "{{payload}}"
                                 if payload.len > 0 {
                                     let wu0 = net.tcp_write(fd, h2.window_update(0, payload.len))
                                     let wu1 = net.tcp_write(fd, h2.window_update(hdr.stream, payload.len))
@@ -2436,7 +2436,7 @@ fn h2_serve(fd: int, app: App) {
 }
 
 /** *Unary h2c from a complete client preface + frames (HEADLESS / tests). */
-fn serve_h2(app: App, raw: string) -> string {
+fn serve_h2(app: App, raw: &string) -> string {
     let mut outb = []int {}
     let mut path = ""
     let mut data = ""
@@ -2515,7 +2515,7 @@ fn serve_h2(app: App, raw: string) -> string {
                                     }
                                 }
                                 if hdr.ty == 0 {
-                                    data = payload
+                                    data = "{{payload}}"
                                     if payload.len > 0 {
                                         append_bytes(outb, bytes_of(h2.window_update(0, payload.len)))
                                         append_bytes(outb, bytes_of(h2.window_update(hdr.stream, payload.len)))
@@ -2582,7 +2582,7 @@ fn serve_conn(app: App, fd: int) {
     }
 }
 
-fn http_status(resp: string) -> int {
+fn http_status(resp: &string) -> int {
     if resp.len < 12 {
         return 0
     }
@@ -2603,7 +2603,7 @@ fn http_status(resp: string) -> int {
     return parse_port(string_of(digs))
 }
 
-fn contains(hay: string, needle: string) -> int {
+fn contains(hay: &string, needle: &string) -> int {
     let mut found = 0
     if needle.len == 0 {
         found = 1
@@ -2627,7 +2627,7 @@ fn contains(hay: string, needle: string) -> int {
     return found
 }
 
-fn expect_st(app: App, name: string, req: string, want: int) -> int {
+fn expect_st(app: App, name: &string, req: &string, want: int) -> int {
     let resp = serve_h1(app, req)
     let got = http_status(resp)
     if got != want {
@@ -2678,7 +2678,7 @@ fn h2_unimpl_req() -> string {
     return client_h2("/Counter/Increment", string_of(data))
 }
 
-fn expect_h2(app: App, name: string) -> int {
+fn expect_h2(app: App, name: &string) -> int {
     let resp = serve_h2(app, h2_unimpl_req())
     let gs = h2_grpc_status(resp)
     if gs != 12 {
@@ -2861,14 +2861,14 @@ fn h2_preface() -> string {
 }
 
 /** *`raw` could still become the h2c preface. */
-fn may_be_h2(raw: string) -> bool {
+fn may_be_h2(raw: &string) -> bool {
     let pre = h2_preface()
     let n = if raw.len < pre.len { raw.len } else { pre.len }
     return eq(str_slice(raw, 0, n), str_slice(pre, 0, n))
 }
 
 /** *`raw`, which opens with the preface, holds a frame that ends the request. */
-fn h2_request_ready(raw: string) -> bool {
+fn h2_request_ready(raw: &string) -> bool {
     let mut i = 24
     while i + 9 <= raw.len {
         let hdr = h2.parse_hdr(h2.slice_str(raw, i, i + 9))
@@ -2891,7 +2891,7 @@ fn h2_request_ready(raw: string) -> bool {
 }
 
 /** *`raw` declares a body over `body_cap`, before that body has to arrive. */
-fn declared_too_big(raw: string) -> bool {
+fn declared_too_big(raw: &string) -> bool {
     let hdr_end = find_dbl_crlf(raw)
     if hdr_end < 0 {
         return false
@@ -3068,7 +3068,7 @@ fn server_step(s: &mut Server, ms: int) {
     let now = async.now_ms()
     let mut keep = []Conn {}
     for i in 0..s.conns.len {
-        let mut c = s.conns[i]
+        let mut c = take(s.conns[i])
         if net.tcp_poll_ready(base + i) != 0 {
             if c.state == CONN_READING {
                 conn_read(s, &mut c)
@@ -3116,14 +3116,14 @@ fn listen(app: App, port: int, p: ListenProps = ListenProps {}) {
            silently got nothing is indistinguishable, from the client's side,
            from a request that never settles. */
         fmt.writeln()
-        fmt.write("http: cannot bind {{p.host}}:")
+        fmt.write("http: cannot bind {{s.p.host}}:")
         fmt.write_int(port)
         fmt.writeln()
         fmt.write("http: is something else already listening on that port?")
         fmt.writeln()
         sys.exit(1)
     }
-    fmt.write("http listening on {{p.host}}:")
+    fmt.write("http listening on {{s.p.host}}:")
     fmt.write_int(s.port)
     fmt.writeln()
     while true {
@@ -3131,7 +3131,7 @@ fn listen(app: App, port: int, p: ListenProps = ListenProps {}) {
     }
 }
 
-fn rt_call(addr: string, name: string, body: string) -> string {
+fn rt_call(addr: &string, name: &string, body: &string) -> string {
     let path = name_to_path(name)
     if path.len == 0 {
         return ""
@@ -3262,7 +3262,7 @@ fn h2_read_unary(fd: int) -> string {
 }
 
 /** *Unary gRPC over h2c. Empty if connect fails (wasm has no TCP). */
-fn h2_call(addr: string, name: string, body: string) -> string {
+fn h2_call(addr: &string, name: &string, body: &string) -> string {
     let path = name_to_path(name)
     if path.len == 0 {
         return ""
@@ -3332,7 +3332,7 @@ let mut watch_last: i64 = 0
 /** *Hand `fd` to a registered stream when `raw` is a gRPC-Web POST for one: */
 /** *write the head and the first message, then keep it. Returns 1 when the */
 /** *request was a stream (served or refused), 0 to serve it as usual. */
-fn watch_accept(app: App, fd: int, raw: string) -> int {
+fn watch_accept(app: App, fd: int, raw: &string) -> int {
     if streams.len == 0 {
         return 0
     }
@@ -3357,10 +3357,10 @@ fn watch_accept(app: App, fd: int, raw: string) -> int {
                 net.tcp_close(fd)
                 return 1
             }
-            let first = invoke_handler(streams[i].hid, b)
+            let first = invoke_handler(streams[i].hid, "{{b}}")
             let head = "HTTP/1.1 200 OK\r\nContent-Type: application/grpc-web+proto\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n"
             let _ = net.tcp_nonblock(fd)
-            push(watchers, Watcher { fd: fd, hid: streams[i].hid, req: b, last: first, name: name,
+            push(watchers, Watcher { fd: fd, hid: streams[i].hid, req: b, last: "{{first}}", name: "{{name}}",
                 t0: async.now_ms(), sent: 1, out: concat_str(head, frame_str(first)), off: 0 })
             log.info("http.server", "{{name}} stream open · {{watchers.len}} open")
             return 1
@@ -3392,7 +3392,7 @@ fn watch_flush(w: &mut Watcher) -> bool {
 fn watch_io() {
     let mut keep = []Watcher {}
     for i in 0..watchers.len {
-        let mut w = watchers[i]
+        let mut w = take(watchers[i])
         let mut alive = watch_flush(&mut w)
         if w.out.len - w.off > STREAM_BACKLOG {
             alive = false
@@ -3421,7 +3421,7 @@ fn watch_tick() {
     }
     watch_last = now
     for i in 0..watchers.len {
-        let out = invoke_handler(watchers[i].hid, watchers[i].req)
+        let out = invoke_handler(watchers[i].hid, "{{watchers[i].req}}")
         if !eq(out, watchers[i].last) {
             watchers[i].out = concat_str(str_slice(watchers[i].out, watchers[i].off, watchers[i].out.len), frame_str(out))
             watchers[i].off = 0
@@ -3432,7 +3432,7 @@ fn watch_tick() {
 }
 
 /** *Middleware: `(name, body) -> body` before the RPC handler. */
-fn use(app: App, hook: fn(string, string) -> string) -> App {
+fn use(app: App, hook: fn(&string, string) -> string) -> App {
     let hid = intern_mw(hook)
     mws.push(MwEntry { app: app.id, hid: hid })
     return app
@@ -3447,9 +3447,9 @@ const SLOW_MS: int = 1000
 
 /** *Look up `name` and run middleware + handler. Every call is logged under */
 /** *`http.server` (see `std:log`): name, outcome, sizes and time. */
-fn dispatch(app: App, name: string, body: string) -> string {
+fn dispatch(app: App, name: &string, body: &string) -> string {
     let t0 = async.now_ms()
-    let mut b = body
+    let mut b = "{{body}}"
     last_status = 12
     gate = 0
     for i in 0..mws.len {
@@ -3484,7 +3484,7 @@ fn dispatch(app: App, name: string, body: string) -> string {
 }
 
 /** *HTTP/1.1 gRPC-Web POST: path → dispatch → framed body. Empty means HTTP 404. */
-fn serve_grpc_web(app: App, path: string, body: string) -> string {
+fn serve_grpc_web(app: App, path: &string, body: &string) -> string {
     let name = path_to_name(path)
     if name.len == 0 {
         return ""
@@ -3523,7 +3523,7 @@ fn last_json_status() -> int {
 /** *`app.json`. Returns the response body and sets `json_status`: */
 /** *200 for a handled `GET`/`POST`/`PUT`/`PATCH`/`DELETE`, 405 when the path */
 /** *matched but the method did not, 0 when no route matched (caller sends 404). */
-fn serve_json(app: App, method: string, path: string, body: string) -> string {
+fn serve_json(app: App, method: &string, path: &string, body: string) -> string {
     json_status = 0
     json_ctype = "application/json; charset=utf-8"
     for i in 0..json_routes.len {
@@ -3589,7 +3589,7 @@ fn client(addr: string = "") -> Client {
 /** *Unary gRPC-Web call. The result is `#[must_check]`: read `r.ok` / `r.val`, */
 /** *or use `res.or` / `res.or_trap`. An empty reply body is reported as a */
 /** *failure (`r.ok` false), since the transport exposes no `grpc-status`. */
-fn call(c: Client, name: string, body: string) -> Res<string> {
+fn call(c: &Client, name: &string, body: &string) -> Res<string> {
     let t0 = async.now_ms()
     let out = rt_call(c.addr, name, body)
     log_call(name, c.addr, body.len, out, "", t0)
@@ -3602,7 +3602,7 @@ fn call(c: Client, name: string, body: string) -> Res<string> {
 /** *Awaitable unary gRPC-Web call: `let raw = await c.async_call(name, body)` */
 /** *inside an `async fn`. Same `#[proto]` contract as `call` / `call_async`; */
 /** *the await pumps the one-thread async world until the response lands. */
-fn async_call(c: Client, name: string, body: string) -> Future<string> {
+fn async_call(c: Client, name: string, body: &string) -> Future<string> {
     let f = async.future_str()
     // `await` pumps without yielding to the browser, so on wasm this one call
     // takes a blocking fetch; `call_async` itself never blocks the page.
@@ -3672,34 +3672,19 @@ fn acbs_remap(dropped: int) {
     }
 }
 
-fn acall_remove(idx: int) {
-    let mut keep = []RpcCall {}
-    let n = acalls.len
-    for i in 0..n {
-        if i != idx {
-            push(keep, acalls[i])
-        }
-    }
-    acalls = keep
-}
-
-/** *Terminal path for call `idx`: close the socket, release the in-flight */
-/** *count, drop the callback slot, then run the callback with `out`. The */
-/** *callback value is retained before the table is rebuilt, so the drop and */
-/** *the id remap cannot free it. */
+/** *Terminal path for call `idx`: its record and callback leave their tables, */
+/** *the socket closes, the in-flight count drops, then the callback runs. */
 /** *End call `idx` with `out` and run its callback. `why` says what went */
 /** *wrong ("" when the reply arrived), for the `http.client` log line. */
-fn acall_finish(idx: int, out: string, why: string) {
-    log_call(acalls[idx].name, acalls[idx].addr, acalls[idx].size, out, why, acalls[idx].t0)
-    let fd = acalls[idx].fd
-    let cbid = acalls[idx].cbid
-    let cb = acb_take(cbid)
-    if fd >= 0 {
-        net.tcp_close(fd)
+fn acall_finish(idx: int, out: string, why: &string) {
+    let call = list.remove_at(&mut acalls, idx)
+    log_call(call.name, call.addr, call.size, out, why, call.t0)
+    let cb = acb_take(call.cbid)
+    if call.fd >= 0 {
+        net.tcp_close(call.fd)
     }
     async.io_close()
-    acall_remove(idx)
-    acbs_remap(cbid)
+    acbs_remap(call.cbid)
     cb(out)
 }
 
@@ -3830,7 +3815,7 @@ fn io_pump() {
 /** *frame's async tick) with the same protobuf `out` `call` returns. Native: */
 /** *non-blocking TCP, pumped per frame. Wasm: JS fetch slots (`http.client("")` */
 /** *is same-origin). Prefer `await c.async_call(...)` inside an `async fn`. */
-fn call_async(c: Client, name: string, body: string, cb: fn(string)) {
+fn call_async(c: Client, name: string, body: &string, cb: fn(string)) {
     let t0 = async.now_ms()
     let path = name_to_path(name)
     if path.len == 0 {
@@ -3884,9 +3869,9 @@ fn call_async(c: Client, name: string, body: string, cb: fn(string)) {
 /** *One `http.client` log line for a finished call. An empty reply is a */
 /** *warning: it is what a down server or a proxy error looks like, though an */
 /** *all-default message also encodes to nothing. */
-fn log_call(name: string, addr: string, sent: int, out: string, why: string, t0: i64) {
+fn log_call(name: &string, addr: &string, sent: int, out: &string, why: &string, t0: i64) {
     let ms = int(async.now_ms() - t0)
-    let at = if addr.len > 0 { addr } else { "same origin" }
+    let at = if addr.len > 0 { addr } else { &"same origin" }
     if why.len > 0 {
         log.error("http.client", "{{name}} failed · {{why}} · {{at}} · {{ms}} ms")
         return
@@ -3936,7 +3921,7 @@ fn sse_start(fd: int) {
 }
 
 /** *One SSE event: `data: <data>\n\n`. */
-fn sse_send(fd: int, data: string) {
+fn sse_send(fd: int, data: &string) {
     let mut b = bytes_of("data: ")
     append_bytes(b, bytes_of(data))
     append_bytes(b, bytes_of("\n\n"))
@@ -3945,7 +3930,7 @@ fn sse_send(fd: int, data: string) {
 
 /** *WebSocket upgrade reply for a client `Sec-WebSocket-Key`. Returns 0 on */
 /** *success, 1 when the write failed. */
-fn ws_upgrade(fd: int, key: string) -> int {
+fn ws_upgrade(fd: int, key: &string) -> int {
     let mut b = bytes_of("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ")
     append_bytes(b, bytes_of(ws.accept_key(key)))
     append_bytes(b, bytes_of("\r\n\r\n"))
@@ -3958,12 +3943,12 @@ fn ws_upgrade(fd: int, key: string) -> int {
 
 /** *Header value (case-insensitive) from a raw request head — thin wrapper */
 /** *over the ws codec so apps do not need to import httpcore. */
-fn ws_header(head: string, name: string) -> string {
+fn ws_header(head: &string, name: &string) -> string {
     return ws.header_val(head, name)
 }
 
 /** *Push one WebSocket text frame (server side). */
-fn ws_send_text(fd: int, s: string) -> int {
+fn ws_send_text(fd: int, s: &string) -> int {
     let n = net.tcp_write(fd, ws.server_text(s))
     if n < 0 {
         return 1
@@ -3987,7 +3972,7 @@ let mut sse_on: int = 0
 
 /** *Stream one SSE endpoint: `on_event(data)` per `data:` line, `on_done` at */
 /** *EOF/error. Callbacks run on the UI thread inside a frame's async tick. */
-fn sse_open(c: Client, path: string, on_event: fn(string), on_done: fn()) {
+fn sse_open(c: &Client, path: &string, on_event: fn(string), on_done: fn()) {
     let hp = parse_addr(c.addr)
     if hp.tls == 1 {
         on_done()
@@ -4043,7 +4028,7 @@ fn sse_finish(idx: int) {
 }
 
 /** *Index of the next "\n\n" at or after `from`, or -1. */
-fn find_nl2(s: string, from: int) -> int {
+fn find_nl2(s: &string, from: int) -> int {
     let mut i = from
     if i < 0 {
         i = 0
@@ -4062,7 +4047,7 @@ fn find_nl2(s: string, from: int) -> int {
 /** *Deliver every complete `\n\n`-separated event in `sse_calls[idx].acc`; */
 /** *returns the undelivered remainder. */
 fn sse_deliver(idx: int) -> string {
-    let buf = sse_calls[idx].acc
+    let buf = "{{sse_calls[idx].acc}}"
     let n = buf.len
     let mut prev = 0
     let mut evs = 0
@@ -4230,7 +4215,7 @@ const WATCH_WAKE_MS: int = 100
 /** *tick; `on_end` runs once when the stream closes or cannot open. Native: */
 /** *one socket, read per frame. Wasm: the loader's streaming XHR, same-origin */
 /** *for `http.client("")`. */
-fn watch(c: Client, name: string, body: string, on_msg: fn(string), on_end: fn()) {
+fn watch(c: Client, name: string, body: &string, on_msg: fn(string), on_end: fn()) {
     let t0 = async.now_ms()
     let path = name_to_path(name)
     if path.len == 0 {
@@ -4298,11 +4283,11 @@ fn detach_watch(idx: int) -> WatchCall {
     return fired
 }
 
-fn watch_finish(idx: int, why: string) {
+fn watch_finish(idx: int, why: &string) {
     let fd = watch_calls[idx].fd
     let slot = watch_calls[idx].slot
-    let name = watch_calls[idx].name
-    let addr = watch_calls[idx].addr
+    let name = "{{watch_calls[idx].name}}"
+    let addr = "{{watch_calls[idx].addr}}"
     let msgs = watch_calls[idx].msgs
     let stage = watch_calls[idx].stage
     let t0 = watch_calls[idx].t0
@@ -4328,8 +4313,8 @@ fn watch_finish(idx: int, why: string) {
 
 /** *Run `on_msg` for every complete gRPC data frame in `acc` (trailer frames */
 /** *are skipped); returns the bytes of a frame still arriving. */
-fn watch_deliver(idx: int, acc: string) -> string {
-    let mut rest = acc
+fn watch_deliver(idx: int, acc: &string) -> string {
+    let mut rest = "{{acc}}"
     while rest.len >= 5 {
         // No message is a gigabyte, and the sum below must not overflow.
         if rest[1] >= 64 {
@@ -4486,7 +4471,7 @@ let mut ws_on: int = 0
 /** *close/EOF/error. Callbacks run on the UI thread inside a frame's tick. */
 /** *Native: TCP + the RFC 6455 codec. Wasm (`client("")`): the browser's */
 /** *WebSocket via the JS bridge — `path` is same-origin (`"/ws"`). */
-fn ws_open(c: Client, path: string, on_text: fn(string), on_done: fn()) {
+fn ws_open(c: &Client, path: &string, on_text: fn(string), on_done: fn()) {
     let hp = parse_addr(c.addr)
     if hp.tls == 1 {
         on_done()
@@ -4647,10 +4632,10 @@ fn ws_advance(idx: int) -> int {
                         ws_finish(idx)
                         return 1
                     }
-                    ws_calls[idx].acc = f.rest
                     if f.rest.len == 0 {
                         broke = 1
                     }
+                    ws_calls[idx].acc = f.rest
                 }
             }
             if ws_calls.len == 0 {

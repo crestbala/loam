@@ -41,6 +41,7 @@
 // `--isolated` is the slower check that no fixture depends on being batched.
 
 import "std:fmt"
+import "std:list"
 import "std:str"
 import "std:sys"
 
@@ -75,7 +76,7 @@ let mut ISOLATED: bool = false
 // --- small string helpers ------------------------------------------------
 
 /** *`s[a..b]` as a new string (empty when the range is empty or backwards). */
-fn slice(s: string, a: int, b: int) -> string {
+fn slice(s: &string, a: int, b: int) -> string {
     let mut x = []int {}
     if a < b {
         for i in a..b {
@@ -87,7 +88,7 @@ fn slice(s: string, a: int, b: int) -> string {
 
 /** *`a` with `b` after it. Strings are values here, so building text is a pure */
 /** *function returning a new string (Loam has no `+` for strings). */
-fn cat(a: string, b: string) -> string {
+fn cat(a: &string, b: &string) -> string {
     let mut x = []int {}
     for i in 0..a.len {
         push(x, a[i])
@@ -98,7 +99,7 @@ fn cat(a: string, b: string) -> string {
     return string_from_bytes(x)
 }
 
-fn trim(s: string) -> string {
+fn trim(s: &string) -> string {
     let mut a = 0
     while a < s.len {
         let c = s[a]
@@ -120,7 +121,7 @@ fn trim(s: string) -> string {
     return slice(s, a, b)
 }
 
-fn int_of(s: string) -> int {
+fn int_of(s: &string) -> int {
     let t = trim(s)
     let mut n = 0
     let mut i = 0
@@ -137,7 +138,7 @@ fn int_of(s: string) -> int {
 
 /** *`s` as one word for the shell: single-quoted, with `'` closed, escaped and */
 /** *reopened. `sys.exec` runs through `sh`, so every path goes through this. */
-fn shq(s: string) -> string {
+fn shq(s: &string) -> string {
     let mut b = []int {}
     push(b, 39) /* ' */
     for i in 0..s.len {
@@ -155,7 +156,7 @@ fn shq(s: string) -> string {
     return string_from_bytes(b)
 }
 
-fn starts_with(s: string, prefix: string) -> bool {
+fn starts_with(s: &string, prefix: &string) -> bool {
     if prefix.len > s.len {
         return false
     }
@@ -167,7 +168,7 @@ fn starts_with(s: string, prefix: string) -> bool {
     return true
 }
 
-fn ends_with(s: string, suffix: string) -> bool {
+fn ends_with(s: &string, suffix: &string) -> bool {
     if suffix.len > s.len {
         return false
     }
@@ -181,7 +182,7 @@ fn ends_with(s: string, suffix: string) -> bool {
 }
 
 /** *`p` without its last path segment ("" when it has none). */
-fn dir_of(p: string) -> string {
+fn dir_of(p: &string) -> string {
     let mut cut = -1
     for i in 0..p.len {
         if p[i] == 47 /* / */ {
@@ -195,7 +196,7 @@ fn dir_of(p: string) -> string {
 }
 
 /** *The last path segment of `p`. */
-fn base(p: string) -> string {
+fn base(p: &string) -> string {
     let mut cut = -1
     for i in 0..p.len {
         if p[i] == 47 /* / */ {
@@ -203,25 +204,25 @@ fn base(p: string) -> string {
         }
     }
     if cut < 0 {
-        return p
+        return "{{p}}"
     }
     return slice(p, cut + 1, p.len)
 }
 
-fn join(dir: string, name: string) -> string {
+fn join(dir: &string, name: &string) -> string {
     if dir == "" {
-        return name
+        return "{{name}}"
     }
     return "{{dir}}/{{name}}"
 }
 
 /** *`p` without this repo's root prefix, the way the suite prints a file. */
-fn rel_of(p: string) -> string {
+fn rel_of(p: &string) -> string {
     let pre = "{{ROOT}}/"
     if starts_with(p, pre) {
         return slice(p, pre.len, p.len)
     }
-    return p
+    return "{{p}}"
 }
 
 fn pad4(i: int) -> string {
@@ -239,7 +240,7 @@ fn pad4(i: int) -> string {
 
 /** *Ordering on byte strings, so a list of paths can be sorted without a */
 /** *string `<` operator the language does not have. */
-fn str_less(a: string, b: string) -> bool {
+fn str_less(a: &string, b: &string) -> bool {
     let mut n = a.len
     if b.len < n {
         n = b.len
@@ -259,14 +260,14 @@ fn str_less(a: string, b: string) -> bool {
 fn sorted(v: []string) -> []string {
     let mut out = []string {}
     for i in 0..v.len {
-        push(out, v[i])
+        push(out, "{{v[i]}}")
     }
     let mut i = 1
     while i < out.len {
-        let x = out[i]
+        let x = "{{out[i]}}"
         let mut j = i
         while j > 0 && str_less(x, out[j - 1]) {
-            out[j] = out[j - 1]
+            out[j] = "{{out[j - 1]}}"
             j -= 1
         }
         out[j] = x
@@ -276,22 +277,22 @@ fn sorted(v: []string) -> []string {
 }
 
 /** *`name` with its last `n` bytes removed. */
-fn drop_last(name: string, n: int) -> string {
+fn drop_last(name: &string, n: int) -> string {
     if name.len < n {
-        return name
+        return "{{name}}"
     }
     return slice(name, 0, name.len - n)
 }
 
 /** *`p` without a `.loam` extension, as a stem (no directory). */
-fn stem_of(p: string) -> string {
+fn stem_of(p: &string) -> string {
     return drop_last(base(p), 5)
 }
 
 // --- filesystem listings -------------------------------------------------
 
 /** *Every `ext` file directly in `dir`, sorted (`sys.list_dir` sorts entries). */
-fn list_ext(dir: string, ext: string) -> []string {
+fn list_ext(dir: &string, ext: &string) -> []string {
     let mut out = []string {}
     if sys.is_dir(dir) == 0 {
         return out
@@ -305,7 +306,7 @@ fn list_ext(dir: string, ext: string) -> []string {
     return out
 }
 
-fn list_loam(dir: string) -> []string {
+fn list_loam(dir: &string) -> []string {
     return list_ext(dir, ".loam")
 }
 
@@ -319,7 +320,7 @@ fn zeus_apps() -> []string {
     }
     let entries = sys.list_dir(dir)
     for i in 0..entries.len {
-        let name = entries[i]
+        let name = &entries[i]
         let d = join(dir, name)
         if sys.is_dir(d) == 1 {
             let entry = join(d, "{{name}}.loam")
@@ -334,19 +335,19 @@ fn zeus_apps() -> []string {
 // --- shell plumbing ------------------------------------------------------
 
 /** *Run `cmd` from the repo root and return whether it exited 0. */
-fn run_ok(cmd: string) -> bool {
+fn run_ok(cmd: &string) -> bool {
     sys.exec("cd {{shq(ROOT)}} && {{cmd}}")
     return sys.exec_status() == 0
 }
 
 /** *Is `a` strictly newer than `b`? (`test -nt` is true when `b` is missing, */
 /** *which is the wanted behaviour for "needs building".) */
-fn is_newer(a: string, b: string) -> bool {
+fn is_newer(a: &string, b: &string) -> bool {
     sys.exec("cd {{shq(ROOT)}} && test {{shq(a)}} -nt {{shq(b)}}")
     return sys.exec_status() == 0
 }
 
-fn pkg_exists(name: string) -> bool {
+fn pkg_exists(name: &string) -> bool {
     sys.exec("pkg-config --exists {{name}} 2>/dev/null")
     return sys.exec_status() == 0
 }
@@ -356,7 +357,7 @@ fn now_s() -> int {
 }
 
 /** *Non-overlapping occurrences of `needle` in `hay`. */
-fn count_of(hay: string, needle: string) -> int {
+fn count_of(hay: &string, needle: &string) -> int {
     let mut n = 0
     let mut i = 0
     while needle.len > 0 && i + needle.len <= hay.len {
@@ -376,7 +377,7 @@ fn count_of(hay: string, needle: string) -> int {
     return n
 }
 
-fn contains_str(hay: string, needle: string) -> bool {
+fn contains_str(hay: &string, needle: &string) -> bool {
     if needle.len > hay.len {
         return false
     }
@@ -395,7 +396,7 @@ fn contains_str(hay: string, needle: string) -> bool {
 }
 
 /** *Every line of `text` that starts with `prefix`, trimmed. */
-fn lines_with(text: string, prefix: string) -> []string {
+fn lines_with(text: &string, prefix: &string) -> []string {
     let mut out = []string {}
     let all = split_lines(text)
     for i in 0..all.len {
@@ -406,7 +407,7 @@ fn lines_with(text: string, prefix: string) -> []string {
     return out
 }
 
-fn split_lines(s: string) -> []string {
+fn split_lines(s: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
     for i in 0..s.len {
@@ -434,7 +435,7 @@ let BUILD_MODE_VARS: []string = []string {
 /** *Build the Loam program `src` into `out` (both repo-relative) with */
 /** *`bin/loamc`, in a clean build environment. The `.fresh` stamp beside `out` */
 /** *makes an unchanged rebuild a no-op. */
-fn build_loam_tool(src: string, out: string) -> bool {
+fn build_loam_tool(src: &string, out: &string) -> bool {
     sys.mkdir("{{BIN}}/.shard")
     let log = "{{BIN}}/.shard/build-one.log"
     sys.exec(tool_cmd(src, out, log))
@@ -451,7 +452,7 @@ fn build_loam_tool(src: string, out: string) -> bool {
 /** *`bin/.shard/<tool>`, so an edit recompiles only the units it touched, in */
 /** *parallel. One directory per tool, since a link prunes the objects it did */
 /** *not use. `LOAM_WHOLE=1` builds one optimized unit instead (benchmarks). */
-fn tool_shard(out: string) -> string {
+fn tool_shard(out: &string) -> string {
     if sys.env("LOAM_WHOLE").len > 0 {
         return ""
     }
@@ -472,7 +473,7 @@ fn tool_shard(out: string) -> string {
 
 /** *The shell command that builds the Loam program `src` into `out` in a */
 /** *clean build environment, its output into `log`. */
-fn tool_cmd(src: string, out: string, log: string) -> string {
+fn tool_cmd(src: &string, out: &string, log: &string) -> string {
     let mut env = "env"
     for i in 0..BUILD_MODE_VARS.len {
         env = cat(env, " -u {{BUILD_MODE_VARS[i]}}")
@@ -485,7 +486,7 @@ fn tool_cmd(src: string, out: string, log: string) -> string {
 /** *server. `bin/loamc` is already there: nob.sh builds it from the seed */
 /** *before it starts `nob`, and rebuilds it when a compiler source changes. */
 /** *The tools do not depend on each other, so `all` builds them at once. */
-fn build(what: string) -> int {
+fn build(what: &string) -> int {
     sys.mkdir(BIN)
 
     // `loam-lsp` is the compiler's front end behind JSON-RPC.
@@ -507,7 +508,7 @@ fn build(what: string) -> int {
     let mut logs = []string {}
     for i in 0..srcs.len {
         let log = "{{BIN}}/.shard/build-{{i}}.log"
-        push(logs, log)
+        push(logs, "{{log}}")
         let argv = []string { "sh", "-c", tool_cmd(srcs[i], outs[i], log) }
         push(handles, sys.spawn(&argv))
     }
@@ -538,16 +539,16 @@ struct Job {
     case_id: int,
 }
 
-fn run_job(src: string, out: string) -> Job {
-    return Job { kind: "run", src: src, out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
+fn run_job(src: &string, out: string) -> Job {
+    return Job { kind: "run", src: "{{src}}", out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
 }
 
-fn reject_job(src: string, out: string) -> Job {
-    return Job { kind: "reject", src: src, out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
+fn reject_job(src: &string, out: string) -> Job {
+    return Job { kind: "reject", src: "{{src}}", out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
 }
 
-fn ir_job(src: string, out: string) -> Job {
-    return Job { kind: "ir", src: src, out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
+fn ir_job(src: &string, out: string) -> Job {
+    return Job { kind: "ir", src: "{{src}}", out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
 }
 
 fn irgold_job(src: string, out: string, want: string, desc: string) -> Job {
@@ -558,28 +559,28 @@ fn draw_job(src: string, out: string, want: string, desc: string) -> Job {
     return Job { kind: "draw", src: src, out: out, want: want, desc: desc, bin: "", case_id: 0 }
 }
 
-fn inlang_job(src: string) -> Job {
-    return Job { kind: "inlang", src: src, out: "", want: "", desc: rel_of(src), bin: "", case_id: 0 }
+fn inlang_job(src: &string) -> Job {
+    return Job { kind: "inlang", src: "{{src}}", out: "", want: "", desc: rel_of(src), bin: "", case_id: 0 }
 }
 
-fn ztests_job(src: string) -> Job {
-    return Job { kind: "ztests", src: src, out: "", want: "", desc: rel_of(src), bin: "", case_id: 0 }
+fn ztests_job(src: &string) -> Job {
+    return Job { kind: "ztests", src: "{{src}}", out: "", want: "", desc: rel_of(src), bin: "", case_id: 0 }
 }
 
-fn oob_job(src: string, out: string) -> Job {
-    return Job { kind: "oob", src: src, out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
+fn oob_job(src: &string, out: string) -> Job {
+    return Job { kind: "oob", src: "{{src}}", out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
 }
 
-fn argv_job(src: string, out: string, want: string) -> Job {
-    return Job { kind: "argv", src: src, out: out, want: want, desc: rel_of(src), bin: "", case_id: 0 }
+fn argv_job(src: &string, out: string, want: string) -> Job {
+    return Job { kind: "argv", src: "{{src}}", out: out, want: want, desc: rel_of(src), bin: "", case_id: 0 }
 }
 
-fn fs_job(src: string, out: string, want: string) -> Job {
-    return Job { kind: "fs", src: src, out: out, want: want, desc: rel_of(src), bin: "", case_id: 0 }
+fn fs_job(src: &string, out: string, want: string) -> Job {
+    return Job { kind: "fs", src: "{{src}}", out: out, want: want, desc: rel_of(src), bin: "", case_id: 0 }
 }
 
-fn watch_job(src: string, out: string) -> Job {
-    return Job { kind: "watch", src: src, out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
+fn watch_job(src: &string, out: string) -> Job {
+    return Job { kind: "watch", src: "{{src}}", out: out, want: "", desc: rel_of(src), bin: "", case_id: 0 }
 }
 
 fn missing_job(desc: string) -> Job {
@@ -592,7 +593,7 @@ fn stanza_job(name: string) -> Job {
 }
 
 /** *Compile `j` for a case, or nothing when a batch binary already holds it. */
-fn build_of(j: Job, id: string) -> string {
+fn build_of(j: &Job, id: &string) -> string {
     if j.bin != "" {
         return "true"
     }
@@ -600,7 +601,7 @@ fn build_of(j: Job, id: string) -> string {
 }
 
 /** *The command that runs `j`'s program. */
-fn exe_of(j: Job) -> string {
+fn exe_of(j: &Job) -> string {
     if j.bin != "" {
         return "LOAM_CASE={{j.case_id}} {{shq(j.bin)}}"
     }
@@ -608,14 +609,22 @@ fn exe_of(j: Job) -> string {
 }
 
 /** *`j` as a case compiled on its own. */
-fn alone(j: Job) -> Job {
-    return Job { kind: j.kind, src: j.src, out: j.out, want: j.want, desc: j.desc, bin: "", case_id: 0 }
+fn alone(j: &Job) -> Job {
+    return job_from(j, "", 0)
+}
+
+/** *A copy of `j` as case `case_id` of batch binary `bin`. */
+fn job_from(j: &Job, bin: string, case_id: int) -> Job {
+    return Job {
+        kind: "{{j.kind}}", src: "{{j.src}}", out: "{{j.out}}", want: "{{j.want}}", desc: "{{j.desc}}",
+        bin: bin, case_id: case_id,
+    }
 }
 
 /** *The whole case. A failure inside a batch is not yet a verdict, since the */
 /** *fixture has been built beside hundreds of others: it reruns alone, as */
 /** *`--isolated` would, which also reports a compile error in its plain form. */
-fn case_body(j: Job, id: string) -> string {
+fn case_body(j: &Job, id: &string) -> string {
     if j.bin == "" {
         return body(j, id)
     }
@@ -627,7 +636,7 @@ fn case_body(j: Job, id: string) -> string {
 
 /** *The shell a case runs. Every branch sets `st` to 0 or 1; `pool` writes it to */
 /** *the status file and the case exits with it. Output goes to `$RES/<id>.log`. */
-fn body(j: Job, id: string) -> string {
+fn body(j: &Job, id: &string) -> string {
     if j.kind == "run" && j.want != "" {
         return "if ! {{build_of(j, id)}}; then\n  echo \"FAIL compile {{j.desc}}\"\n  cat \"$RES/{{id}}.build\"\n  st=1\nelif ! {{exe_of(j)}} >\"$RES/{{id}}.out\" 2>/dev/null; then\n  echo \"FAIL run {{j.desc}}\"\n  st=1\nelif ! diff -u {{shq(j.want)}} \"$RES/{{id}}.out\" >\"$RES/{{id}}.diff\" 2>&1; then\n  echo \"FAIL output {{j.desc}} (differs from .expected)\"\n  cat \"$RES/{{id}}.diff\"\n  st=1\nelse\n  echo \"ok   {{j.desc}}\"\n  st=0\nfi\n"
     }
@@ -681,7 +690,7 @@ fn body(j: Job, id: string) -> string {
 /** *each of which redirects to its own log and records its status. Separate files */
 /** *because `sh` parses a whole script to run any line of it, and a suite's worth */
 /** *of cases in one script costs more to parse than most of them cost to run. */
-fn pool(suite: string, jobs: []Job) -> int {
+fn pool(suite: &string, jobs: []Job) -> int {
     let n = jobs.len
     if n == 0 {
         return 0
@@ -746,7 +755,7 @@ fn pool(suite: string, jobs: []Job) -> int {
         } else if st != "0" {
             failed += 1
             N_FAIL += 1
-            push(FAILURES, jobs[i].desc)
+            push(FAILURES, "{{jobs[i].desc}}")
         } else {
             N_PASS += 1
         }
@@ -767,7 +776,7 @@ fn example_files() -> []string {
     let mut files = []string {}
     let g = list_loam("{{TESTS}}/golden")
     for i in 0..g.len {
-        push(files, g[i])
+        push(files, "{{g[i]}}")
     }
     let have_raylib = pkg_exists("raylib")
     let lang = list_loam("{{ROOT}}/examples/language")
@@ -779,11 +788,11 @@ fn example_files() -> []string {
         if b == "raygui.loam" && !have_raylib {
             continue
         }
-        push(files, lang[i])
+        push(files, "{{lang[i]}}")
     }
     let z = zeus_apps()
     for i in 0..z.len {
-        push(files, z[i])
+        push(files, "{{z[i]}}")
     }
     return sorted(files)
 }
@@ -813,7 +822,7 @@ fn pass_jobs() -> []Job {
 }
 
 /** *`nob test <filter>` keeps only the fixtures whose path contains `ONLY`. */
-fn job_kept(src: string) -> int {
+fn job_kept(src: &string) -> int {
     if ONLY == "" {
         return 1
     }
@@ -825,10 +834,11 @@ fn keep_jobs(js: []Job) -> []Job {
     if ONLY == "" {
         return js
     }
+    let mut all = js
     let mut out = []Job {}
-    for i in 0..js.len {
-        if contains_str(js[i].src, ONLY) {
-            push(out, js[i])
+    for i in 0..all.len {
+        if contains_str(all[i].src, ONLY) {
+            push(out, take(all[i]))
         }
     }
     return out
@@ -873,7 +883,7 @@ fn irgolden_jobs() -> []Job {
     }
     let gs = list_ext(dir, ".ir")
     for i in 0..gs.len {
-        let g = gs[i]
+        let g = "{{gs[i]}}"
         let stem = drop_last(base(g), 3)
         let mut src = "{{TESTS}}/compile_pass/{{stem}}.loam"
         if sys.exists(src) == 0 {
@@ -893,7 +903,7 @@ fn draw_jobs() -> []Job {
     let fs = list_loam("{{TESTS}}/draw_golden")
     for i in 0..fs.len {
         let stem = stem_of(fs[i])
-        push(out, draw_job(fs[i], "{{TMP}}/dg_{{stem}}", "{{TESTS}}/draw_golden/{{stem}}.txt", stem))
+        push(out, draw_job("{{fs[i]}}", "{{TMP}}/dg_{{stem}}", "{{TESTS}}/draw_golden/{{stem}}.txt", stem))
     }
     return out
 }
@@ -1054,7 +1064,7 @@ fn test() -> int {
 /** *them from a neighbour. "alone" is for what cannot share a program at all: maya */
 /** *and raygui bring their own C and link flags, and an app with a `runtime/` directory has C */
 /** *seams the driver only finds beside its entry file. */
-fn class_of(src: string) -> string {
+fn class_of(src: &string) -> string {
     let text = sys.read_file(src)
     if contains_str(text, "\"std:maya\"") || contains_str(text, "import \"maya\"") || contains_str(text, "\"std:raygui\"") || contains_str(text, "import \"raygui\"") {
         return "alone"
@@ -1074,7 +1084,7 @@ fn class_of(src: string) -> string {
     return "plain"
 }
 
-fn has_str(v: &[]string, x: string) -> bool {
+fn has_str(v: &[]string, x: &string) -> bool {
     for i in 0..v.len {
         if v[i] == x {
             return true
@@ -1083,7 +1093,7 @@ fn has_str(v: &[]string, x: string) -> bool {
     return false
 }
 
-fn index_of(v: &[]string, x: string) -> int {
+fn index_of(v: &[]string, x: &string) -> int {
     for i in 0..v.len {
         if v[i] == x {
             return i
@@ -1092,14 +1102,14 @@ fn index_of(v: &[]string, x: string) -> int {
     return -1
 }
 
-fn suite_path(class: string, ext: string) -> string {
+fn suite_path(class: &string, ext: &string) -> string {
     return "{{NOB}}/suite_{{class}}{{ext}}"
 }
 
 fn unlines(v: &[]string) -> string {
     let mut b = []int {}
     for i in 0..v.len {
-        let l = v[i]
+        let l = &v[i]
         for k in 0..l.len {
             push(b, l[k])
         }
@@ -1127,18 +1137,18 @@ fn suite_source(files: &[]string) -> string {
 
 /** *A case its batch binary can judge itself: exit status, plus a golden for a */
 /** *draw. The rest need arguments or read their output in ways only a script does. */
-fn servable(j: Job) -> bool {
+fn servable(j: &Job) -> bool {
     return j.kind == "run" || j.kind == "draw"
 }
 
-fn serve_label(j: Job) -> string {
+fn serve_label(j: &Job) -> string {
     if j.kind == "draw" {
         return "draw golden {{j.desc}}"
     }
-    return j.desc
+    return "{{j.desc}}"
 }
 
-fn split_tabs(s: string) -> []string {
+fn split_tabs(s: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
     for i in 0..s.len {
@@ -1153,7 +1163,7 @@ fn split_tabs(s: string) -> []string {
 
 /** *Have the suite binary fork its own cases. The runner reports what passed; a */
 /** *case it does not report reruns as a script, so nothing here decides a failure. */
-fn serve_suite(class: string, files: []string) {
+fn serve_suite(class: &string, files: []string) {
     let dir = suite_path(class, "_serve")
     reset_dir(dir)
     mkdirp(dir)
@@ -1181,14 +1191,14 @@ fn serve_suite(class: string, files: []string) {
 /** *Manifest lines (`id`, tab, case, tab, label, ...) longest-running first, by */
 /** *the last run's `label<TAB>ms` lines, so the slow cases overlap the rest */
 /** *instead of trailing them. A case with no time yet goes first: it may be slow. */
-fn slowest_first(lines: []string, times: string) -> []string {
+fn slowest_first(lines: []string, times: &string) -> []string {
     let rows = split_lines(times)
     let mut labels = []string {}
     let mut costs = []int {}
     for i in 0..rows.len {
         let f = split_tabs(rows[i])
         if f.len >= 2 {
-            push(labels, f[0])
+            push(labels, "{{f[0]}}")
             push(costs, int_of(f[1]))
         }
     }
@@ -1201,11 +1211,11 @@ fn slowest_first(lines: []string, times: string) -> []string {
     // Insertion sort on the cost, descending; stable, so ties keep their order.
     let mut out = lines
     for i in 1..out.len {
-        let line = out[i]
+        let line = "{{out[i]}}"
         let cost = keyed[i]
         let mut j = i - 1
         while j >= 0 && keyed[j] < cost {
-            out[j + 1] = out[j]
+            out[j + 1] = "{{out[j]}}"
             keyed[j + 1] = keyed[j]
             j = j - 1
         }
@@ -1218,12 +1228,9 @@ fn slowest_first(lines: []string, times: string) -> []string {
 /** *The fixtures every full run compiles, whichever way it builds them. */
 fn program_jobs() -> []Job {
     let mut out = []Job {}
-    let groups = [][]Job { pass_jobs(), example_jobs(), oob_jobs(), draw_jobs(), argv_jobs(), fs_jobs(), watch_jobs() }
+    let mut groups = [][]Job { pass_jobs(), example_jobs(), oob_jobs(), draw_jobs(), argv_jobs(), fs_jobs(), watch_jobs() }
     for g in 0..groups.len {
-        let js = &groups[g]
-        for i in 0..js.len {
-            push(out, js[i])
-        }
+        list.append(&mut out, take(groups[g]))
     }
     return out
 }
@@ -1247,12 +1254,12 @@ fn test_batched(t0: int) -> int {
     let hosts = host_stanzas()
     for i in 0..hosts.len {
         if !starts_with(hosts[i], "wasm_") && hosts[i] != "fresh_cache" {
-            push(setup, stanza_job(hosts[i]))
+            push(setup, stanza_job("{{hosts[i]}}"))
         }
     }
     let mut lone = []string {}
     for i in 0..jobs.len {
-        let src = jobs[i].src
+        let src = "{{jobs[i].src}}"
         let class = class_of(src)
         if class == "zeus" {
             if !has_str(zeus, src) {
@@ -1264,23 +1271,23 @@ fn test_batched(t0: int) -> int {
             }
         } else {
             // It depends on nothing, so it need not wait for the batches.
-            push(setup, jobs[i])
+            push(setup, job_from(jobs[i], "", 0))
             if !has_str(lone, src) {
-                push(lone, src)
+                push(lone, "{{src}}")
                 push(setup, ir_job(src, "{{TMP}}/ir_{{stem_of(src)}}.ir"))
             }
         }
     }
     let classes = []string { "zeus", "plain" }
     for c in 0..classes.len {
-        let class = classes[c]
+        let class = &classes[c]
         let files = if class == "plain" { &plain } else { &zeus }
         sys.remove_path(suite_path(class, ".built"))
         sys.remove_path(suite_path(class, "_serve"))
         write_if_changed(suite_path(class, ".loam"), suite_source(files))
         let mut served = []string {}
         for i in 0..jobs.len {
-            let j = jobs[i]
+            let j = &jobs[i]
             if servable(j) && class_of(j.src) == class {
                 push(served, "{{i}}\t{{j.src}}\t{{serve_label(j)}}\t{{j.want}}")
             }
@@ -1297,12 +1304,9 @@ fn test_batched(t0: int) -> int {
         }
     }
     write_if_changed(suite_path("tests", ".loam"), unlines(imports))
-    let groups = [][]Job { fail_jobs(), irgolden_jobs() }
+    let mut groups = [][]Job { fail_jobs(), irgolden_jobs() }
     for g in 0..groups.len {
-        let js = &groups[g]
-        for i in 0..js.len {
-            push(setup, js[i])
-        }
+        list.append(&mut setup, take(groups[g]))
     }
     // Compiling the two batches is the long pole, so nothing else runs then.
     // Serving them forks hundreds of cases and overlaps the other checks.
@@ -1314,7 +1318,7 @@ fn test_batched(t0: int) -> int {
     // so those compilers are not on the machine while the forks are.
     failed += pool("serve", []Job { stanza_job("serve_zeus"), stanza_job("serve_plain") })
     for i in 0..jobs.len {
-        let j = jobs[i]
+        let j = &jobs[i]
         if servable(j) || has_str(lone, j.src) {
             continue
         }
@@ -1341,12 +1345,12 @@ fn test_batched(t0: int) -> int {
         for g in 0..tests.len {
             let js = &tests[g]
             for i in 0..js.len {
-                push(cases, js[i])
+                push(cases, job_from(js[i], "", 0))
             }
         }
     }
     for i in 0..jobs.len {
-        let j = jobs[i]
+        let j = &jobs[i]
         if !servable(j) || done[i] || has_str(lone, j.src) {
             continue
         }
@@ -1359,22 +1363,22 @@ fn test_batched(t0: int) -> int {
 }
 
 /** *`j` run from its batch binary when that batch kept it, and on its own when not. */
-fn batched_case(j: Job, built_zeus: &[]string, built_plain: &[]string) -> Job {
+fn batched_case(j: &Job, built_zeus: &[]string, built_plain: &[]string) -> Job {
     let z = index_of(built_zeus, j.src)
     let p = index_of(built_plain, j.src)
     if z >= 0 {
-        return Job { kind: j.kind, src: j.src, out: j.out, want: j.want, desc: j.desc, bin: suite_path("zeus", ""), case_id: z }
+        return job_from(j, suite_path("zeus", ""), z)
     }
     if p >= 0 {
-        return Job { kind: j.kind, src: j.src, out: j.out, want: j.want, desc: j.desc, bin: suite_path("plain", ""), case_id: p }
+        return job_from(j, suite_path("plain", ""), p)
     }
-    return j
+    return alone(j)
 }
 
 /** *Compile one batch. A fixture the compiler rejects is left out, so it reports */
 /** *alone with its own diagnostics and the rest stay batched. Files from a batch */
 /** *that fails some other way (a link error names no fixture) all compile alone. */
-fn ig_suite(class: string) {
+fn ig_suite(class: &string) {
     mark("suite {{class}}")
     let source = suite_path(class, ".loam")
     let mut files = suite_files(source)
@@ -1402,7 +1406,7 @@ fn ig_suite(class: string) {
             if contains_str(text, "{{files[i]}}:") {
                 fmt.println("warn batch: {{rel_of(files[i])}} does not compile in a batch; building it alone")
             } else {
-                push(rest, files[i])
+                push(rest, "{{files[i]}}")
             }
         }
         if rest.len == files.len {
@@ -1418,7 +1422,7 @@ fn ig_suite(class: string) {
 
 /** *Fork every case the batch binary can judge. A case it does not pass is left */
 /** *for the caller to rerun; this stanza does not fail the run on its own. */
-fn ig_serve(class: string) {
+fn ig_serve(class: &string) {
     mark("serve {{class}}")
     let builtp = suite_path(class, ".built")
     if sys.exists(builtp) == 0 {
@@ -1428,12 +1432,12 @@ fn ig_serve(class: string) {
 }
 
 /** *The files a generated suite imports. */
-fn suite_files(source: string) -> []string {
+fn suite_files(source: &string) -> []string {
     let mut out = []string {}
     let lines = split_lines(sys.read_file(source))
     let pre = "import \""
     for i in 0..lines.len {
-        let l = lines[i]
+        let l = &lines[i]
         let close = " as case"
         if starts_with(l, pre) && contains_str(l, close) {
             let mut e = pre.len
@@ -1463,14 +1467,14 @@ fn ig_suite_tests() {
     sys.write_file(suite_path("tests", ".failed"), "")
 }
 
-fn suite_files_tests(source: string) -> int {
+fn suite_files_tests(source: &string) -> int {
     return split_lines(sys.read_file(source)).len
 }
 
 /** *Lower and verify every fixture in the batch. This pass is separate from the */
 /** *build because the build lowers only what survives dead-code removal, while */
 /** *`--emit-ir` covers every function the fixtures and libraries declare. */
-fn ig_suite_ir(class: string) {
+fn ig_suite_ir(class: &string) {
     mark("ir {{class}}")
     let source = tmpf("nob/suite_{{class}}_ir.loam")
     write_if_changed(source, sys.read_file(suite_path(class, ".loam")))
@@ -1512,24 +1516,24 @@ fn report(t0: int, failed: int) -> int {
 // is only used for the one-line primitives (background a process, sleep, kill,
 // grep, diff, chmod). Each reports `ok` / `FAIL` lines, and `pool` counts them.
 
-fn mark(name: string) {
+fn mark(name: &string) {
     let el = now_s() - TSTART
     sys.exec("echo '[nob] {{name}} (+{{el}}s)' >&2")
 }
 
-fn ok(msg: string) {
+fn ok(msg: &string) {
     fmt.println("ok   {{msg}}")
     N_PASS += 1
 }
 
-fn bad(msg: string, log: string) {
+fn bad(msg: string, log: &string) {
     fmt.println("FAIL {{msg}}")
     catlog(log)
     N_FAIL += 1
     push(FAILURES, msg)
 }
 
-fn bad2(msg: string, log1: string, log2: string) {
+fn bad2(msg: string, log1: &string, log2: &string) {
     fmt.println("FAIL {{msg}}")
     catlog(log1)
     catlog(log2)
@@ -1537,18 +1541,18 @@ fn bad2(msg: string, log1: string, log2: string) {
     push(FAILURES, msg)
 }
 
-fn skip(msg: string) {
+fn skip(msg: &string) {
     fmt.println("skip {{msg}}")
 }
 
 /** *Prints a failure's detail. Callers pass either a log file (one absolute */
 /** *line naming a file that exists) or the captured output itself. */
-fn catlog(log_or_text: string) {
+fn catlog(log_or_text: &string) {
     if log_or_text.len == 0 {
         return
     }
     let is_log_file = starts_with(log_or_text, "/") && !contains_str(log_or_text, "\n") && sys.exists(log_or_text) == 1
-    let text = if is_log_file { sys.read_file(log_or_text) } else { log_or_text }
+    let text = if is_log_file { sys.read_file(log_or_text) } else { "{{log_or_text}}" }
     if text.len > 0 {
         fmt.write(text)
         if text[text.len - 1] != '\n' {
@@ -1558,34 +1562,34 @@ fn catlog(log_or_text: string) {
 }
 
 /** *A scratch path under `tests/tmp`. */
-fn tmpf(name: string) -> string {
+fn tmpf(name: &string) -> string {
     return "{{TMP}}/{{name}}"
 }
 
 /** *Run `cmd` from the repo root; true when it exits 0, headless like every test. */
-fn sh(cmd: string) -> bool {
+fn sh(cmd: &string) -> bool {
     sys.exec("cd {{shq(ROOT)}} && ZEUS_HEADLESS=1 MAYA_HEADLESS=1 {{cmd}}")
     return sys.exec_status() == 0
 }
 
 /** *Run `cmd` from the repo root; its exit code. */
-fn rc(cmd: string) -> int {
+fn rc(cmd: &string) -> int {
     sys.exec("cd {{shq(ROOT)}} && ZEUS_HEADLESS=1 MAYA_HEADLESS=1 {{cmd}}")
     return sys.exec_status()
 }
 
-fn is_file(p: string) -> bool {
+fn is_file(p: &string) -> bool {
     return sys.exists(p) == 1
 }
 
-fn is_exec(p: string) -> bool {
+fn is_exec(p: &string) -> bool {
     sys.exec("test -x {{shq(p)}}")
     return sys.exec_status() == 0
 }
 
 /** *The fingerprinted wasm module a web build wrote (`<web>/_zeus/app.<hash>.wasm`), */
 /** *or `""` if there is none. */
-fn app_wasm(web: string) -> string {
+fn app_wasm(web: &string) -> string {
     let names = sys.list_dir("{{web}}/_zeus")
     for i in 0..names.len {
         if starts_with(names[i], "app.") && ends_with(names[i], ".wasm") {
@@ -1595,76 +1599,76 @@ fn app_wasm(web: string) -> string {
     return ""
 }
 
-fn is_nonempty(p: string) -> bool {
+fn is_nonempty(p: &string) -> bool {
     sys.exec("test -s {{shq(p)}}")
     return sys.exec_status() == 0
 }
 
-fn file_has(p: string, needle: string) -> bool {
+fn file_has(p: &string, needle: &string) -> bool {
     return contains_str(sys.read_file(p), needle)
 }
 
 /** *`grep -qE` over `p`. */
-fn file_matches(p: string, re: string) -> bool {
+fn file_matches(p: &string, re: &string) -> bool {
     sys.exec("grep -qE {{shq(re)}} {{shq(p)}} 2>/dev/null")
     return sys.exec_status() == 0
 }
 
-fn count_matches(p: string, needle: string) -> int {
+fn count_matches(p: &string, needle: &string) -> int {
     return int_of(trim(sys.exec("grep -c -- {{shq(needle)}} {{shq(p)}} 2>/dev/null")))
 }
 
-fn line_count(p: string) -> int {
+fn line_count(p: &string) -> int {
     if sys.exists(p) == 0 {
         return 0
     }
     return int_of(trim(sys.exec("wc -l < {{shq(p)}} 2>/dev/null")))
 }
 
-fn diff_ok(a: string, b: string) -> bool {
+fn diff_ok(a: &string, b: &string) -> bool {
     sys.exec("diff -q {{shq(a)}} {{shq(b)}} >/dev/null 2>&1")
     return sys.exec_status() == 0
 }
 
-fn diff_log(a: string, b: string, log: string) -> bool {
+fn diff_log(a: &string, b: &string, log: &string) -> bool {
     sys.exec("diff -u {{shq(a)}} {{shq(b)}} >{{shq(log)}} 2>&1")
     return sys.exec_status() == 0
 }
 
 /** *`git diff --exit-code -- p`: git itself is the expectation. The output (the */
 /** *diff, or nothing) goes to `log` for the failure branch to print. */
-fn git_clean(p: string, log: string) -> bool {
+fn git_clean(p: &string, log: &string) -> bool {
     sys.exec("cd {{shq(ROOT)}} && git --no-optional-locks diff --exit-code -- {{shq(p)}} >{{shq(log)}} 2>&1")
     return sys.exec_status() == 0
 }
 
-fn write_text(p: string, body: string) -> bool {
+fn write_text(p: &string, body: &string) -> bool {
     return sys.write_file(p, body) == 0
 }
 
 /** *Leave `p` untouched when it already holds `body`, so a later compile can see */
 /** *that this input did not change. */
-fn write_if_changed(p: string, body: string) {
+fn write_if_changed(p: &string, body: &string) {
     if sys.read_file(p) != body {
         sys.write_file(p, body)
     }
 }
 
-fn append_text(p: string, body: string) -> bool {
+fn append_text(p: &string, body: &string) -> bool {
     return sys.write_file(p, cat(sys.read_file(p), body)) == 0
 }
 
-fn mkdirp(p: string) -> bool {
+fn mkdirp(p: &string) -> bool {
     return sys.mkdir(p) == 0
 }
 
-fn rmrf(p: string) -> bool {
+fn rmrf(p: &string) -> bool {
     return sys.remove_path(p) == 0
 }
 
 /** *Remove a scratch tree, retrying: a leftover `zeli serve` can still be writing */
 /** *into it, which makes `rm -rf` fail with "Directory not empty". */
-fn reset_dir(p: string) -> bool {
+fn reset_dir(p: &string) -> bool {
     let mut n = 0
     while n < 6 {
         if rmrf(p) {
@@ -1676,17 +1680,17 @@ fn reset_dir(p: string) -> bool {
     return false
 }
 
-fn cp(from: string, to: string) -> bool {
+fn cp(from: &string, to: &string) -> bool {
     sys.exec("cp {{shq(from)}} {{shq(to)}}")
     return sys.exec_status() == 0
 }
 
-fn cpR(from: string, to: string) -> bool {
+fn cpR(from: &string, to: &string) -> bool {
     sys.exec("cp -R {{shq(from)}} {{shq(to)}}")
     return sys.exec_status() == 0
 }
 
-fn chmod(spec: string, p: string) -> bool {
+fn chmod(spec: &string, p: &string) -> bool {
     sys.exec("chmod {{spec}} {{shq(p)}}")
     return sys.exec_status() == 0
 }
@@ -1707,7 +1711,7 @@ fn kill_pid(pid: int) {
 }
 
 /** *The pid after `needle` in `log`, first or last line that has one. */
-fn picked_pid(log: string, needle: string, tail: bool) -> int {
+fn picked_pid(log: &string, needle: &string, tail: bool) -> int {
     let mut sel = "head -1"
     if tail {
         sel = "tail -1"
@@ -1720,7 +1724,7 @@ fn picked_pid(log: string, needle: string, tail: bool) -> int {
 /** *The whole group's own stdout is `/dev/null`, so no child can inherit — and */
 /** *hold open — the pipe `sys.exec` reads: otherwise this call would not return */
 /** *until the server exited, which is the whole stanza. */
-fn spawn(cmd: string) -> int {
+fn spawn(cmd: &string) -> int {
     let pf = tmpf("spawn.pid")
     rmrf(pf)
     sys.exec("{ ZEUS_HEADLESS=1 MAYA_HEADLESS=1 {{cmd}} & echo $! > {{shq(pf)}}; } >/dev/null 2>&1")
@@ -2263,7 +2267,7 @@ fn ig_stale_capture() {
     }
     let want = []string { "'name' is assigned after a closure captured it", "'xs' is assigned after", "'n' is assigned after", "'buf' is assigned after" }
     for i in 0..want.len {
-        let w = want[i]
+        let w = &want[i]
         if !contains_str(o, w) {
             bad("stale capture (missing: {{w}})", o)
             return
@@ -2325,7 +2329,7 @@ fn ig_cost() {
 
 /** *The first integer appearing after `label` in a `--cost` report, or -1 when */
 /** *the label is missing. Bytes are compared directly; digits are ASCII. */
-fn cost_field(report: string, label: string) -> int {
+fn cost_field(report: &string, label: &string) -> int {
     let mut i = 0
     while i + label.len <= report.len {
         if same_at(report, i, label) {
@@ -2349,7 +2353,7 @@ fn cost_field(report: string, label: string) -> int {
 }
 
 /** *True when `s` has `needle` starting at byte `at`. */
-fn same_at(s: string, at: int, needle: string) -> bool {
+fn same_at(s: &string, at: int, needle: &string) -> bool {
     let mut i = 0
     while i < needle.len {
         if s[at + i] != needle[i] {
@@ -2528,7 +2532,7 @@ fn ig_design_lint() {
         "ENTER_SURFACE", "ENTER_SHEET", "ENTER_REVEAL", "SPIN_PERIOD",
     }
     for i in 0..toks.len {
-        let t = toks[i]
+        let t = &toks[i]
         sh("grep -qE '(^|[^A-Za-z0-9_]){{t}}([^A-Za-z0-9_]|$)' {{lib}}/atoms.loam {{lib}}/molecules.loam {{lib}}/organisms.loam {{lib}}/spacing.loam || echo '{{t}} is declared but nothing reads it' >> {{shq(unread)}}")
     }
     if is_nonempty(unread) {
@@ -2594,7 +2598,7 @@ fn ig_host_contract() {
     ok("host contract (zeus_host.h matches generated C; zeus_host.c defines only what it declares)")
 }
 
-fn fresh_cache_case(compiler: string, work: string, tag: string) -> string {
+fn fresh_cache_case(compiler: &string, work: &string, tag: &string) -> string {
     let script = "{{ROOT}}/packages/loam/tests/fresh/check.sh"
     return sys.exec("rm -rf {{shq(work)}} && LOAM_HOME={{shq(ROOT)}} sh {{shq(script)}} {{shq(compiler)}} {{shq(work)}} {{shq(tag)}} 2>&1")
 }
@@ -2778,7 +2782,7 @@ fn ig_ownership_asan() {
 }
 
 /** *One fixture of the stanza: its output, no ASan report, no leak. */
-fn ownership_asan_case(name: string) -> bool {
+fn ownership_asan_case(name: &string) -> bool {
     let src = "{{TESTS}}/compile_pass/{{name}}.loam"
     let want = "{{TESTS}}/compile_pass/{{name}}.expected"
     let asan_bin = tmpf("ownership_asan")
@@ -2988,7 +2992,7 @@ fn ig_c_layouts() {
     let mut names = "native"
     for i in 0..targets.len {
         let compiler = if targets[i].len == 0 { "cc" } else { "zig cc -target {{targets[i]}}" }
-        let target = if targets[i].len == 0 { "native" } else { targets[i] }
+        let target = if targets[i].len == 0 { "native" } else { "{{targets[i]}}" }
         // zig cannot `-fsyntax-only`, so each target compiles one object and
         // deletes it.
         let obj = tmpf("c_layouts.{{target}}.o")
@@ -3026,7 +3030,7 @@ fn openssl_binding_syms() -> string {
     let lines = split_lines(sys.read_file("packages/loam/std/net.loam"))
     let mut out = ""
     for i in 0..lines.len {
-        let line = lines[i]
+        let line = &lines[i]
         if !starts_with(line, "#[c(\"") || !(contains_str(line, "\"link -lssl") || contains_str(line, "\"link -lcrypto")) {
             continue
         }
@@ -3177,7 +3181,7 @@ fn ig_modules() {
 }
 
 /** *`nob integration <name>` runs exactly one stanza; unknown names are refused. */
-fn stanza_dispatch(name: string) -> bool {
+fn stanza_dispatch(name: &string) -> bool {
     if name == "routes_app" {
         ig_routes_table()
     } else if name == "pkg_sync" {
@@ -3460,7 +3464,7 @@ fn grammar() -> int {
 let RUNTIME_LINE_BUDGET: int = 0
 
 /** *The group a tracked C file belongs to, or `""` for C that is not shipped. */
-fn trusted_group(path: string) -> string {
+fn trusted_group(path: &string) -> string {
     if starts_with(path, "packages/loam/tests/") {
         return ""
     }
@@ -3485,7 +3489,7 @@ fn trusted_group(path: string) -> string {
 }
 
 /** *Newlines in `body`, as `wc -l` counts them. */
-fn newline_count(body: string) -> int {
+fn newline_count(body: &string) -> int {
     let mut count = 0
     for i in 0..body.len {
         if body[i] == 10 {
@@ -3539,12 +3543,12 @@ fn trusted_runtime_lines(verbose: bool) -> int {
 /** *Lines of `dicey` Loam in `body`: each `dicey fn` or `dicey {` from */
 /** *its first line to the `}` at its own indentation (loam-fmt's layout). A */
 /** *body-less `dicey fn` (a `#[c]` binding) is its one line. */
-fn dicey_line_count(body: string) -> int {
+fn dicey_line_count(body: &string) -> int {
     let lines = split_lines(body)
     let mut count = 0
     let mut i = 0
     while i < lines.len {
-        let line = lines[i]
+        let line = &lines[i]
         let mut indent = 0
         while indent < line.len && line[indent] == 32 {
             indent += 1
@@ -3567,7 +3571,7 @@ fn dicey_line_count(body: string) -> int {
         }
         let mut close = i + 1
         while close < lines.len {
-            let at = lines[close]
+            let at = &lines[close]
             if at.len > indent && at[indent] == 125 && (indent == 0 || at[indent - 1] == 32) &&
                 str.slice(at, 0, indent) == str.slice(line, 0, indent) {
                 break
@@ -3581,7 +3585,7 @@ fn dicey_line_count(body: string) -> int {
 }
 
 /** *The compiler and its tools stay entirely safe Loam. */
-fn is_tool_source(path: string) -> bool {
+fn is_tool_source(path: &string) -> bool {
     return starts_with(path, "packages/loam/compiler/") || starts_with(path, "packages/tooling/") ||
         starts_with(path, "packages/zeus/cli/") || path == "nob.loam"
 }
@@ -3614,7 +3618,7 @@ fn trusted_dicey_lines(verbose: bool) -> int {
             continue
         }
         if is_tool_source(paths[i]) {
-            tool_use = paths[i]
+            tool_use = "{{paths[i]}}"
         }
         total += lines
         if verbose {
@@ -3643,7 +3647,7 @@ fn trusted_emitted_lines() {
     let mut total = 0
     let mut inside = false
     for i in 0..lines.len {
-        let l = lines[i]
+        let l = &lines[i]
         if starts_with(l, "fn ") || starts_with(l, "}") {
             inside = false
             for k in 0..EMITTED_C_FNS.len {
@@ -3794,7 +3798,7 @@ fn fz_refexpr(d: int) -> string {
     return "&z"
 }
 
-fn fz_block(d: int, ind: string) -> string {
+fn fz_block(d: int, ind: &string) -> string {
     let mut out = ""
     let n = 1 + fz(3)
     for i in 0..n {
@@ -3803,7 +3807,7 @@ fn fz_block(d: int, ind: string) -> string {
     return out
 }
 
-fn fz_stmt(d: int, ind: string) -> string {
+fn fz_stmt(d: int, ind: &string) -> string {
     let k = fz(15)
     let in2 = "{{ind}}    "
     if k <= 2 {
@@ -3912,7 +3916,7 @@ fn fuzz_borrow(count: int) -> int {
     sys.exec("rm -rf {{shq(dir)}} && mkdir -p {{shq(dir)}}/holes")
     let mut loamc = sys.env("LOAM_FUZZ_LOAMC")
     if loamc == "" {
-        loamc = LOAMC
+        loamc = "{{LOAMC}}"
     }
     let seed = int_of(sys.env("FUZZ_SEED"))
     FZ_SEED = i64(1)
@@ -3935,7 +3939,7 @@ fn fuzz_borrow(count: int) -> int {
     let mut safe = 0
     let mut other = 0
     for i in 0..lines.len {
-        let l = lines[i]
+        let l = &lines[i]
         if starts_with(l, "HOLE ") {
             holes += 1
             let f = slice(l, 5, l.len)
@@ -3996,7 +4000,7 @@ fn main() {
     let cwd = sys.cwd()
     let mut root = dir_of(dir_of(sys.arg(0)))
     if root == "" || sys.exists("{{root}}/packages/loam/compiler") == 0 {
-        root = cwd
+        root = "{{cwd}}"
     }
     if !starts_with(root, "/") {
         if root == "." {
@@ -4035,7 +4039,7 @@ fn main() {
     let mut pos = []string {}
     let mut i = 1
     while i < argv.len {
-        let a = argv[i]
+        let a = "{{argv[i]}}"
         if a == "-j" || a == "--jobs" {
             if i + 1 < argv.len {
                 i += 1
@@ -4064,11 +4068,11 @@ fn main() {
     }
     let mut cmd = "build"
     if pos.len > 0 {
-        cmd = pos[0]
+        cmd = "{{pos[0]}}"
     }
     let mut only = ""
     if pos.len > 1 {
-        only = pos[1]
+        only = "{{pos[1]}}"
     }
     if pos.len > 2 || (pos.len > 1 && cmd != "integration" && cmd != "selfhost" && cmd != "test" &&
                        cmd != "fuzz-borrow") {
@@ -4081,7 +4085,7 @@ fn main() {
     } else if cmd == "lsp" {
         sys.exit(build("lsp"))
     } else if cmd == "test" {
-        ONLY = only
+        ONLY = "{{only}}"
         // `nob test <file.loam>`: run exactly that file (repo-relative or absolute).
         if only != "" && ends_with(only, ".loam") {
             if sys.exists(only) != 0 {
