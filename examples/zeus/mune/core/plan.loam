@@ -130,7 +130,7 @@ fn push_phrase(p: &mut Phrases, bar: int, bars: int, sec: int, label: int, varn:
 
 /** *Phrases for a piece whose sections are `kinds` and `bars` long, each */
 /** *phrase `unit` bars. The rows tile the sections. */
-fn phrases(kinds: []int, bars: []int, unit: int) -> Phrases {
+fn phrases(kinds: &[]int, bars: &[]int, unit: int) -> Phrases {
     let mut out = no_phrases()
     let step0 = if unit > 0 { unit } else { 4 }
     let mut heard = []int { 0, 0, 0, 0 }
@@ -269,7 +269,7 @@ fn form(length_ms: int, bar_s: int) -> [][]int {
 /** *sections. The intro rises out of near-silence, a verse sits in the */
 /** *middle, a build climbs to the drop, a drop is full (the last one */
 /** *fullest), a break falls away, and the outro settles. */
-fn arc(kinds: []int, bars: []int) -> []int {
+fn arc(kinds: &[]int, bars: &[]int) -> []int {
     let mut out = []int {}
     let mut last_drop = -1
     for i in 0..kinds.len {

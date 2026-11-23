@@ -304,10 +304,10 @@ fn raster_fill_multi(cr: int, cg: int, cb: int, alpha: int) {
 /** *`sc` is px/unitsPerEm and `(pen_x, pen_y)` the device-space baseline origin. */
 /** *Winding signs are derived from contour orientation, so no sign is passed. */
 fn raster_multi_add_glyph(
-    xs: []int,
-    ys: []int,
-    on: []int,
-    ends: []int,
+    xs: &[]int,
+    ys: &[]int,
+    on: &[]int,
+    ends: &[]int,
     pen_x: float,
     pen_y: float,
     sc: float
@@ -368,10 +368,10 @@ fn atlas_intern(
     gid: int,
     size: int,
     subx: int,
-    xs: []int,
-    ys: []int,
-    on: []int,
-    ends: []int,
+    xs: &[]int,
+    ys: &[]int,
+    on: &[]int,
+    ends: &[]int,
     upm: int
 ) -> int {
     return atlas.atlas_intern(font, gid, size, subx, xs, ys, on, ends, upm)

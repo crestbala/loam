@@ -12,7 +12,8 @@ struct A {
 }
 
 struct B {
-    y: []int,
+    y: i64,
+    on: bool,
 }
 
 fn run(f: fn() -> int) -> int {
@@ -24,7 +25,7 @@ fn size_a(a: A) -> int {
 }
 
 fn size_b(b: B) -> int {
-    return b.y.len
+    return int(b.y)
 }
 
 fn cap<T>(v: T, f: fn(T) -> int) -> int {
@@ -33,7 +34,7 @@ fn cap<T>(v: T, f: fn(T) -> int) -> int {
 
 fn main() {
     let a = cap(A { x: 2, s: "abc" }, size_a)
-    let b = cap(B { y: []int { 1, 2, 3, 4 } }, size_b)
+    let b = cap(B { y: i64(4), on: true }, size_b)
     if a != 5 || b != 4 {
         fmt.println("FAIL", a, b)
         sys.exit(1)

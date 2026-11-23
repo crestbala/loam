@@ -146,7 +146,7 @@ fn slider_db(layer: int, s: Sound) -> f64 {
     return sound.level_db(s.bells_lvl)
 }
 
-fn labels(xs: []string) -> string {
+fn labels(xs: &[]string) -> string {
     let mut parts = []string {}
     for i in 0..xs.len {
         let x = xs[i]
@@ -168,7 +168,7 @@ fn split(from: string, n: int) -> string {
 }
 
 /** *A plain sum (no normalising, no ducking) of `xs` into `[dest]`. */
-fn sum(xs: []string, dest: string) -> string {
+fn sum(xs: &[]string, dest: string) -> string {
     if xs.len == 1 {
         let x = xs[0]
         return "[{{x}}]anull[{{dest}}]"
@@ -218,7 +218,7 @@ fn log2(x: f64) -> f64 {
 }
 
 /** *One recording loop, from `[from]` to `[lp{i}]`. */
-fn loop_line(sc: Score, i: int, from: string, src_mono: bool) -> string {
+fn loop_line(sc: &Score, i: int, from: string, src_mono: bool) -> string {
     let unit = sc.lp_unit[i]
     let reps = sc.lp_reps[i]
     let len = unit * reps
@@ -272,12 +272,12 @@ fn loop_line(sc: Score, i: int, from: string, src_mono: bool) -> string {
     return "{{joined}}[lp{{i}}]"
 }
 
-fn groove_of(sc: Score, s: Sound) -> Groove {
+fn groove_of(sc: &Score, s: Sound) -> Groove {
     return Groove {
         bar_sec: seconds(sc.bar_s),
         tonic: sc.tonic,
         minor: sc.minor,
-        prog: sc.prog,
+        prog: num.ints(&sc.prog),
         style: s.style,
         energy: s.energy,
         seed: s.seed,
@@ -296,9 +296,9 @@ fn groove_of(sc: Score, s: Sound) -> Groove {
 }
 
 /** *Four chords for part `i`, or the piece progression when it has no row. */
-fn prog_of(sc: Score, i: int) -> []int {
+fn prog_of(sc: &Score, i: int) -> []int {
     if i < 0 || i >= sc.sy_pg.len || sc.sy_pg[i] < 0 {
-        return sc.prog
+        return num.ints(&sc.prog)
     }
     let at = sc.sy_pg[i] * 9
     let mut out = []int {}
@@ -309,7 +309,7 @@ fn prog_of(sc: Score, i: int) -> []int {
 }
 
 /** *Four colours for part `i`. Empty when the part keeps the style's voice. */
-fn color_of(sc: Score, i: int) -> []int {
+fn color_of(sc: &Score, i: int) -> []int {
     if i < 0 || i >= sc.sy_pg.len || sc.sy_pg[i] < 0 {
         return []int {}
     }
@@ -322,7 +322,7 @@ fn color_of(sc: Score, i: int) -> []int {
 }
 
 /** *Split chord of part `i`, or −1. */
-fn split_of(sc: Score, i: int) -> int {
+fn split_of(sc: &Score, i: int) -> int {
     if i < 0 || i >= sc.sy_pg.len || sc.sy_pg[i] < 0 {
         return -1
     }
@@ -333,7 +333,7 @@ fn split_of(sc: Score, i: int) -> int {
     return sc.pg[at]
 }
 
-fn channel_mean(xs: []int, bar: int, n: int, fallback: int) -> int {
+fn channel_mean(xs: &[]int, bar: int, n: int, fallback: int) -> int {
     if n < 1 || xs.len == 0 {
         return fallback
     }
@@ -355,7 +355,7 @@ fn bucket(v: int) -> int {
     return num.clampi(v, 0, 1000) / 100
 }
 
-fn line_of(sc: Score, part: int) -> int {
+fn line_of(sc: &Score, part: int) -> int {
     if part < 0 || part >= sc.sy_line.len {
         return -1
     }
@@ -363,7 +363,7 @@ fn line_of(sc: Score, part: int) -> int {
 }
 
 /** *Samples one generated loop of `layer` lasts. A phrase line is the phrase. */
-fn unit_of(sc: Score, layer: int, part: int) -> int {
+fn unit_of(sc: &Score, layer: int, part: int) -> int {
     if line_of(sc, part) >= 0 {
         let b = if part < sc.sy_bars.len && sc.sy_bars[part] > 0 { sc.sy_bars[part] } else { 1 }
         return sc.bar_s * b
@@ -393,7 +393,7 @@ fn unit_of(sc: Score, layer: int, part: int) -> int {
     return sc.bar_s * 4
 }
 
-fn kind_at(sc: Score, bar: int) -> int {
+fn kind_at(sc: &Score, bar: int) -> int {
     let sec = arrange.section_of(sc.sec_bar, bar)
     if sec < 0 || sec >= sc.sec_kind.len {
         return plan.INTRO
@@ -404,7 +404,7 @@ fn kind_at(sc: Score, bar: int) -> int {
 /** *1 when this part is swung past the style: a straight style, played */
 /** *calmly, outside a drop. That swing is baked into the loop, so a drop */
 /** *does not share the verse's generator. */
-fn swing_bit(sc: Score, s: Sound, i: int) -> int {
+fn swing_bit(sc: &Score, s: Sound, i: int) -> int {
     if styles.swing(s.style) != 0 || s.energy != styles.CALM {
         return 0
     }
@@ -417,7 +417,7 @@ fn swing_bit(sc: Score, s: Sound, i: int) -> int {
 
 /** *Grid sixteenth of the melody covering `bar`, or −1. A line that starts */
 /** *on `bar` wins; otherwise any line that plays there. */
-fn line_peak(sc: Score, bar: int) -> int {
+fn line_peak(sc: &Score, bar: int) -> int {
     let mut peak = -1
     for i in 0..sc.sy_layer.len {
         if sc.sy_layer[i] != arrange.L_BELLS {
@@ -443,7 +443,7 @@ fn line_peak(sc: Score, bar: int) -> int {
 
 /** *True when part `i` sits in the lifted drop and plays pitches: it */
 /** *renders a whole step up, with the recordings there. */
-fn raised(sc: Score, i: int) -> bool {
+fn raised(sc: &Score, i: int) -> bool {
     if sc.lift_from < 0 || i < 0 || i >= sc.sy_bar.len {
         return false
     }
@@ -462,7 +462,7 @@ fn up_tone(code: int) -> int {
     return key.chord_code(key.chord_root(code) + 2, key.chord_minor(code))
 }
 
-fn gen_key(sc: Score, s: Sound, i: int) -> int {
+fn gen_key(sc: &Score, s: Sound, i: int) -> int {
     let line = line_of(sc, i)
     if line >= 0 {
         // Above the riser keys (`1000 + part`). A sung line already
@@ -474,7 +474,7 @@ fn gen_key(sc: Score, s: Sound, i: int) -> int {
     return up + loop_key(sc, s, i)
 }
 
-fn loop_key(sc: Score, s: Sound, i: int) -> int {
+fn loop_key(sc: &Score, s: Sound, i: int) -> int {
     let layer = sc.sy_layer[i]
     let variant = sc.sy_variant[i]
     let bar = if i < sc.sy_bar.len { sc.sy_bar[i] } else { 0 }
@@ -532,7 +532,7 @@ fn loop_key(sc: Score, s: Sound, i: int) -> int {
     return layer * 100 + variant + pad_bit * 40
 }
 
-fn hits_of_line(sc: Score, line: int) -> Hits {
+fn hits_of_line(sc: &Score, line: int) -> Hits {
     let mut h = synth.no_hits()
     if line < 0 || line >= sc.ln_from.len || line >= sc.ln_n.len {
         return h
@@ -549,9 +549,9 @@ fn hits_of_line(sc: Score, line: int) -> Hits {
 
 /** *The groove generator `part` renders with: the piece's, narrowed to the */
 /** *part's bars, chords, density, dynamics, lift, and key. */
-fn groove_for(sc: Score, g0: Groove, layer: int, variant: int, part: int) -> Groove {
+fn groove_for(sc: &Score, g0: &Groove, layer: int, variant: int, part: int) -> Groove {
     let unit = unit_of(sc, layer, part)
-    let mut g = g0
+    let mut g = synth.copy_groove(g0)
     let bar = if part >= 0 && part < sc.sy_bar.len { sc.sy_bar[part] } else { 0 }
     let nb = if part >= 0 && part < sc.sy_bars.len && sc.sy_bars[part] > 0 {
         sc.sy_bars[part]
@@ -625,9 +625,9 @@ fn generator(
     lines: &mut []string,
     gr: &mut Graph,
     dir: string,
-    sc: Score,
+    sc: &Score,
     s: Sound,
-    g0: Groove,
+    g0: &Groove,
     key: int,
     layer: int,
     variant: int,
@@ -745,7 +745,7 @@ fn generator(
 }
 
 /** *The samples of voice `k` of `gr`. */
-fn voice_samples(sc: Score, s: Sound, gr: Graph, k: int) -> []f64 {
+fn voice_samples(sc: &Score, s: Sound, gr: &Graph, k: int) -> []f64 {
     let layer = gr.voice_layer[k]
     let variant = gr.voice_variant[k]
     let part = gr.voice_part[k]
@@ -784,7 +784,7 @@ fn voice_samples(sc: Score, s: Sound, gr: Graph, k: int) -> []f64 {
 /** */
 /** *A take has dozens of voices and each costs up to a second, so a UI */
 /** *thread must not call this: it walks `render_voice` one tick at a time. */
-fn render_voices(sc: Score, s: Sound, gr: Graph, dir: string) -> int {
+fn render_voices(sc: &Score, s: Sound, gr: &Graph, dir: string) -> int {
     let mut failed = 0
     for k in 0..gr.voice_path.len {
         if render_voice(sc, s, gr, dir, k) != 0 {
@@ -795,7 +795,7 @@ fn render_voices(sc: Score, s: Sound, gr: Graph, dir: string) -> int {
 }
 
 /** *Render voice `k` of `gr` to its WAV. `0` when it was written. */
-fn render_voice(sc: Score, s: Sound, gr: Graph, dir: string, k: int) -> int {
+fn render_voice(sc: &Score, s: Sound, gr: &Graph, dir: string, k: int) -> int {
     if k == 0 {
         sys.mkdir("{{dir}}/voices")
     }
@@ -817,7 +817,7 @@ fn empty() -> Graph {
 }
 
 /** *One synth part from copy `[from]` of its generator to `[sy{i}]`. */
-fn part_line(sc: Score, s: Sound, i: int, from: string) -> string {
+fn part_line(sc: &Score, s: Sound, i: int, from: string) -> string {
     let layer = sc.sy_layer[i]
     let unit = unit_of(sc, layer, i)
     let len = sc.sy_bars[i] * sc.bar_s
@@ -869,11 +869,11 @@ fn joined_fx(xs: []string) -> string {
 /** *voice-free stems (same index; may be empty strings), `mono` per source. */
 /** *`dir` is the work folder the instrument voices go in (`render_voices`). */
 fn build(
-    sc: Score,
+    sc: &Score,
     s: Sound,
     paths: []string,
     splits: []string,
-    mono: []bool,
+    mono: &[]bool,
     dir: string
 ) -> Graph {
     let mut lines = []string {}

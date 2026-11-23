@@ -18,7 +18,7 @@ fn signal_spec() -> []TableCol {
 /** *a range change, a fetch that lands, adding to Holdings or acknowledging a */
 /** *gap updates the mounted arm through its view signal instead of rebuilding. */
 /** *The signal table is keyed by its row count, so it rebuilds only when that */
-/** *moves. */
+/** *moves; its rows read the one signal list in place. */
 fn arm(code: string, v: Signal<SchemeView>) -> Node {
     let st = v.peek().state
     if st == 1 {
@@ -45,13 +45,13 @@ fn missing(code: string) -> Node {
     }
 }
 
-fn has_chart(x: SchemeView) -> bool {
-    let c = x.chart
+fn has_chart() -> bool {
+    let c = book.chart().get()
     return c.labels.len > 0 && c.names.len > 0 && c.vals.len == c.labels.len * c.names.len
 }
 
-fn chart_note(x: SchemeView) -> string {
-    let labels = x.chart.labels
+fn chart_note() -> string {
+    let labels = &book.chart().get().labels
     if labels.len == 0 {
         return ""
     }
@@ -62,9 +62,10 @@ fn chart_note(x: SchemeView) -> string {
 }
 
 fn loaded(code: string, v: Signal<SchemeView>) -> Node {
-    let chart = zeus.computed(fn() -> ChartData { return v.get().chart })
-    let stats = zeus.computed(fn() -> []string { return v.get().stats })
-    let signals = zeus.computed(fn() -> []string { return v.get().signals })
+    let chart = book.chart()
+    let stats = book.stats()
+    let signals = book.signals()
+    let signal_rows_n = zeus.computed(fn() -> int { return signals.get().len / 3 })
     return zui.Column(0) {
         zeus.Box(style = Style(display = zeus.shown(v.get().name.len > 0))) {
             zui.Title(fn() -> string { return v.get().name })
@@ -103,12 +104,12 @@ fn loaded(code: string, v: Signal<SchemeView>) -> Node {
         }
         zeus.Text(
             "No published NAV in this range.",
-            style = Style(display = zeus.shown(!has_chart(v.get()))),
+            style = Style(display = zeus.shown(!has_chart())),
         )
         zui.Card(
             title = "NAV history, rupees",
-            subtitle = fn() -> string { return chart_note(v.get()) },
-            style = Style(display = zeus.shown(has_chart(v.get()))),
+            subtitle = fn() -> string { return chart_note() },
+            style = Style(display = zeus.shown(has_chart())),
         ) {
             zui.LineChartOf(
                 chart,
@@ -122,21 +123,18 @@ fn loaded(code: string, v: Signal<SchemeView>) -> Node {
         }
         ui.StatGridOf(stats)
         zui.Title("200-day average signals")
-        zui.MatchBy(signals, fn(c: []string) -> string { return "{{c.len / 3}}" }, fn(
-            c: Signal<[]string>
-        ) -> Node { return signal_table(c) })
+        zui.Match(signal_rows_n, fn(rows: int) -> Node { return signal_table(signals, rows) })
     }
 }
 
-fn signal_table(c: Signal<[]string>) -> Node {
-    if c.peek().len == 0 {
+fn signal_table(c: Signal<[]string>, rows: int) -> Node {
+    if rows == 0 {
         return zeus.Text("The 200-day average has not signalled on this history.")
     }
-    return signal_rows(c)
+    return signal_rows(c, rows)
 }
 
-fn signal_rows(c: Signal<[]string>) -> Node {
-    let rows = c.peek().len / 3
+fn signal_rows(c: Signal<[]string>, rows: int) -> Node {
     return zui.Column(0) {
         zui.TableCols(signal_spec())
         let mut r = 0

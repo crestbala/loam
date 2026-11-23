@@ -36,13 +36,13 @@ fn not_cached(sym: string) -> Node {
     }
 }
 
-fn has_chart(x: StockView) -> bool {
-    let c = x.chart
+fn has_chart() -> bool {
+    let c = stocks.chart().get()
     return c.labels.len > 0 && c.names.len > 0 && c.vals.len == c.labels.len * c.names.len
 }
 
-fn chart_note(x: StockView) -> string {
-    let labels = x.chart.labels
+fn chart_note() -> string {
+    let labels = &stocks.chart().get().labels
     if labels.len == 0 {
         return ""
     }
@@ -53,8 +53,8 @@ fn chart_note(x: StockView) -> string {
 }
 
 fn loaded(v: Signal<StockView>) -> Node {
-    let chart = zeus.computed(fn() -> ChartData { return v.get().chart })
-    let stats = zeus.computed(fn() -> []string { return v.get().stats })
+    let chart = stocks.chart()
+    let stats = stocks.stats()
     return zui.Column(0) {
         zeus.Box(style = Style(display = zeus.shown(v.get().name.len > 0))) {
             zui.Title(fn() -> string { return v.get().name })
@@ -70,12 +70,12 @@ fn loaded(v: Signal<StockView>) -> Node {
         }
         zeus.Text(
             "No cached close in this range.",
-            style = Style(display = zeus.shown(!has_chart(v.get()))),
+            style = Style(display = zeus.shown(!has_chart())),
         )
         zui.Card(
             title = "Daily close, rupees",
-            subtitle = fn() -> string { return chart_note(v.get()) },
-            style = Style(display = zeus.shown(has_chart(v.get()))),
+            subtitle = fn() -> string { return chart_note() },
+            style = Style(display = zeus.shown(has_chart())),
         ) {
             zui.LineChartOf(
                 chart,

@@ -117,14 +117,8 @@ fn state() {
 
 /** *Make the engine hold exactly these recordings, in this order. */
 fn sync(names: []string, paths: []string) {
-    let mut ns = []string {}
-    let mut ps = []string {}
-    for i in 0..paths.len {
-        push(ns, names[i])
-        push(ps, paths[i])
-    }
-    sync_names = ns
-    sync_paths = ps
+    sync_names = names
+    sync_paths = paths
     sync_gen = sync_gen + 1
     if !sync_busy {
         sync_busy = true
@@ -234,25 +228,25 @@ fn poll() {
 
 /** *Fetch the finished take. `take_ready` false until the engine has one; */
 /** *`take_id` tells one take from the next. */
-fn take() {
+fn fetch_take() {
     if taking {
         return
     }
     taking = true
     http.client().call_async(api.take_rpc(), api.encode_TakeReq(TakeReq {}), fn(raw) {
-        let r = api.decode_TakeResp(raw)
+        let mut r = api.decode_TakeResp(raw)
         taking = false
         take_ready = r.ready == 1
         take_id = r.id
         take_ms = r.ms
         take_line = r.line
         take_path = r.path
-        take_peaks = r.peaks
-        take_sections = r.sections
-        take_path_target = r.path_target
-        take_path_height = r.path_height
-        take_detail = r.detail
-        take_role = r.role
+        take_peaks = take(r.peaks)
+        take_sections = take(r.sections)
+        take_path_target = take(r.path_target)
+        take_path_height = take(r.path_height)
+        take_detail = take(r.detail)
+        take_role = take(r.role)
     })
 }
 

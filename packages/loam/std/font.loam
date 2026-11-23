@@ -451,11 +451,11 @@ fn glyph_end(s: string, gid: int) -> int {
     return g + read_u32_be(s, l + 4 * (gid + 1))
 }
 
-fn outline_points(o: GlyphOutline) -> int {
+fn outline_points(o: &GlyphOutline) -> int {
     return o.xs.len
 }
 
-fn outline_contours(o: GlyphOutline) -> int {
+fn outline_contours(o: &GlyphOutline) -> int {
     return o.ends.len
 }
 

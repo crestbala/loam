@@ -20,12 +20,9 @@ fn expect(ok: bool, what: string) {
 }
 
 fn main() {
-    let labs = []string { "Mon", "Tue", "Wed", "Thu" }
-    let names = []string { "Visits" }
-    let vals = []int { 11, 33, 22, 44 }
     zeus.snapshot(400, 260, fn() -> Node {
         zui.Page() {
-            zui.AreaChart(labs, names, vals, 360, 180)
+            zui.AreaChart([]string { "Mon", "Tue", "Wed", "Thu" }, []string { "Visits" }, []int { 11, 33, 22, 44 }, 360, 180)
         }
     })
     // Settle the first refit (estimate -> measured width) before reading boxes.

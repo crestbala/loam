@@ -824,18 +824,18 @@ fn fb_at(i: int) -> int {
 /** *The frame `fb_rgba` hands out, reused while its size stays the same. */
 let mut frame_rgba: []u8 = []u8 {}
 
-/** *The traced frame as RGBA bytes, `pix_w` x `pix_h`, alpha 255. Pixels */
+/** *Fill `frame_rgba` with the traced frame as RGBA bytes, `pix_w` x */
+/** *`pix_h`, alpha 255, and return its length (0 with no frame). Pixels */
 /** *past the end of `pix` are black, as `fb_at` reads them. The buffer is a */
 /** *local while it is filled (a store through a global reloads it per byte) */
 /** *and the masks keep each channel provably a byte, so the loop is as fast */
 /** *as the C one it replaced. */
-fn fb_rgba() -> []u8 {
+fn fb_rgba() -> int {
     if pix_w < 1 || pix_h < 1 {
-        return []u8 {}
+        return 0
     }
     let n = pix_w * pix_h
-    let mut out = frame_rgba
-    frame_rgba = []u8 {}
+    let mut out = take(frame_rgba)
     if out.len != n * 4 {
         out = buf.with_len(n * 4)
     }
@@ -856,7 +856,7 @@ fn fb_rgba() -> []u8 {
         out[at + 3] = 255
     }
     frame_rgba = out
-    return out
+    return frame_rgba.len
 }
 
 fn to_u8(x: float) -> int {

@@ -1,0 +1,39 @@
+// A `[]T` has one owner. `let b = a` hands the buffer over (no copy, no
+// count); a read borrows; a closure that keeps the list owns it and lends it
+// to the fns it calls.
+import "std:fmt"
+import "std:sys"
+
+fn sum_of(xs: &[]int) -> int {
+    let mut s = 0
+    let n = xs.len
+    for i in 0..n {
+        s = s + xs[i]
+    }
+    return s
+}
+
+fn main() {
+    let mut a = []int {}
+    push(a, 1)
+    push(a, 2)
+    let mut b = a
+    push(b, 3)
+    if b.len != 3 || sum_of(&b) != 6 {
+        fmt.println("FAIL move", b.len)
+        sys.exit(1)
+    }
+    a = []int { 4 }
+    if a.len != 1 {
+        fmt.println("FAIL new value", a.len)
+        sys.exit(1)
+    }
+    let f = fn() -> int {
+        return sum_of(&b)
+    }
+    if f() != 6 || f() != 6 {
+        fmt.println("FAIL capture", f())
+        sys.exit(1)
+    }
+    fmt.println("vec move ok")
+}

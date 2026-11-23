@@ -1,0 +1,41 @@
+// A local moved away can be given a new value: the move left it empty, and
+// the scope's drop frees only the new one. Run in a loop: no leak, no double
+// free.
+import "std:fmt"
+
+struct Held {
+    items: []int,
+    n: int,
+}
+
+fn eat(v: []int) -> int {
+    return v.len
+}
+
+fn eat_held(h: Held) -> int {
+    return h.items.len + h.n
+}
+
+fn main() {
+    let mut total = 0
+    let mut piece = []int {}
+    let mut held = Held { items: []int { 1 }, n: 1 }
+    for i in 0..1000 {
+        piece.push(i)
+        total = total + eat(piece)
+        piece = []int {}
+        piece.push(i)
+        piece.push(i)
+        if i % 2 == 0 {
+            total = total + eat_held(held)
+            held = Held { items: []int { i, i }, n: 0 }
+        }
+    }
+    let text = string_from_bytes(piece)
+    piece = []int { 7 }
+    let mut b = Box::new(5)
+    let first = *b
+    let c = b
+    b = Box::new(first + *c)
+    fmt.println(total, text.len, piece[0], held.items.len, *b)
+}

@@ -1,0 +1,23 @@
+// A fixed array is a Copy value wherever it goes: a closure capture, a
+// struct field (in a literal, a load and a store), a global and a parameter.
+// C cannot assign arrays, so each copy is its bytes.
+import "std:fmt"
+struct S { a: [3]int, n: int = 7 }
+let G: [3]int = [3]int { 4, 5, 6 }
+let mut GS: S = S { a: [3]int { 0, 0, 0 } }
+fn sum(a: [3]int) -> int { return a[0] + a[1] + a[2] }
+fn main() {
+    let labels = [3]string { "a", "b", "c" }
+    let f = fn(i: int) => fmt.println(labels[i])
+    f(1)
+    f(2)
+    let mut s = S { a: [3]int { 1, 2, 3 } }
+    let s2 = S { a: G, n: 1 }
+    let b = s.a
+    let g = G
+    s.a = g
+    GS.a = b
+    GS = s2
+    let m = [3]int { 7, 8, 9 }
+    fmt.println(b[1], g[2], s.a[0], GS.a[2], s2.n, sum(s.a), sum(m))
+}

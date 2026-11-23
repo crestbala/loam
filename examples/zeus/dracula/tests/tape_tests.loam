@@ -15,7 +15,7 @@ fn row(day: string, sym: string, srs: string, name: string, close: string) -> st
     return "{{day}},{{day}},CM,NSE,STK,1,INE000000000,{{sym}},{{srs}},,,,,{{name}},1.00,1.00,1.00,{{close}},1.00,1.00,,1.00,,,1,1.00,1,F1,1,,,,,"
 }
 
-fn file(day: string, rows: []string) -> string {
+fn file(day: string, rows: &[]string) -> string {
     let mut s = head()
     let mut i = 0
     while i < rows.len {

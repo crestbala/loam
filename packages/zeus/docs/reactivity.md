@@ -42,8 +42,9 @@ commit per phase. Line anchors are for the tree at `feat/zeus-upgrade-v2`.
   but refit); every hook returns early on its own, and a second layout runs only
   when a host marked one.
 - **`Each` is the list primitive, reactive or not.** It was a plain one-shot
-  loop. It is now `Each(items, build)` for a fixed array and a signal read
-  alike. Loam rejects `==` on a generic `T`, so the compiler derives row
+  loop. It is now `Each(items, build)` over a list signal, read in place
+  (a fixed array is `signal(list)`, a derived list `computed(..)`, a field
+  of another signal `select(fn() { return v.get().hits.len })`). Loam rejects `==` on a generic `T`, so the compiler derives row
   identity from the value (string bytes, struct fields, list elements).
   `For`, `ForLive`, and `Index` are not entry points.
 

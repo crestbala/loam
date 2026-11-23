@@ -180,7 +180,7 @@ fn exit_load_stops_after_365_days() {
     test.assert(outside.ledger.stt[1] == i64(10))
 }
 
-fn drift(s: NavSeries) -> Orders {
+fn drift(s: &NavSeries) -> Orders {
     let mut dates = []int {}
     let mut sides = []int {}
     let mut amounts = []i64 {}
@@ -203,7 +203,7 @@ fn drift(s: NavSeries) -> Orders {
     return Orders { dates: dates, sides: sides, amounts: amounts }
 }
 
-fn cut(s: NavSeries, last: int) -> NavSeries {
+fn cut(s: &NavSeries, last: int) -> NavSeries {
     let mut dates = []int {}
     let mut navs = []i64 {}
     let mut i = 0
@@ -368,9 +368,11 @@ fn two_schemes_share_one_cash_balance() {
     push(dates, day(1))
     push(navs, i64(10000))
     push(navs, i64(10000))
+    let b_dates = []int { day(0), day(1) }
+    let b_navs = []i64 { i64(10000), i64(10000) }
     let mut p = backtest.empty_panel()
     p = backtest.add_scheme(p, "A", dates, navs)
-    p = backtest.add_scheme(p, "B", dates, navs)
+    p = backtest.add_scheme(p, "B", b_dates, b_navs)
     let mut od = []int {}
     let mut os = []int {}
     let mut oa = []i64 {}

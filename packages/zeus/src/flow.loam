@@ -600,14 +600,19 @@ fn kfor_has_id(ids: &[]int, v: int) -> int {
 /** *The list primitive — one row per item. */
 /** */
 /** *``` */
-/** *zui.Each(names, fn(i, s) { */
-/** *zeus.Text(s) */
+/** *zui.Each(todos, TodoRow)   // follows the signal */
+/** *zui.Each(zeus.computed(|| visible(todos.get())), TodoRow)   // a derived list */
+/** *zui.Each(zeus.signal(names), fn(i, s) { zeus.Text(s) })   // a fixed list */
+/** *zui.Each(zeus.select(fn() { return v.get().hits.len }), fn(i, _k) { */
+/** *    zeus.Text(v.get().hits[i].code)   // a field of a struct signal */
 /** *}) */
-/** *zui.Each(todos.get(), TodoRow)   // follows the signal */
 /** *``` */
 /** */
-/** * `each` is any expression yielding the array: a plain `[]T` (fixed), or a */
-/** *read like `todos.get()` / `filtered()` — the list follows whatever it reads. */
+/** * `items` is the list signal itself: the one owner of the list, read in */
+/** *place by index, never copied. A list derived from others is a */
+/** *`computed`, which owns the list it builds; a fixed list is a `signal`. */
+/** *A list that is a field of some other signal stays there: `select` yields */
+/** *`0 .. len` and the row reads the field in place. */
 /** * `build(index, item)` is the row. Return one root node per row. */
 /** * A row's identity is the item's value. The same value **moves** (focus, */
 /** *scroll, and the row's own signals stay). A changed value replaces that */
@@ -622,8 +627,7 @@ fn kfor_has_id(ids: &[]int, v: int) -> int {
 /** */
 /** *A refresh runs only when something `each` reads is written, and costs */
 /** *O(rows) to tell the rows apart; an untouched list costs nothing. */
-fn Each<T>(each: fn() -> []T, build: fn(int, T) -> Node) -> Node {
-    let items = computed(each)
+fn Each<T>(items: Signal<[]T>, build: fn(int, T) -> Node) -> Node {
     let marker = raw_box()
     let host = marker.id
     // -1 marks a list marker (a row root that is one must be wrapped).
@@ -656,7 +660,7 @@ fn Each<T>(each: fn() -> []T, build: fn(int, T) -> Node) -> Node {
 /** *row whose key survives a refresh is **kept and patched**, never rebuilt. */
 /** */
 /** *``` */
-/** *zui.EachKeyed(todos.get(), fn(t: Todo) => "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) { */
+/** *zui.EachKeyed(todos, fn(t: Todo) => "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) { */
 /** *zeus.Text("{{i.get() + 1}}. {{t.get().title}}") */
 /** *}) */
 /** *``` */
@@ -670,11 +674,10 @@ fn Each<T>(each: fn() -> []T, build: fn(int, T) -> Node) -> Node {
 /** * Read the item through `item.get()` inside effects (text thunks, props, */
 /** *`style`). A value copied out at build time is a snapshot. */
 fn EachKeyed<T>(
-    each: fn() -> []T,
+    items: Signal<[]T>,
     key: fn(T) -> string,
     build: fn(Signal<int>, Signal<T>) -> Node
 ) -> Node {
-    let items = computed(each)
     let marker = raw_box()
     let host = marker.id
     nodes.tree[host].frag_of = -1
@@ -1033,7 +1036,8 @@ fn match_build<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
     let value = on.get()
     nodes.tree[node_id].list_gen = sigcells.gen(on.id)
     let mut leaving = []int {}
-    let cur = nodes.tree[node_id].kids
+    // Replaced by `kept` below.
+    let cur = take(nodes.tree[node_id].kids)
     let cn = cur.len
     let mut kept = []int {}
     for i in 0..cn {
@@ -1185,7 +1189,8 @@ fn match_by_refresh<T>(
     // borrowed builders are not captured.
     nodes.tree[node_id].list_gen = sigcells.gen(on.id)
     let mut leaving = []int {}
-    let cur = nodes.tree[node_id].kids
+    // Replaced by `kept` below.
+    let cur = take(nodes.tree[node_id].kids)
     let cn = cur.len
     let mut kept = []int {}
     for i in 0..cn {

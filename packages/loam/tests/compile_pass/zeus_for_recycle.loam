@@ -22,7 +22,7 @@ fn main() {
     let names = zeus.signal([]string {})
     zui.push_item(names, "r0")
     zeus.snapshot(240, 160, fn() -> Node {
-        zui.Each(names.get(), Row)
+        zui.Each(names, Row)
     })
     let base_nodes = zeus.arena_nodes()
     let base_sigs = zeus.arena_sigs()

@@ -1,0 +1,14 @@
+// `take` leaves its place zeroed, and a zero `Box` is a null one: a struct
+// holding a `Box` cannot be taken. Move the whole owner instead.
+struct Held {
+    b: Box<int>,
+}
+
+struct Outer {
+    held: Held,
+}
+
+fn main() {
+    let mut o = Outer { held: Held { b: Box::new(1) } }
+    let h = take(o.held)
+}

@@ -142,7 +142,7 @@ fn read_index(root: string) -> Index {
     return ix
 }
 
-fn write_index(root: string, ix: Index) -> int {
+fn write_index(root: string, ix: &Index) -> int {
     let mut b = []int {}
     let mut i = 0
     while i < ix.symbols.len {
@@ -257,7 +257,7 @@ fn big_move(prev: i64, now: i64) -> bool {
 }
 
 /** *Cache one parsed day. `url` and `stamp` go to the fetch log. */
-fn apply(root: string, b: Bhav, url: string, stamp: string) -> DayReport {
+fn apply(root: string, b: &Bhav, url: string, stamp: string) -> DayReport {
     if b.ok == 0 {
         return day_err(b.err)
     }
@@ -266,10 +266,10 @@ fn apply(root: string, b: Bhav, url: string, stamp: string) -> DayReport {
     }
     let id = next_fetch_id(root)
     let mut ix = read_index(root)
-    let mut at: Map<int> = map_new(0 - 1)
+    let mut at: Map<int> = map.new(0 - 1)
     let mut i = 0
     while i < ix.symbols.len {
-        map_put(&mut at, ix.symbols[i], i)
+        map.put(&mut at, map.key_str(ix.symbols[i]), i)
         i = i + 1
     }
     let mut accepted = 0
@@ -289,7 +289,7 @@ fn apply(root: string, b: Bhav, url: string, stamp: string) -> DayReport {
     while i < b.symbols.len {
         let sym = b.symbols[i]
         let px = b.closes[i]
-        let mut k = map_get(&mut at, sym)
+        let mut k = map.get(&mut at, map.key_str(sym))
         if k < 0 {
             push(ix.symbols, sym)
             push(ix.names, b.names[i])
@@ -298,7 +298,7 @@ fn apply(root: string, b: Bhav, url: string, stamp: string) -> DayReport {
             push(ix.last_paise, i64(0))
             push(ix.bars, 0)
             k = ix.symbols.len - 1
-            map_put(&mut at, ix.symbols[k], k)
+            map.put(&mut at, map.key_str(ix.symbols[k]), k)
         }
         let path = px_path(root, sym)
         let prev = sys.read_file(path)

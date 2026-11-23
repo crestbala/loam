@@ -1611,7 +1611,17 @@ fn generate(appdir: string) -> string {
         let rel = pages[p]
         let al = page_alias[p]
         let stem = slice(al, 2, al.len)
-        let mut body = cat(al, ".Page(p)")
+        /* A layout's children closure may run again, so the page under one */
+        /* builds from its own copy of the params (it cannot move `p` out). */
+        let mut wrapped = false
+        let mut probe = segment_count(rel)
+        while probe >= 1 {
+            if index_of(lay_rel, first_segments(rel, probe)) >= 0 {
+                wrapped = true
+            }
+            probe -= 1
+        }
+        let mut body = cat(al, if wrapped { ".Page(router.params_copy(&p))" } else { ".Page(p)" })
         if page_live[p] == 1 {
             body = cat(al, ".PageLive()")
         }

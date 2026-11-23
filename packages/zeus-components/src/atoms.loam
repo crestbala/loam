@@ -699,8 +699,9 @@ fn Avatar(initials: string, size: int, p: AvatarProps) -> Node {
 /** *first pulls left by a quarter of `size`, and a ring in the surface colour */
 /** *keeps neighbours apart. */
 fn AvatarGroup(labels: []string, size: int = AvatarSize.Md) -> Node {
+    let items = signal(labels)
     return Row(0) {
-        Each(labels, fn(i, label) {
+        Each(items, fn(i, label) {
             return Avatar(label, size, style = avatar_overlap(i, size))
         })
     }
@@ -752,7 +753,7 @@ fn trend_tint(trend: int) -> string {
 
 /** *Sparkline path: `vals` fit to a `w`×`h` box, stroked in `currentColor` */
 /** *so `Icon`-style tinting applies. Flat series draw a midline. */
-fn spark_markup(vals: []int, w: int, h: int) -> string {
+fn spark_markup(vals: &[]int, w: int, h: int) -> string {
     let n = vals.len
     if n < 2 {
         return ""
@@ -926,7 +927,7 @@ fn lower_byte(c: int) -> int {
     return c
 }
 
-fn combo_filter(options: []string, q: string) -> []string {
+fn combo_filter(options: &[]string, q: string) -> []string {
     let mut out = []string {}
     let n = options.len
     for i in 0..n {
@@ -1321,7 +1322,7 @@ fn sort_key(s: string) -> []int {
     return key
 }
 
-fn key_cmp(a: []int, b: []int) -> int {
+fn key_cmp(a: &[]int, b: &[]int) -> int {
     let n = if a.len < b.len { a.len } else { b.len }
     for i in 0..n {
         if a[i] != b[i] {
@@ -1361,7 +1362,7 @@ fn cell_cmp(a: string, b: string) -> int {
 /** *The result depends only on the keys, never on the order the items came */
 /** *in; empty keys go last in both directions. `sort_cells` does the same from */
 /** *a `cells` mapper and a `sort` value. */
-fn sort_by<T>(items: []T, key: fn(T) -> string, desc: bool) -> []T {
+fn sort_by<T>(items: &[]T, key: &fn(T) -> string, desc: bool) -> []T {
     let n = items.len
     let mut raw = []string {}
     let mut keys = [][]int {}
@@ -1431,7 +1432,7 @@ fn sort_by_order(raw: []string, keys: [][]int, desc: bool) -> []int {
 /** *true when row `x` sorts strictly before row `y`: empty keys last in both */
 /** *directions, then the natural key, then raw bytes — every step reversed */
 /** *for `desc` except the empty-last rule. */
-fn sort_before(raw: []string, keys: [][]int, x: int, y: int, desc: bool) -> bool {
+fn sort_before(raw: &[]string, keys: &[][]int, x: int, y: int, desc: bool) -> bool {
     let ex = raw[x].len == 0
     let ey = raw[y].len == 0
     if ex != ey {
@@ -1453,7 +1454,7 @@ fn sort_before(raw: []string, keys: [][]int, x: int, y: int, desc: bool) -> bool
 /** *so one fn value serves every call site. `Table` writes this order back */
 /** *onto its rows signal. A `VirtualTable` app does the same: */
 /** *`rows.set(sort_cells(rows.get(), &cells, sort.get()))`. */
-fn sort_cells<T>(items: []T, cells: &fn(T) -> []string, sort: int) -> []T {
+fn sort_cells<T>(items: &[]T, cells: &fn(T) -> []string, sort: int) -> []T {
     let col = sort_col(sort)
     if col < 0 {
         let mut out = []T {}
@@ -1481,7 +1482,7 @@ fn sort_cells<T>(items: []T, cells: &fn(T) -> []string, sort: int) -> []T {
 }
 
 /** *Cells joined by tabs: `Table`'s row key. */
-fn cells_key(cells: []string) -> string {
+fn cells_key(cells: &[]string) -> string {
     let mut k = ""
     for i in 0..cells.len {
         if i > 0 {
@@ -1653,22 +1654,22 @@ struct ChartData {
 }
 
 /** *The chart arm a value selects: its shape, and whether it is drawable. */
-fn chart_shape(x: ChartData) -> string {
+fn chart_shape(x: &ChartData) -> string {
     let ok = x.labels.len > 0 && x.names.len > 0 && x.vals.len == x.labels.len * x.names.len
     return "{{x.labels.len}}x{{x.names.len}}:{{ok}}"
 }
 
-fn chart_drawable(x: ChartData) -> bool {
+fn chart_drawable(x: &ChartData) -> bool {
     return x.labels.len > 0 && x.names.len > 0 && x.vals.len == x.labels.len * x.names.len
 }
 
 /** *Value at category `i`, series `j` in the row-major flat array. */
-fn chart_val(vals: []int, s: int, i: int, j: int) -> int {
+fn chart_val(vals: &[]int, s: int, i: int, j: int) -> int {
     return vals[i * s + j]
 }
 
 /** *Shared y domain over series `0..s`: one axis scales every series. */
-fn chart_domain(vals: []int, s: int, n: int) -> int {
+fn chart_domain(vals: &[]int, s: int, n: int) -> int {
     let mut hi = 1
     for i in 0..n {
         for j in 0..s {
@@ -1724,13 +1725,13 @@ struct DonutData {
 /** *A doughnut's shape key: the slice count and whether it is drawable (one */
 /** *label and one value per slice, at least one slice, no negative weights). A */
 /** *change here rebuilds; a change in the *values* only repaints. */
-fn donut_shape(x: DonutData) -> string {
+fn donut_shape(x: &DonutData) -> string {
     let ok = x.vals.len > 0 && x.names.len == x.vals.len && donut_total(x.vals) > 0
     return "{{x.vals.len}}:{{ok}}"
 }
 
 /** *Sum of slice weights, floored at 1 so every division below is safe. */
-fn donut_total(vals: []int) -> int {
+fn donut_total(vals: &[]int) -> int {
     let mut t = 0
     for i in 0..vals.len {
         if vals[i] > 0 {
@@ -1745,7 +1746,7 @@ fn donut_total(vals: []int) -> int {
 
 /** *Degrees a slice occupies: its share of the whole. A zero-weight slice is */
 /** *exactly 0° — it neither draws nor steals an angle from its neighbours. */
-fn donut_sweep(vals: []int, i: int) -> int {
+fn donut_sweep(vals: &[]int, i: int) -> int {
     let v = vals[i]
     if v <= 0 {
         return 0
@@ -1756,7 +1757,7 @@ fn donut_sweep(vals: []int, i: int) -> int {
 /** *The angle a slice starts at: the sum of the sweeps before it. Starting at */
 /** *0 (12 o'clock) and turning clockwise means the first slice reads as the */
 /** *largest by default, and every later slice continues where the last ended. */
-fn donut_start(vals: []int, i: int) -> int {
+fn donut_start(vals: &[]int, i: int) -> int {
     let mut a = 0
     for k in 0..i {
         a = a + donut_sweep(vals, k)
@@ -1779,7 +1780,7 @@ fn donut_pt(r: int, deg: int, cx: int, cy: int) -> []int {
 /** *shut. It is walked as short chords (`DONUT_STEP` degrees) because that is */
 /** *the one arc form every host parser already handles — the same reason */
 /** *`ring_markup` is a polyline rather than an `A` command. */
-fn donut_path(vals: []int, i: int, ri: int) -> string {
+fn donut_path(vals: &[]int, i: int, ri: int) -> string {
     let a0 = donut_start(vals, i)
     let a1 = a0 + donut_sweep(vals, i)
     if a1 <= a0 {
@@ -1835,7 +1836,7 @@ fn donut_path(vals: []int, i: int, ri: int) -> string {
 }
 
 /** *One slice's SVG: a filled annulus in the series colour for `i`. */
-fn donut_slice_markup(vals: []int, names: []string, i: int, ri: int) -> string {
+fn donut_slice_markup(vals: &[]int, names: &[]string, i: int, ri: int) -> string {
     let d = donut_path(vals, i, ri)
     if d.len == 0 {
         return ""
@@ -1906,7 +1907,7 @@ fn chart_fmt(v: int, dec: int) -> string {
 
 /** *Smallest and largest drawn value over series `0..s`; gaps are skipped. */
 /** *`hi` stays at least `lo + 1`, so a flat series still has a span. */
-fn chart_span(vals: []int, s: int, n: int, fit: bool) -> []int {
+fn chart_span(vals: &[]int, s: int, n: int, fit: bool) -> []int {
     let mut lo = 0
     let mut hi = 1
     let mut seen = false
@@ -1954,7 +1955,7 @@ fn chart_fy(lo: int, hi: int, plot_h: int, top: int, v: int) -> int {
 
 /** *Polyline for series `j` over `lo..hi`. A gap lifts the pen. */
 fn chart_fline_d(
-    vals: []int,
+    vals: &[]int,
     s: int,
     j: int,
     lo: int,
@@ -2015,9 +2016,10 @@ fn chart_faxes(gw: Signal<int>, h: int, sp: Signal<[]int>, dec: int) {
         )) {
             Text(
                 fn() -> string {
-                    let lh = sp.get()
-                    let tv = lh[1] - int(i64(k) * i64(lh[1] - lh[0]) / i64(4))
-                    return chart_tick(tv, dec, lh[1] - lh[0])
+                    let lo = sp.get()[0]
+                    let hi = sp.get()[1]
+                    let tv = hi - int(i64(k) * i64(hi - lo) / i64(4))
+                    return chart_tick(tv, dec, hi - lo)
                 },
                 style = Style(font = FONT_CAPTION, color = mute()),
             )
@@ -2053,7 +2055,7 @@ fn chart_tick(v: int, dec: int, span: int) -> string {
 }
 
 /** *Room below the plot for rotated x labels past about six characters. */
-fn chart_xlab_extra(labels: []string) -> int {
+fn chart_xlab_extra(labels: &[]string) -> int {
     let mut m = 0
     for i in 0..labels.len {
         if labels[i].len > m {
@@ -2122,7 +2124,7 @@ fn chart_layer_live(markup: Signal<string>, gw: Signal<int>, h: int) -> Node {
 
 /** *Polyline for series `j` (straight segments — recharts default linear). */
 fn chart_line_d(
-    vals: []int,
+    vals: &[]int,
     s: int,
     j: int,
     maxv: int,
@@ -2149,7 +2151,7 @@ fn chart_line_d(
 
 /** *Closed polygon under series `j`: the line plus the baseline (area fill). */
 fn chart_area_d(
-    vals: []int,
+    vals: &[]int,
     s: int,
     j: int,
     maxv: int,
@@ -2495,7 +2497,9 @@ fn chart_legend(d: Signal<ChartData>) {
         gap = Space.Sm,
         justify = Align.Center,
     )) {
-        Each(d.get().names, fn(j, name) {
+        // The names stay in `d`: each row reads its own in place.
+        Each(select(fn() -> int { return d.get().names.len }), fn(j, _k) {
+            let name = d.get().names[j]
             return Row(Space.Exxs) {
                 Box(style = Style(
                     width = px(8),
@@ -2659,8 +2663,9 @@ fn chart_bars(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
         // whatever width the plot has when it shows (`CHART_REACH_BARS`).
         // Each column's tooltip anchor, built in the block that hands it over.
         let ys = fn(i: int) -> int {
-            let vals = d.get().vals
+            // The other signal first: `vals` is read in place after it.
             let dom = domain.get()
+            let vals = &d.get().vals
             let mut top = base_y
             for j in 0..s {
                 let v = chart_val(vals, s, i, j)
@@ -2682,18 +2687,24 @@ fn chart_bars(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
 /** *module fn, so the light and the dark layer each call it from their own */
 /** *closure. */
 fn chart_line_path(d: Signal<ChartData>, s: int, j: int, sp: Signal<[]int>, gw: Signal<int>, plot_h: int, n: int) -> string {
-    let lh = sp.get()
-    return chart_fline_d(d.get().vals, s, j, lh[0], lh[1], CHART_GUTTER, chart_colw(gw, n), plot_h, CHART_TOP, n)
+    let lo = sp.get()[0]
+    let hi = sp.get()[1]
+    let colw = chart_colw(gw, n)
+    return chart_fline_d(d.get().vals, s, j, lo, hi, CHART_GUTTER, colw, plot_h, CHART_TOP, n)
 }
 
 /** *Series `j`'s filled area path, as `chart_line_path` is for a line. */
 fn chart_area_path(d: Signal<ChartData>, s: int, j: int, domain: Signal<int>, gw: Signal<int>, plot_h: int, n: int) -> string {
-    return chart_area_d(d.get().vals, s, j, domain.get(), CHART_GUTTER, chart_colw(gw, n), plot_h, CHART_TOP, n)
+    let dom = domain.get()
+    let colw = chart_colw(gw, n)
+    return chart_area_d(d.get().vals, s, j, dom, CHART_GUTTER, colw, plot_h, CHART_TOP, n)
 }
 
 /** *Series `j`'s top edge over its area, on the area chart's y domain. */
 fn chart_area_line_path(d: Signal<ChartData>, s: int, j: int, domain: Signal<int>, gw: Signal<int>, plot_h: int, n: int) -> string {
-    return chart_line_d(d.get().vals, s, j, domain.get(), CHART_GUTTER, chart_colw(gw, n), plot_h, CHART_TOP, n)
+    let dom = domain.get()
+    let colw = chart_colw(gw, n)
+    return chart_line_d(d.get().vals, s, j, dom, CHART_GUTTER, colw, plot_h, CHART_TOP, n)
 }
 
 fn chart_lines(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int, p: LineChartProps) {
@@ -2737,11 +2748,12 @@ fn chart_lines(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int, p:
                     // Hidden while its value is a gap.
                     let dot = Box(style = || {
                         let v = chart_val(d.get().vals, s, ii, jj)
-                        let lh = sp.get()
+                        let lo = sp.get()[0]
+                        let hi = sp.get()[1]
                         let x = chart_pt_x(CHART_GUTTER, chart_colw(gw, n), n, ii)
                         let mut y = CHART_TOP
                         if v != CHART_GAP {
-                            y = chart_fy(lh[0], lh[1], plot_h, CHART_TOP, v)
+                            y = chart_fy(lo, hi, plot_h, CHART_TOP, v)
                         }
                         return Style(
                             width = px(6),
@@ -2764,13 +2776,14 @@ fn chart_lines(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int, p:
         }
         // Each column's tooltip anchor, built in the block that hands it over.
         let ys = fn(i: int) -> int {
-            let vals = d.get().vals
-            let lh = sp.get()
+            let lo = sp.get()[0]
+            let hi = sp.get()[1]
+            let vals = &d.get().vals
             let mut top = CHART_TOP + plot_h
             for j in 0..s {
                 let v = chart_val(vals, s, i, j)
                 if v != CHART_GAP {
-                    let y = chart_fy(lh[0], lh[1], plot_h, CHART_TOP, v)
+                    let y = chart_fy(lo, hi, plot_h, CHART_TOP, v)
                     if y < top {
                         top = y
                     }
@@ -2869,8 +2882,9 @@ fn chart_areas(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int) {
         chart_cursor(act, n, gw, plot_h, 1)
         // Each column's tooltip anchor, built in the block that hands it over.
         let ys = fn(i: int) -> int {
-            let vals = d.get().vals
+            // The other signal first: `vals` is read in place after it.
             let dom = domain.get()
+            let vals = &d.get().vals
             let mut top = CHART_TOP + plot_h
             for j in 0..s {
                 let y = chart_y(dom, plot_h, CHART_TOP, chart_val(vals, s, i, j))
@@ -3395,15 +3409,18 @@ struct KbdComboProps {
 fn KbdCombo(spec: string, p: KbdComboProps) -> Node {
     let apple = if p.apple >= 0 { p.apple == 1 } else { apple_keys() }
     let parts = combo_parts(spec)
+    let spoken = combo_text(&parts, apple, "+")
+    let glyphs = combo_text(&parts, true, "")
+    let part_rows = signal(parts)
     return Box(
         style = Style(direction = Direction.Row, gap = Space.Exxxs, align = Align.Center),
         role = "group",
-        label = combo_text(parts, apple, "+"),
+        label = spoken,
     ) {
         if apple {
-            Kbd(combo_text(parts, true, ""))
+            Kbd(glyphs)
         } else {
-            Each(parts, fn(i, part) {
+            Each(part_rows, fn(i, part) {
                 return Box(style = Style(
                     direction = Direction.Row,
                     gap = Space.Exxxs,
@@ -3438,7 +3455,7 @@ fn combo_parts(spec: string) -> []string {
     return out
 }
 
-fn combo_text(parts: []string, apple: bool, sep: string) -> string {
+fn combo_text(parts: &[]string, apple: bool, sep: string) -> string {
     let mut s = ""
     for i in 0..parts.len {
         if i > 0 {

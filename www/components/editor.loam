@@ -852,9 +852,9 @@ fn LineRow(st: EdState, index: int) -> Node {
             visible = sel_width(st, index) > 0,
         )
         zui.Each(
-            fn() -> []string {
+            zeus.computed(fn() -> []string {
                 return highlight.spans(line_at(st.src.get(), index))
-            },
+            }),
             fn(i: int, span: string) -> Node {
                 return highlight.SpanNode(span)
             },
@@ -961,9 +961,9 @@ fn CodeEditor(src: Signal<string>, run: fn()) -> Node {
             borderColor = colors.rule(),
         )) {
             zui.Each(
-                fn() -> []int {
+                zeus.computed(fn() -> []int {
                     return indexes(line_count(src.get()))
-                },
+                }),
                 fn(n: int, index: int) -> Node {
                     return GutterRow(st, index)
                 },
@@ -980,9 +980,9 @@ fn CodeEditor(src: Signal<string>, run: fn()) -> Node {
             ),
         ) {
             zui.Each(
-                fn() -> []int {
+                zeus.computed(fn() -> []int {
                     return indexes(line_count(src.get()))
-                },
+                }),
                 fn(n: int, index: int) -> Node {
                     return LineRow(st, index)
                 },

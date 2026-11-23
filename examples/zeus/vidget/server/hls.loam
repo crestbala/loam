@@ -160,7 +160,7 @@ fn parse_master(body: string, base: string) -> Master {
 
 /** *The audio rendition a variant names (its group's default, else the */
 /** *group's first), or "" when the variant carries its own audio. */
-fn audio_for(m: Master, v: Variant) -> string {
+fn audio_for(m: &Master, v: Variant) -> string {
     if v.audio == "" {
         return ""
     }
@@ -313,7 +313,7 @@ fn localize(body: string, base: string, tag: string) -> Local {
 }
 
 /** *aria2c input-file text: each URL, then its indented `out=` option. */
-fn aria2_list(urls: []string, names: []string) -> string {
+fn aria2_list(urls: &[]string, names: &[]string) -> string {
     let mut b = []int {}
     for i in 0..urls.len {
         let line = "{{urls[i]}}\n  out={{names[i]}}\n"
@@ -325,7 +325,7 @@ fn aria2_list(urls: []string, names: []string) -> string {
 }
 
 /** *`xargs -n 2` input for the curl fallback: `name url` per line. */
-fn curl_list(urls: []string, names: []string) -> string {
+fn curl_list(urls: &[]string, names: &[]string) -> string {
     let mut b = []int {}
     for i in 0..urls.len {
         let line = "{{names[i]}} {{urls[i]}}\n"

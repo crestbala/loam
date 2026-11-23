@@ -192,6 +192,7 @@ fn Instrument(
     tone: Signal<int>,
     tones: []string
 ) -> Node {
+    let tone_list = zeus.signal(tones)
     return zeus.Box(style = Style(
         direction = Direction.Row,
         align = Align.Center,
@@ -225,7 +226,7 @@ fn Instrument(
         // An empty slot when there is no tone, so every slider lines up.
         zeus.Box(style = Style(direction = Direction.Row, width = px(kit.TAIL_W))) {
             if toned {
-                kit.Choice(tone, tones, "{{name}} tone", kit.TAIL_W)
+                kit.ChoiceOf(tone, tone_list, "{{name}} tone", kit.TAIL_W)
             }
         }
     }
@@ -240,6 +241,7 @@ fn Effect(
     pick: Signal<int>,
     picks: []string
 ) -> Node {
+    let pick_list = zeus.signal(picks)
     return zeus.Box(style = Style(
         direction = Direction.Row,
         align = Align.Center,
@@ -262,7 +264,7 @@ fn Effect(
         }
         Readout(fn() -> string { return kit.percent(amount.get()) })
         if choice {
-            kit.Choice(pick, picks, "{{name}} kind", kit.TAIL_W)
+            kit.ChoiceOf(pick, pick_list, "{{name}} kind", kit.TAIL_W)
         }
     }
 }

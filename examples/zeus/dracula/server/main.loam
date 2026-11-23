@@ -18,7 +18,7 @@ import "../tests/ingest_tests.loam" as ingest_tests
 import "../tests/catalog_tests.loam" as catalog_tests
 import "../tests/tape_tests.loam" as tape_tests
 
-fn navs_text(navs: []i64) -> []string {
+fn navs_text(navs: &[]i64) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < navs.len {
@@ -115,7 +115,7 @@ fn main() {
         let root = store.nav_root()
         let cat = store.read_catalog(root)
         let at = store.find_code(cat, req.code)
-        let ser = store.series(root, req.code)
+        let mut ser = store.series(root, req.code)
         let mut found = 0
         let mut name = ""
         let mut dormant = 0
@@ -135,7 +135,7 @@ fn main() {
             dormant: dormant,
             gap_from: gap_from,
             gap_ack: gap_ack,
-            dates: ser.dates,
+            dates: take(ser.dates),
             navs: navs_text(ser.navs),
         })
     })
@@ -228,8 +228,8 @@ fn main() {
         let mut dates = []int {}
         let mut closes = []string {}
         if found == 1 {
-            let c = tape.closes(root, req.symbol)
-            dates = c.dates
+            let mut c = tape.closes(root, req.symbol)
+            dates = take(c.dates)
             closes = navs_text(c.paise)
         }
         api.encode_StockResp(StockResp {

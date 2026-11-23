@@ -217,7 +217,7 @@ fn poll_remote() {
             phase.set(PHASE_RENDER)
         } else if st == 2 {
             // Done: the take arrives on a later tick and ends the run.
-            engine.take()
+            engine.fetch_take()
         } else if st == 3 {
             fail(engine.poll_error)
         }
@@ -249,10 +249,10 @@ fn adopt_take() {
     saved.set("")
     take_ms.set(engine.take_ms)
     take_line.set(engine.take_line)
-    peaks.set(engine.take_peaks)
-    sections.set(engine.take_sections)
-    path.set(engine.take_path_target)
-    path_heard.set(engine.take_path_height)
+    peaks.set(take(engine.take_peaks))
+    sections.set(take(engine.take_sections))
+    path.set(take(engine.take_path_target))
+    path_heard.set(take(engine.take_path_height))
     let n = engine.take_detail.len
     let mut ds = []string {}
     let mut rs = []int {}
@@ -326,15 +326,11 @@ fn add_file(path: string, name: string) {
     if nm.len == 0 {
         nm = files.base_name(copy)
     }
-    let mut ns = copy_strs(names.peek())
-    let mut ps = copy_strs(paths.peek())
-    push(ns, str.slice(nm, 0, nm.len))
-    push(ps, copy)
-    names.set(ns)
-    paths.set(ps)
+    zeus.push_item(names, str.slice(nm, 0, nm.len))
+    zeus.push_item(paths, copy)
     recordings_changed()
     if engine.remote() {
-        engine.sync(names.peek(), paths.peek())
+        engine.sync(copy_strs(names.peek()), copy_strs(paths.peek()))
     }
 }
 
@@ -343,11 +339,11 @@ fn remove_at(ix: int) {
     if ix < 0 || ix >= n {
         return
     }
-    names.set(drop_str(names.peek(), ix))
-    paths.set(drop_str(paths.peek(), ix))
+    zeus.remove_item(names, ix)
+    zeus.remove_item(paths, ix)
     recordings_changed()
     if engine.remote() {
-        engine.sync(names.peek(), paths.peek())
+        engine.sync(copy_strs(names.peek()), copy_strs(paths.peek()))
     }
 }
 
@@ -373,26 +369,32 @@ fn recordings_changed() {
 
 /** *Rhythm → motif → air for recording `ix`, kept for the next take. */
 fn cycle_role(ix: int) {
+    if !listened.peek() {
+        return
+    }
     let cur = roles.peek()
-    if ix < 0 || ix >= cur.len || !listened.peek() {
+    if ix < 0 || ix >= cur.len {
         return
     }
     let mut next = []int {}
     for i in 0..cur.len {
         push(next, if i == ix { (cur[i] + 1) % 3 } else { cur[i] })
     }
-    roles.set(next)
-    roles_pinned = true
     for i in 0..sources.len {
         if i < next.len {
             sources[i].role = next[i]
         }
     }
+    roles_pinned = true
+    roles.set(next)
 }
 
 fn role_label(ix: int) -> string {
+    if !listened.get() {
+        return ""
+    }
     let rs = roles.get()
-    if ix < 0 || ix >= rs.len || !listened.get() {
+    if ix < 0 || ix >= rs.len {
         return ""
     }
     return arrange.role_name(rs[ix])
@@ -724,18 +726,18 @@ fn step_analyze() {
 
 fn finish_analyze() {
     let n = sources.len
-    let mut heard = []Heard {}
-    for i in 0..n {
-        push(heard, sources[i].heard)
-    }
-    let mut rs = roles.peek()
-    if !roles_pinned || rs.len != n {
-        rs = arrange.roles_for(heard)
-        roles.set(rs)
+    if !roles_pinned || roles.peek().len != n {
+        let mut onsets = []int {}
+        let mut bpm_c = []int {}
+        for i in 0..n {
+            push(onsets, sources[i].heard.onsets)
+            push(bpm_c, sources[i].heard.bpm_c)
+        }
+        roles.set(arrange.roles_by(&onsets, &bpm_c))
     }
     let mut ds = []string {}
     for i in 0..n {
-        sources[i].role = rs[i]
+        sources[i].role = roles.peek()[i]
         push(ds, describe(sources[i]))
     }
     details.set(ds)
@@ -744,8 +746,8 @@ fn finish_analyze() {
 }
 
 /** *"110 BPM · F♯m · 4:38 · 1:21 voice-free" */
-fn describe(s: Source) -> string {
-    let h = s.heard
+fn describe(s: &Source) -> string {
+    let h = &s.heard
     if h.dur_ms <= 0 {
         return "Could not be read"
     }
@@ -772,7 +774,7 @@ fn describe(s: Source) -> string {
 }
 
 /** *Voice-free phrases a recording offers. */
-fn free_phrases(s: Source) -> int {
+fn free_phrases(s: &Source) -> int {
     let mut n = 0
     for p in 0..s.heard.ph_voice.len {
         let v = s.heard.ph_voice[p]
@@ -874,11 +876,10 @@ const VOICE_SLICE_MS: int = 40
 
 /** *Write the next voices, then start the render once the last is written. */
 fn step_voices() {
-    let g = render_graph
-    let n = g.voice_path.len
+    let n = render_graph.voice_path.len
     let t0 = async.now_ms()
     while voicing_at < n {
-        if graph.render_voice(render_score, render_snd, g, session, voicing_at) != 0 {
+        if graph.render_voice(render_score, render_snd, render_graph, session, voicing_at) != 0 {
             fail("Could not write the instruments.")
             return
         }
@@ -897,8 +898,6 @@ fn step_voices() {
 
 /** *The voices are on disk: write the render job and start ffmpeg. */
 fn launch_render() {
-    let sc = render_score
-    let g = render_graph
     let n = take_n + 1
     let out = files.take_wav(n)
     files.drop_take(n)
@@ -907,29 +906,29 @@ fn launch_render() {
     let script = "{{session}}/render.sh"
     if sys.write_file(
         script,
-        jobs.render_script(session, g.inputs, out, files.take_peaks(n)),
+        jobs.render_script(session, render_graph.inputs, out, files.take_peaks(n)),
     ) != 0 {
         fail("Could not write the render job.")
         return
     }
     render_graph = graph.empty()
-    render_ms = time.ms_of_samples(sc.total_s)
-    controls.follow_tempo(sc.bpm_c / 100)
-    note_voices(sc)
+    render_ms = time.ms_of_samples(render_score.total_s)
+    controls.follow_tempo(render_score.bpm_c / 100)
+    note_voices()
     say("Rendering…", 70)
     jobs.launch(script)
 }
 
 /** *Say when a recording had to give voiced phrases. */
-fn note_voices(sc: Score) {
+fn note_voices() {
     if controls.voices.peek() != sound.VOICES_REMOVE {
         return
     }
     let mut hard = []string {}
     for i in 0..sources.len {
         let mut used_hard = false
-        for k in 0..sc.lp_src.len {
-            if sc.lp_src[k] == i && sc.lp_clean[k] == arrange.CLEAN_HARD {
+        for k in 0..render_score.lp_src.len {
+            if render_score.lp_src[k] == i && render_score.lp_clean[k] == arrange.CLEAN_HARD {
                 used_hard = true
             }
         }
@@ -982,14 +981,12 @@ fn finish_render(n: int) {
     take_ms.set(render_ms)
     peaks.set(load_peaks(files.take_peaks(n), WAVE_BARS))
     sections.set(section_marks(render_score))
-    path.set(render_score.path)
-    path_heard.set(render_score.heard)
-    let sc = render_score
-    let k = key.name(Tonality { tonic: sc.tonic, minor: sc.minor, sure: 100 })
+    path.set(take(render_score.path))
+    path_heard.set(take(render_score.heard))
     let st = styles.name(controls.style.peek())
-    take_line.set(
-        "{{st}} · {{time.bpm_text(sc.bpm_c)}} BPM · {{k}} · {{arrange.chords_text(sc)}} · {{time.clock(render_ms)}}",
-    )
+    let k = key.name(Tonality { tonic: render_score.tonic, minor: render_score.minor, sure: 100 })
+    let line = "{{st}} · {{time.bpm_text(render_score.bpm_c)}} BPM · {{k}} · {{arrange.chords_text(render_score)}} · {{time.clock(render_ms)}}"
+    take_line.set(line)
     let suggestion = "{{st}} in {{plain_key(k)}}"
     if title.peek().len == 0 || title.peek() == auto_title {
         title.set(suggestion)
@@ -1043,7 +1040,7 @@ fn load_peaks(path: string, bars: int) -> []int {
     return out
 }
 
-fn section_marks(sc: Score) -> []int {
+fn section_marks(sc: &Score) -> []int {
     let mut out = []int {}
     let total = sc.total_s
     if total <= 0 {
@@ -1236,7 +1233,7 @@ fn blank_strs(n: int) -> []string {
     return out
 }
 
-fn copy_strs(xs: []string) -> []string {
+fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     for i in 0..xs.len {
         let s = xs[i]

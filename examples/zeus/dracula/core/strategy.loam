@@ -56,7 +56,7 @@ fn empty_book_plan() -> BookPlan {
 /** *but not until the filled lot is older than `min_hold` days. `min_hold` */
 /** *of 365 is what keeps the exit on the far side of the exit load. The */
 /** *200-day rule is `sma_200`. */
-fn sma_orders(s: NavSeries, n: int, min_hold: int, ack: int) -> Orders {
+fn sma_orders(s: &NavSeries, n: int, min_hold: int, ack: int) -> Orders {
     let line = indicators.sma(s, n, ack)
     let mut dates = []int {}
     let mut sides = []int {}
@@ -95,12 +95,12 @@ fn sma_orders(s: NavSeries, n: int, min_hold: int, ack: int) -> Orders {
 
 /** *The v1 trend rule. Two hundred daily bars, and the lot is held past the */
 /** *exit load before a close is allowed. */
-fn sma_200(s: NavSeries, ack: int) -> Orders {
+fn sma_200(s: &NavSeries, ack: int) -> Orders {
     return sma_orders(s, 200, 365, ack)
 }
 
 /** *One buy on the first bar, for all free cash. The fill is the next NAV. */
-fn buy_hold(s: NavSeries) -> Orders {
+fn buy_hold(s: &NavSeries) -> Orders {
     let mut dates = []int {}
     let mut sides = []int {}
     let mut amounts = []i64 {}
@@ -112,7 +112,7 @@ fn buy_hold(s: NavSeries) -> Orders {
     return Orders { dates: dates, sides: sides, amounts: amounts }
 }
 
-fn month_breaks(dates: []int) -> []int {
+fn month_breaks(dates: &[]int) -> []int {
     let mut out = []int {}
     let mut i = 0
     while i < dates.len {
@@ -124,7 +124,7 @@ fn month_breaks(dates: []int) -> []int {
     return out
 }
 
-fn plan_of(dates: []int, amounts: []i64) -> SipPlan {
+fn plan_of(dates: &[]int, amounts: &[]i64) -> SipPlan {
     let mut od = []int {}
     let mut os = []int {}
     let mut oa = []i64 {}
@@ -149,7 +149,7 @@ fn plan_of(dates: []int, amounts: []i64) -> SipPlan {
 
 /** *Fixed `amount` paise on the first published bar of each month. The cash */
 /** *arrives that day; the units are allotted at the next NAV. */
-fn monthly_sip(s: NavSeries, amount: i64) -> SipPlan {
+fn monthly_sip(s: &NavSeries, amount: i64) -> SipPlan {
     if amount <= 0 {
         return empty_sip()
     }
@@ -167,7 +167,7 @@ fn monthly_sip(s: NavSeries, amount: i64) -> SipPlan {
 
 /** *The same paise as a lump sum, split across the months in the window. */
 /** *The last month takes the remainder so the contributions add up. */
-fn capital_sip(s: NavSeries, capital: i64) -> SipPlan {
+fn capital_sip(s: &NavSeries, capital: i64) -> SipPlan {
     if capital <= 0 {
         return empty_sip()
     }
@@ -193,7 +193,7 @@ fn capital_sip(s: NavSeries, capital: i64) -> SipPlan {
     return plan_of(dates, amounts)
 }
 
-fn contributed(flows: Flows) -> i64 {
+fn contributed(flows: &Flows) -> i64 {
     let mut s = i64(0)
     let mut i = 0
     while i < flows.amounts.len {
@@ -206,9 +206,9 @@ fn contributed(flows: Flows) -> i64 {
 /** *The rule, a lump-sum buy-and-hold, and a monthly SIP. All three deploy */
 /** *`start_cash` plus whatever `flows` add, on `s`, at `c`. */
 fn compare_flows(
-    s: NavSeries,
-    orders: Orders,
-    flows: Flows,
+    s: &NavSeries,
+    orders: &Orders,
+    flows: &Flows,
     c: Costs,
     start_cash: i64
 ) -> Compared {
@@ -220,13 +220,13 @@ fn compare_flows(
     return Compared { rule: rule, buy_hold: held, sip: sip }
 }
 
-fn compare(s: NavSeries, orders: Orders, c: Costs, start_cash: i64) -> Compared {
+fn compare(s: &NavSeries, orders: &Orders, c: Costs, start_cash: i64) -> Compared {
     return compare_flows(s, orders, backtest.empty_flows(), c, start_cash)
 }
 
 /** *Equal paise in each scheme, signaled on that scheme's first bar. */
 /** *The last scheme takes the remainder. */
-fn buy_hold_book(p: Panel, capital: i64) -> BookOrders {
+fn buy_hold_book(p: &Panel, capital: i64) -> BookOrders {
     let ns = p.codes.len
     if ns == 0 || capital <= 0 {
         return backtest.empty_orders()
@@ -258,7 +258,7 @@ fn buy_hold_book(p: Panel, capital: i64) -> BookOrders {
 
 /** *`capital` split across the months of the merged calendar, and each */
 /** *month split across the schemes. One deposit per month. */
-fn sip_book(p: Panel, capital: i64) -> BookPlan {
+fn sip_book(p: &Panel, capital: i64) -> BookPlan {
     let ns = p.codes.len
     if ns == 0 || capital <= 0 {
         return empty_book_plan()
@@ -311,7 +311,7 @@ fn sip_book(p: Panel, capital: i64) -> BookPlan {
     }
 }
 
-fn compare_book(p: Panel, orders: BookOrders, c: Costs, start_cash: i64) -> Compared {
+fn compare_book(p: &Panel, orders: &BookOrders, c: Costs, start_cash: i64) -> Compared {
     let rule = backtest.run_book(p, orders, c, start_cash)
     let held = backtest.run_book(p, buy_hold_book(p, start_cash), c, start_cash)
     let plan = sip_book(p, start_cash)
@@ -319,7 +319,7 @@ fn compare_book(p: Panel, orders: BookOrders, c: Costs, start_cash: i64) -> Comp
     return Compared { rule: rule, buy_hold: held, sip: sip }
 }
 
-fn last_offset(p: Panel, s: int, ymd: int) -> int {
+fn last_offset(p: &Panel, s: int, ymd: int) -> int {
     if s < 0 || s + 1 >= p.starts.len {
         return -1
     }
@@ -369,7 +369,7 @@ fn rank(idx: &mut []int, sc: &mut []f64) {
 /** *sell the book into cash. `acks` is one entry per scheme, in panel order. */
 /** *A missing entry is unacknowledged, so that series does not carry an */
 /** *indicator across a gap. */
-fn momentum_targets_each(p: Panel, months: int, top_n: int, acks: []int) -> Targets {
+fn momentum_targets_each(p: &Panel, months: int, top_n: int, acks: &[]int) -> Targets {
     let mut ready = []int {}
     let mut score = []f64 {}
     let mut line_at = []int {}
@@ -449,7 +449,7 @@ fn repeat_ack(n: int, ack: int) -> []int {
 }
 
 /** *The same acknowledgement on every scheme. */
-fn momentum_targets(p: Panel, months: int, top_n: int, ack: int) -> Targets {
+fn momentum_targets(p: &Panel, months: int, top_n: int, ack: int) -> Targets {
     return momentum_targets_each(p, months, top_n, repeat_ack(p.codes.len, ack))
 }
 
@@ -462,10 +462,10 @@ fn momentum_top() -> int {
 /** *Rank, rebalance, and fill. The orders on the result are the ones the */
 /** *book actually tried to trade. `acks` follows the panel, one per scheme. */
 fn momentum_book_each(
-    p: Panel,
+    p: &Panel,
     months: int,
     top_n: int,
-    acks: []int,
+    acks: &[]int,
     c: Costs,
     start_cash: i64
 ) -> BookRun {
@@ -474,7 +474,7 @@ fn momentum_book_each(
 }
 
 fn momentum_book(
-    p: Panel,
+    p: &Panel,
     months: int,
     top_n: int,
     ack: int,

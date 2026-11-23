@@ -49,8 +49,8 @@ Public widgets in `zeus`: `App`, `Box`, `Text`, `Button`, `Input`, `Grid`,
 `Overlay`, `Scroll`, `Svg`, `Show`, `Each`. The themed design
 system (look + palette + `Card` / `Dialog` / `Tabs` / charts / `DatePicker`)
 lives in the same module. Growing lists:
-`zeus.signal([]string {})` + `zui.Each(names.get(), Row)` (the same `Each` takes a
-fixed array) + `zeus.push_item` / `zeus.insert_item`.
+`zeus.signal([]string {})` + `zui.Each(names, Row)` (a fixed array is
+`zeus.signal(list)`, a derived one `zeus.computed(..)`) + `zeus.push_item` / `zeus.insert_item`.
 SVG path strings live in [`lib/ui/display/icons.loam`](lib/ui/display/icons.loam).
 Theme tokens live in [`lib/theme.loam`](lib/theme.loam) and `zeus`.
 Web is **Canvas2D wasm** — not HTML/DOM.

@@ -283,15 +283,33 @@ fn root_of_path(path: string) -> string {
     return typecheck.substr(path, 0, end)
 }
 
+/** *The innermost binding `path` starts at, or -1. A closure's capture may be */
+/** *one field of a struct, a binding named `p.f` (typecheck narrowed it). */
+fn find_path_b(path: string) -> int {
+    let mut i = ACTIVE.len
+    let first_local = if N_GLOBALS < ACTIVE.len { N_GLOBALS } else { ACTIVE.len }
+    while i > first_local {
+        i = i - 1
+        let name = &BINDINGS[ACTIVE[i]].name
+        if name.len > 0 && name.len <= path.len && paths_conflict(*name, path) {
+            return ACTIVE[i]
+        }
+    }
+    return find_b(root_of_path(path))
+}
+
 /** *Record a shared or exclusive borrow of `path`. True if already an error. */
 fn take_borrow_path(path: string, is_mut: bool, loc: Loc) -> bool {
     let root = root_of_path(path)
-    let rooted = find_b(root)
+    let rooted = find_path_b(path)
     if rooted < 0 {
         return false
     }
     if BINDINGS[rooted].own == Own.Moved {
         report(loc, "borrow of moved value '{{root}}'")
+        return true
+    }
+    if check_moved_path(rooted, path, loc) {
         return true
     }
     let mut i = BORROWS.len
@@ -321,6 +339,29 @@ fn take_borrow_path(path: string, is_mut: bool, loc: Loc) -> bool {
         global_decl: ast.NONE,
     })
     return false
+}
+
+/** *Writing place `n` of a capture. A closure owns what it captured and may */
+/** *run again, even inside itself, so a write must free and move nothing a */
+/** *reference could point at: only a Copy value behind a `Box` or an index */
+/** *may change (the heap keeps it for the next run). `true` on error. */
+fn check_capture_write(n: int) -> bool {
+    let path = path_of(n)
+    let binding = if path.len > 0 { find_path_b(path) } else { -1 }
+    if binding < 0 || BINDINGS[binding].kind != BindKind.Capture || BINDINGS[binding].is_copy {
+        return false
+    }
+    let mut at = n
+    while at != ast.NONE && is_projection(ast.NODES[at].kind) {
+        let base = ast.NODES[at].a
+        let boxed = base != ast.NONE && ast.NODES[base].ty != types.NO_TYPE && types.kind_of(ast.NODES[base].ty) == TK.Box
+        if (boxed || ast.NODES[at].kind == Kind.Index) && !not_copy(ast.NODES[n].ty) {
+            return false
+        }
+        at = base
+    }
+    report(ast.INFO[n].loc, "cannot change capture '{{BINDINGS[binding].name}}' in a closure; it may run again — keep it in a signal or a global")
+    return true
 }
 
 /** *Writing `path` (assignment, `++`) while a loan covers it. */
@@ -353,6 +394,33 @@ fn path_is_moved(binding: int, path: string) -> bool {
         }
     }
     return false
+}
+
+/** *Using all of `path` after it, or a part of it, moved out. `true` on error. */
+fn check_moved_path(binding: int, path: string, loc: Loc) -> bool {
+    if binding < 0 {
+        return false
+    }
+    for i in 0..BINDINGS[binding].moved_paths.len {
+        if paths_conflict(BINDINGS[binding].moved_paths[i], path) {
+            let moved = BINDINGS[binding].moved_paths[i]
+            report(loc, if moved.len > path.len { "use of '{{path}}' after '{{moved}}' moved out of it" } else { "use of moved value '{{path}}'" })
+            return true
+        }
+    }
+    return false
+}
+
+/** *A store fills `path` again: it and what is below it are no longer moved. */
+fn refill_path(binding: int, path: string) {
+    let moved = take(BINDINGS[binding].moved_paths)
+    let mut left = []string {}
+    for i in 0..moved.len {
+        if moved[i].len < path.len || !paths_conflict(moved[i], path) {
+            push(left, moved[i])
+        }
+    }
+    BINDINGS[binding].moved_paths = left
 }
 
 fn mark_path_moved(binding: int, path: string) {
@@ -1059,6 +1127,24 @@ fn returns_sig_ref_in(n: int) -> bool {
         return returns_sig_ref_in(ast.NODES[n].b) || returns_sig_ref_in(ast.NODES[n].c)
     }
     return false
+}
+
+/** *Remove the borrows with these ids. */
+fn drop_borrow_ids(ids: &[]int) {
+    let mut kept = []Borrow {}
+    let all = take(BORROWS)
+    for i in 0..all.len {
+        let mut gone = false
+        for k in 0..ids.len {
+            if all[i].id == ids[k] {
+                gone = true
+            }
+        }
+        if !gone {
+            push(kept, all[i])
+        }
+    }
+    BORROWS = kept
 }
 
 /** *A statement temp loan on the signal store, for a reference argument that */
@@ -1804,6 +1890,9 @@ fn check_expr(n: int, as_move: bool) -> bool {
                 report(ast.INFO[n].loc, "use of moved value '{{name}}'")
                 return true
             }
+            if check_moved_path(binding, name, ast.INFO[n].loc) {
+                return true
+            }
             if check_use_path(name, ast.INFO[n].loc) {
                 return true
             }
@@ -1827,12 +1916,15 @@ fn check_expr(n: int, as_move: bool) -> bool {
         case Kind.Addr:
             let path = path_of(ast.NODES[n].a)
             if path.len > 0 {
-                let root_binding = find_b(root_of_path(path))
+                let root_binding = find_path_b(path)
                 // Borrowing a `#[must_check]` value to inspect it reads it.
                 if root_binding >= 0 && BINDINGS[root_binding].must_check {
                     BINDINGS[root_binding].checked = true
                 }
                 if check_dangling(root_binding, ast.INFO[n].loc) {
+                    return true
+                }
+                if ast.NODES[n].op != 0 && check_capture_write(ast.NODES[n].a) {
                     return true
                 }
                 let before = head_id()
@@ -1847,23 +1939,28 @@ fn check_expr(n: int, as_move: bool) -> bool {
             if check_expr(ast.NODES[n].a, false) {
                 return true
             }
-            if as_move && not_copy(ast.NODES[n].ty) && types.kind_of(ast.NODES[ast.NODES[n].a].ty) != TK.Box {
+            if !as_move || !not_copy(ast.NODES[n].ty) {
+                return false
+            }
+            if types.kind_of(ast.NODES[ast.NODES[n].a].ty) != TK.Box {
                 report(ast.INFO[n].loc, "cannot move a value out through `*`; the reference does not own it")
                 return true
             }
-            if as_move && not_copy(ast.NODES[n].ty) {
-                mark_moved(n)
-            }
-            return false
+            return move_out_of_place(n)
         case Kind.Field:
             // Checked as a whole place: reading p.b stays legal while p.a is
             // mutably borrowed.
             let path = path_of(n)
             if path.len == 0 {
-                return check_expr(ast.NODES[n].a, false)
+                // A field of a call result or another temporary. Through a
+                // reference (`s.get().items`), its owner still frees it.
+                if check_expr(ast.NODES[n].a, false) {
+                    return true
+                }
+                return as_move && not_copy(ast.NODES[n].ty) && move_out_of_place(n)
             }
             let root = root_of_path(path)
-            let binding = find_b(root)
+            let binding = find_path_b(path)
             if binding >= 0 && BINDINGS[binding].must_check {
                 BINDINGS[binding].checked = true
             }
@@ -1874,30 +1971,10 @@ fn check_expr(n: int, as_move: bool) -> bool {
                 report(ast.INFO[n].loc, "use of moved value '{{root}}'")
                 return true
             }
-            if binding >= 0 && path_is_moved(binding, path) {
-                report(ast.INFO[n].loc, "use of moved value '{{path}}'")
+            if check_moved_path(binding, path, ast.INFO[n].loc) || check_use_path(path, ast.INFO[n].loc) {
                 return true
             }
-            let failed = check_use_path(path, ast.INFO[n].loc)
-            if !failed && as_move && not_copy(ast.NODES[n].ty) && through_reference(n) {
-                report(ast.INFO[n].loc, "cannot move '{{path}}' out through a reference; call it, borrow it with `&`, or pass the owner")
-                return true
-            }
-            if !failed && as_move && not_copy(ast.NODES[n].ty) {
-                mark_moved(n)
-            }
-            if !failed && as_move && not_copy(ast.NODES[n].ty) && global_of_place(n) != ast.NONE {
-                global_move_error(ast.INFO[n].loc, path)
-                return true
-            }
-            if !failed && binding >= 0 && BINDINGS[binding].kind == BindKind.Capture && as_move && not_copy(ast.NODES[n].ty) {
-                capture_move_error(ast.INFO[n].loc, path)
-                return true
-            }
-            if !failed && binding >= 0 && !BINDINGS[binding].is_module_alias && as_move && not_copy(ast.NODES[n].ty) {
-                mark_path_moved(binding, path)
-            }
-            return failed
+            return as_move && not_copy(ast.NODES[n].ty) && move_out_of_place(n)
         case Kind.Index:
             if check_expr(ast.NODES[n].a, false) {
                 return true
@@ -1907,11 +1984,7 @@ fn check_expr(n: int, as_move: bool) -> bool {
             }
             // The container still owns its element: moving it out would leave
             // an empty slot behind that the next read finds.
-            if as_move && not_copy(ast.NODES[n].ty) {
-                report(ast.INFO[n].loc, "cannot move an element out through an index; the container still owns it — borrow it with `&`, or `pop` / `remove_at` it")
-                return true
-            }
-            return false
+            return as_move && not_copy(ast.NODES[n].ty) && move_out_of_place(n)
         case Kind.If:
             // An `if` expression: each arm from the state before it, joined
             // after. Temps made in an arm's value belong to the statement.
@@ -1961,7 +2034,11 @@ fn check_expr(n: int, as_move: bool) -> bool {
                 return true
             }
             return check_expr(ast.NODES[n].b, false)
-        case Kind.Unary, Kind.Cast, Kind.Try:
+        case Kind.Try:
+            // `r?` takes its payload out of `r`, or returns `r`.
+            let operand = ast.NODES[n].a
+            return check_expr(operand, operand != ast.NONE && not_copy(ast.NODES[operand].ty))
+        case Kind.Unary, Kind.Cast:
             return check_expr(ast.NODES[n].a, false)
         case Kind.IncDec:
             // Reads and writes the operand place, like an assignment.
@@ -1969,23 +2046,17 @@ fn check_expr(n: int, as_move: bool) -> bool {
                 return true
             }
             let written = path_of(ast.NODES[n].a)
-            return written.len > 0 && check_write_path(written, ast.INFO[n].loc)
+            return check_capture_write(ast.NODES[n].a) || (written.len > 0 && check_write_path(written, ast.INFO[n].loc))
         case Kind.Closure:
             return check_closure(n)
         case Kind.Call:
             return check_call(n)
-        case Kind.StructLit:
+        case Kind.StructLit, Kind.ArrayLit, Kind.Tuple:
+            // A value that is not Copy moves into the literal that holds it.
             for i in 0..ast.NODES[n].kids.len {
                 let init = ast.NODES[n].kids[i]
                 let consumes = init != ast.NONE && not_copy(ast.NODES[init].ty)
                 if check_expr(init, consumes) {
-                    return true
-                }
-            }
-            return false
-        case Kind.ArrayLit, Kind.Tuple:
-            for i in 0..ast.NODES[n].kids.len {
-                if check_expr(ast.NODES[n].kids[i], false) {
                     return true
                 }
             }
@@ -1995,21 +2066,52 @@ fn check_expr(n: int, as_move: bool) -> bool {
     }
 }
 
-/** *Field place `n` is reached through a reference (`r.f` with `r: &T`): */
-/** *the reference does not own what it points at, so nothing moves out. */
-fn through_reference(n: int) -> bool {
+/** *Move the non-Copy value in place `n` (a field, `*box`) out of its owner. */
+/** *Only a value this fn owns whole may lose a part: not what a reference */
+/** *points at, an element of a container, a global, or a capture. The part */
+/** *is then gone until a store fills it again. `true` on error. */
+fn move_out_of_place(n: int) -> bool {
+    let loc = ast.INFO[n].loc
+    let path = path_of(n)
+    let named = if path.len > 0 { "'{{path}}'" } else { "a field" }
     let mut at = n
-    while at != ast.NONE && ast.NODES[at].kind == Kind.Field {
-        let base = ast.NODES[at].a
-        if base == ast.NONE {
-            return false
+    while at != ast.NONE && is_projection(ast.NODES[at].kind) {
+        if ast.NODES[at].kind == Kind.Index {
+            report(loc, "cannot move an element out through an index; the container still owns it — borrow it with `&`, or `pop` / `remove_at` it")
+            return true
         }
-        if ast.NODES[base].ty != types.NO_TYPE && types.kind_of(ast.NODES[base].ty) == TK.Ptr {
+        let base = ast.NODES[at].a
+        let base_ty = if base != ast.NONE { ast.NODES[base].ty } else { types.NO_TYPE }
+        if base_ty != types.NO_TYPE && types.kind_of(base_ty) == TK.Ptr {
+            report(loc, "cannot move {{named}} out through a reference; call it, borrow it with `&`, or pass the owner")
             return true
         }
         at = base
     }
-    return at != ast.NONE && ast.NODES[at].kind == Kind.Deref
+    if path.len > 0 {
+        let binding = find_path_b(path)
+        if global_of_place(n) != ast.NONE {
+            global_move_error(loc, path)
+            return true
+        }
+        if binding >= 0 && BINDINGS[binding].kind == BindKind.Capture {
+            capture_move_error(loc, path)
+            return true
+        }
+        if borrow_covers(path) {
+            report(loc, "cannot move '{{path}}' while borrowed")
+            return true
+        }
+        if binding >= 0 && !BINDINGS[binding].is_module_alias {
+            mark_path_moved(binding, path)
+        }
+    }
+    mark_moved(n)
+    return false
+}
+
+fn is_projection(node_kind: int) -> bool {
+    return node_kind == Kind.Field || node_kind == Kind.Index || node_kind == Kind.Deref
 }
 
 /** *A capture of one field, `p.f` (typecheck narrowed it): `p` and that path */
@@ -2034,8 +2136,7 @@ fn check_field_capture(n: int, path: string, i: int) -> bool {
         report(loc, "use of moved value '{{root}}'")
         return true
     }
-    if path_is_moved(binding, path) {
-        report(loc, "use of moved value '{{path}}'")
+    if check_moved_path(binding, path, loc) {
         return true
     }
     let capture_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
@@ -2057,8 +2158,14 @@ fn check_closure(n: int) -> bool {
         if source < 0 && check_field_capture(n, captures[i], i) {
             return true
         }
+        if source >= 0 && BINDINGS[source].must_check {
+            BINDINGS[source].checked = true
+        }
         if source >= 0 && BINDINGS[source].own == Own.Moved {
             report(ast.INFO[n].loc, "use of moved value '{{captures[i]}}'")
+            return true
+        }
+        if source >= 0 && check_moved_path(source, captures[i], ast.INFO[n].loc) {
             return true
         }
         // A non-Copy capture is moved into the closure env. A global fn stays
@@ -2106,16 +2213,22 @@ fn check_closure(n: int) -> bool {
     return failed
 }
 
-/** *`string_from_bytes` over a `[]u8`: the string takes the buffer, so the */
-/** *argument is consumed even though a `[]u8` is otherwise shared, not moved. */
+/** *`string_from_bytes`: takes a local's buffer, and reads any other place. */
 fn consumes_bytes(call: int) -> bool {
     let x = ast.ex(call)
-    return ast.EXTRA[x].has_cbuiltin && ast.EXTRA[x].cbuiltin == "loam_string_from_u8"
+    return ast.EXTRA[x].has_cbuiltin &&
+        (ast.EXTRA[x].cbuiltin == "loam_string_from_u8" || ast.EXTRA[x].cbuiltin == "loam_string_from_bytes")
 }
 
-/** *Check the argument of a consuming `string_from_bytes`: a local `[]u8` is */
-/** *moved into the string, so a later use is an error. A global, a field or an */
-/** *index stays a shared read (the runtime then copies). `true` on error. */
+/** *`raw_addr(v)`: reads where `v`'s bytes are, so `v` stays owned. */
+fn reads_addr(call: int) -> bool {
+    let x = ast.ex(call)
+    return ast.EXTRA[x].has_cbuiltin && ast.EXTRA[x].cbuiltin == "__loam_raw_addr"
+}
+
+/** *Check the argument of `string_from_bytes`: a local list is moved into the */
+/** *string, so a later use is an error. A global, a field or an index is read */
+/** *(the runtime copies its bytes). `true` on error. */
 fn consume_bytes_arg(arg: int) -> bool {
     if check_expr(arg, false) {
         return true
@@ -2152,8 +2265,9 @@ fn check_call(n: int) -> bool {
             }
             let mut move_arg = arg != ast.NONE && ast.NODES[arg].kind != Kind.Addr && not_copy(ast.NODES[arg].ty) &&
                 types.kind_of(ast.NODES[arg].ty) != TK.Ptr
-            // `__sizeof` reads only the type: its argument is not consumed.
-            if (marks & (ast.M_PRINTLN | ast.M_BOX_NEW | ast.M_VALUE_KEY | ast.M_SIZEOF)) != 0 {
+            // `__sizeof` reads only the type, and `raw_addr` only the address:
+            // the argument is not consumed.
+            if (marks & (ast.M_PRINTLN | ast.M_BOX_NEW | ast.M_VALUE_KEY | ast.M_SIZEOF)) != 0 || reads_addr(n) {
                 move_arg = false
             }
             if (marks & ast.M_BOX_NEW) != 0 && not_copy(ast.NODES[arg].ty) {
@@ -2170,14 +2284,21 @@ fn check_call(n: int) -> bool {
             }
         }
     }
+    let mut sig_temps = []int {}
     for i in 0..ast.NODES[n].kids.len {
         let arg = ast.NODES[n].kids[i]
         if arg != ast.NONE && is_ref_ty(ast.NODES[arg].ty) && sig_borrow_expr(arg) {
             push_sig_temp()
+            push(sig_temps, BORROWS[BORROWS.len - 1].id)
         }
     }
     if check_call_keeps_borrowed_globals(n) {
         return true
+    }
+    // A result that is no reference holds nothing of the store: the loans
+    // end with the call (`s.set(add(s.peek(), x))`).
+    if sig_temps.len > 0 && !is_ref_ty(ast.NODES[n].ty) {
+        drop_borrow_ids(&sig_temps)
     }
     // A `&mut` reference handed on is reborrowed mutably at the call.
     let callee = ast.NODES[n].a
@@ -2201,7 +2322,10 @@ fn check_call(n: int) -> bool {
     while BORROWS.len > 0 && head_id() != before_reborrows {
         pop(BORROWS)
     }
-    if callee != ast.NONE && ast.NODES[callee].kind != Kind.Field {
+    // A callee that names a fn declaration reads no binding of that name.
+    let names_fn = callee != ast.NONE && ast.NODES[callee].kind == Kind.Ident && ast.NODES[callee].res != ast.NONE &&
+        ast.NODES[ast.NODES[callee].res].kind == Kind.Fn
+    if callee != ast.NONE && ast.NODES[callee].kind != Kind.Field && !names_fn {
         check_expr(callee, false)
     }
     // `aim(&mut p, &v)` with `p` a reference: the callee may store any of its
@@ -2476,12 +2600,24 @@ fn check_assign(n: int) -> bool {
     if rebind {
         BINDINGS[left_binding].dangling = false
     }
+    // `p = v` after `p` was moved gives it a value again. A move leaves its
+    // source empty, so the old value the store drops owns nothing.
+    let reinit = !stores_ref && left_binding >= 0 && BINDINGS[left_binding].kind != BindKind.Global &&
+        BINDINGS[left_binding].own == Own.Moved
+    if reinit {
+        BINDINGS[left_binding].own = Own.Owned
+    }
+    let filled = if stores_ref || left == ast.NONE || (ast.NODES[left].kind != Kind.Ident && ast.NODES[left].kind != Kind.Field) { "" } else { path_of(left) }
+    let filled_binding = if filled.len > 0 { find_path_b(filled) } else { -1 }
+    if filled_binding >= 0 {
+        refill_path(filled_binding, filled)
+    }
     if check_expr(left, false) {
         return true
     }
     if !rebind {
         let written = path_of(left)
-        if written.len > 0 && check_write_path(written, ast.INFO[n].loc) {
+        if check_capture_write(left) || (written.len > 0 && check_write_path(written, ast.INFO[n].loc)) {
             return true
         }
     }

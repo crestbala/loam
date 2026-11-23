@@ -83,8 +83,9 @@ fn AccentDots() -> Node {
     for i in 0..colors.accent_count() {
         push(idx, i)
     }
+    let dots = zeus.signal(idx)
     return zui.Row(Space.Exxs) {
-        zui.Each(idx, fn(i, k) {
+        zui.Each(dots, fn(i, k) {
             let dot = zeus.Box(
                 style = Style(
                     width = px(16),
@@ -567,7 +568,7 @@ fn CarouselDemo() -> Node {
                     picked.set("")
                 })
             }
-            zui.Carousel(slides.get(), height = 0, label = "Uploaded images")
+            zui.Carousel(slides, height = 0, label = "Uploaded images")
         }
     }
 }
@@ -1188,11 +1189,8 @@ fn Menus() -> Node {
         let picked = zeus.signal(0)
         let active_label = zeus.signal("Rename")
 
-        let menu_items = []MenuRow {
-            MenuRow(label = "Rename"),
-            MenuRow(label = "Duplicate", isSeparated = true),
-            MenuRow(label = "Delete"),
-        }
+        // The menu owns its rows; the handler reads its own Copy labels.
+        let menu_labels = [3]string { "Rename", "Duplicate", "Delete" }
         zui.SectionHeader(
             "Menus",
             "Dropdown menu",
@@ -1204,8 +1202,12 @@ fn Menus() -> Node {
             zui.Menu(
                 style = Style(width = px(200)),
                 label = "File",
-                items = menu_items,
-                on_select = fn(i: int) => active_label.set(menu_items[i].label),
+                items = []MenuRow {
+                    MenuRow(label = menu_labels[0]),
+                    MenuRow(label = menu_labels[1], isSeparated = true),
+                    MenuRow(label = menu_labels[2]),
+                },
+                on_select = fn(i: int) => active_label.set(menu_labels[i]),
                 trigger = || {
                     zeus.Box(
                         style = Style(
@@ -1407,52 +1409,14 @@ fn Floating() -> Node {
 
 // --- Charts (Patterns page): chart cards over zeus plots ---
 
-let mut chart_labs: []string = []string {}
-let mut chart_series: []string = []string {}
-let mut chart_vals: []int = []int {}
-
 fn ChartCards() -> Node {
+    // One owner for the three charts: each reads the same signal.
+    let data = zeus.signal(ChartData {
+        labels: []string { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" },
+        names: []string { "Desktop", "Mobile" },
+        vals: []int { 186, 82, 305, 134, 237, 290, 73, 226, 209, 91, 214, 240, 130, 170, 160, 210, 180, 150, 230, 190, 250, 220, 170, 260 },
+    })
     return Column(spacing.SECTION) {
-        if chart_labs.len == 0 {
-            push(chart_labs, "Jan")
-            push(chart_labs, "Feb")
-            push(chart_labs, "Mar")
-            push(chart_labs, "Apr")
-            push(chart_labs, "May")
-            push(chart_labs, "Jun")
-            push(chart_labs, "Jul")
-            push(chart_labs, "Aug")
-            push(chart_labs, "Sep")
-            push(chart_labs, "Oct")
-            push(chart_labs, "Nov")
-            push(chart_labs, "Dec")
-            push(chart_series, "Desktop")
-            push(chart_series, "Mobile")
-            push(chart_vals, 186)
-            push(chart_vals, 82)
-            push(chart_vals, 305)
-            push(chart_vals, 134)
-            push(chart_vals, 237)
-            push(chart_vals, 290)
-            push(chart_vals, 73)
-            push(chart_vals, 226)
-            push(chart_vals, 209)
-            push(chart_vals, 91)
-            push(chart_vals, 214)
-            push(chart_vals, 240)
-            push(chart_vals, 130)
-            push(chart_vals, 170)
-            push(chart_vals, 160)
-            push(chart_vals, 210)
-            push(chart_vals, 180)
-            push(chart_vals, 150)
-            push(chart_vals, 230)
-            push(chart_vals, 190)
-            push(chart_vals, 250)
-            push(chart_vals, 220)
-            push(chart_vals, 170)
-            push(chart_vals, 260)
-        }
         zui.SectionHeader(
             "Data",
             "Charts",
@@ -1461,19 +1425,19 @@ fn ChartCards() -> Node {
         zui.Card() {
             zui.Title("Bar chart · Total visitors")
             zui.Body("Desktop and mobile sessions by month, grouped per category.")
-            zui.BarChart(chart_labs, chart_series, chart_vals, 850, 216)
+            zui.BarChartOf(data, 850, 216)
         }
         zui.Card() {
             zui.Title("Line chart · Trend")
             zui.Body(
                 "Straight segments with a dot on every data point; the stroke follows the series color.",
             )
-            zui.LineChart(chart_labs, chart_series, chart_vals, 850, 216)
+            zui.LineChartOf(data, 850, 216)
         }
         zui.Card() {
             zui.Title("Area chart · Volume")
             zui.Body("A tinted wash under the line; the fill restyles with the appearance.")
-            zui.AreaChart(chart_labs, chart_series, chart_vals, 850, 216)
+            zui.AreaChartOf(data, 850, 216)
         }
     }
 }
