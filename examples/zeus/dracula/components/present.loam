@@ -141,7 +141,7 @@ fn split_ws(s: string) -> []string {
     return out
 }
 
-fn join_ws(xs: []string) -> string {
+fn join_ws(xs: &[]string) -> string {
     let mut s = ""
     let mut i = 0
     while i < xs.len {
@@ -292,7 +292,7 @@ fn day_list(frm: int, to: int) -> []int {
     return out
 }
 
-fn join_ints(xs: []int) -> string {
+fn join_ints(xs: &[]int) -> string {
     let mut s = ""
     let mut i = 0
     while i < xs.len {
@@ -353,7 +353,7 @@ fn nav_series(code: string, dates_text: string, navs_text: string) -> NavSeries 
     return series.build(code, split_ints(dates_text), split_i64(navs_text))
 }
 
-fn trend_line(s: NavSeries, n: int, ack: int) -> string {
+fn trend_line(s: &NavSeries, n: int, ack: int) -> string {
     let bars = series.len(s)
     if bars == 0 {
         return "No published NAV."
@@ -376,7 +376,7 @@ fn trend_line(s: NavSeries, n: int, ack: int) -> string {
     return "On {{day}} NAV {{nav}} equals the {{n}}-day average {{avg}}. The rule does not trade a tie."
 }
 
-fn momentum_view(s: NavSeries, ack: int) -> Mom {
+fn momentum_view(s: &NavSeries, ack: int) -> Mom {
     let bars = series.len(s)
     if bars == 0 {
         return Mom {
@@ -410,7 +410,7 @@ fn momentum_view(s: NavSeries, ack: int) -> Mom {
     }
 }
 
-fn price_bit(line: Line, i: int, ready_at: string, missing: string) -> string {
+fn price_bit(line: &Line, i: int, ready_at: string, missing: string) -> string {
     if i < line.ready.len && i < line.v.len && line.ready[i] == 1 {
         let avg = rupees(i64(math.round(line.v[i])))
         return "{{ready_at}} {{avg}}"
@@ -418,7 +418,7 @@ fn price_bit(line: Line, i: int, ready_at: string, missing: string) -> string {
     return missing
 }
 
-fn indicators_text(s: NavSeries, ack: int) -> string {
+fn indicators_text(s: &NavSeries, ack: int) -> string {
     let bars = series.len(s)
     if bars == 0 {
         return "No published NAV."
@@ -495,7 +495,7 @@ fn ended_line(name: string, r: Report) -> string {
 
 /** *Ending equity and CAGR of the rule and both benchmarks, as label, */
 /** *value, caption triples for stat cards. */
-fn end_cells(name: string, rule: Report, hold: Report, sip: Report) -> []string {
+fn end_cells(name: string, rule: &Report, hold: &Report, sip: &Report) -> []string {
     let mut out = []string {}
     push(out, name)
     push(out, rupees(rule.end_equity))
@@ -515,7 +515,7 @@ fn end_cells(name: string, rule: Report, hold: Report, sip: Report) -> []string 
 /** *The rest of a report, for the rule the screen has selected. */
 /** *Sharpe and Sortino annualise daily equity changes with a 252-day year */
 /** *and no risk-free rate. Drawdown length is in published bars. */
-fn score_line(r: Report) -> string {
+fn score_line(r: &Report) -> string {
     let xr = pct(r.xirr)
     let sh = ratio(r.sharpe)
     let so = ratio(r.sortino)
@@ -534,7 +534,7 @@ fn side_word(side: int) -> string {
     return "Buy"
 }
 
-fn signal_cells(dates: []int, sides: []int) -> []string {
+fn signal_cells(dates: &[]int, sides: &[]int) -> []string {
     let mut n = dates.len
     if sides.len < n {
         n = sides.len
@@ -554,14 +554,14 @@ fn ledger_cols() -> int {
     return 9
 }
 
-fn scheme_label(codes: []string, at: int) -> string {
+fn scheme_label(codes: &[]string, at: int) -> string {
     if at < 0 || at >= codes.len {
         return ""
     }
     return codes[at]
 }
 
-fn ledger_cells(rows: Ledger, codes: []string) -> []string {
+fn ledger_cells(rows: &Ledger, codes: &[]string) -> []string {
     let mut n = rows.signal_dates.len
     if rows.fill_dates.len < n {
         n = rows.fill_dates.len
@@ -593,7 +593,7 @@ fn walk_cols() -> int {
     return 7
 }
 
-fn walk_cells(w: Walk) -> []string {
+fn walk_cells(w: &Walk) -> []string {
     let mut n = w.param.len
     if w.train_from.len < n {
         n = w.train_from.len
@@ -627,7 +627,7 @@ fn walk_cells(w: Walk) -> []string {
     return out
 }
 
-fn row_at(cells: []string, cols: int, r: int) -> []string {
+fn row_at(cells: &[]string, cols: int, r: int) -> []string {
     let mut out = []string {}
     let mut c = 0
     while c < cols {
@@ -644,7 +644,7 @@ fn row_at(cells: []string, cols: int, r: int) -> []string {
 
 /** *Ready schemes first, higher score first. A tie keeps the smaller index. */
 /** *A scheme that is not ready stays behind every ready one, in index order. */
-fn rank_indexes(score: []f64, ready: []int) -> []int {
+fn rank_indexes(score: &[]f64, ready: &[]int) -> []int {
     let mut n = score.len
     if ready.len < n {
         n = ready.len
@@ -672,7 +672,7 @@ fn rank_indexes(score: []f64, ready: []int) -> []int {
     return idx
 }
 
-fn outranks(score: []f64, ready: []int, b: int, a: int) -> bool {
+fn outranks(score: &[]f64, ready: &[]int, b: int, a: int) -> bool {
     let mut rb = 0
     let mut ra = 0
     if b >= 0 && b < ready.len && ready[b] == 1 {
@@ -695,7 +695,7 @@ fn outranks(score: []f64, ready: []int, b: int, a: int) -> bool {
     return b < a
 }
 
-fn has_date(marks: []int, ymd: int) -> bool {
+fn has_date(marks: &[]int, ymd: int) -> bool {
     let mut i = 0
     while i < marks.len {
         if marks[i] == ymd {
@@ -706,7 +706,7 @@ fn has_date(marks: []int, ymd: int) -> bool {
     return false
 }
 
-fn insert_unique(xs: []int, v: int) -> []int {
+fn insert_unique(xs: &[]int, v: int) -> []int {
     let mut out = []int {}
     let mut placed = false
     let mut i = 0
@@ -729,7 +729,7 @@ fn insert_unique(xs: []int, v: int) -> []int {
     return out
 }
 
-fn scale_div(paise: []i64, keep: []int) -> i64 {
+fn scale_div(paise: &[]i64, keep: &[]int) -> i64 {
     let mut m = i64(0)
     let mut i = 0
     while i < keep.len {
@@ -762,7 +762,7 @@ fn empty_plot() -> Plot {
 
 /** *Bars a chart keeps: the last bar of each of `buckets` buckets, plus every */
 /** *bar whose date is in `marks`. Ascending. */
-fn keep_bars(dates: []int, n: int, buckets: int, marks: []int) -> []int {
+fn keep_bars(dates: &[]int, n: int, buckets: int, marks: &[]int) -> []int {
     let mut bins = buckets
     if bins < 1 {
         bins = 1
@@ -808,7 +808,7 @@ fn scaled(v: i64, div: i64) -> int {
 
 /** *Last price in each bucket, plus every `marks` date that is a bar. */
 /** *`buckets` is the target count before marks are added. */
-fn downsample(dates: []int, paise: []i64, buckets: int, marks: []int) -> Plot {
+fn downsample(dates: &[]int, paise: &[]i64, buckets: int, marks: &[]int) -> Plot {
     let mut n = dates.len
     if paise.len < n {
         n = paise.len
@@ -865,7 +865,7 @@ fn range_from(last: int, which: int) -> int {
 }
 
 /** *First bar on or after `from`. */
-fn first_bar(dates: []int, from: int) -> int {
+fn first_bar(dates: &[]int, from: int) -> int {
     let mut i = 0
     while i < dates.len {
         if dates[i] >= from {
@@ -886,12 +886,12 @@ fn empty_chart() -> PriceChart {
 /** *the whole history so a window that starts late is not in warm-up again, */
 /** *and `zui.CHART_GAP` wherever the average is not ready. */
 fn price_chart(
-    s: NavSeries,
+    s: &NavSeries,
     name: string,
     avg: int,
     ack: int,
     from: int,
-    marks: []int
+    marks: &[]int
 ) -> PriceChart {
     let total = series.len(s)
     let start = first_bar(s.dates, from)
@@ -937,12 +937,12 @@ fn price_chart(
     return PriceChart { labels: labels, names: names, vals: vals, decimals: decimals_for(div) }
 }
 
-fn plot_series(dates: []int, paise: []i64, marks: []int) -> Plot {
+fn plot_series(dates: &[]int, paise: &[]i64, marks: &[]int) -> Plot {
     return downsample(dates, paise, 200, marks)
 }
 
 /** *Last price as rupees, or empty. */
-fn last_price(s: NavSeries) -> string {
+fn last_price(s: &NavSeries) -> string {
     let n = series.len(s)
     if n == 0 {
         return ""
@@ -951,7 +951,7 @@ fn last_price(s: NavSeries) -> string {
 }
 
 /** *Last date as `YYYY-MM-DD`, or empty. */
-fn last_day(s: NavSeries) -> string {
+fn last_day(s: &NavSeries) -> string {
     let n = series.len(s)
     if n == 0 {
         return ""
@@ -961,7 +961,7 @@ fn last_day(s: NavSeries) -> string {
 
 /** *The 200-day rule on the last bar, short enough for a table cell. The */
 /** *full sentence is `trend_line`. */
-fn signal_word(s: NavSeries, n: int, ack: int) -> string {
+fn signal_word(s: &NavSeries, n: int, ack: int) -> string {
     let bars = series.len(s)
     if bars == 0 {
         return "No published NAV"
@@ -991,7 +991,7 @@ fn push3(out: []string, a: string, b: string, c: string) -> []string {
 
 /** *Latest reading of each indicator as label, value, caption triples. A */
 /** *value that is still warming up reads `Warm-up`, never zero. */
-fn stat_cells(s: NavSeries, ack: int) -> []string {
+fn stat_cells(s: &NavSeries, ack: int) -> []string {
     let mut out = []string {}
     let bars = series.len(s)
     if bars == 0 {
@@ -1109,7 +1109,7 @@ fn reject_cells(line: string) -> []string {
 /** *Latest close of a stock and what the cache holds, as label, value, */
 /** *caption triples. Closes are unadjusted, so a one-day move over 20% is */
 /** *counted: it is more often a split or bonus than a market move. */
-fn close_cells(s: NavSeries) -> []string {
+fn close_cells(s: &NavSeries) -> []string {
     let mut out = []string {}
     let bars = series.len(s)
     if bars == 0 {

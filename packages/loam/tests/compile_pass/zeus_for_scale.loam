@@ -22,18 +22,22 @@ fn expect(cond: bool, msg: string) {
     }
 }
 
-fn main() {
-    let n = 2000
+fn rows(n: int) -> []string {
     let mut xs = []string {}
     for i in 0..n {
         push(xs, "r{{i}}")
     }
-    let a = zeus.signal(xs)
-    let b = zeus.signal(xs)
+    return xs
+}
+
+fn main() {
+    let n = 2000
+    let a = zeus.signal(rows(n))
+    let b = zeus.signal(rows(n))
     zeus.snapshot(240, 160, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Each(a.get(), Row)
-            zui.Each(b.get(), Row)
+            zui.Each(a, Row)
+            zui.Each(b, Row)
         }
     })
     expect(builds == 2 * n, "initial build")
@@ -42,7 +46,7 @@ fn main() {
     let mut rev = []string {}
     let mut i = n - 1
     while i >= 0 {
-        push(rev, xs[i])
+        push(rev, "r{{i}}")
         i = i - 1
     }
     a.set(rev)

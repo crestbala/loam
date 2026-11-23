@@ -699,7 +699,7 @@ fn nested_units() -> Units {
 
 /** *Slots in the last three that replay audio slot `k` plays, counting a */
 /** *unit nested in (or around) a recent one, but not the same unit again. */
-fn nested_repeats(u: Units, w: []int, k: int) -> int {
+fn nested_repeats(u: &Units, w: &[]int, k: int) -> int {
     let mut n = 0
     let back = if k >= 3 { k - 3 } else { 0 }
     for r in back..k {
@@ -734,7 +734,7 @@ fn walk_moves_off_nested_audio() {
     }
 }
 
-fn section_phrases(ph_sec: []int, ph_label: []int, ph_var: []int, ph_end: []int, sec: int) -> []int {
+fn section_phrases(ph_sec: &[]int, ph_label: &[]int, ph_var: &[]int, ph_end: &[]int, sec: int) -> []int {
     let mut out = []int {}
     for i in 0..ph_sec.len {
         if ph_sec[i] == sec {
@@ -1098,7 +1098,7 @@ fn midi_of(f: f64) -> int {
     return num.roundi(12.0 * math.ln(f / 440.0) / math.LOG2) + 69
 }
 
-fn step_of(g: Groove, at: f64) -> int {
+fn step_of(g: &Groove, at: f64) -> int {
     return num.roundi(at / (g.bar_sec / 16.0))
 }
 
@@ -1404,7 +1404,7 @@ fn covers(got: Hits, grid: Hits, loop: f64, bound_s: f64) {
     }
 }
 
-fn grid_hits(g: Groove) -> Hits {
+fn grid_hits(g: &Groove) -> Hits {
     let mut h = synth.no_hits()
     for i in 0..8 {
         let step = i * 4
@@ -1552,7 +1552,7 @@ fn a_calm_drop_keeps_its_own_loop() {
 
 /** *Distinct layers sounding at `bar`: synth layers (not the riser or the */
 /** *impact) and recorded buses. */
-fn layers_at(sc: Score, bar: int) -> int {
+fn layers_at(sc: &Score, bar: int) -> int {
     let mut seen = []int {}
     for i in 0..sc.sy_layer.len {
         let l = sc.sy_layer[i]
@@ -1574,7 +1574,7 @@ fn layers_at(sc: Score, bar: int) -> int {
 }
 
 /** *Most layers sounding at once in section `sec`. */
-fn fullest_in(sc: Score, sec: int) -> int {
+fn fullest_in(sc: &Score, sec: int) -> int {
     let mut most = 0
     for b in sc.sec_bar[sec]..(sc.sec_bar[sec] + sc.sec_bars[sec]) {
         let n = layers_at(sc, b)
@@ -1808,9 +1808,9 @@ fn the_bass_walks_into_the_next_chord() {
         }
     }
     // Against the lead: down into the bars before the peak, up after it.
-    let mut early = held
+    let mut early = synth.copy_groove(held)
     early.peak = 60
-    let mut late = held
+    let mut late = synth.copy_groove(held)
     late.peak = 4
     if !synth.bass_falls(early, 0) || synth.bass_falls(late, 0) {
         test.fail("the bass does not move against the lead")
@@ -1962,7 +1962,7 @@ fn the_instruments_render_in_loam() {
 }
 
 /** *`n` frames of chroma: `tones` at 1, every other pitch class at `floor`. */
-fn frames_of(tones: []int, floor: f64, n: int) -> []f64 {
+fn frames_of(tones: &[]int, floor: f64, n: int) -> []f64 {
     let mut out = []f64 {}
     for f in 0..n {
         for pc in 0..12 {
@@ -1978,7 +1978,7 @@ fn frames_of(tones: []int, floor: f64, n: int) -> []f64 {
     return out
 }
 
-fn append(dst: &mut []f64, src: []f64) {
+fn append(dst: &mut []f64, src: &[]f64) {
     for i in 0..src.len {
         push(dst, src[i])
     }
@@ -2110,17 +2110,23 @@ fn chords_are_decoded_as_a_sequence() {
     eq("progression from the decoded chords", sc.prog[1], key.chord_code(2, true))
 }
 
-/** *Voices kept: a voiced phrase is chosen for how it plays, and plays as */
-/** *recorded. Removed: every voiced phrase that still plays is cleaned. */
-#[test]
-fn keep_voices_uses_the_voiced_phrases() {
+/** *A rhythm source whose phrase `p` carries `voiced[p]` of voice. */
+fn voiced_source(voiced: &[]int) -> Source {
     let mut src = source(arrange.RHYTHM)
     src.has_map = true
-    let voiced = []int { 60, 60, 60, 0, 0, 60 }
     for p in 0..voiced.len {
         src.heard.ph_voice[p] = voiced[p]
         src.heard.ph_score[p] = if voiced[p] > 0 { 60 } else { 30 }
     }
+    return src
+}
+
+/** *Voices kept: a voiced phrase is chosen for how it plays, and plays as */
+/** *recorded. Removed: every voiced phrase that still plays is cleaned. */
+#[test]
+fn keep_voices_uses_the_voiced_phrases() {
+    let voiced = []int { 60, 60, 60, 0, 0, 60 }
+    let src = voiced_source(&voiced)
     let span = 2 * src.heard.bar_s
     let mut keep = sound.preset(styles.HOUSE)
     keep.voices = sound.VOICES_KEEP
@@ -2136,7 +2142,7 @@ fn keep_voices_uses_the_voiced_phrases() {
 
     let mut rm = sound.preset(styles.HOUSE)
     rm.voices = sound.VOICES_REMOVE
-    let sr = arrange.arrange([]Source { src }, rm)
+    let sr = arrange.arrange([]Source { voiced_source(&voiced) }, rm)
     for k in 0..sr.lp_src.len {
         if voiced[num.clampi(sr.lp_in[k] / span, 0, voiced.len - 1)] > 0 {
             test.assert(sr.lp_clean[k] != arrange.CLEAN_NONE)

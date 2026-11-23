@@ -85,6 +85,17 @@ fn Choice(value: Signal<int>, labels: []string, label: string, width: int) -> No
     )
 }
 
+/** *`Choice` over a label list one signal owns (read in place, no copy). */
+fn ChoiceOf(value: Signal<int>, labels: Signal<[]string>, label: string, width: int) -> Node {
+    return zui.SelectOf(
+        value,
+        labels,
+        size = zeus.Size.Sm,
+        label = label,
+        style = Style(width = px(width)),
+    )
+}
+
 /** *A slider in the room's colours: accent fill and knob on a quiet track. */
 /** */
 /** *The track always runs 0..100 and follows the pointer continuously; the */

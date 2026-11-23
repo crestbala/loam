@@ -1,5 +1,5 @@
-// `std:map` with int and string keys, and in-place mutation of a map value
-// through its slot.
+// `std:map` with int and string keys, and lists kept by key: the map holds
+// an index into the one owner of the lists.
 import "std:fmt"
 import "std:map"
 
@@ -15,16 +15,20 @@ fn main() {
     for i in 0..500 { map.remove(&mut m, map.key_int(i * 7 - 300)) }
     fmt.println(m.len, map.get(&mut m, map.key_int(-300)), map.get(&mut m, map.key_int(999 * 7 - 300)))
 
-    let mut lists = map.new([]int {})
-    map.put(&mut lists, map.key_int(4), []int {})
-    let s = map.find(&mut lists, map.key_int(4))
-    push(lists.entries[s].value, 10)
-    push(lists.entries[s].value, 20)
-    fmt.println(map.get(&mut lists, map.key_int(4)).len)
+    // A map of lists keys an index into the one owner of the lists: the
+    // values stay Copy, and a list is pushed in place.
+    let mut lists: [][]int = [][]int {}
+    let mut at = map.new(0 - 1)
+    push(lists, []int {})
+    map.put(&mut at, map.key_int(4), lists.len - 1)
+    let s = map.get(&mut at, map.key_int(4))
+    push(lists[s], 10)
+    push(lists[s], 20)
+    fmt.println(lists[map.get(&mut at, map.key_int(4))].len)
 
-    let mut sm = map.new([]int {})
-    map.put(&mut sm, map.key_str("a"), []int { 1, 2 })
-    let t = map.find(&mut sm, map.key_str("a"))
-    push(sm.entries[t].value, 3)
-    fmt.println(map.get(&mut sm, map.key_str("a")).len)
+    push(lists, []int { 1, 2 })
+    map.put(&mut at, map.key_str("a"), lists.len - 1)
+    let t = map.get(&mut at, map.key_str("a"))
+    push(lists[t], 3)
+    fmt.println(lists[map.get(&mut at, map.key_str("a"))].len)
 }

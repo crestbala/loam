@@ -265,12 +265,36 @@ fn share_keys(keys: []KeyBind) -> []SharedKey {
 }
 
 /** *A fresh key list over shared handlers (`share_keys`). */
-fn shared_keys(keys: []SharedKey) -> []KeyBind {
+fn shared_keys(keys: &[]SharedKey) -> []KeyBind {
     let mut out = []KeyBind {}
     for i in 0..keys.len {
         push(out, KeyBind(chord = keys[i].chord, action = keys[i].action, run = shared_handler(keys[i].id), global = keys[i].global))
     }
     return out
+}
+
+/** *The column a shared cell reader runs for, and the text it gave. */
+let mut shared_cell_arg: int = 0
+let mut shared_cell_out: string = ""
+
+/** *Share a `fn(int) -> string` reader (a table row's cells) between blocks */
+/** *that may run again, as `share_handler` does: interned once, owned by the */
+/** *scope being built. */
+fn share_cell(f: fn(int) -> string) -> int {
+    return intern_fn(fn() { shared_cell_out = f(shared_cell_arg) })
+}
+
+/** *Column `i`'s text through a shared cell reader (`share_cell`). */
+fn shared_cell_at(id: int, i: int) -> string {
+    shared_cell_arg = i
+    shared_cell_out = ""
+    runtime.invoke_fn(id)
+    return shared_cell_out
+}
+
+/** *A fresh reader over a shared cell reader (`share_cell`). */
+fn shared_cell(id: int) -> fn(int) -> string {
+    return fn(i: int) -> string { return shared_cell_at(id, i) }
 }
 
 /** *What the shared style thunk running now returned (`shared_style`). */
@@ -564,6 +588,32 @@ fn computed_str(calc: fn() -> string) -> Signal<string> {
 /** *`computed` for a bool derivation. */
 fn computed_bool(calc: fn() -> bool) -> Signal<bool> {
     return computed(calc)
+}
+
+/** *`0 .. len()` as a list signal, so `Each` can walk a list that lives inside */
+/** *some other signal and is not itself a `Signal<[]T>`. `len` reads that */
+/** *field in place (`v.get().hits.len`). The list stays with its one owner; */
+/** *a row reads an element the same way (`v.get().hits[i].code`). Nothing is */
+/** *copied. `len` runs again only when a signal it reads changes. */
+/** */
+/** *``` */
+/** *zui.Each(zeus.select(fn() -> int { return v.get().hits.len }), fn(i, _k) { */
+/** *    zeus.Text(v.get().hits[i].code) */
+/** *}) */
+/** *``` */
+/** */
+/** *A list that already is a signal is passed straight through */
+/** *(`Each(todos, Row)`). A fixed list is `signal(list)`. A list built from */
+/** *other values is `computed`. */
+fn select(len: fn() -> int) -> Signal<[]int> {
+    return computed(fn() -> []int {
+        let n = len()
+        let mut v = []int {}
+        for i in 0..n {
+            push(v, i)
+        }
+        return v
+    })
 }
 
 /** *Wrap a raw arena slot as a `Node`. Ids are the only thing the engine */

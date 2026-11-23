@@ -145,6 +145,7 @@ fn drawdown_vol_and_momentum() {
     // Every calendar day, so a month is not mistaken for a missing NAV.
     // 10000 through 15 Feb, 11000 on that day through 14 Mar, 12100 on 15 Mar.
     let mut md = []int {}
+    let mut ref_dates = []int {}
     let mut mn = []i64 {}
     let mut rn = []i64 {}
     let origin = date.to_days(20260115)
@@ -153,6 +154,7 @@ fn drawdown_vol_and_momentum() {
     let mut day = origin
     while day <= mar {
         push(md, date.from_days(day))
+        push(ref_dates, date.from_days(day))
         let mut p = 10000
         if day == mar {
             p = 12100
@@ -175,7 +177,7 @@ fn drawdown_vol_and_momentum() {
     test.assert_eq_int(two.ready[at_mar], 1)
     near(two.v[at_mar], 0.21)
 
-    let ref = series.build("ref", md, rn)
+    let ref = series.build("ref", ref_dates, rn)
     let rs = indicators.relative_strength(mom_s, ref, 1, 0)
     test.assert_eq_int(rs.ready[at_feb], 1)
     near(rs.v[at_feb], 0.1)

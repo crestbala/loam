@@ -1,0 +1,10 @@
+// An element of a literal moves into it: a second use would free it twice.
+struct S {
+    xs: []int,
+}
+
+fn main() {
+    let s = S { xs: []int { 1 } }
+    let a = []S { s }
+    let b = []S { s }
+}

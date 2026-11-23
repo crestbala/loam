@@ -188,6 +188,8 @@ let mut cache_previews: []string = []string {}
 /** *The thumbnail job directory per cache entry ("" not started). */
 let mut cache_thumb_dirs: []string = []string {}
 let mut thumb_seq: int = 0
+/** *The slot the next new link overwrites once the cache is full. */
+let mut cache_next: int = 0
 
 fn cache_find(url: string) -> int {
     for i in 0..cache_urls.len {
@@ -206,27 +208,38 @@ fn cache_put(url: string, r: ProbeResp, preview: string) {
         cache_thumb_dirs[i] = ""
         return
     }
-    // Small and bounded: the last 64 links.
+    // Small and bounded: the last 64 links. A full cache overwrites its
+    // oldest slot in place, so nothing shifts or copies.
     if cache_urls.len >= 64 {
-        let mut u = []string {}
-        let mut r2 = []ProbeResp {}
-        let mut p = []string {}
-        let mut t = []string {}
-        for k in 1..cache_urls.len {
-            push(u, cache_urls[k])
-            push(r2, cache_resps[k])
-            push(p, cache_previews[k])
-            push(t, cache_thumb_dirs[k])
-        }
-        cache_urls = u
-        cache_resps = r2
-        cache_previews = p
-        cache_thumb_dirs = t
+        let j = cache_next
+        cache_next = (j + 1) % cache_urls.len
+        cache_urls[j] = url
+        cache_resps[j] = r
+        cache_previews[j] = preview
+        cache_thumb_dirs[j] = ""
+        return
     }
     push(cache_urls, url)
     push(cache_resps, r)
     push(cache_previews, preview)
     push(cache_thumb_dirs, "")
+}
+
+/** *An independent copy of a cached reply, for the caller to own. */
+fn copy_probe(r: &ProbeResp) -> ProbeResp {
+    let mut formats = []string {}
+    for i in 0..r.formats.len {
+        push(formats, r.formats[i])
+    }
+    let mut labels = []string {}
+    for i in 0..r.labels.len {
+        push(labels, r.labels[i])
+    }
+    return ProbeResp {
+        ok: r.ok, error: r.error, kind: r.kind, title: r.title, description: r.description,
+        thumbnail: r.thumbnail, duration: r.duration, site: r.site, formats: formats,
+        labels: labels,
+    }
 }
 
 fn empty_probe(err: string) -> ProbeResp {
@@ -374,7 +387,7 @@ fn probe_url(url: string) -> ProbeResp {
     }
     let c = cache_find(u)
     if c >= 0 {
-        return cache_resps[c]
+        return copy_probe(&cache_resps[c])
     }
     let mut r = empty_probe("")
     r.title = text.url_file(u)
@@ -399,7 +412,7 @@ fn probe_url(url: string) -> ProbeResp {
         } else {
             push(r.labels, "Original file")
         }
-        cache_put(u, r, u)
+        cache_put(u, copy_probe(&r), u)
         return r
     }
     if kind == api.kind_stream() {
@@ -407,7 +420,7 @@ fn probe_url(url: string) -> ProbeResp {
             r.ok = 1
             push(r.formats, "url:{{u}}")
             push(r.labels, "DASH stream (ffmpeg)")
-            cache_put(u, r, u)
+            cache_put(u, copy_probe(&r), u)
             return r
         }
         let pl = add_hls(&mut r, u, "")
@@ -415,7 +428,7 @@ fn probe_url(url: string) -> ProbeResp {
             return empty_probe("not a readable HLS playlist")
         }
         r.ok = 1
-        cache_put(u, r, pl)
+        cache_put(u, copy_probe(&r), pl)
         return r
     }
 
@@ -424,8 +437,8 @@ fn probe_url(url: string) -> ProbeResp {
     if html == "" {
         return empty_probe("could not fetch the page (no answer within 8 s)")
     }
-    let x = extract.page(html, u)
-    let mut media = x.media
+    let mut x = extract.page(html, u)
+    let mut media = take(x.media)
     if media.len == 0 {
         let js = extract.scripts(html, u)
         let mut n = 0
@@ -471,13 +484,8 @@ fn probe_url(url: string) -> ProbeResp {
             }
         }
     }
-    let title = r.title
-    cache_put(u, r, preview)
-    let back = cache_resps[cache_find(u)]
-    if back.title != title {
-        return r
-    }
-    return back
+    cache_put(u, copy_probe(&r), preview)
+    return r
 }
 
 // --- thumbnail --------------------------------------------------------------
@@ -492,7 +500,7 @@ fn thumb(url: string) -> ThumbResp {
     if c < 0 {
         return ThumbResp { ready: 1, thumbnail: "", duration: 0 }
     }
-    let r = cache_resps[c]
+    let r = &cache_resps[c]
     if r.thumbnail != "" || cache_previews[c] == "" || !has_ffmpeg {
         return ThumbResp { ready: 1, thumbnail: r.thumbnail, duration: r.duration }
     }
@@ -530,10 +538,8 @@ fn thumb(url: string) -> ThumbResp {
         img = "data:image/jpeg;base64,{{b64}}"
     }
     // Keep it, so the next ask (and a re-probe) answers from memory.
-    let mut keep = r
-    keep.thumbnail = img
-    keep.duration = duration
-    cache_resps[c] = keep
+    cache_resps[c].thumbnail = img
+    cache_resps[c].duration = duration
     cache_previews[c] = ""
     return ThumbResp { ready: 1, thumbnail: img, duration: duration }
 }
@@ -770,12 +776,12 @@ fn fetch_list_cmd(dir: string, conns: int, referer: string) -> string {
 fn segments_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
     let seg = "{{job.dir}}/seg"
     sys.mkdir(seg)
-    let lv = hls.localize(fetch(p.video_pl), p.video_pl, "v")
+    let mut lv = hls.localize(fetch(p.video_pl), p.video_pl, "v")
     if lv.segments == 0 || lv.live || lv.byterange {
         return ""
     }
-    let mut urls = lv.urls
-    let mut names = lv.names
+    let mut urls = take(lv.urls)
+    let mut names = take(lv.names)
     let last_name = names[names.len - 1]
     let mut total = lv.segments
     sys.write_file("{{seg}}/v.m3u8", lv.local)

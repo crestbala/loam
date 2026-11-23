@@ -20,7 +20,7 @@ fn main() {
     zui.push_item(names, "Bea")
     zeus.snapshot(240, 160, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Each(names.get(), Row)
+            zui.Each(names, Row)
         }
     })
     zeus.engine_fill_focus()

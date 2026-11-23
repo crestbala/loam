@@ -1,0 +1,5 @@
+import "text_inner.loam"
+
+fn outer_marker() -> int {
+    return 1
+}

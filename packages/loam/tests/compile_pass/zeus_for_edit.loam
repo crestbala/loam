@@ -41,12 +41,14 @@ fn main() {
     push(xs, Todo { id: 1, done: 0 })
     push(xs, Todo { id: 2, done: 0 })
     push(xs, Todo { id: 3, done: 0 })
+    let first = xs[0]
+    let third = xs[2]
     let todos = zeus.signal(xs)
     zeus.snapshot(400, 200, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Each(todos.get(), Row)
+            zui.Each(todos, Row)
             zeus.Box(style = Style(direction = Direction.Row, gap = 8)) {
-                zui.Each([]string { "left", "right" }, fn(i, s) {
+                zui.Each(zeus.signal([]string { "left", "right" }), fn(i, s) {
                     zeus.Text(s)
                 })
             }
@@ -60,9 +62,12 @@ fn main() {
 
     // Edit one item: that row is replaced, the others stay.
     let mut ed = []Todo {}
-    push(ed, xs[0])
+    push(ed, first)
     push(ed, Todo { id: 2, done: 1 })
-    push(ed, xs[2])
+    push(ed, third)
+    let ed0 = ed[0]
+    let ed1 = ed[1]
+    let ed2 = ed[2]
     todos.set(ed)
     zeus.engine_layout(400, 200)
     expect(builds == 4, "edit rebuilt more than the edited row")
@@ -72,9 +77,11 @@ fn main() {
     // Reorder: rows move, none rebuilds.
     let one = zeus.engine_find_text("id1 done0")
     let mut rv = []Todo {}
-    push(rv, ed[2])
-    push(rv, ed[1])
-    push(rv, ed[0])
+    push(rv, ed2)
+    push(rv, ed1)
+    push(rv, ed0)
+    let rv1 = rv[1]
+    let rv2 = rv[2]
     todos.set(rv)
     zeus.engine_layout(400, 200)
     expect(builds == 4, "reorder rebuilt a row")
@@ -84,8 +91,8 @@ fn main() {
     // Insert alongside an edit: one new row, one rebuilt row.
     let mut ins = []Todo {}
     push(ins, Todo { id: 3, done: 1 })
-    push(ins, rv[1])
-    push(ins, rv[2])
+    push(ins, rv1)
+    push(ins, rv2)
     push(ins, Todo { id: 4, done: 0 })
     todos.set(ins)
     zeus.engine_layout(400, 200)

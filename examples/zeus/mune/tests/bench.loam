@@ -54,7 +54,7 @@ fn main() -> int {
             info[0] == 1,
             false,
         )
-        let h = src.heard
+        let h = &src.heard
         let k = src.key
         fmt.println(
             "src {{i}}: {{time.bpm_text(h.bpm_c)}} BPM pulse {{h.pulse}} key {{key.name(k)}} ({{k.sure}}) phrases {{h.ph_start.len}} onsets {{h.onsets}}",
@@ -80,11 +80,13 @@ fn main() -> int {
         push(splits, "")
         push(mono, info[0] == 1)
     }
-    let mut heard = []Heard {}
+    let mut onsets = []int {}
+    let mut bpm_c = []int {}
     for i in 0..srcs.len {
-        push(heard, srcs[i].heard)
+        push(onsets, srcs[i].heard.onsets)
+        push(bpm_c, srcs[i].heard.bpm_c)
     }
-    let rs = arrange.roles_for(heard)
+    let rs = arrange.roles_by(&onsets, &bpm_c)
     for i in 0..srcs.len {
         srcs[i].role = rs[i]
         fmt.println("src {{i}} role {{arrange.role_name(rs[i])}}")

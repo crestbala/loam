@@ -294,8 +294,9 @@ fn empty_score() -> Score {
 /** *Most onsets with a pulse is rhythm, fewest (or no pulse) is air, the */
 /** *rest motif. One recording is rhythm. Of two, the second is motif when it */
 /** *has a pulse (it can play along on the grid) and air when it has none. */
-fn roles_for(heard: []Heard) -> []int {
-    let n = heard.len
+/** *Each recording is its onset count and tempo (`bpm_c`, 0 = none). */
+fn roles_by(onsets: &[]int, bpm_c: &[]int) -> []int {
+    let n = onsets.len
     let mut out = []int {}
     for i in 0..n {
         push(out, MOTIF)
@@ -305,15 +306,14 @@ fn roles_for(heard: []Heard) -> []int {
     }
     let mut hi = -1
     for i in 0..n {
-        let h = heard[i]
-        if h.bpm_c > 0 && (hi < 0 || h.onsets > heard[hi].onsets) {
+        if bpm_c[i] > 0 && (hi < 0 || onsets[i] > onsets[hi]) {
             hi = i
         }
     }
     if hi < 0 {
         hi = 0
         for i in 1..n {
-            if heard[i].onsets > heard[hi].onsets {
+            if onsets[i] > onsets[hi] {
                 hi = i
             }
         }
@@ -325,20 +325,18 @@ fn roles_for(heard: []Heard) -> []int {
     let mut lo = -1
     for i in 0..n {
         if i != hi {
-            let h = heard[i]
-            let score = h.onsets + (if h.bpm_c > 0 { 100000 } else { 0 })
+            let score = onsets[i] + (if bpm_c[i] > 0 { 100000 } else { 0 })
             if lo < 0 {
                 lo = i
             } else {
-                let l = heard[lo]
-                let best = l.onsets + (if l.bpm_c > 0 { 100000 } else { 0 })
+                let best = onsets[lo] + (if bpm_c[lo] > 0 { 100000 } else { 0 })
                 if score < best {
                     lo = i
                 }
             }
         }
     }
-    if lo >= 0 && !(n == 2 && heard[lo].bpm_c > 0) {
+    if lo >= 0 && !(n == 2 && bpm_c[lo] > 0) {
         out[lo] = AIR
     }
     return out
@@ -368,7 +366,7 @@ fn fold_into(bpm_c: int, range: []int) -> int {
     return best
 }
 
-fn piece_bpm_c(srcs: []Source, s: Sound) -> int {
+fn piece_bpm_c(srcs: &[]Source, s: Sound) -> int {
     if s.tempo > 0 {
         return num.clampi(s.tempo, 50, 200) * 100
     }
@@ -387,7 +385,7 @@ fn piece_bpm_c(srcs: []Source, s: Sound) -> int {
 }
 
 /** *The rhythm recording's key, or the surest one, or A minor. */
-fn piece_key(srcs: []Source) -> Tonality {
+fn piece_key(srcs: &[]Source) -> Tonality {
     for i in 0..srcs.len {
         if srcs[i].role == RHYTHM && srcs[i].key.tonic >= 0 && srcs[i].key.sure >= 20 {
             return srcs[i].key
@@ -408,7 +406,7 @@ fn piece_key(srcs: []Source) -> Tonality {
 
 /** *Semitones that move recording `src` into the piece key, plus the pitch */
 /** *control. */
-fn shift_for(src: Source, piece: Tonality, pitch: int) -> int {
+fn shift_for(src: &Source, piece: Tonality, pitch: int) -> int {
     let mut d = 0
     if src.key.tonic >= 0 && src.key.sure >= 20 {
         d = key.shift_between(src.key, piece)
@@ -418,7 +416,7 @@ fn shift_for(src: Source, piece: Tonality, pitch: int) -> int {
 
 /** *How a recording sits on the piece grid: octave fold `k` (its beat */
 /** *counts 2^k piece beats) and the stretch, ×1e6. 0 stretch: no grid. */
-fn grid_fit(src: Source, piece_bpm: int) -> []int {
+fn grid_fit(src: &Source, piece_bpm: int) -> []int {
     let b = src.heard.bpm_c
     if b <= 0 {
         return []int { 0, 0 }
@@ -493,7 +491,7 @@ fn cand_add(c: &mut Cands, src: int, ph: int, bars: int, tempo: int, score: int,
 /** *Sources a bus draws from: those in its role. Rhythm and air fall back */
 /** *to every source when none has their role; motif does not, because a */
 /** *motif from the rhythm recording would play it against itself. */
-fn bus_sources(srcs: []Source, bus: int) -> []int {
+fn bus_sources(srcs: &[]Source, bus: int) -> []int {
     let mut out = []int {}
     for i in 0..srcs.len {
         if srcs[i].role == bus {
@@ -510,7 +508,7 @@ fn bus_sources(srcs: []Source, bus: int) -> []int {
 }
 
 /** *Does `bus` borrow a recording that also plays on `other`? */
-fn borrows(srcs: []Source, bus: int, other: int) -> bool {
+fn borrows(srcs: &[]Source, bus: int, other: int) -> bool {
     let a = bus_sources(srcs, bus)
     let b = bus_sources(srcs, other)
     for i in 0..a.len {
@@ -524,14 +522,14 @@ fn borrows(srcs: []Source, bus: int, other: int) -> bool {
 /** *Phrases for `bus`. Looped buses (rhythm, motif) need the grid and whole */
 /** *bars; air takes anything and is placed with long fades. `strict` keeps */
 /** *only voice-free phrases; otherwise voiced ones come in, cleaned hard. */
-fn gather(srcs: []Source, bus: int, piece_bpm: int, s: Sound, strict: bool) -> Cands {
+fn gather(srcs: &[]Source, bus: int, piece_bpm: int, s: Sound, strict: bool) -> Cands {
     let mut c = no_cands()
     let from = bus_sources(srcs, bus)
     let piece_bar = time.bar_samples(piece_bpm)
     for fi in 0..from.len {
         let si = from[fi]
-        let src = srcs[si]
-        let h = src.heard
+        let src = &srcs[si]
+        let h = &src.heard
         let fit = grid_fit(src, piece_bpm)
         for p in 0..h.ph_start.len {
             let mut bars = piece_bars(h.ph_bars[p], fit[0])
@@ -602,7 +600,7 @@ fn gather(srcs: []Source, bus: int, piece_bpm: int, s: Sound, strict: bool) -> C
 }
 
 /** *Strict first; voiced phrases only when strict leaves fewer than two. */
-fn candidates(srcs: []Source, bus: int, piece_bpm: int, s: Sound) -> Cands {
+fn candidates(srcs: &[]Source, bus: int, piece_bpm: int, s: Sound) -> Cands {
     let strict = gather(srcs, bus, piece_bpm, s, true)
     if strict.src.len >= 2 || s.voices == sound.VOICES_KEEP {
         return strict
@@ -611,7 +609,7 @@ fn candidates(srcs: []Source, bus: int, piece_bpm: int, s: Sound) -> Cands {
 }
 
 /** *Candidate indexes, best first. */
-fn ranked(c: Cands) -> []int {
+fn ranked(c: &Cands) -> []int {
     let mut order = []int {}
     for i in 0..c.score.len {
         push(order, i)
@@ -832,7 +830,7 @@ fn part(sc: &mut Score, layer: int, variant: int, bar: int, bars: int, db: int) 
 /** *Centi-dB that brings a recording to about -17.9 LUFS, which puts a */
 /** *looped phrase at the premaster level the synths are trimmed to */
 /** *(`tests/stems.loam`). */
-fn norm_db(src: Source) -> int {
+fn norm_db(src: &Source) -> int {
     if src.lufs_c == 0 {
         return 0
     }
@@ -842,8 +840,8 @@ fn norm_db(src: Source) -> int {
 /** *One looped phrase across `bars` from `bar`. */
 fn place_loop(
     sc: &mut Score,
-    srcs: []Source,
-    c: Cands,
+    srcs: &[]Source,
+    c: &Cands,
     at: int,
     bus: int,
     bar: int,
@@ -854,8 +852,8 @@ fn place_loop(
     pitch: int
 ) {
     let si = c.src[at]
-    let src = srcs[si]
-    let h = src.heard
+    let src = &srcs[si]
+    let h = &src.heard
     let p = c.ph[at]
     let unit_bars = c.bars[at]
     if unit_bars <= 0 || bars < unit_bars {
@@ -883,8 +881,8 @@ fn place_loop(
 /** *slowly in and out and overlaps the next by a bar. */
 fn place_air_one(
     sc: &mut Score,
-    srcs: []Source,
-    c: Cands,
+    srcs: &[]Source,
+    c: &Cands,
     at: int,
     bar: int,
     room_bars: int,
@@ -893,8 +891,8 @@ fn place_air_one(
     pitch: int
 ) -> bool {
     let si = c.src[at]
-    let src = srcs[si]
-    let h = src.heard
+    let src = &srcs[si]
+    let h = &src.heard
     let p = c.ph[at]
     let mut unit = room_bars * sc.bar_s
     let tempo = c.tempo[at]
@@ -927,7 +925,7 @@ fn place_air_one(
 /** *lengths overlap — a one-bar phrase can sit inside a four-bar one — so a */
 /** *candidate is taken when its span shares any audio with a played phrase */
 /** *of the same recording, not only when it is that phrase. */
-fn pool(srcs: []Source, c: Cands, cap: int, used: []int) -> []int {
+fn pool(srcs: &[]Source, c: &Cands, cap: int, used: &[]int) -> []int {
     let order = ranked(c)
     let mut fresh = []int {}
     for k in 0..order.len {
@@ -957,7 +955,7 @@ fn pool(srcs: []Source, c: Cands, cap: int, used: []int) -> []int {
 }
 
 /** *Do phrases `a` and `b` of one recording play any of the same audio? */
-fn shares_audio(h: Heard, a: int, b: int) -> bool {
+fn shares_audio(h: &Heard, a: int, b: int) -> bool {
     if a == b {
         return true
     }
@@ -971,12 +969,12 @@ fn shares_audio(h: Heard, a: int, b: int) -> bool {
 /** *Energy of every phrase of every recording on one scale, 0..1000: */
 /** *`out[src][ph]`. One scale for all buses means a quiet pad and a quiet */
 /** *groove both read as quiet. */
-fn all_energy(srcs: []Source) -> [][]int {
+fn all_energy(srcs: &[]Source) -> [][]int {
     let mut lv = []int {}
     let mut dn = []int {}
     let mut br = []int {}
     for i in 0..srcs.len {
-        let h = srcs[i].heard
+        let h = &srcs[i].heard
         for p in 0..h.ph_start.len {
             push(lv, if p < h.ph_level.len { h.ph_level[p] } else { 50 })
             push(dn, if p < h.ph_dense.len { h.ph_dense[p] } else { 0 })
@@ -1001,8 +999,8 @@ fn all_energy(srcs: []Source) -> [][]int {
 /** *by the phrase's shift, and with a recording folded an octave (`k`), a */
 /** *piece bar mapped back onto its own bar. Flattened, 48 values; empty */
 /** *when the phrase has no chroma. */
-fn piece_chroma(src: Source, p: int, piece_bars_n: int, semis: int) -> []int {
-    let h = src.heard
+fn piece_chroma(src: &Source, p: int, piece_bars_n: int, semis: int) -> []int {
+    let h = &src.heard
     let mut out = []int {}
     let at = p * key.BLOCKS * 12
     if at + key.BLOCKS * 12 > h.ph_chroma.len {
@@ -1034,7 +1032,7 @@ fn piece_chroma(src: Source, p: int, piece_bars_n: int, semis: int) -> []int {
 }
 
 /** *How tonal a phrase is, 0..1000: the mean over its blocks. */
-fn tonal_of(ch: []int) -> int {
+fn tonal_of(ch: &[]int) -> int {
     if ch.len < key.BLOCKS * 12 {
         return 0
     }
@@ -1047,7 +1045,7 @@ fn tonal_of(ch: []int) -> int {
 
 /** *How far a phrase strays from `prog`, 0..1000, each bar weighted by how */
 /** *tonal it is: a drum bar clashes with nothing. */
-fn clash_of(ch: []int, prog: []int, tonic: int, minor: bool) -> int {
+fn clash_of(ch: &[]int, prog: &[]int, tonic: int, minor: bool) -> int {
     if ch.len < key.BLOCKS * 12 || prog.len == 0 {
         return 0
     }
@@ -1064,15 +1062,15 @@ fn clash_of(ch: []int, prog: []int, tonic: int, minor: bool) -> int {
 /** *decoded sequence (`Heard.ph_chord`); a recording known only by its */
 /** *chroma (`ch`, the phrase's `piece_chroma`) names each bar alone. */
 fn heard_chords(
-    src: Source,
+    src: &Source,
     p: int,
     piece_bars_n: int,
     semis: int,
-    ch: []int,
+    ch: &[]int,
     tonic: int,
     minor: bool
 ) -> []int {
-    let h = src.heard
+    let h = &src.heard
     let mut out = []int {}
     let at = p * key.BLOCKS
     if at + key.BLOCKS <= h.ph_chord.len {
@@ -1095,7 +1093,7 @@ fn heard_chords(
 }
 
 /** *How many different chords `chords` names. */
-fn chord_changes(chords: []int) -> int {
+fn chord_changes(chords: &[]int) -> int {
     let mut seen = []int {}
     for b in 0..chords.len {
         let c = chords[b]
@@ -1121,11 +1119,11 @@ struct Prog {
 /** *When nothing is tonal enough, the style's progression stands in and */
 /** *`hook_src` is -1. */
 fn progression_for(
-    srcs: []Source,
+    srcs: &[]Source,
     s: Sound,
     piece: Tonality,
     tonic: int,
-    energy: [][]int,
+    energy: &[][]int,
     bpm: int
 ) -> Prog {
     let style = theory.chords_of(
@@ -1143,7 +1141,7 @@ fn progression_for(
     for bi in 0..buses.len {
         let c = candidates(srcs, buses[bi], bpm, s)
         for at in 0..c.src.len {
-            let src = srcs[c.src[at]]
+            let src = &srcs[c.src[at]]
             let semis = shift_for(src, piece, s.pitch)
             let ch = piece_chroma(src, c.ph[at], c.bars[at], semis)
             let t = tonal_of(ch)
@@ -1201,12 +1199,12 @@ fn progression_for(
 /** *The chain's view of a pool: descriptors per unit. A one- or two-bar */
 /** *unit cut from inside the hook is marked, so a build can favour it. */
 fn units_of(
-    srcs: []Source,
-    c: Cands,
-    pick: []int,
-    energy: [][]int,
+    srcs: &[]Source,
+    c: &Cands,
+    pick: &[]int,
+    energy: &[][]int,
     looped: bool,
-    prog: []int,
+    prog: &[]int,
     tonic: int,
     piece: Tonality,
     pitch: int,
@@ -1217,8 +1215,8 @@ fn units_of(
     let mut u = chain.no_units()
     for k in 0..pick.len {
         let at = pick[k]
-        let src = srcs[c.src[at]]
-        let h = src.heard
+        let src = &srcs[c.src[at]]
+        let h = &src.heard
         let p = c.ph[at]
         let ch = piece_chroma(src, p, c.bars[at], shift_for(src, piece, pitch))
         let start = h.ph_start[p]
@@ -1299,7 +1297,7 @@ fn loop_slots(sc: &mut Score, s: Sound, bus: int, wants: []bool) -> Slots {
 }
 
 /** *Index of the section that holds `bar`. */
-fn section_of(starts: []int, bar: int) -> int {
+fn section_of(starts: &[]int, bar: int) -> int {
     let mut at = 0
     for i in 0..starts.len {
         if starts[i] <= bar {
@@ -1343,7 +1341,7 @@ fn avoid_of(sc: &mut Score) -> Avoid {
     return a
 }
 
-fn note_walks(sc: &mut Score, bus: int, c: Choice) {
+fn note_walks(sc: &mut Score, bus: int, c: &Choice) {
     for i in 0..c.top_n.len {
         push(sc.wk_bus, bus)
         push(sc.wk_n, c.top_n[i])
@@ -1355,14 +1353,14 @@ fn note_walks(sc: &mut Score, bus: int, c: Choice) {
 /** *the (src, ph) pairs it played. Several walks are drawn; the best is kept. */
 fn place_bus(
     sc: &mut Score,
-    srcs: []Source,
-    c: Cands,
+    srcs: &[]Source,
+    c: &Cands,
     bus: int,
     wants: []bool,
-    used: []int,
+    used: &[]int,
     s: Sound,
     piece: Tonality,
-    energy: [][]int,
+    energy: &[][]int,
     rec_db: int,
     seed: int
 ) -> []int {
@@ -1388,7 +1386,7 @@ fn place_bus(
     let slots = chain.fit_range(loop_slots(sc, s, bus, wants), u)
     let choice = chain.select(u, slots, seed, avoid_of(sc))
     note_walks(sc, bus, choice)
-    let walked = choice.out
+    let walked = &choice.out
     for k in 0..walked.len {
         if walked[k] < 0 {
             continue
@@ -1411,7 +1409,7 @@ fn place_bus(
                 tone = TONE_DARK
                 db = -200
             }
-            let h = srcs[c.src[at]].heard
+            let h = &srcs[c.src[at]].heard
             let p = c.ph[at]
             // A recording with a strong pulse has drums in every phrase,
             // the sparser ones too.
@@ -1436,13 +1434,13 @@ fn place_bus(
 /** *Air: a phrase every four bars of its sections, walked like the others. */
 fn place_air_bus(
     sc: &mut Score,
-    srcs: []Source,
-    c: Cands,
+    srcs: &[]Source,
+    c: &Cands,
     wants: []bool,
-    used: []int,
+    used: &[]int,
     s: Sound,
     piece: Tonality,
-    energy: [][]int,
+    energy: &[][]int,
     rec_db: int,
     seed: int
 ) {
@@ -1491,7 +1489,7 @@ fn place_air_bus(
     }
     let choice = chain.select(u, chain.fit_range(slots, u), seed, avoid_of(sc))
     note_walks(sc, AIR, choice)
-    let walked = choice.out
+    let walked = &choice.out
     for k in 0..walked.len {
         if walked[k] < 0 {
             continue
@@ -1545,7 +1543,7 @@ fn maybe_lift_last_drop(sc: &mut Score) -> bool {
     return true
 }
 
-fn push_ctr(sc: &mut Score, total: int, term: []int) {
+fn push_ctr(sc: &mut Score, total: int, term: &[]int) {
     push(sc.ph_ctr, total)
     for t in 0..4 {
         push(sc.ph_cterm, if t < term.len { term[t] } else { 0 })
@@ -1569,15 +1567,15 @@ fn placed_bars(sc: &mut Score, i: int) -> int {
 
 /** *Chroma of loop `i`, already shifted by its semis. Empty when the loop */
 /** *is not a phrase of a recording. */
-fn loop_chroma(sc: &mut Score, srcs: []Source, i: int) -> []int {
+fn loop_chroma(sc: &mut Score, srcs: &[]Source, i: int) -> []int {
     if i < 0 || i >= sc.lp_bus.len {
         return []int {}
     }
     if sc.lp_src[i] < 0 || sc.lp_src[i] >= srcs.len {
         return []int {}
     }
-    let src = srcs[sc.lp_src[i]]
-    let h = src.heard
+    let src = &srcs[sc.lp_src[i]]
+    let h = &src.heard
     let mut p = -1
     for k in 0..h.ph_start.len {
         if h.ph_start[k] == sc.lp_in[i] && (k >= h.ph_len.len || h.ph_len[k] == sc.lp_len[i]) {
@@ -1593,7 +1591,7 @@ fn loop_chroma(sc: &mut Score, srcs: []Source, i: int) -> []int {
 
 /** *Chroma of a rhythm or motif loop under `bar`, already shifted by the */
 /** *loop's semis. The first covering loop wins. */
-fn chroma_under(sc: &mut Score, srcs: []Source, bar: int) -> []int {
+fn chroma_under(sc: &mut Score, srcs: &[]Source, bar: int) -> []int {
     for i in 0..sc.lp_bar.len {
         if sc.lp_bus[i] != RHYTHM && sc.lp_bus[i] != MOTIF {
             continue
@@ -1612,7 +1610,7 @@ fn chroma_under(sc: &mut Score, srcs: []Source, bar: int) -> []int {
 
 /** *A tonal recording covers `bar`. Air counts: a tonal pad keeps its */
 /** *chords, a hiss does not. */
-fn bar_tonal(sc: &mut Score, srcs: []Source, bar: int) -> bool {
+fn bar_tonal(sc: &mut Score, srcs: &[]Source, bar: int) -> bool {
     for i in 0..sc.lp_bar.len {
         let nb = placed_bars(sc, i)
         if bar < sc.lp_bar[i] || bar >= sc.lp_bar[i] + nb {
@@ -1628,7 +1626,7 @@ fn bar_tonal(sc: &mut Score, srcs: []Source, bar: int) -> bool {
 /** *Write the progression onto every bar, then cadence the phrases that */
 /** *have no tonal recording under the bars that would move. An open phrase's */
 /** *last bar becomes V. A closed phrase's last two bars become V then I. */
-fn lay_cadence(sc: &mut Score, srcs: []Source) {
+fn lay_cadence(sc: &mut Score, srcs: &[]Source) {
     if sc.prog.len == 0 || sc.bars <= 0 {
         return
     }
@@ -1823,7 +1821,7 @@ fn cadence_at(sc: &mut Score, b: int) -> bool {
 /** *Colour, harmonic rhythm, and the drop's tonic, only where no tonal */
 /** *recording is playing. `bar_ch` stays the bar's chord (the second half, */
 /** *when the bar splits). A tonal bar keeps colour −1 and no split. */
-fn lay_tension(sc: &mut Score, srcs: []Source) {
+fn lay_tension(sc: &mut Score, srcs: &[]Source) {
     for b in 0..sc.bars {
         let sec = section_of(sc.sec_bar, b)
         let kind = if sec >= 0 && sec < sc.sec_kind.len { sc.sec_kind[sec] } else { INTRO }
@@ -1903,10 +1901,10 @@ fn take_motif(sc: &mut Score, s: Sound) {
 /** *the phrase are dropped. The last half-bar rests: only the cadence, the */
 /** *latest note, is allowed to speak there. */
 fn line_hits(
-    g: Groove,
-    deg: []int,
-    at: []int,
-    len: []int,
+    g: &Groove,
+    deg: &[]int,
+    at: &[]int,
+    len: &[]int,
     from: int,
     n: int,
     centre: int,
@@ -1919,10 +1917,10 @@ fn line_hits(
 /** *`line_hits` over the tonic note `base` (`motif.anchor`), so a counter */
 /** *can share its lead's octave. */
 fn line_hits_on(
-    g: Groove,
-    deg: []int,
-    at: []int,
-    len: []int,
+    g: &Groove,
+    deg: &[]int,
+    at: &[]int,
+    len: &[]int,
     from: int,
     n: int,
     base: int,
@@ -1976,11 +1974,11 @@ fn store_line(sc: &mut Score, h: Hits, peak: int) -> int {
 }
 
 fn cache_hit(
-    label: []int,
-    varn: []int,
-    kind: []int,
-    bars: []int,
-    chord: []int,
+    label: &[]int,
+    varn: &[]int,
+    kind: &[]int,
+    bars: &[]int,
+    chord: &[]int,
     lab: int,
     v: int,
     k: int,
@@ -2014,7 +2012,7 @@ fn chord_key(sc: &mut Score, bar: int, bars: int) -> int {
     return k
 }
 
-fn slice_of(xs: []int, from: int, n: int) -> []int {
+fn slice_of(xs: &[]int, from: int, n: int) -> []int {
     let mut out = []int {}
     for k in from..(from + n) {
         if k >= 0 && k < xs.len {
@@ -2031,7 +2029,7 @@ fn slice_of(xs: []int, from: int, n: int) -> []int {
 fn lay_counter(
     sc: &mut Score,
     s: Sound,
-    g: Groove,
+    g: &Groove,
     i: int,
     lead: Motif,
     base: int,
@@ -2040,7 +2038,7 @@ fn lay_counter(
 ) -> bool {
     let bars = sc.ph_bars[i]
     let span = if bars > 0 { bars * 16 } else { 16 }
-    let mel_prog = if sc.bar_ch.len > 0 { sc.bar_ch } else { sc.prog }
+    let mel_prog = if sc.bar_ch.len > 0 { &sc.bar_ch } else { &sc.prog }
     let line = motif.counter(
         lead,
         span,
@@ -2072,14 +2070,14 @@ fn lay_counter(
 /** *the entry table brings one in. The same label and variation, in the */
 /** *same kind of section and the same length, share a line; the last drop */
 /** *renders that line from a higher centre. */
-fn lay_melody(sc: &mut Score, srcs: []Source, s: Sound, lifted: bool) {
+fn lay_melody(sc: &mut Score, srcs: &[]Source, s: Sound, lifted: bool) {
     let base = motif.from(sc.mo_deg, sc.mo_at, sc.mo_len)
     let drop_i = last_drop(sc)
     let mut g = Groove {
         bar_sec: f64(sc.bar_s) / f64(time.RATE),
         tonic: sc.tonic,
         minor: sc.minor,
-        prog: sc.prog,
+        prog: num.ints(&sc.prog),
         style: s.style,
         energy: s.energy,
         seed: s.seed,
@@ -2095,7 +2093,8 @@ fn lay_melody(sc: &mut Score, srcs: []Source, s: Sound, lifted: bool) {
         tight: false,
         kind: plan.VERSE,
     }
-    let mel_prog = if sc.bar_ch.len > 0 { sc.bar_ch } else { sc.prog }
+    // A copy: the loop below writes `sc`.
+    let mel_prog = num.ints(if sc.bar_ch.len > 0 { &sc.bar_ch } else { &sc.prog })
     let mut ck_label = []int {}
     let mut ck_var = []int {}
     let mut ck_kind = []int {}
@@ -2234,7 +2233,7 @@ fn lay_melody(sc: &mut Score, srcs: []Source, s: Sound, lifted: bool) {
 
 /** *The piece for these recordings and this sound. An empty score (no */
 /** *loops, no parts) means there was nothing to play. */
-fn arrange(srcs: []Source, s: Sound) -> Score {
+fn arrange(srcs: &[]Source, s: Sound) -> Score {
     let mut sc = empty_score()
     let bpm = piece_bpm_c(srcs, s)
     let bar_s = time.bar_samples(bpm)
@@ -2247,8 +2246,8 @@ fn arrange(srcs: []Source, s: Sound) -> Score {
     sc.tonic = tonic
     sc.minor = piece.minor
     let f = form(sound.length_ms(s.length_ix), bar_s)
-    let kinds = f[0]
-    let lens = f[1]
+    let kinds = &f[0]
+    let lens = &f[1]
     let mut bar = 0
     for i in 0..kinds.len {
         push(sc.sec_kind, kinds[i])
@@ -2480,7 +2479,7 @@ fn source_of(
 }
 
 /** *The progression as chord names: "Bm F♯m Bm Bm". */
-fn chords_text(sc: Score) -> string {
+fn chords_text(sc: &Score) -> string {
     let mut out = ""
     for i in 0..sc.prog.len {
         let c = key.chord_name(sc.prog[i])
@@ -2489,7 +2488,7 @@ fn chords_text(sc: Score) -> string {
     return out
 }
 
-fn has_sound(sc: Score) -> bool {
+fn has_sound(sc: &Score) -> bool {
     return sc.lp_src.len + sc.sy_layer.len > 0
 }
 

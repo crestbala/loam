@@ -82,7 +82,7 @@ struct OpenProps {
 fn c_sqlite_lib_version() -> string {}
 
 #[c("sqlite3_open_v2")]
-fn c_sqlite_open(path: string, out: []i64, flags: int, vfs: i64) -> int {}
+fn c_sqlite_open(path: string, out: &mut []i64, flags: int, vfs: i64) -> int {}
 
 #[c("sqlite3_close")]
 fn c_sqlite_close(db: i64) -> int {}
@@ -100,7 +100,7 @@ fn c_sqlite_changes(db: i64) -> i64 {}
 fn c_sqlite_last_insert_rowid(db: i64) -> i64 {}
 
 #[c("sqlite3_prepare_v2")]
-fn c_sqlite_prepare(db: i64, sql: string, n: int, out: []i64, tail: i64) -> int {}
+fn c_sqlite_prepare(db: i64, sql: string, n: int, out: &mut []i64, tail: i64) -> int {}
 
 #[c("sqlite3_sql")]
 fn c_sqlite_sql(stmt: i64) -> string {}
@@ -130,7 +130,7 @@ fn c_sqlite_bind_f64(stmt: i64, i: int, v: f64) -> int {}
 fn c_sqlite_bind_text(stmt: i64, i: int, v: string, n: int, destructor: i64) -> int {}
 
 #[c("sqlite3_bind_blob")]
-fn c_sqlite_bind_blob(stmt: i64, i: int, v: []u8, n: int, destructor: i64) -> int {}
+fn c_sqlite_bind_blob(stmt: i64, i: int, v: &[]u8, n: int, destructor: i64) -> int {}
 
 #[c("sqlite3_bind_zeroblob")]
 fn c_sqlite_bind_zeroblob(stmt: i64, i: int, n: int) -> int {}
@@ -160,7 +160,7 @@ fn c_sqlite_column_blob(stmt: i64, i: int) -> i64 {}
 fn c_sqlite_column_bytes(stmt: i64, i: int) -> int {}
 
 #[c("memcpy")]
-dicey fn c_sqlite_memcpy(dst: []u8, src: i64, n: i64) -> i64 {}
+dicey fn c_sqlite_memcpy(dst: &mut []u8, src: i64, n: i64) -> i64 {}
 
 /** *The SQLite library's version, such as "3.54.1". */
 fn version() -> string {
@@ -197,7 +197,7 @@ fn open(path: string, p: OpenProps, db: &mut Db) -> Result<bool> {
     if has_nul(path) {
         return result.res_err("sqlite: the path has a NUL in it", false)
     }
-    let out = []i64 { 0 }
+    let mut out = []i64 { 0 }
     let flags = if p.read_only { OPEN_READONLY } else { OPEN_READWRITE + OPEN_CREATE }
     let rc = c_sqlite_open(path, out, flags, i64(0))
     let handle = out[0]
@@ -273,7 +273,7 @@ fn prepare(db: Db, sql: string, st: &mut Stmt) -> Result<bool> {
     if db.handle == 0 {
         return result.res_err("sqlite: the database is closed", false)
     }
-    let out = []i64 { 0 }
+    let mut out = []i64 { 0 }
     let rc = c_sqlite_prepare(db.handle, sql, sql.len, out, i64(0))
     if rc != SQLITE_OK {
         return failed(db.handle)
@@ -405,7 +405,7 @@ fn bind_text(st: Stmt, i: int, v: string) -> Result<bool> {
 }
 
 /** *Bind bytes. Empty bytes stay empty: they do not become NULL. SQLite copies them. */
-fn bind_blob(st: Stmt, i: int, v: []u8) -> Result<bool> {
+fn bind_blob(st: Stmt, i: int, v: &[]u8) -> Result<bool> {
     if v.len == 0 {
         return checked(st.db, c_sqlite_bind_zeroblob(st.handle, i, 0))
     }

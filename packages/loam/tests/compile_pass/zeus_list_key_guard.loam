@@ -26,7 +26,7 @@ fn main() {
     let items = zeus.signal([]string {})
     let mut host = 0
     zeus.root(zeus.Box(style = Style(direction = Direction.Column, padding = 8)) {
-        let h = zui.Each(items.get(), Row)
+        let h = zui.Each(items, Row)
         host = h.id
     })
     zui.push_item(items, "a")

@@ -243,20 +243,16 @@ fn wake() {
 
 /** *Add a file to the playlist; `play_now` opens it at once. */
 fn enqueue(name: string, s: string, play_now: bool) {
-    let mut names = pl_names.peek()
-    let mut srcs = pl_srcs.peek()
     let mut at = -1
-    for i in 0..srcs.len {
-        if srcs[i] == s {
+    for i in 0..pl_srcs.peek().len {
+        if pl_srcs.peek()[i] == s {
             at = i
         }
     }
     if at < 0 {
-        push(names, name)
-        push(srcs, s)
-        at = srcs.len - 1
-        pl_names.set(names)
-        pl_srcs.set(srcs)
+        zeus.push_item(pl_names, name)
+        zeus.push_item(pl_srcs, s)
+        at = pl_srcs.peek().len - 1
     }
     if play_now {
         play_index(at)
@@ -264,13 +260,13 @@ fn enqueue(name: string, s: string, play_now: bool) {
 }
 
 fn play_index(i: int) {
-    let srcs = pl_srcs.peek()
-    let names = pl_names.peek()
-    if i < 0 || i >= srcs.len {
+    if i < 0 || i >= pl_srcs.peek().len {
         return
     }
+    let name = pl_names.peek()[i]
+    let s = pl_srcs.peek()[i]
     cur.set(i)
-    load(names[i], srcs[i])
+    load(name, s)
     play()
 }
 
@@ -352,18 +348,8 @@ fn prev() {
 
 /** *Remove playlist row `i`; removing the playing row stops it. */
 fn remove_at(i: int) {
-    let names = pl_names.peek()
-    let srcs = pl_srcs.peek()
-    let mut nn = []string {}
-    let mut ns = []string {}
-    for j in 0..srcs.len {
-        if j != i {
-            push(nn, names[j])
-            push(ns, srcs[j])
-        }
-    }
-    pl_names.set(nn)
-    pl_srcs.set(ns)
+    zeus.remove_item(pl_names, i)
+    zeus.remove_item(pl_srcs, i)
     let c = cur.peek()
     if i == c {
         close()

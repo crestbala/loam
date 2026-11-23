@@ -157,11 +157,12 @@ fn empty_orders() -> BookOrders {
 /** *Append one scheme. The columns are copied, so the caller's arrays stay */
 /** *put. Dates are taken as already ordered; the cache does not write them */
 /** *any other way. */
-fn add_scheme(p: Panel, code: string, dates: []int, navs: []i64) -> Panel {
-    let mut codes = p.codes
-    let mut starts = p.starts
-    let mut out_d = p.dates
-    let mut out_n = p.navs
+fn add_scheme(p_in: Panel, code: string, dates: []int, navs: []i64) -> Panel {
+    let mut p = p_in
+    let mut codes = take(p.codes)
+    let mut starts = take(p.starts)
+    let mut out_d = take(p.dates)
+    let mut out_n = take(p.navs)
     if starts.len == 0 {
         push(starts, 0)
     }
@@ -181,7 +182,7 @@ fn add_scheme(p: Panel, code: string, dates: []int, navs: []i64) -> Panel {
 }
 
 /** *One scheme, copied out so an indicator can take a `NavSeries`. */
-fn scheme_series(p: Panel, i: int) -> NavSeries {
+fn scheme_series(p: &Panel, i: int) -> NavSeries {
     if i < 0 || i + 1 >= p.starts.len {
         return series.build("", []int {}, []i64 {})
     }
@@ -244,7 +245,7 @@ fn empty_report(cash: i64) -> Report {
 }
 
 /** *First bar strictly after `signal`, or `-1` when the series has ended. */
-fn next_bar(dates: []int, signal: int) -> int {
+fn next_bar(dates: &[]int, signal: int) -> int {
     let mut i = 0
     while i < dates.len {
         if dates[i] > signal {
@@ -255,7 +256,7 @@ fn next_bar(dates: []int, signal: int) -> int {
     return -1
 }
 
-fn next_scheme_bar(p: Panel, s: int, signal: int) -> int {
+fn next_scheme_bar(p: &Panel, s: int, signal: int) -> int {
     if s < 0 || s + 1 >= p.starts.len {
         return -1
     }
@@ -270,7 +271,7 @@ fn next_scheme_bar(p: Panel, s: int, signal: int) -> int {
     return -1
 }
 
-fn union_dates(p: Panel) -> []int {
+fn union_dates(p: &Panel) -> []int {
     let mut keys = []i64 {}
     let mut i = 0
     while i < p.dates.len {
@@ -292,7 +293,7 @@ fn union_dates(p: Panel) -> []int {
     return out
 }
 
-fn first_on_or_after(dates: []int, ymd: int) -> int {
+fn first_on_or_after(dates: &[]int, ymd: int) -> int {
     let mut i = 0
     while i < dates.len {
         if dates[i] >= ymd {
@@ -341,7 +342,7 @@ fn xirr_two(start: i64, endv: i64, years: f64) -> f64 {
     return (lo + hi) * 0.5
 }
 
-fn npv_flows(dates: []int, amounts: []i64, rate: f64) -> f64 {
+fn npv_flows(dates: &[]int, amounts: &[]i64, rate: f64) -> f64 {
     if dates.len == 0 {
         return 0.0
     }
@@ -364,7 +365,7 @@ fn npv_flows(dates: []int, amounts: []i64, rate: f64) -> f64 {
 /** *money out (the terminal equity included) is positive. Same-day flows are */
 /** *summed. `0` when the flows do not change sign or the root sits outside */
 /** *the range the bisection will search. */
-fn xirr(dates: []int, amounts: []i64) -> f64 {
+fn xirr(dates: &[]int, amounts: &[]i64) -> f64 {
     let mut n = dates.len
     if amounts.len < n {
         n = amounts.len
@@ -458,7 +459,7 @@ fn xirr(dates: []int, amounts: []i64) -> f64 {
     return (lo + hi) * 0.5
 }
 
-fn annualise(rets: []f64, downside: bool) -> f64 {
+fn annualise(rets: &[]f64, downside: bool) -> f64 {
     if rets.len < 2 {
         return 0.0
     }
@@ -475,16 +476,27 @@ fn annualise(rets: []f64, downside: bool) -> f64 {
     return mu / den * math.sqrt(252.0)
 }
 
-fn one_panel(s: NavSeries) -> Panel {
+/** *An independent copy of a list: the loop is the cost, visible here. */
+fn copy_list<T>(xs: &[]T) -> []T {
+    let mut out = []T {}
+    for i in 0..xs.len {
+        push(out, xs[i])
+    }
+    return out
+}
+
+/** *A panel of one scheme: its own copy of the series, as a panel owns its */
+/** *columns. */
+fn one_panel(s: &NavSeries) -> Panel {
     let mut codes = []string {}
     push(codes, s.code)
     let mut starts = []int {}
     push(starts, 0)
     push(starts, s.dates.len)
-    return Panel { codes: codes, starts: starts, dates: s.dates, navs: s.navs }
+    return Panel { codes: codes, starts: starts, dates: copy_list(&s.dates), navs: copy_list(&s.navs) }
 }
 
-fn book_of(orders: Orders) -> BookOrders {
+fn book_of(orders: &Orders) -> BookOrders {
     let mut scheme = []int {}
     let mut i = 0
     while i < orders.dates.len {
@@ -492,14 +504,14 @@ fn book_of(orders: Orders) -> BookOrders {
         i = i + 1
     }
     return BookOrders {
-        dates: orders.dates,
-        sides: orders.sides,
-        amounts: orders.amounts,
+        dates: copy_list(&orders.dates),
+        sides: copy_list(&orders.sides),
+        amounts: copy_list(&orders.amounts),
         scheme: scheme,
     }
 }
 
-fn target_group(t: Targets, ymd: int) -> int {
+fn target_group(t: &Targets, ymd: int) -> int {
     let mut g = -1
     let mut i = 0
     while i < t.dates.len {
@@ -511,7 +523,7 @@ fn target_group(t: Targets, ymd: int) -> int {
     return g
 }
 
-fn in_group(t: Targets, g: int, scheme: int) -> bool {
+fn in_group(t: &Targets, g: int, scheme: int) -> bool {
     if g < 0 || g + 1 >= t.off.len {
         return false
     }
@@ -622,7 +634,7 @@ fn finish(
     }
 }
 
-fn flow_sum(amounts: []i64) -> i64 {
+fn flow_sum(amounts: &[]i64) -> i64 {
     let mut s = i64(0)
     let mut i = 0
     while i < amounts.len {
@@ -635,12 +647,12 @@ fn flow_sum(amounts: []i64) -> i64 {
 /** *Size today's rebalance off the NAV already in hand. Fills are scheduled */
 /** *on a later bar, so this must run after today's fills have updated `units`. */
 fn emit_rebalance(
-    p: Panel,
-    targets: Targets,
+    p: &Panel,
+    targets: &Targets,
     ymd: int,
     cash: i64,
-    units: []i64,
-    last_nav: []i64,
+    units: &[]i64,
+    last_nav: &[]i64,
     od: &mut []int,
     os: &mut []int,
     oa: &mut []i64,
@@ -733,10 +745,10 @@ fn emit_rebalance(
 /** *else. `targets` is read only when it has dates; the orders are then the */
 /** *ones the rebalance emits, and `seed` is ignored. */
 fn execute(
-    p: Panel,
-    seed: BookOrders,
-    targets: Targets,
-    flows: Flows,
+    p: &Panel,
+    seed: &BookOrders,
+    targets: &Targets,
+    flows: &Flows,
     c: Costs,
     start_cash: i64,
     mark: int
@@ -1071,25 +1083,25 @@ fn execute(
 
 /** *Run `orders` against `s`. `start_cash` is the paise in the account before */
 /** *the first bar. */
-fn run(s: NavSeries, orders: Orders, c: Costs, start_cash: i64) -> Report {
+fn run(s: &NavSeries, orders: &Orders, c: Costs, start_cash: i64) -> Report {
     return run_marked(s, orders, c, start_cash, 0)
 }
 
 /** *Like `run`, and `report.mark_equity` is the close before `mark`. */
-fn run_marked(s: NavSeries, orders: Orders, c: Costs, start_cash: i64, mark: int) -> Report {
+fn run_marked(s: &NavSeries, orders: &Orders, c: Costs, start_cash: i64, mark: int) -> Report {
     return run_flows_marked(s, orders, empty_flows(), c, start_cash, mark)
 }
 
 /** *`flows` are SIP contributions. They are not trades, and the XIRR counts */
 /** *each of them. */
-fn run_flows(s: NavSeries, orders: Orders, flows: Flows, c: Costs, start_cash: i64) -> Report {
+fn run_flows(s: &NavSeries, orders: &Orders, flows: &Flows, c: Costs, start_cash: i64) -> Report {
     return run_flows_marked(s, orders, flows, c, start_cash, 0)
 }
 
 fn run_flows_marked(
-    s: NavSeries,
-    orders: Orders,
-    flows: Flows,
+    s: &NavSeries,
+    orders: &Orders,
+    flows: &Flows,
     c: Costs,
     start_cash: i64,
     mark: int
@@ -1097,28 +1109,28 @@ fn run_flows_marked(
     if series.len(s) == 0 || start_cash < 0 {
         return empty_report(start_cash)
     }
-    let done = execute(one_panel(s), book_of(orders), empty_targets(), flows, c, start_cash, mark)
-    return done.report
+    let mut done = execute(one_panel(s), book_of(orders), empty_targets(), flows, c, start_cash, mark)
+    return take(done.report)
 }
 
 /** *Several schemes, one cash balance. */
-fn run_book(p: Panel, orders: BookOrders, c: Costs, start_cash: i64) -> Report {
+fn run_book(p: &Panel, orders: &BookOrders, c: Costs, start_cash: i64) -> Report {
     return run_book_flows(p, orders, empty_flows(), c, start_cash)
 }
 
-fn run_book_flows(p: Panel, orders: BookOrders, flows: Flows, c: Costs, start_cash: i64) -> Report {
-    let done = execute(p, orders, empty_targets(), flows, c, start_cash, 0)
-    return done.report
+fn run_book_flows(p: &Panel, orders: &BookOrders, flows: &Flows, c: Costs, start_cash: i64) -> Report {
+    let mut done = execute(p, orders, empty_targets(), flows, c, start_cash, 0)
+    return take(done.report)
 }
 
-fn run_book_marked(p: Panel, orders: BookOrders, c: Costs, start_cash: i64, mark: int) -> Report {
-    let done = execute(p, orders, empty_targets(), empty_flows(), c, start_cash, mark)
-    return done.report
+fn run_book_marked(p: &Panel, orders: &BookOrders, c: Costs, start_cash: i64, mark: int) -> Report {
+    let mut done = execute(p, orders, empty_targets(), empty_flows(), c, start_cash, mark)
+    return take(done.report)
 }
 
 /** *Rebalance to `targets` and return both the orders that were emitted and */
 /** *the result of filling them. Sizing uses only the NAV already published */
 /** *on the signal date; the fill is the next one. */
-fn run_targets(p: Panel, targets: Targets, c: Costs, start_cash: i64) -> BookRun {
+fn run_targets(p: &Panel, targets: &Targets, c: Costs, start_cash: i64) -> BookRun {
     return execute(p, empty_orders(), targets, empty_flows(), c, start_cash, 0)
 }

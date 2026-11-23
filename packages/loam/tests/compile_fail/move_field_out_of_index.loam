@@ -1,0 +1,9 @@
+// A field of an element belongs to the container, as the element does.
+struct S {
+    b: Box<int>,
+}
+
+fn main() {
+    let v = []S { S { b: Box::new(1) } }
+    let b = v[0].b
+}

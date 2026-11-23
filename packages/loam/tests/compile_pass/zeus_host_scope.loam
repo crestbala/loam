@@ -59,7 +59,7 @@ fn main() {
         let below = zeus.Text("below")
         below_id = below.id
         let sc = zui.Scroll(style = Style(height = px(20))) {
-            zui.Each(names.get(), Row)
+            zui.Each(names, Row)
         }
         scroll_id = sc.id
     })

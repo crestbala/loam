@@ -1,5 +1,6 @@
-// `string_from_bytes` adopts an unshared buffer without copying (keeping
-// its spare room, as Rust's `String::from_utf8` does) and copies a shared one.
+// `string_from_bytes` adopts a moved buffer without copying (keeping its
+// spare room, as Rust's `String::from_utf8` does) and copies one it only
+// reads (a global or a field).
 import "std:fmt"
 import "std:sys"
 
@@ -7,6 +8,7 @@ let GLOBAL_BYTES: []u8 = []u8 { 104, 105 }
 
 struct Holder {
     bytes: []u8,
+    codes: []int,
 }
 
 fn check(ok: bool, what: string) {
@@ -36,14 +38,6 @@ fn main() {
     // Unshared: adopted.
     check(digits_of(407) == "407", "an adopted buffer keeps its bytes")
 
-    // Shared: the string copies, and the other holder still sees its bytes.
-    let mut first = []u8 { 0, 0 }
-    first[0] = 111
-    first[1] = 107
-    let second = first
-    let text = string_from_bytes(first)
-    check(text == "ok" && second.len == 2 && second[1] == 107, "a shared buffer is copied")
-
     // Grown by pushes, with spare room: adopted, room and all.
     let mut grown = []u8 {}
     for i in 0..300 {
@@ -55,8 +49,9 @@ fn main() {
     // Empty, a global and a field stay readable (they are shared reads).
     check(string_from_bytes([]u8 {}) == "", "empty bytes are the empty string")
     check(string_from_bytes(GLOBAL_BYTES) == "hi" && GLOBAL_BYTES.len == 2, "a global is read, not moved")
-    let holder = Holder { bytes: []u8 { 120 } }
+    let holder = Holder { bytes: []u8 { 120 }, codes: []int { 121 } }
     check(string_from_bytes(holder.bytes) == "x" && holder.bytes.len == 1, "a field is read, not moved")
+    check(string_from_bytes(holder.codes) == "y" && holder.codes.len == 1, "an int field is read, not moved")
 
     // A literal and a call's result go straight in.
     check(string_from_bytes([]u8 { 97, 98 }) == "ab", "a literal goes over whole")

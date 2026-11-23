@@ -3,32 +3,20 @@ import "std:sys"
 import "zeus"
 import "zui"
 
-let mut labs: []string = []string {}
-let mut cs: []string = []string {}
-let mut cv: []int = []int {}
-
-fn Picks(sel: Signal<int>) -> Node {
-    return zui.Tabs(sel, labs)
+fn labs() -> []string {
+    return []string { "A", "B" }
 }
 
-fn ChartSeed() {
-    if labs.len == 0 {
-        push(labs, "A")
-        push(labs, "B")
-        push(cs, "One")
-        push(cs, "Two")
-        push(cv, 12)
-        push(cv, 8)
-        push(cv, 20)
-        push(cv, 14)
-    }
+fn Picks(sel: Signal<int>) -> Node {
+    return zui.Tabs(sel, labs())
 }
 
 fn main() {
-    ChartSeed()
     let open = zeus.signal(true)
     let on = zeus.signal(true)
     let sel = zeus.signal(0)
+    // The three charts read one owner.
+    let data = zeus.signal(ChartData { labels: labs(), names: []string { "One", "Two" }, vals: []int { 12, 8, 20, 14 } })
     zeus.snapshot(320, 240, fn() -> Node {
         zui.Card() {
             zui.Heading("Hello")
@@ -41,9 +29,9 @@ fn main() {
             zeus.Box(safe = true, style = Style(wrap = true, minWidth = 40)) {
                 zui.Note("safe")
             }
-            zui.BarChart(labs, cs, cv, 260, 120)
-            zui.LineChart(labs, cs, cv, 260, 120)
-            zui.AreaChart(labs, cs, cv, 260, 120)
+            zui.BarChartOf(data, 260, 120)
+            zui.LineChartOf(data, 260, 120)
+            zui.AreaChartOf(data, 260, 120)
             zui.Dialog(open, title = "Hi") {
                 zui.Button("Ok", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() => open.set(false))
             }

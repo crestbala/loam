@@ -68,18 +68,22 @@ Owned ──&mut─► MutBorrowed ──last use──► Owned
 Owned ──scope exit──► Dropped   (free boxes / []T / closures)
 ```
 
-`Box<T>` is not Copy. `[]T` is Copy when `T` is Copy (refcounted buffer,
-copy-on-write on `push`); a `[]T` of non-Copy elements has one owner and
-moves. A capturing `fn` has one owner (see [Closures](#5-closures)).
+`Box<T>` and `[]T` are not Copy: each has one owner. A hand-off moves, a read
+borrows (`&[]T`, an index, a field), and a copy is a loop you write. A
+capturing `fn` has one owner (see [Closures](#5-closures)). A struct is Copy
+when every field is.
 
-Only an owner moves a value out. A field of a value the fn owns may move out
-(the rest stays usable). An element cannot move out through an index, and
-nothing moves out through a reference or `*` (except `*` on a `Box`). To hand
+Only an owner moves a value out. A field of a value the fn owns, or the
+content of a `Box` (`*b`), may move out: the rest stays usable, and the whole
+is not until a store fills that part again. An element, or a field of one,
+cannot move out through an index, and nothing moves out through a reference or
+from under a live borrow. To hand
 an element over, `pop` it, call `list.remove_at(&mut v, i)` (`std:list`, with
-`append` and `reversed`), or `take` it: `take(place)` moves a `[]T` or a fn
-out of any writable place (a local, a field, an element, a global) and
-leaves the empty value, `[]` or a fn that traps when called. A type with no
-empty value (`Box`, a struct) cannot be taken.
+`append` and `reversed`), or `take` it: `take(place)` moves a `[]T`, a fn or a
+plain struct out of any writable place (a local, a field, an element, a
+global) and leaves the empty value: `[]`, a fn that traps when called, or
+zero bytes. A type with no empty value (`Box`, a struct holding a `Box` or a
+fn) cannot be taken. A variable that was moved may be assigned again.
 
 ### References
 
@@ -515,9 +519,8 @@ fn main() {
 }
 ```
 
-`[]T` is a growable vector (`push` / `pop` / `.len`). Copy when `T` is Copy
-(refcount on the buffer; `push` copy-on-writes if shared). Index traps unless
-the compiler proved the index in range. `struct Pair<T> { a: T, b: T }` is
+`[]T` is a growable vector (`push` / `pop` / `.len`) with one owner: it moves,
+and a read borrows. Index traps unless the compiler proved the index in range. `struct Pair<T> { a: T, b: T }` is
 monomorphized; `Pair { a: 1, b: 2 }` infers `Pair<int>`. A generic is
 checked as if its `T` were Copy, and again for each instance where `T` is not
 Copy (a capturing fn, a `Box`): there a use of a `T` moves it, so a second use
@@ -630,8 +633,10 @@ the value can be copied. A capturing closure owns its environment. There is
 no refcount. The owner frees the environment when the closure is dropped.
 Passing the closure moves that ownership. Calling it borrows the closure, so
 the same owner may call it more than once. A closure body cannot move a
-capture out (the next run would find it gone), and a fn in a table leaves it
-through `take`.
+capture out (the next run would find it gone) and cannot change one that is
+not Copy, except a Copy value behind a `Box` or an index: a run inside a run
+would free what the outer one still reads. Keep what changes in a signal or a
+global. A fn in a table leaves it through `take`.
 Zeus intern takes the closure and drops it when the id is freed, when the
 row is reused, or when the table is reset. The env is never written after it
 is built (an assignment to a capture does not outlive the call), so a stored

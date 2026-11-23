@@ -6,10 +6,6 @@ import "zui:colors"
 import "zui:spacing"
 import "zui"
 
-let mut req_labs: []string = []string {}
-let mut req_series: []string = []string {}
-let mut req_vals: []int = []int {}
-
 fn clamp(v: int) -> int {
     if v < 0 {
         0
@@ -119,58 +115,67 @@ fn Feed() -> Node {
     }
 }
 
-fn Traffic() -> Node {
-    if req_labs.len == 0 {
-        push(req_labs, "00")
-        push(req_labs, "01")
-        push(req_labs, "02")
-        push(req_labs, "03")
-        push(req_labs, "04")
-        push(req_labs, "05")
-        push(req_labs, "06")
-        push(req_labs, "07")
-        push(req_labs, "08")
-        push(req_labs, "09")
-        push(req_labs, "10")
-        push(req_labs, "11")
-        push(req_labs, "12")
-        push(req_labs, "13")
-        push(req_labs, "14")
-        push(req_labs, "15")
-        push(req_labs, "16")
-        push(req_labs, "17")
-        push(req_labs, "18")
-        push(req_labs, "19")
-        push(req_labs, "20")
-        push(req_labs, "21")
-        push(req_labs, "22")
-        push(req_labs, "23")
-        push(req_series, "Requests")
-        push(req_vals, 18)
-        push(req_vals, 12)
-        push(req_vals, 10)
-        push(req_vals, 9)
-        push(req_vals, 12)
-        push(req_vals, 22)
-        push(req_vals, 58)
-        push(req_vals, 130)
-        push(req_vals, 210)
-        push(req_vals, 245)
-        push(req_vals, 235)
-        push(req_vals, 190)
-        push(req_vals, 150)
-        push(req_vals, 140)
-        push(req_vals, 155)
-        push(req_vals, 190)
-        push(req_vals, 240)
-        push(req_vals, 275)
-        push(req_vals, 250)
-        push(req_vals, 190)
-        push(req_vals, 130)
-        push(req_vals, 80)
-        push(req_vals, 40)
-        push(req_vals, 22)
+/** *The chart's hours, built where the chart takes them. */
+fn hour_labels() -> []string {
+    return []string {
+        "00",
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06",
+        "07",
+        "08",
+        "09",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "18",
+        "19",
+        "20",
+        "21",
+        "22",
+        "23",
     }
+}
+
+/** *Requests per hour, last 24 hours. */
+fn hour_requests() -> []int {
+    return []int {
+        18,
+        12,
+        10,
+        9,
+        12,
+        22,
+        58,
+        130,
+        210,
+        245,
+        235,
+        190,
+        150,
+        140,
+        155,
+        190,
+        240,
+        275,
+        250,
+        190,
+        130,
+        80,
+        40,
+        22,
+    }
+}
+
+fn Traffic() -> Node {
     return zui.Card() {
         zui.Row(Space.Sm) {
             zui.Column(Space.Exxs) {
@@ -183,7 +188,7 @@ fn Traffic() -> Node {
             zui.Grow()
             zui.Badge("live", zeus.Tint.Ok)
         }
-        zui.AreaChart(req_labs, req_series, req_vals, 810, 196)
+        zui.AreaChart(hour_labels(), []string { "Requests" }, hour_requests(), 810, 196)
     }
 }
 

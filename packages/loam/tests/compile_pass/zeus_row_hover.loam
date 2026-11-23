@@ -51,18 +51,17 @@ fn main() {
     let active = zeus.signal(-1)
     let hits = zeus.signal(0)
     let mut trig_id = 0
-    let rows = []MenuRow {
-        MenuRow(label = "Rename"),
-        MenuRow(label = "Duplicate", isSeparated = true),
-        MenuRow(label = "Delete"),
-    }
 
     zeus.root(zui.Page() {
         zui.Select(value, []string { "Small", "Medium", "Large" })
         zui.Combobox(query, []string { "Apple", "Apricot", "Banana" },
                      style = Style(width = px(200)))
         zui.Menu(active = active,
-                 items = rows,
+                 items = []MenuRow {
+                     MenuRow(label = "Rename"),
+                     MenuRow(label = "Duplicate", isSeparated = true),
+                     MenuRow(label = "Delete"),
+                 },
                  label = "File",
                  trigger = || {
             let trigger = zui.Button("Actions", look = zeus.Look.Outline, size = zeus.Size.Md)

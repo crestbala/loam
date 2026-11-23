@@ -77,7 +77,7 @@ fn amfi_day(s: string) -> string {
     return ""
 }
 
-fn seen(codes: []string, code: string) -> bool {
+fn seen(codes: &[]string, code: string) -> bool {
     let mut i = 0
     while i < codes.len {
         if codes[i] == code {

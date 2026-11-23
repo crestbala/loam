@@ -199,7 +199,7 @@ fn series(root: string, code: string) -> Series {
     return out
 }
 
-fn write_series(root: string, code: string, ser: Series) -> int {
+fn write_series(root: string, code: string, ser: &Series) -> int {
     let path = "{{root}}/nav/{{code}}.csv"
     if ser.dates.len == 0 {
         if sys.exists(path) != 0 {
@@ -243,7 +243,7 @@ fn read_catalog(root: string) -> Catalog {
     return cat
 }
 
-fn write_catalog(root: string, cat: Catalog) -> int {
+fn write_catalog(root: string, cat: &Catalog) -> int {
     let mut b = []int {}
     let mut i = 0
     while i < cat.codes.len {
@@ -310,7 +310,7 @@ fn read_syncs(root: string) -> SyncLog {
     return log
 }
 
-fn write_syncs(root: string, log: SyncLog) -> int {
+fn write_syncs(root: string, log: &SyncLog) -> int {
     let mut b = []int {}
     let mut i = 0
     while i < log.ids.len {
@@ -349,7 +349,7 @@ fn next_id(root: string) -> int {
 }
 
 /** *Index of the latest sync that has not been rolled back, or `-1`. */
-fn latest_open(log: SyncLog) -> int {
+fn latest_open(log: &SyncLog) -> int {
     let mut i = log.ids.len - 1
     while i >= 0 {
         if log.rolled[i] == 0 {
@@ -434,7 +434,7 @@ fn warnings_for(root: string, id: int) -> []string {
     return notes("{{root}}/warnings.txt", id)
 }
 
-fn find_code(cat: Catalog, code: string) -> int {
+fn find_code(cat: &Catalog, code: string) -> int {
     let mut i = 0
     while i < cat.codes.len {
         if cat.codes[i] == code {
@@ -459,7 +459,7 @@ fn ack_gap(root: string, code: string) -> int {
     return 1
 }
 
-fn dormant_count(cat: Catalog) -> int {
+fn dormant_count(cat: &Catalog) -> int {
     let mut n = 0
     let mut i = 0
     while i < cat.dormant.len {
@@ -471,7 +471,7 @@ fn dormant_count(cat: Catalog) -> int {
     return n
 }
 
-fn open_gaps(cat: Catalog) -> int {
+fn open_gaps(cat: &Catalog) -> int {
     let mut n = 0
     let mut i = 0
     while i < cat.gap_from.len {

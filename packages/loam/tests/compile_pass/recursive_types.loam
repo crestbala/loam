@@ -83,9 +83,9 @@ fn main() {
         push(k.kids, Node { kind: 9, kids: []Node {}, name: "g" })
         push(root.kids, k)
     }
-    let snapshot = root
+    let before = count(&root)
     push(root.kids, Node { kind: 7, kids: []Node {}, name: "x" })
-    fmt.println(count(&root), count(&snapshot))
+    fmt.println(count(&root), before)
     fmt.println(root.kids[3].name, root.kids[0].kids[0].kind)
 
     let mut e = Expr { op: 1, args: []Arg {} }

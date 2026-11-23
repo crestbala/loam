@@ -40,7 +40,7 @@ fn main() {
     let items = zeus.signal(items_named("a"))
     zeus.root(zeus.Box(style = Style(direction = zeus.Direction.Column)) {
         zui.Input(bind = draft, placeholder = "type")
-        zui.Each(items.get(), fn(i, r) {
+        zui.Each(items, fn(i, r) {
             zeus.Box(style = Style(direction = zeus.Direction.Row, gap = 4)) {
                 zeus.Text(r.name)
                 zui.Button(label = "Edit")

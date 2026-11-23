@@ -264,17 +264,21 @@ fn delete(s: Store, key: string) {
     persist(s.id)
 }
 
-/** *Keys in insertion order: the caller's own list (the store keeps its rows). */
-fn list(s: Store) -> []string {
-    let mut out = []string {}
+/** *Number of keys. With `key(s, i)` this walks the keys in insertion */
+/** *order, reading the store's one list in place. */
+fn count(s: Store) -> int {
     if s.id < 0 || s.id >= st_keys.len {
-        return out
+        return 0
     }
-    let keys = &st_keys[s.id]
-    for i in 0..keys.len {
-        push(out, keys[i])
+    return st_keys[s.id].len
+}
+
+/** *Key `i` in insertion order, for `i` in `0..count(s)`. */
+fn key(s: Store, i: int) -> string {
+    if i < 0 || i >= count(s) {
+        panic("kv.key index out of range")
     }
-    return out
+    return st_keys[s.id][i]
 }
 
 /** *Flush (already persisted on each write) so a later `open_path` sees rows. */

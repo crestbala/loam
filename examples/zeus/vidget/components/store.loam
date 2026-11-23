@@ -197,11 +197,12 @@ fn probe(u: string) {
             probe_state.set(PROBE_ERROR)
             return
         }
-        let r = api.decode_ProbeResp(raw)
-        let ok = r.ok == 1
-        let need_thumb = ok && r.thumbnail == ""
         online.set(true)
+        // The reply is decoded inside the batch, so its lists move into the
+        // signals (a closure cannot move a capture out).
         zeus.batch(fn() {
+            let mut r = api.decode_ProbeResp(raw)
+            let ok = r.ok == 1
             p_title.set(r.title)
             p_desc.set(r.description)
             p_thumb.set(r.thumbnail)
@@ -209,12 +210,12 @@ fn probe(u: string) {
             p_duration.set(r.duration)
             p_kind.set(r.kind)
             p_error.set(if r.error == "" && !ok { "No video found at this link." } else { r.error })
-            p_labels.set(r.labels)
-            p_formats.set(r.formats)
+            p_labels.set(take(r.labels))
+            p_formats.set(take(r.formats))
             fmt_idx.set(0)
             probe_state.set(if ok { PROBE_READY } else { PROBE_ERROR })
         })
-        if need_thumb {
+        if probe_state.peek() == PROBE_READY && p_thumb.peek() == "" {
             thumb(u, seq, 0)
         }
     })
@@ -258,9 +259,8 @@ fn save() {
     if probe_state.peek() != PROBE_READY {
         return
     }
-    let fs = p_formats.peek()
     let i = fmt_idx.peek()
-    let format = if i >= 0 && i < fs.len { fs[i] } else { "" }
+    let format = if i >= 0 && i < p_formats.peek().len { p_formats.peek()[i] } else { "" }
     download_format(last_url, format, p_title.peek())
     close_dialog()
 }
@@ -324,6 +324,13 @@ fn watch_jobs() {
 
 /** *One pushed job list. */
 fn apply_jobs(raw: string) {
+    // Built inside the batch, so `out` moves into `rows`.
+    zeus.batch(fn() {
+        apply_jobs_now(raw)
+    })
+}
+
+fn apply_jobs_now(raw: string) {
     let r = api.decode_JobsResp(raw)
     let mut out = []Row {}
     for i in 0..r.ids.len {
@@ -334,24 +341,22 @@ fn apply_jobs(raw: string) {
         })
     }
     // Unchanged lists leave the signals alone, so the list does not redraw.
-    let changed = !same_rows(rows.peek(), out)
-    zeus.batch(fn() {
-        if !online.peek() {
-            online.set(true)
-        }
-        if tools.peek() != r.tools {
-            tools.set(r.tools)
-        }
-        if out_dir.peek() != r.out_dir {
-            out_dir.set(r.out_dir)
-        }
-        if changed {
-            rows.set(out)
-        }
-    })
+    let changed = !same_rows(rows.peek(), &out)
+    if !online.peek() {
+        online.set(true)
+    }
+    if tools.peek() != r.tools {
+        tools.set(r.tools)
+    }
+    if out_dir.peek() != r.out_dir {
+        out_dir.set(r.out_dir)
+    }
+    if changed {
+        rows.set(out)
+    }
 }
 
-fn same_rows(a: []Row, b: []Row) -> bool {
+fn same_rows(a: &[]Row, b: &[]Row) -> bool {
     if a.len != b.len {
         return false
     }

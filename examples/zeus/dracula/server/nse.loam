@@ -92,7 +92,7 @@ fn split_commas(line: string) -> []string {
     return out
 }
 
-fn col(head: []string, name: string) -> int {
+fn col(head: &[]string, name: string) -> int {
     let mut i = 0
     while i < head.len {
         if head[i] == name {

@@ -101,7 +101,7 @@ fn no_heard() -> Heard {
 /** *Brightness, level, low share, and onset density of each phrase, from */
 /** *the three-band envelope and the onset curve. Columns `[bright, level, */
 /** *low, dense]`, parallel to `starts`. */
-fn timbre(bands: [][]int, on: []f64, starts: []int, lens: []int) -> [][]int {
+fn timbre(bands: &[][]int, on: &[]f64, starts: &[]int, lens: &[]int) -> [][]int {
     let mut bright = []int {}
     let mut low = []int {}
     let mut dense = []int {}
@@ -155,7 +155,7 @@ fn parse_bands(b: string, channels: int) -> [][]int {
 }
 
 /** *The three-band envelope summed into one level curve. */
-fn level_curve(bands: [][]int) -> []int {
+fn level_curve(bands: &[][]int) -> []int {
     let mut out = []int {}
     if bands.len == 0 {
         return out
@@ -173,7 +173,7 @@ fn level_curve(bands: [][]int) -> []int {
     return out
 }
 
-fn band_flux(env: []int) -> []f64 {
+fn band_flux(env: &[]int) -> []f64 {
     let mut out = []f64 {}
     let mut prev: f64 = 0.0
     for i in 0..env.len {
@@ -189,7 +189,7 @@ fn band_flux(env: []int) -> []f64 {
 }
 
 /** *The onset curve: band fluxes summed, local mean removed, rectified. */
-fn onset_curve(bands: [][]int) -> []f64 {
+fn onset_curve(bands: &[][]int) -> []f64 {
     let mut raw = []f64 {}
     if bands.len == 0 {
         return raw
@@ -237,14 +237,14 @@ fn minus_local_mean(x: []f64, half: int) -> []f64 {
 }
 
 /** *Low band flux alone, for the downbeat. */
-fn low_curve(bands: [][]int) -> []f64 {
+fn low_curve(bands: &[][]int) -> []f64 {
     if bands.len == 0 {
         return []f64 {}
     }
     return minus_local_mean(band_flux(bands[0]), 15)
 }
 
-fn acf(on: []f64, lag: int) -> f64 {
+fn acf(on: &[]f64, lag: int) -> f64 {
     let n = on.len - lag
     if n <= 0 || lag <= 0 {
         return 0.0
@@ -264,7 +264,7 @@ fn tempo_prior(bpm: f64) -> f64 {
 
 /** *Rough tempo in BPM from the autocorrelation, and its clarity (peak over */
 /** *mean). 0 when there is no pulse. */
-fn coarse_tempo(on: []f64) -> []f64 {
+fn coarse_tempo(on: &[]f64) -> []f64 {
     let fs = f64(time.ENV_HZ)
     let lo = i32(fs * 60.0 / 180.0)
     let hi = i32(fs * 60.0 / 60.0)
@@ -318,7 +318,7 @@ fn coarse_tempo(on: []f64) -> []f64 {
 
 /** *Fold the onset curve onto one beat of `period` samples. Returns the */
 /** *peak bin's share over the mean (sharpness) and the phase in samples. */
-fn fold(on: []f64, period: f64) -> []f64 {
+fn fold(on: &[]f64, period: f64) -> []f64 {
     let bins = 48
     let mut h = []f64 {}
     for b in 0..bins {
@@ -351,7 +351,7 @@ fn fold(on: []f64, period: f64) -> []f64 {
 }
 
 /** *Linear-interpolated value of `x` at fractional index `at`. */
-fn at_f(x: []f64, at: f64) -> f64 {
+fn at_f(x: &[]f64, at: f64) -> f64 {
     if at < 0.0 {
         return 0.0
     }
@@ -364,7 +364,7 @@ fn at_f(x: []f64, at: f64) -> f64 {
 }
 
 /** *Tempo, phase, and downbeat for the curve. bpm_c 0 is free time. */
-fn find_grid(on: []f64, low: []f64) -> Grid {
+fn find_grid(on: &[]f64, low: []f64) -> Grid {
     let free = Grid { bpm_c: 0, pulse: 0, phase: 0.0, period: 0.0, downbeat: 0 }
     let coarse = coarse_tempo(on)
     let bpm0 = coarse[0]
@@ -426,7 +426,7 @@ fn find_grid(on: []f64, low: []f64) -> Grid {
 /** *Median fold sharpness over 20 s windows, each folded on its own and at */
 /** *its own tempo (within 2% of `period`), so a band that drifts or */
 /** *breathes is not blurred by the stretches around it. */
-fn windowed_sharpness(on: []f64, period: f64) -> f64 {
+fn windowed_sharpness(on: &[]f64, period: f64) -> f64 {
     let w = 20 * time.ENV_HZ
     let mut vals = []int {}
     let mut a = 0
@@ -453,7 +453,7 @@ fn windowed_sharpness(on: []f64, period: f64) -> f64 {
 
 /** *How well beats land at `at`, `at + period`, … for `beats` beats: the */
 /** *onset curve there, the bar line counting a little more. */
-fn beat_fit(on: []f64, at: f64, period: f64, beats: int) -> f64 {
+fn beat_fit(on: &[]f64, at: f64, period: f64, beats: int) -> f64 {
     let mut s: f64 = 0.0
     for q in 0..beats {
         let w: f64 = if q % 4 == 0 { 1.3 } else { 1.0 }
@@ -467,7 +467,7 @@ fn beat_fit(on: []f64, at: f64, period: f64, beats: int) -> f64 {
 /** *more than there are whole bars (the last is the end of the last bar). */
 /** *Each line is predicted a bar on from the one before and pulled halfway */
 /** *to the offset (up to ±60 ms) where the next two bars' beats land best. */
-fn track_bars(g: Grid, on: []f64) -> []f64 {
+fn track_bars(g: Grid, on: &[]f64) -> []f64 {
     let bar = g.period * 4.0
     let mut out = []f64 {}
     let mut at = g.phase + f64(g.downbeat) * g.period
@@ -492,7 +492,7 @@ fn track_bars(g: Grid, on: []f64) -> []f64 {
     return out
 }
 
-fn count_onsets(on: []f64) -> int {
+fn count_onsets(on: &[]f64) -> int {
     let mut sum: f64 = 0.0
     for i in 0..on.len {
         sum = sum + on[i]
@@ -555,7 +555,7 @@ fn int_of(s: string) -> int {
 
 /** *Highest voice confidence in `a_ms..b_ms`, widened by a guard so a reverb */
 /** *tail counts as voice too. -1 when there is no map. */
-fn voice_in(m: VoiceMap, a_ms: int, b_ms: int) -> int {
+fn voice_in(m: &VoiceMap, a_ms: int, b_ms: int) -> int {
     if m.start.len == 0 {
         return -1
     }
@@ -585,7 +585,7 @@ fn free_time(m: VoiceMap, dur_ms: int) -> int {
     return total
 }
 
-fn mean_range(x: []int, a: int, b: int) -> int {
+fn mean_range(x: &[]int, a: int, b: int) -> int {
     let lo = num.clampi(a, 0, x.len)
     let hi = num.clampi(b, 0, x.len)
     if hi <= lo {
@@ -598,7 +598,7 @@ fn mean_range(x: []int, a: int, b: int) -> int {
     return i32(s / i64(hi - lo))
 }
 
-fn sum_range(x: []f64, a: int, b: int) -> f64 {
+fn sum_range(x: &[]f64, a: int, b: int) -> f64 {
     let lo = num.clampi(a, 0, x.len)
     let hi = num.clampi(b, 0, x.len)
     let mut s: f64 = 0.0
@@ -609,7 +609,7 @@ fn sum_range(x: []f64, a: int, b: int) -> f64 {
 }
 
 /** *Correlation of two equal-length stretches of the onset curve. */
-fn likeness(on: []f64, a: int, b: int, n: int) -> f64 {
+fn likeness(on: &[]f64, a: int, b: int, n: int) -> f64 {
     if n <= 1 || a < 0 || b < 0 || a + n > on.len || b + n > on.len {
         return 0.0
     }
@@ -683,7 +683,7 @@ fn overlaps(p: &Pool, s: int, len: int) -> bool {
 /** *Pick the best-scored candidates, at most `cap`, without near-duplicates */
 /** *of each other or of what `into` already holds. `voiceless` ranks by the */
 /** *score less `voice_penalty`, so voice-free phrases come first. */
-fn keep_best(c: Pool, cap: int, voiceless: bool, into: &mut Pool) {
+fn keep_best(c: &Pool, cap: int, voiceless: bool, into: &mut Pool) {
     let mut order = []int {}
     let mut rank = []int {}
     for i in 0..c.score.len {
@@ -721,7 +721,7 @@ fn keep_best(c: Pool, cap: int, voiceless: bool, into: &mut Pool) {
 }
 
 /** *Bar-aligned candidates for a recording with a pulse. */
-fn pulse_phrases(g: Grid, on: []f64, level: []int, vm: VoiceMap, dur_ms: int) -> Pool {
+fn pulse_phrases(g: Grid, on: &[]f64, level: &[]int, vm: &VoiceMap, dur_ms: int) -> Pool {
     // Bar lines in envelope samples (`bars`, for features) and exact audio
     // samples at 48 kHz (`bars_s`, for the cut). One more line than bars.
     let lines = track_bars(g, on)
@@ -809,7 +809,7 @@ fn pulse_phrases(g: Grid, on: []f64, level: []int, vm: VoiceMap, dur_ms: int) ->
 }
 
 /** *Windows for free time: four and eight seconds of steady sound. */
-fn free_phrases(level: []int, vm: VoiceMap) -> Pool {
+fn free_phrases(level: &[]int, vm: &VoiceMap) -> Pool {
     let mut cands = empty_pool()
     let n = level.len
     let floor_e = num.percentile(level, 50) * 35 / 100
@@ -877,7 +877,7 @@ fn hear(env: string, voice_text: string, probed_ms: int) -> Heard {
             }
         }
     }
-    let tb = timbre(bands, on, pool.start, pool.len)
+    let mut tb = timbre(bands, on, pool.start, pool.len)
     let mut bar0 = 0
     let mut bar_s = 0
     if g.bpm_c > 0 {
@@ -892,16 +892,16 @@ fn hear(env: string, voice_text: string, probed_ms: int) -> Heard {
         bar0_s: bar0,
         bar_s: bar_s,
         free_ms: free_time(vm, dur),
-        ph_start: pool.start,
-        ph_len: pool.len,
-        ph_bars: pool.bars,
-        ph_kind: pool.kind,
-        ph_score: pool.score,
-        ph_voice: pool.voice,
-        ph_bright: tb[0],
-        ph_level: tb[1],
-        ph_low: tb[2],
-        ph_dense: tb[3],
+        ph_start: take(pool.start),
+        ph_len: take(pool.len),
+        ph_bars: take(pool.bars),
+        ph_kind: take(pool.kind),
+        ph_score: take(pool.score),
+        ph_voice: take(pool.voice),
+        ph_bright: take(tb[0]),
+        ph_level: take(tb[1]),
+        ph_low: take(tb[2]),
+        ph_dense: take(tb[3]),
         ph_chroma: []int {},
         ph_chord: []int {},
     }

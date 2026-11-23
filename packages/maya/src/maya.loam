@@ -100,7 +100,7 @@ fn host_label(text: string, x: int, y: int, r: int) {}
 fn host_hud(text: string) {}
 #[os("macos")]
 #[c("maya_mac_blit")]
-fn host_blit(rgba: []u8, w: int, h: int) {}
+fn host_blit(rgba: &[]u8, w: int, h: int) {}
 
 let mut host_vw: int = 640
 let mut host_vh: int = 480
@@ -119,12 +119,11 @@ fn engine_present() {
         host_hud(scene.hud_text())
         return
     }
-    let frame = scene.fb_rgba()
-    if frame.len == 0 {
+    if scene.fb_rgba() == 0 {
         host_clear()
         return
     }
-    host_blit(frame, scene.fb_w(), scene.fb_h())
+    host_blit(&scene.frame_rgba, scene.fb_w(), scene.fb_h())
     host_hud(scene.hud_text())
 }
 

@@ -16,7 +16,7 @@ fn Recordings() -> Node {
         fn() {
             DropZone()
             zeus.Box(style = Style(direction = Direction.Column, gap = 8)) {
-                zeus.EachKeyed(store.paths.get(), fn(path: string) -> string { return path }, fn(
+                zeus.EachKeyed(store.paths, fn(path: string) -> string { return path }, fn(
                     at: Signal<int>,
                     path: Signal<string>
                 ) -> Node {
@@ -167,8 +167,11 @@ fn RecordingRow(at: Signal<int>) -> Node {
 }
 
 fn role_tint(ix: int) -> string {
+    if !store.listened.get() {
+        return theme.FAINT
+    }
     let rs = store.roles.get()
-    if ix < 0 || ix >= rs.len || !store.listened.get() {
+    if ix < 0 || ix >= rs.len {
         return theme.FAINT
     }
     return theme.role_color(rs[ix])

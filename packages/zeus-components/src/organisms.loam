@@ -63,13 +63,14 @@ struct VirtualTableProps {
 
 fn VirtualTable<T>(
     rows: Signal<[]T>,
-    cols: []TableCol,
+    cols: &[]TableCol,
     row_h: int,
     build: fn(int, T) -> Node,
     p: VirtualTableProps
 ) -> Node {
+    let head = table_cols_copy(cols)
     return Box(style = Style(direction = Direction.Column, grow = 1), role = "table") {
-        TableCols(cols, sort = p.sort)
+        TableCols(&head, sort = p.sort)
         VirtualList(rows, row_h, build)
     }
 }
@@ -165,9 +166,9 @@ fn Combobox(text: Signal<string>, options: []string, p: ComboboxProps) -> Node {
     fn list_key() {
         let picked = combo_key(active, matches)
         if picked >= 0 {
-            let ms = matches.get()
-            if picked < ms.len {
-                text.set(ms[picked])
+            if picked < matches.get().len {
+                let chosen = matches.get()[picked]
+                text.set(chosen)
             }
             active.set(-1)
         }
@@ -213,7 +214,7 @@ fn Combobox(text: Signal<string>, options: []string, p: ComboboxProps) -> Node {
             visible = active.get() >= 0,
             enter = ENTER_SURFACE,
         ) {
-            Each(matches.get(), fn(i, s) {
+            Each(matches, fn(i, s) {
                 return ComboRow(text, active, input, i, s)
             })
         }
@@ -270,10 +271,12 @@ fn ComboRow(
 /** *one index, so two items can never both match it. */
 fn Accordion(open: Signal<int>, p: AccordionProps) -> Node {
     // state. One ref per header, so up / down can hand focus to a sibling.
-    let mut heads = []Ref {}
+    let mut hs = []Ref {}
     for _ in 0..p.items.len {
-        push(heads, ref())
+        push(hs, ref())
     }
+    let rows = signal(p.items)
+    let heads = signal(hs)
 
     // view. Clip the rounded corners, so a body cannot spill past the card edge.
     return Box(
@@ -288,13 +291,18 @@ fn Accordion(open: Signal<int>, p: AccordionProps) -> Node {
         restyle = p.style,
         bind = p.bind,
     ) {
-        Each(p.items, (index, item) => {
+        Each(rows, (index, item) => {
+            // Each row gets its own list of the (Copy) header refs.
+            let mut row_heads = []Ref {}
+            for k in 0..heads.peek().len {
+                push(row_heads, heads.peek()[k])
+            }
             AccordionItem(
                 open = open,
                 index = index,
                 title = item.title,
                 body = item.body,
-                heads = heads,
+                heads = row_heads,
             )
         })
     }
@@ -465,6 +473,7 @@ fn Menu(p: MenuProps) -> Node {
     // Each field goes to the one closure that owns it: hoist them before the
     // trailing block, which captures the locals (not `p` itself).
     let mitems = p.items
+    let mcount = mitems.len
     let mlabel = p.label
     let mplace = p.place
     let mgap = p.gap
@@ -495,6 +504,7 @@ fn Menu(p: MenuProps) -> Node {
     // view. The host wraps the trigger so the panel can anchor to it.
     // `click_built` puts the toggle on the trigger itself: that node is
     // what the pointer hits.
+    let mitems_rows = signal(mitems)
     return Box(ref = host) {
         click_built(mtrigger, toggle)
         Overlay(
@@ -513,7 +523,7 @@ fn Menu(p: MenuProps) -> Node {
             if mlabel.len > 0 {
                 MenuLabel(mlabel)
             }
-            Each(mitems, fn(index, item) {
+            Each(mitems_rows, fn(index, item) {
                 if item.isSeparated {
                     // One root per row: the separator rides with its item,
                     // spaced as if both were rows of the panel.
@@ -522,7 +532,7 @@ fn Menu(p: MenuProps) -> Node {
                         MenuItem(
                             active = active,
                             index = index,
-                            count = mitems.len,
+                            count = mcount,
                             label = item.label,
                             danger = item.danger,
                             on_click = fn() => emit_with(shared_pick(select), index),
@@ -532,7 +542,7 @@ fn Menu(p: MenuProps) -> Node {
                 return MenuItem(
                     active = active,
                     index = index,
-                    count = mitems.len,
+                    count = mcount,
                     label = item.label,
                     danger = item.danger,
                     on_click = fn() => emit_with(shared_pick(select), index),
@@ -1163,7 +1173,8 @@ fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
 /** *Header from `[]TableCol` (`title` + `width`; 0 = equal share of the row). */
 /** *A `sortable` column is a button that cycles `sort`; the sorted column */
 /** *shows a direction arrow (see `TableColsProps`). */
-fn TableCols(cols: []TableCol, p: TableColsProps) -> Node {
+fn TableCols(cols: &[]TableCol, p: TableColsProps) -> Node {
+    let cols_rows = signal(table_cols_copy(cols))
     return Column(Space.Exs) {
         // Same gutter as the body rows (`padding_x = Space.Exs`), so header
         // and cells share the same column boundaries.
@@ -1173,7 +1184,7 @@ fn TableCols(cols: []TableCol, p: TableColsProps) -> Node {
             align = Align.Center,
             paddingX = Space.Exs,
         )) {
-            Each(cols, fn(i, c) {
+            Each(cols_rows, fn(i, c) {
                 return TableColHead(
                     c,
                     i,
@@ -1228,9 +1239,11 @@ fn BarChartOf(data: Signal<ChartData>, w: int, h: int) -> Node {
     let node_id = host.id
     // Built once: the marks follow the host's width through `gw`.
     let gw = chart_w(w, host)
+    // The arm follows the shape (a Copy key); it reads the one owner, `data`.
+    let shape = computed(fn() -> string { return chart_shape(data.get()) })
     return slot(node_handle(node_id), || {
-        MatchBy(data, chart_shape, fn(d: Signal<ChartData>) -> Node {
-            return chart_arm_bars(d, gw, h)
+        Match(shape, fn(_s: string) -> Node {
+            return chart_arm_bars(data, gw, h)
         })
     })
 }
@@ -1262,9 +1275,11 @@ fn LineChartOf(data: Signal<ChartData>, w: int, h: int, p: LineChartProps) -> No
     let host = Column(Space.Exs)
     let node_id = host.id
     let gw = chart_w(w, host)
+    // The arm follows the shape (a Copy key); it reads the one owner, `data`.
+    let shape = computed(fn() -> string { return chart_shape(data.get()) })
     return slot(node_handle(node_id), || {
-        MatchBy(data, chart_shape, fn(d: Signal<ChartData>) -> Node {
-            return chart_arm_lines(d, gw, h, p)
+        Match(shape, fn(_s: string) -> Node {
+            return chart_arm_lines(data, gw, h, p)
         })
     })
 }
@@ -1279,9 +1294,11 @@ fn AreaChartOf(data: Signal<ChartData>, w: int, h: int) -> Node {
     let host = Column(Space.Exs)
     let node_id = host.id
     let gw = chart_w(w, host)
+    // The arm follows the shape (a Copy key); it reads the one owner, `data`.
+    let shape = computed(fn() -> string { return chart_shape(data.get()) })
     return slot(node_handle(node_id), || {
-        MatchBy(data, chart_shape, fn(d: Signal<ChartData>) -> Node {
-            return chart_arm_areas(d, gw, h)
+        Match(shape, fn(_s: string) -> Node {
+            return chart_arm_areas(data, gw, h)
         })
     })
 }
@@ -1295,7 +1312,7 @@ fn AreaChartOf(data: Signal<ChartData>, w: int, h: int) -> Node {
 /** *name and share, which is the information a tooltip would repeat. */
 /** * */
 /** *Slices are separate SVG layers, so a value change repaints one path and */
-/** *rebuilds nothing (`MatchBy` on the slice count). An empty or ragged set */
+/** *rebuilds nothing (`Match` on the slice count). An empty or ragged set */
 /** *draws an empty column, the same rule the axis charts follow. */
 fn DonutChart(names: []string, vals: []int, size: int) -> Node {
     return DonutChartOf(signal(DonutData { names: names, vals: vals }), size)
@@ -1306,9 +1323,11 @@ fn DonutChart(names: []string, vals: []int, size: int) -> Node {
 fn DonutChartOf(data: Signal<DonutData>, size: int) -> Node {
     let host = Box(style = Style(direction = Direction.Column, gap = Space.Exs))
     let node_id = host.id
+    // The arm follows the shape (a Copy key); it reads the one owner, `data`.
+    let shape = computed(fn() -> string { return donut_shape(data.get()) })
     return slot(node_handle(node_id), || {
-        MatchBy(data, donut_shape, fn(d: Signal<DonutData>) -> Node {
-            return donut_body(d, size)
+        Match(shape, fn(_s: string) -> Node {
+            return donut_body(data, size)
         })
     })
 }
@@ -1327,7 +1346,7 @@ fn donut_body(d: Signal<DonutData>, size: int) -> Node {
         )) {
             // The slices, one SVG layer each. `size` is also the box, and a
             // 24-unit viewBox scales into it, so the ring fills the square.
-            Each(d.get().vals, fn(i, _v) {
+            Each(select(fn() -> int { return d.get().vals.len }), fn(i, _k) {
                 return donut_slice(d, i, size, ri)
             })
             // The centre: the total, in heading type. `pct(-1)` is content
@@ -1382,7 +1401,9 @@ fn donut_legend(d: Signal<DonutData>) -> Node {
         gap = Space.Sm,
         justify = Align.Center,
     )) {
-        Each(d.get().names, fn(i, name) {
+        // The names stay in `d`: each row reads its own in place.
+        Each(select(fn() -> int { return d.get().names.len }), fn(i, _k) {
+            let name = d.get().names[i]
             return Row(Space.Exxs) {
                 Box(style = Style(
                     width = px(8),
@@ -1432,23 +1453,26 @@ fn chart_arm_areas(d: Signal<ChartData>, gw: Signal<int>, h: int) -> Node {
 }
 
 fn chart_col_bars(d: Signal<ChartData>, gw: Signal<int>, h: int) -> Node {
-    let x = d.peek()
+    let labels = d.peek().labels.len
+    let names = d.peek().names.len
     return Column(Space.Exs) {
-        chart_bars(d, x.labels.len, x.names.len, gw, h)
+        chart_bars(d, labels, names, gw, h)
     }
 }
 
 fn chart_col_lines(d: Signal<ChartData>, gw: Signal<int>, h: int, p: LineChartProps) -> Node {
-    let x = d.peek()
+    let labels = d.peek().labels.len
+    let names = d.peek().names.len
     return Column(Space.Exs) {
-        chart_lines(d, x.labels.len, x.names.len, gw, h, p)
+        chart_lines(d, labels, names, gw, h, p)
     }
 }
 
 fn chart_col_areas(d: Signal<ChartData>, gw: Signal<int>, h: int) -> Node {
-    let x = d.peek()
+    let labels = d.peek().labels.len
+    let names = d.peek().names.len
     return Column(Space.Exs) {
-        chart_areas(d, x.labels.len, x.names.len, gw, h)
+        chart_areas(d, labels, names, gw, h)
     }
 }
 
@@ -2028,7 +2052,7 @@ fn Sheet(open: Signal<bool>, p: SheetProps) -> Node {
 // --- tier B organisms: tree, shell, palette, notifications ---------------
 
 /** *True when `xs` holds `v`. */
-fn int_has(xs: []int, v: int) -> bool {
+fn int_has(xs: &[]int, v: int) -> bool {
     for i in 0..xs.len {
         if xs[i] == v {
             return true
@@ -2038,7 +2062,7 @@ fn int_has(xs: []int, v: int) -> bool {
 }
 
 /** *`xs` with `v` added, or removed if it was already there. */
-fn int_toggle(xs: []int, v: int) -> []int {
+fn int_toggle(xs: &[]int, v: int) -> []int {
     let mut out = []int {}
     let mut found = false
     for i in 0..xs.len {
@@ -2072,7 +2096,7 @@ struct TreeProps {
 }
 
 /** *A row is shown when every ancestor folder is open. Roots always are. */
-fn tree_shown(rows: []TreeItem, opened: []int, index: int) -> bool {
+fn tree_shown(rows: &[]TreeItem, opened: &[]int, index: int) -> bool {
     let mut p = rows[index].parent
     let mut guard = 0
     while p >= 0 && guard < 32 {
@@ -2085,7 +2109,7 @@ fn tree_shown(rows: []TreeItem, opened: []int, index: int) -> bool {
     return true
 }
 
-fn tree_visible(rows: []TreeItem, opened: []int) -> []int {
+fn tree_visible(rows: &[]TreeItem, opened: &[]int) -> []int {
     let mut out = []int {}
     for i in 0..rows.len {
         if tree_shown(rows, opened, i) {
@@ -2095,7 +2119,7 @@ fn tree_visible(rows: []TreeItem, opened: []int) -> []int {
     return out
 }
 
-fn tree_depth(rows: []TreeItem, index: int) -> int {
+fn tree_depth(rows: &[]TreeItem, index: int) -> int {
     let mut d = 0
     let mut p = rows[index].parent
     let mut guard = 0
@@ -2108,7 +2132,7 @@ fn tree_depth(rows: []TreeItem, index: int) -> int {
 }
 
 /** *A chevron is warranted when the row is marked `folder` or already has a child. */
-fn tree_folder(rows: []TreeItem, index: int) -> bool {
+fn tree_folder(rows: &[]TreeItem, index: int) -> bool {
     if index < 0 || index >= rows.len {
         return false
     }
@@ -2125,16 +2149,18 @@ fn tree_folder(rows: []TreeItem, index: int) -> bool {
 
 /** *Move the selection to the visible row `delta` steps away. */
 fn tree_move(visible: Signal<[]int>, selected: Signal<int>, delta: int) {
-    let vs = visible.get()
+    let cur = selected.get()
+    let len = visible.get().len
     let mut at = 0
-    for i in 0..vs.len {
-        if vs[i] == selected.get() {
+    for i in 0..len {
+        if visible.get()[i] == cur {
             at = i
         }
     }
     let n = at + delta
-    if n >= 0 && n < vs.len {
-        selected.set(vs[n])
+    if n >= 0 && n < len {
+        let next = visible.get()[n]
+        selected.set(next)
     }
 }
 
@@ -2144,16 +2170,17 @@ fn tree_noop(index: int) {
 }
 
 fn TreeRow(
-    rows: []TreeItem,
+    items: Signal<[]TreeItem>,
     visible: Signal<[]int>,
     selected: Signal<int>,
     open: Signal<[]int>,
     on_open: Option<fn(int)>,
     index: int
 ) -> Node {
-    let name = rows[index].label
-    let folder = tree_folder(rows, index)
-    let depth = tree_depth(rows, index)
+    // The rows stay in `items`: read in place, one statement at a time.
+    let name = items.get()[index].label
+    let folder = tree_folder(items.get(), index)
+    let depth = tree_depth(items.get(), index)
     let opened = result.some_or(on_open, tree_noop)
     // `toggle` runs from two key bindings and the chevron: intern it once
     // and wrap the id (a Copy) at each trigger, instead of moving one
@@ -2267,8 +2294,8 @@ fn Tree(
         role = "tree",
         label = tlabel,
     ) {
-        Each(visible.get(), fn(row, index) {
-            return TreeRow(items.get(), visible, selected, open, shared_pick(ton_open), index)
+        Each(visible, fn(row, index) {
+            return TreeRow(items, visible, selected, open, shared_pick(ton_open), index)
         })
     }
 }
@@ -2578,7 +2605,7 @@ struct Notice {
 }
 
 /** *`xs` plus `n`. */
-fn notice_plus(xs: []Notice, n: Notice) -> []Notice {
+fn notice_plus(xs: &[]Notice, n: Notice) -> []Notice {
     let mut out = []Notice {}
     for i in 0..xs.len {
         push(out, xs[i])
@@ -2588,7 +2615,7 @@ fn notice_plus(xs: []Notice, n: Notice) -> []Notice {
 }
 
 /** *`xs` without index `drop`. */
-fn notice_without(xs: []Notice, drop: int) -> []Notice {
+fn notice_without(xs: &[]Notice, drop: int) -> []Notice {
     let mut out = []Notice {}
     for i in 0..xs.len {
         if i != drop {
@@ -2663,12 +2690,13 @@ fn NoticeHistory(title: string, body: string) -> Node {
 /** *it into `history`. */
 /** *Move live notice `i` into the history. */
 fn notice_dismiss(live: Signal<[]Notice>, history: Signal<[]Notice>, i: int) {
-    let xs = peek(live)
-    if i < 0 || i >= xs.len {
+    if i < 0 || i >= peek(live).len {
         return
     }
-    history.set(notice_plus(peek(history), xs[i]))
-    live.set(notice_without(xs, i))
+    let gone = peek(live)[i]
+    let rest = notice_without(peek(live), i)
+    history.set(notice_plus(peek(history), gone))
+    live.set(rest)
 }
 
 fn NotificationCenter(live: Signal<[]Notice>, history: Signal<[]Notice>) -> Node {
@@ -2681,11 +2709,11 @@ fn NotificationCenter(live: Signal<[]Notice>, history: Signal<[]Notice>) -> Node
                 show.set(!show.get())
             })
         }
-        Each(live.get(), fn(i, n) {
+        Each(live, fn(i, n) {
             return Notification(n.title, n.body, n.tint, fn() { notice_dismiss(live, history, i) })
         })
         Show(when = show.get()) {
-            Each(history.get(), fn(i, n) {
+            Each(history, fn(i, n) {
                 return NoticeHistory(n.title, n.body)
             })
         }
@@ -2705,7 +2733,7 @@ struct CommandPaletteProps {
 }
 
 /** *Indices of `items` whose label contains `q`. */
-fn command_matches(items: []CommandItem, q: string) -> []int {
+fn command_matches(items: &[]CommandItem, q: string) -> []int {
     let mut out = []int {}
     for i in 0..items.len {
         if ci_has(items[i].label, q) {
@@ -2717,7 +2745,7 @@ fn command_matches(items: []CommandItem, q: string) -> []int {
 
 /** *One filtered command, with a section label when the group changes. */
 fn CommandRow(
-    items: []CommandItem,
+    items: Signal<[]CommandItem>,
     matches: Signal<[]int>,
     active: Signal<int>,
     row: int,
@@ -2725,14 +2753,16 @@ fn CommandRow(
     fire: Signal<int>,
     dismiss: Signal<bool>
 ) -> Node {
-    let sec = items[index].section
+    // Read in place from the palette's one list.
+    let sec = items.peek()[index].section
+    let label = items.peek()[index].label
     let mut lead = false
     if sec.len > 0 {
         if row == 0 {
             lead = true
         } else {
             let prev = matches.get()[row - 1]
-            lead = !fmt.eq(items[prev].section, sec)
+            lead = !fmt.eq(items.peek()[prev].section, sec)
         }
     }
     return Box(style = Style(direction = Direction.Column, gap = GAP_HAIR)) {
@@ -2762,9 +2792,9 @@ fn CommandRow(
                 dismiss.set(false)
             },
             role = "option",
-            label = items[index].label,
+            label = label,
         ) {
-            Text(items[index].label, style = Style(font = FONT_BODY, color = ink()))
+            Text(label, style = Style(font = FONT_BODY, color = ink()))
         }
     }
 }
@@ -2777,7 +2807,8 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
     let matches = signal([]int {})
     let active = signal(0)
     let input = ref()
-    let cmds = items
+    // One owner for the commands: the filter and every row read it by handle.
+    let cmds = signal(items)
     let choose = result.some_or(p.on_select, fn(index: int) { return })
     // `pick` runs from the Enter key and from a row click. Both triggers set
     // `fire` and close; one effect owns `pick` and runs it: a closure value
@@ -2795,18 +2826,19 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
         }
     })
     effect(|| {
-        let ms = command_matches(cmds, query.get())
+        let q = query.get()
+        let ms = command_matches(cmds.peek(), q)
+        let found = ms.len
         matches.set(ms)
-        if peek(active) >= ms.len {
-            active.set(if ms.len > 0 { 0 } else { -1 })
-        } else if peek(active) < 0 && ms.len > 0 {
+        if peek(active) >= found {
+            active.set(if found > 0 { 0 } else { -1 })
+        } else if peek(active) < 0 && found > 0 {
             active.set(0)
         }
     })
     fn key() {
         let k = current_key().key
-        let ms = peek(matches)
-        let n = ms.len
+        let n = peek(matches).len
         if k == Key.Escape {
             open.set(false)
         } else if k == Key.Down {
@@ -2822,7 +2854,8 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
         } else if k == Key.Enter {
             let a = peek(active)
             if a >= 0 && a < n {
-                fire.set(ms[a])
+                let chosen = peek(matches)[a]
+                fire.set(chosen)
                 open.set(false)
             }
         }
@@ -2869,7 +2902,7 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
                 )
             }
             Scroll(style = Style(width = pct(100), height = px(320))) {
-                Each(matches.get(), fn(row, index) {
+                Each(matches, fn(row, index) {
                     return CommandRow(cmds, matches, active, row, index, fire, open)
                 })
             }
@@ -2931,18 +2964,19 @@ fn carousel_shift(sources: Signal<[]string>, index: Signal<int>, frame_w: Signal
 
 /** *The source of the slide a carousel shows, or "" with no slides. */
 fn carousel_current(sources: Signal<[]string>, index: Signal<int>) -> string {
-    let list = sources.get()
-    if list.len == 0 {
+    // Read in place: the second signal read may not hold the first's value.
+    let n = sources.get().len
+    if n == 0 {
         return ""
     }
     let mut i = index.get()
     if i < 0 {
         i = 0
     }
-    if i >= list.len {
-        i = list.len - 1
+    if i >= n {
+        i = n - 1
     }
-    return list[i]
+    return sources.get()[i]
 }
 
 /** *The counter under a carousel: `"2 / 5"`, or "" with no slides. */
@@ -3217,6 +3251,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
 }/** *Header row: muted label cells above a hairline. Cells use zero basis + */
 /** *grow so columns split the row evenly and line up with `TableRow`. */
 fn TableHead(cols: []string) -> Node {
+    let cols_rows = signal(cols)
     return Column(Space.Exs) {
         // Same gutter as `TableRow`, so header and cells share column edges.
         Box(style = Style(
@@ -3225,7 +3260,7 @@ fn TableHead(cols: []string) -> Node {
             align = Align.Center,
             paddingX = Space.Exs,
         )) {
-            Each(cols, fn(i, t) {
+            Each(cols_rows, fn(i, t) {
                 return TableCell(t, 0, Align.Start, mute())
             })
         }
@@ -3270,7 +3305,7 @@ fn table_col_width(w: int) -> int {
 }
 
 /** *One cell: `width` 0 shares the row, `align` is `Align.*`. */
-fn TableCell(text: string, width: int, align: int, tint: string) -> Node {
+fn TableCell(text: fn() -> string, width: int, align: int, tint: string) -> Node {
     return Box(style = Style(
         width = if width <= 0 { pct(0) } else { px(table_col_width(width)) },
         grow = if width <= 0 { 1 } else { 0 },
@@ -3284,8 +3319,9 @@ fn TableCell(text: string, width: int, align: int, tint: string) -> Node {
 /** *Body row: cells under a hairline, foreground text. Pair with `TableHead`. */
 /** *`zebra` / `hover` / `on_click` are `TableRowProps`. */
 fn TableRow(cols: []string, p: TableRowProps) -> Node {
+    let cells = signal(cols)
     let shell = TableRowShell(p) {
-        Each(cols, fn(i, t) {
+        Each(cells, fn(i, t) {
             return TableCell(t, 0, Align.Start, ink())
         })
     }
@@ -3296,11 +3332,49 @@ fn TableRow(cols: []string, p: TableRowProps) -> Node {
 /** *Body row laid out by a `[]TableCol` spec: fixed widths and per-column */
 /** *alignment match the `TableCols` header. `cols` beyond `spec` share the */
 /** *row, start-aligned. */
-fn TableRowCols(cols: []string, spec: []TableCol, p: TableRowProps) -> Node {
+fn TableRowCols(cols: []string, spec: &[]TableCol, p: TableRowProps) -> Node {
+    return table_row_of(signal(cols), signal(table_cols_copy(spec)), p)
+}
+
+/** *Body row whose cells are read in place from the one list that owns them. */
+/** *`cell(i)` runs when that cell paints. Pair with */
+/** *`Each(select(fn() { return v.get().hits.len }), ...)` when the list is a */
+/** *field of `v`, so the field is not copied into the row. Column count and */
+/** *alignment come from `spec`, as in `TableRowCols`. `spec` is only read to */
+/** *copy those ints; the row does not keep it. */
+fn TableRowRead(cell: fn(int) -> string, spec: &[]TableCol, p: TableRowProps) -> Node {
+    let mut ws = []int {}
+    let mut als = []int {}
+    for i in 0..spec.len {
+        push(ws, spec[i].width)
+        push(als, spec[i].align)
+    }
+    return TableRowFrom(cell, signal(ws), signal(als), p)
+}
+
+/** *`TableRowRead` once the column widths have been copied out of the spec. */
+fn TableRowFrom(cell: fn(int) -> string, widths: Signal<[]int>, aligns: Signal<[]int>, p: TableRowProps) -> Node {
+    // One owner for `cell`: interned once, owned by the scope being built;
+    // each cell's text thunk runs it by id.
+    let cell_id = share_cell(cell)
     let shell = TableRowShell(p) {
-        Each(cols, fn(i, t) {
-            let w = if i < spec.len { spec[i].width } else { 0 }
-            let al = if i < spec.len { spec[i].align } else { Align.Start }
+        Each(widths, fn(i, w) {
+            let al = if i < aligns.get().len { aligns.get()[i] } else { Align.Start }
+            return TableCell(fn() -> string { return shared_cell_at(cell_id, i) }, w, al, ink())
+        })
+    }
+    Separator()
+    return shell
+}
+
+/** *`TableRowCols` over handles: the cells and the column spec stay with */
+/** *their one owner (`Table` hands every row the same spec). */
+fn table_row_of(cells: Signal<[]string>, widths: Signal<[]TableCol>, p: TableRowProps) -> Node {
+    let shell = TableRowShell(p) {
+        Each(cells, fn(i, t) {
+            let n = widths.peek().len
+            let w = if i < n { widths.peek()[i].width } else { 0 }
+            let al = if i < n { widths.peek()[i].align } else { Align.Start }
             return TableCell(t, w, al, ink())
         })
     }
@@ -3325,9 +3399,12 @@ fn rows_in_order<T>(a: &[]T, b: &[]T, cells: &fn(T) -> []string) -> bool {
 /** *Resolved at click time: a sort moves the row node, so the index it was */
 /** *built with is not where it sits now. */
 fn table_index_of<T>(rows: Signal<[]T>, cells: &fn(T) -> []string, k: string) -> int {
-    let xs = rows.get()
-    for i in 0..xs.len {
-        if fmt.eq(cells_key(cells(xs[i])), k) {
+    // By index: `cells` is caller code, so no reference into the store is
+    // held across it.
+    let n = rows.get().len
+    for i in 0..n {
+        let item = rows.get()[i]
+        if fmt.eq(cells_key(cells(item)), k) {
             return i
         }
     }
@@ -3353,7 +3430,7 @@ struct TableProps {
 /** *the sort (the third click) leaves the rows where the last column put them. */
 /** *`zebra` / `hover` / `on_pick` go to every row. A long list wants */
 /** *`VirtualTable` (windowed) instead. */
-fn Table<T>(spec: []TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: TableProps) -> Node {
+fn Table<T>(spec: &[]TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: TableProps) -> Node {
     let sort_set = p.sort.tag == OptionTag.Some
     let sort = result.some_or(p.sort, no_signal())
     let zebra = p.zebra
@@ -3361,44 +3438,57 @@ fn Table<T>(spec: []TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: Ta
     // One owner for `cells`: an interned mapper over the rows by index, owned
     // by this table. The sort and every row read it by id.
     let mapper = share_handler(result.some(fn() {
-        let xs = peek(rows)
-        if table_cells_row >= 0 && table_cells_row < xs.len {
-            table_cells_out = cells(xs[table_cells_row])
+        if table_cells_row >= 0 && table_cells_row < peek(rows).len {
+            let item = peek(rows)[table_cells_row]
+            table_cells_out = cells(item)
         }
     }))
     let pick = share_pick(p.on_pick)
 
     effect(|| {
         if sort_set {
-            let cur = rows.get()
-            let order = table_sort_order(mapper, cur.len, sort.get())
+            let n = rows.get().len
+            let order = table_sort_order(mapper, n, sort.get())
             if !is_identity(order) {
                 let mut next = []T {}
                 for i in 0..order.len {
-                    push(next, cur[order[i]])
+                    push(next, peek(rows)[order[i]])
                 }
                 rows.set(next)
             }
         }
     })
 
+    // The header gets its own (Copy) column spec; every row reads one handle.
+    let head_spec = table_cols_copy(spec)
+    let row_spec = signal(table_cols_copy(spec))
     // One top-level child per item, so `Each` can reorder rows.
     return Box(style = Style(direction = Direction.Column, gap = 0), role = "table") {
-        TableCols(spec, sort = p.sort)
-        Each(rows.get(), fn(i: int, t: T) {
+        TableCols(&head_spec, sort = p.sort)
+        Each(rows, fn(i: int, t: T) {
             let row_cells = table_cells_at(mapper, i)
-            let key = cells_key(row_cells)
+            let key = cells_key(&row_cells)
+            let cells_of_row = signal(row_cells)
             return Column(0) {
                 if pick != 0 {
-                    TableRowCols(row_cells, spec, zebra = zebra, hover = hover, on_click = fn() {
+                    table_row_of(cells_of_row, row_spec, zebra = zebra, hover = hover, on_click = fn() {
                         emit_with(shared_pick(pick), table_row_index(mapper, rows, key))
                     })
                 } else {
-                    TableRowCols(row_cells, spec, zebra = zebra, hover = hover)
+                    table_row_of(cells_of_row, row_spec, zebra = zebra, hover = hover)
                 }
             }
         })
     }
+}
+
+/** *A row's own copy of the column spec: a `TableCol` is Copy, the list is not. */
+fn table_cols_copy(spec: &[]TableCol) -> []TableCol {
+    let mut out = []TableCol {}
+    for i in 0..spec.len {
+        push(out, spec[i])
+    }
+    return out
 }
 
 /** *The row a table's mapper reads next, and the cells it read. */
@@ -3410,9 +3500,7 @@ fn table_cells_at(mapper: int, i: int) -> []string {
     table_cells_row = i
     table_cells_out = []string {}
     invoke_fn(mapper)
-    let out = table_cells_out
-    table_cells_out = []string {}
-    return out
+    return take(table_cells_out)
 }
 
 /** *Where the row whose cells key is `k` sits now, or -1. */
@@ -3449,7 +3537,7 @@ fn table_sort_order(mapper: int, n: int, sort: int) -> []int {
 }
 
 /** *`order` leaves every row where it is. */
-fn is_identity(order: []int) -> bool {
+fn is_identity(order: &[]int) -> bool {
     for i in 0..order.len {
         if order[i] != i {
             return false

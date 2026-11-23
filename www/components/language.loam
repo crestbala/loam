@@ -364,7 +364,7 @@ fn Functions() -> Node {
             zui.SectionHeader(
                 "Generics",
                 "A value binds the parameter",
-                "A type parameter is inferred from a value argument. It is not inferred from the return type alone. Each widget takes fn() -> []T so the slice is read again when the signal changes.",
+                "A type parameter is inferred from a value argument. It is not inferred from the return type alone. Each widget takes Signal<[]T> so the list has one owner and is read in place.",
             )
             prose.CodeBlock([]string {
                 "fn first(items: []int) -> int {",

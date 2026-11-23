@@ -31,13 +31,14 @@
 //   concrete `Key`, not in `K`.
 //
 // String lookups compare keys **by content**, never by pointer — see `hash_str`.
-// To change a value in place — push onto a `[]int` stored under a key, say —
-// find its slot and write through it, with no get/put copy:
+// A value is Copy: `get` hands one back and every empty slot holds `absent`.
+// To keep a list under a key, store an index into the one list of lists and
+// push through it, with no copy:
 //
 // ```
-// let s = m.find(key_int(id))
+// let s = m.get(key_int(id))
 // if s >= 0 {
-//     push(m.entries[s].value, 7)
+//     push(lists[s], 7)
 // }
 // ```
 

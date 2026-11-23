@@ -37,7 +37,7 @@ fn build(code: string, dates: []int, navs: []i64) -> NavSeries {
     return NavSeries { code: code, dates: d, navs: p }
 }
 
-fn len(s: NavSeries) -> int {
+fn len(s: &NavSeries) -> int {
     return s.dates.len
 }
 
@@ -46,7 +46,7 @@ fn len(s: NavSeries) -> int {
 /** *A walk-forward fold is this slice: the train window, the test window, or */
 /** *the two joined so a test-window average can see the train bars. Copying */
 /** *keeps the caller's series intact. */
-fn window(s: NavSeries, from: int, to: int) -> NavSeries {
+fn window(s: &NavSeries, from: int, to: int) -> NavSeries {
     let mut a = from
     let mut b = to
     if a < 0 {
@@ -71,7 +71,7 @@ fn window(s: NavSeries, from: int, to: int) -> NavSeries {
 
 /** *Calendar days from the previous bar into bar `i`. `0` at the first bar */
 /** *and whenever either date is not a date. */
-fn step_days(dates: []int, i: int) -> int {
+fn step_days(dates: &[]int, i: int) -> int {
     if i <= 0 || i >= dates.len {
         return 0
     }
@@ -83,6 +83,6 @@ fn step_days(dates: []int, i: int) -> int {
 /** *A weekend is three days and a long weekend is four or five. Six is a */
 /** *missing NAV, which is the gap the ingest layer flags. Indicators refuse */
 /** *to read across it unless the caller says it has been acknowledged. */
-fn is_gap(dates: []int, i: int) -> bool {
+fn is_gap(dates: &[]int, i: int) -> bool {
     return step_days(dates, i) > 5
 }

@@ -59,9 +59,9 @@ fn main() {
     let mut base = []Job {}
     push(base, Job { name: "zed", qty: 2 })
     push(base, Job { name: "amy", qty: 9 })
-    let jobs = zeus.signal(base)
+    let jobs = zeus.signal([]Job { Job { name: "zed", qty: 2 }, Job { name: "amy", qty: 9 } })
     zeus.effect(|| {
-        jobs.set(zui.sort_cells(base, cells, vsort.get()))
+        jobs.set(zui.sort_cells(&base, cells, vsort.get()))
     })
 
     zeus.root(zui.Column(8) {

@@ -17,6 +17,10 @@ let mut gen: Signal<int> = Signal { id: 0 }
 /** *The focused stock as one value: the page binds to it (`MatchBy` on the */
 /** *state), and every field it shows updates in place when this is written. */
 let mut focus_view: Signal<StockView> = Signal { id: 0 }
+/** *The focused stock's lists, each its one owner: the close chart and the */
+/** *stat card triples. */
+let mut focus_chart: Signal<ChartData> = Signal { id: 0 }
+let mut focus_stats: Signal<[]string> = Signal { id: 0 }
 let mut range_sel: Signal<int> = Signal { id: 0 }
 let mut search_input: Signal<string> = Signal { id: 0 }
 let mut search_gen: Signal<int> = Signal { id: 0 }
@@ -45,11 +49,7 @@ let mut focus_name = ""
 let mut focus_isin = ""
 let mut focus_dates = []int {}
 let mut focus_paise = []i64 {}
-let mut chart_labels = []string {}
-let mut chart_names = []string {}
-let mut chart_vals = []int {}
 let mut chart_decimals = 0
-let mut stat_texts = []string {}
 
 let mut status_state = 0
 let mut status_line = ""
@@ -70,9 +70,7 @@ struct StockView {
     sym: string,
     name: string,
     isin: string,
-    chart: ChartData,
     decimals: int,
-    stats: []string,
 }
 
 fn view() -> Signal<StockView> {
@@ -90,10 +88,26 @@ fn publish_view() {
         sym: focus_sym,
         name: focus_name,
         isin: focus_isin,
-        chart: ChartData { labels: chart_labels, names: chart_names, vals: chart_vals },
         decimals: chart_decimals,
-        stats: stat_texts,
     })
+}
+
+fn chart() -> Signal<ChartData> {
+    return focus_chart
+}
+
+/** *Label, value, caption triples for the stat cards. */
+fn stats() -> Signal<[]string> {
+    return focus_stats
+}
+
+/** *Hand the focused stock's new lists to their signals. */
+fn set_lists(chart: ChartData, stats: []string) {
+    if focus_chart.id == 0 {
+        return
+    }
+    focus_chart.set(chart)
+    focus_stats.set(stats)
 }
 
 fn started() -> bool {
@@ -187,7 +201,7 @@ fn bump_data() {
     }
 }
 
-fn copy_strs(xs: []string) -> []string {
+fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < xs.len {
@@ -197,7 +211,15 @@ fn copy_strs(xs: []string) -> []string {
     return out
 }
 
-fn copy_ints(xs: []int) -> []int {
+fn copy_i64s(xs: &[]i64) -> []i64 {
+    let mut out = []i64 {}
+    for i in 0..xs.len {
+        push(out, xs[i])
+    }
+    return out
+}
+
+fn copy_ints(xs: &[]int) -> []int {
     let mut out = []int {}
     let mut i = 0
     while i < xs.len {
@@ -317,11 +339,8 @@ fn hit_cells(i: int) -> []string {
 // --- one chart ----------------------------------------------------------
 
 fn clear_chart() {
-    chart_labels = []string {}
-    chart_names = []string {}
-    chart_vals = []int {}
     chart_decimals = 0
-    stat_texts = []string {}
+    set_lists(ChartData { labels: []string {}, names: []string {}, vals: []int {} }, []string {})
 }
 
 /** *The stock page. `0` loading, `1` loaded, `2` not cached, `3` server down. */
@@ -389,7 +408,7 @@ fn publish() {
     if focus_state != 1 {
         return
     }
-    let s = series.build(focus_sym, focus_dates, focus_paise)
+    let s = series.build(focus_sym, copy_ints(&focus_dates), copy_i64s(&focus_paise))
     let mut which = 2
     if range_sel.id != 0 {
         which = range_sel.get()
@@ -400,12 +419,12 @@ fn publish() {
     if bars > 0 {
         last = s.dates[bars - 1]
     }
-    let chart = present.price_chart(s, "Close", 0, 0, present.range_from(last, which), []int {})
-    chart_labels = chart.labels
-    chart_names = chart.names
-    chart_vals = chart.vals
+    let mut chart = present.price_chart(s, "Close", 0, 0, present.range_from(last, which), []int {})
     chart_decimals = chart.decimals
-    stat_texts = present.close_cells(s)
+    set_lists(
+        ChartData { labels: take(chart.labels), names: take(chart.names), vals: take(chart.vals) },
+        present.close_cells(s),
+    )
     bump()
 }
 
@@ -433,24 +452,8 @@ fn isin() -> string {
     return focus_isin
 }
 
-fn labels() -> []string {
-    return chart_labels
-}
-
-fn names() -> []string {
-    return chart_names
-}
-
-fn vals() -> []int {
-    return chart_vals
-}
-
 fn decimals() -> int {
     return chart_decimals
-}
-
-fn stat_cells() -> []string {
-    return stat_texts
 }
 
 // --- the stock cache on the Data page -------------------------------------
@@ -468,7 +471,7 @@ fn status_text() -> string {
 }
 
 fn status_stats() -> []string {
-    return status_cells
+    return copy_strs(&status_cells)
 }
 
 fn reject_count() -> int {
@@ -476,7 +479,7 @@ fn reject_count() -> int {
 }
 
 fn reject_rows() -> []string {
-    return reject_lines
+    return copy_strs(&reject_lines)
 }
 
 fn walk_text() -> string {
@@ -634,10 +637,10 @@ fn start() {
     }
     gen = zeus.signal(0)
     focus_view = zeus.signal(StockView {
-        state: 0, sym: "", name: "", isin: "",
-        chart: ChartData { labels: []string {}, names: []string {}, vals: []int {} },
-        decimals: 0, stats: []string {},
+        state: 0, sym: "", name: "", isin: "", decimals: 0,
     })
+    focus_chart = zeus.signal(ChartData { labels: []string {}, names: []string {}, vals: []int {} })
+    focus_stats = zeus.signal([]string {})
     range_sel = zeus.signal(2)
     search_input = zeus.signal("")
     search_gen = zeus.signal(0)

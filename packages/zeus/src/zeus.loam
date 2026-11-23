@@ -3,7 +3,7 @@
 // Widgets are `Box` / `Text` / `Button` / `Input` / `Grid` / `Overlay` /
 // `Scroll` / `Svg` / `Show` / `Each` / `VirtualList` / `VirtualTable` /
 // `App`. Hierarchy is a trailing block. Lists: one `Each(items, build)` for
-// fixed arrays and signal reads alike (`Each(todos.get(), Row)`),
+// fixed arrays and signal reads alike (`Each(todos, Row)`),
 // with `push_item` / `insert_item` on a `zeus.signal([]T {})`. Windowed lists
 // (`VirtualList`, `VirtualTable`) render visible rows only; table rows and
 // columns are structs.

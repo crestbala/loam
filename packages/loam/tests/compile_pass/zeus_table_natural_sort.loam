@@ -21,7 +21,7 @@ fn id(s: string) -> string {
     return s
 }
 
-fn joined(xs: []string) -> string {
+fn joined(xs: &[]string) -> string {
     let mut out = ""
     for i in 0..xs.len {
         if i > 0 {
@@ -33,7 +33,7 @@ fn joined(xs: []string) -> string {
     return out
 }
 
-fn sorted(xs: []string, desc: bool) -> string {
+fn sorted(xs: &[]string, desc: bool) -> string {
     return joined(zui.sort_by(xs, id, desc))
 }
 
@@ -58,7 +58,7 @@ fn check(name: string, want: []string) {
             push(mixed, want[i])
         }
     }
-    let mut starts = [][]string { want, rev, mixed }
+    let mut starts = [][]string { rev, mixed }
     for r in 1..n {
         let mut rot = []string {}
         for i in 0..n {
@@ -66,7 +66,7 @@ fn check(name: string, want: []string) {
         }
         push(starts, rot)
     }
-    let asc = joined(want)
+    let asc = joined(&want)
     let mut desc_list = []string {}
     let mut empties = []string {}
     for i in 0..n {
@@ -80,15 +80,16 @@ fn check(name: string, want: []string) {
     for i in 0..empties.len {
         push(desc_list, empties[i])
     }
-    let desc = joined(desc_list)
+    let desc = joined(&desc_list)
+    push(starts, want)
     for k in 0..starts.len {
-        let got = sorted(starts[k], false)
+        let got = sorted(&starts[k], false)
         if !fmt.eq(got, asc) {
             fmt.println("  want", asc)
             fmt.println("  got ", got)
         }
         must(fmt.eq(got, asc), "{{name}}: ascending from start {{k}}")
-        must(fmt.eq(sorted(starts[k], true), desc), "{{name}}: descending from start {{k}}")
+        must(fmt.eq(sorted(&starts[k], true), desc), "{{name}}: descending from start {{k}}")
     }
 }
 

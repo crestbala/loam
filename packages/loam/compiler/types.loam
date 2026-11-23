@@ -404,7 +404,11 @@ fn is_copy_except(t: int, linear: &[]string) -> bool {
     if k == TK.Ptr {
         return TYPES[t].is_mut == 0
     }
-    if k == TK.Array || k == TK.Vec {
+    // A `[]T` has one owner: it moves, and a read borrows.
+    if k == TK.Vec {
+        return false
+    }
+    if k == TK.Array {
         return is_copy_except(TYPES[t].elem, linear)
     }
     if k == TK.Struct {

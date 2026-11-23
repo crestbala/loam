@@ -8,14 +8,16 @@ import "../components/present.loam" as present
 import "../core/backtest.loam"
 import "../core/series.loam"
 
-fn bars(navs: []i64) -> NavSeries {
+fn bars(navs: &[]i64) -> NavSeries {
     let mut dates = []int {}
+    let mut own = []i64 {}
     let mut i = 0
     while i < navs.len {
         push(dates, date.from_days(date.to_days(20260101) + i))
+        push(own, navs[i])
         i = i + 1
     }
-    return series.build("1001", dates, navs)
+    return series.build("1001", dates, own)
 }
 
 fn ramp() -> NavSeries {
