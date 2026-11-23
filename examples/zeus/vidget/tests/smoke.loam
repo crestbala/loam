@@ -2,15 +2,16 @@
 //
 //   ZEUS_HEADLESS=1 ./bin/loamc test examples/zeus/vidget/app.loam
 
+import "std:str"
 import "std:test"
 import "../server/extract.loam"
 import "../server/hls.loam"
-import "../server/text.loam"
+import "../server/values.loam"
 
 #[test]
 fn attr_matches_whole_keys() {
     let l = "#EXT-X-STREAM-INF:AVERAGE-BANDWIDTH=10,BANDWIDTH=20,RESOLUTION=640x360,CODECS=\"a,b\""
-    assert_eq_int(text.to_int(hls.attr(l, "BANDWIDTH")), 20)
+    assert_eq_int(values.to_int(hls.attr(l, "BANDWIDTH")), 20)
     assert(hls.attr(l, "CODECS") == "a,b")
     assert_eq_int(hls.res_h(hls.attr(l, "RESOLUTION")), 360)
 }
@@ -33,7 +34,7 @@ fn localize_rewrites_key_and_segments() {
     assert_eq_int(l.urls.len, 3)
     assert(l.urls[0] == "https://cdn.test/k.key")
     assert(l.names[1] == "v00000.ts")
-    assert(text.contains(l.local, "URI=\"vkey0.key\""))
+    assert(str.contains(l.local, "URI=\"vkey0.key\""))
     assert(!l.live)
 }
 
@@ -49,7 +50,7 @@ fn page_finds_escaped_stream_and_meta() {
 
 #[test]
 fn shell_quote_closes_quotes() {
-    assert(text.shell_quote("it's") == "'it'\\''s'")
+    assert(str.shell_quote("it's") == "'it'\\''s'")
 }
 
 #[test]
@@ -60,8 +61,8 @@ fn page_prefers_highest_player_rendition() {
     assert(x.media[0] == "https://cdn.test/get_file/1/c/10_1080p.mp4/?t=3")
     assert(x.media[1] == "https://cdn.test/get_file/1/b/10_720p.mp4/?t=2")
     assert(x.media[2] == "https://cdn.test/get_file/1/a/10.mp4/?t=1")
-    assert(text.url_ext(x.media[0]) == "mp4")
-    assert(text.url_file(x.media[0]) == "10_1080p.mp4")
+    assert(values.url_ext(x.media[0]) == "mp4")
+    assert(values.url_file(x.media[0]) == "10_1080p.mp4")
 }
 
 #[test]
@@ -75,18 +76,18 @@ fn page_resolves_relative_source_tags() {
 
 #[test]
 fn replace_is_exact() {
-    assert(text.replace("a\\/b\\/c", "\\/", "/") == "a/b/c")
-    assert(text.replace("aaa", "aa", "b") == "ba")
+    assert(str.replace_all("a\\/b\\/c", "\\/", "/") == "a/b/c")
+    assert(str.replace_all("aaa", "aa", "b") == "ba")
 }
 
 #[test]
 fn aria_readout_reads_the_last_progress_line() {
-    let ls = text.lines(text.replace(
+    let ls = str.lines(str.replace_all(
         "[#be93c8 144KiB/629MiB(0%) CN:16 DL:504KiB ETA:21m16s]\r[#be93c8 178MiB/629MiB(28%) CN:16 DL:5.4MiB ETA:1m23s]\n",
         "\r",
         "\n",
     ))
-    let r = text.aria_readout(ls)
+    let r = values.aria_readout(ls)
     assert(r.ok)
     assert_eq_int(r.done_kib, 178 * 1024)
     assert_eq_int(r.total_kib, 629 * 1024)
@@ -97,9 +98,9 @@ fn aria_readout_reads_the_last_progress_line() {
 #[test]
 fn aria_readout_without_a_line_is_not_ok() {
     assert(
-        !text.aria_readout(text.lines("aria2 will resume download if the transfer is restarted.\n")).ok,
+        !values.aria_readout(str.lines("aria2 will resume download if the transfer is restarted.\n")).ok,
     )
-    assert_eq_int(text.clock_secs("1h2m3s"), 3723)
-    assert_eq_int(text.size_kib("1.5GiB"), 1048576 + 5 * 104857)
-    assert_eq_int(text.size_kib("2048B"), 2)
+    assert_eq_int(values.clock_secs("1h2m3s"), 3723)
+    assert_eq_int(values.size_kib("1.5GiB"), 1048576 + 5 * 104857)
+    assert_eq_int(values.size_kib("2048B"), 2)
 }

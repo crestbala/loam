@@ -260,7 +260,7 @@ fn days_between(a: int, b: int) -> int {
 /** *Compared case-insensitively: AMFI writes `Mar`, but a hand-edited cache or a */
 /** *differently-cased export should not be a parse failure for a cosmetic */
 /** *reason. */
-fn month_index(s: string) -> int {
+fn month_index(s: &string) -> int {
     if s.len < 3 {
         return -1
     }
@@ -269,7 +269,7 @@ fn month_index(s: string) -> int {
     let c = lower(s[2])
     let mut i = 0
     while i < 12 {
-        let nm = MONTHS[i]
+        let nm = &MONTHS[i]
         if lower(nm[0]) == a && lower(nm[1]) == b && lower(nm[2]) == c {
             return i
         }
@@ -297,7 +297,7 @@ fn lower(ch: int) -> int {
 /** *The shape is fixed: two digits, a separator, three letters, a separator, */
 /** *four digits. AMFI has used it for years and a looser parser would only make */
 /** *a malformed row look like a good one. */
-fn parse_amfi(s: string) -> int {
+fn parse_amfi(s: &string) -> int {
     // 11 bytes: "31-Mar-2026".
     if s.len != 11 {
         return INVALID
@@ -326,7 +326,7 @@ fn parse_amfi(s: string) -> int {
 }
 
 /** *Two decimal digits at `at`, or -1 if either byte is not a digit. */
-fn digits2(s: string, at: int) -> int {
+fn digits2(s: &string, at: int) -> int {
     if at + 1 >= s.len {
         return -1
     }
@@ -339,7 +339,7 @@ fn digits2(s: string, at: int) -> int {
 }
 
 /** *Four decimal digits at `at`, or -1 if any byte is not a digit. */
-fn digits4(s: string, at: int) -> int {
+fn digits4(s: &string, at: int) -> int {
     if at + 3 >= s.len {
         return -1
     }
@@ -360,7 +360,7 @@ fn digits4(s: string, at: int) -> int {
 /** */
 /** *`string` is bytes and indexable, but there is no slice operator that returns */
 /** *a string, so this is the one-liner every parser in the tree carries. */
-fn slice(s: string, from: int, to: int) -> string {
+fn slice(s: &string, from: int, to: int) -> string {
     let mut b = []int {}
     let mut i = from
     while i < to {
@@ -501,7 +501,7 @@ fn fmt_iso(ymd: int) -> string {
 }
 
 /** *Parse `YYYY-MM-DD` back into `YYYYMMDD`, for a URL segment or a config file. */
-fn parse_iso(s: string) -> int {
+fn parse_iso(s: &string) -> int {
     if s.len != 10 {
         return INVALID
     }

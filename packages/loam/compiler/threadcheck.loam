@@ -79,7 +79,7 @@ fn in_worker_seam_ok(cname: string) -> bool {
 }
 
 fn is_module_global(decl: int) -> bool {
-    return decl != ast.NONE && map.get(&mut MODULE_GLOBALS, map.key_int(decl)) != 0
+    return decl != ast.NONE && map.get_int(MODULE_GLOBALS, decl) != 0
 }
 
 /** *A bodyless fn of the std seam: its body is C. */
@@ -121,8 +121,8 @@ fn walk_args(call: int) {
 
 /** *Check a fn decl's body in worker mode, once. */
 fn walk_fn_once(fn_decl: int) {
-    if map.get(&mut WALKED, map.key_int(fn_decl)) == 0 {
-        map.put(&mut WALKED, map.key_int(fn_decl), 1)
+    if map.get_int(WALKED, fn_decl) == 0 {
+        map.put_int(&mut WALKED, fn_decl, 1)
         worker_walk(ast.NODES[fn_decl].b)
     }
 }
@@ -411,7 +411,7 @@ fn threadcheck_modules(module_names: &[]string, roots: &[]int) -> int {
             // An immutable binding of plain data (`ir.static_data`: a number,
             // a string, a table) is no state: it is written into the binary.
             if ast.NODES[decl].kind == Kind.Var && (ast.NODES[decl].op != 0 || !ir.static_data(ast.NODES[decl].b)) {
-                map.put(&mut MODULE_GLOBALS, map.key_int(decl), 1)
+                map.put_int(&mut MODULE_GLOBALS, decl, 1)
             }
         }
     }

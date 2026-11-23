@@ -31,14 +31,14 @@ fn is_digit(c: int) -> bool {
 fn slice(s: &string, a: int, b: int) -> string {}
 
 /** *Everything from byte `a` on. */
-fn slice_from(s: string, a: int) -> string {
+fn slice_from(s: &string, a: int) -> string {
     return slice(s, a, s.len)
 }
 
 // --- search -------------------------------------------------------------------
 
 /** *True when `needle` occurs in `s` at byte `at`. */
-fn has_at(s: string, needle: string, at: int) -> bool {
+fn has_at(s: &string, needle: &string, at: int) -> bool {
     if at < 0 || at + needle.len > s.len {
         return false
     }
@@ -50,17 +50,17 @@ fn has_at(s: string, needle: string, at: int) -> bool {
     return true
 }
 
-fn starts_with(s: string, prefix: string) -> bool {
+fn starts_with(s: &string, prefix: &string) -> bool {
     return has_at(s, prefix, 0)
 }
 
-fn ends_with(s: string, suffix: string) -> bool {
+fn ends_with(s: &string, suffix: &string) -> bool {
     return has_at(s, suffix, s.len - suffix.len)
 }
 
 /** *First index of `needle` at or after `from`, or -1. An empty needle is found */
 /** *at `from` (clamped into the string). */
-fn index_from(s: string, needle: string, from: int) -> int {
+fn index_from(s: &string, needle: &string, from: int) -> int {
     let mut i = from
     if i < 0 {
         i = 0
@@ -78,12 +78,12 @@ fn index_from(s: string, needle: string, from: int) -> int {
 }
 
 /** *First index of `needle`, or -1. */
-fn index_of(s: string, needle: string) -> int {
+fn index_of(s: &string, needle: &string) -> int {
     return index_from(s, needle, 0)
 }
 
 /** *Last index of `needle`, or -1. An empty needle is found at `s.len`. */
-fn last_index_of(s: string, needle: string) -> int {
+fn last_index_of(s: &string, needle: &string) -> int {
     let mut i = s.len - needle.len
     while i >= 0 {
         if has_at(s, needle, i) {
@@ -95,7 +95,7 @@ fn last_index_of(s: string, needle: string) -> int {
 }
 
 /** *First index of byte `c`, or -1. */
-fn index_of_byte(s: string, c: int) -> int {
+fn index_of_byte(s: &string, c: int) -> int {
     for i in 0..s.len {
         if s[i] == c {
             return i
@@ -105,7 +105,7 @@ fn index_of_byte(s: string, c: int) -> int {
 }
 
 /** *Last index of byte `c`, or -1. */
-fn last_index_of_byte(s: string, c: int) -> int {
+fn last_index_of_byte(s: &string, c: int) -> int {
     let mut i = s.len - 1
     while i >= 0 {
         if s[i] == c {
@@ -116,12 +116,12 @@ fn last_index_of_byte(s: string, c: int) -> int {
     return -1
 }
 
-fn contains(s: string, needle: string) -> bool {
+fn contains(s: &string, needle: &string) -> bool {
     return index_of(s, needle) >= 0
 }
 
 /** *Non-overlapping occurrences of `needle`; 0 for an empty needle. */
-fn count(s: string, needle: string) -> int {
+fn count(s: &string, needle: &string) -> int {
     if needle.len == 0 {
         return 0
     }
@@ -136,7 +136,7 @@ fn count(s: string, needle: string) -> int {
 
 // --- trimming -------------------------------------------------------------------
 
-fn trim_start(s: string) -> string {
+fn trim_start(s: &string) -> string {
     let mut a = 0
     while a < s.len && is_space(s[a]) {
         a += 1
@@ -144,7 +144,7 @@ fn trim_start(s: string) -> string {
     return slice(s, a, s.len)
 }
 
-fn trim_end(s: string) -> string {
+fn trim_end(s: &string) -> string {
     let mut b = s.len
     while b > 0 && is_space(s[b - 1]) {
         b -= 1
@@ -153,7 +153,7 @@ fn trim_end(s: string) -> string {
 }
 
 /** *`s` without leading and trailing ASCII whitespace. */
-fn trim(s: string) -> string {
+fn trim(s: &string) -> string {
     let mut a = 0
     let mut b = s.len
     while a < b && is_space(s[a]) {
@@ -166,7 +166,7 @@ fn trim(s: string) -> string {
 }
 
 /** *True when `s` is empty or only whitespace. */
-fn is_blank(s: string) -> bool {
+fn is_blank(s: &string) -> bool {
     for i in 0..s.len {
         if !is_space(s[i]) {
             return false
@@ -176,24 +176,24 @@ fn is_blank(s: string) -> bool {
 }
 
 /** *`s` without `prefix`, or `s` unchanged when it does not start with it. */
-fn strip_prefix(s: string, prefix: string) -> string {
+fn strip_prefix(s: &string, prefix: &string) -> string {
     if starts_with(s, prefix) {
         return slice(s, prefix.len, s.len)
     }
-    return s
+    return "{{s}}"
 }
 
 /** *`s` without `suffix`, or `s` unchanged when it does not end with it. */
-fn strip_suffix(s: string, suffix: string) -> string {
+fn strip_suffix(s: &string, suffix: &string) -> string {
     if ends_with(s, suffix) {
         return slice(s, 0, s.len - suffix.len)
     }
-    return s
+    return "{{s}}"
 }
 
 /** *`s` with every trailing byte `c` removed, but never down to empty: a lone */
 /** *`/` stays `/`. */
-fn trim_end_byte(s: string, c: int) -> string {
+fn trim_end_byte(s: &string, c: int) -> string {
     let mut b = s.len
     while b > 1 && s[b - 1] == c {
         b -= 1
@@ -203,7 +203,7 @@ fn trim_end_byte(s: string, c: int) -> string {
 
 // --- case -------------------------------------------------------------------------
 
-fn to_upper(s: string) -> string {
+fn to_upper(s: &string) -> string {
     let mut x = []int {}
     for i in 0..s.len {
         let c = s[i]
@@ -212,7 +212,7 @@ fn to_upper(s: string) -> string {
     return string_from_bytes(x)
 }
 
-fn to_lower(s: string) -> string {
+fn to_lower(s: &string) -> string {
     let mut x = []int {}
     for i in 0..s.len {
         let c = s[i]
@@ -222,7 +222,7 @@ fn to_lower(s: string) -> string {
 }
 
 /** *ASCII case-insensitive equality. */
-fn eq_fold(a: string, b: string) -> bool {
+fn eq_fold(a: &string, b: &string) -> bool {
     if a.len != b.len {
         return false
     }
@@ -241,10 +241,10 @@ fn eq_fold(a: string, b: string) -> bool {
 /** *The pieces of `s` between occurrences of `sep`. `split("a,,b", ",")` is */
 /** *`["a", "", "b"]`; an empty `s` gives one empty piece; an empty `sep` gives */
 /** *`[s]`. */
-fn split(s: string, sep: string) -> []string {
+fn split(s: &string, sep: &string) -> []string {
     let mut out = []string {}
     if sep.len == 0 {
-        push(out, s)
+        push(out, "{{s}}")
         return out
     }
     let mut start = 0
@@ -269,7 +269,7 @@ fn lines(s: string) -> []string {
 }
 
 /** *`parts` with `sep` between each pair. */
-fn join(parts: &[]string, sep: string) -> string {
+fn join(parts: &[]string, sep: &string) -> string {
     let mut x = []int {}
     for i in 0..parts.len {
         if i > 0 {
@@ -277,7 +277,7 @@ fn join(parts: &[]string, sep: string) -> string {
                 push(x, sep[k])
             }
         }
-        let p = parts[i]
+        let p = &parts[i]
         for k in 0..p.len {
             push(x, p[k])
         }
@@ -287,9 +287,9 @@ fn join(parts: &[]string, sep: string) -> string {
 
 /** *`s` with every non-overlapping `from` replaced by `to`. An empty `from` */
 /** *leaves `s` unchanged. */
-fn replace_all(s: string, from: string, to: string) -> string {
+fn replace_all(s: &string, from: &string, to: &string) -> string {
     if from.len == 0 {
-        return s
+        return "{{s}}"
     }
     return join(split(s, from), to)
 }
@@ -297,7 +297,7 @@ fn replace_all(s: string, from: string, to: string) -> string {
 // --- building -----------------------------------------------------------------------
 
 /** *`s` repeated `n` times (`""` for n <= 0). */
-fn repeat(s: string, n: int) -> string {
+fn repeat(s: &string, n: int) -> string {
     let mut x = []int {}
     for r in 0..n {
         for k in 0..s.len {
@@ -309,7 +309,7 @@ fn repeat(s: string, n: int) -> string {
 
 /** *`s` left-padded with byte `fill` to at least `width` bytes: */
 /** *`pad_start("7", 2, 48)` is `"07"`. */
-fn pad_start(s: string, width: int, fill: int) -> string {
+fn pad_start(s: &string, width: int, fill: int) -> string {
     let mut x = []int {}
     for i in s.len..width {
         push(x, fill)
@@ -321,7 +321,7 @@ fn pad_start(s: string, width: int, fill: int) -> string {
 }
 
 /** *`s` right-padded with byte `fill` to at least `width` bytes. */
-fn pad_end(s: string, width: int, fill: int) -> string {
+fn pad_end(s: &string, width: int, fill: int) -> string {
     let mut x = []int {}
     for k in 0..s.len {
         push(x, s[k])
@@ -333,7 +333,7 @@ fn pad_end(s: string, width: int, fill: int) -> string {
 }
 
 /** *`s` single-quoted for `sh`: `it's` becomes `'it'\''s'`. */
-fn shell_quote(s: string) -> string {
+fn shell_quote(s: &string) -> string {
     let mut x = []int { 39 }
     for i in 0..s.len {
         if s[i] == 39 {

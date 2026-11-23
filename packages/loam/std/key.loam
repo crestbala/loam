@@ -39,7 +39,7 @@ fn hexd(x: u64) -> u8 {
 
 /** *`n` raw bytes of `bits` in memory order (low byte first), two hex digits */
 /** *each, after `head`: 1.0 as f32 is "f32:0000803f". */
-fn push_hex_bytes(b: &mut []u8, head: string, bits: u64, n: int) {
+fn push_hex_bytes(b: &mut []u8, head: &string, bits: u64, n: int) {
     buf.push_str(b, head)
     let mut rest = bits
     for i in 0..n {

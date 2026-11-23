@@ -176,7 +176,7 @@ let mut BY_CNAME: Map<int> = map.new(-1)
 
 /** *Keep the Loam fn whose C name is `cname`, if there is one. */
 fn mark_cname(cname: string) {
-    let f = map.get(&mut BY_CNAME, map.key_str(cname))
+    let f = map.get(BY_CNAME, cname)
     if f >= 0 {
         mark_fn(f)
     }
@@ -409,7 +409,7 @@ fn run() {
         for i in 0..decls.len {
             let d = decls[i]
             if kind(d) == Kind.Fn && ast.EXTRA[ast.ex(d)].has_sname {
-                map.put(&mut BY_CNAME, map.key_str(ast.EXTRA[ast.ex(d)].sname), d)
+                map.put(&mut BY_CNAME, ast.EXTRA[ast.ex(d)].sname, d)
             }
         }
     }
@@ -501,14 +501,14 @@ fn dropped(cname: string) -> bool {
     if !RAN {
         return false
     }
-    let f = map.get(&mut BY_CNAME, map.key_str(cname))
+    let f = map.get(BY_CNAME, cname)
     return f >= 0 && !keep(f)
 }
 
 /** *The fn declared with C name `cname` is emitted: it exists and DCE kept */
 /** *it (every declared fn, when DCE did not run). */
 fn kept_cname(cname: string) -> bool {
-    let f = map.get(&mut BY_CNAME, map.key_str(cname))
+    let f = map.get(BY_CNAME, cname)
     return f >= 0 && keep(f)
 }
 

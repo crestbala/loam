@@ -1,130 +1,7 @@
-// Byte-level string helpers for the engine. There is no `std:str`, and Loam
-// has no `+` on strings, so every shape the engine needs (search, slice,
-// split, quote) lives here, written on bytes like `packages/zeus/cli/zeli.loam`.
+// Values read out of tool output and URLs: numbers, sizes, times, file names,
+// and aria2c's progress line. General string helpers are `std:str`.
 
-/** *`s[a..b]` as a new string; clamped, empty when the range is. */
-fn slice(s: string, a: int, b: int) -> string {
-    let mut lo = a
-    let mut hi = b
-    if lo < 0 {
-        lo = 0
-    }
-    if hi > s.len {
-        hi = s.len
-    }
-    let mut x = []int {}
-    if lo < hi {
-        for i in lo..hi {
-            push(x, s[i])
-        }
-    }
-    return string_from_bytes(x)
-}
-
-/** *First index of `needle` in `s` at or after `from`, or -1. */
-fn index_from(s: string, needle: string, from: int) -> int {
-    if needle.len == 0 {
-        return from
-    }
-    let mut i = from
-    if i < 0 {
-        i = 0
-    }
-    while i + needle.len <= s.len {
-        let mut k = 0
-        while k < needle.len && s[i + k] == needle[k] {
-            k += 1
-        }
-        if k == needle.len {
-            return i
-        }
-        i += 1
-    }
-    return -1
-}
-
-fn index_of(s: string, needle: string) -> int {
-    return index_from(s, needle, 0)
-}
-
-fn contains(s: string, needle: string) -> bool {
-    return index_of(s, needle) >= 0
-}
-
-fn starts_with(s: string, prefix: string) -> bool {
-    if prefix.len > s.len {
-        return false
-    }
-    for i in 0..prefix.len {
-        if s[i] != prefix[i] {
-            return false
-        }
-    }
-    return true
-}
-
-fn ends_with(s: string, suffix: string) -> bool {
-    if suffix.len > s.len {
-        return false
-    }
-    let off = s.len - suffix.len
-    for i in 0..suffix.len {
-        if s[off + i] != suffix[i] {
-            return false
-        }
-    }
-    return true
-}
-
-fn lower_byte(c: int) -> int {
-    if c >= 65 && c <= 90 {
-        return c + 32
-    }
-    return c
-}
-
-fn lower(s: string) -> string {
-    let mut x = []int {}
-    for i in 0..s.len {
-        push(x, lower_byte(s[i]))
-    }
-    return string_from_bytes(x)
-}
-
-fn is_space(c: int) -> bool {
-    return c == 32 || c == 9 || c == 10 || c == 13
-}
-
-fn trim(s: string) -> string {
-    let mut a = 0
-    let mut b = s.len
-    while a < b && is_space(s[a]) {
-        a += 1
-    }
-    while b > a && is_space(s[b - 1]) {
-        b -= 1
-    }
-    return slice(s, a, b)
-}
-
-/** *`s` split on `\n`, `\r` dropped, no trailing empty line. */
-fn lines(s: string) -> []string {
-    let mut out = []string {}
-    let mut cur = []int {}
-    for i in 0..s.len {
-        let c = s[i]
-        if c == 10 {
-            push(out, string_from_bytes(cur))
-            cur = []int {}
-        } else if c != 13 {
-            push(cur, c)
-        }
-    }
-    if cur.len > 0 {
-        push(out, string_from_bytes(cur))
-    }
-    return out
-}
+import "std:str"
 
 /** *`s` split on single spaces (runs of spaces yield no empty pieces). */
 fn words(s: string) -> []string {
@@ -147,67 +24,10 @@ fn words(s: string) -> []string {
     return out
 }
 
-/** *Does `s` hold `w` starting at byte `i`? Compares only there: a search */
-/** *(`index_from(s, w, i) == i`) would scan the rest of `s` on every miss and */
-/** *make a replace over a page quadratic. */
-fn at(s: string, i: int, w: string) -> bool {
-    if i < 0 || i + w.len > s.len {
-        return false
-    }
-    for k in 0..w.len {
-        if s[i + k] != w[k] {
-            return false
-        }
-    }
-    return true
-}
-
-/** *Every `from` in `s` replaced by `to`. Linear: unescaping a 300 KB page */
-/** *runs this ten times. */
-fn replace(s: string, from: string, to: string) -> string {
-    if from.len == 0 {
-        return s
-    }
-    let mut x = []int {}
-    let mut i = 0
-    while i < s.len {
-        if at(s, i, from) {
-            for k in 0..to.len {
-                push(x, to[k])
-            }
-            i += from.len
-        } else {
-            push(x, s[i])
-            i += 1
-        }
-    }
-    return string_from_bytes(x)
-}
-
-/** *`s` as one word for `sh`: single-quoted, an embedded `'` closed, */
-/** *escaped and reopened. Every URL and path reaches the shell through this. */
-fn shell_quote(s: string) -> string {
-    let mut b = []int {}
-    push(b, 39)
-    for i in 0..s.len {
-        let c = s[i]
-        if c == 39 {
-            push(b, 39)
-            push(b, 92)
-            push(b, 39)
-            push(b, 39)
-        } else {
-            push(b, c)
-        }
-    }
-    push(b, 39)
-    return string_from_bytes(b)
-}
-
 /** *Decimal digits of `s` as an int; -1 when `s` is empty or not all digits. */
 /** *Stops before overflowing i32 (returns the clamp). */
 fn to_int(s: string) -> int {
-    let t = trim(s)
+    let t = str.trim(s)
     if t.len == 0 {
         return -1
     }
@@ -228,7 +48,7 @@ fn to_int(s: string) -> int {
 /** *A byte count (`12345`, `12345.0`, or a non-number) as KiB; -1 when absent. */
 /** *Byte counts outgrow i32, so the integer part is folded in as i64. */
 fn bytes_to_kib(s: string) -> int {
-    let t = trim(s)
+    let t = str.trim(s)
     let mut n: i64 = i64(0)
     let mut seen = false
     for i in 0..t.len {
@@ -250,29 +70,29 @@ fn bytes_to_kib(s: string) -> int {
 
 /** *A float-ish number (`12.5`, `NA`) truncated to an int; -1 when absent. */
 fn num_int(s: string) -> int {
-    let t = trim(s)
+    let t = str.trim(s)
     let mut cut = t.len
-    let dot = index_of(t, ".")
+    let dot = str.index_of(t, ".")
     if dot >= 0 {
         cut = dot
     }
-    return to_int(slice(t, 0, cut))
+    return to_int(str.slice(t, 0, cut))
 }
 
 fn is_http_url(s: string) -> bool {
-    let t = lower(trim(s))
-    return starts_with(t, "http://") || starts_with(t, "https://")
+    let t = str.to_lower(str.trim(s))
+    return str.starts_with(t, "http://") || str.starts_with(t, "https://")
 }
 
 /** *The URL path's last segment, without query or fragment. A trailing slash */
 /** *(`file.mp4/?token`, the shape a player uses for a file) is not part of the name. */
 fn url_file(url: string) -> string {
     let mut end = url.len
-    let q = index_of(url, "?")
+    let q = str.index_of(url, "?")
     if q >= 0 {
         end = q
     }
-    let h = index_of(url, "#")
+    let h = str.index_of(url, "#")
     if h >= 0 && h < end {
         end = h
     }
@@ -285,7 +105,7 @@ fn url_file(url: string) -> string {
             start = i + 1
         }
     }
-    return slice(url, start, end)
+    return str.slice(url, start, end)
 }
 
 /** *Lower-case extension of the URL's file (`mp4`, `m3u8`), or "". */
@@ -300,7 +120,7 @@ fn url_ext(url: string) -> string {
     if dot < 0 {
         return ""
     }
-    return lower(slice(f, dot + 1, f.len))
+    return str.to_lower(str.slice(f, dot + 1, f.len))
 }
 
 /** *A human size for a KiB count: `812 KB`, `14.2 MB`, `1.31 GB`. */
@@ -341,22 +161,22 @@ struct Readout {
 fn aria_readout(ls: []string) -> Readout {
     let mut i = ls.len - 1
     while i >= 0 {
-        let l = trim(ls[i])
-        if starts_with(l, "[#") {
-            let w = words(replace(replace(l, "[", " "), "]", " "))
+        let l = str.trim(ls[i])
+        if str.starts_with(l, "[#") {
+            let w = words(str.replace_all(str.replace_all(l, "[", " "), "]", " "))
             let mut r = no_readout()
             for k in 0..w.len {
                 let t = w[k]
-                let slash = index_of(t, "/")
+                let slash = str.index_of(t, "/")
                 if slash > 0 && r.done_kib < 0 {
-                    let paren = index_of(t, "(")
+                    let paren = str.index_of(t, "(")
                     let end = if paren > slash { paren } else { t.len }
-                    r.done_kib = size_kib(slice(t, 0, slash))
-                    r.total_kib = size_kib(slice(t, slash + 1, end))
-                } else if starts_with(t, "DL:") {
-                    r.speed_kib = size_kib(slice(t, 3, t.len))
-                } else if starts_with(t, "ETA:") {
-                    r.eta = clock_secs(slice(t, 4, t.len))
+                    r.done_kib = size_kib(str.slice(t, 0, slash))
+                    r.total_kib = size_kib(str.slice(t, slash + 1, end))
+                } else if str.starts_with(t, "DL:") {
+                    r.speed_kib = size_kib(str.slice(t, 3, t.len))
+                } else if str.starts_with(t, "ETA:") {
+                    r.eta = clock_secs(str.slice(t, 4, t.len))
                 }
             }
             r.ok = r.done_kib >= 0
@@ -395,7 +215,7 @@ fn size_kib(t: string) -> int {
     if digits == 0 {
         return -1
     }
-    let unit = slice(t, at, t.len)
+    let unit = str.slice(t, at, t.len)
     if unit == "GiB" {
         return whole * 1048576 + tenths * 104857
     }

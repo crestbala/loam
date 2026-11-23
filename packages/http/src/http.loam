@@ -3738,7 +3738,10 @@ fn acall_advance(idx: int) -> int {
             acalls[idx].stage = 2
         }
         if stage == 2 {
-            let n = net.tcp_send(acalls[idx].fd, acalls[idx].req, acalls[idx].sent)
+            // The send may run the TLS hook, so the request leaves the table for it.
+            let req = take(acalls[idx].req)
+            let n = net.tcp_send(acalls[idx].fd, req, acalls[idx].sent)
+            acalls[idx].req = req
             if n < 0 {
                 acall_finish(idx, "", "send failed")
                 return 1
@@ -4110,7 +4113,10 @@ fn sse_advance(idx: int) -> int {
             sse_calls[idx].stage = 2
         }
         if stage == 2 {
-            let n = net.tcp_send(sse_calls[idx].fd, sse_calls[idx].req, sse_calls[idx].sent)
+            // The send may run the TLS hook, so the request leaves the table for it.
+            let req = take(sse_calls[idx].req)
+            let n = net.tcp_send(sse_calls[idx].fd, req, sse_calls[idx].sent)
+            sse_calls[idx].req = req
             if n < 0 {
                 sse_finish(idx)
                 return 1
@@ -4385,7 +4391,10 @@ fn watch_advance(idx: int) -> int {
             watch_calls[idx].stage = 2
         }
         if stage == 2 {
-            let n = net.tcp_send(fd, watch_calls[idx].req, watch_calls[idx].sent)
+            // The send may run the TLS hook, so the request leaves the table for it.
+            let req = take(watch_calls[idx].req)
+            let n = net.tcp_send(fd, req, watch_calls[idx].sent)
+            watch_calls[idx].req = req
             if n < 0 {
                 watch_finish(idx, "send failed")
                 return 1
@@ -4573,7 +4582,10 @@ fn ws_advance(idx: int) -> int {
             ws_calls[idx].stage = 2
         }
         if stage == 2 {
-            let n = net.tcp_send(ws_calls[idx].fd, ws_calls[idx].req, ws_calls[idx].sent)
+            // The send may run the TLS hook, so the request leaves the table for it.
+            let req = take(ws_calls[idx].req)
+            let n = net.tcp_send(ws_calls[idx].fd, req, ws_calls[idx].sent)
+            ws_calls[idx].req = req
             if n < 0 {
                 ws_finish(idx)
                 return 1

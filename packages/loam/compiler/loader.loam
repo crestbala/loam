@@ -214,12 +214,12 @@ let mut REALPATHS: Map<string> = map.new("")
 let mut REALPATH_ASKED: Map<int> = map.new(0)
 
 fn realpath_cached(p: string) -> string {
-    if map.has(&mut REALPATH_ASKED, map.key_str(p)) {
-        return map.get(&mut REALPATHS, map.key_str(p))
+    if map.has(REALPATH_ASKED, p) {
+        return map.get(REALPATHS, p)
     }
     let r = sys.realpath(p)
-    map.put(&mut REALPATH_ASKED, map.key_str(p), 1)
-    map.put(&mut REALPATHS, map.key_str(p), r)
+    map.put(&mut REALPATH_ASKED, p, 1)
+    map.put(&mut REALPATHS, p, r)
     return r
 }
 
@@ -1193,7 +1193,7 @@ let mut OVERRIDE_SRC: string = ""
 /** *Load `path` as module `alias`, then everything it imports. False on an */
 /** *error (reported in `ast.DIAGS`). */
 fn load_module(path: string, alias: string) -> bool {
-    let seen = map.get(&mut MOD_BY_PATH, map.key_str(path))
+    let seen = map.get(MOD_BY_PATH, path)
     if seen >= 0 {
         if LOADING[seen] {
             error_at(file_loc(seen), "import cycle involving '{{path}}'")
@@ -1210,7 +1210,7 @@ fn load_module(path: string, alias: string) -> bool {
     push(typecheck.MODS, Module { name: unique, path: path, rank: 0, root: NONE, is_std: is_std_path(path) })
     push(LOADING, true)
     push(dump.PATHS, path)
-    map.put(&mut MOD_BY_PATH, map.key_str(path), idx)
+    map.put(&mut MOD_BY_PATH, path, idx)
     let mut src = OVERRIDE_SRC
     if OVERRIDE_PATH.len == 0 || path != OVERRIDE_PATH {
         let r = sys.read(path)
