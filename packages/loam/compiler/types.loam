@@ -528,39 +528,10 @@ fn owns_string(t: int) -> bool {
     return false
 }
 
-fn arg_transfers(t: int) -> bool {
-    if t == NO_TYPE {
-        return false
-    }
-    let k = TYPES[t].kind
-    if k == TK.Box || k == TK.Proc {
-        return true
-    }
-    // A non-Copy value has one owner, and the caller moved it: the callee
-    // adopts it whole. Kept shared, a `[]T` inside would copy its elements on
-    // the callee's first write.
-    if (k == TK.Vec || k == TK.Struct || k == TK.Array) && !is_copy(t) {
-        return true
-    }
-    if k == TK.Vec || k == TK.String {
-        return false
-    }
-    if k == TK.Array {
-        return arg_transfers(TYPES[t].elem)
-    }
-    if k == TK.Struct {
-        let fts = &TYPES[t].field_types
-        for i in 0..fts.len {
-            if !needs_drop(fts[i]) {
-                continue
-            }
-            if !arg_transfers(fts[i]) {
-                return false
-            }
-        }
-        return true
-    }
-    return false
+/** *A value that frees something and is not Copy (a `Box`, an fn, a `[]T`, a */
+/** *value holding one): it only moves, so whoever receives it adopts it whole. */
+fn has_one_owner(t: int) -> bool {
+    return needs_drop(t) && !is_copy(t)
 }
 
 // --- names -----------------------------------------------------------------------

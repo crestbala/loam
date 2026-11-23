@@ -104,10 +104,9 @@ let mut ch_slots: []ChanSlot = []ChanSlot {}
 
 /** *The table lock, straight from pthread: held across every table read and */
 /** *write below, so a worker fetching a cookie races nothing. The lock itself */
-/** *lives in C (`loam_ch_tab_mtx`, beside `loam_thread_mtx`): a Loam `[]u8` or */
-/** *`[]i64` would share its refcount across threads, and vec refcounts are */
-/** *not atomic — passing the lock as a Loam value races by construction */
-/** *(TSan caught exactly this). Zero-arg `#[c]` fns, so no Loam value crosses. */
+/** *lives in C (`loam_ch_tab_mtx`, beside `loam_thread_mtx`): a Loam list has */
+/** *one owner, so two threads cannot both hold one as the lock. Zero-arg */
+/** *`#[c]` fns, so no Loam value crosses. */
 #[os("posix", "windows")]
 #[c("loam_ch_tab_lock")]
 fn c_ch_tab_lock() -> i32 {}

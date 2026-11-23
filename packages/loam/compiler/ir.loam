@@ -1083,8 +1083,6 @@ fn lower_println(n: int) -> int {
     return NONE
 }
 
-/** *A pushed element moves into the slot when it holds a `Box` (the push */
-/** *retains refcounted leaves but takes a Box as-is). */
 /** *Whether a pushed element `e`, lowered to local `l`, is a temporary only */
 /** *the push reads: a struct literal or a call result, in a compiler temp */
 /** *that owns what it holds. */
@@ -1094,32 +1092,6 @@ fn push_elem_is_temporary(e: int, l: int) -> bool {
     }
     let loc = &LOCALS[F_LOCALS + l]
     return !loc.has_name && (loc.flags & (L_PARAM | L_GLOBAL)) == 0 && (loc.flags & L_DROP) != 0
-}
-
-fn push_moves(t: int) -> bool {
-    if t == types.NO_TYPE {
-        return false
-    }
-    let k = tk(t)
-    if k == TK.Box || k == TK.Proc {
-        return true
-    }
-    // A `[]T` of non-Copy elements has one owner: it moves, never shared.
-    if k == TK.Vec {
-        return !types.is_copy(t)
-    }
-    if k == TK.Array {
-        return push_moves(types.TYPES[t].elem)
-    }
-    if k == TK.Struct {
-        let fts = &types.TYPES[t].field_types
-        for i in 0..fts.len {
-            if push_moves(fts[i]) {
-                return true
-            }
-        }
-    }
-    return false
 }
 
 /** *A borrow argument whose place goes through an index: lowered last, so */
@@ -1150,11 +1122,11 @@ fn lower_kids(n: int) -> []int {
     return out
 }
 
-/** *Clear the drop of each argument the callee adopts (a Box or an fn). */
+/** *Clear the drop of each argument the callee adopts. */
 fn args_transfer(args: &[]int) {
     for k in 0..args.len {
         let a = args[k]
-        if is_local(a) && types.arg_transfers(local_ty(a)) {
+        if is_local(a) && types.has_one_owner(local_ty(a)) {
             clear_flag(a, L_DROP)
         }
     }
@@ -1290,7 +1262,7 @@ fn lower_call(n: int) -> int {
         // holding a Box is moved, and a temporary is read by nothing else, so
         // either is handed over whole: no retain now, no release after.
         if a1 >= 0 && is_local(a1) && has_flag(a1, L_DROP) &&
-            (push_moves(local_ty(a1)) || push_elem_is_temporary(ast.NODES[n].kids[1], a1)) {
+            (types.has_one_owner(local_ty(a1)) || push_elem_is_temporary(ast.NODES[n].kids[1], a1)) {
             clear_flag(a1, L_DROP)
             SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
         }
@@ -1705,7 +1677,7 @@ fn lower_read(n: int) -> int {
             SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
             return d
         }
-        if needs_drop(ir_subst(nty)) && !types.is_copy(ir_subst(nty)) {
+        if types.has_one_owner(ir_subst(nty)) {
             // A value that is not Copy has one owner, the place: a read only
             // borrows it, so the temp neither keeps nor drops.
             SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
@@ -1851,7 +1823,7 @@ fn lower_expr(n: int) -> int {
             SCRATCH[ldv].place = valp
             SCRATCH[ldv].ty = vt
             // The container is spent: a payload that is not Copy moves out.
-            if needs_drop(vt) && !types.is_copy(vt) {
+            if types.has_one_owner(vt) {
                 SCRATCH[ldv].bits = SCRATCH[ldv].bits | I_MOVED
             }
             return d
@@ -2196,8 +2168,8 @@ fn lower_array_lit(n: int) -> int {
     if tk(t) == TK.Vec {
         for k in 0..args.len {
             let a = args[k]
-            // As `push`: only an element holding a Box moves in.
-            if is_local(a) && needs_drop(local_ty(a)) && push_moves(local_ty(a)) {
+            // As `push`: an element with one owner moves in.
+            if is_local(a) && types.has_one_owner(local_ty(a)) {
                 clear_flag(a, L_DROP)
             }
         }
@@ -2805,13 +2777,6 @@ fn lower_var(n: int) {
         SCRATCH[i].dst = id
         SCRATCH[i].a = v
         SCRATCH[i].ty = ir_subst(ast.NODES[n].ty)
-        // A fresh `[]T` (a call's result, a literal) is read by nothing else:
-        // the binding takes its buffer whole, so it stays unshared.
-        let vt = ir_subst(ast.NODES[n].ty)
-        if vt != types.NO_TYPE && tk(vt) == TK.Vec && types.is_copy(vt) && is_local(v) &&
-            (push_elem_is_temporary(init, v) || (init != NONE && kind(init) == Kind.ArrayLit && !LOCALS[F_LOCALS + v].has_name)) {
-            SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
-        }
     }
 }
 
