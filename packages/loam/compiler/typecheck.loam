@@ -84,7 +84,7 @@ let mut IMPORT_SLOT_OF: Map<int> = map.new(-1)
 /** *The `IMPORT_LISTS` slot holding `prog`'s imports, built if stale. */
 fn imports_slot(prog: int) -> int {
     let kid_count = ast.NODES[prog].kids.len
-    let mut slot = map.get(&mut IMPORT_SLOT_OF, map.key_int(prog))
+    let mut slot = map.get_int(IMPORT_SLOT_OF, prog)
     if slot >= 0 && IMPORT_BUILT_AT[slot] == kid_count {
         return slot
     }
@@ -99,7 +99,7 @@ fn imports_slot(prog: int) -> int {
         push(IMPORT_LISTS, imports)
         push(IMPORT_BUILT_AT, kid_count)
         slot = IMPORT_LISTS.len - 1
-        map.put(&mut IMPORT_SLOT_OF, map.key_int(prog), slot)
+        map.put_int(&mut IMPORT_SLOT_OF, prog, slot)
     } else {
         IMPORT_LISTS[slot] = imports
         IMPORT_BUILT_AT[slot] = kid_count
@@ -498,7 +498,8 @@ fn unify(pat: int, got: int, names: &[]string, bound: &mut []int) -> bool {
     }
     switch p.kind {
         case TK.Ptr:
-            return p.is_mut == g.is_mut && unify(p.elem, g.elem, names, bound)
+            // A `&mut T` may be handed where a `&T` is wanted.
+            return (p.is_mut == g.is_mut || p.is_mut == 0) && unify(p.elem, g.elem, names, bound)
         case TK.Box, TK.Vec:
             return unify(p.elem, g.elem, names, bound)
         case TK.Array:
@@ -666,12 +667,12 @@ fn find_mod(name: string) -> int {
     if Gcur < 0 || Gcur >= MODULE_BY_ALIAS.len {
         return find_mod_scan(name)
     }
-    let cached = map.get(&mut MODULE_BY_ALIAS[Gcur], map.key_str(name))
+    let cached = map.get(MODULE_BY_ALIAS[Gcur], name)
     if cached != -2 {
         return cached
     }
     let module = find_mod_scan(name)
-    map.put(&mut MODULE_BY_ALIAS[Gcur], map.key_str(name), module)
+    map.put(&mut MODULE_BY_ALIAS[Gcur], name, module)
     return module
 }
 
@@ -711,8 +712,8 @@ fn decl_table_build(m: int) {
             continue
         }
         let decl_name = ast.INFO[decls[i]].name
-        if !map.has(&mut DECL_TABLES[m * DECL_KIND_SLOTS + slot], map.key_str(decl_name)) {
-            map.put(&mut DECL_TABLES[m * DECL_KIND_SLOTS + slot], map.key_str(decl_name), decls[i])
+        if !map.has(DECL_TABLES[m * DECL_KIND_SLOTS + slot], decl_name) {
+            map.put(&mut DECL_TABLES[m * DECL_KIND_SLOTS + slot], decl_name, decls[i])
         }
     }
     DECL_BUILT[m] = ast.NODES[MODS[m].root].kids.len
@@ -729,7 +730,7 @@ fn find_decl(m: int, k: int, name: string) -> int {
     if DECL_BUILT[m] != ast.NODES[MODS[m].root].kids.len {
         decl_table_build(m)
     }
-    return map.get(&mut DECL_TABLES[m * DECL_KIND_SLOTS + slot], map.key_str(name))
+    return map.get(DECL_TABLES[m * DECL_KIND_SLOTS + slot], name)
 }
 
 fn lookup_reset() {
@@ -832,12 +833,12 @@ fn lookup_unqualified(name: string, k: int) -> int {
     if slot < 0 || Gcur < 0 || Gcur >= MODS.len || UNQUALIFIED_LOOKUPS.len != MODS.len * DECL_KIND_SLOTS {
         return lookup_unqualified_scan(name, k)
     }
-    let cached = map.get(&mut UNQUALIFIED_LOOKUPS[Gcur * DECL_KIND_SLOTS + slot], map.key_str(name))
+    let cached = map.get(UNQUALIFIED_LOOKUPS[Gcur * DECL_KIND_SLOTS + slot], name)
     if cached != -2 {
         return cached
     }
     let decl = lookup_unqualified_scan(name, k)
-    map.put(&mut UNQUALIFIED_LOOKUPS[Gcur * DECL_KIND_SLOTS + slot], map.key_str(name), decl)
+    map.put(&mut UNQUALIFIED_LOOKUPS[Gcur * DECL_KIND_SLOTS + slot], name, decl)
     return decl
 }
 
@@ -4994,7 +4995,7 @@ fn check_expr_ty(n: int, expect: int) -> int {
             // lives in its own local, dropped after the call. Anywhere else
             // the borrow would outlive it.
             let into_arg = n == arg_borrow_node && x.op == 0
-            // `&"text"`: a literal is static, so a reference to it may be kept.
+            // `&"str"`: a literal is static, so a reference to it may be kept.
             let literal = x.op == 0 && kind(x.a) == Kind.String
             if tk(t) != TK.Void && !is_place_path(x.a) && !into_arg && !literal {
                 err(x.loc, "cannot borrow a temporary; bind it to a name with `let` first")
@@ -5884,7 +5885,7 @@ let mut OS_DECLS: []int = []int {}
 
 /** *The first `#[os]` variant of `d`'s name, or `d` itself. */
 fn os_primary(d: int) -> int {
-    let p = map.get(&mut OS_PRIMARY, map.key_int(d))
+    let p = map.get_int(OS_PRIMARY, d)
     return if p >= 0 { p } else { d }
 }
 
@@ -5899,7 +5900,7 @@ fn check_duplicate_decls(m: int) {
         if a.len == 0 {
             continue
         }
-        let j = map.get(&mut first, map.key_str(a))
+        let j = map.get(first, a)
         let mask = os_mask(ds[i])
         if j >= 0 && mask != 0 && os_mask(ds[j]) != 0 {
             // Pairwise: an OS-only and an arch-only variant may cover
@@ -5915,15 +5916,15 @@ fn check_duplicate_decls(m: int) {
             if clash != NONE {
                 err(ast.INFO[ds[i]].loc, "'{{a}}' already has an #[os] / #[arch] variant for one of these targets (line {{ast.INFO[clash].loc.line}})")
             } else {
-                map.put(&mut OS_PRIMARY, map.key_int(ds[i]), ds[j])
+                map.put_int(&mut OS_PRIMARY, ds[i], ds[j])
                 push(OS_DECLS, ds[i])
             }
         } else if j >= 0 {
             err(ast.INFO[ds[i]].loc, "'{{a}}' is already defined in this module (first at line {{ast.INFO[ds[j]].loc.line}})")
         } else {
-            map.put(&mut first, map.key_str(a), i)
+            map.put(&mut first, a, i)
             if mask != 0 {
-                map.put(&mut OS_PRIMARY, map.key_int(ds[i]), ds[i])
+                map.put_int(&mut OS_PRIMARY, ds[i], ds[i])
                 push(OS_DECLS, ds[i])
             }
         }
@@ -6123,11 +6124,11 @@ fn check_selective_imports(m: int) {
 let mut CNAMES: Map<int> = map.new(0)
 
 fn cname_has(s: string) -> bool {
-    return map.has(&mut CNAMES, map.key_str(s))
+    return map.has(CNAMES, s)
 }
 
 fn cname_add(s: string) {
-    map.put(&mut CNAMES, map.key_str(s), 1)
+    map.put(&mut CNAMES, s, 1)
 }
 
 /** *`cname`, renamed `<cname>_2`, `_3`, ... when taken, then claimed. */

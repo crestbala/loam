@@ -58,12 +58,12 @@ let mut configured: bool = false
 let mut t0: i64 = 0
 let mut seq: int = 0
 let mut kept: []Record = []Record {}
-let mut sinks: []fn(Record) = []fn(Record) {}
+let mut sinks: []fn(&Record) = []fn(&Record) {}
 let mut printing: bool = true
 let mut color: bool = false
 
 /** *Level number for `name` (`"debug"` … `"off"`), or -1. */
-fn level_of(name: string) -> int {
+fn level_of(name: &string) -> int {
     if fmt.eq(name, "debug") {
         return L_DEBUG
     }
@@ -134,7 +134,7 @@ fn configure() {
 /** *Lowest level written: `"debug"`, `"info"`, `"success"`, `"warn"`, `"error"` */
 /** *or `"off"`. */
 /** *Overrides `LOAM_LOG`. An unknown name is ignored. */
-fn set_level(name: string) {
+fn set_level(name: &string) {
     configure()
     let l = level_of(name)
     if l >= 0 {
@@ -144,7 +144,7 @@ fn set_level(name: string) {
 
 /** *Whether a record at `name`'s level would be written — check before */
 /** *building an expensive message. */
-fn enabled(name: string) -> bool {
+fn enabled(name: &string) -> bool {
     configure()
     let l = level_of(name)
     return l >= 0 && l >= threshold && threshold < L_OFF
@@ -155,57 +155,57 @@ fn set_print(on: bool) {
     printing = on
 }
 
-fn debug(scope: string, msg: string) {
+fn debug(scope: &string, msg: &string) {
     write(L_DEBUG, scope, msg)
 }
 
-fn info(scope: string, msg: string) {
+fn info(scope: &string, msg: &string) {
     write(L_INFO, scope, msg)
 }
 
-fn success(scope: string, msg: string) {
+fn success(scope: &string, msg: &string) {
     write(L_SUCCESS, scope, msg)
 }
 
-fn warn(scope: string, msg: string) {
+fn warn(scope: &string, msg: &string) {
     write(L_WARN, scope, msg)
 }
 
-fn error(scope: string, msg: string) {
+fn error(scope: &string, msg: &string) {
     write(L_ERROR, scope, msg)
 }
 
 /** *Write one record at `level` (0 debug, 1 info, 2 success, 3 warn, 4 error). */
-fn write(level: int, scope: string, msg: string) {
+fn write(level: int, scope: &string, msg: &string) {
     configure()
     if level < threshold || threshold >= L_OFF {
         return
     }
     seq += 1
-    let r = Record { seq: seq, ms: int(async.now_ms() - t0), level: level, scope: scope, msg: msg }
+    let r = Record { seq: seq, ms: int(async.now_ms() - t0), level: level, scope: "{{scope}}", msg: "{{msg}}" }
     if printing {
         // Asked here, not once at startup: on wasm this call is a constant 0, so
         // `paint` falls out of the download.
         fmt.write(if sys.stdout_tty() != 0 && color { paint(line(r)) } else { line(r) })
         fmt.writeln()
     }
+    for i in 0..sinks.len {
+        // The sink stays in the table. The call borrows it.
+        sinks[i](&r)
+    }
     push(kept, r)
-    // Trim in batches so a busy log is not a copy per record.
+    // Trim in batches so a busy log is not a move per record.
     if kept.len >= KEEP * 2 {
         let mut keep = []Record {}
         for i in kept.len - KEEP..kept.len {
-            push(keep, kept[i])
+            push(keep, take(kept[i]))
         }
         kept = keep
-    }
-    for i in 0..sinks.len {
-        // The sink stays in the table. The call borrows it.
-        sinks[i](r)
     }
 }
 
 /** *`+12.345s INFO  scope  msg`. */
-fn line(r: Record) -> string {
+fn line(r: &Record) -> string {
     let mut name = level_name(r.level)
     while name.len < 5 {
         name = "{{name}} "
@@ -214,7 +214,7 @@ fn line(r: Record) -> string {
 }
 
 /** *The ANSI color of a level's word in a `line`, or "" when `word` is not one. */
-fn level_color(word: string) -> string {
+fn level_color(word: &string) -> string {
     if fmt.eq(word, "DEBUG") {
         return "2"
     }
@@ -233,7 +233,7 @@ fn level_color(word: string) -> string {
     return ""
 }
 
-fn part(s: string, a: int, b: int) -> string {
+fn part(s: &string, a: int, b: int) -> string {
     let mut out = []int {}
     for i in a..b {
         push(out, s[i])
@@ -244,9 +244,9 @@ fn part(s: string, a: int, b: int) -> string {
 /** *A `line` in ANSI color: the level by its color, the time and scope dim, and */
 /** *a warning's or error's message in its level's color. Any other text comes */
 /** *back unchanged, so a tool can pass an app's whole output through this. */
-fn paint(text: string) -> string {
+fn paint(text: &string) -> string {
     if text.len == 0 || text[0] != 43 /* + */ {
-        return text
+        return "{{text}}"
     }
     let mut at = 0
     while at < text.len && text[at] != 32 {
@@ -258,12 +258,12 @@ fn paint(text: string) -> string {
         level_end += 1
     }
     if level_end >= text.len {
-        return text
+        return "{{text}}"
     }
     let word = part(text, level_at, level_end)
     let color = level_color(word)
     if color.len == 0 {
-        return text
+        return "{{text}}"
     }
     let mut scope_at = level_end
     while scope_at < text.len && text[scope_at] == 32 {
@@ -301,14 +301,14 @@ fn count() -> int {
     return KEEP
 }
 
-/** *Recent record `i`, oldest first, for `i` in `0..count()`. An index into */
-/** *the one kept buffer: nothing is copied. */
+/** *A copy of recent record `i`, oldest first, for `i` in `0..count()`. */
 fn record(i: int) -> Record {
     let n = count()
     if i < 0 || i >= n {
         panic("log.record index out of range")
     }
-    return kept[kept.len - n + i]
+    let r = &kept[kept.len - n + i]
+    return Record { seq: r.seq, ms: r.ms, level: r.level, scope: "{{r.scope}}", msg: "{{r.msg}}" }
 }
 
 /** *Drop the kept records (listeners and the level are unchanged). */
@@ -317,7 +317,7 @@ fn clear() {
 }
 
 /** *Call `cb` with every record written from now on. */
-fn listen(cb: fn(Record)) {
+fn listen(cb: fn(&Record)) {
     push(sinks, cb)
 }
 

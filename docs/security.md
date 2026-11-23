@@ -105,8 +105,8 @@ the two hid each other. Both halves are fixed, and the
 6. **Unbounded memory growth.** Fixed with S8. A capturing closure owns its
    environment and frees it when the closure is dropped. A closure with no
    captures allocates nothing.
-7. **Hash flooding.** `std:map` hashes with unkeyed FNV, truncated to 26
-   bits. A program that keys a map by untrusted input (headers, JSON object
+7. **Hash flooding.** `std:map` hashes with unkeyed 32-bit FNV.
+   A program that keys a map by untrusted input (headers, JSON object
    keys) can be pushed to quadratic time.
 8. **No hardening of the binary.** Native builds use `-O1` with no
    `-fstack-protector-strong`, `-D_FORTIFY_SOURCE`, or full RELRO / PIE

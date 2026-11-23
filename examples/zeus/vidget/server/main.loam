@@ -8,7 +8,7 @@ import "http"
 import "std:sys"
 import "api.loam"
 import "engine.loam"
-import "text.loam"
+import "values.loam"
 
 fn main() {
     let app = http.app()
@@ -56,7 +56,7 @@ fn main() {
 
     // `VIDGET_PORT` moves it off 8080 (tests next to a running engine; the UI
     // then needs `LOAM_RPC_ADDR=127.0.0.1:<port>`).
-    let mut port = text.to_int(sys.env("VIDGET_PORT"))
+    let mut port = values.to_int(sys.env("VIDGET_PORT"))
     if port <= 0 {
         port = 8080
     }

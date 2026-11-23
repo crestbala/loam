@@ -3,7 +3,8 @@
 // bundled script (a webpack chunk that carries an `.m3u8` string is the
 // common case).
 
-import "text.loam"
+import "std:str"
+import "values.loam"
 
 /** *Page metadata plus the media URLs found in it, best first. */
 struct Extracted {
@@ -35,36 +36,36 @@ fn media_exts() -> []string {
 /** *`&amp;`, `&quot;`, `&#39;`, `&lt;`, `&gt;` and the JSON escapes a URL */
 /** *picks up inside a script (`\/`, `/`, `&`). */
 fn unescape(s: string) -> string {
-    let mut t = text.replace(s, "\\/", "/")
-    t = text.replace(t, "\\u002F", "/")
-    t = text.replace(t, "\\u002f", "/")
-    t = text.replace(t, "\\u0026", "&")
-    t = text.replace(t, "&amp;", "&")
-    t = text.replace(t, "&quot;", "\"")
-    t = text.replace(t, "&#39;", "'")
-    t = text.replace(t, "&#x27;", "'")
-    t = text.replace(t, "&lt;", "<")
-    t = text.replace(t, "&gt;", ">")
+    let mut t = str.replace_all(s, "\\/", "/")
+    t = str.replace_all(t, "\\u002F", "/")
+    t = str.replace_all(t, "\\u002f", "/")
+    t = str.replace_all(t, "\\u0026", "&")
+    t = str.replace_all(t, "&amp;", "&")
+    t = str.replace_all(t, "&quot;", "\"")
+    t = str.replace_all(t, "&#39;", "'")
+    t = str.replace_all(t, "&#x27;", "'")
+    t = str.replace_all(t, "&lt;", "<")
+    t = str.replace_all(t, "&gt;", ">")
     return t
 }
 
 /** *`scheme://host` of `url`, or "". */
 fn origin(url: string) -> string {
-    let sep = text.index_of(url, "://")
+    let sep = str.index_of(url, "://")
     if sep < 0 {
         return ""
     }
-    let slash = text.index_from(url, "/", sep + 3)
+    let slash = str.index_from(url, "/", sep + 3)
     if slash < 0 {
         return url
     }
-    return text.slice(url, 0, slash)
+    return str.slice(url, 0, slash)
 }
 
 /** *`url`'s directory, with its trailing `/`. */
 fn dir_url(url: string) -> string {
     let mut end = url.len
-    let q = text.index_of(url, "?")
+    let q = str.index_of(url, "?")
     if q >= 0 {
         end = q
     }
@@ -77,22 +78,22 @@ fn dir_url(url: string) -> string {
     if cut < 0 {
         return url
     }
-    return text.slice(url, 0, cut + 1)
+    return str.slice(url, 0, cut + 1)
 }
 
 /** *`ref` made absolute against `base` (a page or playlist URL). */
 fn resolve(base: string, ref: string) -> string {
-    if text.is_http_url(ref) {
+    if values.is_http_url(ref) {
         return ref
     }
-    if text.starts_with(ref, "//") {
-        let sep = text.index_of(base, "://")
+    if str.starts_with(ref, "//") {
+        let sep = str.index_of(base, "://")
         if sep < 0 {
             return "https:{{ref}}"
         }
-        return "{{text.slice(base, 0, sep)}}:{{ref}}"
+        return "{{str.slice(base, 0, sep)}}:{{ref}}"
     }
-    if text.starts_with(ref, "/") {
+    if str.starts_with(ref, "/") {
         return "{{origin(base)}}{{ref}}"
     }
     return "{{dir_url(base)}}{{ref}}"
@@ -122,7 +123,7 @@ fn url_stop(c: int) -> bool {
 fn meta(html: string, key: string) -> string {
     let mut from = 0
     while true {
-        let at = text.index_from(html, key, from)
+        let at = str.index_from(html, key, from)
         if at < 0 {
             return ""
         }
@@ -132,15 +133,15 @@ fn meta(html: string, key: string) -> string {
         while open > 0 && html[open] != 60 {
             open -= 1
         }
-        let close = text.index_from(html, ">", at)
+        let close = str.index_from(html, ">", at)
         if close < 0 {
             return ""
         }
-        let tag = text.slice(html, open, close)
-        if !text.starts_with(text.lower(tag), "<meta") {
+        let tag = str.slice(html, open, close)
+        if !str.starts_with(str.to_lower(tag), "<meta") {
             continue
         }
-        let c = text.index_of(tag, "content=")
+        let c = str.index_of(tag, "content=")
         if c < 0 {
             continue
         }
@@ -152,23 +153,23 @@ fn meta(html: string, key: string) -> string {
         while end < tag.len && tag[end] != q {
             end += 1
         }
-        return text.trim(unescape(text.slice(tag, c + 9, end)))
+        return str.trim(unescape(str.slice(tag, c + 9, end)))
     }
     return ""
 }
 
 fn title_tag(html: string) -> string {
-    let lo = text.lower(html)
-    let a = text.index_of(lo, "<title")
+    let lo = str.to_lower(html)
+    let a = str.index_of(lo, "<title")
     if a < 0 {
         return ""
     }
-    let gt = text.index_from(lo, ">", a)
-    let b = text.index_from(lo, "</title>", a)
+    let gt = str.index_from(lo, ">", a)
+    let b = str.index_from(lo, "</title>", a)
     if gt < 0 || b < 0 || b < gt {
         return ""
     }
-    return text.trim(unescape(text.slice(html, gt + 1, b)))
+    return str.trim(unescape(str.slice(html, gt + 1, b)))
 }
 
 /** *Does `lo` (a lower-cased URL) point at media? The extension must end the */
@@ -179,7 +180,7 @@ fn media_ext_at(lo: string) -> int {
         let dot = ".{{exts[e]}}"
         let mut from = 0
         while true {
-            let at = text.index_from(lo, dot, from)
+            let at = str.index_from(lo, dot, from)
             if at < 0 {
                 break
             }
@@ -195,7 +196,7 @@ fn media_ext_at(lo: string) -> int {
 
 /** *Rank: streams first (they carry every quality), then by container. */
 fn rank(url: string) -> int {
-    let e = media_ext_at(text.lower(url))
+    let e = media_ext_at(str.to_lower(url))
     if e < 0 {
         return 99
     }
@@ -224,14 +225,14 @@ fn attr_value(src: string, a: int) -> bool {
 /** *Every media URL in `body`, absolute against `base`, best first. */
 fn media_urls(body: string, base: string) -> []string {
     let src = unescape(body)
-    let lo = text.lower(src)
+    let lo = str.to_lower(src)
     let mut found = []string {}
     let exts = media_exts()
     for e in 0..exts.len {
         let dot = ".{{exts[e]}}"
         let mut from = 0
         while true {
-            let at = text.index_from(lo, dot, from)
+            let at = str.index_from(lo, dot, from)
             if at < 0 {
                 break
             }
@@ -245,13 +246,13 @@ fn media_urls(body: string, base: string) -> []string {
             while b < src.len && !url_stop(src[b]) {
                 b += 1
             }
-            let tok = text.slice(src, a, b)
-            if media_ext_at(text.lower(tok)) < 0 {
+            let tok = str.slice(src, a, b)
+            if media_ext_at(str.to_lower(tok)) < 0 {
                 continue
             }
-            let ok = text.is_http_url(tok) ||
-                text.starts_with(tok, "//") ||
-                text.starts_with(tok, "/") ||
+            let ok = values.is_http_url(tok) ||
+                str.starts_with(tok, "//") ||
+                str.starts_with(tok, "/") ||
                 attr_value(src, a)
             if !ok {
                 continue
@@ -297,8 +298,8 @@ fn player_media(html: string, base: string) -> []string {
     let alt_key = "video_alt_url"
     let base_key = "video_url"
     while from < src.len {
-        let alt_at = text.index_from(src, alt_key, from)
-        let base_at = text.index_from(src, base_key, from)
+        let alt_at = str.index_from(src, alt_key, from)
+        let base_at = str.index_from(src, base_key, from)
         let mut at = -1
         let mut alt = false
         if alt_at >= 0 && (base_at < 0 || alt_at <= base_at) {
@@ -358,13 +359,13 @@ fn player_media(html: string, base: string) -> []string {
         while end < src.len && src[end] != q {
             end += 1
         }
-        let tok = text.trim(text.slice(src, i, end))
+        let tok = str.trim(str.slice(src, i, end))
         from = if end < src.len { end + 1 } else { end }
         if tok == "" {
             continue
         }
         let abs = resolve(base, tok)
-        if text.url_ext(abs) == "" || has(urls, abs) {
+        if values.url_ext(abs) == "" || has(urls, abs) {
             continue
         }
         let mut nr = []int {}
@@ -436,21 +437,21 @@ fn page(html: string, base: string) -> Extracted {
 /** *`src` URLs of the `<script>` tags in `html`, absolute — where a webpack */
 /** *app keeps the stream URL its player loads. */
 fn scripts(html: string, base: string) -> []string {
-    let lo = text.lower(html)
+    let lo = str.to_lower(html)
     let mut out = []string {}
     let mut from = 0
     while true {
-        let at = text.index_from(lo, "<script", from)
+        let at = str.index_from(lo, "<script", from)
         if at < 0 {
             break
         }
-        let gt = text.index_from(lo, ">", at)
+        let gt = str.index_from(lo, ">", at)
         if gt < 0 {
             break
         }
         from = gt
-        let tag = text.slice(html, at, gt)
-        let s = text.index_of(text.lower(tag), "src=")
+        let tag = str.slice(html, at, gt)
+        let s = str.index_of(str.to_lower(tag), "src=")
         if s < 0 {
             continue
         }
@@ -462,7 +463,7 @@ fn scripts(html: string, base: string) -> []string {
         while end < tag.len && tag[end] != q {
             end += 1
         }
-        let src = unescape(text.slice(tag, s + 5, end))
+        let src = unescape(str.slice(tag, s + 5, end))
         if src != "" {
             push(out, resolve(base, src))
         }

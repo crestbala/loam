@@ -770,7 +770,7 @@ fn lower(c: u8) -> u8 {
 }
 
 /** *Whether `s[at..]` starts with `word` (lower case), in any case. */
-fn starts_with_word(s: string, at: int, word: string) -> bool {
+fn starts_with_word(s: &string, at: int, word: &string) -> bool {
     if s.len - at < word.len {
         return false
     }
@@ -783,13 +783,13 @@ fn starts_with_word(s: string, at: int, word: string) -> bool {
 }
 
 /** *The digit `s[k]` stands for, or over 9 when it is not one. */
-fn digit_at(s: string, k: int) -> u64 {
+fn digit_at(s: &string, k: int) -> u64 {
     return wrapping_sub(u64(s[k]), u64(48))
 }
 
 /** *The exponent `e[+-]digits` at `s[at..]`, or 0 when there is none; past */
 /** *100000 it stops growing (any such power is 0 or infinity). */
-fn exponent_at(s: string, at: int) -> int {
+fn exponent_at(s: &string, at: int) -> int {
     if at + 1 >= s.len || (s[at] != 'e' && s[at] != 'E') {
         return 0
     }
@@ -814,7 +814,7 @@ fn exponent_at(s: string, at: int) -> int {
 /** *Read a decimal `digits[.digits][e[+-]digits]` from `s[at..]`, keeping */
 /** *up to `cap` significant digits: the first 19 in `w` and, when `cap` is */
 /** *over 19, every one in `dig` too. Leading zeros are not significant. */
-fn scan(s: string, at: int, cap: int, dig: &mut []u8) -> Scan {
+fn scan(s: &string, at: int, cap: int, dig: &mut []u8) -> Scan {
     let mut w = u64(0)
     let mut count = 0
     let mut exp10 = 0
@@ -869,7 +869,7 @@ fn scan(s: string, at: int, cap: int, dig: &mut []u8) -> Scan {
 /** *The double nearest the decimal at the start of `s`, as C's `strtod`: */
 /** *`[+-]digits[.digits][e[+-]digits]`, or `inf`, `infinity` or `nan` in */
 /** *any case, after an optional sign. No number is 0. */
-fn parse(s: string) -> f64 {
+fn parse(s: &string) -> f64 {
     let mut at = 0
     if at < s.len && (s[at] == '-' || s[at] == '+') {
         at += 1

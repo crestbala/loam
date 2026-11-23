@@ -64,14 +64,14 @@ fn graph_new() -> Graph {
 }
 
 fn intern(g: &mut Graph, name: string) -> int {
-    if map.has(&mut g.ids, map.key_str(name)) {
-        return map.at(&mut g.ids, map.key_str(name))
+    if map.has(g.ids, name) {
+        return map.at(g.ids, name)
     }
     let id = g.names.len
     push(g.names, name)
     push(g.sizes, 0)
     push(g.calls, []int {})
-    map.put(&mut g.ids, map.key_str(name), id)
+    map.put(&mut g.ids, name, id)
     return id
 }
 
@@ -212,8 +212,8 @@ fn roots_of(g: &mut Graph, runtime: string) -> []int {
             }
             if has_at(runtime, a, "loam_") {
                 let name = str.slice(runtime, a, i)
-                if map.has(&mut g.ids, map.key_str(name)) {
-                    push(out, map.at(&mut g.ids, map.key_str(name)))
+                if map.has(g.ids, name) {
+                    push(out, map.at(g.ids, name))
                 }
             }
         } else {
@@ -416,13 +416,13 @@ fn plan(g: &Graph, roots: []int, entries: []int, min_size: int) -> Plan {
         }
         let key = int_list_key(users[i])
         let mut c = -1
-        if map.has(&mut by_sig, map.key_str(key)) {
-            c = map.at(&mut by_sig, map.key_str(key))
+        if map.has(by_sig, key) {
+            c = map.at(by_sig, key)
         } else {
             c = cs.len
             // Each user set seeds one chunk, read nowhere after.
             push(cs, Chunk { name: "", fns: []int {}, routes: take(users[i]), size: 0 })
-            map.put(&mut by_sig, map.key_str(key), c)
+            map.put(&mut by_sig, key, c)
         }
         push(cs[c].fns, i)
         cs[c].size = cs[c].size + g.sizes[i]

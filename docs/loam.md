@@ -118,7 +118,7 @@ list, or a handle (`Signal`).
 A comparison (`==`, `!=`), an interpolation, a print and a `panic` message
 only read, so there a reference to a number, bool or string is read through:
 `fn is_x(s: &string) -> bool { return s == "x" }`. A string literal is static,
-so `&"text"` is a reference that may be kept or returned. So may a reference
+so `&"str"` is a reference that may be kept or returned. So may a reference
 into an immutable global (`const`, or `let` without `mut`): nothing writes it.
 A lone interpolation copies: `"{{s}}"` is a new string.
 

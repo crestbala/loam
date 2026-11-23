@@ -14,7 +14,7 @@ import "std:unicode"
 
 /** *Byte at `o`, or 0 when `o` is out of range (font tables are walked by */
 /** *computed offsets, so a malformed file must not trap). */
-fn read_u8(s: string, o: int) -> int {
+fn read_u8(s: &string, o: int) -> int {
     if o < 0 || o >= s.len {
         return 0
     }
@@ -22,12 +22,12 @@ fn read_u8(s: string, o: int) -> int {
 }
 
 /** *16-bit big-endian unsigned. */
-fn read_u16_be(s: string, o: int) -> int {
+fn read_u16_be(s: &string, o: int) -> int {
     return (read_u8(s, o) << 8) | read_u8(s, o + 1)
 }
 
 /** *16-bit big-endian signed. */
-fn read_i16_be(s: string, o: int) -> int {
+fn read_i16_be(s: &string, o: int) -> int {
     let v = read_u16_be(s, o)
     if v >= 0x8000 {
         return v - 0x10000
@@ -36,12 +36,12 @@ fn read_i16_be(s: string, o: int) -> int {
 }
 
 /** *32-bit big-endian, widened through `i64` so a high half cannot trap `i32`. */
-fn read_u32_be(s: string, o: int) -> int {
+fn read_u32_be(s: &string, o: int) -> int {
     return i32(i64(read_u16_be(s, o)) * 65536 + i64(read_u16_be(s, o + 2)))
 }
 
 /** *Absolute offset of the table tagged `tag` (a 4-character string), or -1. */
-fn table_offset(s: string, tag: string) -> int {
+fn table_offset(s: &string, tag: &string) -> int {
     if tag.len != 4 {
         return -1
     }
@@ -62,7 +62,7 @@ fn table_offset(s: string, tag: string) -> int {
 // --- horizontal metrics ----------------------------------------------------
 
 /** *Design units per em (`head.unitsPerEm`), or 0 when absent. */
-fn units_per_em(s: string) -> int {
+fn units_per_em(s: &string) -> int {
     let h = table_offset(s, "head")
     if h < 0 {
         return 0
@@ -71,7 +71,7 @@ fn units_per_em(s: string) -> int {
 }
 
 /** *Number of glyphs (`maxp.numGlyphs`). */
-fn num_glyphs(s: string) -> int {
+fn num_glyphs(s: &string) -> int {
     let m = table_offset(s, "maxp")
     if m < 0 {
         return 0
@@ -79,7 +79,7 @@ fn num_glyphs(s: string) -> int {
     return read_u16_be(s, m + 4)
 }
 
-fn ascender(s: string) -> int {
+fn ascender(s: &string) -> int {
     let h = table_offset(s, "hhea")
     if h < 0 {
         return 0
@@ -87,7 +87,7 @@ fn ascender(s: string) -> int {
     return read_i16_be(s, h + 4)
 }
 
-fn descender(s: string) -> int {
+fn descender(s: &string) -> int {
     let h = table_offset(s, "hhea")
     if h < 0 {
         return 0
@@ -95,7 +95,7 @@ fn descender(s: string) -> int {
     return read_i16_be(s, h + 6)
 }
 
-fn line_gap(s: string) -> int {
+fn line_gap(s: &string) -> int {
     let h = table_offset(s, "hhea")
     if h < 0 {
         return 0
@@ -103,7 +103,7 @@ fn line_gap(s: string) -> int {
     return read_i16_be(s, h + 8)
 }
 
-fn num_hmetrics(s: string) -> int {
+fn num_hmetrics(s: &string) -> int {
     let h = table_offset(s, "hhea")
     if h < 0 {
         return 0
@@ -112,7 +112,7 @@ fn num_hmetrics(s: string) -> int {
 }
 
 /** *Advance width of glyph `gid` in font design units. */
-fn advance_units(s: string, gid: int) -> int {
+fn advance_units(s: &string, gid: int) -> int {
     let nh = num_hmetrics(s)
     if nh <= 0 {
         return 0
@@ -136,7 +136,7 @@ fn advance_units(s: string, gid: int) -> int {
 /** *Choose the best Unicode `cmap` subtable offset: prefer a Windows full */
 /** *Unicode subtable (3,10), then Windows BMP (3,1), then a Unicode platform. */
 /** *Format 12 beats format 4 within a platform. */
-fn cmap_best(s: string) -> int {
+fn cmap_best(s: &string) -> int {
     let c = table_offset(s, "cmap")
     if c < 0 {
         return -1
@@ -175,7 +175,7 @@ fn cmap_best(s: string) -> int {
     return best
 }
 
-fn cmap4(s: string, sub: int, cp: int) -> int {
+fn cmap4(s: &string, sub: int, cp: int) -> int {
     if cp > 0xFFFF {
         return 0
     }
@@ -209,7 +209,7 @@ fn cmap4(s: string, sub: int, cp: int) -> int {
     return 0
 }
 
-fn cmap12(s: string, sub: int, cp: int) -> int {
+fn cmap12(s: &string, sub: int, cp: int) -> int {
     let ngroups = read_u32_be(s, sub + 12)
     let base = sub + 16
     let mut lo = 0
@@ -231,7 +231,7 @@ fn cmap12(s: string, sub: int, cp: int) -> int {
 }
 
 /** *Glyph id for code point `cp`, or 0 (`.notdef`) when unmapped. */
-fn glyph_index(s: string, cp: int) -> int {
+fn glyph_index(s: &string, cp: int) -> int {
     let sub = cmap_best(s)
     if sub < 0 {
         return 0
@@ -259,7 +259,7 @@ struct Glyph {
 /** *run a `plat_glyphs` draw consumes. It is **unshaped** — no GSUB/GPOS, so no */
 /** *ligatures or mark repositioning — and shaping will replace the */
 /** *cluster-to-glyph mapping and the advances without changing this shape. */
-fn glyph_run(s: string, px: int, text: string) -> []Glyph {
+fn glyph_run(s: &string, px: int, text: &string) -> []Glyph {
     let mut run = []Glyph {}
     let mut pen = 0
     let mut i = 0
@@ -275,7 +275,7 @@ fn glyph_run(s: string, px: int, text: string) -> []Glyph {
 // --- measurement -----------------------------------------------------------
 
 /** *Pixel advance of glyph `gid` at size `px`. */
-fn advance_px(s: string, gid: int, px: int) -> int {
+fn advance_px(s: &string, gid: int, px: int) -> int {
     let upm = units_per_em(s)
     if upm <= 0 {
         return 0
@@ -299,7 +299,7 @@ fn units_to_px_ceil(units: i64, px: int, upm: int) -> int {
 /** *font units and scale once, so the width is the run's true extent rounded */
 /** *up; truncating each glyph lost up to a pixel per character and sized */
 /** *boxes narrower than the text the host draws. */
-fn text_width(s: string, px: int, text: string) -> int {
+fn text_width(s: &string, px: int, text: &string) -> int {
     let upm = units_per_em(s)
     if upm <= 0 {
         return 0
@@ -316,7 +316,7 @@ fn text_width(s: string, px: int, text: string) -> int {
 
 /** *Line height at size `px` from the font's ascent/descent/line gap, rounded */
 /** *up as the hosts round their own line box. */
-fn line_height(s: string, px: int) -> int {
+fn line_height(s: &string, px: int) -> int {
     let upm = units_per_em(s)
     if upm <= 0 {
         return px
@@ -330,14 +330,14 @@ fn line_height(s: string, px: int) -> int {
 
 /** *Measure one unwrapped line. `w`/`h` are out-params (the call shape Zeus's */
 /** *layout already uses). */
-fn measure(s: string, px: int, text: string, w: &mut int, h: &mut int) {
+fn measure(s: &string, px: int, text: &string, w: &mut int, h: &mut int) {
     *w = text_width(s, px, text)
     *h = line_height(s, px)
 }
 
 /** *Greedy wrap at grapheme-cluster boundaries, with `\n` as a hard break. */
 /** *`w` is the widest line, `h` the total height. */
-fn measure_wrap(s: string, px: int, text: string, max_w: int, w: &mut int, h: &mut int) {
+fn measure_wrap(s: &string, px: int, text: &string, max_w: int, w: &mut int, h: &mut int) {
     let lh = line_height(s, px)
     if max_w <= 0 || text.len == 0 {
         *w = text_width(s, px, text)
@@ -414,7 +414,7 @@ struct GlyphOutline {
 }
 
 /** *`head.indexToLocFormat`: 0 = short offsets, 1 = long. */
-fn loca_format(s: string) -> int {
+fn loca_format(s: &string) -> int {
     let h = table_offset(s, "head")
     if h < 0 {
         return 0
@@ -423,7 +423,7 @@ fn loca_format(s: string) -> int {
 }
 
 /** *File offset of glyph `gid`'s outline start, or -1 when absent. */
-fn glyph_start(s: string, gid: int) -> int {
+fn glyph_start(s: &string, gid: int) -> int {
     if gid < 0 || gid >= num_glyphs(s) {
         return -1
     }
@@ -439,7 +439,7 @@ fn glyph_start(s: string, gid: int) -> int {
 }
 
 /** *File offset just past glyph `gid`'s outline (== start for an empty glyph). */
-fn glyph_end(s: string, gid: int) -> int {
+fn glyph_end(s: &string, gid: int) -> int {
     let l = table_offset(s, "loca")
     let g = table_offset(s, "glyf")
     if l < 0 || g < 0 {
@@ -460,7 +460,7 @@ fn outline_contours(o: &GlyphOutline) -> int {
 }
 
 /** *Parse a simple glyph's outline in font units. */
-fn glyph_outline(s: string, gid: int) -> GlyphOutline {
+fn glyph_outline(s: &string, gid: int) -> GlyphOutline {
     let mut o = GlyphOutline { xs: []int {}, ys: []int {}, on: []int {}, ends: []int {}, ok: 0 }
     let p = glyph_start(s, gid)
     let e = glyph_end(s, gid)

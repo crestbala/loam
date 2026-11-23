@@ -103,7 +103,7 @@ fn jerr(msg: string, at: int) {
     }
 }
 
-fn jcat(a: string, b: string) -> string {
+fn jcat(a: &string, b: &string) -> string {
     let mut out = []int {}
     let mut i = 0
     while i < a.len {
@@ -118,7 +118,7 @@ fn jcat(a: string, b: string) -> string {
     return string_from_bytes(out)
 }
 
-fn jsub(s: string, a: int, b: int) -> string {
+fn jsub(s: &string, a: int, b: int) -> string {
     let mut out = []int {}
     let mut i = a
     while i < b {
@@ -341,7 +341,7 @@ fn jnumber() -> Json {
     return j
 }
 
-fn jliteral(word: string, b: bool, kind: int) -> int {
+fn jliteral(word: &string, b: bool, kind: int) -> int {
     let mut k = 0
     while k < word.len {
         if P_i >= P_text.len {
@@ -549,7 +549,7 @@ fn parse(text: string) -> JsonDoc {
         }
     }
     // Move the accumulator into the doc; the global is reset on the next parse.
-    return JsonDoc { ok: P_ok, err: P_err, at: P_at, root: root, nodes: take(P_nodes) }
+    return JsonDoc { ok: P_ok, err: take(P_err), at: P_at, root: root, nodes: take(P_nodes) }
 }
 
 // --- access (reads the document's own pool) ---
@@ -579,16 +579,16 @@ fn child_count(nodes: &[]Json, id: int) -> int {
     return nodes[id].kids.len
 }
 
-fn missing(path: string) -> string {
+fn missing(path: &string) -> string {
     return jcat(path, ": missing")
 }
 
-fn wrong(path: string, want: string) -> string {
+fn wrong(path: &string, want: &string) -> string {
     return jcat(jcat(path, ": expected "), want)
 }
 
 /** *Object member by name. Pass the path to this key as `path`. */
-fn field(nodes: &[]Json, id: int, name: string, path: string) -> JVal {
+fn field(nodes: &[]Json, id: int, name: &string, path: &string) -> JVal {
     if in_pool(nodes, id) == 0 {
         return JVal { ok: 0, id: 0, err: missing(path) }
     }
@@ -607,7 +607,7 @@ fn field(nodes: &[]Json, id: int, name: string, path: string) -> JVal {
     return JVal { ok: 0, id: 0, err: missing(path) }
 }
 
-fn index(nodes: &[]Json, id: int, i: int, path: string) -> JVal {
+fn index(nodes: &[]Json, id: int, i: int, path: &string) -> JVal {
     if in_pool(nodes, id) == 0 {
         return JVal { ok: 0, id: 0, err: missing(path) }
     }
@@ -624,17 +624,17 @@ fn index(nodes: &[]Json, id: int, i: int, path: string) -> JVal {
     return JVal { ok: 1, id: kids[i], err: "" }
 }
 
-fn as_str(nodes: &[]Json, id: int, path: string) -> JStr {
+fn as_str(nodes: &[]Json, id: int, path: &string) -> JStr {
     if in_pool(nodes, id) == 0 {
         return JStr { ok: 0, s: "", err: wrong(path, "string") }
     }
     if nodes[id].kind != 3 {
         return JStr { ok: 0, s: "", err: wrong(path, "string") }
     }
-    return JStr { ok: 1, s: nodes[id].s, err: "" }
+    return JStr { ok: 1, s: "{{nodes[id].s}}", err: "" }
 }
 
-fn as_bool(nodes: &[]Json, id: int, path: string) -> JBool {
+fn as_bool(nodes: &[]Json, id: int, path: &string) -> JBool {
     if in_pool(nodes, id) == 0 {
         return JBool { ok: 0, b: false, err: wrong(path, "bool") }
     }
@@ -646,14 +646,14 @@ fn as_bool(nodes: &[]Json, id: int, path: string) -> JBool {
 
 /** *Integer from a number node. Non-integers, non-numbers, and values outside */
 /** *the `i64` range are errors naming `path` — never a trap. */
-fn as_int(nodes: &[]Json, id: int, path: string) -> JInt {
+fn as_int(nodes: &[]Json, id: int, path: &string) -> JInt {
     if in_pool(nodes, id) == 0 {
         return JInt { ok: 0, n: 0, err: wrong(path, "number") }
     }
     if nodes[id].kind != 2 {
         return JInt { ok: 0, n: 0, err: wrong(path, "number") }
     }
-    let s = nodes[id].num
+    let s = &nodes[id].num
     if s.len == 0 {
         return JInt { ok: 0, n: 0, err: wrong(path, "number") }
     }
@@ -699,7 +699,7 @@ fn jhexd(x: int) -> int {
     return 97 + x - 10
 }
 
-fn jquote(s: string) {
+fn jquote(s: &string) {
     push(S_out, 34)
     let mut i = 0
     while i < s.len {
@@ -765,7 +765,7 @@ fn jwrite(nodes: &[]Json, id: int, depth: int) {
             push(S_out, 101)
         }
     } else if k == 2 {
-        let num = nodes[id].num
+        let num = &nodes[id].num
         let mut i = 0
         while i < num.len {
             push(S_out, num[i])
@@ -814,9 +814,9 @@ fn stringify(nodes: &[]Json, id: int) -> string {
 
 /** *Join a field onto a JSON path: `child("user", "name")` -> `user.name`; */
 /** *an empty base yields just the name. */
-fn child(base: string, name: string) -> string {
+fn child(base: &string, name: &string) -> string {
     if base.len == 0 {
-        return name
+        return "{{name}}"
     }
     return jcat(jcat(base, "."), name)
 }
@@ -831,9 +831,7 @@ fn set_err(e: string) {
 }
 
 fn take_err() -> string {
-    let e = D_err
-    D_err = ""
-    return e
+    return take(D_err)
 }
 
 // Encode builder: writes one object into `S_out`.
@@ -845,7 +843,7 @@ fn enc_obj_begin() {
     push(S_out, 123)
 }
 
-fn enc_key(name: string) {
+fn enc_key(name: &string) {
     if E_first == 0 {
         push(S_out, 44)
     }
@@ -889,7 +887,7 @@ fn enc_int(v: i64) {
     jint(v)
 }
 
-fn enc_str(v: string) {
+fn enc_str(v: &string) {
     jquote(v)
 }
 

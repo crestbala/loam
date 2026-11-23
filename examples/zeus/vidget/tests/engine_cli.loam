@@ -7,10 +7,11 @@
 
 import "std:async"
 import "std:fmt"
+import "std:str"
 import "std:sys"
 import "../server/api.loam"
 import "../server/engine.loam"
-import "../server/text.loam"
+import "../server/values.loam"
 
 fn main() {
     let argv = sys.args()
@@ -26,8 +27,8 @@ fn main() {
         fmt.println("probe: {{int(t1 - t0)}} ms")
         fmt.println("ok={{r.ok}} kind={{r.kind}} site={{r.site}} duration={{r.duration}}")
         fmt.println("title: {{r.title}}")
-        fmt.println("og:image: {{text.slice(r.thumbnail, 0, 80)}}")
-        fmt.println("desc:  {{text.slice(r.description, 0, 120)}}")
+        fmt.println("og:image: {{str.slice(r.thumbnail, 0, 80)}}")
+        fmt.println("desc:  {{str.slice(r.description, 0, 120)}}")
         if r.error != "" {
             fmt.println("error: {{r.error}}")
         }
@@ -53,7 +54,7 @@ fn main() {
         format = argv[3]
     }
     if argv.len > 4 {
-        container = text.to_int(argv[4])
+        container = values.to_int(argv[4])
     }
     let s = engine.start(StartReq {
         url: url,
@@ -72,7 +73,7 @@ fn main() {
         let j = engine.snapshot()
         let st = j.states[0]
         fmt.println(
-            "{{int(async.now_ms() - ts)}}ms state={{st}} {{text.human_kib(j.done_kib[0])}}/{{text.human_kib(j.total_kib[0])}} {{j.speed_kib[0]}}KiB/s eta={{j.eta[0]}} [{{j.stages[0]}}] {{j.errors[0]}}",
+            "{{int(async.now_ms() - ts)}}ms state={{st}} {{values.human_kib(j.done_kib[0])}}/{{values.human_kib(j.total_kib[0])}} {{j.speed_kib[0]}}KiB/s eta={{j.eta[0]}} [{{j.stages[0]}}] {{j.errors[0]}}",
         )
         if st != api.st_running() {
             fmt.println("file: {{j.files[0]}}")
