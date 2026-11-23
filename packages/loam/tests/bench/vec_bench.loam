@@ -1,0 +1,36 @@
+// vec_bench.loam: vec hot paths, timed against the C twin vec_bench.c by
+// vec_bench.sh. Push from empty, index sum, pop to empty, then many small
+// vecs built and dropped (allocation + drop cost). Prints a checksum.
+import "std:fmt"
+
+fn fill(n: int) -> []int {
+    let mut v = []int {}
+    for i in 0..n {
+        push(v, i & 1023)
+    }
+    return v
+}
+
+fn sum_of(v: &[]int) -> i64 {
+    let mut s = i64(0)
+    for i in 0..v.len {
+        s = s + i64(v[i])
+    }
+    return s
+}
+
+fn main() {
+    let mut total = i64(0)
+    for round in 0..20 {
+        let mut v = fill(5000000)
+        total = total + sum_of(&v)
+        while v.len > 0 {
+            total = total + i64(pop(v))
+        }
+    }
+    for k in 0..2000000 {
+        let small = fill(8)
+        total = total + i64(small.len)
+    }
+    fmt.println(total)
+}
