@@ -7,7 +7,7 @@
 // Frame reads are incremental: `take_frame` returns the first complete
 // frame and leaves the rest of the buffer for the next read.
 
-fn eq(a: string, b: string) -> bool {
+fn eq(a: &string, b: &string) -> bool {
     let mut same = true
     if a.len != b.len {
         same = false
@@ -22,7 +22,7 @@ fn eq(a: string, b: string) -> bool {
     return same
 }
 
-fn bytes_of(s: string) -> []int {
+fn bytes_of(s: &string) -> []int {
     let mut out = []int {}
     for i in 0..s.len {
         out.push(s[i])
@@ -34,7 +34,7 @@ fn string_of(b: []int) -> string {
     return string_from_bytes(b)
 }
 
-fn concat(a: string, b: string) -> string {
+fn concat(a: &string, b: &string) -> string {
     let mut out = bytes_of(a)
     let nb = bytes_of(b)
     for i in 0..nb.len {
@@ -43,7 +43,7 @@ fn concat(a: string, b: string) -> string {
     return string_of(out)
 }
 
-fn slice_str(s: string, start: int, end: int) -> string {
+fn slice_str(s: &string, start: int, end: int) -> string {
     let mut b = []int {}
     let mut i = start
     if i < 0 {
@@ -60,7 +60,7 @@ fn slice_str(s: string, start: int, end: int) -> string {
     return string_of(b)
 }
 
-fn byte_at(s: string, i: int) -> int {
+fn byte_at(s: &string, i: int) -> int {
     if i < 0 {
         return 0
     }
@@ -75,7 +75,7 @@ fn byte_at(s: string, i: int) -> int {
 const B64_ALPHA: string = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 /** *Base64 (RFC 4648, with padding) of `s`. */
-fn b64e(s: string) -> string {
+fn b64e(s: &string) -> string {
     let mut out = []int {}
     let n = s.len
     let mut i = 0
@@ -125,7 +125,7 @@ fn xor32(a: u64, b: u64) -> u64 {
 }
 
 /** *SHA-1 digest of `msg`, returned as 20 raw bytes. */
-fn sha1(msg: string) -> string {
+fn sha1(msg: &string) -> string {
     let mut m = bytes_of(msg)
     let bitlen = u64(msg.len) * 8
     m.push(128)
@@ -220,7 +220,7 @@ fn sha1(msg: string) -> string {
 const WS_GUID: string = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
 /** *`Sec-WebSocket-Accept` for a client `Sec-WebSocket-Key`. */
-fn accept_key(key: string) -> string {
+fn accept_key(key: &string) -> string {
     return b64e(sha1(concat(key, WS_GUID)))
 }
 
@@ -237,7 +237,7 @@ fn client_key(seed: i64) -> string {
 
 /** *Header block value lookup: find `\r\nName: value` (case-insensitive) in a */
 /** *raw HTTP/1.1 head. Empty when missing. `name` must be lowercase. */
-fn header_val(head: string, name: string) -> string {
+fn header_val(head: &string, name: &string) -> string {
     let nl = head.len
     let nn = name.len
     let mut at = -1
@@ -297,18 +297,18 @@ fn header_val(head: string, name: string) -> string {
 // --- frames ---------------------------------------------------------------
 
 /** *Server → client text frame (never masked). */
-fn server_text(s: string) -> string {
+fn server_text(s: &string) -> string {
     return frame_bytes(1, 0, s, 0)
 }
 
 /** *Client → server masked text frame. */
-fn client_text(s: string, seed: int) -> string {
+fn client_text(s: &string, seed: int) -> string {
     return frame_bytes(1, 1, s, seed)
 }
 
 /** *One outgoing frame. `masked` = client→server (RFC 6455 §5.3). Supports */
 /** *payloads up to 65535 bytes (16-bit length). */
-fn frame_bytes(op: int, masked: int, s: string, seed: int) -> string {
+fn frame_bytes(op: int, masked: int, s: &string, seed: int) -> string {
     let mut out = []int {}
     out.push(128 + op)
     let n = s.len
@@ -358,9 +358,9 @@ struct Frame {
     rest: string,
 }
 
-fn take_frame(buf: string) -> Frame {
+fn take_frame(buf: &string) -> Frame {
     if buf.len < 2 {
-        return Frame { ok: 0, op: 0, text: "", rest: buf }
+        return Frame { ok: 0, op: 0, text: "", rest: "" }
     }
     let b0 = buf[0]
     let b1 = buf[1]
@@ -370,32 +370,32 @@ fn take_frame(buf: string) -> Frame {
     let mut head = 2
     if len7 == 126 {
         if buf.len < 4 {
-            return Frame { ok: 0, op: 0, text: "", rest: buf }
+            return Frame { ok: 0, op: 0, text: "", rest: "" }
         }
         len7 = buf[2] * 256 + buf[3]
         head = 4
     }
     if len7 == 127 {
         if buf.len < 10 {
-            return Frame { ok: 0, op: 0, text: "", rest: buf }
+            return Frame { ok: 0, op: 0, text: "", rest: "" }
         }
         let mut hi = 0
         for i in 2..10 {
             hi = hi * 256 + buf[i]
             if hi > 1048576 {
-                return Frame { ok: -1, op: 0, text: "", rest: buf }
+                return Frame { ok: -1, op: 0, text: "", rest: "" }
             }
         }
         len7 = hi
         head = 10
     }
     if len7 > 1048576 {
-        return Frame { ok: -1, op: 0, text: "", rest: buf }
+        return Frame { ok: -1, op: 0, text: "", rest: "" }
     }
     let mut mask = []int { 0, 0, 0, 0 }
     if masked != 0 {
         if buf.len < head + 4 {
-            return Frame { ok: 0, op: 0, text: "", rest: buf }
+            return Frame { ok: 0, op: 0, text: "", rest: "" }
         }
         for i in 0..4 {
             mask[i] = buf[head + i]
@@ -403,7 +403,7 @@ fn take_frame(buf: string) -> Frame {
         head = head + 4
     }
     if buf.len < head + len7 {
-        return Frame { ok: 0, op: 0, text: "", rest: buf }
+        return Frame { ok: 0, op: 0, text: "", rest: "" }
     }
     let mut pl = []int {}
     for i in 0..len7 {

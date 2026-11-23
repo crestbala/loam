@@ -15,7 +15,7 @@ import "zeli.loam" as zeli
 import "chunks.loam" as chunks
 
 /** *Shorthand, so the assertions below read as the behaviour they check. */
-fn has(hay: string, needle: string) -> bool {
+fn has(hay: &string, needle: &string) -> bool {
     return zeli.contains_str(hay, needle)
 }
 
@@ -131,7 +131,7 @@ fn the_backend_address_follows_the_environment() {
 
 let snip = "<!--LIVE-->"
 
-fn fixture(root: string) {
+fn fixture(root: &string) {
     sys.remove_path(root)
     sys.mkdir(cat(root, "/blog"))
     sys.write_file(
@@ -207,7 +207,7 @@ fn accept_encoding_is_read_by_token() {
 
 /* `s` with each `|` a NUL, the separator in parsed headers. A string literal
    has no way to write one: `\\0` is a plain `0`. */
-fn nuls(s: string) -> string {
+fn nuls(s: &string) -> string {
     let mut out = []int {}
     for i in 0..s.len {
         out.push(if s[i] == 124 { 0 } else { s[i] })
@@ -402,7 +402,7 @@ fn fixture_plan(min_size: int) -> Plan {
     return chunks.plan(&g, roots, entries, min_size)
 }
 
-fn has_fn(g: &Graph, c: &Chunk, name: string) -> bool {
+fn has_fn(g: &Graph, c: &Chunk, name: &string) -> bool {
     for i in 0..c.fns.len {
         if g.names[c.fns[i]] == name {
             return true
