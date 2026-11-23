@@ -22,7 +22,7 @@ import "std:fmt"
 /** *Panic at `file:line` with `msg`: flush stdout, print */
 /** *`file:line: panic: msg` on stderr, then wind back to the innermost */
 /** *recoverable arm, or abort when there is none. Never returns. */
-fn report(file: string, line: i32, msg: string) {
+fn report(file: &string, line: i32, msg: &string) {
     flush_output()
     fmt.ewrite(file)
     fmt.ewrite(":")
@@ -54,13 +54,13 @@ fn write_line_number(line: i32) {
 
 /** *A web release's panic (`LOAM_NO_TRAP_LOC`): call sites carry no file */
 /** *or line, nothing is printed, and the host reads the message back. */
-fn trap(msg: string) {
+fn trap(msg: &string) {
     record(msg)
     stop()
 }
 
 /** *Keep `msg` (up to 511 bytes) where a recoverable arm and the hosts read it. */
-fn record(msg: string) {}
+fn record(msg: &string) {}
 
 /** *Run `build` under a recoverable arm: "" when it returned, else the message */
 /** *it panicked with. Arms nest; the innermost catches. On wasm there is no */
