@@ -24,7 +24,7 @@ fn push_vec_tag(b: &mut []u8, n: int) {
 }
 
 /** *A string: its length, then its bytes — "S3:foo". */
-fn push_str(b: &mut []u8, s: string) {
+fn push_str(b: &mut []u8, s: &string) {
     push(b, u8('S'))
     decimal.push_int(b, i64(s.len))
     push(b, u8(':'))

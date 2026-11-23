@@ -28,7 +28,7 @@ fn is_digit(c: int) -> bool {
 
 /** *`s[a..b]` as a new string. Out-of-range bounds are clamped; an empty or */
 /** *inverted range gives `""`. One copy of the bytes (a runtime hook). */
-fn slice(s: string, a: int, b: int) -> string {}
+fn slice(s: &string, a: int, b: int) -> string {}
 
 /** *Everything from byte `a` on. */
 fn slice_from(s: string, a: int) -> string {
