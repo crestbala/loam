@@ -20,11 +20,12 @@
 
 import "std:async"
 import "std:log"
+import "std:str"
 import "std:sys"
 import "api.loam"
 import "extract.loam"
 import "hls.loam"
-import "text.loam"
+import "values.loam"
 
 /** *GUI-launched processes get a bare PATH; Homebrew tools live here. */
 const PFX: string = "PATH=/opt/homebrew/bin:/usr/local/bin:$PATH; export PATH; "
@@ -92,7 +93,7 @@ let mut fetch_seq: int = 0
 
 fn have(name: string) -> bool {
     let out = sys.exec("{{PFX}}command -v {{name}} 2>/dev/null")
-    return text.trim(out) != ""
+    return str.trim(out) != ""
 }
 
 fn detect() {
@@ -132,7 +133,7 @@ fn out_dir() -> string {
 }
 
 fn q(s: string) -> string {
-    return text.shell_quote(s)
+    return str.shell_quote(s)
 }
 
 /** *GET `url` via aria2c into a temp file. Used when curl's TLS stack is reset */
@@ -149,7 +150,7 @@ fn fetch_via_aria(url: string, secs: int) -> string {
     sys.exec(
         "{{PFX}}aria2c -q --allow-overwrite=true --auto-file-renaming=false --file-allocation=none --max-tries=3 --retry-wait=1 --timeout={{secs}} --connect-timeout=4 --summary-interval=0 --download-result=hide --console-log-level=error -U {{q(UA)}} -d {{q(dir)}} -o {{q(name)}} {{q(url)}} >/dev/null 2>&1",
     )
-    let n = text.to_int(sys.exec("wc -c < {{q(path)}} 2>/dev/null"))
+    let n = values.to_int(sys.exec("wc -c < {{q(path)}} 2>/dev/null"))
     let mut body = ""
     if n > 0 && n <= 8000000 {
         body = sys.read_file(path)
@@ -251,7 +252,7 @@ fn empty_probe(err: string) -> ProbeResp {
 
 /** *Classify by extension alone; `kind_page` also means "unknown". */
 fn kind_of_url(url: string) -> int {
-    let e = text.url_ext(url)
+    let e = values.url_ext(url)
     if e == "m3u8" || e == "mpd" {
         return api.kind_stream()
     }
@@ -276,14 +277,14 @@ fn kind_of_url(url: string) -> int {
 /** *The value of the last `name:` header in a `curl -I -L` dump (redirects */
 /** *print one block each; the final block is the file's). */
 fn last_header(dump: string, name: string) -> string {
-    let ls = text.lines(dump)
-    let want = text.lower(name)
+    let ls = str.lines(dump)
+    let want = str.to_lower(name)
     let mut v = ""
     for i in 0..ls.len {
         let l = ls[i]
-        let c = text.index_of(l, ":")
-        if c > 0 && text.lower(text.slice(l, 0, c)) == want {
-            v = text.trim(text.slice(l, c + 1, l.len))
+        let c = str.index_of(l, ":")
+        if c > 0 && str.to_lower(str.slice(l, 0, c)) == want {
+            v = str.trim(str.slice(l, c + 1, l.len))
         }
     }
     return v
@@ -291,14 +292,14 @@ fn last_header(dump: string, name: string) -> string {
 
 /** *The kind by content type, else by extension. */
 fn head_kind(url: string, head: string) -> int {
-    let ctype = text.lower(last_header(head, "content-type"))
-    if text.contains(ctype, "mpegurl") || text.contains(ctype, "dash+xml") {
+    let ctype = str.to_lower(last_header(head, "content-type"))
+    if str.contains(ctype, "mpegurl") || str.contains(ctype, "dash+xml") {
         return api.kind_stream()
     }
-    if text.starts_with(ctype, "video/") || text.starts_with(ctype, "audio/") {
+    if str.starts_with(ctype, "video/") || str.starts_with(ctype, "audio/") {
         return api.kind_direct()
     }
-    if text.contains(ctype, "text/html") {
+    if str.contains(ctype, "text/html") {
         return api.kind_page()
     }
     return kind_of_url(url)
@@ -354,7 +355,7 @@ fn add_hls(r: &mut ProbeResp, url: string, prefix: string) -> string {
 /** *can start before the user picks. The thumbnail may come later: see `thumb`. */
 /** *Logged under `engine`. */
 fn probe(url: string) -> ProbeResp {
-    let cached = cache_find(text.trim(url)) >= 0
+    let cached = cache_find(str.trim(url)) >= 0
     let r = probe_url(url)
     if cached {
         log.debug("engine", "probe {{url}} (cached)")
@@ -381,8 +382,8 @@ fn kind_label(kind: int) -> string {
 
 fn probe_url(url: string) -> ProbeResp {
     detect()
-    let u = text.trim(url)
-    if !text.is_http_url(u) {
+    let u = str.trim(url)
+    if !values.is_http_url(u) {
         return empty_probe("not an http(s) URL")
     }
     let c = cache_find(u)
@@ -390,7 +391,7 @@ fn probe_url(url: string) -> ProbeResp {
         return copy_probe(&cache_resps[c])
     }
     let mut r = empty_probe("")
-    r.title = text.url_file(u)
+    r.title = values.url_file(u)
     r.site = extract.origin(u)
     push(r.formats, "")
     push(r.labels, "Best quality")
@@ -405,10 +406,10 @@ fn probe_url(url: string) -> ProbeResp {
     r.kind = kind
     if kind == api.kind_direct() {
         r.ok = 1
-        let kib = text.bytes_to_kib(size)
+        let kib = values.bytes_to_kib(size)
         push(r.formats, "url:{{u}}")
         if kib > 0 {
-            push(r.labels, "Original file · {{text.human_kib(kib)}}")
+            push(r.labels, "Original file · {{values.human_kib(kib)}}")
         } else {
             push(r.labels, "Original file")
         }
@@ -416,7 +417,7 @@ fn probe_url(url: string) -> ProbeResp {
         return r
     }
     if kind == api.kind_stream() {
-        if text.url_ext(u) == "mpd" {
+        if values.url_ext(u) == "mpd" {
             r.ok = 1
             push(r.formats, "url:{{u}}")
             push(r.labels, "DASH stream (ffmpeg)")
@@ -469,8 +470,8 @@ fn probe_url(url: string) -> ProbeResp {
             break
         }
         let m = media[i]
-        let file = text.url_file(m)
-        if text.url_ext(m) == "m3u8" {
+        let file = values.url_file(m)
+        if values.url_ext(m) == "m3u8" {
             r.kind = api.kind_stream()
             let pl = add_hls(&mut r, m, "{{file}} · ")
             if preview == "" {
@@ -478,7 +479,7 @@ fn probe_url(url: string) -> ProbeResp {
             }
         } else {
             push(r.formats, "url:{{m}}")
-            push(r.labels, "{{text.url_ext(m)}} · {{file}}")
+            push(r.labels, "{{values.url_ext(m)}} · {{file}}")
             if preview == "" {
                 preview = m
             }
@@ -495,7 +496,7 @@ fn probe_url(url: string) -> ProbeResp {
 /** *from its files. A page with an `og:image` answers at once. */
 fn thumb(url: string) -> ThumbResp {
     detect()
-    let u = text.trim(url)
+    let u = str.trim(url)
     let c = cache_find(u)
     if c < 0 {
         return ThumbResp { ready: 1, thumbnail: "", duration: 0 }
@@ -508,7 +509,7 @@ fn thumb(url: string) -> ThumbResp {
     let mut dir = cache_thumb_dirs[c]
     if dir == "" {
         thumb_seq += 1
-        let stamp = text.trim(sys.exec("date +%s"))
+        let stamp = str.trim(sys.exec("date +%s"))
         dir = "{{out_dir()}}/.vidget/thumb-{{thumb_seq}}-{{stamp}}"
         sys.mkdir(dir)
         cache_thumb_dirs[c] = dir
@@ -525,10 +526,10 @@ fn thumb(url: string) -> ThumbResp {
     if sys.exists("{{dir}}/done") == 0 {
         return ThumbResp { ready: 0, thumbnail: "", duration: r.duration }
     }
-    let b64 = text.trim(sys.read_file("{{dir}}/thumb"))
+    let b64 = str.trim(sys.read_file("{{dir}}/thumb"))
     let mut duration = r.duration
     if duration == 0 {
-        let d = text.num_int(sys.read_file("{{dir}}/dur"))
+        let d = values.num_int(sys.read_file("{{dir}}/dur"))
         if d > 0 {
             duration = d
         }
@@ -578,29 +579,29 @@ fn direct_plan(m: string) -> Plan {
 /** *Network only when neither the format id, the extension, nor the probe */
 /** *cache says what the URL is. `depth` stops a page that links a page. */
 fn plan(url: string, format: string, depth: int) -> Plan {
-    if text.starts_with(format, "hls:") {
-        let rest = text.slice(format, 4, format.len)
-        let sp = text.index_of(rest, " ")
+    if str.starts_with(format, "hls:") {
+        let rest = str.slice(format, 4, format.len)
+        let sp = str.index_of(rest, " ")
         if sp < 0 {
             return stream_plan(rest, "")
         }
-        return stream_plan(text.slice(rest, 0, sp), text.trim(text.slice(rest, sp + 1, rest.len)))
+        return stream_plan(str.slice(rest, 0, sp), str.trim(str.slice(rest, sp + 1, rest.len)))
     }
-    if text.starts_with(format, "audio:") {
-        return stream_plan(text.slice(format, 6, format.len), "")
+    if str.starts_with(format, "audio:") {
+        return stream_plan(str.slice(format, 6, format.len), "")
     }
     let mut target = url
-    if text.starts_with(format, "url:") {
-        target = text.slice(format, 4, format.len)
+    if str.starts_with(format, "url:") {
+        target = str.slice(format, 4, format.len)
     }
     let mut kind = kind_of_url(target)
     let c = cache_find(target)
     if kind == api.kind_page() && c >= 0 {
         kind = cache_resps[c].kind
         // A page that held a stream is still a page to plan from.
-        if cache_resps[c].formats.len > 1 && text.url_ext(target) != "m3u8" {
+        if cache_resps[c].formats.len > 1 && values.url_ext(target) != "m3u8" {
             let f1 = cache_resps[c].formats[1]
-            if text.starts_with(f1, "hls:") || text.starts_with(f1, "url:") {
+            if str.starts_with(f1, "hls:") || str.starts_with(f1, "url:") {
                 if f1 != "url:{{target}}" {
                     kind = api.kind_page()
                 }
@@ -613,7 +614,7 @@ fn plan(url: string, format: string, depth: int) -> Plan {
         return direct_plan(target)
     }
     if kind == api.kind_stream() {
-        if text.url_ext(target) == "mpd" {
+        if values.url_ext(target) == "mpd" {
             return Plan {
                 ok: true,
                 error: "",
@@ -694,7 +695,7 @@ fn safe_name(t: string) -> string {
             push(b, c)
         }
     }
-    let s = text.trim(string_from_bytes(b))
+    let s = str.trim(string_from_bytes(b))
     if s == "" {
         return "video"
     }
@@ -729,7 +730,7 @@ fn stem(name: string) -> string {
     if dot <= 0 {
         return name
     }
-    return text.slice(name, 0, dot)
+    return str.slice(name, 0, dot)
 }
 
 /** *The extension a container index writes; "" keeps the source's. */
@@ -807,7 +808,7 @@ fn segments_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
     let mut ext = container_ext(container)
     if ext == "" {
         // Original: TS segments stay a .ts; fMP4 segments are an .mp4.
-        ext = if text.ends_with(last_name, ".ts") { "ts" } else { "mp4" }
+        ext = if str.ends_with(last_name, ".ts") { "ts" } else { "mp4" }
     }
     job.file = unique_path(out_dir(), safe_name(job.title), ext)
     let vpl = "{{seg}}/v.m3u8"
@@ -827,7 +828,7 @@ fn segments_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
 /** *Direct: split-connection fetch, then a remux/convert when asked. */
 fn direct_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
     let od = out_dir()
-    let mut src_ext = text.url_ext(p.media)
+    let mut src_ext = values.url_ext(p.media)
     if src_ext == "" {
         src_ext = "mp4"
     }
@@ -835,7 +836,7 @@ fn direct_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
     job.mode = MODE_FILE
     job.watch = raw
     job.file = raw
-    let name = text.url_file(raw)
+    let name = values.url_file(raw)
     let lenf = "{{job.dir}}/len"
     // The size comes from a HEAD inside the job, so Start never waits on it.
     let size = "curl -sIL --connect-timeout 3 --max-time 6 -A {{q(UA)}} -e {{q(job.url)}} {{q(p.media)}} 2>/dev/null | awk 'tolower($1)==\"content-length:\"{l=$2} END{print l+0}' > {{q(lenf)}}; "
@@ -880,8 +881,8 @@ fn ffmpeg_cmd(job: &mut Job, p: Plan, container: int) -> string {
 /** *Launch a job; returns its id (0 with an error on failure). */
 fn start(req: StartReq) -> StartResp {
     detect()
-    let url = text.trim(req.url)
-    if !text.is_http_url(url) {
+    let url = str.trim(req.url)
+    if !values.is_http_url(url) {
         return StartResp { id: 0, error: "not an http(s) URL" }
     }
     let mut conns = req.connections
@@ -910,7 +911,7 @@ fn start(req: StartReq) -> StartResp {
     next_id += 1
     let od = out_dir()
     sys.mkdir(od)
-    let stamp = text.trim(sys.exec("date +%s"))
+    let stamp = str.trim(sys.exec("date +%s"))
     let jdir = "{{od}}/.vidget/{{id}}-{{stamp}}"
     sys.mkdir(jdir)
     let mut title = req.title
@@ -918,7 +919,7 @@ fn start(req: StartReq) -> StartResp {
         title = p.title
     }
     if title == "" {
-        title = stem(text.url_file(p.media))
+        title = stem(values.url_file(p.media))
     }
     let mut job = Job {
         id: id, url: url, format: req.format, container: req.container, title: title, dir: jdir,
@@ -942,7 +943,7 @@ fn start(req: StartReq) -> StartResp {
     let logf = q("{{jdir}}/log")
     let status = q("{{jdir}}/status")
     let bg = "set -m; ( {{PFX}}( {{work}} ) > {{logf}} 2>&1; echo $? > {{status}} ) </dev/null >/dev/null 2>&1 & echo $!"
-    let pid = text.to_int(sys.exec(bg))
+    let pid = values.to_int(sys.exec(bg))
     if pid <= 0 {
         log.error("engine", "job {{id}}: could not launch the downloader")
         return StartResp { id: 0, error: "could not launch the downloader" }
@@ -974,11 +975,11 @@ fn du_kib(path: string) -> int {
         return -1
     }
     let out = sys.exec("du -sk {{q(path)}} 2>/dev/null")
-    let w = text.words(text.replace(out, "\t", " "))
+    let w = values.words(str.replace_all(out, "\t", " "))
     if w.len == 0 {
         return -1
     }
-    return text.to_int(w[0])
+    return values.to_int(w[0])
 }
 
 /** *Finished segments in `seg`: files named like segments, less the ones */
@@ -987,7 +988,7 @@ fn segments_done(seg: string) -> int {
     let out = sys.exec(
         "ls {{q(seg)}} 2>/dev/null | awk '/^[va][0-9]+\\./{n++} /\\.aria2$/{a++} END{print n-a+0}'",
     )
-    let n = text.to_int(out)
+    let n = values.to_int(out)
     if n < 0 {
         return 0
     }
@@ -1000,17 +1001,17 @@ fn error_line(ls: []string) -> string {
     let mut last = ""
     let mut err = ""
     for i in 0..ls.len {
-        let l = text.trim(ls[i])
-        if l == "" || text.starts_with(l, "VGSTAGE") {
+        let l = str.trim(ls[i])
+        if l == "" || str.starts_with(l, "VGSTAGE") {
             continue
         }
         last = l
-        let lo = text.lower(l)
-        if text.contains(lo, "error") ||
-            text.contains(lo, "failed") ||
-            text.contains(lo, "curl:") ||
-            text.contains(lo, "denied") ||
-            text.contains(lo, "not found") {
+        let lo = str.to_lower(l)
+        if str.contains(lo, "error") ||
+            str.contains(lo, "failed") ||
+            str.contains(lo, "curl:") ||
+            str.contains(lo, "denied") ||
+            str.contains(lo, "not found") {
             err = l
         }
     }
@@ -1027,18 +1028,18 @@ fn refresh(job: &mut Job) {
     }
     let logf = "{{job.dir}}/log"
     // aria2c ends its readouts with `\r` on a terminal; split on both.
-    let ls = text.lines(text.replace(sys.exec("tail -c 4000 {{q(logf)}} 2>/dev/null"), "\r", "\n"))
+    let ls = str.lines(str.replace_all(sys.exec("tail -c 4000 {{q(logf)}} 2>/dev/null"), "\r", "\n"))
     let mut joining = false
     for i in 0..ls.len {
-        if text.starts_with(ls[i], "VGSTAGE ") {
-            job.stage = text.slice(ls[i], 8, ls[i].len)
+        if str.starts_with(ls[i], "VGSTAGE ") {
+            job.stage = str.slice(ls[i], 8, ls[i].len)
             joining = true
         }
     }
     let ro = if !joining && job.mode == MODE_FILE && has_aria2 {
-        text.aria_readout(ls)
+        values.aria_readout(ls)
     } else {
-        text.no_readout()
+        values.no_readout()
     }
     if ro.ok {
         job.stage = "Downloading · aria2c"
@@ -1077,7 +1078,7 @@ fn refresh(job: &mut Job) {
             job.stage = if has_aria2 { "Downloading · aria2c" } else { "Downloading · curl" }
             if job.total_kib <= 0 {
                 let lenf = "{{job.dir}}/len"
-                let t = text.bytes_to_kib(sys.read_file(lenf))
+                let t = values.bytes_to_kib(sys.read_file(lenf))
                 if t > 0 {
                     job.total_kib = t
                 }
@@ -1089,7 +1090,7 @@ fn refresh(job: &mut Job) {
             job.eta = -1
         }
     }
-    let st = text.trim(sys.read_file("{{job.dir}}/status"))
+    let st = str.trim(sys.read_file("{{job.dir}}/status"))
     if st == "" {
         return
     }
@@ -1104,12 +1105,12 @@ fn refresh(job: &mut Job) {
             job.done_kib = k
             job.total_kib = k
         }
-        log.info("engine", "job {{job.id}} done · {{text.human_kib(job.done_kib)}} · {{job.file}}")
+        log.info("engine", "job {{job.id}} done · {{values.human_kib(job.done_kib)}} · {{job.file}}")
         return
     }
     job.state = api.st_failed()
     job.stage = "Failed"
-    let e = error_line(text.lines(sys.read_file(logf)))
+    let e = error_line(str.lines(sys.read_file(logf)))
     job.error = if e == "" { "downloader exited with status {{st}}" } else { e }
     log.error("engine", "job {{job.id}} failed (exit {{st}}): {{job.error}}")
 }

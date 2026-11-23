@@ -29,7 +29,7 @@ let mut st_path: []string = []string {}
 let mut st_keys: [][]string = [][]string {}
 let mut st_vals: [][]string = [][]string {}
 
-fn dirname(path: string) -> string {
+fn dirname(path: &string) -> string {
     let mut last = -1
     let n = path.len
     for i in 0..n {
@@ -47,7 +47,7 @@ fn dirname(path: string) -> string {
     return string_from_bytes(b)
 }
 
-fn take_int(s: string, c: &mut Cur) -> int {
+fn take_int(s: &string, c: &mut Cur) -> int {
     let mut n = 0
     while c.at < s.len {
         let d = s[c.at]
@@ -68,7 +68,7 @@ fn take_int(s: string, c: &mut Cur) -> int {
     return n
 }
 
-fn take_n(s: string, c: &mut Cur, n: int) -> string {
+fn take_n(s: &string, c: &mut Cur, n: int) -> string {
     let mut b = []int {}
     let mut left = n
     while left > 0 {
@@ -87,7 +87,7 @@ fn take_n(s: string, c: &mut Cur, n: int) -> string {
     return string_from_bytes(b)
 }
 
-fn magic_ok(s: string) -> int {
+fn magic_ok(s: &string) -> int {
     let m = "LOAMKV1\n"
     if s.len < m.len {
         return 0
@@ -107,8 +107,8 @@ fn encode(keys: &[]string, vals: &[]string) -> string {
     let mut out = "LOAMKV1\n{{n}}\n"
     let mut i = 0
     while i < n {
-        let k = keys[i]
-        let v = vals[i]
+        let k = &keys[i]
+        let v = &vals[i]
         out = "{{out}}{{k.len}}\n{{k}}\n{{v.len}}\n{{v}}\n"
         i = i + 1
     }
@@ -122,7 +122,7 @@ fn persist(id: int) {
     if id >= st_path.len {
         return
     }
-    let path = st_path[id]
+    let path = &st_path[id]
     if path.len == 0 {
         return
     }
@@ -166,7 +166,7 @@ fn load_file(path: string) -> int {
     return st_path.len - 1
 }
 
-fn safe_app(app: string) -> string {
+fn safe_app(app: &string) -> string {
     let mut b = []int {}
     let n = app.len
     for i in 0..n {
@@ -183,7 +183,7 @@ fn safe_app(app: string) -> string {
 
 /** *App-data directory for `app`. `LOAM_KV_DIR` overrides the parent. Empty */
 /** *when `HOME` is unset (wasm). Desktop: `~/Library/Application Support/<app>`. */
-fn data_dir(app: string) -> string {
+fn data_dir(app: &string) -> string {
     let name = safe_app(app)
     let ov = sys.env("LOAM_KV_DIR")
     if ov.len > 0 {
@@ -198,7 +198,7 @@ fn data_dir(app: string) -> string {
 
 /** *Open a named store under `data_dir(app)` (`kv.dat`). Memory-only if the */
 /** *directory cannot be created (wasm). */
-fn open(app: string) -> Store {
+fn open(app: &string) -> Store {
     let dir = data_dir(app)
     if dir.len == 0 {
         return Store { id: load_file("") }
@@ -212,7 +212,7 @@ fn open_path(path: string) -> Store {
     return Store { id: load_file(path) }
 }
 
-fn find(id: int, key: string) -> int {
+fn find(id: int, key: &string) -> int {
     if id < 0 {
         return -1
     }
@@ -232,12 +232,12 @@ fn find(id: int, key: string) -> int {
 }
 
 /** *Value for `key`, or empty if missing. */
-fn get(s: Store, key: string) -> string {
+fn get(s: Store, key: &string) -> string {
     let at = find(s.id, key)
     if at < 0 {
         return ""
     }
-    return st_vals[s.id][at]
+    return "{{st_vals[s.id][at]}}"
 }
 
 /** *Insert or replace `key`. Persists when the store has a path. */
@@ -254,7 +254,7 @@ fn set(s: Store, key: string, val: string) {
 }
 
 /** *Drop `key` if present. */
-fn delete(s: Store, key: string) {
+fn delete(s: Store, key: &string) {
     let at = find(s.id, key)
     if at < 0 {
         return
@@ -278,7 +278,7 @@ fn key(s: Store, i: int) -> string {
     if i < 0 || i >= count(s) {
         panic("kv.key index out of range")
     }
-    return st_keys[s.id][i]
+    return "{{st_keys[s.id][i]}}"
 }
 
 /** *Flush (already persisted on each write) so a later `open_path` sees rows. */

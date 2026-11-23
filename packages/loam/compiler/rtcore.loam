@@ -11,7 +11,7 @@ import "std:buf"
 
 let mut CORE: []u8 = []u8 {}
 
-fn w(s: string) {
+fn w(s: &string) {
     buf.push_str(&mut CORE, s)
 }
 

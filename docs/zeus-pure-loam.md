@@ -94,7 +94,7 @@ already carried user types, and now a test says so.
 | **Generic struct literals didn't parse** — `Pair<int> { … }` read as `Pair < int > { … }`, surfacing as a misleading `expected expression (got {)` | `ident_targs_then_brace` lookahead takes the angles only when a `{` follows the `>`, so `if a < b {` is untouched. AST gained `struct_lit.targs`; typecheck prefers explicit targs over the expected type |
 | **Monomorphized generic structs as `[]` elements didn't codegen** — `[]Entry<T>` inside a generic emitted a hook body naming `Entry__T`, which is correctly never defined | `collect_elem_hooks` registered element types from the type pool, including generic shapes. Hook bodies are emitted *after* the function loop, where `subst_names` is cleared. Now registers only `struct_targs_concrete` elements |
 | **`Box` as a struct name misparsed silently** | `Box` is the heap-box keyword, so `Box<int>` is a box *of* int; the failure surfaced three stages later as `Box<int> does not match Box<int>`. Now a diagnostic at the declaration |
-| **`std/map.loam`** — the language had no keyed container | open addressing, linear probing, tombstones, 0.75 load; content hashing; covers insert/replace, a stored `0` vs absent, a run-time-built key finding a literal's entry, growth over 500 keys, and churn not growing `len` |
+| **`std/map.loam`** — the language had no keyed container | open addressing over a dense item list, linear probing, tombstones, 0.75 load; content hashing; covers insert/replace, a stored `0` vs absent, a run-time-built key finding a literal's entry, growth over 500 keys, and churn not growing `len` |
 
 ## 3. Language facts the port ran into
 
@@ -115,20 +115,19 @@ codegen used to do when it emitted the typed call. **Generics are viable where a
 
 **3. `&mut` does not coerce to a shared borrow at a call.** `cell_write(a, v)`
 fails with "cannot match Cell to &mut Cell"; it must be `cell_write(&mut a, v)`.
-The same applies to `std:map`'s readers, which take `&mut Map<T>`.
+Since 2026-11-24 a generic `&T` parameter also takes a `&mut T`, as a plain fn's
+does, and `std:map`'s readers take `&Map<T>`.
 
 **4. Multiplication is checked, not wrapping.** Loam's `int` traps on overflow,
 so FNV's offset basis (`2166136261`) does not fit and the prime cannot be applied
-at full width. `std/map.loam` computes the product in `i64` and folds to 26 bits;
-the provenance is FNV, the width is ours, and the code says so.
+at full width. `std/map.loam` uses `wrapping_mul` over `u32` (it folded an `i64`
+product to 26 bits before).
 
 **5. A generic struct literal cannot stand mid-expression.** `Map<T> { … }` in an
-expression position parses as a block, so construction goes through named helpers
-(`map_of`, `entry_empty`).
+expression position parses as a block.
 
-**6. String retention is not expressible outside `__sig_store`.** `std:map`
-therefore borrows its keys rather than owning them — a documented limitation, and
-the next thing worth fixing if `Map` should own them.
+**6. String retention was not expressible outside `__sig_store`.** Closed:
+`std:map` borrows a key to look it up and copies it when `put` adds it.
 
 ## 4. The reverted attempts, and why
 

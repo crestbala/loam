@@ -170,7 +170,7 @@ struct LogPanelProps {
 fn LogPanel(p: LogPanelProps) -> Node {
     if log_rev.id == 0 {
         log_rev = zeus.signal(0)
-        log.listen(fn(r: Record) {
+        log.listen(fn(r: &Record) {
             if !log_bump_pending {
                 log_bump_pending = true
                 async.spawn(fn() {

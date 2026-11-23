@@ -14,7 +14,7 @@ let mut last_error: string = ""
 /** *Why the last `read_file` came back empty: `""` when it succeeded (the file */
 /** *may just be empty), otherwise a message such as `"No such file or directory"`. */
 fn io_error() -> string {
-    return last_error
+    return "{{last_error}}"
 }
 
 /** *The operating system: `"macos"`, `"linux"`, `"windows"`, `"ios"`, */
@@ -166,13 +166,13 @@ fn target() -> string {
 }
 
 /** *`1` if the environment variable is set and non-empty. */
-fn env_set(name: string) -> int {
+fn env_set(name: &string) -> int {
     return env_set_os(name)
 }
 
 /** *Native `env_set`: `getenv`'s pointer and one byte of it, never a copy. */
 #[os("posix", "windows")]
-fn env_set_os(name: string) -> int {
+fn env_set_os(name: &string) -> int {
     if name.len == 0 || name.len >= 256 {
         return 0
     }
@@ -183,7 +183,7 @@ fn env_set_os(name: string) -> int {
 
 /** *No environment on wasm. */
 #[os("wasm")]
-fn env_set_os(name: string) -> int {
+fn env_set_os(name: &string) -> int {
     return 0
 }
 
@@ -191,7 +191,7 @@ fn env_set_os(name: string) -> int {
 /** *only ever handed to `c_memchr` below. */
 #[os("posix", "windows")]
 #[c("getenv")]
-fn c_getenv_at(name: string) -> i64 {}
+fn c_getenv_at(name: &string) -> i64 {}
 
 /** *`memchr` straight from libc: the first `c` in the `n` bytes at `p`, or */
 /** *`0`. Reads at most `n` bytes. */
@@ -226,14 +226,14 @@ fn c_exit(code: i32) {}
 fn wasm_exit() {}
 
 /** *Value of `name`, or empty if unset. Native only; wasm returns empty. */
-fn env(name: string) -> string {
+fn env(name: &string) -> string {
     return env_os(name)
 }
 
 /** *Native `env`: `getenv` straight from libc, its answer copied (NULL is */
 /** *`""`). A name of 256 bytes or more is never looked up, as before. */
 #[os("posix", "windows")]
-fn env_os(name: string) -> string {
+fn env_os(name: &string) -> string {
     if name.len == 0 || name.len >= 256 {
         return ""
     }
@@ -242,23 +242,23 @@ fn env_os(name: string) -> string {
 
 /** *No environment on wasm. */
 #[os("wasm")]
-fn env_os(name: string) -> string {
+fn env_os(name: &string) -> string {
     return ""
 }
 
 /** *`getenv` straight from libc. */
 #[os("posix", "windows")]
 #[c("getenv")]
-fn c_getenv(name: string) -> string {}
+fn c_getenv(name: &string) -> string {}
 
 /** *Write `body` to `path`. `0` on success. Native only; wasm returns `1`. */
-fn write_file(path: string, body: string) -> int {
+fn write_file(path: &string, body: &string) -> int {
     return write_file_os(path, body)
 }
 
 /** *Native `write_file`: stdio in one call (`wb`), like the C it replaces. */
 #[os("posix", "windows")]
-fn write_file_os(path: string, body: string) -> int {
+fn write_file_os(path: &string, body: &string) -> int {
     let f = c_fopen(path, "wb")
     if f == 0 {
         return 1
@@ -272,7 +272,7 @@ fn write_file_os(path: string, body: string) -> int {
 
 /** *No filesystem on wasm: nothing is written. */
 #[os("wasm")]
-fn write_file_os(path: string, body: string) -> int {
+fn write_file_os(path: &string, body: &string) -> int {
     return 1
 }
 
@@ -280,12 +280,12 @@ fn write_file_os(path: string, body: string) -> int {
 /** *fns may name it, and only between their `fopen` and their `fclose`. */
 #[os("posix", "windows")]
 #[c("fopen")]
-fn c_fopen(path: string, mode: string) -> i64 {}
+fn c_fopen(path: &string, mode: &string) -> i64 {}
 
 /** *`fwrite` straight from libc: bytes of `p` through `f`. */
 #[os("posix", "windows")]
 #[c("fwrite")]
-fn c_fwrite(p: string, size: i64, n: i64, f: i64) -> i64 {}
+fn c_fwrite(p: &string, size: i64, n: i64, f: i64) -> i64 {}
 
 /** *`fclose` straight from libc: `0` when `f` closed. */
 #[os("posix", "windows")]
@@ -298,7 +298,7 @@ let mut last_status: int = 1
 /** *Run `cmd` via the shell; capture stdout (redirect `2>&1` to include stderr). */
 /** *Native only; wasm returns empty. `exec_status` is the exit code. Output */
 /** *past 256 KiB is cut off. */
-fn exec(cmd: string) -> string {
+fn exec(cmd: &string) -> string {
     return exec_os(cmd)
 }
 
@@ -311,7 +311,7 @@ fn exec_status() -> int {
 /** *C's shape. A full chunk is one `push_bytes`; only the last, short one */
 /** *goes byte by byte. */
 #[os("posix", "windows")]
-fn exec_os(cmd: string) -> string {
+fn exec_os(cmd: &string) -> string {
     if cmd.len == 0 || cmd.len >= 8191 {
         last_status = 1
         return ""
@@ -340,7 +340,7 @@ fn exec_os(cmd: string) -> string {
 
 /** *No processes on wasm: nothing runs, and the status stays `1`. */
 #[os("wasm")]
-fn exec_os(cmd: string) -> string {
+fn exec_os(cmd: &string) -> string {
     return ""
 }
 
@@ -365,12 +365,12 @@ fn exit_code(st: i32) -> int {
 /** *`popen` straight from libc: a `FILE*` as an `i64`, or `0`. */
 #[os("posix")]
 #[c("popen")]
-fn c_popen(cmd: string, mode: string) -> i64 {}
+fn c_popen(cmd: &string, mode: &string) -> i64 {}
 
 /** *The Windows CRT spells it `_popen`. */
 #[os("windows")]
 #[c("_popen")]
-fn c_popen(cmd: string, mode: string) -> i64 {}
+fn c_popen(cmd: &string, mode: &string) -> i64 {}
 
 /** *`pclose` straight from libc: the child's wait status, or `-1`. */
 #[os("posix")]
@@ -407,7 +407,7 @@ fn c_isatty(fd: i32) -> i32 {}
 
 /** *Read the whole file. Empty if missing or over 1 GiB. Native only; wasm */
 /** *returns empty. */
-fn read_file(path: string) -> string {
+fn read_file(path: &string) -> string {
     last_error = ""
     return read_sized(path)
 }
@@ -416,7 +416,7 @@ fn read_file(path: string) -> string {
 /** *allocation + `fread`, the C shape verbatim. Sets `last_error` itself: a */
 /** *short read keeps the bytes it got and still says why it stopped. */
 #[os("posix", "windows")]
-fn read_sized(path: string) -> string {
+fn read_sized(path: &string) -> string {
     if path.len == 0 || path.len >= 4095 {
         last_error = if path.len == 0 { "empty path" } else { "path too long" }
         return ""
@@ -454,7 +454,7 @@ fn read_sized(path: string) -> string {
 
 /** *No filesystem on wasm: nothing is read. */
 #[os("wasm")]
-fn read_sized(path: string) -> string {
+fn read_sized(path: &string) -> string {
     last_error = "no filesystem"
     return ""
 }
@@ -462,14 +462,14 @@ fn read_sized(path: string) -> string {
 /** *The first `cap` bytes of a file (fewer when it is shorter), without */
 /** *reading the rest. Empty when it is missing, unreadable or `cap <= 0`. */
 /** *Native only; wasm returns empty. */
-fn read_prefix(path: string, cap: int) -> []u8 {
+fn read_prefix(path: &string, cap: int) -> []u8 {
     return read_prefix_os(path, cap)
 }
 
 /** *Native `read_prefix`: sized by `fseek`/`ftell` first, so the buffer is */
 /** *allocated once at exactly the length that is read. */
 #[os("posix", "windows")]
-fn read_prefix_os(path: string, cap: int) -> []u8 {
+fn read_prefix_os(path: &string, cap: int) -> []u8 {
     if cap <= 0 || path.len == 0 || path.len >= 4095 {
         return []u8 {}
     }
@@ -497,7 +497,7 @@ fn read_prefix_os(path: string, cap: int) -> []u8 {
 
 /** *No filesystem on wasm: nothing is read. */
 #[os("wasm")]
-fn read_prefix_os(path: string, cap: int) -> []u8 {
+fn read_prefix_os(path: &string, cap: int) -> []u8 {
     return []u8 {}
 }
 
@@ -538,7 +538,7 @@ fn mem_kb_os() -> int {
 }
 
 /** *The kB count on the `VmRSS:` line of a `/proc/<pid>/status` text, or 0. */
-fn vmrss_kb(status: string) -> int {
+fn vmrss_kb(status: &string) -> int {
     let at = str.index_of(status, "VmRSS:")
     if at < 0 {
         return 0
@@ -618,7 +618,7 @@ fn c_strerror() -> string {}
 
 /** *Read the whole file, or an error saying why not. Unlike `read_file`, an empty */
 /** *file and a missing one are told apart. */
-fn read(path: string) -> Result<string> {
+fn read(path: &string) -> Result<string> {
     let body = read_file(path)
     let e = io_error()
     if e.len > 0 {
@@ -630,13 +630,13 @@ fn read(path: string) -> Result<string> {
 /** *Write the bytes of `b` to `path` without building a string first (see */
 /** *`std:buf`). `0` on success. Native only; wasm returns `1`. Borrowed: no */
 /** *byte copy, and the caller keeps the buffer. */
-fn write_bytes(path: string, b: &[]u8) -> int {
+fn write_bytes(path: &string, b: &[]u8) -> int {
     return write_bytes_os(path, b)
 }
 
 /** *Native `write_bytes`: one `fwrite` of the buffer, like the C it replaces. */
 #[os("posix", "windows")]
-fn write_bytes_os(path: string, b: &[]u8) -> int {
+fn write_bytes_os(path: &string, b: &[]u8) -> int {
     let f = c_fopen(path, "wb")
     if f == 0 {
         return 1
@@ -650,7 +650,7 @@ fn write_bytes_os(path: string, b: &[]u8) -> int {
 
 /** *No filesystem on wasm: nothing is written. */
 #[os("wasm")]
-fn write_bytes_os(path: string, b: &[]u8) -> int {
+fn write_bytes_os(path: &string, b: &[]u8) -> int {
     return 1
 }
 
@@ -662,13 +662,13 @@ fn c_fwrite_buf(b: &[]u8, size: i64, n: i64, f: i64) -> i64 {}
 
 /** *Last modification time of `path` in milliseconds since the epoch, or `-1` */
 /** *when it does not exist. Sub-second where the file system records it. */
-fn mtime(path: string) -> i64 {
+fn mtime(path: &string) -> i64 {
     return mtime_os(path)
 }
 
 /** *Native `mtime`: one `stat`, through the five-slot `c_stat` shim. */
 #[os("posix", "windows")]
-fn mtime_os(path: string) -> i64 {
+fn mtime_os(path: &string) -> i64 {
     let st = c_stat(path)
     if st.tag == ResultTag.Err {
         return -1
@@ -678,7 +678,7 @@ fn mtime_os(path: string) -> i64 {
 
 /** *No filesystem on wasm: nothing has a time. */
 #[os("wasm")]
-fn mtime_os(path: string) -> i64 {
+fn mtime_os(path: &string) -> i64 {
     return -1
 }
 
@@ -687,7 +687,7 @@ fn mtime_os(path: string) -> i64 {
 /** *system has none) and its size in bytes. `""` when `path` is missing or is not */
 /** *a regular file. Compare two stamps whole to tell whether a file changed. */
 /** *Native only; wasm returns `""`. */
-fn stamp(path: string) -> string {
+fn stamp(path: &string) -> string {
     let t = stamp_os(path)
     if t.tag == ResultTag.Err {
         return ""
@@ -697,7 +697,7 @@ fn stamp(path: string) -> string {
 
 /** *Native `stamp`: the same `stat`, formatted in Loam. */
 #[os("posix", "windows")]
-fn stamp_os(path: string) -> Result<string> {
+fn stamp_os(path: &string) -> Result<string> {
     let st = c_stat(path)
     if st.tag == ResultTag.Err {
         return res_err("", "")
@@ -712,7 +712,7 @@ fn stamp_os(path: string) -> Result<string> {
 
 /** *No filesystem on wasm: nothing has a stamp. */
 #[os("wasm")]
-fn stamp_os(path: string) -> Result<string> {
+fn stamp_os(path: &string) -> Result<string> {
     return res_err("", "")
 }
 
@@ -720,12 +720,12 @@ fn stamp_os(path: string) -> Result<string> {
 /** *is-dir). The layout lives in C; Loam only reads numbers. */
 #[os("posix", "windows")]
 #[c("loam_sys_stat")]
-fn c_stat_raw(path: string, out: &mut []i64) -> i32 {}
+fn c_stat_raw(path: &string, out: &mut []i64) -> i32 {}
 
 /** *The shim's five slots, or an error (no message: no caller asks). A five-zero literal */
 /** *on every call: the shim writes through the wrapper into it. */
 #[os("posix", "windows")]
-fn c_stat(path: string) -> Result<[]i64> {
+fn c_stat(path: &string) -> Result<[]i64> {
     let mut out = []i64 { 0, 0, 0, 0, 0 }
     // No caller reads why: a miss is just a miss, so no message is built.
     if c_stat_raw(path, out) == 0 {
@@ -786,13 +786,13 @@ fn spawn_os(argv: &[]string) -> int {
     let mut file = ""
     for i in 0..n {
         let a = spawn_arg(argv[i])
-        if i == 0 {
-            file = a
-        }
         push(offsets, i64(block.len))
         buf.push_str(&mut block, a)
         push(block, u8(0))
         push(slots, i64(0))
+        if i == 0 {
+            file = a
+        }
     }
     push(slots, i64(0))
     c_argv_fill(block, offsets, i64(n), slots)
@@ -831,15 +831,15 @@ fn wait_os(handle: int) -> int {
 
 /** *An argument as the child sees it: posix passes it untouched. */
 #[os("posix")]
-fn spawn_arg(a: string) -> string {
-    return a
+fn spawn_arg(a: &string) -> string {
+    return "{{a}}"
 }
 
 /** *The MS C runtime joins argv with spaces, so each argument is quoted the */
 /** *way `CommandLineToArgvW` splits it back: backslashes double only before */
 /** *a quote, and a quote is escaped. A plain argument stays as it is. */
 #[os("windows")]
-fn spawn_arg(a: string) -> string {
+fn spawn_arg(a: &string) -> string {
     let mut plain = a.len > 0
     for i in 0..a.len {
         if a[i] == ' ' || a[i] == '\t' || a[i] == '"' {
@@ -847,7 +847,7 @@ fn spawn_arg(a: string) -> string {
         }
     }
     if plain {
-        return a
+        return "{{a}}"
     }
     let mut q = []u8 {}
     push(q, u8('"'))
@@ -879,7 +879,7 @@ fn spawn_arg(a: string) -> string {
 /** *posix: `posix_spawnp` through the shim (it names `environ`); the pid, */
 /** *or `0` when the program could not start. */
 #[os("posix")]
-fn start_child(file: string, argv: []i64) -> i64 {
+fn start_child(file: &string, argv: []i64) -> i64 {
     let mut pid = []i32 { 0 }
     if c_spawnp(pid, file, argv) != 0 {
         return i64(0)
@@ -889,7 +889,7 @@ fn start_child(file: string, argv: []i64) -> i64 {
 
 /** *Windows: `_spawnvp(_P_NOWAIT, ...)`, the process handle or `0`. */
 #[os("windows")]
-fn start_child(file: string, argv: []i64) -> i64 {
+fn start_child(file: &string, argv: []i64) -> i64 {
     let h = c_spawnvp(1, file, argv)
     return if h == i64(-1) { i64(0) } else { h }
 }
@@ -930,12 +930,12 @@ fn c_argv_fill(block: &[]u8, offsets: &[]i64, n: i64, slots: &mut []i64) {}
 /** *`posix_spawnp(pid, file, NULL, NULL, argv, environ)`: `0` on success. */
 #[os("posix")]
 #[c("loam_sys_spawnp")]
-fn c_spawnp(pid: &mut []i32, file: string, argv: &[]i64) -> i32 {}
+fn c_spawnp(pid: &mut []i32, file: &string, argv: &[]i64) -> i32 {}
 
 /** *`_spawnvp` straight from the Windows CRT: a process handle or `-1`. */
 #[os("windows")]
 #[c("_spawnvp")]
-fn c_spawnvp(mode: i32, file: string, argv: &[]i64) -> i64 {}
+fn c_spawnvp(mode: i32, file: &string, argv: &[]i64) -> i64 {}
 
 /** *`waitpid` straight from libc: the pid, or `-1` (see `c_errno`). */
 #[os("posix")]
@@ -1087,7 +1087,7 @@ fn stdin_binary() {
 fn c_setmode(fd: i32, mode: i32) -> i32 {}
 
 /** *True for an absolute path: `/x`, or on Windows `C:/x`, `C:\x`, `\\host\x`. */
-fn is_abs(path: string) -> bool {
+fn is_abs(path: &string) -> bool {
     if path.len == 0 {
         return false
     }
@@ -1100,7 +1100,7 @@ fn is_abs(path: string) -> bool {
 
 /** *Create `path` and parents (`mkdir -p`). `0` on success. Native only; */
 /** *wasm returns `1`. */
-fn mkdir(path: string) -> int {
+fn mkdir(path: &string) -> int {
     return mkdir_os(path)
 }
 
@@ -1109,7 +1109,7 @@ fn mkdir(path: string) -> int {
 /** *on every target here) is already there; `errno`, not message text, which */
 /** *would depend on the locale. */
 #[os("posix", "windows")]
-fn mkdir_os(path: string) -> int {
+fn mkdir_os(path: &string) -> int {
     let n = path.len
     let mut i = 1
     while i <= n {
@@ -1133,41 +1133,41 @@ fn mkdir_os(path: string) -> int {
 
 /** *No filesystem on wasm: nothing is created. */
 #[os("wasm")]
-fn mkdir_os(path: string) -> int {
+fn mkdir_os(path: &string) -> int {
     return 1
 }
 
 /** *One level, mode `0755`: `0` when it was created. */
 #[os("posix")]
-fn mkdir_level(path: string) -> i32 {
+fn mkdir_level(path: &string) -> i32 {
     return c_mkdir(path, 493)
 }
 
 /** *One level on Windows, where `_mkdir` takes no mode. */
 #[os("windows")]
-fn mkdir_level(path: string) -> i32 {
+fn mkdir_level(path: &string) -> i32 {
     return c_mkdir_win(path)
 }
 
 /** *`mkdir` straight from libc. */
 #[os("posix")]
 #[c("mkdir")]
-fn c_mkdir(path: string, mode: i32) -> i32 {}
+fn c_mkdir(path: &string, mode: i32) -> i32 {}
 
 /** *`_mkdir` straight from the Windows CRT. */
 #[os("windows")]
 #[c("_mkdir")]
-fn c_mkdir_win(path: string) -> i32 {}
+fn c_mkdir_win(path: &string) -> i32 {}
 
 /** *Rename `from` to `to`. `0` on success. Native only; wasm returns `1`. */
-fn rename(from: string, to: string) -> int {
+fn rename(from: &string, to: &string) -> int {
     return rename_os(from, to)
 }
 
 /** *Native `rename`: POSIX replaces the target; Windows refuses an existing */
 /** *one, so the Loam side removes it first and retries, like the C did. */
 #[os("posix", "windows")]
-fn rename_os(from: string, to: string) -> int {
+fn rename_os(from: &string, to: &string) -> int {
     if c_rename(from, to) == 0 {
         return 0
     }
@@ -1179,14 +1179,14 @@ fn rename_os(from: string, to: string) -> int {
 
 /** *No filesystem on wasm: nothing is renamed. */
 #[os("wasm")]
-fn rename_os(from: string, to: string) -> int {
+fn rename_os(from: &string, to: &string) -> int {
     return 1
 }
 
 /** *`rename` straight from libc: `0` when `to` names `from` now. */
 #[os("posix", "windows")]
 #[c("rename")]
-fn c_rename(from: string, to: string) -> i32 {}
+fn c_rename(from: &string, to: &string) -> i32 {}
 
 /** *Command-line argument count, the program path included. `0` on iOS, */
 /** *Android and wasm, where no command line reaches the program. */
@@ -1206,31 +1206,31 @@ fn args() -> []string {
 }
 
 /** *`1` if `path` exists, whatever it is. Native only; wasm returns `0`. */
-fn exists(path: string) -> int {
+fn exists(path: &string) -> int {
     return exists_os(path)
 }
 
 /** *Native `exists`: the `stat` shim says whether the path stats. */
 #[os("posix", "windows")]
-fn exists_os(path: string) -> int {
+fn exists_os(path: &string) -> int {
     let st = c_stat(path)
     return if st.tag == ResultTag.Err { 0 } else { 1 }
 }
 
 /** *No filesystem on wasm: nothing exists. */
 #[os("wasm")]
-fn exists_os(path: string) -> int {
+fn exists_os(path: &string) -> int {
     return 0
 }
 
 /** *`1` if `path` is a directory. Native only; wasm returns `0`. */
-fn is_dir(path: string) -> int {
+fn is_dir(path: &string) -> int {
     return is_dir_os(path)
 }
 
 /** *Native `is_dir`: the shim's own directory slot. */
 #[os("posix", "windows")]
-fn is_dir_os(path: string) -> int {
+fn is_dir_os(path: &string) -> int {
     let st = c_stat(path)
     if st.tag == ResultTag.Err {
         return 0
@@ -1240,14 +1240,14 @@ fn is_dir_os(path: string) -> int {
 
 /** *No filesystem on wasm: nothing is a directory. */
 #[os("wasm")]
-fn is_dir_os(path: string) -> int {
+fn is_dir_os(path: &string) -> int {
     return 0
 }
 
 /** *The canonical absolute spelling of an existing path (symlinks, `.` and */
 /** *`..` resolved), or `""` when it does not exist. Native only; wasm */
 /** *returns `""`. */
-fn realpath(path: string) -> string {
+fn realpath(path: &string) -> string {
     return realpath_os(path)
 }
 
@@ -1256,12 +1256,12 @@ fn realpath(path: string) -> string {
 /** *`0` (NULL) when the path does not resolve. */
 #[os("posix")]
 #[c("realpath")]
-fn c_realpath(path: string, resolved: &mut []u8) -> i64 {}
+fn c_realpath(path: &string, resolved: &mut []u8) -> i64 {}
 
 /** *posix `realpath`: resolve into a zeroed buffer, trimmed at the first */
 /** *NUL. An empty path is `""`, as the C had it. */
 #[os("posix")]
-fn realpath_os(path: string) -> string {
+fn realpath_os(path: &string) -> string {
     let mut resolved = buf.with_len(4096)
     if path.len == 0 || c_realpath(path, resolved) == 0 {
         return ""
@@ -1272,7 +1272,7 @@ fn realpath_os(path: string) -> string {
 /** *Windows has no `realpath`: `_fullpath` makes the path absolute (without */
 /** *touching the disk), so the answer is `/`-separated here and must exist. */
 #[os("windows")]
-fn realpath_os(path: string) -> string {
+fn realpath_os(path: &string) -> string {
     let mut resolved = buf.with_len(4096)
     if path.len == 0 || c_fullpath(resolved, path, i64(4096)) == 0 {
         return ""
@@ -1284,12 +1284,12 @@ fn realpath_os(path: string) -> string {
 /** *`_fullpath(absolute, relative, max)` straight from the Windows CRT. */
 #[os("windows")]
 #[c("_fullpath")]
-fn c_fullpath(resolved: &mut []u8, path: string, max: i64) -> i64 {}
+fn c_fullpath(resolved: &mut []u8, path: &string, max: i64) -> i64 {}
 
 /** *A Windows path with its `\\` turned to `/`: paths are `/` on the Loam side, */
 /** *which every Win32 file API accepts. */
 #[os("windows")]
-fn forward_slashes(p: string) -> string {
+fn forward_slashes(p: &string) -> string {
     let mut out = []u8 {}
     for i in 0..p.len {
         push(out, u8(if p[i] == '\\' { '/' } else { p[i] }))
@@ -1299,19 +1299,19 @@ fn forward_slashes(p: string) -> string {
 
 /** *No filesystem on wasm: nothing resolves. */
 #[os("wasm")]
-fn realpath_os(path: string) -> string {
+fn realpath_os(path: &string) -> string {
     return ""
 }
 
 /** *Number of entries in the directory `path`, `.` and `..` excluded. `0` when */
 /** *`path` is not a readable directory. Native only; wasm returns `0`. */
-fn dir_count(path: string) -> int {
+fn dir_count(path: &string) -> int {
     return dir_count_os(path)
 }
 
 /** *Native `dir_count`: one listing, freed at once. */
 #[os("posix", "windows")]
-fn dir_count_os(path: string) -> int {
+fn dir_count_os(path: &string) -> int {
     let t = dir_names_raw(path)
     if t.tag == ResultTag.Err {
         return 0
@@ -1322,37 +1322,37 @@ fn dir_count_os(path: string) -> int {
 
 /** *No filesystem on wasm: no directory has entries. */
 #[os("wasm")]
-fn dir_count_os(path: string) -> int {
+fn dir_count_os(path: &string) -> int {
     return 0
 }
 
 /** *Entry `i` of `path`, sorted by name, as a fresh string — a caller that keeps */
 /** *it keeps its own copy. Empty when `i` is out of range. Native only; wasm */
 /** *returns empty. */
-fn dir_entry(path: string, i: int) -> string {
+fn dir_entry(path: &string, i: int) -> string {
     return dir_entry_os(path, i)
 }
 
 /** *Native `dir_entry`: one listing, freed at once. The rescan-per-call costs */
 /** *what the C paid: directories here are small, and no stale cache can lie. */
 #[os("posix", "windows")]
-fn dir_entry_os(path: string, i: int) -> string {
-    let names = list_dir_os(path)
+fn dir_entry_os(path: &string, i: int) -> string {
+    let mut names = list_dir_os(path)
     if i < 0 || i >= names.len {
         return ""
     }
-    return names[i]
+    return take(names[i])
 }
 
 /** *No filesystem on wasm: no directory has entries. */
 #[os("wasm")]
-fn dir_entry_os(path: string, i: int) -> string {
+fn dir_entry_os(path: &string, i: int) -> string {
     return ""
 }
 
 /** *Every entry of `path`, sorted. The convenience form of `dir_count` / */
 /** *`dir_entry`. */
-fn list_dir(path: string) -> []string {
+fn list_dir(path: &string) -> []string {
     return list_dir_os(path)
 }
 
@@ -1360,7 +1360,7 @@ fn list_dir(path: string) -> []string {
 /** *(what `strcmp` orders), because a walk visits the same tree in the same */
 /** *order every time. A directory here holds tens of entries. */
 #[os("posix", "windows")]
-fn list_dir_os(path: string) -> []string {
+fn list_dir_os(path: &string) -> []string {
     let t = dir_names_raw(path)
     if t.tag == ResultTag.Err {
         return []string {}
@@ -1372,10 +1372,10 @@ fn list_dir_os(path: string) -> []string {
     c_dir_free(t.val.ptr, t.val.n)
     // Insertion sort, the C shape: tens of entries, no second dependency.
     for i in 1..out.len {
-        let key = out[i]
+        let key = take(out[i])
         let mut j = i - 1
         while j >= 0 && c_strcmp(out[j], key) > 0 {
-            out[j + 1] = out[j]
+            out[j + 1] = take(out[j])
             j = j - 1
         }
         out[j + 1] = key
@@ -1385,7 +1385,7 @@ fn list_dir_os(path: string) -> []string {
 
 /** *No filesystem on wasm: every listing is empty. */
 #[os("wasm")]
-fn list_dir_os(path: string) -> []string {
+fn list_dir_os(path: &string) -> []string {
     return []string {}
 }
 
@@ -1393,7 +1393,7 @@ fn list_dir_os(path: string) -> []string {
 /** *length. The dirent layout never crosses into Loam. */
 #[os("posix", "windows")]
 #[c("loam_dir_names")]
-fn c_dir_names(path: string, out: &mut []i64) -> i64 {}
+fn c_dir_names(path: &string, out: &mut []i64) -> i64 {}
 
 /** *One name out of the listing: a fresh string, so the caller keeps its own */
 /** *copy after the array is freed. */
@@ -1409,7 +1409,7 @@ fn c_dir_free(names: i64, n: int) {}
 /** *`strcmp` straight from libc: byte order for the directory sort. */
 #[os("posix", "windows")]
 #[c("strcmp")]
-fn c_strcmp(a: string, b: string) -> i32 {}
+fn c_strcmp(a: &string, b: &string) -> i32 {}
 
 /** *A directory listing in hand: the C array as an `i64`, its length, and the */
 /** *freedom to read it. Freed by the caller (`dir_count`, `list_dir`). */
@@ -1421,7 +1421,7 @@ struct DirNames {
 /** *The shim's listing, or the reason it failed. A one-slot `[]i64` carries */
 /** *the `char**` across, as a `FILE*` crosses as an `i64`. */
 #[os("posix", "windows")]
-fn dir_names_raw(path: string) -> Result<DirNames> {
+fn dir_names_raw(path: &string) -> Result<DirNames> {
     let mut slot = []i64 { 0 }
     let n = c_dir_names(path, slot)
     if slot[0] == 0 {
@@ -1432,7 +1432,7 @@ fn dir_names_raw(path: string) -> Result<DirNames> {
 
 /** *Remove `path`, recursing into a directory. `0` on success, including when */
 /** *`path` is already gone. Native only; wasm returns `1`. */
-fn remove_path(path: string) -> int {
+fn remove_path(path: &string) -> int {
     return remove_path_os(path)
 }
 
@@ -1441,7 +1441,7 @@ fn remove_path(path: string) -> int {
 /** *not its target. Paths are `/` on every side, and overlong children are */
 /** *skipped as before. */
 #[os("posix", "windows")]
-fn remove_path_os(path: string) -> int {
+fn remove_path_os(path: &string) -> int {
     let st = c_lstat(path)
     if st.tag == ResultTag.Err {
         return 0
@@ -1465,7 +1465,7 @@ fn remove_path_os(path: string) -> int {
 
 /** *No filesystem on wasm: nothing is removed. */
 #[os("wasm")]
-fn remove_path_os(path: string) -> int {
+fn remove_path_os(path: &string) -> int {
     return 1
 }
 
@@ -1473,11 +1473,11 @@ fn remove_path_os(path: string) -> int {
 /** *(exists, is-dir); `0` when the path is gone. */
 #[os("posix", "windows")]
 #[c("loam_sys_lstat")]
-fn c_lstat_raw(path: string, out: &mut []i64) -> i32 {}
+fn c_lstat_raw(path: &string, out: &mut []i64) -> i32 {}
 
 /** *The `lstat` shim's two slots. */
 #[os("posix", "windows")]
-fn c_lstat(path: string) -> Result<[]i64> {
+fn c_lstat(path: &string) -> Result<[]i64> {
     let mut out = []i64 { 0, 0 }
     // No caller reads why: a miss is just a miss, so no message is built.
     if c_lstat_raw(path, out) == 0 {
@@ -1489,12 +1489,12 @@ fn c_lstat(path: string) -> Result<[]i64> {
 /** *`rmdir` straight from libc: `0` when the directory went. */
 #[os("posix", "windows")]
 #[c("rmdir")]
-fn c_rmdir(path: string) -> i32 {}
+fn c_rmdir(path: &string) -> i32 {}
 
 /** *`remove` straight from libc: `0` when the file went. */
 #[os("posix", "windows")]
 #[c("remove")]
-fn c_remove(path: string) -> i32 {}
+fn c_remove(path: &string) -> i32 {}
 
 /** *The process's working directory, absolute. Empty when it cannot be read, and */
 /** *on wasm, where there is none. */
@@ -1567,7 +1567,7 @@ fn watch_open() -> int {
 /** */
 /** *The id is the caller's to keep: the mapping from id back to path is the */
 /** *caller's business. */
-fn watch_add(handle: int, path: string) -> int {
+fn watch_add(handle: int, path: &string) -> int {
     return watch_add_os(handle, path)
 }
 
@@ -1609,7 +1609,7 @@ fn watch_open_os() -> int {
 /** *`NOTE_ATTRIB`: a write also changes the metadata, which kqueue reports */
 /** *as a second, later event, waking a reload twice for one save. */
 #[os("apple")]
-fn watch_add_os(handle: int, path: string) -> int {
+fn watch_add_os(handle: int, path: &string) -> int {
     if handle <= 0 || path.len == 0 || path.len >= 4096 {
         return 0
     }
@@ -1672,7 +1672,7 @@ fn c_kqueue() -> i32 {}
 /** *`open(path, flags)` straight from libc (no mode: nothing is created). */
 #[os("apple")]
 #[c("open")]
-fn c_open_watched(path: string, flags: i32) -> i32 {}
+fn c_open_watched(path: &string, flags: i32) -> i32 {}
 
 /** *`kevent` registering one change (no event list, no timeout: `0` is NULL). */
 #[os("apple")]
@@ -1727,7 +1727,7 @@ fn watch_open_os() -> int {
 /** *moved (`IN_CREATE`, `IN_DELETE`, `IN_MOVED_FROM`, `IN_MOVED_TO`) — what */
 /** *the kqueue variant reports for a file and a directory alike. */
 #[os("linux")]
-fn watch_add_os(handle: int, path: string) -> int {
+fn watch_add_os(handle: int, path: &string) -> int {
     if handle <= 0 || path.len == 0 || path.len >= 4096 {
         return 0
     }
@@ -1846,7 +1846,7 @@ fn c_inotify_init1(flags: i32) -> i32 {}
 /** *`inotify_add_watch` straight from libc: a watch number, or `-1`. */
 #[os("linux")]
 #[c("inotify_add_watch")]
-fn c_inotify_add_watch(fd: i32, path: string, mask: u32) -> i32 {}
+fn c_inotify_add_watch(fd: i32, path: &string, mask: u32) -> i32 {}
 
 /** *`inotify_rm_watch` straight from libc. */
 #[os("linux")]
@@ -1868,7 +1868,7 @@ fn watch_open_os() -> int {
 
 /** *No watcher: nothing is watched. */
 #[os("windows", "android", "wasm", "other")]
-fn watch_add_os(handle: int, path: string) -> int {
+fn watch_add_os(handle: int, path: &string) -> int {
     return 0
 }
 

@@ -33,11 +33,11 @@ fn c_wait(status: &mut []i32) -> i32 {}
 
 /** *`open` is variadic, so only its two fixed arguments cross: no mode. */
 #[c("open")]
-fn c_open_read(path: string, flags: i32) -> i32 {}
+fn c_open_read(path: &string, flags: i32) -> i32 {}
 
 /** *`open(path, O_WRONLY | O_CREAT | O_TRUNC, mode)` without the variadic. */
 #[c("creat")]
-fn c_creat(path: string, mode: i32) -> i32 {}
+fn c_creat(path: &string, mode: i32) -> i32 {}
 
 #[c("dup2")]
 fn c_dup2(from: i32, to: i32) -> i32 {}
@@ -46,10 +46,10 @@ fn c_dup2(from: i32, to: i32) -> i32 {}
 fn c_close(fd: i32) -> i32 {}
 
 #[c("setenv")]
-fn c_setenv(name: string, value: string, overwrite: i32) -> i32 {}
+fn c_setenv(name: &string, value: &string, overwrite: i32) -> i32 {}
 
 #[c("unsetenv")]
-fn c_unsetenv(name: string) -> i32 {}
+fn c_unsetenv(name: &string) -> i32 {}
 
 #[c("alarm")]
 fn c_alarm(seconds: i32) -> i32 {}
@@ -71,7 +71,7 @@ struct ServeCase {
 }
 
 /** *Split one manifest line on tabs into its four fields; missing ones are `""`. */
-fn parse_line(line: string) -> ServeCase {
+fn parse_line(line: &string) -> ServeCase {
     let mut fields = []string {}
     let mut start = 0
     for i in 0..line.len {
@@ -84,11 +84,11 @@ fn parse_line(line: string) -> ServeCase {
     while fields.len < 4 {
         push(fields, "")
     }
-    return ServeCase { case_id: fields[0], id: fields[1], label: fields[2], want: fields[3] }
+    return ServeCase { case_id: take(fields[0]), id: take(fields[1]), label: take(fields[2]), want: take(fields[3]) }
 }
 
 /** *Both files exist and hold the same bytes. */
-fn same_file(a: string, b: string) -> bool {
+fn same_file(a: &string, b: &string) -> bool {
     if sys.exists(a) == 0 || sys.exists(b) == 0 {
         return false
     }
@@ -96,7 +96,7 @@ fn same_file(a: string, b: string) -> bool {
 }
 
 /** *The child's half: become case `c`, its output in `<dir>/<id>.out`. */
-fn enter_case(c: ServeCase, dir: string) {
+fn enter_case(c: &ServeCase, dir: &string) {
     let out_fd = c_creat("{{dir}}/{{c.id}}.out", 420)
     let null_fd = c_open_read("/dev/null", 0)
     if out_fd < 0 || null_fd < 0 {
@@ -140,7 +140,7 @@ fn serve() -> int {
     if jobs < 1 {
         jobs = 1
     }
-    let mut dir = manifest
+    let mut dir = "{{manifest}}"
     for i in 0..manifest.len {
         if manifest[i] == 47 {
             dir = str.slice(manifest, 0, i)
@@ -198,7 +198,7 @@ fn serve() -> int {
             if pids[i] != done {
                 continue
             }
-            let c = cases[i]
+            let c = &cases[i]
             let ms = async.now_ms() - started[i]
             times = "{{times}}{{c.label}}\t{{ms}}\n"
             if timed {

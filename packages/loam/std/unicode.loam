@@ -33,7 +33,7 @@ fn cp_len(b0: int) -> int {
 }
 
 /** *The code point beginning at byte `i`, or `-1` past the end. */
-fn codepoint(s: string, i: int) -> int {
+fn codepoint(s: &string, i: int) -> int {
     if i < 0 || i >= s.len {
         return -1
     }
@@ -63,7 +63,7 @@ fn codepoint(s: string, i: int) -> int {
 }
 
 /** *Byte offset one code point after `i`. */
-fn next_cp(s: string, i: int) -> int {
+fn next_cp(s: &string, i: int) -> int {
     if i >= s.len {
         return s.len
     }
@@ -75,7 +75,7 @@ fn next_cp(s: string, i: int) -> int {
 }
 
 /** *Byte offset of the code point before `i`. */
-fn prev_cp(s: string, i: int) -> int {
+fn prev_cp(s: &string, i: int) -> int {
     if i <= 0 {
         return 0
     }
@@ -263,7 +263,7 @@ fn is_ext_pict(cp: int) -> bool {
 
 /** *GB11: `ExtPict Extend* ZWJ × ExtPict`. `zwj` is the ZWJ byte offset; scan */
 /** *back over `Extend` code points to an `Extended_Pictographic`. */
-fn gb11_before(s: string, zwj: int) -> bool {
+fn gb11_before(s: &string, zwj: int) -> bool {
     let mut p = prev_cp(s, zwj)
     while p < zwj && gcb(codepoint(s, p)) == GCB_EXTEND {
         if p == 0 {
@@ -280,7 +280,7 @@ fn gb11_before(s: string, zwj: int) -> bool {
 /** *Should a break be placed between the code point before `j` and the one at */
 /** *`j`? `ri_run` is the number of Regional_Indicator code points immediately */
 /** *before `j` in the current cluster (GB12/GB13). */
-fn breaks_at(s: string, j: int, ri_run: int) -> bool {
+fn breaks_at(s: &string, j: int, ri_run: int) -> bool {
     let ia = prev_cp(s, j)
     let a = codepoint(s, ia)
     let b = codepoint(s, j)
@@ -325,7 +325,7 @@ fn breaks_at(s: string, j: int, ri_run: int) -> bool {
 }
 
 /** *Byte offset of the next extended grapheme cluster boundary after `i`. */
-fn next_grapheme(s: string, i: int) -> int {
+fn next_grapheme(s: &string, i: int) -> int {
     if i >= s.len {
         return s.len
     }
@@ -349,7 +349,7 @@ fn next_grapheme(s: string, i: int) -> int {
 }
 
 /** *Byte offset of the greatest cluster boundary strictly before `i`. */
-fn prev_grapheme(s: string, i: int) -> int {
+fn prev_grapheme(s: &string, i: int) -> int {
     if i <= 0 {
         return 0
     }
@@ -363,7 +363,7 @@ fn prev_grapheme(s: string, i: int) -> int {
 }
 
 /** *Number of extended grapheme clusters in `s`. */
-fn grapheme_count(s: string) -> int {
+fn grapheme_count(s: &string) -> int {
     let mut n = 0
     let mut i = 0
     while i < s.len {
@@ -374,7 +374,7 @@ fn grapheme_count(s: string) -> int {
 }
 
 /** *Byte offset of cluster `k` (0 = start). Clamps at `s.len`. */
-fn grapheme_start(s: string, k: int) -> int {
+fn grapheme_start(s: &string, k: int) -> int {
     let mut i = 0
     let mut n = 0
     while n < k && i < s.len {
