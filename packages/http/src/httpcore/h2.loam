@@ -36,7 +36,7 @@ struct H2Req {
     has_gs: int,
 }
 
-fn eq(a: string, b: string) -> bool {
+fn eq(a: &string, b: &string) -> bool {
     let mut same = true
     if a.len != b.len {
         same = false
@@ -51,7 +51,7 @@ fn eq(a: string, b: string) -> bool {
     return same
 }
 
-fn slice_str(s: string, start: int, end: int) -> string {
+fn slice_str(s: &string, start: int, end: int) -> string {
     let mut b = []int {}
     let mut i = start
     if i < 0 {
@@ -72,7 +72,7 @@ fn slice_str(s: string, start: int, end: int) -> string {
     return string_from_bytes(b)
 }
 
-fn concat_str(a: string, b: string) -> string {
+fn concat_str(a: &string, b: &string) -> string {
     let mut out = []int {}
     for i in 0..a.len {
         out.push(a[i])
@@ -316,7 +316,7 @@ fn hpack_static(idx: int) -> HpackPair {
     return HpackPair { name: name, val: val }
 }
 
-fn hpack_int(buf: string, i: int, prefix: int) -> HpackInt {
+fn hpack_int(buf: &string, i: int, prefix: int) -> HpackInt {
     let mut mask = 15
     if prefix == 5 {
         mask = 31
@@ -365,7 +365,7 @@ fn hpack_int(buf: string, i: int, prefix: int) -> HpackInt {
     return HpackInt { ok: ok, val: val, next: pos }
 }
 
-fn hpack_str(buf: string, i: int) -> HpackStr {
+fn hpack_str(buf: &string, i: int) -> HpackStr {
     let mut ok = 1
     let mut val = ""
     let mut pos = i
@@ -405,7 +405,7 @@ fn hpack_str(buf: string, i: int) -> HpackStr {
     return HpackStr { ok: ok, val: val, next: pos }
 }
 
-fn decode_path(buf: string) -> H2Req {
+fn decode_path(buf: &string) -> H2Req {
     let mut i = 0
     let mut path = ""
     let mut method = ""
@@ -517,10 +517,10 @@ fn decode_path(buf: string) -> H2Req {
                     }
                 }
                 if eq(name, ":path") {
-                    path = value
+                    path = "{{value}}"
                 }
                 if eq(name, ":method") {
-                    method = value
+                    method = "{{value}}"
                 }
                 if eq(name, "grpc-status") {
                     has_gs = 1
@@ -558,7 +558,7 @@ fn decode_path(buf: string) -> H2Req {
 }
 
 /** *HPACK string: Huffman when the encoded form is shorter and fits in 7 bits. */
-fn hpack_maybe_huff(s: string) -> string {
+fn hpack_maybe_huff(s: &string) -> string {
     let enc = huff.encode(s)
     let mut mode = 0
     if enc.len < 127 {
@@ -586,7 +586,7 @@ fn hpack_maybe_huff(s: string) -> string {
     return string_from_bytes(b)
 }
 
-fn lit(name: string, value: string) -> string {
+fn lit(name: &string, value: &string) -> string {
     let mut b = []int {}
     b.push(0)
     let ns = hpack_maybe_huff(name)
@@ -600,11 +600,11 @@ fn lit(name: string, value: string) -> string {
     return string_from_bytes(b)
 }
 
-fn encode_huff(s: string) -> string {
+fn encode_huff(s: &string) -> string {
     return huff.encode(s)
 }
 
-fn frame(ty: int, flags: int, stream: int, payload: string) -> string {
+fn frame(ty: int, flags: int, stream: int, payload: &string) -> string {
     let mut b = []int {}
     let n = payload.len
     b.push((n / 65536) % 256)
@@ -622,7 +622,7 @@ fn frame(ty: int, flags: int, stream: int, payload: string) -> string {
     return string_from_bytes(b)
 }
 
-fn parse_hdr(s: string) -> H2Hdr {
+fn parse_hdr(s: &string) -> H2Hdr {
     let mut ok = 0
     let mut ty = 0
     let mut flags = 0
