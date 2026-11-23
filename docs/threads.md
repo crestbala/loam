@@ -24,8 +24,8 @@ moved into codegen's `thread` group):
   module global or call the C seam, except a pure allowlist (string
   plumbing, the clock, sleep, the channel ops). This is the proof that there
   are no data races: shared mutable state is unreachable from a worker.
-- String refcounts are atomic, which is why a `string` is Send. Vec refcounts
-  are not, which is why `[]T` is not.
+- String refcounts are atomic, which is why a `string` is Send. A `[]T` has one
+  owner and no refcount; it is not Send until a send moves the buffer (T2).
 - On wasm, `spawn` does nothing and channels are inert. The program still
   runs, on one thread.
 
@@ -65,13 +65,11 @@ moved into codegen's `thread` group):
       Today's runtime: no reports. 1.0 s warm, 2.4 s cold; the suite stays
       at 9 s.
 - [ ] **T2. Send a `[]T` by move.** `send(c, v)` already consumes `v` in
-      borrowck. Make a vec of Send elements Send when it is *moved* into a
-      channel or a capture: the runtime takes the buffer if its refcount is
-      1 and copies it otherwise, so the two threads never share a buffer
-      and no refcount needs to be atomic. Test: `compile_pass/thread_vec_move.loam`
-      (round trip, and a shared copy on the sender stays intact), plus
-      `compile_fail` cases for a use after the move and for a non-Send
-      element.
+      borrowck, and a `[]T` has one owner. Make a vec of Send elements Send
+      when it is *moved* into a channel or a capture: the buffer goes over
+      whole, and the sender's copy is left empty. Test:
+      `compile_pass/thread_vec_move.loam` (round trip), plus `compile_fail`
+      cases for a use after the move and for a non-Send element.
 - [ ] **T3. I/O on workers.** Make the per-call state of the `sys` hooks
       thread-local (`sys.io_error`, `exec_status`) and give the spawn table
       its own lock. Then allow, hook by hook, the ones that touch no other
