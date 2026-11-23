@@ -17,7 +17,7 @@ import "std:buf"
 
 /** *Connect to `host`:`port` (an IPv4 address or `localhost`). Returns a */
 /** *fd, or `-1`. */
-fn tcp_connect(host: string, port: int) -> int {
+fn tcp_connect(host: &string, port: int) -> int {
     return tcp_connect_os(host, port)
 }
 
@@ -27,13 +27,13 @@ fn tcp_connect(host: string, port: int) -> int {
 /** *`tcp_read` / `tcp_close` handle like any socket, or `-1` when TLS is */
 /** *unavailable (wasm keeps browser TLS) or the handshake / certificate */
 /** *check fails. */
-fn tls_connect(host: string, port: int) -> int {
+fn tls_connect(host: &string, port: int) -> int {
     return tls_connect_os(host, port)
 }
 
 /** *Non-blocking TLS connect (Apple, Linux, Windows, Android). Returns a TLS handle */
 /** *immediately; poll `tls_nb_ready` until 1. `-1` when TLS is unavailable. */
-fn tls_nb_connect(host: string, port: int) -> int {
+fn tls_nb_connect(host: &string, port: int) -> int {
     return tls_nb_connect_os(host, port)
 }
 
@@ -51,7 +51,7 @@ fn tcp_wouldblock() -> int {
 /** *Non-blocking connect for the async transport: returns a non-blocking fd */
 /** *that is connected or connecting in the background, or `-1` on immediate */
 /** *failure. Poll it writable, then `tcp_so_error` says whether it connected. */
-fn tcp_nb_connect(host: string, port: int) -> int {
+fn tcp_nb_connect(host: &string, port: int) -> int {
     return tcp_nb_connect_os(host, port)
 }
 
@@ -64,7 +64,7 @@ fn tcp_poll(fd: int, want: int, ms: int) -> int {
 
 /** *One non-blocking send of `data[off..]`: bytes written (> 0), `0` when the */
 /** *socket would block (poll writable, then resume), `-1` on error. */
-fn tcp_send(fd: int, data: string, off: int) -> int {
+fn tcp_send(fd: int, data: &string, off: int) -> int {
     return tcp_send_os(fd, data, off)
 }
 
@@ -74,7 +74,7 @@ fn tcp_so_error(fd: int) -> int {
 }
 
 /** *Write `data`. Returns bytes written, or `-1`. */
-fn tcp_write(fd: int, data: string) -> int {
+fn tcp_write(fd: int, data: &string) -> int {
     return tcp_write_os(fd, data)
 }
 
@@ -95,7 +95,7 @@ fn tcp_listen(port: int) -> int {
 }
 
 /** *Bind `host`, an IPv4 address such as "0.0.0.0", and listen. Returns a fd, or `-1`. */
-fn tcp_listen_on(host: string, port: int) -> int {
+fn tcp_listen_on(host: &string, port: int) -> int {
     let addr = ipv4_of(host)
     if addr < i64(0) {
         return -1
@@ -201,7 +201,7 @@ fn fetch_finish(handle: int) -> string {
 
 /** *Same-origin gRPC-Web POST, blocking until the reply is in (wasm). Native */
 /** *returns empty. */
-fn fetch_rpc(path: string, body: string) -> string {
+fn fetch_rpc(path: &string, body: &string) -> string {
     if path.len <= 0 {
         return ""
     }
@@ -218,7 +218,7 @@ fn fetch_rpc(path: string, body: string) -> string {
 /** *for `await` (its pump loop never yields to the JS event loop). At most four */
 /** *in flight; `-1` when busy or native. Poll `fetch_slot_done(slot)`, then */
 /** *`fetch_slot_take(slot)`. */
-fn fetch_start(path: string, body: string, sync: int) -> int {
+fn fetch_start(path: &string, body: &string, sync: int) -> int {
     if path.len <= 0 {
         return -1
     }
@@ -283,7 +283,7 @@ fn fetch_slot_drop(slot: int) {
 }
 
 /** *`fetch_start(path, body, 1)`, kept for single-fetch callers. */
-fn fetch_issue(path: string, body: string) -> int {
+fn fetch_issue(path: &string, body: &string) -> int {
     return fetch_start(path, body, 1)
 }
 
@@ -319,7 +319,7 @@ fn bridge_room(max: int) -> int {
 
 /** *Open a same-origin WebSocket over the browser bridge (wasm; native */
 /** *returns -1). Returns a slot handle to poll with the ws_* calls. */
-fn ws_issue(url: string) -> int {
+fn ws_issue(url: &string) -> int {
     if url.len <= 0 {
         return -1
     }
@@ -375,7 +375,7 @@ fn ws_close(slot: int) {
 
 /** *Open a same-origin streaming gRPC-Web POST over the browser bridge (wasm; */
 /** *native returns -1). The reply stays open; drain it with `stream_take`. */
-fn stream_open(path: string, body: string) -> int {
+fn stream_open(path: &string, body: &string) -> int {
     if path.len <= 0 {
         return -1
     }
@@ -427,12 +427,12 @@ fn stream_close(slot: int) {
 /** *Ask the host to POST `body` to `path` as request `handle`; `sync` 1 */
 /** *blocks until the reply is in. 0, or -1 when it could not start. */
 #[os("wasm")]
-fn host_fetch_start(path: string, body: string, handle: int, sync: int) -> int {
+fn host_fetch_start(path: &string, body: &string, handle: int, sync: int) -> int {
     return js_fetch_start(path, body, handle, sync)
 }
 
 #[os("posix", "windows")]
-fn host_fetch_start(path: string, body: string, handle: int, sync: int) -> int {
+fn host_fetch_start(path: &string, body: &string, handle: int, sync: int) -> int {
     return -1
 }
 
@@ -472,12 +472,12 @@ fn host_fetch_forget(handle: int) {
 }
 
 #[os("wasm")]
-fn host_ws_open(url: string, slot: int) -> int {
+fn host_ws_open(url: &string, slot: int) -> int {
     return js_ws_open(url, slot)
 }
 
 #[os("posix", "windows")]
-fn host_ws_open(url: string, slot: int) -> int {
+fn host_ws_open(url: &string, slot: int) -> int {
     return -1
 }
 
@@ -528,12 +528,12 @@ fn host_ws_close(slot: int) {
 }
 
 #[os("wasm")]
-fn host_stream_open(path: string, body: string, slot: int) -> int {
+fn host_stream_open(path: &string, body: &string, slot: int) -> int {
     return js_rs_open(path, body, slot)
 }
 
 #[os("posix", "windows")]
-fn host_stream_open(path: string, body: string, slot: int) -> int {
+fn host_stream_open(path: &string, body: &string, slot: int) -> int {
     return -1
 }
 
@@ -578,7 +578,7 @@ fn host_stream_close(slot: int) {
 
 #[os("wasm")]
 #[c("fetch_start")]
-fn js_fetch_start(path: string, body: string, handle: int, sync: int) -> int {}
+fn js_fetch_start(path: &string, body: &string, handle: int, sync: int) -> int {}
 
 #[os("wasm")]
 #[c("fetch_state")]
@@ -594,7 +594,7 @@ fn js_fetch_forget(handle: int) {}
 
 #[os("wasm")]
 #[c("ws_open")]
-fn js_ws_open(url: string, slot: int) -> int {}
+fn js_ws_open(url: &string, slot: int) -> int {}
 
 #[os("wasm")]
 #[c("ws_state")]
@@ -614,7 +614,7 @@ fn js_ws_close(slot: int) {}
 
 #[os("wasm")]
 #[c("rs_open")]
-fn js_rs_open(path: string, body: string, slot: int) -> int {}
+fn js_rs_open(path: &string, body: &string, slot: int) -> int {}
 
 #[os("wasm")]
 #[c("rs_state")]
@@ -679,7 +679,7 @@ let mut poll_count: int = 0
 /** *first TLS connect installs the client (`install_tls`), they answer as */
 /** *for a closed handle, and a program that never connects over TLS */
 /** *keeps none of the TLS code or its library. */
-let mut tls_send_hook: fn(int, string, int) -> int = no_tls_send
+let mut tls_send_hook: fn(int, &string, int) -> int = no_tls_send
 let mut tls_read_hook: fn(int, int) -> string = no_tls_read
 let mut tls_info_hook: fn(int, int) -> int = no_tls_info
 let mut tls_close_hook: fn(int) = no_tls_close
@@ -689,7 +689,7 @@ const TLS_INFO_SOCKET: int = 0
 const TLS_INFO_SHAKING: int = 1
 const TLS_INFO_BUFFERED: int = 2
 
-fn no_tls_send(fd: int, data: string, off: int) -> int {
+fn no_tls_send(fd: int, data: &string, off: int) -> int {
     last_would_block = false
     return -1
 }
@@ -710,7 +710,7 @@ fn no_tls_close(fd: int) {
 /** *The IPv4 address in `text` as a host-order `i64`, or `-1`. Dotted */
 /** *decimal only, as `inet_pton` reads it: four parts of 0..255, no leading */
 /** *zeros, nothing else. */
-fn ipv4_of(text: string) -> i64 {
+fn ipv4_of(text: &string) -> i64 {
     if text.len < 7 || text.len > 15 {
         return -1
     }
@@ -831,7 +831,7 @@ fn new_socket() -> i32 {
 
 /** *A host and port C may connect to: the address, or `-1`. A connect */
 /** *also takes `localhost` (a listen takes only an address). */
-fn connect_target(host: string, port: int) -> i64 {
+fn connect_target(host: &string, port: int) -> i64 {
     if port <= 0 || port > 65535 || host.len == 0 || host.len >= 256 {
         return -1
     }
@@ -840,7 +840,7 @@ fn connect_target(host: string, port: int) -> i64 {
 
 /** *Native `tcp_connect`: one blocking connect, `SIGPIPE` off. */
 #[os("posix", "windows")]
-fn tcp_connect_os(host: string, port: int) -> int {
+fn tcp_connect_os(host: &string, port: int) -> int {
     let addr = connect_target(host, port)
     if addr < i64(0) {
         return -1
@@ -859,14 +859,14 @@ fn tcp_connect_os(host: string, port: int) -> int {
 }
 
 #[os("wasm")]
-fn tcp_connect_os(host: string, port: int) -> int {
+fn tcp_connect_os(host: &string, port: int) -> int {
     return -1
 }
 
 /** *Native `tcp_nb_connect`: non-blocking, then `connect` either finishes */
 /** *or is in progress; any other error fails at once. */
 #[os("posix", "windows")]
-fn tcp_nb_connect_os(host: string, port: int) -> int {
+fn tcp_nb_connect_os(host: &string, port: int) -> int {
     let addr = connect_target(host, port)
     if addr < i64(0) {
         return -1
@@ -892,7 +892,7 @@ fn tcp_nb_connect_os(host: string, port: int) -> int {
 }
 
 #[os("wasm")]
-fn tcp_nb_connect_os(host: string, port: int) -> int {
+fn tcp_nb_connect_os(host: &string, port: int) -> int {
     return -1
 }
 
@@ -977,7 +977,7 @@ fn tcp_poll_wait_os(ms: int) -> int {
 /** *One `send` of `data[off..]`, retried on `EINTR`: bytes sent, `0` when it */
 /** *would block, `-1` on error. */
 #[os("posix", "windows")]
-fn send_once(fd: int, data: string, off: int) -> int {
+fn send_once(fd: int, data: &string, off: int) -> int {
     last_would_block = false
     while true {
         let n = send_bytes(fd, data, off)
@@ -998,7 +998,7 @@ fn send_once(fd: int, data: string, off: int) -> int {
 }
 
 #[os("posix", "windows")]
-fn tcp_send_os(fd: int, data: string, off: int) -> int {
+fn tcp_send_os(fd: int, data: &string, off: int) -> int {
     if fd < 0 || off < 0 || off > data.len {
         return -1
     }
@@ -1012,7 +1012,7 @@ fn tcp_send_os(fd: int, data: string, off: int) -> int {
 }
 
 #[os("wasm")]
-fn tcp_send_os(fd: int, data: string, off: int) -> int {
+fn tcp_send_os(fd: int, data: &string, off: int) -> int {
     return -1
 }
 
@@ -1056,7 +1056,7 @@ fn tcp_so_error_os(fd: int) -> int {
 
 /** *Every byte of `data` through blocking `send`s, or `-1`. */
 #[os("posix", "windows")]
-fn write_all(fd: int, data: string) -> int {
+fn write_all(fd: int, data: &string) -> int {
     let mut off = 0
     while off < data.len {
         let n = send_bytes(fd, data, off)
@@ -1069,7 +1069,7 @@ fn write_all(fd: int, data: string) -> int {
 }
 
 #[os("posix", "windows")]
-fn tcp_write_os(fd: int, data: string) -> int {
+fn tcp_write_os(fd: int, data: &string) -> int {
     if fd < 0 {
         return -1
     }
@@ -1083,7 +1083,7 @@ fn tcp_write_os(fd: int, data: string) -> int {
 /** *A send that would block (the 10 s timeout ran out) fails the write; */
 /** *`tcp_wouldblock` is left as it was. */
 #[os("posix", "windows")]
-fn tls_write_all(fd: int, data: string) -> int {
+fn tls_write_all(fd: int, data: &string) -> int {
     let blocked = last_would_block
     let mut off = 0
     while off < data.len {
@@ -1099,7 +1099,7 @@ fn tls_write_all(fd: int, data: string) -> int {
 }
 
 #[os("wasm")]
-fn tcp_write_os(fd: int, data: string) -> int {
+fn tcp_write_os(fd: int, data: &string) -> int {
     return -1
 }
 
@@ -1417,7 +1417,7 @@ fn e_already() -> i32 {
 
 /** *One `send` of `data[off..]` (`off < data.len`): bytes sent or `-1`. */
 #[os("posix", "windows")]
-fn send_bytes(fd: int, data: string, off: int) -> int {
+fn send_bytes(fd: int, data: &string, off: int) -> int {
     dicey {
         return int(c_send_at(i32(fd), raw_addr(data) + i64(off), i64(data.len - off), msg_nosignal()))
     }
@@ -1911,7 +1911,7 @@ fn drop_tls_slot(slot: int) {
 /** *`getaddrinfo` for `host`:`port`, then each address in order until one */
 /** *gives a socket; `-1` when none does. `family` 0 is any. */
 #[os("apple", "linux", "windows", "android")]
-fn connect_by_name(host: string, port: int, family: i32, blocking: bool) -> i32 {
+fn connect_by_name(host: &string, port: int, family: i32, blocking: bool) -> i32 {
     let hints = []i32 { 0, family, SOCK_STREAM, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let mut list = []i64 { i64(0) }
     if c_getaddrinfo(host, "{{port}}", hints, list) != 0 {
@@ -2044,7 +2044,7 @@ fn note_tls_port(port: int) {
 /** *that would block polls the socket 50 ms at a time and gives up after */
 /** *three idle polls in a row. */
 #[os("apple", "linux", "windows", "android")]
-fn tls_connect_os(host: string, port: int) -> int {
+fn tls_connect_os(host: &string, port: int) -> int {
     if port <= 0 || port > 65535 || host.len == 0 || host.len >= 256 {
         return -1
     }
@@ -2090,14 +2090,14 @@ fn tls_connect_os(host: string, port: int) -> int {
 }
 
 #[os("other", "wasm")]
-fn tls_connect_os(host: string, port: int) -> int {
+fn tls_connect_os(host: &string, port: int) -> int {
     return -1
 }
 
 /** *Native `tls_nb_connect`: an IPv4 connect started and the context */
 /** *made; `tls_nb_ready` drives the rest. */
 #[os("apple", "linux", "windows", "android")]
-fn tls_nb_connect_os(host: string, port: int) -> int {
+fn tls_nb_connect_os(host: &string, port: int) -> int {
     if port <= 0 || port > 65535 || host.len == 0 || host.len >= 256 {
         return -1
     }
@@ -2122,7 +2122,7 @@ fn tls_nb_connect_os(host: string, port: int) -> int {
 }
 
 #[os("other", "wasm")]
-fn tls_nb_connect_os(host: string, port: int) -> int {
+fn tls_nb_connect_os(host: &string, port: int) -> int {
     return -1
 }
 
@@ -2174,7 +2174,7 @@ fn tls_nb_ready_os(fd: int) -> int {
 /** *One backend write of `data[off..]` (`off < data.len`): bytes taken, */
 /** *`0` when it would block. */
 #[os("apple", "linux", "windows", "android")]
-fn tls_send(fd: int, data: string, off: int) -> int {
+fn tls_send(fd: int, data: &string, off: int) -> int {
     last_would_block = false
     let slot = tls_slot_of(fd)
     if slot < 0 {
@@ -2272,7 +2272,7 @@ const TLS_PROTOCOL_12: i32 = 8
 /** *validates the chain and the name by default), I/O through the Loam */
 /** *callbacks. `0` when no context could be made. */
 #[os("apple")]
-fn tls_new(host: string, fd: i32) -> i64 {
+fn tls_new(host: &string, fd: i32) -> i64 {
     let ctx = c_ssl_create_context(i64(0), SSL_CLIENT_SIDE, SSL_STREAM_TYPE)
     if ctx == i64(0) {
         return i64(0)
@@ -2297,7 +2297,7 @@ fn tls_shake(ctx: i64) -> int {
 /** *One `SSLWrite` of `data[off..]`: bytes taken, `TLS_WOULD_BLOCK`, or */
 /** *`-1`. */
 #[os("apple")]
-fn tls_put(ctx: i64, data: string, off: int) -> int {
+fn tls_put(ctx: i64, data: &string, off: int) -> int {
     dicey {
         processed_cell[0] = u64(0)
         let st = c_ssl_write(ctx, raw_addr(data) + i64(off), i64(data.len - off), processed_cell)
@@ -2441,7 +2441,7 @@ fn c_ssl_set_connection(ctx: i64, conn: i64) -> i32 {}
 
 #[os("apple")]
 #[c("SSLSetPeerDomainName", "link -framework Security")]
-fn c_ssl_set_peer_domain_name(ctx: i64, name: string, len: i64) -> i32 {}
+fn c_ssl_set_peer_domain_name(ctx: i64, name: &string, len: i64) -> i32 {}
 
 #[os("apple")]
 #[c("SSLSetProtocolVersionMin", "link -framework Security")]
@@ -2545,7 +2545,7 @@ fn openssl_ready() -> bool {
 /** *checked against `host`, I/O through the Loam BIO. `0` when OpenSSL */
 /** *could not make one. */
 #[os("linux")]
-fn tls_new(host: string, fd: i32) -> i64 {
+fn tls_new(host: &string, fd: i32) -> i64 {
     if !openssl_ready() {
         return i64(0)
     }
@@ -2594,7 +2594,7 @@ fn tls_shake(ssl: i64) -> int {
 /** *One `SSL_write` of `data[off..]`: bytes taken, `TLS_WOULD_BLOCK`, or */
 /** *`-1`. */
 #[os("linux")]
-fn tls_put(ssl: i64, data: string, off: int) -> int {
+fn tls_put(ssl: i64, data: &string, off: int) -> int {
     dicey {
         let rest = data.len - off
         let len = if rest > SSL_WRITE_MAX { SSL_WRITE_MAX } else { rest }
@@ -2743,11 +2743,11 @@ fn c_ssl_set_bio(ssl: i64, rbio: i64, wbio: i64) {}
 /** *`SSL_ctrl` with a NUL-terminated string argument, which OpenSSL copies. */
 #[os("linux")]
 #[c("SSL_ctrl", "link -lssl -lcrypto")]
-fn c_ssl_ctrl_text(ssl: i64, cmd: i32, larg: i64, text: string) -> i64 {}
+fn c_ssl_ctrl_text(ssl: i64, cmd: i32, larg: i64, text: &string) -> i64 {}
 
 #[os("linux")]
 #[c("SSL_set1_host", "link -lssl -lcrypto")]
-fn c_ssl_set1_host(ssl: i64, host: string) -> i32 {}
+fn c_ssl_set1_host(ssl: i64, host: &string) -> i32 {}
 
 #[os("linux")]
 #[c("SSL_set_connect_state", "link -lssl -lcrypto")]
@@ -2787,7 +2787,7 @@ fn c_bio_get_new_index() -> i32 {}
 
 #[os("linux")]
 #[c("BIO_meth_new", "link -lcrypto")]
-fn c_bio_meth_new(kind: i32, name: string) -> i64 {}
+fn c_bio_meth_new(kind: i32, name: &string) -> i64 {}
 
 #[os("linux")]
 #[c("BIO_meth_free", "link -lcrypto")]
@@ -2996,7 +2996,7 @@ fn schannel_ready() -> bool {
 
 /** *A connection block for `host` over socket `fd`, or `0`. */
 #[os("windows")]
-fn tls_new(host: string, fd: i32) -> i64 {
+fn tls_new(host: &string, fd: i32) -> i64 {
     dicey {
         if !schannel_ready() {
             return i64(0)
@@ -3218,7 +3218,7 @@ fn sc_size(b: i64, k: int) -> i64 {
 /** *whole is parked, and the caller's retry (the same bytes, as with */
 /** *OpenSSL) finishes it and counts its bytes then. */
 #[os("windows")]
-fn tls_put(b: i64, data: string, off: int) -> int {
+fn tls_put(b: i64, data: &string, off: int) -> int {
     dicey {
         if sc_get(b + SC_STATE) != SC_READY {
             return -1
@@ -3835,7 +3835,7 @@ fn jt_take_plain(ix: int, max: int) -> int {
 /** *A client engine for `host` over `fd`. The port was stored by */
 /** *`note_tls_port` (the socket may not be connected yet). `0` on failure. */
 #[os("android")]
-fn tls_new(host: string, fd: i32) -> i64 {
+fn tls_new(host: &string, fd: i32) -> i64 {
     jt_ensure()
     let h = c_jt_open(host, i32(jt_port))
     if h <= 0 || int(h) > JT_SLOTS {
@@ -3929,7 +3929,7 @@ fn tls_shake(ctx: i64) -> int {
 /** *`TLS_WOULD_BLOCK`, or `-1`. A record the socket would not take whole is */
 /** *parked, and the caller's retry with the same bytes counts it. */
 #[os("android")]
-fn tls_put(ctx: i64, data: string, off: int) -> int {
+fn tls_put(ctx: i64, data: &string, off: int) -> int {
     let ix = jt_ix(ctx)
     if ix < 0 || jt_state[ix] != JT_READY {
         return -1
@@ -4071,7 +4071,7 @@ fn tls_free(ctx: i64) {
 /** *`SSLEngine` for `host`:`port`: a handle in `1..8`, or `-1`. */
 #[os("android")]
 #[c("loam_android_tls_open")]
-fn c_jt_open(host: string, port: i32) -> i32 {}
+fn c_jt_open(host: &string, port: i32) -> i32 {}
 
 /** *Handshake status after delegated tasks: 0 done, 1 wrap, 2 unwrap, */
 /** *3 unwrap again, `-1` failed. */
@@ -4114,7 +4114,7 @@ fn c_send_buf(fd: i32, bytes: &[]u8, len: i64, flags: i32) -> i64 {}
 
 #[os("apple", "linux", "android")]
 #[c("getaddrinfo")]
-fn c_getaddrinfo(host: string, service: string, hints: &[]i32, list: &mut []i64) -> i32 {}
+fn c_getaddrinfo(host: &string, service: &string, hints: &[]i32, list: &mut []i64) -> i32 {}
 
 #[os("apple", "linux", "android")]
 #[c("freeaddrinfo")]
@@ -4123,7 +4123,7 @@ fn c_freeaddrinfo(list: i64) {}
 /** *Winsock's `getaddrinfo`, after `WSAStartup` (it may be the first */
 /** *Winsock call). */
 #[os("windows")]
-fn c_getaddrinfo(host: string, service: string, hints: &[]i32, list: &mut []i64) -> i32 {
+fn c_getaddrinfo(host: &string, service: &string, hints: &[]i32, list: &mut []i64) -> i32 {
     if !start_winsock() {
         return -1
     }
@@ -4148,7 +4148,7 @@ dicey fn c_recv_at(fd: i32, into: i64, len: i64, flags: i32) -> i64 {
 
 #[os("windows")]
 #[c("getaddrinfo", "link -lws2_32")]
-fn c_wsa_getaddrinfo(host: string, service: string, hints: &[]i32, list: &mut []i64) -> i32 {}
+fn c_wsa_getaddrinfo(host: &string, service: &string, hints: &[]i32, list: &mut []i64) -> i32 {}
 
 #[os("windows")]
 #[c("freeaddrinfo", "link -lws2_32")]

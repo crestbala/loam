@@ -8,7 +8,8 @@
 // init, `EXT-X-KEY` key — for a file name in the job directory, so ffmpeg
 // decrypts and joins exactly what the server would have streamed.
 
-import "text.loam"
+import "std:str"
+import "values.loam"
 import "extract.loam"
 
 struct Variant {
@@ -47,18 +48,18 @@ struct Local {
 }
 
 fn is_playlist(body: string) -> bool {
-    return text.starts_with(text.trim(body), "#EXTM3U")
+    return str.starts_with(str.trim(body), "#EXTM3U")
 }
 
 fn is_master(body: string) -> bool {
-    return text.contains(body, "#EXT-X-STREAM-INF")
+    return str.contains(body, "#EXT-X-STREAM-INF")
 }
 
 /** *The value of `key` in an attribute list (`KEY=v` or `KEY="v"`), or "". */
 fn attr(line: string, key: string) -> string {
     let mut from = 0
     while true {
-        let at = text.index_from(line, "{{key}}=", from)
+        let at = str.index_from(line, "{{key}}=", from)
         if at < 0 {
             return ""
         }
@@ -69,57 +70,57 @@ fn attr(line: string, key: string) -> string {
         }
         let v = at + key.len + 1
         if v < line.len && line[v] == 34 {
-            let end = text.index_from(line, "\"", v + 1)
+            let end = str.index_from(line, "\"", v + 1)
             if end < 0 {
-                return text.slice(line, v + 1, line.len)
+                return str.slice(line, v + 1, line.len)
             }
-            return text.slice(line, v + 1, end)
+            return str.slice(line, v + 1, end)
         }
         let mut end = v
         while end < line.len && line[end] != 44 {
             end += 1
         }
-        return text.slice(line, v, end)
+        return str.slice(line, v, end)
     }
     return ""
 }
 
 /** *`640x360` -> (640, 360); -1s when absent. */
 fn res_w(r: string) -> int {
-    let x = text.index_of(r, "x")
+    let x = str.index_of(r, "x")
     if x < 0 {
         return -1
     }
-    return text.to_int(text.slice(r, 0, x))
+    return values.to_int(str.slice(r, 0, x))
 }
 
 fn res_h(r: string) -> int {
-    let x = text.index_of(r, "x")
+    let x = str.index_of(r, "x")
     if x < 0 {
         return -1
     }
-    return text.to_int(text.slice(r, x + 1, r.len))
+    return values.to_int(str.slice(r, x + 1, r.len))
 }
 
 fn parse_master(body: string, base: string) -> Master {
-    let ls = text.lines(body)
+    let ls = str.lines(body)
     let mut vs = []Variant {}
     let mut auds = []Audio {}
     let mut i = 0
     while i < ls.len {
-        let l = text.trim(ls[i])
-        if text.starts_with(l, "#EXT-X-STREAM-INF:") {
+        let l = str.trim(ls[i])
+        if str.starts_with(l, "#EXT-X-STREAM-INF:") {
             // The URI is the next line that is not a tag or blank.
             let mut k = i + 1
             while k < ls.len &&
-                (text.trim(ls[k]) == "" || text.starts_with(text.trim(ls[k]), "#")) {
+                (str.trim(ls[k]) == "" || str.starts_with(str.trim(ls[k]), "#")) {
                 k += 1
             }
             if k < ls.len {
                 let r = attr(l, "RESOLUTION")
                 push(vs, Variant {
-                    url: extract.resolve(base, text.trim(ls[k])),
-                    bandwidth: text.to_int(attr(l, "BANDWIDTH")),
+                    url: extract.resolve(base, str.trim(ls[k])),
+                    bandwidth: values.to_int(attr(l, "BANDWIDTH")),
                     width: res_w(r),
                     height: res_h(r),
                     codecs: attr(l, "CODECS"),
@@ -127,7 +128,7 @@ fn parse_master(body: string, base: string) -> Master {
                 })
             }
             i = k
-        } else if text.starts_with(l, "#EXT-X-MEDIA:") && attr(l, "TYPE") == "AUDIO" {
+        } else if str.starts_with(l, "#EXT-X-MEDIA:") && attr(l, "TYPE") == "AUDIO" {
             let uri = attr(l, "URI")
             if uri != "" {
                 push(auds, Audio {
@@ -181,15 +182,15 @@ fn audio_for(m: &Master, v: Variant) -> string {
 
 /** *`URI="…"` in `line` replaced by `URI="name"`. */
 fn swap_uri(line: string, name: string) -> string {
-    let a = text.index_of(line, "URI=\"")
+    let a = str.index_of(line, "URI=\"")
     if a < 0 {
         return line
     }
-    let end = text.index_from(line, "\"", a + 5)
+    let end = str.index_from(line, "\"", a + 5)
     if end < 0 {
         return line
     }
-    return "{{text.slice(line, 0, a + 5)}}{{name}}{{text.slice(line, end, line.len)}}"
+    return "{{str.slice(line, 0, a + 5)}}{{name}}{{str.slice(line, end, line.len)}}"
 }
 
 /** *Zero-padded `n` (5 digits), so segment names sort in playlist order. */
@@ -211,7 +212,7 @@ fn pad5(n: int) -> string {
 
 /** *The extension a segment keeps locally (ffmpeg's HLS demuxer checks it). */
 fn seg_ext(url: string) -> string {
-    let e = text.url_ext(url)
+    let e = values.url_ext(url)
     if e == "ts" ||
         e == "m4s" ||
         e == "mp4" ||
@@ -227,7 +228,7 @@ fn seg_ext(url: string) -> string {
 /** *Rewrite media playlist `body` (fetched from `base`) to local names with */
 /** *prefix `tag` (`v` video, `a` audio) so two playlists share one directory. */
 fn localize(body: string, base: string, tag: string) -> Local {
-    let ls = text.lines(body)
+    let ls = str.lines(body)
     let mut out = []string {}
     let mut urls = []string {}
     let mut names = []string {}
@@ -238,46 +239,46 @@ fn localize(body: string, base: string, tag: string) -> Local {
     let mut live = true
     let mut byterange = false
     for i in 0..ls.len {
-        let l = text.trim(ls[i])
+        let l = str.trim(ls[i])
         if l == "" {
             continue
         }
-        if text.starts_with(l, "#") {
-            if text.starts_with(l, "#EXT-X-ENDLIST") || text.contains(l, "PLAYLIST-TYPE:VOD") {
+        if str.starts_with(l, "#") {
+            if str.starts_with(l, "#EXT-X-ENDLIST") || str.contains(l, "PLAYLIST-TYPE:VOD") {
                 live = false
             }
-            if text.starts_with(l, "#EXT-X-BYTERANGE") {
+            if str.starts_with(l, "#EXT-X-BYTERANGE") {
                 byterange = true
             }
-            if text.starts_with(l, "#EXTINF:") {
-                let comma = text.index_of(l, ",")
+            if str.starts_with(l, "#EXTINF:") {
+                let comma = str.index_of(l, ",")
                 let mut end = l.len
                 if comma > 0 {
                     end = comma
                 }
-                let secs = text.slice(l, 8, end)
-                let dot = text.index_of(secs, ".")
+                let secs = str.slice(l, 8, end)
+                let dot = str.index_of(secs, ".")
                 let mut whole = secs
                 let mut frac = 0
                 if dot >= 0 {
-                    whole = text.slice(secs, 0, dot)
+                    whole = str.slice(secs, 0, dot)
                     if dot + 1 < secs.len {
                         frac = secs[dot + 1] - 48
                     }
                 }
-                let w = text.to_int(whole)
+                let w = values.to_int(whole)
                 if w >= 0 {
                     dur_ms += w * 1000 + frac * 100
                 }
             }
             let uri = attr(l, "URI")
-            if text.starts_with(l, "#EXT-X-KEY:") && uri != "" && attr(l, "METHOD") != "NONE" {
+            if str.starts_with(l, "#EXT-X-KEY:") && uri != "" && attr(l, "METHOD") != "NONE" {
                 let name = "{{tag}}key{{keys}}.key"
                 keys += 1
                 push(urls, extract.resolve(base, uri))
                 push(names, name)
                 push(out, swap_uri(l, name))
-            } else if text.starts_with(l, "#EXT-X-MAP:") && uri != "" {
+            } else if str.starts_with(l, "#EXT-X-MAP:") && uri != "" {
                 let src = extract.resolve(base, uri)
                 let name = "{{tag}}init{{maps}}.{{seg_ext(src)}}"
                 maps += 1

@@ -94,7 +94,7 @@ fn fn_linkage(m: int, d: int) -> string {
     return "static "
 }
 
-fn w(s: string) {
+fn w(s: &string) {
     buf.push_str(&mut OUT, s)
 }
 
@@ -154,10 +154,10 @@ let mut RESERVED_SET: Map<int> = map.new(0)
 fn cid(name: string) -> string {
     if RESERVED_SET.len == 0 {
         for i in 0..RESERVED.len {
-            map.put(&mut RESERVED_SET, map.key_str(RESERVED[i]), 1)
+            map.put(&mut RESERVED_SET, RESERVED[i], 1)
         }
     }
-    if map.has(&mut RESERVED_SET, map.key_str(name)) {
+    if map.has(RESERVED_SET, name) {
         return "loam_kw_{{name}}"
     }
     // A capture of one field, `p.f`, is the env field `loam_cap_p__f`.
@@ -2887,7 +2887,7 @@ let mut SE_STATE: []int = []int {}
 let mut SE_INDEX: Map<int> = map.new(-1)
 
 fn se_find(cn: string) -> int {
-    return map.get(&mut SE_INDEX, map.key_str(cn))
+    return map.get(SE_INDEX, cn)
 }
 
 fn se_add(t: int) {
@@ -2898,7 +2898,7 @@ fn se_add(t: int) {
     push(SE_TYPES, t)
     push(SE_NAMES, cn)
     push(SE_STATE, 0)
-    map.put(&mut SE_INDEX, map.key_str(cn), SE_TYPES.len - 1)
+    map.put(&mut SE_INDEX, cn, SE_TYPES.len - 1)
 }
 
 fn struct_body(t: int) {
@@ -3174,13 +3174,13 @@ let mut OWN_HELPER_COUNT: int = 0
 const OWN_HELPER_LIMIT: int = 4095
 
 fn own_helper_add(cn: string) -> bool {
-    if map.has(&mut OWN_HELPERS, map.key_str(cn)) {
+    if map.has(OWN_HELPERS, cn) {
         return true
     }
     if OWN_HELPER_COUNT >= OWN_HELPER_LIMIT {
         return false
     }
-    map.put(&mut OWN_HELPERS, map.key_str(cn), 1)
+    map.put(&mut OWN_HELPERS, cn, 1)
     OWN_HELPER_COUNT = OWN_HELPER_COUNT + 1
     return true
 }
@@ -3211,7 +3211,7 @@ fn own_helper_for(t: int) -> string {
         return ""
     }
     let cn = types.type_c_name(t)
-    if map.has(&mut OWN_HELPERS, map.key_str(cn)) {
+    if map.has(OWN_HELPERS, cn) {
         return cn
     }
     return ""
@@ -4501,15 +4501,15 @@ fn find_ir_fn(cname: string) -> int {
     if !IR_FN_INDEXED {
         IR_FN_INDEXED = true
         for f in 0..ir.FNS.len {
-            if ir.FNS[f].has_cname && !map.has(&mut IR_FN_BY_NAME, map.key_str(ir.FNS[f].cname)) {
-                map.put(&mut IR_FN_BY_NAME, map.key_str(ir.FNS[f].cname), f)
+            if ir.FNS[f].has_cname && !map.has(IR_FN_BY_NAME, ir.FNS[f].cname) {
+                map.put(&mut IR_FN_BY_NAME, ir.FNS[f].cname, f)
             }
         }
     }
     if cname.len == 0 {
         return NONE
     }
-    return map.get(&mut IR_FN_BY_NAME, map.key_str(cname))
+    return map.get(IR_FN_BY_NAME, cname)
 }
 
 fn is_init_fn(f: int) -> bool {
@@ -4891,7 +4891,7 @@ fn collect_clos(n: int) {
     switch x.kind {
         case Kind.Closure:
             push(CLOS_NODES, n)
-            map.put(&mut CLOS_IDS, map.key_str("{{ast.EXTRA[ast.ex(n)].clos_id}}"), 1)
+            map.put(&mut CLOS_IDS, "{{ast.EXTRA[ast.ex(n)].clos_id}}", 1)
             collect_clos(x.b)
             break
         case Kind.Program, Kind.Block, Kind.StructLit, Kind.ArrayLit, Kind.Tuple:
@@ -5046,10 +5046,10 @@ fn mono_clos_env(f: int, seen: &mut Map<int>) {
     // Only a shared env (`loam_env_<id>`) can already exist.
     if tag == "loam_env_{{fx.clos_id}}" {
         let key = "{{fx.clos_id}}"
-        if map.has(&mut CLOS_IDS, map.key_str(key)) || map.has(seen, map.key_str(key)) {
+        if map.has(CLOS_IDS, key) || map.has(seen, key) {
             return
         }
-        map.put(seen, map.key_str(key), 1)
+        map.put(seen, key, 1)
     }
     w("struct {{tag}} {\n")
     for k in 0..fx.caps.len {
@@ -5153,14 +5153,14 @@ let mut LT_DEFAULTS: [][]int = [][]int {}
 let mut LT_INDEX: Map<int> = map.new(-1)
 
 fn lit_tmpl_add(t: int, cn: string) -> int {
-    let j = map.get(&mut LT_INDEX, map.key_str(cn))
+    let j = map.get(LT_INDEX, cn)
     if j >= 0 {
         return j
     }
     push(LT_NAMES, cn)
     push(LT_TYPES, t)
     push(LT_DEFAULTS, []int {})
-    map.put(&mut LT_INDEX, map.key_str(cn), LT_NAMES.len - 1)
+    map.put(&mut LT_INDEX, cn, LT_NAMES.len - 1)
     return LT_NAMES.len - 1
 }
 
@@ -5196,7 +5196,7 @@ fn lit_template_decls() {
                 }
                 let t = ir.INSTS[i].ty
                 let cn = types.type_c_name(t)
-                if map.get(&mut LT_INDEX, map.key_str(cn)) >= 0 {
+                if map.get(LT_INDEX, cn) >= 0 {
                     continue
                 }
                 lit_tmpl_add(t, cn)

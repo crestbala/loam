@@ -207,7 +207,7 @@ fn find_b(name: string) -> int {
     if first_local == 0 {
         return -1
     }
-    let global = map.get(&mut GLOBAL_NAMES, map.key_str(name))
+    let global = map.get(GLOBAL_NAMES, name)
     return if global < first_local { global } else { -1 }
 }
 
@@ -811,7 +811,7 @@ fn end_dead_borrows(stmts: &[]int, at: int, block_depth: int) {
 let mut GLOBAL_DECLS: Map<int> = map.new(0)
 
 fn is_global_decl(decl: int) -> bool {
-    return decl != ast.NONE && map.get(&mut GLOBAL_DECLS, map.key_int(decl)) != 0
+    return decl != ast.NONE && map.get_int(GLOBAL_DECLS, decl) != 0
 }
 
 /** *A global some fn may write: a reference into it may not be kept. */
@@ -870,7 +870,7 @@ fn writes_index_find(fn_decl: int) -> int {
     if fn_decl == ast.NONE {
         return -1
     }
-    return map.get(&mut WRITES_INDEX, map.key_int(fn_decl)) - 1
+    return map.get_int(WRITES_INDEX, fn_decl) - 1
 }
 
 fn writes_has_global(index: int, global: int) -> bool {
@@ -1105,16 +1105,15 @@ fn sig_borrow_expr(e: int) -> bool {
 }
 
 fn fn_returns_sig_ref(fn_decl: int) -> bool {
-    let key = map.key_int(fn_decl)
-    let known = map.get(&mut RET_SIG, key)
+    let known = map.get_int(RET_SIG, fn_decl)
     if known != 0 {
         return known == 1
     }
-    map.put(&mut RET_SIG, key, 3)
+    map.put_int(&mut RET_SIG, fn_decl, 3)
     let fn_type = ast.NODES[fn_decl].ty
     let returns_ref = fn_type != types.NO_TYPE && types.kind_of(fn_type) == TK.Proc && is_ref_ty(types.TYPES[fn_type].ret)
     let yes = returns_ref && ast.NODES[fn_decl].b != ast.NONE && returns_sig_ref_in(ast.NODES[fn_decl].b)
-    map.put(&mut RET_SIG, key, if yes { 1 } else { 2 })
+    map.put_int(&mut RET_SIG, fn_decl, if yes { 1 } else { 2 })
     return yes
 }
 
@@ -1185,7 +1184,7 @@ fn global_writes_build() {
     for g in 0..typecheck.GVARS.len {
         let var = typecheck.GVARS[g].var
         if var != ast.NONE {
-            map.put(&mut GLOBAL_DECLS, map.key_int(var), 1)
+            map.put_int(&mut GLOBAL_DECLS, var, 1)
             let m = typecheck.GVARS[g].mod
             if m >= 0 && m < typecheck.MODS.len && typecheck.MODS[m].name == "sigcells" {
                 if ast.INFO[var].name == "bytes" {
@@ -1222,7 +1221,7 @@ fn global_writes_build() {
                     }
                 }
             }
-            map.put(&mut WRITES_INDEX, map.key_int(fn_decl), index + 1)
+            map.put_int(&mut WRITES_INDEX, fn_decl, index + 1)
         }
     }
     let mut changed = true
@@ -1260,7 +1259,7 @@ fn global_writes_build() {
 fn check_call_keeps_borrowed_globals(call: int) -> bool {
     let mut any_global = false
     for i in 0..BORROWS.len {
-        if BORROWS[i].global_decl != ast.NONE {
+        if is_mutable_global(BORROWS[i].global_decl) {
             any_global = true
         }
     }
@@ -1283,7 +1282,7 @@ fn check_call_keeps_borrowed_globals(call: int) -> bool {
     while i > 0 {
         i = i - 1
         let global = BORROWS[i].global_decl
-        if global == ast.NONE {
+        if !is_mutable_global(global) {
             continue
         }
         if !runs_unknown && !GLOBAL_WRITES[writes].writes_any && !writes_has_global(writes, global) {
@@ -1345,17 +1344,17 @@ let mut IF_ROOTS: Map<int> = map.new(0)
 let mut IF_ROOT_VALUES: []Root = []Root {}
 
 fn set_if_root(n: int, r: Root) {
-    let slot = map.get(&mut IF_ROOTS, map.key_int(n))
+    let slot = map.get_int(IF_ROOTS, n)
     if slot > 0 {
         IF_ROOT_VALUES[slot - 1] = r
         return
     }
     push(IF_ROOT_VALUES, r)
-    map.put(&mut IF_ROOTS, map.key_int(n), IF_ROOT_VALUES.len)
+    map.put_int(&mut IF_ROOTS, n, IF_ROOT_VALUES.len)
 }
 
 fn get_if_root(n: int) -> Root {
-    let slot = map.get(&mut IF_ROOTS, map.key_int(n))
+    let slot = map.get_int(IF_ROOTS, n)
     return if slot > 0 { IF_ROOT_VALUES[slot - 1] } else { no_root() }
 }
 
@@ -2793,7 +2792,7 @@ fn check_fn(m: int, fn_decl: int) {
         GLOBAL_NAMES_MOD = m
         map.clear(&mut GLOBAL_NAMES)
         for k in 0..N_GLOBALS {
-            map.put(&mut GLOBAL_NAMES, map.key_str(BINDINGS[ACTIVE[k]].name), ACTIVE[k])
+            map.put(&mut GLOBAL_NAMES, BINDINGS[ACTIVE[k]].name, ACTIVE[k])
         }
     }
     let fn_type = ast.NODES[fn_decl].ty
@@ -2834,10 +2833,10 @@ fn check_generic_instances() {
                 }
             }
         }
-        if linear.len == 0 || map.has(&mut checked, map.key_str(key)) {
+        if linear.len == 0 || map.has(checked, key) {
             continue
         }
-        map.put(&mut checked, map.key_str(key), 1)
+        map.put(&mut checked, key, 1)
         let m = typecheck.decl_mod(fn_decl)
         if m == ast.NONE {
             continue

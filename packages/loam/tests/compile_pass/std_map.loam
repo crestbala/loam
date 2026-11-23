@@ -5,30 +5,30 @@ import "std:map"
 
 fn main() {
     let mut m = map.new(0 - 1)
-    for i in 0..1000 { map.put(&mut m, map.key_int(i * 7 - 300), i) }
+    for i in 0..1000 { map.put_int(&mut m, i * 7 - 300, i) }
     fmt.println(
         m.len,
-        map.get(&mut m, map.key_int(7 * 500 - 300)),
-        map.get(&mut m, map.key_int(1)),
-        map.has(&mut m, map.key_int(-300)),
+        map.get_int(m, 7 * 500 - 300),
+        map.get_int(m, 1),
+        map.has_int(m, -300),
     )
-    for i in 0..500 { map.remove(&mut m, map.key_int(i * 7 - 300)) }
-    fmt.println(m.len, map.get(&mut m, map.key_int(-300)), map.get(&mut m, map.key_int(999 * 7 - 300)))
+    for i in 0..500 { map.remove_int(&mut m, i * 7 - 300) }
+    fmt.println(m.len, map.get_int(m, -300), map.get_int(m, 999 * 7 - 300))
 
     // A map of lists keys an index into the one owner of the lists: the
     // values stay Copy, and a list is pushed in place.
     let mut lists: [][]int = [][]int {}
     let mut at = map.new(0 - 1)
     push(lists, []int {})
-    map.put(&mut at, map.key_int(4), lists.len - 1)
-    let s = map.get(&mut at, map.key_int(4))
+    map.put_int(&mut at, 4, lists.len - 1)
+    let s = map.get_int(at, 4)
     push(lists[s], 10)
     push(lists[s], 20)
-    fmt.println(lists[map.get(&mut at, map.key_int(4))].len)
+    fmt.println(lists[map.get_int(at, 4)].len)
 
     push(lists, []int { 1, 2 })
-    map.put(&mut at, map.key_str("a"), lists.len - 1)
-    let t = map.get(&mut at, map.key_str("a"))
+    map.put(&mut at, "a", lists.len - 1)
+    let t = map.get(at, "a")
     push(lists[t], 3)
-    fmt.println(lists[map.get(&mut at, map.key_str("a"))].len)
+    fmt.println(lists[map.get(at, "a")].len)
 }
