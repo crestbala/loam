@@ -2762,19 +2762,19 @@ fn ig_android_project() {
     ok("android project ({{files.len}} files, the program as app.c)")
 }
 
-/** *Ownership in generated code: the `box_and_init_ownership` and */
-/** *`moves_of_parts` fixtures built with ASan must print their expected */
+/** *Ownership in generated code: the `box_and_init_ownership`, */
+/** *`moves_of_parts` and `string_borrow` fixtures built with ASan must print their expected */
 /** *output with no report (leak checking on too, on Linux), and on macOS a */
 /** *plain build must show 0 leaks under `leaks --atExit`. */
 fn ig_ownership_asan() {
     mark("ownership asan")
-    let names = []string { "box_and_init_ownership", "moves_of_parts" }
+    let names = []string { "box_and_init_ownership", "moves_of_parts", "string_borrow" }
     for i in 0..names.len {
         if !ownership_asan_case(names[i]) {
             return
         }
     }
-    ok("ownership asan (Box contents, module-let temporaries and parts that move: ASan clean, no leaks)")
+    ok("ownership asan (Box contents, module-let temporaries, parts that move, borrowed strings: ASan clean, no leaks)")
 }
 
 /** *One fixture of the stanza: its output, no ASan report, no leak. */

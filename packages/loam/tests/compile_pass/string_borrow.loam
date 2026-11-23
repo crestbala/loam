@@ -1,0 +1,97 @@
+// A `&string` is read in place: compared, interpolated, printed, indexed. A
+// borrowed literal is static, `take` leaves "", and a lone "{{s}}" is a copy.
+import "std:async"
+import "std:fmt"
+import "std:sys"
+
+const DEFAULT_NAME: string = "nobody"
+
+struct Person {
+    name: string,
+    age: int,
+}
+
+struct Note {
+    text: string,
+    tags: []string,
+}
+
+let mut draft: string = ""
+
+fn fail(what: &string) {
+    fmt.eprintln("string_borrow: {{what}}")
+    sys.exit(1)
+}
+
+fn expect(ok: bool, what: &string) {
+    if !ok {
+        fail(what)
+    }
+}
+
+fn is_x(s: &string) -> bool {
+    return s == "x" && "x" == s && !(s != "x")
+}
+
+fn same(a: &string, b: &string) -> bool {
+    return a == b
+}
+
+fn first_byte(s: &string) -> int {
+    return if s.len > 0 { s[0] } else { -1 }
+}
+
+fn shout(s: &string) -> string {
+    return "<{{s}}!>"
+}
+
+fn name_or_default(p: &Person, known: bool) -> &string {
+    return if known { &p.name } else { &DEFAULT_NAME }
+}
+
+fn unit_of(n: int) -> &string {
+    if n == 1 {
+        return &"day"
+    }
+    return &"days"
+}
+
+fn keep(s: string) -> int {
+    return s.len
+}
+
+fn main() {
+    let n = 7
+    let heap = "item {{n}}"
+    expect(is_x("x"), "literal compare")
+    expect(same(heap, "item 7") && !same(heap, "item 8"), "compare")
+    expect(first_byte(heap) == 105 && first_byte("") == -1, "index")
+    expect(shout(heap) == "<item 7!>", "interpolate")
+    let p = Person { name: "ada {{n}}", age: 36 }
+    expect(name_or_default(p, true) == "ada 7", "borrowed field")
+    expect(name_or_default(p, false) == "nobody", "borrowed const")
+    expect(unit_of(1) == "day" && unit_of(2) == "days", "borrowed literal")
+    expect(keep(DEFAULT_NAME) + keep(DEFAULT_NAME) == 12, "const used twice")
+    let copy = "{{p.name}}"
+    expect(copy == p.name, "copy")
+
+    draft = "draft {{n}}"
+    let taken = take(draft)
+    expect(taken == "draft 7" && draft == "" && draft.len == 0, "take")
+    let mut note = Note { text: "t{{n}}", tags: []string { "a{{n}}", "b" } }
+    let text = take(note.text)
+    let tag = take(note.tags[0])
+    expect(text == "t7" && note.text == "" && tag == "a7" && note.tags[0] == "" && note.tags[1] == "b", "take a part")
+
+    let words = async.future([]string {})
+    async.resolve(words, []string { "one {{n}}" })
+    async.resolve(words, []string { "two {{n}}", "three" })
+    let got = async.await_value(words)
+    expect(got.len == 2 && got[0] == "two 7", "future of a list")
+    let reply = async.future("")
+    async.resolve(reply, "reply {{n}}, long enough to leave the first block")
+    let other = "other {{n}}, long enough to reuse a block that was freed"
+    expect(async.await_value(reply) == "reply 7, long enough to leave the first block", "future of a string")
+    expect(other.len > 0, "other")
+    fmt.println("string_borrow ok")
+}

@@ -1190,6 +1190,14 @@ fn lower_call(n: int) -> int {
         let args = lower_kids(n)
         let i = emit(Op.Call, loc)
         let no_dst = fut == 3 || fut == 5
+        // A value that is not Copy moves into the mailbox (`future`,
+        // `resolve`), so its local is not dropped.
+        if (fut == 1 && ac > 0) || (fut == 3 && ac >= 2) {
+            let value = args[if fut == 1 { 0 } else { 1 }]
+            if is_local(value) && types.has_one_owner(local_ty(value)) {
+                clear_flag(value, L_DROP)
+            }
+        }
         SCRATCH[i].dst = if no_dst { NONE } else { dst }
         set_args(i, args)
         if fut == 1 && ac > 0 {
@@ -1217,6 +1225,10 @@ fn lower_call(n: int) -> int {
         let args = lower_kids(n)
         let i = emit(Op.Call, loc)
         let no_dst = ch == 2
+        // A value that is not Copy moves into the channel.
+        if (ch == 2 || ch == 3) && ac >= 2 && is_local(args[1]) && types.has_one_owner(local_ty(args[1])) {
+            clear_flag(args[1], L_DROP)
+        }
         SCRATCH[i].dst = if no_dst { NONE } else { dst }
         set_args(i, args)
         // The payload T (new / send / try_send) or the return type.
@@ -1895,6 +1907,15 @@ fn lower_expr(n: int) -> int {
             return lower_read(n)
         case Kind.Addr:
             let target = ast.NODES[n].a
+            if ast.NODES[n].op == 0 && target != NONE && kind(target) == Kind.String {
+                // A borrowed literal is static text: no local holds it.
+                let d = temp(nty)
+                let i = emit(Op.ConstStr, loc)
+                SCRATCH[i].dst = d
+                set_text(i, ast.EXTRA[ast.ex(target)].text)
+                SCRATCH[i].ty = ir_subst(nty)
+                return d
+            }
             // A shared borrow only reads, so its path may be rooted in a
             // temporary (`&*make_box()`, `&make().field`): that root lives in
             // its own local, dropped like any other temp.

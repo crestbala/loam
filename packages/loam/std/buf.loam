@@ -19,7 +19,7 @@
 import "std:decimal"
 
 /** *Append the bytes of `s`. */
-fn push_str(b: &mut []u8, s: string) {}
+fn push_str(b: &mut []u8, s: &string) {}
 
 /** *Append the bytes of `src`. */
 fn push_bytes(b: &mut []u8, src: &[]u8) {}
