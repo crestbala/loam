@@ -291,7 +291,7 @@ fn range_of(n: int, depth: int) -> Range {
 
 /** *The run-time length of a string literal: its bytes up to the first NUL, */
 /** *as codegen emits it (`c_len`). */
-fn literal_bytes_len(text: string) -> int {
+fn literal_bytes_len(text: &string) -> int {
     for i in 0..text.len {
         if text[i] == 0 {
             return i

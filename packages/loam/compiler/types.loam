@@ -608,12 +608,12 @@ fn name_of(t: int, symbol: bool) -> string {
         case TK.Vec:
             return clip("[]{{name_of(x.elem, symbol)}}")
         case TK.Struct:
-            let nm = if x.has_name { x.name } else { "struct" }
+            let nm = if x.has_name { &x.name } else { &"struct" }
             if x.params.len == 0 {
                 if symbol && x.has_cname {
-                    return x.cname
+                    return "{{x.cname}}"
                 }
-                return nm
+                return "{{nm}}"
             }
             // `used` counts what snprintf would have written, as in C.
             let mut s = "{{nm}}<"
@@ -628,7 +628,7 @@ fn name_of(t: int, symbol: bool) -> string {
             }
             return clip("{{s}}>")
         case TK.Param:
-            return if x.has_name { x.name } else { "T" }
+            return if x.has_name { "{{x.name}}" } else { "T" }
         case TK.Proc:
             let mut s = "fn("
             let mut used = 3

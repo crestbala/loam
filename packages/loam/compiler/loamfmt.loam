@@ -86,7 +86,7 @@ struct Lexed {
     err: string,
 }
 
-fn die(msg: string, arg: string) {
+fn die(msg: &string, arg: &string) {
     if arg.len > 0 {
         fmt.ewrite("loam-fmt: {{msg}}: {{arg}}\n")
     } else {
@@ -96,7 +96,7 @@ fn die(msg: string, arg: string) {
 }
 
 /** *The byte at `i`, or 0 past the end (C's NUL). */
-fn at(s: string, i: int) -> int {
+fn at(s: &string, i: int) -> int {
     if i >= 0 && i < s.len {
         return s[i]
     }
@@ -123,7 +123,7 @@ fn is_upper(c: int) -> bool {
     return c >= 'A' && c <= 'Z'
 }
 
-fn text_width(s: string, a: int, b: int) -> int {
+fn text_width(s: &string, a: int, b: int) -> int {
     let mut w = 0
     for i in a..b {
         if s[i] == '\n' {
@@ -139,14 +139,14 @@ fn text_width(s: string, a: int, b: int) -> int {
 /** *Display width of a token. One byte is one column, or none for a stray */
 /** *UTF-8 continuation byte (no token is a lone newline); longer ones are */
 /** *measured. */
-fn tok_width(src: string, start: int, len: int) -> int {
+fn tok_width(src: &string, start: int, len: int) -> int {
     if len == 1 {
         return if (src[start] & 192) == 128 { 0 } else { 1 }
     }
     return text_width(src, start, start + len)
 }
 
-fn add_tok(ts: &mut []FTok, src: string, k: int, start: int, len: int, nl: int, sp: bool) {
+fn add_tok(ts: &mut []FTok, src: &string, k: int, start: int, len: int, nl: int, sp: bool) {
     push(ts, FTok {
         k: k,
         start: start,
@@ -175,7 +175,7 @@ let OPS2: []int = []int {
 }
 
 /** *Length of the operator at `p`, whose first byte is `c`: 3, 2, or 1. */
-fn op_len(src: string, p: int, c: int) -> int {
+fn op_len(src: &string, p: int, c: int) -> int {
     let d = at(src, p + 1)
     if (c == '<' || c == '>') && d == c && at(src, p + 2) == '=' {
         return 3
@@ -190,13 +190,13 @@ fn op_len(src: string, p: int, c: int) -> int {
 }
 
 /** *The word at `s` is `w` (its length already matched). */
-fn word_at(src: string, s: int, w: string) -> bool {
+fn word_at(src: &string, s: int, w: &string) -> bool {
     return src[s] == w[0] && str.has_at(src, w, s)
 }
 
 /** *Whether the word `src[s, s+len)` is a keyword, */
 /** *picked by length first: this runs once per word. */
-fn word_is_kw(src: string, s: int, len: int) -> bool {
+fn word_is_kw(src: &string, s: int, len: int) -> bool {
     switch len {
         case 2:
             return word_at(src, s, "fn") || word_at(src, s, "if") || word_at(src, s, "in") || word_at(src, s, "as")
@@ -375,7 +375,7 @@ fn lex(src: string) -> Lexed {
 let mut SRC: string = ""
 let mut T: []FTok = []FTok {}
 
-fn is(i: int, s: string) -> bool {
+fn is(i: int, s: &string) -> bool {
     return T[i].len == s.len && SRC[T[i].start] == s[0] && str.has_at(SRC, s, T[i].start)
 }
 
@@ -622,7 +622,7 @@ fn put(i: int) {
     LAST = i
 }
 
-fn put_text(s: string) {
+fn put_text(s: &string) {
     buf.push_str(&mut OUT, s)
     COL += s.len
 }
@@ -1157,7 +1157,7 @@ fn emit_block(i: int, ind: int) {
 
 // --- driver ---------------------------------------------------------------------
 
-fn tok_is(x: &Lexed, i: int, s: string) -> bool {
+fn tok_is(x: &Lexed, i: int, s: &string) -> bool {
     return x.toks[i].len == s.len && x.src[x.toks[i].start] == s[0] && str.has_at(x.src, s, x.toks[i].start)
 }
 
@@ -1224,12 +1224,12 @@ struct Formatted {
     err: string,
 }
 
-fn format_source(src: string) -> Formatted {
-    let mut lx = lex(src)
+fn format_source(src: &string) -> Formatted {
+    let mut lx = lex("{{src}}")
     if lx.err.len > 0 {
         return Formatted { ok: false, text: "", err: lx.err }
     }
-    SRC = lx.src
+    SRC = take(lx.src)
     T = take(lx.toks)
     let nt = T.len
     BLOCK = []bool {}
@@ -1259,14 +1259,14 @@ fn format_source(src: string) -> Formatted {
         }
         push(OUT, u8('\n'))
     }
-    let out = buf.to_string(&OUT)
-    let back = lex(out)
-    // The tokens lent to `T` for formatting come back for the check.
+    let back = lex(buf.to_string(&OUT))
+    // The source and tokens lent for formatting come back for the check.
+    lx.src = take(SRC)
     lx.toks = take(T)
     if back.err.len > 0 || !same_tokens(&lx, &back) {
         return Formatted { ok: false, text: "", err: "internal error: output does not match the input's tokens (file left as is)" }
     }
-    return Formatted { ok: true, text: out, err: "" }
+    return Formatted { ok: true, text: back.src, err: "" }
 }
 
 /** *All of stdin. */
@@ -1283,7 +1283,7 @@ fn read_all_stdin() -> string {
 }
 
 /** *The file at `path`; exits when it cannot be read. */
-fn read_source(path: string) -> string {
+fn read_source(path: &string) -> string {
     let r = sys.read(path)
     if r.tag == ResultTag.Err {
         die("cannot open", path)

@@ -127,7 +127,7 @@ fn diag(p: &mut Parser, loc: Loc, msg: string) {
     push(ast.DIAGS, Diag { loc: loc, msg: msg })
 }
 
-fn error(p: &mut Parser, m: string) {
+fn error(p: &mut Parser, m: &string) {
     if p.had_error {
         return
     }
@@ -135,7 +135,7 @@ fn error(p: &mut Parser, m: string) {
     p.had_error = true
 }
 
-fn consume(p: &mut Parser, k: int, m: string) {
+fn consume(p: &mut Parser, k: int, m: &string) {
     if eat(p, k) {
         return
     }
@@ -160,7 +160,7 @@ fn consume_gt(p: &mut Parser) {
 }
 
 /** *Bytes `a..b` of `s`. */
-fn substr(s: string, a: int, b: int) -> string {
+fn substr(s: &string, a: int, b: int) -> string {
     return str.slice(s, a, b)
 }
 
@@ -169,7 +169,7 @@ fn tok_text(p: &Parser, t: Token) -> string {
 }
 
 /** *The current token is the identifier `w`, compared in place (no copy). */
-fn cur_is_word(p: &Parser, w: string) -> bool {
+fn cur_is_word(p: &Parser, w: &string) -> bool {
     return p.cur.kind == Tok.Ident && lexer.word_is(&p.lx, p.cur.start, p.cur.len, w)
 }
 
@@ -261,7 +261,7 @@ fn hex_val(c: int) -> int {
 
 /** *A character literal's byte value, or -1 when the token is not exactly */
 /** *one byte between quotes. */
-fn char_lit_value(s: string) -> int {
+fn char_lit_value(s: &string) -> int {
     let n = s.len
     if n < 3 || s[0] != '\'' || s[n - 1] != '\'' {
         return -1
@@ -299,7 +299,7 @@ fn char_lit_value(s: string) -> int {
 
 /** *`strtoull(s + from, radix)` over a digit run ending by `end`: saturates */
 /** *at the u64 maximum. */
-fn digits_u64(s: string, from: int, end: int, radix: int) -> u64 {
+fn digits_u64(s: &string, from: int, end: int, radix: int) -> u64 {
     let max: u64 = 18446744073709551615
     let r = u64(radix)
     let mut v = u64(0)
@@ -320,7 +320,7 @@ fn digits_u64(s: string, from: int, end: int, radix: int) -> u64 {
 
 /** *`strtoll(s, 10)` over `s[a..b]`: the leading decimal digits, saturating */
 /** *at the i64 max. */
-fn decimal_i64(s: string, a: int, b: int) -> i64 {
+fn decimal_i64(s: &string, a: int, b: int) -> i64 {
     let max: u64 = 9223372036854775807
     let v = digits_u64(s, a, b, 10)
     if v > max {
@@ -333,7 +333,7 @@ fn decimal_i64(s: string, a: int, b: int) -> i64 {
 /** *unsigned and kept as its bits (C's `(int64_t)strtoull`). Read in place; */
 /** *only a character literal is copied out. */
 fn tok_int(p: &Parser, t: Token) -> i64 {
-    let s = p.lx.src
+    let s = &p.lx.src
     let a = t.start
     let b = t.start + t.len
     if t.len > 0 && s[a] == '\'' {
@@ -363,7 +363,7 @@ fn num_node(p: &mut Parser, t: Token, loc: Loc) -> int {
 /** *The literal `s[a..b]` (quotes included) with its quotes dropped and */
 /** *`\n` `\t` `\r` decoded (any other escaped byte stands for itself). */
 /** *Without a backslash it is one slice of `s`. */
-fn unescape_span(s: string, a: int, b: int) -> string {
+fn unescape_span(s: &string, a: int, b: int) -> string {
     let lo = a + 1
     let hi = b - 1
     let mut i = lo
@@ -401,7 +401,7 @@ fn tok_unescaped(p: &Parser, t: Token) -> string {
     return unescape_span(p.lx.src, t.start, t.start + t.len)
 }
 
-fn has_braces(s: string) -> bool {
+fn has_braces(s: &string) -> bool {
     let mut i = 0
     while i + 1 < s.len {
         if s[i] == '{' && s[i + 1] == '{' {
@@ -413,21 +413,21 @@ fn has_braces(s: string) -> bool {
 }
 
 /** *`"{{" + mid + "}}"` without writing a hole. */
-fn braces(pre: string, post: string) -> string {
+fn braces(pre: &string, post: &string) -> string {
     let lb = "{"
     return "{{pre}}{{lb}}{ }}{{post}}"
 }
 
 // --- docs --------------------------------------------------------------------
 
-fn doc_append(acc: Doc, line: string) -> Doc {
+fn doc_append(acc: &Doc, line: string) -> Doc {
     if !acc.has {
         return Doc { has: true, text: line }
     }
     return Doc { has: true, text: "{{acc.text}}\n{{line}}" }
 }
 
-fn is_blank_line(s: string, a: int, b: int) -> bool {
+fn is_blank_line(s: &string, a: int, b: int) -> bool {
     let mut k = a
     while k < b {
         if s[k] != ' ' && s[k] != '\t' {
@@ -441,7 +441,7 @@ fn is_blank_line(s: string, a: int, b: int) -> bool {
 /** *Body of a doc comment. One line drops one padding space on each side and */
 /** *a leading star; several lines drop a blank opener line, a star leader, and */
 /** *the closer. */
-fn doc_block_text(t: string) -> string {
+fn doc_block_text(t: &string) -> string {
     let mut s = 0
     let mut n = t.len
     if n >= 3 {
@@ -554,7 +554,7 @@ fn doc_join(a: Doc, b: Doc) -> Doc {
 }
 
 /** *Import alias for a path: the file name with `.loam` / `.loa` removed. */
-fn file_stem(path: string) -> string {
+fn file_stem(path: &string) -> string {
     let mut base = 0
     for i in 0..path.len {
         if path[i] == '/' {
@@ -578,7 +578,7 @@ fn file_stem(path: string) -> string {
 /** *lexer and tokens are swapped out and back, so the arena is shared). */
 /** *`NONE` when it does not parse. */
 fn parse_sub_expr(p: &mut Parser, src: string, loc: Loc) -> int {
-    let lx = p.lx
+    let lx = take(p.lx)
     let cur = p.cur
     let prev = p.prev
     let peek = p.peek
@@ -617,7 +617,7 @@ struct Interp {
 
 /** *A string with `{{ ... }}` becomes `__interp(part, ...)`: literal chunks and */
 /** *parsed holes, in order. `node` is `NONE` when there is nothing to fold. */
-fn interp_node(p: &mut Parser, text: string, loc: Loc) -> Interp {
+fn interp_node(p: &mut Parser, text: &string, loc: Loc) -> Interp {
     if !has_braces(text) {
         return Interp { node: ast.NONE, holes: false }
     }
@@ -801,34 +801,26 @@ fn parse_closure(p: &mut Parser, loc: Loc, zero_arg: bool) -> int {
 }
 
 /** *Pure lookahead: does the current `(` start `(x, y) => { ... }`? */
-fn arrow_closure_ahead(p: &Parser) -> bool {
-    if p.cur.kind != Tok.Lparen {
+fn arrow_closure_ahead(p: &mut Parser) -> bool {
+    if p.cur.kind != Tok.Lparen || (p.peek.kind != Tok.Rparen && p.peek.kind != Tok.Ident) {
         return false
     }
-    if p.peek.kind == Tok.Rparen {
-        let mut probe = p.lx
-        return lexer.next(&mut probe).kind == Tok.FatArrow
-    }
-    if p.peek.kind != Tok.Ident {
-        return false
-    }
-    let mut probe = p.lx
-    let mut t = lexer.next(&mut probe)
-    while true {
-        if t.kind == Tok.Comma {
-            t = lexer.next(&mut probe)
-            if t.kind != Tok.Ident {
-                return false
+    let here = lexer.mark(&p.lx)
+    let mut named = true
+    let mut t = p.peek
+    if t.kind == Tok.Ident {
+        t = lexer.next(&mut p.lx)
+        while t.kind == Tok.Comma && named {
+            t = lexer.next(&mut p.lx)
+            named = t.kind == Tok.Ident
+            if named {
+                t = lexer.next(&mut p.lx)
             }
-            t = lexer.next(&mut probe)
-            continue
         }
-        if t.kind == Tok.Rparen {
-            return lexer.next(&mut probe).kind == Tok.FatArrow
-        }
-        return false
     }
-    return false
+    let found = named && t.kind == Tok.Rparen && lexer.next(&mut p.lx).kind == Tok.FatArrow
+    lexer.rewind(&mut p.lx, here)
+    return found
 }
 
 /** *`(x, y) => { ... }` / `() => { ... }`. The `(` is not consumed yet. */
@@ -906,9 +898,15 @@ fn parse_if_expr(p: &mut Parser) -> int {
 }
 
 /** *Does the current `<` open type arguments that a `{` follows (a generic */
-/** *struct literal), rather than a comparison? Scans a copy of the lexer. */
-fn ident_targs_then_brace(p: &Parser) -> bool {
-    let mut scan = p.lx
+/** *struct literal), rather than a comparison? Scans ahead and comes back. */
+fn ident_targs_then_brace(p: &mut Parser) -> bool {
+    let here = lexer.mark(&p.lx)
+    let found = scan_targs_then_brace(p)
+    lexer.rewind(&mut p.lx, here)
+    return found
+}
+
+fn scan_targs_then_brace(p: &mut Parser) -> bool {
     let mut cur = p.cur
     let mut nxt = p.peek
     let mut depth = 0
@@ -935,7 +933,7 @@ fn ident_targs_then_brace(p: &Parser) -> bool {
             return false
         }
         cur = nxt
-        nxt = lexer.next(&mut scan)
+        nxt = lexer.next(&mut p.lx)
     }
     return false
 }
@@ -1364,7 +1362,7 @@ fn is_word_byte(c: int) -> bool {
 
 /** *Does `name` appear as a whole word in source bytes `a..b`? Raw text, so a */
 /** *`{{name}}` hole in a string counts too. */
-fn text_mentions(s: string, a: int, b: int, name: string) -> bool {
+fn text_mentions(s: &string, a: int, b: int, name: &string) -> bool {
     let len = name.len
     let mut q = a
     while q + len <= b {
@@ -1500,14 +1498,14 @@ fn parse_let_tuple(p: &mut Parser, loc: Loc, is_const: bool) -> int {
             let hidden = "__let{{p.hidden_id}}"
             p.hidden_id = p.hidden_id + 1
             let vloc = ast.INFO[vals[i]].loc
-            let h = var_node(p, hidden, types[i], vals[i], 0, vloc)
+            let h = var_node(p, "{{hidden}}", types[i], vals[i], 0, vloc)
             spill_stmt(p, h)
             vals[i] = ident_node(p, hidden, vloc)
             types[i] = ast.NONE
         }
     }
     for i in 0..n {
-        let v = var_node(p, names[i], types[i], vals[i], muts[i], locs[i])
+        let v = var_node(p, take(names[i]), types[i], vals[i], muts[i], locs[i])
         spill_stmt(p, v)
     }
     let head = p.spill[0]
@@ -1747,7 +1745,7 @@ fn parse_stmt(p: &mut Parser) -> int {
         let ps = &ast.NODES[clos].kids
         for i in 0..ps.len {
             if ast.NODES[ps[i]].a == ast.NONE && !p.had_error {
-                let pname = ast.INFO[ps[i]].name
+                let pname = &ast.INFO[ps[i]].name
                 diag(p, ast.INFO[ps[i]].loc, "local fn '{{name}}' needs a type on parameter '{{pname}}'")
                 p.had_error = true
                 break
@@ -2000,7 +1998,7 @@ fn parse_enum(p: &mut Parser) -> int {
     return ast.add_plain(Kind.Enum, loc, 0, 0, ast.NONE, ast.NONE, vs, name, true, i64(0))
 }
 
-fn has_byte(s: string, c: int) -> bool {
+fn has_byte(s: &string, c: int) -> bool {
     for i in 0..s.len {
         if s[i] == c {
             return true
@@ -2011,7 +2009,7 @@ fn has_byte(s: string, c: int) -> bool {
 
 /** *The alias an import spec binds: the `std:` / `pkg:` name, the module */
 /** *after `package:`, or the file stem. Empty (with an error) when bad. */
-fn alias_from_path(p: &mut Parser, path: string) -> string {
+fn alias_from_path(p: &mut Parser, path: &string) -> string {
     let n = path.len
     if n >= 4 && (substr(path, 0, 4) == "std:" || substr(path, 0, 4) == "pkg:") {
         let name = substr(path, 4, n)
@@ -2061,7 +2059,7 @@ fn parse_named_import(p: &mut Parser, start: Loc) -> int {
                 break
             }
             let src = tok_text(p, p.prev)
-            let mut local = src
+            let mut local = "{{src}}"
             if eat(p, Tok.As) {
                 if eat(p, Tok.Ident) {
                     local = tok_text(p, p.prev)
@@ -2180,7 +2178,7 @@ fn parse_c_directive(p: &mut Parser) -> int {
 /** *The target bits of one `#[os]` name, or 0 when it names none. As in */
 /** *Rust, `linux` is not Android; `apple` is macOS and iOS, `other` is any */
 /** *other Unix, and `posix` is every target but Windows and wasm. */
-fn os_bits(name: string) -> int {
+fn os_bits(name: &string) -> int {
     if name == "macos" {
         return ast.OS_MACOS
     }
@@ -2212,7 +2210,7 @@ fn os_bits(name: string) -> int {
 }
 
 /** *The bit of one `#[arch]` name, or 0 when it names none. */
-fn arch_bits(name: string) -> int {
+fn arch_bits(name: &string) -> int {
     if name == "x86_64" {
         return ast.ARCH_X86_64
     }
@@ -2230,7 +2228,7 @@ fn arch_bits(name: string) -> int {
 
 /** *`#[os("posix", "wasm")]` / `#[arch("x86_64")]` after the name: the */
 /** *union of the targets, or 0 after an error. */
-fn parse_target_attr(p: &mut Parser, attr: string) -> int {
+fn parse_target_attr(p: &mut Parser, attr: &string) -> int {
     let names = if attr == "os" { "macos, ios, apple, linux, android, windows, wasm, other or posix" } else { "x86_64, aarch64, wasm32 or other" }
     consume(p, Tok.Lparen, "expected ( after #[{{attr}}")
     let mut mask = 0
@@ -2255,7 +2253,7 @@ fn parse_target_attr(p: &mut Parser, attr: string) -> int {
 }
 
 /** *N in `"variadic after N"`, or `-1` when `shape` is not that. */
-fn variadic_fixed_of(shape: string) -> int {
+fn variadic_fixed_of(shape: &string) -> int {
     let prefix = "variadic after "
     if shape.len <= prefix.len || shape.len > prefix.len + 2 || !str.starts_with(shape, prefix) {
         return -1
@@ -2275,18 +2273,18 @@ fn variadic_fixed_of(shape: string) -> int {
 /** *`""` when a word is not `-l` and a name, or `-framework` and a name (a */
 /** *name is letters, digits, `_`, `+`, `.` or `-`, not first). Only */
 /** *libraries: a binding cannot pass the linker any other flag. */
-fn link_libs_of(shape: string) -> string {
+fn link_libs_of(shape: &string) -> string {
     let words = str.split(str.slice_from(shape, 5), " ")
     let mut out = ""
     let mut i = 0
     while i < words.len {
-        let word = words[i]
+        let word = &words[i]
         let mut unit = ""
         if word == "-framework" && i + 1 < words.len && link_name_ok(words[i + 1], 0) {
             unit = "-framework {{words[i + 1]}}"
             i += 1
         } else if word.len >= 3 && word[0] == '-' && word[1] == 'l' && link_name_ok(word, 2) {
-            unit = word
+            unit = "{{word}}"
         } else {
             return ""
         }
@@ -2297,7 +2295,7 @@ fn link_libs_of(shape: string) -> string {
 }
 
 /** *`word[from..]` is a library name: not empty, not starting with `-`. */
-fn link_name_ok(word: string, from: int) -> bool {
+fn link_name_ok(word: &string, from: int) -> bool {
     if word.len <= from || word[from] == '-' {
         return false
     }

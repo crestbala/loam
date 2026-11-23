@@ -46,7 +46,7 @@ import "irprint.loam"
 // --- environment -------------------------------------------------------------------
 
 /** *Set, non-empty, and not `"0"`. */
-fn env_on(name: string) -> bool {
+fn env_on(name: &string) -> bool {
     let v = sys.env(name)
     return v.len > 0 && v != "0"
 }
@@ -77,7 +77,7 @@ fn secs(ms: i64) -> string {
 
 /** *`LOAM_PROGRESS=<file>`: one line per build step appended to that file, */
 /** *for a tool drawing progress while this runs. */
-fn progress(line: string) {
+fn progress(line: &string) {
     let path = sys.env("LOAM_PROGRESS")
     if path.len == 0 {
         return
@@ -90,7 +90,7 @@ fn progress(line: string) {
 // --- paths -------------------------------------------------------------------------
 
 /** *64-bit FNV-1a of `s`, continuing from `h`. */
-fn fnv(s: string, h: u64) -> u64 {
+fn fnv(s: &string, h: u64) -> u64 {
     let prime: u64 = 1099511628211
     let mut x = h
     for i in 0..s.len {
@@ -139,20 +139,20 @@ fn tmp_dir() -> string {
     return d
 }
 
-fn absolute(p: string) -> string {
-    return if sys.is_abs(p) { p } else { "{{sys.cwd()}}/{{p}}" }
+fn absolute(p: &string) -> string {
+    return if sys.is_abs(p) { "{{p}}" } else { "{{sys.cwd()}}/{{p}}" }
 }
 
 /** *`mkdir -p` of the directory holding `file`. `true` on success. */
-fn ensure_parent_dir(file: string) -> bool {
+fn ensure_parent_dir(file: &string) -> bool {
     let d = loader.parent_dir(file)
     return d == "." || sys.is_dir(d) == 1 || sys.mkdir(d) == 0
 }
 
 /** *The built program to start: `./name` when it has no directory, and on */
 /** *Windows with the `.exe` the C compiler added. */
-fn runnable(path: string) -> string {
-    let mut p = path
+fn runnable(path: &string) -> string {
+    let mut p = "{{path}}"
     if sys.os() == "windows" && !str.ends_with(p, ".exe") && sys.exists("{{p}}.exe") == 1 {
         p = "{{p}}.exe"
     }
@@ -167,7 +167,7 @@ fn runnable(path: string) -> string {
 let mut CC: []string = []string {}
 
 /** *An executable named `name` on `PATH`. */
-fn on_path(name: string) -> bool {
+fn on_path(name: &string) -> bool {
     let sep = if sys.os() == "windows" { ";" } else { ":" }
     let dirs = str.split(sys.env("PATH"), sep)
     for i in 0..dirs.len {
@@ -182,7 +182,7 @@ fn on_path(name: string) -> bool {
 }
 
 /** *The words of `s`, split on spaces and tabs. */
-fn words(s: string) -> []string {
+fn words(s: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
     for i in 0..s.len + 1 {
@@ -204,7 +204,7 @@ fn cc() -> []string {
             let names = []string { "cc", "clang", "gcc" }
             for i in 0..names.len {
                 if on_path(names[i]) {
-                    push(CC, names[i])
+                    push(CC, "{{names[i]}}")
                     break
                 }
             }
@@ -216,7 +216,7 @@ fn cc() -> []string {
     // Callers append their arguments: each gets its own list of the words.
     let mut words_out = []string {}
     for i in 0..CC.len {
-        push(words_out, CC[i])
+        push(words_out, "{{CC[i]}}")
     }
     return words_out
 }
@@ -235,7 +235,7 @@ fn cc_argv(args: &[]string) -> []string {
     let mut argv = cc()
     for i in 0..args.len {
         if args[i].len > 0 {
-            push(argv, args[i])
+            push(argv, "{{args[i]}}")
         }
     }
     return argv
@@ -249,7 +249,7 @@ fn run_cc(args: &[]string) -> bool {
 
 fn push_all(to: &mut []string, from: &[]string) {
     for i in 0..from.len {
-        push(to, from[i])
+        push(to, "{{from[i]}}")
     }
 }
 
@@ -268,7 +268,7 @@ let mut BUILD_TAG: string = ""
 /** *millisecond, or the second where the file system has no finer time). An */
 /** *edit in the same tick as the object's build counts as newer, so it is never */
 /** *missed; the cost is at most one extra compile. */
-fn src_newer(src: string, dst: string) -> bool {
+fn src_newer(src: &string, dst: &string) -> bool {
     let d = sys.mtime(dst)
     let s = sys.mtime(src)
     return d < i64(0) || s < i64(0) || s >= d
@@ -277,7 +277,7 @@ fn src_newer(src: string, dst: string) -> bool {
 /** *Compile `src` to `obj` (with `extra` flags) when the object is missing or */
 /** *a dependency is newer. The object is written beside its name and renamed */
 /** *into place, so a concurrent build sees the old one or the new one. */
-fn ensure_obj(src: string, obj: string, extra: &[]string, deps: &[]string) -> bool {
+fn ensure_obj(src: &string, obj: &string, extra: &[]string, deps: &[]string) -> bool {
     if sys.exists(obj) == 1 {
         let mut stale = false
         for i in 0..deps.len {
@@ -296,10 +296,10 @@ fn ensure_obj(src: string, obj: string, extra: &[]string, deps: &[]string) -> bo
     let tmp = "{{obj}}.{{BUILD_TAG}}.tmp"
     let mut args = []string { "-std=gnu99", "-O1" }
     push_all(&mut args, extra)
-    push(args, src)
+    push(args, "{{src}}")
     push(args, "-c")
     push(args, "-o")
-    push(args, tmp)
+    push(args, "{{tmp}}")
     if env_on("LOAM_TIME") {
         fmt.eprintln("loam: cc {{src}}")
     }
@@ -360,7 +360,7 @@ fn self_path() -> string {
 
 /** *Fold the regular files directly in `dir` (name and stamp) into `h`, */
 /** *independent of listing order. */
-fn dir_fingerprint(dir: string, h: u64) -> u64 {
+fn dir_fingerprint(dir: &string, h: u64) -> u64 {
     let x = fnv(dir, h)
     if sys.is_dir(dir) != 1 {
         return fnv("0", x)
@@ -378,7 +378,7 @@ fn dir_fingerprint(dir: string, h: u64) -> u64 {
 
 /** *Everything outside the modules that decides what a build of `in_path` */
 /** *produces, as 16 hex digits. */
-fn fresh_key(in_path: string) -> string {
+fn fresh_key(in_path: &string) -> string {
     let mut h = fnv("loam-fresh-1", FNV_BASIS)
     for i in 1..sys.argc() {
         h = fnv(sys.arg(i), fnv("\n", h))
@@ -402,7 +402,7 @@ fn fresh_key(in_path: string) -> string {
 
 /** *`out` was built from these exact inputs: its stamp file has `key`, and */
 /** *the output and every file it lists still have the stamps recorded. */
-fn fresh_match(out: string, key: string) -> bool {
+fn fresh_match(out: &string, key: &string) -> bool {
     let body = sys.read_file("{{out}}.fresh")
     let rows = str.lines(body)
     if rows.len < 3 || rows[0] != "K {{key}}" {
@@ -411,7 +411,7 @@ fn fresh_match(out: string, key: string) -> bool {
     let mut saw_out = false
     let mut saw_file = false
     for r in 1..rows.len {
-        let row = rows[r]
+        let row = &rows[r]
         if row.len == 0 {
             continue
         }
@@ -426,7 +426,7 @@ fn fresh_match(out: string, key: string) -> bool {
             return false
         }
         let recorded = str.slice(row, 2, s3)
-        let path = if row[0] == 'O' { out } else { str.slice_from(row, s3 + 1) }
+        let path = if row[0] == 'O' { "{{out}}" } else { str.slice_from(row, s3 + 1) }
         if path.len == 0 || sys.stamp(path) != recorded {
             return false
         }
@@ -441,7 +441,7 @@ fn fresh_match(out: string, key: string) -> bool {
 
 /** *Record what built `out`. Written beside its name and renamed into place; */
 /** *any file that cannot be stamped leaves no stamp (the next run rebuilds). */
-fn fresh_save(out: string, key: string) {
+fn fresh_save(out: &string, key: &string) {
     let stamp = "{{out}}.fresh"
     let own = sys.stamp(out)
     if own.len == 0 {
@@ -450,7 +450,7 @@ fn fresh_save(out: string, key: string) {
     let mut b = []u8 {}
     buf.push_str(&mut b, "K {{key}}\nO {{own}} {{out}}\n")
     for i in 0..typecheck.MODS.len {
-        let p = typecheck.MODS[i].path
+        let p = &typecheck.MODS[i].path
         let st = if p.len > 0 { sys.stamp(p) } else { "" }
         if st.len == 0 {
             return
@@ -521,7 +521,7 @@ fn module_uses_c(m: int) -> bool {
 }
 
 /** *`arg` quoted for the shell, as the seed keys objects by it. */
-fn shell_quoted(arg: string) -> string {
+fn shell_quoted(arg: &string) -> string {
     let mut b = []u8 {}
     buf.push_str(&mut b, " '")
     for i in 0..arg.len {
@@ -536,7 +536,7 @@ fn shell_quoted(arg: string) -> string {
 }
 
 /** *Relative, inside its directory, and nothing a shell would read. */
-fn c_source_path_ok(p: string) -> bool {
+fn c_source_path_ok(p: &string) -> bool {
     if p.len == 0 || p[0] == '/' || str.contains(p, "..") {
         return false
     }
@@ -551,14 +551,14 @@ fn c_source_path_ok(p: string) -> bool {
     return true
 }
 
-fn cdir_error(path: string, loc_line: int, msg: string) -> bool {
+fn cdir_error(path: &string, loc_line: int, msg: &string) -> bool {
     fmt.eprintln("{{path}}:{{loc_line}}: error: {{msg}}")
     return false
 }
 
 /** *The library a `pkg-config:NAME` argument names, or `""` for any other */
 /** *argument. */
-fn pkg_config_name(arg: string) -> string {
+fn pkg_config_name(arg: &string) -> string {
     let tag = "pkg-config:"
     if !str.starts_with(arg, tag) {
         return ""
@@ -567,7 +567,7 @@ fn pkg_config_name(arg: string) -> string {
 }
 
 /** *A library name a shell may see: letters, digits, `_ + . -`. */
-fn pkg_name_ok(name: string) -> bool {
+fn pkg_name_ok(name: &string) -> bool {
     if name.len == 0 {
         return false
     }
@@ -586,7 +586,7 @@ fn pkg_name_ok(name: string) -> bool {
 /** *`<NAME>_PREFIX` when set, else what `pkg-config` says, else the Homebrew */
 /** *prefixes that hold `include/<name>.h`. Empty when it is not found (the */
 /** *compile or link then fails with the C compiler's own message). */
-fn pkg_config_flags(name: string, cflags: bool) -> []string {
+fn pkg_config_flags(name: &string, cflags: bool) -> []string {
     let prefix = sys.env("{{str.to_upper(name)}}_PREFIX")
     if prefix.len > 0 {
         return if cflags { []string { "-I{{prefix}}/include" } } else { []string { "-L{{prefix}}/lib", "-l{{name}}" } }
@@ -624,7 +624,7 @@ fn expand_c_arg(arg: string, cflags: bool, out: &mut []string) -> bool {
 /** *Compile one `#![c_source]` if stale and add its object to `link`. The */
 /** *headers beside it are dependencies; the object's name hashes the path */
 /** *and flags, so two flag sets never share an object. */
-fn c_source_obj(loam_path: string, d: int, link: &mut []string) -> bool {
+fn c_source_obj(loam_path: &string, d: int, link: &mut []string) -> bool {
     let args = &ast.EXTRA[ast.ex(d)].strs
     let line = ast.INFO[d].loc.line
     let slash = str.last_index_of_byte(loam_path, '/')
@@ -643,7 +643,7 @@ fn c_source_obj(loam_path: string, d: int, link: &mut []string) -> bool {
     let mut extra = []string { "-I{{include}}" }
     for k in 1..args.len {
         let before = extra.len
-        if !expand_c_arg(args[k], true, &mut extra) {
+        if !expand_c_arg("{{args[k]}}", true, &mut extra) {
             return cdir_error(loam_path, line, "#![c_source] argument '{{args[k]}}' names no library pkg-config could look up")
         }
         // The object's key is the flags as expanded, so a library that moves
@@ -656,14 +656,14 @@ fn c_source_obj(loam_path: string, d: int, link: &mut []string) -> bool {
     let dot = str.index_of_byte(base, '.')
     let stem = if dot >= 0 { str.slice(base, 0, dot) } else { base }
     let obj = "{{loader.obj_dir()}}/c_{{stem}}_{{hex16(key)}}.o"
-    let mut deps = []string { src }
+    let mut deps = []string { "{{src}}" }
     let names = sys.list_dir(include)
     for i in 0..names.len {
         if names[i].len >= 3 && str.ends_with(names[i], ".h") && deps.len < 64 {
             push(deps, "{{include}}/{{names[i]}}")
         }
     }
-    if !ensure_obj(src, obj, &extra, &deps) {
+    if !ensure_obj("{{src}}", obj, &extra, &deps) {
         return cdir_error(loam_path, line, "failed to compile C source '{{src}}'")
     }
     push_all(&mut FRESH_DEPS, &deps)
@@ -701,7 +701,7 @@ fn c_inputs(link: &mut []string) -> bool {
                 }
                 let args = &ast.EXTRA[ast.ex(d)].strs
                 for k in 0..args.len {
-                    if !expand_c_arg(args[k], false, link) {
+                    if !expand_c_arg("{{args[k]}}", false, link) {
                         return cdir_error(typecheck.MODS[m].path, ast.INFO[d].loc.line, "#![c_link] argument '{{args[k]}}' names no library pkg-config could look up")
                     }
                 }
@@ -712,7 +712,7 @@ fn c_inputs(link: &mut []string) -> bool {
     return true
 }
 
-fn list_has(items: &[]string, item: string) -> bool {
+fn list_has(items: &[]string, item: &string) -> bool {
     for i in 0..items.len {
         if items[i] == item {
             return true
@@ -738,7 +738,7 @@ fn binding_libs(link: &mut []string) {
             if ast.NODES[d].kind != Kind.Fn || codegen.c_sym_of(d).len == 0 {
                 continue
             }
-            let libs = ast.EXTRA[ast.ex(d)].cbuiltin
+            let libs = &ast.EXTRA[ast.ex(d)].cbuiltin
             if libs.len == 0 || !dce.keep(d) || !mask_builds_here(typecheck.os_mask(d)) {
                 continue
             }
@@ -747,12 +747,12 @@ fn binding_libs(link: &mut []string) {
             while k < words.len {
                 // `-framework NAME` is one library in two words.
                 let pair = words[k] == "-framework" && k + 1 < words.len
-                let unit = if pair { "-framework {{words[k + 1]}}" } else { words[k] }
+                let unit = if pair { "-framework {{words[k + 1]}}" } else { "{{words[k]}}" }
                 if !list_has(&seen, unit) {
                     push(seen, unit)
-                    push(link, words[k])
+                    push(link, "{{words[k]}}")
                     if pair {
-                        push(link, words[k + 1])
+                        push(link, "{{words[k + 1]}}")
                     }
                 }
                 k += if pair { 2 } else { 1 }
@@ -763,7 +763,7 @@ fn binding_libs(link: &mut []string) {
 
 // --- hosts -------------------------------------------------------------------------
 
-fn mods_use(name: string) -> bool {
+fn mods_use(name: &string) -> bool {
     for i in 0..typecheck.MODS.len {
         if typecheck.MODS[i].name == name {
             return true
@@ -788,8 +788,8 @@ fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
     let mut host_flags = []string { "-DLOAM_ALLOC_TRACE", "-I{{common}}" }
     let host_c = "{{common}}/zeus_host.c"
     let host_o = "{{od}}/zeus_host.o"
-    let host_deps = []string { host_c, host_h, abi_h }
-    if !ensure_obj(host_c, host_o, &host_flags, &host_deps) {
+    let host_deps = []string { "{{host_c}}", "{{host_h}}", "{{abi_h}}" }
+    if !ensure_obj("{{host_c}}", host_o, &host_flags, &host_deps) {
         fmt.eprintln("loam: failed to compile {{host_c}}")
         *ok = false
         return []string {}
@@ -808,9 +808,9 @@ fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
         let draw_o = "{{od}}/zeus_apple_draw.o"
         let media_o = "{{od}}/zeus_apple_media.o"
         let mac_flags = []string { "-x", "objective-c", "-I{{common}}", "-I{{zd}}/hosts/apple" }
-        let mac_deps = []string { mac_m, host_h, abi_h, apple_h }
-        let draw_deps = []string { draw_m, host_h, abi_h, apple_h }
-        let media_deps = []string { media_m, host_h, abi_h, apple_h }
+        let mac_deps = []string { "{{mac_m}}", "{{host_h}}", "{{abi_h}}", "{{apple_h}}" }
+        let draw_deps = []string { "{{draw_m}}", "{{host_h}}", "{{abi_h}}", "{{apple_h}}" }
+        let media_deps = []string { "{{media_m}}", host_h, abi_h, apple_h }
         if !ensure_obj(mac_m, mac_o, &mac_flags, &mac_deps) ||
             !ensure_obj(draw_m, draw_o, &mac_flags, &draw_deps) ||
             !ensure_obj(media_m, media_o, &mac_flags, &media_deps) {
@@ -825,8 +825,8 @@ fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
     }
     let linux_c = "{{zd}}/hosts/desktop/linux.c"
     let linux_o = "{{od}}/zeus_linux.o"
-    let linux_deps = []string { linux_c, host_h, abi_h }
-    if !ensure_obj(linux_c, linux_o, &host_flags, &linux_deps) {
+    let linux_deps = []string { "{{linux_c}}", host_h, abi_h }
+    if !ensure_obj("{{linux_c}}", linux_o, &host_flags, &linux_deps) {
         fmt.eprintln("loam: failed to compile {{linux_c}} (need libx11)")
         *ok = false
         return []string {}
@@ -844,7 +844,7 @@ fn cocoa_frameworks() -> []string {
     }
     for i in 0..fws.len {
         push(out, "-framework")
-        push(out, fws[i])
+        push(out, "{{fws[i]}}")
     }
     push(out, "-weak_framework")
     push(out, "SoundAnalysis")
@@ -856,7 +856,7 @@ fn cocoa_frameworks() -> []string {
 
 /** *What the C compiler gets for a host build: the optimizer and string */
 /** *flags, then output and inputs. `false` when a host object failed. */
-fn link_args(cpath: string, binpath: string, copt: &[]string, ld: string, extra_link: &[]string, app_in: &[]string, args: &mut []string) -> bool {
+fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: string, extra_link: &[]string, app_in: &[]string, args: &mut []string) -> bool {
     push_all(args, copt)
     if uses_zeus() {
         let headless = want_headless()
@@ -957,9 +957,9 @@ let mut SHARD_LINKED: bool = false
 /** *Add one unit whose text is `text`. Its object is reused if `key` was */
 /** *built before; otherwise the text is written out and a compile queued. */
 /** *`cc_args` is the compile command up to its input, compiler first. */
-fn shard_unit(cc_args: &[]string, dir: string, key: u64, text: string) -> bool {
+fn shard_unit(cc_args: &[]string, dir: &string, key: u64, text: &string) -> bool {
     let obj = "{{dir}}/{{hex16(key)}}.o"
-    push(SHARD_OBJS, obj)
+    push(SHARD_OBJS, "{{obj}}")
     if sys.exists(obj) == 1 {
         return true
     }
@@ -969,7 +969,7 @@ fn shard_unit(cc_args: &[]string, dir: string, key: u64, text: string) -> bool {
     }
     let mut args = []string {}
     push_all(&mut args, cc_args)
-    push_list(&mut args, []string { "-x", "c", cfile, "-c", "-o", "{{obj}}.{{BUILD_TAG}}.tmp" })
+    push_list(&mut args, []string { "-x", "c", "{{cfile}}", "-c", "-o", "{{obj}}.{{BUILD_TAG}}.tmp" })
     push(SHARD_JOBS, ShardJob { cfile: cfile, obj: obj, args: args })
     return true
 }
@@ -1029,21 +1029,21 @@ fn shard_run_jobs() -> bool {
 }
 
 /** *The file name after the last `/`. */
-fn base_name(p: string) -> string {
+fn base_name(p: &string) -> string {
     let slash = str.last_index_of_byte(p, '/')
-    return if slash < 0 { p } else { str.slice_from(p, slash + 1) }
+    return if slash < 0 { "{{p}}" } else { str.slice_from(p, slash + 1) }
 }
 
 /** *Drop every file in `dir` this compile did not just link. The header stays */
 /** *though its mtime is never refreshed: the compiler checks that file */
 /** *against the precompiled header. */
-fn shard_prune(dir: string, hpath: string, rsp: string) {
+fn shard_prune(dir: &string, hpath: &string, rsp: &string) {
     let mut keep: Map<int> = map.new(0)
     map.put(&mut keep, base_name(hpath), 1)
     map.put(&mut keep, "{{base_name(hpath)}}.pch", 1)
     map.put(&mut keep, base_name(rsp), 1)
     for i in 0..SHARD_OBJS.len {
-        map.put(&mut keep, base_name(SHARD_OBJS[i]), 1)
+        map.put(&mut keep, base_name("{{SHARD_OBJS[i]}}"), 1)
     }
     let names = sys.list_dir(dir)
     for i in 0..names.len {
@@ -1060,7 +1060,7 @@ fn shard_prune(dir: string, hpath: string, rsp: string) {
 /** *Compile `cpath` as units under `dir`, and leave the object list in */
 /** *`<dir>/<key>.rsp` for the link to read as `@rsp`. The path of that list, */
 /** *or `""` on failure (the caller still has the whole program in `cpath`). */
-fn shard_compile(cpath: string, cc_args: &[]string, dir: string, extra: &[]string) -> string {
+fn shard_compile(cpath: &string, cc_args: &[]string, dir: &string, extra: &[]string) -> string {
     SHARD_OBJS = []string {}
     SHARD_JOBS = []ShardJob {}
     let r = sys.read(cpath)
@@ -1090,7 +1090,7 @@ fn shard_compile(cpath: string, cc_args: &[]string, dir: string, extra: &[]strin
         let tmp = "{{pch}}.{{BUILD_TAG}}.tmp"
         let mut args = []string {}
         push_all(&mut args, cc_args)
-        push_list(&mut args, []string { "-x", "c-header", hpath, "-o", tmp })
+        push_list(&mut args, []string { "-x", "c-header", "{{hpath}}", "-o", "{{tmp}}" })
         if sys.run(&args) != 0 || sys.rename(tmp, pch) != 0 {
             sys.remove_path(tmp)
             return ""
@@ -1158,14 +1158,14 @@ fn shard_compile(cpath: string, cc_args: &[]string, dir: string, extra: &[]strin
     if sys.write_bytes(rsp, list) != 0 {
         return ""
     }
-    shard_prune(dir, hpath, rsp)
+    shard_prune(dir, hpath, "{{rsp}}")
     return rsp
 }
 
 /** *The app's C as link inputs: the cached objects of a shard build, or the */
 /** *file itself. A shard build that failed falls back to the file, which is */
 /** *still one whole program given the macro that turns its definitions on. */
-fn app_input(shard_dir: string, cpath: string, cc_args: &[]string, extra: &[]string) -> []string {
+fn app_input(shard_dir: &string, cpath: string, cc_args: &[]string, extra: &[]string) -> []string {
     if shard_dir.len > 0 {
         let rsp = shard_compile(cpath, cc_args, shard_dir, extra)
         if rsp.len > 0 {
@@ -1220,7 +1220,7 @@ fn client_c_ok() -> bool {
 
 /** *`cc` can compile for wasm32. A probe compile, its output discarded (the */
 /** *one shell use here: `sys.spawn` cannot silence a child). */
-fn wasm_cc_ok(cc_path: string) -> bool {
+fn wasm_cc_ok(cc_path: &string) -> bool {
     if cc_path.len == 0 {
         return false
     }
@@ -1245,14 +1245,14 @@ fn find_wasm_cc() -> string {
     let cands = []string { "clang", "/opt/homebrew/opt/llvm/bin/clang", "/usr/local/opt/llvm/bin/clang", "emcc" }
     for i in 0..cands.len {
         if wasm_cc_ok(cands[i]) {
-            return cands[i]
+            return "{{cands[i]}}"
         }
     }
     return ""
 }
 
 /** *A directory a `-ffile-prefix-map` can name as is. */
-fn plain_abs_dir(p: string) -> bool {
+fn plain_abs_dir(p: &string) -> bool {
     if p.len == 0 || p[0] != '/' {
         return false
     }
@@ -1272,7 +1272,7 @@ fn wasm_file_maps() -> []string {
     let mut out = []string {}
     let dirs = []string { sys.cwd(), sys.env("TMPDIR"), "/tmp" }
     for i in 0..dirs.len {
-        let d = dirs[i]
+        let d = "{{dirs[i]}}"
         if !plain_abs_dir(d) {
             continue
         }
@@ -1283,14 +1283,14 @@ fn wasm_file_maps() -> []string {
 }
 
 /** *Copy a file whole. `true` on success. */
-fn copy_file(from: string, to: string) -> bool {
+fn copy_file(from: &string, to: &string) -> bool {
     let r = sys.read(from)
     return r.tag == ResultTag.Ok && sys.write_file(to, r.val) == 0
 }
 
 /** *Build the wasm module from `cpath` (and the Canvas2D loader beside it). */
 /** *`false` after printing why not. */
-fn wasm_build(in_path: string, cpath: string, binpath: string, shard_dir: string, release: bool, split_input: bool) -> bool {
+fn wasm_build(in_path: &string, cpath: &string, binpath: &string, shard_dir: &string, release: bool, split_input: bool) -> bool {
     let loader_src = "{{zeus_dir()}}/hosts/web/loader.js"
     let loader_dst = "{{loader.parent_dir(binpath)}}/loader.js"
     if !copy_file(loader_src, loader_dst) {
@@ -1309,7 +1309,7 @@ fn wasm_build(in_path: string, cpath: string, binpath: string, shard_dir: string
     // The allocation proof is a test harness, and a release is what visitors
     // download.
     let rel_flags = if release { []string { "-DLOAM_NO_TRAP_LOC", "-DLOAM_WEB_RELEASE" } } else { []string { "-DLOAM_ALLOC_TRACE" } }
-    let mut args = []string { wcc }
+    let mut args = []string { "{{wcc}}" }
     push_all(&mut args, &maps)
     push_list(&mut args, []string { "--target=wasm32", "-nostdlib", "-ffreestanding", "-fno-stack-protector", "-mbulk-memory" })
     if uses_zeus() {
@@ -1317,21 +1317,21 @@ fn wasm_build(in_path: string, cpath: string, binpath: string, shard_dir: string
         // shard build keeps them as objects too.
         let w_host = "{{zeus_dir()}}/hosts/web/wasm.c"
         let w_plat = "{{zeus_dir()}}/hosts/common/zeus_host.c"
-        let mut wasm_in = []string { "-x", "c", cpath }
+        let mut wasm_in = []string { "-x", "c", "{{cpath}}" }
         if shard_dir.len > 0 {
-            let mut unit_cc = []string { wcc }
+            let mut unit_cc = []string { "{{wcc}}" }
             push_all(&mut unit_cc, &maps)
             push_list(&mut unit_cc, []string { "--target=wasm32", "-nostdlib", "-ffreestanding", "-fno-stack-protector", "-mbulk-memory", "-Oz", "-ffp-contract=off" })
             push_all(&mut unit_cc, &rel_flags)
-            push_list(&mut unit_cc, []string { owns, "-I{{zeus_dir()}}/hosts/common" })
+            push_list(&mut unit_cc, []string { "{{owns}}", "-I{{zeus_dir()}}/hosts/common" })
             let mut unit_cc_set = []string {}
             for i in 0..unit_cc.len {
                 if unit_cc[i].len > 0 {
-                    push(unit_cc_set, unit_cc[i])
+                    push(unit_cc_set, "{{unit_cc[i]}}")
                 }
             }
-            let extra = []string { w_host, w_plat }
-            wasm_in = app_input(shard_dir, cpath, &unit_cc_set, &extra)
+            let extra = []string { "{{w_host}}", "{{w_plat}}" }
+            wasm_in = app_input(shard_dir, "{{cpath}}", &unit_cc_set, &extra)
         }
         // clang runs wasm-opt after any link it sees -O for, which strips the
         // names the splitter needs, and most of a dev build's link is that
@@ -1357,13 +1357,13 @@ fn wasm_build(in_path: string, cpath: string, binpath: string, shard_dir: string
     } else {
         push_list(&mut args, []string { "-Oz", "-ffp-contract=off", owns })
         push_list(&mut args, []string { "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,--export=main", "-Wl,--fatal-warnings", "-Wl,-z,stack-size=4194304", "-Wl,--stack-first" })
-        push_list(&mut args, []string { "-x", "c", cpath })
+        push_list(&mut args, []string { "-x", "c", "{{cpath}}" })
     }
-    push_list(&mut args, []string { "-o", binpath })
+    push_list(&mut args, []string { "-o", "{{binpath}}" })
     let mut argv = []string {}
     for i in 0..args.len {
         if args[i].len > 0 {
-            push(argv, args[i])
+            push(argv, "{{args[i]}}")
         }
     }
     let t0 = async.now_ms()
@@ -1402,7 +1402,7 @@ fn ios_sdk_path() -> string {
     return str.trim(first)
 }
 
-fn write_ios_plist(path: string, exe: string, bid: string) -> bool {
+fn write_ios_plist(path: &string, exe: &string, bid: &string) -> bool {
     if !ensure_parent_dir(path) {
         return false
     }
@@ -1417,7 +1417,7 @@ fn write_ios_plist(path: string, exe: string, bid: string) -> bool {
 /** *else the first iPhone of the newest iOS runtime (the SDK the app is built */
 /** *with). `booted` is ambiguous once two devices run, and opening Simulator */
 /** *before booting made it boot its own last device beside ours. */
-fn ios_sim_run(app: string, bid: string) -> bool {
+fn ios_sim_run(app: &string, bid: &string) -> bool {
     let run_log = sys.env("ZEUS_RUN_LOG")
     let launch = if run_log.len > 0 { "(xcrun simctl launch --console \"$udid\" {{bid}} >>\"{{run_log}}\" 2>&1 </dev/null &)" } else { "xcrun simctl launch \"$udid\" {{bid}}" }
     let uuid = "grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}' | head -1"
@@ -1428,8 +1428,8 @@ fn ios_sim_run(app: string, bid: string) -> bool {
 
 /** *`ensure_obj` for the iOS objects: their own compiler and flags, and one */
 /** *list of headers they all read. */
-fn ios_obj(cc_args: &[]string, src: string, obj: string) -> bool {
-    let deps = []string { src, "{{zeus_dir()}}/hosts/common/zeus_host.h", "{{zeus_dir()}}/hosts/common/loam_abi.h", "{{zeus_dir()}}/hosts/apple/zeus_apple.h" }
+fn ios_obj(cc_args: &[]string, src: &string, obj: &string) -> bool {
+    let deps = []string { "{{src}}", "{{zeus_dir()}}/hosts/common/zeus_host.h", "{{zeus_dir()}}/hosts/common/loam_abi.h", "{{zeus_dir()}}/hosts/apple/zeus_apple.h" }
     if sys.exists(obj) == 1 {
         let mut stale = false
         for i in 0..deps.len {
@@ -1447,7 +1447,7 @@ fn ios_obj(cc_args: &[]string, src: string, obj: string) -> bool {
     let tmp = "{{obj}}.{{BUILD_TAG}}.tmp"
     let mut argv = []string {}
     push_all(&mut argv, cc_args)
-    push_list(&mut argv, []string { src, "-c", "-o", tmp })
+    push_list(&mut argv, []string { "{{src}}", "-c", "-o", "{{tmp}}" })
     if env_on("LOAM_TIME") {
         fmt.eprintln("loam: cc {{src}}")
     }
@@ -1459,7 +1459,7 @@ fn ios_obj(cc_args: &[]string, src: string, obj: string) -> bool {
 }
 
 /** *An iOS Simulator `.app` around the program. `false` after saying why. */
-fn ios_build(in_path: string, cpath: string, binpath: string, stem: string, shard_dir: string, run: bool) -> bool {
+fn ios_build(in_path: &string, cpath: &string, binpath: &string, stem: &string, shard_dir: &string, run: bool) -> bool {
     let zd = zeus_dir()
     let arch = if sys.arch() == "aarch64" { "arm64" } else { "x86_64" }
     if !uses_zeus() {
@@ -1471,7 +1471,7 @@ fn ios_build(in_path: string, cpath: string, binpath: string, stem: string, shar
         fmt.eprintln("loam: no iPhone Simulator SDK. Install Xcode (App Store), then:\n  xcodebuild -downloadPlatform iOS\n  or open Xcode → Settings → Platforms")
         return false
     }
-    let appdir = if str.ends_with(binpath, ".app") { binpath } else { "{{binpath}}.app" }
+    let appdir = if str.ends_with(binpath, ".app") { "{{binpath}}" } else { "{{binpath}}.app" }
     if sys.mkdir(appdir) != 0 {
         fmt.eprintln("loam: cannot create {{appdir}}")
         return false
@@ -1486,7 +1486,7 @@ fn ios_build(in_path: string, cpath: string, binpath: string, stem: string, shar
     // compiling them is most of a build next to the app's own C, so they are
     // cached objects that keep -O1 in a dev build.
     let owns = if types.string_owns { "-DLOAM_STRING_OWNS" } else { "" }
-    let mut flags = []string { "-isysroot", sdk, "-target", "{{arch}}-apple-ios16.0-simulator", "-std=gnu99", "-ffp-contract=off", "-DLOAM_ALLOC_TRACE", "-fno-asynchronous-unwind-tables", "-DLOAM_IOS" }
+    let mut flags = []string { "-isysroot", "{{sdk}}", "-target", "{{arch}}-apple-ios16.0-simulator", "-std=gnu99", "-ffp-contract=off", "-DLOAM_ALLOC_TRACE", "-fno-asynchronous-unwind-tables", "-DLOAM_IOS" }
     if owns.len > 0 {
         push(flags, owns)
     }
@@ -1505,10 +1505,10 @@ fn ios_build(in_path: string, cpath: string, binpath: string, stem: string, shar
     let mut objs = []string {}
     for i in 0..c_srcs.len + m_srcs.len {
         let objc = i >= c_srcs.len
-        let src = if objc { m_srcs[i - c_srcs.len] } else { c_srcs[i] }
-        let name = if objc { m_names[i - c_srcs.len] } else { c_names[i] }
+        let src = if objc { "{{m_srcs[i - c_srcs.len]}}" } else { "{{c_srcs[i]}}" }
+        let name = if objc { "{{m_names[i - c_srcs.len]}}" } else { "{{c_names[i]}}" }
         let o = "{{obj_dir}}/{{name}}.o"
-        let ok = if objc { ios_obj(&ios_mcc, src, o) } else { ios_obj(&ios_cc, src, o) }
+        let ok = if objc { ios_obj(&ios_mcc, "{{src}}", o) } else { ios_obj(&ios_cc, "{{src}}", o) }
         if !ok {
             fmt.eprintln("loam: iOS compile failed ({{src}})")
             return false
@@ -1518,7 +1518,7 @@ fn ios_build(in_path: string, cpath: string, binpath: string, stem: string, shar
     let mut acc = []string { "xcrun", "clang", if want_dev() { "-O0" } else { "-O1" } }
     push_all(&mut acc, &flags)
     let no_extra = []string {}
-    let app_in = app_input(shard_dir, cpath, &acc, &no_extra)
+    let app_in = app_input(shard_dir, "{{cpath}}", &acc, &no_extra)
     let mut argv = []string {}
     push_all(&mut argv, &acc)
     push_all(&mut argv, &app_in)
@@ -1528,7 +1528,7 @@ fn ios_build(in_path: string, cpath: string, binpath: string, stem: string, shar
     let fws = []string { "UIKit", "Foundation", "CoreGraphics", "CoreText", "QuartzCore", "ImageIO", "AVFoundation", "CoreMedia", "CoreVideo", "VideoToolbox", "Security", "CoreFoundation" }
     for i in 0..fws.len {
         push(argv, "-framework")
-        push(argv, fws[i])
+        push(argv, "{{fws[i]}}")
     }
     push(argv, "-o")
     push(argv, exe)
@@ -1541,7 +1541,7 @@ fn ios_build(in_path: string, cpath: string, binpath: string, stem: string, shar
         fmt.eprintln("loam: iOS compile failed (C: {{cpath}})")
         return false
     }
-    let sign = []string { "codesign", "--sign", "-", "--force", "--timestamp=none", appdir }
+    let sign = []string { "codesign", "--sign", "-", "--force", "--timestamp=none", "{{appdir}}" }
     sys.run(&sign)
     if env_on("LOAM_TIME") {
         fmt.eprintln("loam: cc {{secs(async.now_ms() - t0)}}s")
@@ -1576,7 +1576,7 @@ fn find_android_sdk() -> string {
     let brew = []string { "/opt/homebrew/share/android-commandlinetools", "/usr/local/share/android-commandlinetools" }
     for i in 0..brew.len {
         if sys.is_dir(brew[i]) == 1 {
-            return brew[i]
+            return "{{brew[i]}}"
         }
     }
     return ""
@@ -1593,15 +1593,15 @@ fn find_gradle() -> string {
     let cands = []string { "/opt/homebrew/bin/gradle", "/usr/local/bin/gradle" }
     for i in 0..cands.len {
         if sys.exists(cands[i]) == 1 {
-            return cands[i]
+            return "{{cands[i]}}"
         }
     }
     return ""
 }
 
 /** *`com.loam.<stem>`, the stem made a Java identifier. */
-fn android_app_id(stem: string) -> string {
-    let s = if stem.len > 0 { stem } else { "app" }
+fn android_app_id(stem: &string) -> string {
+    let s = if stem.len > 0 { "{{stem}}" } else { "app" }
     let mut out = []u8 {}
     if s[0] >= '0' && s[0] <= '9' {
         push(out, u8('a'))
@@ -1625,19 +1625,19 @@ fn android_cmake() -> string {
     return "cmake_minimum_required(VERSION 3.22.1)\nproject(zeus C)\nadd_library(zeus SHARED\n  app.c\n  \"{{zeus_dir()}}/hosts/android/android.c\"\n  \"{{zeus_dir()}}/hosts/common/zeus_host.c\"\n)\ntarget_include_directories(zeus PRIVATE \"{{zeus_dir()}}/hosts/common\")\ntarget_compile_definitions(zeus PRIVATE LOAM_ANDROID LOAM_ALLOC_TRACE{{owns}})\ntarget_compile_options(zeus PRIVATE -std=gnu99 -O1 -ffp-contract=off -fno-asynchronous-unwind-tables)\n{{dev}}target_link_libraries(zeus android log)\n"
 }
 
-fn android_app_gradle(app_id: string) -> string {
+fn android_app_gradle(app_id: &string) -> string {
     return "apply plugin: 'com.android.application'\nandroid {\n    namespace 'com.loam.zeus'\n    compileSdk 34\n    defaultConfig {\n        applicationId \"{{app_id}}\"\n        minSdk 26\n        targetSdk 34\n        ndk { abiFilters 'arm64-v8a', 'x86_64' }\n    }\n    compileOptions {\n        sourceCompatibility JavaVersion.VERSION_1_8\n        targetCompatibility JavaVersion.VERSION_1_8\n    }\n    externalNativeBuild {\n        cmake { path file('src/main/cpp/CMakeLists.txt') }\n    }\n}\n"
 }
 
 /** *Write `body` to `path`, creating its directory. */
-fn write_with_dir(path: string, body: string) -> bool {
+fn write_with_dir(path: &string, body: &string) -> bool {
     return ensure_parent_dir(path) && sys.write_file(path, body) == 0
 }
 
 /** *The Gradle project: the Java host, manifest and Gradle files copied from */
 /** *the Zeus Android host, the program's C as `app.c`, and the CMake and app */
 /** *build files written for it. */
-fn android_emit_project(proj: string, cpath: string, app_id: string) -> bool {
+fn android_emit_project(proj: &string, cpath: string, app_id: &string) -> bool {
     if sys.mkdir(proj) != 0 {
         return false
     }
@@ -1664,7 +1664,7 @@ fn android_emit_project(proj: string, cpath: string, app_id: string) -> bool {
     return true
 }
 
-fn android_howto(proj: string, pkg: string) {
+fn android_howto(proj: &string, pkg: &string) {
     fmt.eprintln("  Gradle project: {{proj}}\n  applicationId:  {{pkg}}\n  Open in Android Studio, or with ANDROID_HOME, NDK, and Gradle 8.2+:\n    cd \"{{proj}}\" && gradle installDebug\n    adb shell am start -n {{pkg}}/com.loam.zeus.ZeusActivity\n  Emulator RPC host is 10.0.2.2 (not 127.0.0.1). A physical device\n  needs the Mac LAN IP instead, and the backend must bind that path.")
     let sdk = find_android_sdk()
     if sdk.len > 0 {
@@ -1675,7 +1675,7 @@ fn android_howto(proj: string, pkg: string) {
 }
 
 /** *Install and start the app with Gradle and adb. */
-fn android_run(proj: string, pkg: string) -> bool {
+fn android_run(proj: &string, pkg: &string) -> bool {
     let gradle = find_gradle()
     if gradle.len == 0 {
         fmt.eprintln("loam: no gradle on PATH. Install Gradle 8.2+ or open the project in Android Studio.")
@@ -1695,7 +1695,7 @@ fn android_run(proj: string, pkg: string) -> bool {
 
 /** *The Android Gradle project for the program; with `run`, install and */
 /** *start it. `false` after saying why. */
-fn android_build(in_path: string, cpath: string, binpath: string, stem: string, run: bool) -> bool {
+fn android_build(in_path: &string, cpath: &string, binpath: &string, stem: &string, run: bool) -> bool {
     if !uses_zeus() {
         fmt.eprintln("loam: --target=android requires import \"std:zeus\"")
         return false
@@ -1705,7 +1705,7 @@ fn android_build(in_path: string, cpath: string, binpath: string, stem: string, 
         fmt.eprintln("loam: cannot create {{binpath}}")
         return false
     }
-    if !android_emit_project(binpath, cpath, pkg) {
+    if !android_emit_project(binpath, "{{cpath}}", pkg) {
         fmt.eprintln("loam: cannot write Android project to {{binpath}}")
         return false
     }
@@ -1740,8 +1740,8 @@ fn pad_left(n: i64, width: int) -> string {
 }
 
 /** *`s` left-aligned in `width` columns (C's `%-14s`). */
-fn pad_right(s: string, width: int) -> string {
-    let mut out = s
+fn pad_right(s: &string, width: int) -> string {
+    let mut out = "{{s}}"
     for i in s.len..width {
         out = "{{out}} "
     }
@@ -1750,14 +1750,14 @@ fn pad_right(s: string, width: int) -> string {
 
 /** *The module a `loam_<mod>_<fn>` C name belongs to (the longest module */
 /** *name that fits), or -1 for an entry fn. */
-fn cname_mod_index(cname: string) -> int {
+fn cname_mod_index(cname: &string) -> int {
     if !str.starts_with(cname, "loam_") {
         return -1
     }
     let mut best = -1
     let mut best_len = 0
     for i in 0..typecheck.MODS.len {
-        let name = typecheck.MODS[i].name
+        let name = &typecheck.MODS[i].name
         let n = name.len
         if n == 0 || n <= best_len || cname.len <= 5 + n {
             continue
@@ -1806,7 +1806,7 @@ fn print_ffi_report() {
         if root == ast.NONE {
             continue
         }
-        let full = typecheck.MODS[m].path
+        let full = "{{typecheck.MODS[m].path}}"
         let file = if str.starts_with(full, here) { str.slice_from(full, here.len) } else { full }
         let mut lines = []string {}
         let decls = &ast.NODES[root].kids
@@ -1817,7 +1817,7 @@ fn print_ffi_report() {
             }
             let is_dicey = (ast.NODES[d].op & ast.FN_DICEY) != 0
             let line = ast.INFO[d].loc.line
-            let name = ast.INFO[d].name
+            let name = &ast.INFO[d].name
             if ast.EXTRA[ast.ex(d)].has_text {
                 let mark = if is_dicey { "  (dicey)" } else { "" }
                 push(lines, "  c       {{name}} -> {{ast.EXTRA[ast.ex(d)].text}}  {{file}}:{{line}}{{mark}}")
@@ -1905,7 +1905,7 @@ fn cost_report() {
         fns = fns + i64(1)
         if n > widest {
             widest = n
-            widest_name = if fx.has_name { fx.name } else { fx.cname }
+            widest_name = if fx.has_name { "{{fx.name}}" } else { "{{fx.cname}}" }
         }
         total = total + n
         let bucket = cost_bucket(f)
@@ -1924,7 +1924,7 @@ fn cost_report() {
     }
     // Size the real translation unit: codegen into a temp file.
     let sink = "{{tmp_dir()}}/loam_cost_{{BUILD_TAG}}.c"
-    codegen.SINK = sink
+    codegen.SINK = "{{sink}}"
     codegen.emit_c()
     let c_bytes = i64(sys.read_file(sink).len)
     sys.remove_path(sink)
@@ -1953,7 +1953,7 @@ fn cost_report() {
 
 /** *Load, typecheck, and run the later passes. Every diagnostic is printed */
 /** *in order; `false` on any. */
-fn check(path: string) -> bool {
+fn check(path: &string) -> bool {
     let loaded = loader.load(path)
     for i in 0..loader.WARNINGS.len {
         fmt.eprintln(loader.WARNINGS[i])
@@ -1970,7 +1970,7 @@ fn check(path: string) -> bool {
     let mut module_names = []string {}
     let mut module_roots = []int {}
     for m in 0..typecheck.MODS.len {
-        push(module_names, typecheck.MODS[m].name)
+        push(module_names, "{{typecheck.MODS[m].name}}")
         push(module_roots, typecheck.MODS[m].root)
     }
     threadcheck.threadcheck_modules(module_names, module_roots)
@@ -2078,7 +2078,7 @@ fn main() {
     let mut key = ""
     if out_path.len > 0 && !check_only && !cost && !emit_c && !target_ios && !target_android && !fresh_off() {
         key = fresh_key(in_path)
-        if fresh_match(out_path, key) {
+        if fresh_match("{{out_path}}", key) {
             if show_time {
                 fmt.eprintln("loam: fresh")
             }
@@ -2102,7 +2102,7 @@ fn main() {
     let mut t0 = async.now_ms()
     progress("check")
     loader.RELEASE_IMPORTS = wasm_release
-    if !check(in_path) {
+    if !check("{{in_path}}") {
         sys.exit(1)
     }
     if show_time {
@@ -2161,10 +2161,10 @@ fn main() {
     let mut cpath = ""
     let mut binpath = ""
     if emit_c {
-        cpath = if out_path.len > 0 { out_path } else { "{{srcdir}}/build/{{stem}}.c" }
+        cpath = if out_path.len > 0 { "{{out_path}}" } else { "{{srcdir}}/build/{{stem}}.c" }
     } else {
         let ext = if target_wasm { ".wasm" } else if target_ios { ".app" } else { "" }
-        binpath = if out_path.len > 0 { out_path } else { "{{srcdir}}/build/{{stem}}{{ext}}" }
+        binpath = if out_path.len > 0 { "{{out_path}}" } else { "{{srcdir}}/build/{{stem}}{{ext}}" }
         // A test runner without `-o` is a throwaway: never in the app's build/.
         if test_mode && out_path.len == 0 {
             let run_key = "{{absolute(in_path)}}:{{async.now_ms()}}"
@@ -2180,7 +2180,7 @@ fn main() {
     if emit_c || test_mode || target_android || str.ends_with(binpath, ".dylib") || (shard_dir.len > 0 && !cc_is_clang()) {
         shard_dir = ""
     }
-    if !ensure_parent_dir(if emit_c { cpath } else { binpath }) {
+    if !ensure_parent_dir(if emit_c { &cpath } else { &binpath }) {
         fmt.eprintln("error: cannot create directory for output")
         sys.exit(1)
     }
@@ -2191,7 +2191,7 @@ fn main() {
 
     t0 = async.now_ms()
     progress("codegen")
-    codegen.SINK = cpath
+    codegen.SINK = "{{cpath}}"
     dce.TEST_MODE = test_mode
     codegen.TEST_MODE = test_mode
     codegen.SHARD = shard_dir.len > 0
@@ -2232,7 +2232,7 @@ fn main() {
         push_all(&mut extra_link, &le)
         for i in 0..le.len {
             if sys.stamp(le[i]).len > 0 {
-                push(FRESH_DEPS, le[i])
+                push(FRESH_DEPS, "{{le[i]}}")
             }
         }
     }
@@ -2275,7 +2275,7 @@ fn main() {
         } else {
             push(args, "-shared")
         }
-        push_list(&mut args, []string { "-o", binpath, "-x", "c", cpath })
+        push_list(&mut args, []string { "-o", "{{binpath}}", "-x", "c", "{{cpath}}" })
         push_all(&mut args, &extra_link)
         if !run_cc(&args) {
             fmt.eprintln("loam: shared object compile failed (temp source: {{cpath}})")
@@ -2290,8 +2290,8 @@ fn main() {
     let mut unit_args = cc()
     push_all(&mut unit_args, &copt)
     let no_extra = []string {}
-    let app_in = app_input(shard_dir, cpath, &unit_args, &no_extra)
-    if !link_args(cpath, binpath, &copt, ld, &extra_link, &app_in, &mut args) {
+    let app_in = app_input(shard_dir, "{{cpath}}", &unit_args, &no_extra)
+    if !link_args(cpath, "{{binpath}}", &copt, ld, &extra_link, &app_in, &mut args) {
         sys.remove_path(cpath)
         sys.exit(1)
     }
