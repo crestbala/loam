@@ -519,8 +519,16 @@ fn main() {
 }
 ```
 
-`[]T` is a growable vector (`push` / `pop` / `.len`) with one owner: it moves,
-and a read borrows. Index traps unless the compiler proved the index in range. `struct Pair<T> { a: T, b: T }` is
+`[]T` is a growable vector (`push` / `pop` / `take` / `.len`) with one owner:
+`{ptr, len, cap}` over a plain heap buffer. It moves, and a read borrows. A push
+is a length check and one store, and only a full buffer calls out of line; a pop
+is a length check; a drop is one `free`. There is no refcount and no hidden copy.
+`packages/loam/tests/bench/vec_bench.sh` times it against a C twin (push 5 M,
+index sum, pop, 2 M small vectors): Loam release (`-O1`) 0.248 s;
+overflow-checked C 0.456 s at `-O1`, 0.261 s at `-O2`; plain-add C 0.491 s and
+0.191 s (clang vectorizes the unchecked sum). Median of 9, Apple M-series,
+2026-11-23; the refcounted layout took 0.331 s. Index traps unless the compiler
+proved the index in range. `struct Pair<T> { a: T, b: T }` is
 monomorphized; `Pair { a: 1, b: 2 }` infers `Pair<int>`. A generic is
 checked as if its `T` were Copy, and again for each instance where `T` is not
 Copy (a capturing fn, a `Box`): there a use of a `T` moves it, so a second use
