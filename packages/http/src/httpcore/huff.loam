@@ -14,7 +14,7 @@ fn bit_mask(n: int) -> i64 {
 }
 
 /** *Huffman-decode `s`. `ok == 0` on truncated input or illegal padding. */
-fn decode(s: string) -> HuffOut {
+fn decode(s: &string) -> HuffOut {
     let nbits = [256]int {
         13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28,
         28, 28, 28, 28, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 28,
@@ -139,7 +139,7 @@ fn decode(s: string) -> HuffOut {
 }
 
 /** *Huffman-encode `s`. Empty on input longer than 65536 bytes. */
-fn encode(s: string) -> string {
+fn encode(s: &string) -> string {
     let nbits = [256]int {
         13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28,
         28, 28, 28, 28, 28, 28, 30, 28, 28, 28, 28, 28, 28, 28, 28, 28,

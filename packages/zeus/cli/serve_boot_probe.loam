@@ -18,7 +18,7 @@ import "zeli.loam" as zeli
 
 let mut failures = 0
 
-fn check(ok: bool, what: string) {
+fn check(ok: bool, what: &string) {
     if ok {
         fmt.println("ok  ", what)
     } else {
@@ -27,18 +27,18 @@ fn check(ok: bool, what: string) {
     }
 }
 
-fn under(dir: string, name: string) -> string {
+fn under(dir: &string, name: &string) -> string {
     return "{{dir}}/{{name}}"
 }
 
 /** *Append `s` to `p`: read, join, write. There is no append in `std:sys`. */
-fn append_file(p: string, s: string) {
+fn append_file(p: &string, s: &string) {
     sys.write_file(p, cat(sys.read_file(p), s))
 }
 
 /** *One request/response over a fresh connection. Every reply from the serve server */
 /** *ends with `Connection: close`, so reading until EOF is the whole protocol. */
-fn exchange(port: int, method: string, path: string, ctype: string, body: string) -> string {
+fn exchange(port: int, method: &string, path: &string, ctype: &string, body: &string) -> string {
     let fd = net.tcp_connect("127.0.0.1", port)
     if fd < 0 {
         return ""
@@ -64,7 +64,7 @@ fn exchange(port: int, method: string, path: string, ctype: string, body: string
 }
 
 /** *Where a response's headers end, or `-1`. */
-fn headers_len(resp: string) -> int {
+fn headers_len(resp: &string) -> int {
     for i in 0..resp.len {
         if i + 3 < resp.len &&
             resp[i] == 13 &&
@@ -78,7 +78,7 @@ fn headers_len(resp: string) -> int {
 }
 
 /** *A response's body, or `""` when it never got that far. */
-fn body_of(resp: string) -> string {
+fn body_of(resp: &string) -> string {
     let at = headers_len(resp)
     if at < 0 {
         return ""
@@ -87,7 +87,7 @@ fn body_of(resp: string) -> string {
 }
 
 /** *A response's status code, or `0`. */
-fn status_of(resp: string) -> int {
+fn status_of(resp: &string) -> int {
     for i in 0..resp.len {
         if resp[i] == 32 /* space, before the code */ {
             return int_of(slice(resp, i + 1, resp.len))
@@ -98,7 +98,7 @@ fn status_of(resp: string) -> int {
 
 /** *The value of the header `name`, matched case-insensitively in the header block */
 /** *only. `""` when it is absent. */
-fn header_of(resp: string, name: string) -> string {
+fn header_of(resp: &string, name: &string) -> string {
     let head = headers_len(resp)
     if head < 0 {
         return ""
@@ -128,7 +128,7 @@ fn header_of(resp: string, name: string) -> string {
 }
 
 /** *`field` without its leading space or its trailing line ending. */
-fn trim_field(field: string) -> string {
+fn trim_field(field: &string) -> string {
     let mut a = 0
     while a < field.len && (field[a] == 32 || field[a] == 9) {
         a += 1
@@ -144,7 +144,7 @@ fn trim_field(field: string) -> string {
 /** *across the edit below, which is the whole point of the channel. */
 /** *The wasm module's URL from a shell's preload link (`href="/_zeus/app.<hash>.wasm"`), */
 /** *as a browser finds it; `""` if the shell names none. */
-fn wasm_url_of(shell: string) -> string {
+fn wasm_url_of(shell: &string) -> string {
     let marker = "\" as=\"fetch\" type=\"application/wasm\""
     let mut end = -1
     for i in 0..shell.len - marker.len + 1 {
@@ -176,7 +176,7 @@ fn sse_open(port: int) -> int {
 }
 
 /** *Read frames until `want` shows up in what has arrived, or `ms` passes. */
-fn sse_wait(fd: int, want: string, ms: int) -> bool {
+fn sse_wait(fd: int, want: &string, ms: int) -> bool {
     if fd <= 0 {
         return false
     }

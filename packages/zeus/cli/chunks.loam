@@ -63,12 +63,12 @@ fn graph_new() -> Graph {
     }
 }
 
-fn intern(g: &mut Graph, name: string) -> int {
+fn intern(g: &mut Graph, name: &string) -> int {
     if map.has(g.ids, name) {
         return map.at(g.ids, name)
     }
     let id = g.names.len
-    push(g.names, name)
+    push(g.names, "{{name}}")
     push(g.sizes, 0)
     push(g.calls, []int {})
     map.put(&mut g.ids, name, id)
@@ -77,7 +77,7 @@ fn intern(g: &mut Graph, name: string) -> int {
 
 /** *The function a top-level line defines, or "". The name is the identifier */
 /** *before the last top-level parentheses, which skips `__attribute__((...))`. */
-fn defined_name(src: string, from: int, to: int) -> string {
+fn defined_name(src: &string, from: int, to: int) -> string {
     let mut end = to
     while end > from && src[end - 1] <= 32 {
         end = end - 1
@@ -114,7 +114,7 @@ fn defined_name(src: string, from: int, to: int) -> string {
 }
 
 /** *True when `src[at..]` starts with `prefix`. */
-fn has_at(src: string, at: int, prefix: string) -> bool {
+fn has_at(src: &string, at: int, prefix: &string) -> bool {
     if at + prefix.len > src.len {
         return false
     }
@@ -127,7 +127,7 @@ fn has_at(src: string, at: int, prefix: string) -> bool {
 }
 
 /** *Add every `loam_*` / `zeus_*` name in `src[from..to]` to function `f`'s calls. */
-fn scan_body(g: &mut Graph, f: int, src: string, from: int, to: int) {
+fn scan_body(g: &mut Graph, f: int, src: &string, from: int, to: int) {
     let mut i = from
     while i < to {
         if is_ident_start(src[i]) {
@@ -151,7 +151,7 @@ fn scan_body(g: &mut Graph, f: int, src: string, from: int, to: int) {
 }
 
 /** *Build the call graph from emitted C. */
-fn parse_c(src: string) -> Graph {
+fn parse_c(src: &string) -> Graph {
     let mut g = graph_new()
     let mut i = 0
     while i < src.len {
@@ -195,10 +195,10 @@ fn parse_c(src: string) -> Graph {
 /** *The functions the primary must hold: `main`, every module initializer, every */
 /** *wasm export, and every Loam function the C runtime calls by name (`runtime` */
 /** *is that source text). */
-fn roots_of(g: &mut Graph, runtime: string) -> []int {
+fn roots_of(g: &mut Graph, runtime: &string) -> []int {
     let mut out = []int {}
     for i in 0..g.names.len {
-        let n = g.names[i]
+        let n = &g.names[i]
         if n == "main" || str.ends_with(n, "__init") || str.starts_with(n, "zeus_") {
             push(out, i)
         }
@@ -225,7 +225,7 @@ fn roots_of(g: &mut Graph, runtime: string) -> []int {
 
 /** *The function whose name ends with `_suffix`, or -1. Generated route builders */
 /** *carry their module's import alias as a prefix. */
-fn find_suffix(g: &Graph, suffix: string) -> int {
+fn find_suffix(g: &Graph, suffix: &string) -> int {
     let tail = "_{{suffix}}"
     for i in 0..g.names.len {
         if g.names[i].len >= tail.len && str.ends_with(g.names[i], tail) {
@@ -515,10 +515,10 @@ fn touch_chunks(p: &Plan, sizes: &[]int, idle: &[]int) -> []int {
 fn manifest(g: &Graph, p: &Plan) -> string {
     let mut lines = []string {}
     for i in 0..p.chunks.len {
-        push(lines, p.chunks[i].name)
+        push(lines, "{{p.chunks[i].name}}")
         let fns = &p.chunks[i].fns
         for j in 0..fns.len {
-            push(lines, g.names[fns[j]])
+            push(lines, "{{g.names[fns[j]]}}")
         }
         push(lines, "")
     }
