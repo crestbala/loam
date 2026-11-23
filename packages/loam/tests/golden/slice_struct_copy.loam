@@ -1,8 +1,8 @@
-// Phase 2 regression: a copied struct that holds a slice. `Node` owns a
-// `[]int`, so a `[]Node` buffer owns its elements. Before the fix, dropping a
-// shared `[]Node` parameter zeroed the caller's element slots and a copy of
-// the slice lost the nested slices. Both the pass-by-value call and `let b = a`
-// must preserve every element's `kids`.
+// Phase 2 regression: a struct that holds a slice. `Node` owns a `[]int`, so
+// a `[]Node` buffer owns its elements. Before the fix, dropping a `[]Node`
+// parameter zeroed the caller's element slots and a copy of the slice lost
+// the nested slices. A borrow into a call and the move `let b = a` must keep
+// every element's `kids`.
 
 import "std:fmt"
 
@@ -21,7 +21,7 @@ fn build() -> []Node {
     return out
 }
 
-fn total(ns: []Node) -> int {
+fn total(ns: &[]Node) -> int {
     let mut t = 0
     for i in 0..ns.len {
         t = t + ns[i].kind + ns[i].kids.len
@@ -34,5 +34,5 @@ fn main() {
     fmt.println(total(a))
     let b = a
     fmt.println(total(b))
-    fmt.println(a.len)
+    fmt.println(b.len)
 }

@@ -29,6 +29,11 @@ let mut gen: Signal<int> = Signal { id: 0 }
 let mut scheme_gen: Signal<int> = Signal { id: 0 }
 /** *The focused scheme as one value (see `SchemeView`). */
 let mut scheme_view: Signal<SchemeView> = Signal { id: 0 }
+/** *The focused scheme's lists, each its one owner: the NAV chart, the stat */
+/** *card triples and the signal table cells. */
+let mut scheme_chart: Signal<ChartData> = Signal { id: 0 }
+let mut scheme_stats: Signal<[]string> = Signal { id: 0 }
+let mut scheme_signals: Signal<[]string> = Signal { id: 0 }
 /** *The fund search, the holdings and the screener ranks as values: the pages */
 /** *bind to these, and a write that left a row as it was keeps that row. */
 let mut search_view: Signal<FundSearch> = Signal { id: 0 }
@@ -69,12 +74,7 @@ let mut scheme_name = ""
 let mut scheme_line = ""
 let mut scheme_gap = ""
 let mut scheme_dormant = ""
-let mut nav_labels = []string {}
-let mut nav_names = []string {}
-let mut nav_vals = []int {}
 let mut nav_decimals = 0
-let mut stat_texts = []string {}
-let mut signal_cells = []string {}
 let mut rank_codes = []string {}
 let mut rank_moms = []string {}
 let mut rank_states = []string {}
@@ -132,22 +132,31 @@ struct SchemeView {
     gap_open: bool,
     dormant: string,
     watching: bool,
-    chart: ChartData,
     decimals: int,
-    stats: []string,
-    signals: []string,
 }
 
 fn view() -> Signal<SchemeView> {
     return scheme_view
 }
 
+fn chart() -> Signal<ChartData> {
+    return scheme_chart
+}
+
+/** *Label, value, caption triples for the stat cards. */
+fn stats() -> Signal<[]string> {
+    return scheme_stats
+}
+
+/** *Date, side, fill triples for the signal table. */
+fn signals() -> Signal<[]string> {
+    return scheme_signals
+}
+
 fn empty_scheme_view() -> SchemeView {
     return SchemeView {
         state: 0, code: "", name: "", status: "", gap: "", gap_open: false, dormant: "",
-        watching: false,
-        chart: ChartData { labels: []string {}, names: []string {}, vals: []int {} },
-        decimals: 0, stats: []string {}, signals: []string {},
+        watching: false, decimals: 0,
     }
 }
 
@@ -166,10 +175,7 @@ fn publish_scheme_view() {
         gap_open: gap_open(),
         dormant: scheme_dormant,
         watching: watching(focus_code),
-        chart: ChartData { labels: nav_labels, names: nav_names, vals: nav_vals },
         decimals: nav_decimals,
-        stats: stat_texts,
-        signals: signal_cells,
     })
 }
 
@@ -260,7 +266,7 @@ fn remove_code(code: string) {
     }
 }
 
-fn copy_strs(xs: []string) -> []string {
+fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < xs.len {
@@ -270,7 +276,7 @@ fn copy_strs(xs: []string) -> []string {
     return out
 }
 
-fn copy_ints(xs: []int) -> []int {
+fn copy_ints(xs: &[]int) -> []int {
     let mut out = []int {}
     let mut i = 0
     while i < xs.len {
@@ -406,59 +412,23 @@ fn watching(code: string) -> bool {
     return find_str(watch_codes, code) >= 0
 }
 
-fn push_str(xs: []string, v: string) -> []string {
-    let mut out = xs
-    push(out, v)
-    return out
+/** *Write `v` at `i`, growing the list with blanks to reach it. */
+fn put_str(xs: &mut []string, i: int, v: string) {
+    while xs.len <= i {
+        push(xs, "")
+    }
+    xs[i] = v
 }
 
-fn push_int(xs: []int, v: int) -> []int {
-    let mut out = xs
-    push(out, v)
-    return out
+/** *Write `v` at `i`, growing the list with zeros to reach it. */
+fn put_int(xs: &mut []int, i: int, v: int) {
+    while xs.len <= i {
+        push(xs, 0)
+    }
+    xs[i] = v
 }
 
-fn put_str(xs: []string, i: int, v: string) -> []string {
-    let mut out = []string {}
-    let mut n = xs.len
-    if i + 1 > n {
-        n = i + 1
-    }
-    let mut k = 0
-    while k < n {
-        if k == i {
-            push(out, v)
-        } else if k < xs.len {
-            push(out, xs[k])
-        } else {
-            push(out, "")
-        }
-        k = k + 1
-    }
-    return out
-}
-
-fn put_int(xs: []int, i: int, v: int) -> []int {
-    let mut out = []int {}
-    let mut n = xs.len
-    if i + 1 > n {
-        n = i + 1
-    }
-    let mut k = 0
-    while k < n {
-        if k == i {
-            push(out, v)
-        } else if k < xs.len {
-            push(out, xs[k])
-        } else {
-            push(out, 0)
-        }
-        k = k + 1
-    }
-    return out
-}
-
-fn find_str(xs: []string, s: string) -> int {
+fn find_str(xs: &[]string, s: string) -> int {
     let mut i = 0
     while i < xs.len {
         if xs[i] == s {
@@ -469,7 +439,7 @@ fn find_str(xs: []string, s: string) -> int {
     return -1
 }
 
-fn drop_at(xs: []string, i: int) -> []string {
+fn drop_at(xs: &[]string, i: int) -> []string {
     let mut out = []string {}
     let mut k = 0
     while k < xs.len {
@@ -486,14 +456,14 @@ fn save_watch() {
 }
 
 fn blank_cache(code: string) {
-    cache_codes = push_str(cache_codes, code)
-    cache_names = push_str(cache_names, "")
-    cache_dates = push_str(cache_dates, "")
-    cache_navs = push_str(cache_navs, "")
-    cache_ack = push_int(cache_ack, 0)
-    cache_gap = push_int(cache_gap, 0)
-    cache_found = push_int(cache_found, 0)
-    cache_dormant = push_int(cache_dormant, 0)
+    push(cache_codes, code)
+    push(cache_names, "")
+    push(cache_dates, "")
+    push(cache_navs, "")
+    push(cache_ack, 0)
+    push(cache_gap, 0)
+    push(cache_found, 0)
+    push(cache_dormant, 0)
 }
 
 fn fetch_state(code: string) -> int {
@@ -532,7 +502,7 @@ fn server_down(code: string) {
     if at < 0 {
         return
     }
-    cache_found = put_int(cache_found, at, 3)
+    put_int(&mut cache_found, at, 3)
     rerank()
     bump_load()
     if code == focus_code {
@@ -545,7 +515,7 @@ fn retry() {
     let mut i = 0
     while i < cache_codes.len {
         if i < cache_found.len && cache_found[i] == 3 {
-            cache_found = put_int(cache_found, i, 0)
+            put_int(&mut cache_found, i, 0)
             ask_scheme(cache_codes[i])
         }
         i = i + 1
@@ -559,23 +529,23 @@ fn retry() {
     bump_load()
 }
 
-fn got_scheme(reply: SchemeResp) {
+fn got_scheme(reply: &SchemeResp) {
     let at = find_str(cache_codes, reply.code)
     if at < 0 {
         return
     }
-    cache_names = put_str(cache_names, at, reply.name)
-    cache_ack = put_int(cache_ack, at, reply.gap_ack)
-    cache_gap = put_int(cache_gap, at, reply.gap_from)
-    cache_dormant = put_int(cache_dormant, at, reply.dormant)
+    put_str(&mut cache_names, at, reply.name)
+    put_int(&mut cache_ack, at, reply.gap_ack)
+    put_int(&mut cache_gap, at, reply.gap_from)
+    put_int(&mut cache_dormant, at, reply.dormant)
     if reply.found == 0 {
-        cache_found = put_int(cache_found, at, 2)
-        cache_dates = put_str(cache_dates, at, "")
-        cache_navs = put_str(cache_navs, at, "")
+        put_int(&mut cache_found, at, 2)
+        put_str(&mut cache_dates, at, "")
+        put_str(&mut cache_navs, at, "")
     } else {
-        cache_found = put_int(cache_found, at, 1)
-        cache_dates = put_str(cache_dates, at, present.join_ints(reply.dates))
-        cache_navs = put_str(cache_navs, at, present.join_ws(reply.navs))
+        put_int(&mut cache_found, at, 1)
+        put_str(&mut cache_dates, at, present.join_ints(reply.dates))
+        put_str(&mut cache_navs, at, present.join_ws(reply.navs))
     }
     rerank()
     bump_load()
@@ -676,12 +646,18 @@ fn rerank() {
 }
 
 fn clear_chart() {
-    nav_labels = []string {}
-    nav_names = []string {}
-    nav_vals = []int {}
     nav_decimals = 0
-    stat_texts = []string {}
-    signal_cells = []string {}
+    set_lists(ChartData { labels: []string {}, names: []string {}, vals: []int {} }, []string {}, []string {})
+}
+
+/** *Hand the focused scheme's new lists to their signals. */
+fn set_lists(chart: ChartData, stats: []string, signals: []string) {
+    if scheme_chart.id == 0 {
+        return
+    }
+    scheme_chart.set(chart)
+    scheme_stats.set(stats)
+    scheme_signals.set(signals)
 }
 
 fn publish_scheme(code: string) {
@@ -719,7 +695,7 @@ fn publish_scheme(code: string) {
     if bars > 0 {
         last = s.dates[bars - 1]
     }
-    let chart = present.price_chart(
+    let mut chart = present.price_chart(
         s,
         "NAV",
         200,
@@ -727,12 +703,12 @@ fn publish_scheme(code: string) {
         present.range_from(last, which),
         orders.dates,
     )
-    nav_labels = chart.labels
-    nav_names = chart.names
-    nav_vals = chart.vals
     nav_decimals = chart.decimals
-    stat_texts = present.stat_cells(s, ack)
-    signal_cells = present.signal_cells(orders.dates, orders.sides)
+    set_lists(
+        ChartData { labels: take(chart.labels), names: take(chart.names), vals: take(chart.vals) },
+        present.stat_cells(s, ack),
+        present.signal_cells(orders.dates, orders.sides),
+    )
     scheme_name = name_for(code)
     scheme_line = ""
     if bars == 0 {
@@ -885,7 +861,7 @@ fn add_watch(code: string) {
     if find_str(watch_codes, code) >= 0 {
         return
     }
-    watch_codes = push_str(watch_codes, code)
+    push(watch_codes, code)
     save_watch()
     ensure_cache(code)
     rerank()
@@ -947,25 +923,8 @@ fn scheme_dormant_text() -> string {
     return scheme_dormant
 }
 
-fn chart_labels() -> []string {
-    return nav_labels
-}
-
-fn chart_vals() -> []int {
-    return nav_vals
-}
-
-fn chart_names() -> []string {
-    return nav_names
-}
-
 fn chart_decimals() -> int {
     return nav_decimals
-}
-
-/** *Label, value, caption triples for the stat cards. */
-fn stat_cells() -> []string {
-    return stat_texts
 }
 
 fn focus_state() -> int {
@@ -977,10 +936,6 @@ fn focus_state() -> int {
 
 fn focused() -> string {
     return focus_code
-}
-
-fn history_cells() -> []string {
-    return signal_cells
 }
 
 fn gap_open() -> bool {
@@ -1011,7 +966,7 @@ fn acknowledge() {
         if at < 0 {
             return
         }
-        cache_ack = put_int(cache_ack, at, 1)
+        put_int(&mut cache_ack, at, 1)
         rerank()
         publish_scheme(code)
         bump_load()
@@ -1025,6 +980,9 @@ fn start() {
     gen = zeus.signal(0)
     scheme_gen = zeus.signal(0)
     scheme_view = zeus.signal(empty_scheme_view())
+    scheme_chart = zeus.signal(ChartData { labels: []string {}, names: []string {}, vals: []int {} })
+    scheme_stats = zeus.signal([]string {})
+    scheme_signals = zeus.signal([]string {})
     search_view = zeus.signal(FundSearch { state: 0, query: "", total: 0, hits: []FundHit {} })
     holdings_view = zeus.signal(RowList { down: false, rows: []CodeRow {} })
     ranks_view = zeus.signal(RowList { down: false, rows: []CodeRow {} })

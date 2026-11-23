@@ -4,16 +4,16 @@
 // in a plain fn and, through monomorphization, in a generic one.
 import "std:fmt"
 
-fn apply<T>(xs: []T, f: fn(T) -> int) -> int {
+fn apply<T>(xs: &[]T, f: fn(T) -> int) -> int {
     return f(xs[0])
 }
 
-fn plain(xs: []string, key: fn(int) -> int) -> int {
+fn plain(xs: &[]string, key: fn(int) -> int) -> int {
     let k = fn(t: string) -> int { return key(t.len) }
     return apply(xs, k)
 }
 
-fn generic<T>(xs: []T, key: fn(T) -> int) -> int {
+fn generic<T>(xs: &[]T, key: fn(T) -> int) -> int {
     let k = fn(t: T) -> int { return key(t) + 1 }
     return apply(xs, k)
 }

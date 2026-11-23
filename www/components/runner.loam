@@ -132,6 +132,28 @@ struct RnNode {
     line: int,
 }
 
+/** *A node's scalars, read out by value: the tree stays the one owner of */
+/** *`kids`, read in place (`p.nodes[n].kids[i]`). */
+struct RnView {
+    kind: int,
+    a: int,
+    b: int,
+    c: int,
+    n: i64,
+    f: f64,
+    s: string,
+    nk: int,
+    line: int,
+}
+
+fn node_view(p: &Runner, n: int) -> RnView {
+    let nd = &p.nodes[n]
+    return RnView {
+        kind: nd.kind, a: nd.a, b: nd.b, c: nd.c, n: nd.n, f: nd.f, s: nd.s,
+        nk: nd.kids.len, line: nd.line,
+    }
+}
+
 struct RnFunc {
     name: string,
     params: []string,
@@ -1615,7 +1637,7 @@ fn parse_struct_lit(p: &mut Runner) -> int {
 
 /** *Parse `src` as one expression, for an interpolation hole. */
 fn parse_hole(p: &mut Runner, src: string, line: int) -> int {
-    let saved_toks = p.toks
+    let saved_toks = take(p.toks)
     let saved_tp = p.tp
     let saved_ns = p.no_struct
     let sub = lex(p, src, line)
@@ -1714,14 +1736,16 @@ fn deep_copy(p: &mut Runner, v: RnVal, depth: int) -> RnVal {
     if depth > 32 {
         return rerr(p, "the value is nested too deeply")
     }
-    let src = p.heap[v.h]
-    let h = alloc(p, src.tname)
+    let h = alloc(p, p.heap[v.h].tname)
     if h < 0 {
         return v_unit()
     }
-    p.heap[h].names = src.names
-    for i in 0..src.items.len {
-        let item = deep_copy(p, src.items[i], depth + 1)
+    // By index: `alloc` and the nested copies grow the heap.
+    for i in 0..p.heap[v.h].names.len {
+        push(p.heap[h].names, p.heap[v.h].names[i])
+    }
+    for i in 0..p.heap[v.h].items.len {
+        let item = deep_copy(p, p.heap[v.h].items[i], depth + 1)
         push(p.heap[h].items, item)
     }
     return v_ref(v.kind, h)
@@ -1770,16 +1794,15 @@ fn render(p: &mut Runner, v: RnVal, depth: int) -> string {
     if depth > 6 || v.h < 0 {
         return "..."
     }
-    let o = p.heap[v.h]
     let mut parts = []string {}
-    for i in 0..o.items.len {
-        let item = o.items[i]
+    for i in 0..p.heap[v.h].items.len {
+        let item = p.heap[v.h].items[i]
         let mut text = render(p, item, depth + 1)
         if item.kind == K_STR && depth >= 0 {
             text = "\"{{text}}\""
         }
         if v.kind == K_STRUCT {
-            text = "{{o.names[i]}}: {{text}}"
+            text = "{{p.heap[v.h].names[i]}}: {{text}}"
         }
         push(parts, text)
     }
@@ -1787,10 +1810,10 @@ fn render(p: &mut Runner, v: RnVal, depth: int) -> string {
     if v.kind == K_ARR {
         return "[{{body}}]"
     }
-    if o.items.len == 0 {
-        return "{{o.tname}} {}"
+    if p.heap[v.h].items.len == 0 {
+        return "{{p.heap[v.h].tname}} {}"
     }
-    return "{{o.tname}} { {{body}} }"
+    return "{{p.heap[v.h].tname}} { {{body}} }"
 }
 
 fn emit(p: &mut Runner, s: string) {
@@ -1836,7 +1859,7 @@ fn find_cap(p: &mut Runner, name: string) -> int {
     if p.caps < 0 {
         return -1
     }
-    let names = p.heap[p.caps].names
+    let names = &p.heap[p.caps].names
     let mut i = names.len - 1
     while i >= 0 {
         if names[i] == name {
@@ -1979,13 +2002,11 @@ fn same(p: &mut Runner, l: RnVal, r: RnVal) -> bool {
         return true
     }
     if is_agg(l) {
-        let a = p.heap[l.h]
-        let b = p.heap[r.h]
-        if a.items.len != b.items.len {
+        if p.heap[l.h].items.len != p.heap[r.h].items.len {
             return false
         }
-        for i in 0..a.items.len {
-            if !same(p, a.items[i], b.items[i]) {
+        for i in 0..p.heap[l.h].items.len {
+            if !same(p, p.heap[l.h].items[i], p.heap[r.h].items[i]) {
                 return false
             }
         }
@@ -2086,7 +2107,7 @@ fn eval(p: &mut Runner, node: int) -> RnVal {
 }
 
 fn eval_node(p: &mut Runner, node: int) -> RnVal {
-    let nd = p.nodes[node]
+    let nd = node_view(p, node)
     let k = nd.kind
     if k == N_INT {
         return v_int(nd.n)
@@ -2108,8 +2129,8 @@ fn eval_node(p: &mut Runner, node: int) -> RnVal {
     }
     if k == N_INTERP {
         let mut parts = []string {}
-        for i in 0..nd.kids.len {
-            let v = eval(p, nd.kids[i])
+        for i in 0..nd.nk {
+            let v = eval(p, p.nodes[node].kids[i])
             if p.err != "" {
                 return v_unit()
             }
@@ -2174,8 +2195,8 @@ fn eval_node(p: &mut Runner, node: int) -> RnVal {
     }
     if k == N_ARRAY {
         let h = alloc(p, "")
-        for i in 0..nd.kids.len {
-            let v = eval_owned(p, nd.kids[i])
+        for i in 0..nd.nk {
+            let v = eval_owned(p, p.nodes[node].kids[i])
             if p.err != "" {
                 return v_unit()
             }
@@ -2184,13 +2205,13 @@ fn eval_node(p: &mut Runner, node: int) -> RnVal {
         return v_ref(K_ARR, h)
     }
     if k == N_STRUCT {
-        return eval_struct(p, nd)
+        return eval_struct(p, node)
     }
     if k == N_LAMBDA {
         return make_closure(p, int(nd.n))
     }
     if k == N_FIELD {
-        return eval_field(p, nd)
+        return eval_field(p, node)
     }
     if k == N_INDEX {
         let base = eval(p, nd.a)
@@ -2218,10 +2239,10 @@ fn eval_node(p: &mut Runner, node: int) -> RnVal {
         return p.heap[base.h].items[i]
     }
     if k == N_CALL {
-        return eval_call(p, nd)
+        return eval_call(p, node)
     }
     if k == N_METHOD {
-        return eval_method(p, nd)
+        return eval_method(p, node)
     }
     if k == N_CAST {
         let v = eval(p, nd.a)
@@ -2230,23 +2251,23 @@ fn eval_node(p: &mut Runner, node: int) -> RnVal {
     return rerr(p, "that is not an expression")
 }
 
-fn eval_struct(p: &mut Runner, nd: RnNode) -> RnVal {
+fn eval_struct(p: &mut Runner, node: int) -> RnVal {
+    let nd = node_view(p, node)
     let ti = find_type(p, nd.s)
     if ti < 0 {
         return rerr(p, "unknown struct {{nd.s}}")
     }
-    let ty = p.types[ti]
     let mut vals = []RnVal {}
     let mut got = []bool {}
-    for i in 0..ty.fields.len {
+    for i in 0..p.types[ti].fields.len {
         push(vals, v_unit())
         push(got, false)
     }
-    for i in 0..nd.kids.len {
-        let fi = p.nodes[nd.kids[i]]
+    for i in 0..nd.nk {
+        let fi = node_view(p, p.nodes[node].kids[i])
         let mut slot = -1
-        for j in 0..ty.fields.len {
-            if ty.fields[j] == fi.s {
+        for j in 0..p.types[ti].fields.len {
+            if p.types[ti].fields[j] == fi.s {
                 slot = j
             }
         }
@@ -2263,16 +2284,19 @@ fn eval_struct(p: &mut Runner, nd: RnNode) -> RnVal {
             return v_unit()
         }
     }
-    for i in 0..ty.fields.len {
+    for i in 0..p.types[ti].fields.len {
         if !got[i] {
-            return rerr(p, "{{nd.s}} literal is missing field {{ty.fields[i]}}")
+            return rerr(p, "{{nd.s}} literal is missing field {{p.types[ti].fields[i]}}")
         }
     }
     let h = alloc(p, nd.s)
     if h < 0 {
         return v_unit()
     }
-    p.heap[h].names = ty.fields
+    // The object keeps its own field names: the type declaration owns its list.
+    for i in 0..p.types[ti].fields.len {
+        push(p.heap[h].names, p.types[ti].fields[i])
+    }
     p.heap[h].items = vals
     return v_ref(K_STRUCT, h)
 }
@@ -2286,9 +2310,12 @@ fn make_closure(p: &mut Runner, index: int) -> RnVal {
         return v_unit()
     }
     if p.caps >= 0 {
-        let outer = p.heap[p.caps]
-        p.heap[h].names = outer.names
-        p.heap[h].items = outer.items
+        // The new env starts as its own copy of the outer one.
+        let outer = p.caps
+        for i in 0..p.heap[outer].names.len {
+            push(p.heap[h].names, p.heap[outer].names[i])
+            push(p.heap[h].items, p.heap[outer].items[i])
+        }
     }
     for i in p.base..p.vars.len {
         push(p.heap[h].names, p.vars[i].name)
@@ -2297,12 +2324,13 @@ fn make_closure(p: &mut Runner, index: int) -> RnVal {
     return v_fn(index, h)
 }
 
-fn eval_field(p: &mut Runner, nd: RnNode) -> RnVal {
-    let an = p.nodes[nd.a]
+fn eval_field(p: &mut Runner, node: int) -> RnVal {
+    let nd = node_view(p, node)
+    let an = node_view(p, nd.a)
     if an.kind == N_NAME && !is_var(p, an.s) {
         let ei = find_enum(p, an.s)
         if ei >= 0 {
-            let members = p.enums[ei].members
+            let members = &p.enums[ei].members
             for i in 0..members.len {
                 if members[i] == nd.s {
                     return v_enum("{{an.s}}.{{nd.s}}", i)
@@ -2328,13 +2356,12 @@ fn eval_field(p: &mut Runner, nd: RnNode) -> RnVal {
         }
     }
     if base.kind == K_STRUCT {
-        let o = p.heap[base.h]
-        for i in 0..o.names.len {
-            if o.names[i] == nd.s {
-                return o.items[i]
+        for i in 0..p.heap[base.h].names.len {
+            if p.heap[base.h].names[i] == nd.s {
+                return p.heap[base.h].items[i]
             }
         }
-        return rerr(p, "{{o.tname}} has no field {{nd.s}}")
+        return rerr(p, "{{p.heap[base.h].tname}} has no field {{nd.s}}")
     }
     return rerr(p, "a {{kind_name(base.kind)}} has no field {{nd.s}}")
 }
@@ -2394,12 +2421,14 @@ struct RnArgs {
     nodes: []int,
 }
 
-fn eval_args(p: &mut Runner, kids: []int) -> RnArgs {
+/** *Evaluate the kids of `node` in order. */
+fn eval_args(p: &mut Runner, node: int) -> RnArgs {
     let mut a = RnArgs { vals: []RnVal {}, nodes: []int {} }
-    for i in 0..kids.len {
-        let v = eval(p, kids[i])
+    for i in 0..p.nodes[node].kids.len {
+        let kid = p.nodes[node].kids[i]
+        let v = eval(p, kid)
         push(a.vals, v)
-        push(a.nodes, kids[i])
+        push(a.nodes, kid)
         if p.err != "" {
             return a
         }
@@ -2407,19 +2436,20 @@ fn eval_args(p: &mut Runner, kids: []int) -> RnArgs {
     return a
 }
 
-fn eval_call(p: &mut Runner, nd: RnNode) -> RnVal {
-    let callee = p.nodes[nd.a]
+fn eval_call(p: &mut Runner, node: int) -> RnVal {
+    let nd = node_view(p, node)
+    let callee = node_view(p, nd.a)
     if callee.kind == N_NAME && !is_var(p, callee.s) && find_fn(p, callee.s) < 0 {
         let name = callee.s
         if find_use(p, name) < 0 {
-            let args = eval_args(p, nd.kids)
+            let args = eval_args(p, node)
             if p.err != "" {
                 return v_unit()
             }
             return call_module(p, -find_use(p, name), name, name, args.vals)
         }
         if is_builtin(name) {
-            let args = eval_args(p, nd.kids)
+            let args = eval_args(p, node)
             if p.err != "" {
                 return v_unit()
             }
@@ -2436,7 +2466,7 @@ fn eval_call(p: &mut Runner, nd: RnNode) -> RnVal {
     if f.kind != K_FN {
         return rerr(p, "a {{kind_name(f.kind)}} is not callable")
     }
-    let args = eval_args(p, nd.kids)
+    let args = eval_args(p, node)
     if p.err != "" {
         return v_unit()
     }
@@ -2453,7 +2483,7 @@ fn is_builtin(name: string) -> bool {
     return name == "i64" || name == "i32" || name == "f64" || name == "f32" || name == "u8"
 }
 
-fn call_builtin(p: &mut Runner, name: string, args: []RnVal) -> RnVal {
+fn call_builtin(p: &mut Runner, name: string, args: &[]RnVal) -> RnVal {
     if name == "push" {
         if args.len != 2 || args[0].kind != K_ARR {
             return rerr(p, "push wants an array and a value")
@@ -2493,13 +2523,12 @@ fn call_builtin(p: &mut Runner, name: string, args: []RnVal) -> RnVal {
         if args.len != 1 || args[0].kind != K_ARR {
             return rerr(p, "string_from_bytes wants an array of bytes")
         }
-        let items = p.heap[args[0].h].items
         let mut bytes = []int {}
-        for i in 0..items.len {
-            if items[i].kind != K_INT || items[i].n < i64(0) || items[i].n > i64(255) {
+        for i in 0..p.heap[args[0].h].items.len {
+            if p.heap[args[0].h].items[i].kind != K_INT || p.heap[args[0].h].items[i].n < i64(0) || p.heap[args[0].h].items[i].n > i64(255) {
                 return rerr(p, "string_from_bytes wants bytes 0..255")
             }
-            push(bytes, int(items[i].n))
+            push(bytes, int(p.heap[args[0].h].items[i].n))
         }
         return v_str(string_from_bytes(bytes))
     }
@@ -2510,10 +2539,9 @@ fn call_builtin(p: &mut Runner, name: string, args: []RnVal) -> RnVal {
 }
 
 fn call_fn(p: &mut Runner, index: int, caps: int, args: RnArgs) -> RnVal {
-    let f = p.fns[index]
-    let label = if f.name == "" { "the closure" } else { f.name }
-    if args.vals.len != f.params.len {
-        return rerr(p, "{{label}} takes {{f.params.len}} argument(s), got {{args.vals.len}}")
+    let label = if p.fns[index].name == "" { "the closure" } else { p.fns[index].name }
+    if args.vals.len != p.fns[index].params.len {
+        return rerr(p, "{{label}} takes {{p.fns[index].params.len}} argument(s), got {{args.vals.len}}")
     }
     if p.calls >= CALL_MAX {
         return rerr(p, "call depth passed {{CALL_MAX}}: is the recursion missing a base case?")
@@ -2525,15 +2553,15 @@ fn call_fn(p: &mut Runner, index: int, caps: int, args: RnArgs) -> RnVal {
     p.calls += 1
     p.base = mark
     p.caps = caps
-    for i in 0..f.params.len {
-        bind(p, f.params[i], args.vals[i], f.refs[i])
+    for i in 0..p.fns[index].params.len {
+        bind(p, p.fns[index].params[i], args.vals[i], p.fns[index].refs[i])
     }
     let mut result = v_unit()
-    if f.expr_body {
-        result = eval(p, f.body)
+    if p.fns[index].expr_body {
+        result = eval(p, p.fns[index].body)
     } else {
         p.has_last = false
-        let flow = exec_block(p, f.body)
+        let flow = exec_block(p, p.fns[index].body)
         if flow == F_RETURN {
             result = p.ret
         } else if flow == F_NEXT && p.has_last {
@@ -2545,8 +2573,8 @@ fn call_fn(p: &mut Runner, index: int, caps: int, args: RnArgs) -> RnVal {
     // `&mut` parameters write back to the caller's place.
     let mut outs = []RnVal {}
     let mut out_nodes = []int {}
-    for i in 0..f.params.len {
-        if f.refs[i] && i < args.nodes.len && args.nodes[i] >= 0 && mark + i < p.vars.len {
+    for i in 0..p.fns[index].params.len {
+        if p.fns[index].refs[i] && i < args.nodes.len && args.nodes[i] >= 0 && mark + i < p.vars.len {
             push(outs, p.vars[mark + i].val)
             push(out_nodes, args.nodes[i])
         }
@@ -2568,13 +2596,14 @@ fn call_fn(p: &mut Runner, index: int, caps: int, args: RnArgs) -> RnVal {
     return result
 }
 
-fn eval_method(p: &mut Runner, nd: RnNode) -> RnVal {
-    let recv = p.nodes[nd.a]
+fn eval_method(p: &mut Runner, node: int) -> RnVal {
+    let nd = node_view(p, node)
+    let recv = node_view(p, nd.a)
     let name = nd.s
     if recv.kind == N_NAME && !is_var(p, recv.s) {
         let kind = find_use(p, recv.s)
         if kind > 0 {
-            let args = eval_args(p, nd.kids)
+            let args = eval_args(p, node)
             if p.err != "" {
                 return v_unit()
             }
@@ -2589,18 +2618,17 @@ fn eval_method(p: &mut Runner, nd: RnNode) -> RnVal {
         return v_unit()
     }
     if v.kind == K_STRUCT {
-        let o = p.heap[v.h]
-        for i in 0..o.names.len {
-            if o.names[i] == name && o.items[i].kind == K_FN {
-                let args = eval_args(p, nd.kids)
+        for i in 0..p.heap[v.h].names.len {
+            if p.heap[v.h].names[i] == name && p.heap[v.h].items[i].kind == K_FN {
+                let args = eval_args(p, node)
                 if p.err != "" {
                     return v_unit()
                 }
-                return call_fn(p, int(o.items[i].n), o.items[i].h, args)
+                return call_fn(p, int(p.heap[v.h].items[i].n), p.heap[v.h].items[i].h, args)
             }
         }
     }
-    let rest = eval_args(p, nd.kids)
+    let rest = eval_args(p, node)
     if p.err != "" {
         return v_unit()
     }
@@ -2661,7 +2689,7 @@ fn math_fn(n: string) -> bool {
     return n == "floor" || n == "ceil" || n == "round" || n == "trunc"
 }
 
-fn want_args(p: &mut Runner, args: []RnVal, kinds: string, what: string) -> bool {
+fn want_args(p: &mut Runner, args: &[]RnVal, kinds: string, what: string) -> bool {
     if args.len != kinds.len {
         rerr(p, "{{what}} takes {{kinds.len}} argument(s), got {{args.len}}")
         return false
@@ -2699,7 +2727,7 @@ fn str_array(p: &mut Runner, items: []string) -> RnVal {
     return v_ref(K_ARR, h)
 }
 
-fn call_module(p: &mut Runner, kind: int, alias: string, name: string, args: []RnVal) -> RnVal {
+fn call_module(p: &mut Runner, kind: int, alias: string, name: string, args: &[]RnVal) -> RnVal {
     let what = "{{alias}}.{{name}}"
     if kind == MOD_FMT {
         return call_fmt(p, name, what, args)
@@ -2713,7 +2741,7 @@ fn call_module(p: &mut Runner, kind: int, alias: string, name: string, args: []R
     return rerr(p, "unknown module {{alias}}")
 }
 
-fn call_fmt(p: &mut Runner, name: string, what: string, args: []RnVal) -> RnVal {
+fn call_fmt(p: &mut Runner, name: string, what: string, args: &[]RnVal) -> RnVal {
     if name == "println" {
         let mut parts = []string {}
         for i in 0..args.len {
@@ -2766,7 +2794,7 @@ fn call_fmt(p: &mut Runner, name: string, what: string, args: []RnVal) -> RnVal 
     return rerr(p, "fmt has no {{name}}")
 }
 
-fn call_str(p: &mut Runner, name: string, what: string, args: []RnVal) -> RnVal {
+fn call_str(p: &mut Runner, name: string, what: string, args: &[]RnVal) -> RnVal {
     if name == "len" {
         if !want_args(p, args, "s", what) {
             return v_unit()
@@ -2910,20 +2938,20 @@ fn call_str(p: &mut Runner, name: string, what: string, args: []RnVal) -> RnVal 
         if !want_args(p, args, "as", what) {
             return v_unit()
         }
-        let items = p.heap[args[0].h].items
+        let arr = args[0].h
         let mut parts = []string {}
-        for i in 0..items.len {
-            if items[i].kind != K_STR {
+        for i in 0..p.heap[arr].items.len {
+            if p.heap[arr].items[i].kind != K_STR {
                 return rerr(p, "{{what}} wants an array of strings")
             }
-            push(parts, items[i].s)
+            push(parts, p.heap[arr].items[i].s)
         }
         return v_str(str.join(parts, args[1].s))
     }
     return rerr(p, "str has no {{name}} in the browser runner")
 }
 
-fn all_int(args: []RnVal) -> bool {
+fn all_int(args: &[]RnVal) -> bool {
     for i in 0..args.len {
         if args[i].kind != K_INT {
             return false
@@ -2932,7 +2960,7 @@ fn all_int(args: []RnVal) -> bool {
     return true
 }
 
-fn call_math(p: &mut Runner, name: string, what: string, args: []RnVal) -> RnVal {
+fn call_math(p: &mut Runner, name: string, what: string, args: &[]RnVal) -> RnVal {
     if name == "abs" {
         if !want_args(p, args, "n", what) {
             return v_unit()
@@ -3016,12 +3044,11 @@ fn tick(p: &mut Runner) -> bool {
 }
 
 fn exec_block(p: &mut Runner, node: int) -> int {
-    let kids = p.nodes[node].kids
     let mark = p.vars.len
     let mut flow = F_NEXT
     p.has_last = false
-    for i in 0..kids.len {
-        flow = exec_stmt(p, kids[i])
+    for i in 0..p.nodes[node].kids.len {
+        flow = exec_stmt(p, p.nodes[node].kids[i])
         if flow != F_NEXT {
             break
         }
@@ -3034,7 +3061,7 @@ fn exec_block(p: &mut Runner, node: int) -> int {
 }
 
 fn exec_if(p: &mut Runner, node: int) -> int {
-    let nd = p.nodes[node]
+    let nd = node_view(p, node)
     let c = eval(p, nd.a)
     let yes = truthy(p, c, "if")
     if p.err != "" {
@@ -3057,7 +3084,7 @@ fn exec_if(p: &mut Runner, node: int) -> int {
 fn place_root(p: &mut Runner, node: int) -> int {
     let mut n = node
     while n >= 0 {
-        let nd = p.nodes[n]
+        let nd = node_view(p, n)
         if nd.kind == N_NAME {
             return n
         }
@@ -3103,7 +3130,7 @@ fn assign(p: &mut Runner, target: int, v: RnVal, checked: bool) {
     if !checked && !check_mutable(p, target) {
         return
     }
-    let nd = p.nodes[target]
+    let nd = node_view(p, target)
     if nd.kind == N_NAME {
         let l = find_local(p, nd.s)
         if l >= 0 {
@@ -3127,9 +3154,8 @@ fn assign(p: &mut Runner, target: int, v: RnVal, checked: bool) {
             rerr(p, "a {{kind_name(base.kind)}} has no field {{nd.s}}")
             return
         }
-        let names = p.heap[base.h].names
-        for i in 0..names.len {
-            if names[i] == nd.s {
+        for i in 0..p.heap[base.h].names.len {
+            if p.heap[base.h].names[i] == nd.s {
                 p.heap[base.h].items[i] = v
                 return
             }
@@ -3174,7 +3200,7 @@ fn exec_stmt(p: &mut Runner, node: int) -> int {
     if !tick(p) {
         return F_ERR
     }
-    let nd = p.nodes[node]
+    let nd = node_view(p, node)
     p.line = nd.line
     let k = nd.kind
     if k != N_IF && k != N_BLOCK {
@@ -3304,27 +3330,28 @@ fn exec_stmt(p: &mut Runner, node: int) -> int {
         return F_RETURN
     }
     if k == N_SWITCH {
-        return exec_switch(p, nd)
+        return exec_switch(p, node)
     }
     rerr(p, "that is not a statement")
     return F_ERR
 }
 
-fn exec_switch(p: &mut Runner, nd: RnNode) -> int {
+fn exec_switch(p: &mut Runner, node: int) -> int {
+    let nd = node_view(p, node)
     let subject = eval(p, nd.a)
     if p.err != "" {
         return F_ERR
     }
     let mut fallback = -1
-    for i in 0..nd.kids.len {
-        let c = p.nodes[nd.kids[i]]
+    for i in 0..nd.nk {
+        let c = node_view(p, p.nodes[node].kids[i])
         if c.n != i64(0) {
             fallback = c.a
             continue
         }
-        for j in 0..c.kids.len {
+        for j in 0..c.nk {
             p.line = c.line
-            let pat = eval(p, c.kids[j])
+            let pat = eval(p, p.nodes[p.nodes[node].kids[i]].kids[j])
             if p.err != "" {
                 return F_ERR
             }
@@ -3422,7 +3449,7 @@ fn run_source(src: string) -> RunResult {
     }
     // Top-level statements run in order; a top-level let is a global.
     for i in 0..top.len {
-        let nd = p.nodes[top[i]]
+        let nd = node_view(p, top[i])
         if nd.kind == N_LET {
             p.line = nd.line
             let v = eval_owned(p, nd.a)

@@ -80,12 +80,12 @@ fn main() {
 
     // Optional models: a Grok key file goes to api.x.ai; a model name file
     // asks a local Ollama; without either the agent answers offline.
-    let key = trim_tail(watcher.gi_read_file(KEY_FILE))
+    let key = trim_tail(sys.read_file(KEY_FILE))
     let mut p = agent.grok_pipeline(key)
     if key.len > 0 {
         fmt.println("grok key loaded from", KEY_FILE, "- questions go to api.x.ai")
     } else {
-        let local_model = trim_tail(watcher.gi_read_file(MODEL_FILE))
+        let local_model = trim_tail(sys.read_file(MODEL_FILE))
         if local_model.len > 0 {
             p = agent.ollama_pipeline(local_model)
             fmt.println(

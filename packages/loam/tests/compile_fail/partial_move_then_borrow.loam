@@ -1,0 +1,11 @@
+// A value whose field moved out cannot be borrowed whole.
+struct S {
+    b: Box<int>,
+    n: int,
+}
+
+fn main() {
+    let s = S { b: Box::new(1), n: 2 }
+    let b = s.b
+    let r = &s
+}

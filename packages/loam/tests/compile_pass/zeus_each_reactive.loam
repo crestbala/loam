@@ -21,7 +21,7 @@ fn main() {
     zui.push_item(names, "B")
     zeus.snapshot(240, 160, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Each(names.get(), Row)
+            zui.Each(names, Row)
         }
     })
     // The list reacts to the signal without a manual rebuild.

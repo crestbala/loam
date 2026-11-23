@@ -2826,7 +2826,7 @@ fn store_sig(id: int, value: int) {
 /** *Signal writes `note_write` attributed to their own nodes, ever. A nested */
 /** *write that was attributed lets the outer write count as attributed too. */
 let mut targeted_writes: int = 0
-/** *Hosts queued through a `computed` the write made stale (`Each(xs.get(), ...)` */
+/** *Hosts queued through a `computed` the write made stale (`Each(xs, ...)` */
 /** *binds its host to that computed, not to `xs`), counted by the memo hook. */
 let mut memo_host_hits: int = 0
 

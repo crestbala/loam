@@ -97,7 +97,7 @@ fn sources_in(dir: string) -> []string {
 /** *The path a registration id stands for. The watcher keeps no state, so the */
 /** *id-to-path table is kept here — which is the point of the seam being four */
 /** *syscalls and nothing else. */
-fn path_of(id: int, paths: []string, ids: []int) -> string {
+fn path_of(id: int, paths: &[]string, ids: &[]int) -> string {
     for i in 0..ids.len {
         if ids[i] == id {
             return paths[i]
@@ -106,7 +106,7 @@ fn path_of(id: int, paths: []string, ids: []int) -> string {
     return ""
 }
 
-fn already(hits: []string, p: string) -> int {
+fn already(hits: &[]string, p: string) -> int {
     for i in 0..hits.len {
         if hits[i] == p {
             return 1
@@ -117,7 +117,7 @@ fn already(hits: []string, p: string) -> int {
 
 /** *What one event means, as paths: the file itself, or — when the kernel named */
 /** *the directory it holds a registration for — the sources now in it. */
-fn meaning(root_id: int, id: int, paths: []string, ids: []int) -> []string {
+fn meaning(root_id: int, id: int, paths: &[]string, ids: &[]int) -> []string {
     let mut out = []string {}
     let p = path_of(id, paths, ids)
     if p == "" {
@@ -136,7 +136,7 @@ fn meaning(root_id: int, id: int, paths: []string, ids: []int) -> []string {
 
 /** *Wait for a burst and print what it named. `wait_ms` is bounded rather than */
 /** *zero because the kernel updates the knote, not the write. */
-fn report(h: int, root_id: int, paths: []string, ids: []int, label: string, wait_ms: int) {
+fn report(h: int, root_id: int, paths: &[]string, ids: &[]int, label: string, wait_ms: int) {
     let mut hits = []string {}
     let mut ev = sys.watch_next(h, wait_ms)
     while ev != 0 {

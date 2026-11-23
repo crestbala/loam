@@ -247,9 +247,9 @@ fn Playground() -> Node {
             zui.Show(when = out.get().len > 0) {
                 zeus.Box(style = Style(direction = Direction.Column, width = pct(100))) {
                     zui.Each(
-                        fn() -> []string {
+                        zeus.computed(fn() -> []string {
                             return lines_of(out.get())
-                        },
+                        }),
                         fn(i: int, line: string) -> Node {
                             return OutLine(line, zeus.ink())
                         },

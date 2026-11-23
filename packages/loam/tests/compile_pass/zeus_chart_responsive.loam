@@ -74,11 +74,9 @@ fn hover_dot(d: int, w: int) {
 
 fn main() {
     zeus.window("chart responsive", W, H)
-    let labs = []string { "Jan", "Feb", "Mar", "Apr", "May", "Jun" }
-    let vals = []int { 120, 180, 150, 210, 170, 240 }
     zeus.root(zui.Page() {
         zui.Card() {
-            zui.LineChart(labs, []string { "Visits" }, vals, 850, 216)
+            zui.LineChart([]string { "Jan", "Feb", "Mar", "Apr", "May", "Jun" }, []string { "Visits" }, []int { 120, 180, 150, 210, 170, 240 }, 850, 216)
         }
     })
     zeus.pump_frame()
@@ -141,7 +139,7 @@ fn main() {
     // back to its 850 dp estimate, and a bar chart keeps positive bars.
     zeus.root(zui.Page() {
         zui.Card() {
-            zui.BarChart(labs, []string { "Visits" }, vals, 850, 216)
+            zui.BarChart([]string { "Jan", "Feb", "Mar", "Apr", "May", "Jun" }, []string { "Visits" }, []int { 120, 180, 150, 210, 170, 240 }, 850, 216)
         }
     })
     zeus.pump_frame()
@@ -154,7 +152,7 @@ fn main() {
     }
     zeus.root(zui.Page() {
         zui.Card() {
-            zui.LineChart(labs, []string { "Visits" }, vals, 850, 216)
+            zui.LineChart([]string { "Jan", "Feb", "Mar", "Apr", "May", "Jun" }, []string { "Visits" }, []int { 120, 180, 150, 210, 170, 240 }, 850, 216)
         }
     })
     zeus.pump_frame()

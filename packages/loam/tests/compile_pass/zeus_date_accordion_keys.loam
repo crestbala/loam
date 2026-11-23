@@ -101,12 +101,12 @@ fn main() {
 
     // Accordion: focus moves between headers; the open item stays put.
     let open = zeus.signal(-1)
-    let mut rows = []AccordionRow {}
-    push(rows, AccordionRow { title: "One", body: "first body" })
-    push(rows, AccordionRow { title: "Two", body: "second body" })
-    push(rows, AccordionRow { title: "Three", body: "third body" })
     zeus.root(zui.Page() {
-        zui.Accordion(open, items = rows)
+        zui.Accordion(open, items = []AccordionRow {
+            AccordionRow { title: "One", body: "first body" },
+            AccordionRow { title: "Two", body: "second body" },
+            AccordionRow { title: "Three", body: "third body" },
+        })
     })
     zeus.pump_frame()
     zeus.engine_layout(480, 640)

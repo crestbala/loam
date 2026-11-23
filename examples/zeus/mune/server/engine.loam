@@ -185,10 +185,10 @@ fn generate(
     tempo: int,
     pitch: int,
     voices: int,
-    inst_on: []int,
-    inst_lvl: []int,
-    fx_on: []int,
-    fx_amt: []int
+    inst_on: &[]int,
+    inst_lvl: &[]int,
+    fx_on: &[]int,
+    fx_amt: &[]int
 ) -> string {
     if run_phase != PH_IDLE {
         return "A piece is already being made."
@@ -244,10 +244,10 @@ fn build_sound(
     tempo: int,
     pitch: int,
     voices: int,
-    i: []int,
-    l: []int,
-    f: []int,
-    a: []int
+    i: &[]int,
+    l: &[]int,
+    f: &[]int,
+    a: &[]int
 ) -> Sound {
     return Sound {
         style: style, energy: energy, length_ix: length, tempo: tempo,
@@ -267,23 +267,23 @@ fn build_sound(
     }
 }
 
-fn on(xs: []int, i: int) -> bool {
+fn on(xs: &[]int, i: int) -> bool {
     return pick(xs, i, 0) != 0
 }
 
-fn lvl(xs: []int, i: int) -> int {
+fn lvl(xs: &[]int, i: int) -> int {
     return pick(xs, i, 70)
 }
 
 /** *The effect amount `i`, 0 when the effect is off. */
-fn fx_amt(on_xs: []int, a: []int, i: int) -> int {
+fn fx_amt(on_xs: &[]int, a: &[]int, i: int) -> int {
     if i >= on_xs.len || on_xs[i] == 0 {
         return 0
     }
     return pick(a, i, 0)
 }
 
-fn pick(xs: []int, i: int, d: int) -> int {
+fn pick(xs: &[]int, i: int, d: int) -> int {
     if i < 0 || i >= xs.len {
         return d
     }
@@ -428,18 +428,20 @@ fn step_analyze() {
 
 fn finish_analyze() {
     let n = sources.len
-    let mut heard = []Heard {}
+    let mut onsets = []int {}
+    let mut bpm_c = []int {}
     for i in 0..n {
-        push(heard, sources[i].heard)
+        push(onsets, sources[i].heard.onsets)
+        push(bpm_c, sources[i].heard.bpm_c)
     }
-    let rs = arrange.roles_for(heard)
+    let rs = arrange.roles_by(&onsets, &bpm_c)
     for i in 0..n {
         sources[i].role = rs[i]
     }
     after_listen()
 }
 
-fn free_phrases(s: Source) -> int {
+fn free_phrases(s: &Source) -> int {
     let mut n = 0
     for p in 0..s.heard.ph_voice.len {
         let v = s.heard.ph_voice[p]
@@ -554,11 +556,10 @@ fn render() {
 
 /** *Write the next voices, then start the render once the last is written. */
 fn step_voices() {
-    let g = render_graph
-    let n = g.voice_path.len
+    let n = render_graph.voice_path.len
     let t0 = async.now_ms()
     while voicing_at < n {
-        if graph.render_voice(render_score, render_snd, g, session, voicing_at) != 0 {
+        if graph.render_voice(render_score, render_snd, render_graph, session, voicing_at) != 0 {
             errored("Could not write the instruments.")
             return
         }
@@ -577,8 +578,6 @@ fn step_voices() {
 
 /** *The voices are on disk: write the render job and start ffmpeg. */
 fn launch_render() {
-    let sc = render_score
-    let g = render_graph
     let n = take_n + 1
     let out = files.take_wav(n)
     files.drop_take(n)
@@ -587,14 +586,14 @@ fn launch_render() {
     let script = "{{session}}/render.sh"
     if sys.write_file(
         script,
-        jobs.render_script(session, g.inputs, out, files.take_peaks(n)),
+        jobs.render_script(session, render_graph.inputs, out, files.take_peaks(n)),
     ) != 0 {
         errored("Could not write the render job.")
         return
     }
     render_graph = graph.empty()
     pending_take = n
-    pending_ms = time.ms_of_samples(sc.total_s)
+    pending_ms = time.ms_of_samples(render_score.total_s)
     percent = 70
     status = "Rendering…"
     jobs.launch(script)
@@ -629,9 +628,9 @@ fn finish_render(n: int) {
     take_ms = pending_ms
     peaks = load_peaks(files.take_peaks(n), WAVE_BARS)
     sections = section_marks(render_score)
-    path_target = render_score.path
-    path_height = render_score.heard
-    let sc = render_score
+    path_target = take(render_score.path)
+    path_height = take(render_score.heard)
+    let sc = &render_score
     let k = key.name(Tonality { tonic: sc.tonic, minor: sc.minor, sure: 100 })
     let st = styles.name(sound_now.style)
     take_line = "{{st}} · {{time.bpm_text(sc.bpm_c)}} BPM · {{k}} · {{arrange.chords_text(sc)}} · {{time.clock(take_ms)}}"
@@ -691,7 +690,7 @@ fn load_peaks(path: string, bars: int) -> []int {
     return out
 }
 
-fn section_marks(sc: Score) -> []int {
+fn section_marks(sc: &Score) -> []int {
     let mut out = []int {}
     let total = sc.total_s
     if total <= 0 {
@@ -813,15 +812,15 @@ fn take_resp() -> TakeResp {
     }
     return TakeResp {
         live: 1, ready: if id > 0 { 1 } else { 0 }, id: id, ms: take_ms, line: take_line,
-        path: path, peaks: copy_ints(peaks), sections: copy_ints(sections),
-        path_target: copy_ints(path_target), path_height: copy_ints(path_height),
+        path: path, peaks: copy_ints(&peaks), sections: copy_ints(&sections),
+        path_target: copy_ints(&path_target), path_height: copy_ints(&path_height),
         detail: ds, role: rs,
     }
 }
 
 /** *"110 BPM · F♯m · 4:38 · 1:21 voice-free" */
-fn describe(s: Source) -> string {
-    let h = s.heard
+fn describe(s: &Source) -> string {
+    let h = &s.heard
     if h.dur_ms <= 0 {
         return "Could not be read"
     }
@@ -847,7 +846,7 @@ fn describe(s: Source) -> string {
     return str.join(parts, " · ")
 }
 
-fn copy_ints(xs: []int) -> []int {
+fn copy_ints(xs: &[]int) -> []int {
     let mut out = []int {}
     for i in 0..xs.len {
         push(out, xs[i])

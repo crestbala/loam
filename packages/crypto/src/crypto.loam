@@ -38,11 +38,11 @@ const HEX_DIGITS = "0123456789abcdef"
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 #[c("crypto_blake2b")]
-fn c_blake2b(out: []u8, out_size: i64, message: string, message_size: i64) {}
+fn c_blake2b(out: &mut []u8, out_size: i64, message: string, message_size: i64) {}
 
 #[c("crypto_blake2b_keyed")]
 fn c_blake2b_keyed(
-    out: []u8,
+    out: &mut []u8,
     out_size: i64,
     key: string,
     key_size: i64,
@@ -51,14 +51,14 @@ fn c_blake2b_keyed(
 ) {}
 
 #[c("crypto_verify32")]
-fn c_verify32(a: []u8, b: []u8) -> i32 {}
+fn c_verify32(a: &[]u8, b: &[]u8) -> i32 {}
 
 #[c("crypto_wipe")]
 dicey fn c_wipe(secret: i64, size: i64) {}
 
 #[c("shim_crypto_argon2id")]
 dicey fn c_argon2id(
-    out: []u8,
+    out: &mut []u8,
     out_size: int,
     work: i64,
     blocks: int,
@@ -66,7 +66,7 @@ dicey fn c_argon2id(
     lanes: int,
     password: string,
     password_size: int,
-    salt: []u8,
+    salt: &[]u8,
     salt_size: int,
     key: string,
     key_size: int,
@@ -75,7 +75,7 @@ dicey fn c_argon2id(
 ) {}
 
 #[c("shim_crypto_entropy")]
-fn c_getentropy(out: []u8, n: i64) -> i32 {}
+fn c_getentropy(out: &mut []u8, n: i64) -> i32 {}
 
 #[c("malloc")]
 dicey fn c_malloc(n: i64) -> i64 {}
@@ -99,7 +99,7 @@ fn random(n: int) -> []u8 {
         // getentropy gives at most 256 bytes at a time.
         let left = n - out.len
         let size = if left < 256 { left } else { 256 }
-        let chunk = zeros(size)
+        let mut chunk = zeros(size)
         if c_getentropy(chunk, i64(size)) != 0 {
             panic("crypto: the OS gave no random bytes")
         }
@@ -116,7 +116,7 @@ fn random_token(bytes: int = 32) -> string {
 }
 
 /** *`b` as lowercase hex. */
-fn hex(b: []u8) -> string {
+fn hex(b: &[]u8) -> string {
     let mut out = []int {}
     for i in 0..b.len {
         let v = int(b[i])
@@ -131,7 +131,7 @@ fn digest(message: string, size: int = 32) -> []u8 {
     if size < 1 || size > 64 {
         panic("crypto: a digest is 1 to 64 bytes")
     }
-    let out = zeros(size)
+    let mut out = zeros(size)
     c_blake2b(out, i64(size), message, i64(message.len))
     return out
 }
@@ -147,7 +147,7 @@ fn mac(key: string, message: string) -> string {
     if key.len < 32 || key.len > 64 {
         panic("crypto: a mac key is 32 to 64 bytes")
     }
-    let out = zeros(HASH_BYTES)
+    let mut out = zeros(HASH_BYTES)
     c_blake2b_keyed(out, i64(HASH_BYTES), key, i64(key.len), message, i64(message.len))
     return bytes_string(out)
 }
@@ -172,8 +172,8 @@ fn equal(a: string, b: string) -> bool {
     if equal_key.len == 0 {
         equal_key = bytes_string(random(32))
     }
-    let x = zeros(HASH_BYTES)
-    let y = zeros(HASH_BYTES)
+    let mut x = zeros(HASH_BYTES)
+    let mut y = zeros(HASH_BYTES)
     c_blake2b_keyed(x, i64(HASH_BYTES), equal_key, i64(HASH_BYTES), a, i64(a.len))
     c_blake2b_keyed(y, i64(HASH_BYTES), equal_key, i64(HASH_BYTES), b, i64(b.len))
     return c_verify32(x, y) == 0
@@ -182,9 +182,9 @@ fn equal(a: string, b: string) -> bool {
 /** *Raw Argon2id. False when the memory cannot be had. `key` and `ad` are Argon2's */
 /** *optional secret and associated data, and may be empty. */
 fn argon2id(
-    out: []u8,
+    out: &mut []u8,
     password: string,
-    salt: []u8,
+    salt: &[]u8,
     memory_kib: int,
     passes: int,
     lanes: int,
@@ -238,7 +238,7 @@ fn hash_password(password: string, p: PasswordProps = PasswordProps {}) -> Resul
         return result.res_err("crypto: the password cost is out of range", "")
     }
     let salt = random(SALT_BYTES)
-    let out = zeros(HASH_BYTES)
+    let mut out = zeros(HASH_BYTES)
     if !argon2id(out, password, salt, p.memory_kib, p.passes, 1, "", "") {
         return result.res_err("crypto: not enough memory", "")
     }
@@ -271,7 +271,7 @@ fn verify_password(password: string, stored: string) -> bool {
     if salt.len < 8 || salt.len > 64 || want.len != HASH_BYTES {
         return false
     }
-    let got = zeros(HASH_BYTES)
+    let mut got = zeros(HASH_BYTES)
     if !argon2id(got, password, salt, memory_kib, passes, lanes, "", "") {
         return false
     }
@@ -309,7 +309,7 @@ fn field_int(s: string, name: int) -> int {
 }
 
 /** *`b` as unpadded base64, the form these stored hashes use. */
-fn base64(b: []u8) -> string {
+fn base64(b: &[]u8) -> string {
     let mut out = []int {}
     let mut bits = 0
     let mut have = 0

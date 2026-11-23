@@ -85,12 +85,11 @@ fn main() {
     })
 
     // text_rot (chart axis labels).
-    let labs = []string { "Jan", "Feb", "Mar", "Apr" }
-    let names = []string { "Desktop", "Mobile" }
-    let vals = []int { 186, 82, 305, 134, 130, 170, 160, 210 }
+    // One owner for every chart below.
+    let chart = zeus.signal(ChartData { labels: []string { "Jan", "Feb", "Mar", "Apr" }, names: []string { "Desktop", "Mobile" }, vals: []int { 186, 82, 305, 134, 130, 170, 160, 210 } })
     zeus.snapshot(480, 400, fn() -> Node {
         zui.Page() {
-            zui.BarChart(labs, names, vals, 400, 180)
+            zui.BarChartOf(chart, 400, 180)
         }
     })
 

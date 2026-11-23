@@ -1,0 +1,11 @@
+// The entry module's implicit imports (`std:decimal`, `std:panic`, and
+// `std:floattext` once a float is used) name nothing in the program: an unqualified `text_of` resolves
+// through the real imports (here one level down), never to the two-argument
+// `std:floattext.text_of` the implicit imports pull in.
+import "std:fmt"
+import "../mod/text_outer.loam"
+
+fn main() {
+    let half = 0.5
+    fmt.println(text_of("a"), outer_marker(), half)
+}

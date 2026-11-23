@@ -26,20 +26,21 @@ fn frames() {
     zeus.engine_paint()
 }
 
-fn view(state: int, name: string, vals: []int, stats: []string) -> StockView {
-    return StockView {
-        state: state,
-        sym: "ACME",
-        name: name,
-        isin: "INE000A01001",
-        chart: ChartData {
+fn view(state: int, name: string) -> StockView {
+    return StockView { state: state, sym: "ACME", name: name, isin: "INE000A01001", decimals: 2 }
+}
+
+/** *Publish a view and its chart and stat lists, as a reply would. */
+fn publish(state: int, name: string, vals: []int, stats: []string) {
+    stocks.set_lists(
+        ChartData {
             labels: []string { "Jan", "Feb", "Mar", "Apr" },
             names: []string { "Close" },
             vals: vals,
         },
-        decimals: 2,
-        stats: stats,
-    }
+        stats,
+    )
+    stocks.view().set(view(state, name))
 }
 
 fn main() {
@@ -49,14 +50,14 @@ fn main() {
     })
     frames()
     // The dead server answered: the page is on its server-down arm. Load it.
-    stocks.view().set(view(1, "Acme Ltd", []int { 10000, 12000, 11000, 15000 }, []string {
+    publish(1, "Acme Ltd", []int { 10000, 12000, 11000, 15000 }, []string {
         "Last",
         "150.00",
         "Apr",
         "High",
         "150.00",
         "Apr",
-    }))
+    })
     frames()
     if zeus.engine_find_text("Acme Ltd") == 0 {
         fail("loaded arm shows the name")
@@ -68,14 +69,14 @@ fn main() {
     // New closes and stats, same shape: the arm, chart and grid update in place.
     let nodes0 = zeus.arena_nodes()
     let rows0 = zeus.reactive_rows()
-    stocks.view().set(view(1, "Acme Limited", []int { 9000, 9500, 9700, 9900 }, []string {
+    publish(1, "Acme Limited", []int { 9000, 9500, 9700, 9900 }, []string {
         "Last",
         "99.00",
         "Apr",
         "High",
         "99.00",
         "Apr",
-    }))
+    })
     frames()
     if zeus.engine_find_text("Acme Limited") == 0 {
         fail("the name follows the view")
@@ -91,7 +92,7 @@ fn main() {
     }
 
     // A state change swaps the arm.
-    stocks.view().set(view(2, "", []int { 9000, 9500, 9700, 9900 }, []string {}))
+    publish(2, "", []int { 9000, 9500, 9700, 9900 }, []string {})
     frames()
     if zeus.engine_find_text("No cached closes for ACME") == 0 {
         fail("the not-cached arm shows")
@@ -101,10 +102,10 @@ fn main() {
         return search_page.Page(Params { keys: []string {}, vals: []string {} })
     })
     frames()
-    let a = StockHit { sym: "AAA", cells: []string { "Aaa Ltd", "AAA", "10.00", "2026-01-02" } }
-    let b = StockHit { sym: "BBB", cells: []string { "Bbb Ltd", "BBB", "20.00", "2026-01-02" } }
-    let c = StockHit { sym: "CCC", cells: []string { "Ccc Ltd", "CCC", "30.00", "2026-01-02" } }
-    stocks.search().set(StockSearch { state: 2, query: "a", total: 2, hits: []StockHit { a, b } })
+    let a = fn() -> StockHit { return StockHit { sym: "AAA", cells: []string { "Aaa Ltd", "AAA", "10.00", "2026-01-02" } } }
+    let b = fn() -> StockHit { return StockHit { sym: "BBB", cells: []string { "Bbb Ltd", "BBB", "20.00", "2026-01-02" } } }
+    let c = fn() -> StockHit { return StockHit { sym: "CCC", cells: []string { "Ccc Ltd", "CCC", "30.00", "2026-01-02" } } }
+    stocks.search().set(StockSearch { state: 2, query: "a", total: 2, hits: []StockHit { a(), b() } })
     frames()
     let row_b = zeus.engine_find_text("Bbb Ltd")
     if row_b == 0 {
@@ -114,7 +115,7 @@ fn main() {
         state: 2,
         query: "ab",
         total: 3,
-        hits: []StockHit { c, b, a },
+        hits: []StockHit { c(), b(), a() },
     })
     frames()
     if zeus.engine_find_text("Ccc Ltd") == 0 {

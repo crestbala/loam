@@ -2180,14 +2180,6 @@ fn main() {
     if emit_c || test_mode || target_android || str.ends_with(binpath, ".dylib") || (shard_dir.len > 0 && !cc_is_clang()) {
         shard_dir = ""
     }
-    // App-owned C seam: `runtime/<stem>_runtime.c` beside the entry file.
-    let mut app_rt = ""
-    if !emit_c && !target_wasm && !target_ios && !target_android {
-        let cand = "{{srcdir}}/runtime/{{stem}}_runtime.c"
-        if sys.exists(cand) == 1 {
-            app_rt = cand
-        }
-    }
     if !ensure_parent_dir(if emit_c { cpath } else { binpath }) {
         fmt.eprintln("error: cannot create directory for output")
         sys.exit(1)
@@ -2228,9 +2220,6 @@ fn main() {
     }
 
     let mut extra_link = []string {}
-    if app_rt.len > 0 {
-        push_list(&mut extra_link, []string { "-I{{zeus_dir()}}/hosts/common", "-x", "c", app_rt })
-    }
     if !c_inputs(&mut extra_link) {
         sys.remove_path(cpath)
         sys.exit(1)

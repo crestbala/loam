@@ -42,7 +42,7 @@ fn main() {
                 zeus.Text("fallback B")
             })
             zui.Boundary(fn() -> Node {
-                return zui.Each(rows.get(), fn(i, r) {
+                return zui.Each(rows, fn(i, r) {
                     zeus.Text("row {{bad_index(r)}}")
                 })
             }, fn(msg) {

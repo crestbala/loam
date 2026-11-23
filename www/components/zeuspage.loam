@@ -112,7 +112,7 @@ fn Signals() -> Node {
                 "    Body(\"Visible while open is true.\")",
                 "}",
                 "",
-                "Each(fn() -> []string { return names.get() }, fn(i: int, name: string) -> Node {",
+                "Each(names, fn(i: int, name: string) -> Node {",
                 "    return Body(name)",
                 "})",
             })

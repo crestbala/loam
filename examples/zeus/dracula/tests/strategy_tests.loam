@@ -26,7 +26,7 @@ fn ramp(n: int, start: i64, step: i64) -> NavSeries {
     return series.build("1001", dates, navs)
 }
 
-fn count_side(o: Orders, side: int) -> int {
+fn count_side(o: &Orders, side: int) -> int {
     let mut n = 0
     let mut i = 0
     while i < o.sides.len {
@@ -220,8 +220,10 @@ fn panel_until(last: int) -> Panel {
     let a = backtest.scheme_series(full, 0)
     let b = backtest.scheme_series(full, 1)
     let mut p = backtest.empty_panel()
-    p = backtest.add_scheme(p, "A", series.window(a, 0, 3).dates, series.window(a, 0, 3).navs)
-    p = backtest.add_scheme(p, "B", series.window(b, 0, 3).dates, series.window(b, 0, 3).navs)
+    let mut wa = series.window(a, 0, 3)
+    let mut wb = series.window(b, 0, 3)
+    p = backtest.add_scheme(p, "A", take(wa.dates), take(wa.navs))
+    p = backtest.add_scheme(p, "B", take(wb.dates), take(wb.navs))
     if last < 20250301 {
         return p
     }
@@ -232,7 +234,7 @@ fn panel_until(last: int) -> Panel {
 fn momentum_holds_the_name_that_led_and_switches_when_it_stops() {
     let p = panel_two()
     let ran = strategy.momentum_book(p, 1, 1, 1, costs.equity(), i64(1000000))
-    let o = ran.orders
+    let o = &ran.orders
     test.assert(o.dates.len >= 1)
     test.assert_eq_int(o.dates[0], 20250201)
     test.assert_eq_int(o.scheme[0], 1)

@@ -65,7 +65,7 @@ fn only(base: Sound, layer: int) -> Sound {
 }
 
 /** *`-i` for every input the graph reads. */
-fn inputs(g: Graph) -> string {
+fn inputs(g: &Graph) -> string {
     let mut out = ""
     for i in 0..g.inputs.len {
         out = "{{out}} -i '{{g.inputs[i]}}'"

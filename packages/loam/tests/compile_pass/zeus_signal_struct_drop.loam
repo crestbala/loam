@@ -60,7 +60,7 @@ fn check(what: string, before: int) {
 fn main() {
     let names = zeus.signal([]string {})
     zeus.snapshot(240, 160, fn() -> Node {
-        zui.Each(names.get(), Row)
+        zui.Each(names, Row)
     })
     for c in 0..5 {
         zui.push_item(names, "r{{c}}")

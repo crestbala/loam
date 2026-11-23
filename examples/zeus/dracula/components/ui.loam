@@ -26,12 +26,13 @@ fn StatGrid(cells: []string) -> Node {
 }
 
 /** *`StatGrid` over live cells: a write that keeps the number of cards moves */
-/** *their text in place; only a different count rebuilds the grid. */
+/** *their text in place; only a different count rebuilds the grid. The cells */
+/** *stay in `cells` (one owner). The count is a Copy key, so the arm switch */
+/** *does not copy the list. */
 fn StatGridOf(cells: Signal<[]string>) -> Node {
-    return zui.MatchBy(cells, fn(c: []string) -> string { return "{{c.len / 3}}" }, fn(
-        p: Signal<[]string>
-    ) -> Node {
-        return stat_grid_live(p)
+    let n = zeus.computed(fn() -> int { return cells.get().len / 3 })
+    return zui.Match(n, fn(_count: int) -> Node {
+        return stat_grid_live(cells)
     })
 }
 
@@ -79,11 +80,52 @@ fn HeadWithAction(spec: []TableCol) -> Node {
 }
 
 /** *A row that opens `href` on click, with `action` at the right end, kept */
-/** *out of the row so the click on it does not navigate. */
+/** *out of the row so the click on it does not navigate. `cells` is moved */
+/** *into a signal before the row closure; the cells are read when they paint. */
 fn LinkRowWithAction(cells: []string, spec: []TableCol, href: string, action: fn()) -> Node {
+    let items = zeus.signal(cells)
+    let mut ws = []int {}
+    let mut als = []int {}
+    for i in 0..spec.len {
+        push(ws, spec[i].width)
+        push(als, spec[i].align)
+    }
+    let widths = zeus.signal(ws)
+    let aligns = zeus.signal(als)
     return zui.Row(Space.Sm) {
         let body = zui.Column(0) {
-            zui.TableRowCols(cells, spec, hover = true, on_click = fn() { router.navigate(href) })
+            zui.TableRowFrom(fn(i: int) -> string {
+                if i < 0 || i >= items.get().len {
+                    return ""
+                }
+                return items.get()[i]
+            }, widths, aligns, hover = true, on_click = fn() { router.navigate(href) })
+        }
+        zeus.grow(body, 1)
+        zeus.Box(style = Style(width = px(96), direction = Direction.Row, justify = Align.End)) {
+            action()
+        }
+    }
+}
+
+/** *`LinkRowWithAction` for a list that stays inside some other signal. */
+/** *`cell(i)` reads column `i` in place when the cell paints. `href` is read */
+/** *on click. Nothing is copied out of the owner. */
+fn LinkRowRead(cell: fn(int) -> string, spec: &[]TableCol, href: fn() -> string, action: fn()) -> Node {
+    let mut ws = []int {}
+    let mut als = []int {}
+    for i in 0..spec.len {
+        push(ws, spec[i].width)
+        push(als, spec[i].align)
+    }
+    let widths = zeus.signal(ws)
+    let aligns = zeus.signal(als)
+    // The row block may run again: the cell reader and the link are shared by id.
+    let cell_id = zeus.share_cell(cell)
+    let href_id = zeus.share_handler(result.some(fn() { router.navigate(href()) }))
+    return zui.Row(Space.Sm) {
+        let body = zui.Column(0) {
+            zui.TableRowFrom(zeus.shared_cell(cell_id), widths, aligns, hover = true, on_click = zeus.shared_handler(href_id))
         }
         zeus.grow(body, 1)
         zeus.Box(style = Style(width = px(96), direction = Direction.Row, justify = Align.End)) {

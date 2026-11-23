@@ -110,7 +110,7 @@ fn decode_one(dir: string, i: int, path: string) -> []string {
 }
 
 /** *Decode every recording, three at a time, then touch `decode.done`. */
-fn decode_script(dir: string, paths: []string) -> string {
+fn decode_script(dir: string, paths: &[]string) -> string {
     let log = q("{{dir}}/log.txt")
     let done = q("{{dir}}/decode.done")
     let fail = q("{{dir}}/decode.fail")
@@ -177,7 +177,7 @@ fn whole(s: string) -> int {
 /** *Premaster from `graph.txt`, two-pass loudness to −14 LUFS, 24-bit WAV */
 /** *at `out`, a waveform overview at `peaks`, then `out.done`. */
 /** *`progress.txt` follows the render; `stage.txt` says which pass runs. */
-fn render_script(dir: string, inputs: []string, out: string, peaks: string) -> string {
+fn render_script(dir: string, inputs: &[]string, out: string, peaks: string) -> string {
     let mut ins = []string {}
     for i in 0..inputs.len {
         push(ins, "-i {{q(inputs[i])}}")

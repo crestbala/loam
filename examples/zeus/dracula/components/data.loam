@@ -62,7 +62,7 @@ fn server_down() -> bool {
 
 /** *Label, value, caption triples for the last fetch. */
 fn stat_cells() -> []string {
-    return stat_texts
+    return copy_strs(&stat_texts)
 }
 
 fn down_line() -> string {
@@ -84,7 +84,7 @@ fn reject_at(i: int) -> string {
     return reject_lines[i]
 }
 
-fn copy_strs(xs: []string) -> []string {
+fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < xs.len {

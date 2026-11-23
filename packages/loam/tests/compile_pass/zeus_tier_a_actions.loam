@@ -33,11 +33,10 @@ fn main() {
     let picked = zeus.signal(-1)
     let dropped = zeus.signal(-1)
     let ctx = zeus.signal(-1)
-    let menu = []MenuRow { MenuRow(label = "Save as"), MenuRow(label = "Save copy") }
     zeus.root(zui.Page() {
         zui.ButtonGroup([]string { "Left", "Middle", "Right" },
                         on_click = fn(i: int) { pressed.set(i) }, label = "Align")
-        zui.SplitButton("Save", on_click = fn() { saved.set(saved.get() + 1) }, items = menu,
+        zui.SplitButton("Save", on_click = fn() { saved.set(saved.get() + 1) }, items = []MenuRow { MenuRow(label = "Save as"), MenuRow(label = "Save copy") },
                         on_select = fn(i: int) { picked.set(i) })
         zui.DropdownMenu("Sort", items = []MenuRow { MenuRow(label = "Newest"),
                                                          MenuRow(label = "Oldest") },

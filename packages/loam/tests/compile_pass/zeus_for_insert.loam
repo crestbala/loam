@@ -24,7 +24,7 @@ fn main() {
     zui.push_item(names, "C")
     zeus.snapshot(240, 200, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Each(names.get(), Row)
+            zui.Each(names, Row)
         }
     })
     // Increment A (the first row).

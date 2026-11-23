@@ -446,7 +446,7 @@ What the tree can express:
 | Reactive show/hide, keep subtree | `Show(when = open.get()) { ... }` | `when` changes. Toggles layout only, the subtree is kept (today's `If`) |
 | Reactive show/hide, build on demand | `Show(when = open.get(), lazy = true) { ... }` | Builds on first true, frees on false |
 | One-of-N | `Match(tab, fn(t) { ... })` | `tab` changes. Only the current arm is mounted |
-| List (fixed or reactive) | `Each(items, fn(i, it) { ... })` — `items` is an array or a read like `todos.get()` | when what `items` reads changes; O(changes): a row whose value stays is moved, a changed value replaces only that row. No wrapper node |
+| List (fixed or reactive) | `Each(items, fn(i, it) { ... })` — `items` is the list signal (`todos`; a fixed array is `signal(list)`, a derived list `computed(..)`, a field of another signal `select(fn() { return v.get().hits.len })` with the row reading `v.get().hits[i]`), read in place, never copied | when what `items` reads changes; O(changes): a row whose value stays is moved, a changed value replaces only that row. No wrapper node |
 | Reactive text | `Text("{{count.get()}} items")` | the signal |
 | Reactive style | `style = Style(color = if on() { ink() } else { mute() })` | the signals it reads, per attribute (§4.4) |
 | Children / named slots | `p.children()`, `p.footer()` | — |
@@ -875,7 +875,7 @@ fn Tabs(p: TabsProps) -> Node {
         style = Style(gap = 2, padding = 4, align = Align.Center,
                       background = raised(), radius = RAD_LG),
         restyle = p.style) {
-        Each(p.labels, fn(i, label) {
+        Each(signal(p.labels), fn(i, label) {
             Tab(label = label, active = p.selected.get() == i,
                 on_click = fn() => select(i))
         })
@@ -978,7 +978,7 @@ let search_state: Signal<Load> = ...           // Idle | Loading | Ready | Faile
 Match(search_state, fn(s) {
     switch s {
         case Load.Ready:
-            Each(hits.get(), fn(i, h) { HitRow(hit = h) })
+            Each(hits, fn(i, h) { HitRow(hit = h) })
         case Load.Failed:
             ServerDown(retry = search)
         default:

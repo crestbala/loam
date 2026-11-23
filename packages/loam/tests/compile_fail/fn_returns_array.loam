@@ -1,0 +1,9 @@
+// C cannot return an array, so a fn cannot return a fixed array: return a
+// struct that holds it, or fill a `&mut` one.
+fn three() -> [3]int {
+    return [3]int { 1, 2, 3 }
+}
+
+fn main() {
+    let a = three()
+}

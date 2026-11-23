@@ -55,15 +55,19 @@ fn scroll_n(items: Signal<[]Item>, keyed: bool, n: int) -> []int {
     return out
 }
 
-fn main() {
+fn items(n: int) -> []Item {
     let mut xs = []Item {}
     let mut i = 0
-    while i < 500 {
+    while i < n {
         push(xs, Item { id: i })
         i = i + 1
     }
-    let kitems = zeus.signal(xs)
-    let pitems = zeus.signal(xs)
+    return xs
+}
+
+fn main() {
+    let kitems = zeus.signal(items(500))
+    let pitems = zeus.signal(items(500))
 
     // Scrolling a windowed list must not rebuild every visible row each shift.
     // `proof_allocs()` is the runtime allocation counter; the keyed list builds

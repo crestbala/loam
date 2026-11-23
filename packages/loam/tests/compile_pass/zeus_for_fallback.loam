@@ -21,7 +21,7 @@ fn main() {
     zui.push_item(names, "solo")
     zeus.snapshot(240, 200, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Each(names.get(), Row)
+            zui.Each(names, Row)
         }
     })
     let mut cyc = 0

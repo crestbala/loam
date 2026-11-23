@@ -17,7 +17,7 @@ fn main() {
     zui.push_item(items, "b")
     zeus.snapshot(240, 160, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Each(items.get(), Item)
+            zui.Each(items, Item)
             zui.Match(tab, fn(t) {
                 if t == 0 {
                     zeus.Text("tab zero")

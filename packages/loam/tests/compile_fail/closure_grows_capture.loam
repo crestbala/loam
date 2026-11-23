@@ -1,0 +1,10 @@
+// A closure may run again, even inside itself: growing a captured list could
+// free a buffer another run still reads.
+fn main() {
+    let mut v = []int { 1 }
+    let f = fn() -> int {
+        push(v, 2)
+        return v.len
+    }
+    f()
+}

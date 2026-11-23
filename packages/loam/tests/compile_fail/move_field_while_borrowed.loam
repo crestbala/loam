@@ -1,0 +1,11 @@
+// A field cannot move out from under a live borrow of it.
+struct S {
+    xs: []int,
+}
+
+fn main() {
+    let s = S { xs: []int { 1 } }
+    let r = &s.xs
+    let xs = s.xs
+    let n = r.len
+}

@@ -2036,6 +2036,7 @@ let RT_VERB_NAMES: []string = []string {
     "loam_str_slice",
     "loam_string_from_bytes",
     "loam_string_from_u8",
+    "loam_string_adopt_u8",
     "loam_buf_push_str",
     "loam_buf_push_bytes",
     "loam_buf_to_string",
@@ -2085,7 +2086,7 @@ let RT_VERB_NAMES: []string = []string {
 }
 
 /** *`RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`. */
-let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20 }
+let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20 }
 const RT_VERB_GROUPS: int = 21
 
 let mut RT_GROUP_USED: []bool = []bool {}
@@ -2175,7 +2176,7 @@ fn rt_verb_def(gi: int) {
             w("}\n")
             break
         case 2: // string_from
-            w("/* Takes ownership of `b` (IR_CALL steals []int). Trailing NUL for C hosts. */\n")
+            w("/* Reads `b`; its owner still frees it. Trailing NUL for C hosts. */\n")
             w("static inline loam_str loam_string_from_bytes(loam_vec b) {\n")
             w("    int64_t n = b.len > 0 ? b.len : 0;\n")
             w("    char *p = loam_str_bytes(n);\n")
@@ -2184,23 +2185,28 @@ fn rt_verb_def(gi: int) {
             w("    for (i = 0; i < n; i++)\n")
             w("        p[i] = (char)(el ? (el[i] & 255) : 0);\n")
             w("    p[n] = 0;\n")
-            w("    loam_vec_drop(&b);\n")
             w("    return loam_str_owned(p, n);\n")
             w("}\n")
             w("\n")
-            w("/** `string_from_bytes` for a `[]u8`. A vec and a string share a layout, so\n")
-            w(" *  an unshared buffer with room for the NUL becomes the string: no copy. */\n")
+            w("/** `string_from_bytes` for a `[]u8` that is only read: a copy. */\n")
             w("static inline loam_str loam_string_from_u8(loam_vec b) {\n")
-            w("    if (b.ptr && b.cap > b.len && *loam_vec_rc(b.ptr) == 1) {\n")
-            w("        ((char *)b.ptr)[b.len] = 0;\n")
-            w("        return loam_str_owned((char *)b.ptr, b.len);\n")
-            w("    }\n")
             w("    int64_t n = b.len > 0 ? b.len : 0;\n")
             w("    char *p = loam_str_bytes(n);\n")
             w("    if (n) memcpy(p, b.ptr, (size_t)n);\n")
             w("    p[n] = 0;\n")
-            w("    loam_vec_drop(&b);\n")
             w("    return loam_str_owned(p, n);\n")
+            w("}\n")
+            w("\n")
+            w("/** `string_from_bytes` for a `[]u8` that was moved in. A vec and a string\n")
+            w(" *  share a layout, so a buffer with room for the NUL becomes the string. */\n")
+            w("static inline loam_str loam_string_adopt_u8(loam_vec b) {\n")
+            w("    if (b.ptr && b.cap > b.len) {\n")
+            w("        ((char *)b.ptr)[b.len] = 0;\n")
+            w("        return loam_str_owned((char *)b.ptr, b.len);\n")
+            w("    }\n")
+            w("    loam_str s = loam_string_from_u8(b);\n")
+            w("    loam_vec_drop(&b);\n")
+            w("    return s;\n")
             w("}\n")
             break
         case 3: // buf
@@ -3742,6 +3748,10 @@ fn store(x: &Inst) {
         steal(lv(x.a), x.ty, 1)
         drop_place("_repl", x.ty, 1)
         w("    }\n")
+    } else if k == TK.Array {
+        w("memcpy(")
+        place(x.place)
+        w(", {{lv(x.a)}}, sizeof {{lv(x.a)}});\n")
     } else {
         place(x.place)
         w(" = {{lv(x.a)}};\n")
@@ -3765,11 +3775,7 @@ fn move_inst(x: &Inst) {
             steal(a, ty, 1)
         }
     } else if k == TK.Vec {
-        if types.is_copy(ty) && (x.bits & ir.I_MOVED) == 0 {
-            w("{{d}} = {{core_op(CoreOp.VecRetain)}}(&{{a}});\n")
-        } else {
-            w("{{d}} = {{core_op(CoreOp.VecMove)}}(&{{a}});\n")
-        }
+        w("{{d}} = {{core_op(CoreOp.VecMove)}}(&{{a}});\n")
     } else if k == TK.String {
         w("{{d}} = {{a}};\n")
         if types.string_owns {
@@ -3833,8 +3839,8 @@ fn builtin_call(x: &Inst) -> bool {
         }
         w("{ loam_vec _vk = {0}; ")
         value_key(x.ty, lv(arg_of(x, 0)), "&_vk")
-        rt_note_name("loam_string_from_u8")
-        w("{{lv(x.dst)}} = loam_string_from_u8(_vk); }\n")
+        rt_note_name("loam_string_adopt_u8")
+        w("{{lv(x.dst)}} = loam_string_adopt_u8(_vk); }\n")
         return true
     }
     if name == "loam_sig_push" && x.nargs >= 1 && has_dst {
@@ -3853,6 +3859,11 @@ fn builtin_call(x: &Inst) -> bool {
         indent(1)
         if is_copy_vec(vt) {
             w("{ loam_vec _sigv = {{core_op(CoreOp.VecRetain)}}(&{{a0}}); ")
+            sig_bind_vec(vt, d, "_sigv")
+            w(" }\n")
+        } else if tkind(vt) == TK.Vec {
+            // A linear list moves in: the cell is its one owner and frees it.
+            w("{ loam_vec _sigv = {{a0}}; ")
             sig_bind_vec(vt, d, "_sigv")
             w(" }\n")
         } else if is_refcounted(vt) {
@@ -3942,6 +3953,28 @@ fn builtin_call(x: &Inst) -> bool {
             drop_place("_old", vt, 2)
             indent(2)
             w("loam_arena_note_write({{s}});\n")
+            indent(1)
+            w("}\n")
+        } else if tkind(vt) == TK.Vec {
+            // A linear list moves in and the cell drops the one it held. An
+            // equal list is not taken, so the store drops it.
+            w("if (")
+            sig_changed(vt, s, v)
+            w(") {\n")
+            indent(2)
+            w("loam_vec _old; ")
+            sig_get(vt, s, "_old")
+            wc('\n')
+            indent(2)
+            w("loam_vec _new = {{v}}; ")
+            sig_bind_vec(vt, s, "_new")
+            w("\n")
+            drop_place("_old", vt, 2)
+            indent(2)
+            w("loam_arena_note_write({{s}});\n")
+            indent(1)
+            w("} else {\n")
+            drop_place(v, vt, 2)
             indent(1)
             w("}\n")
         } else if is_refcounted(vt) {
@@ -4158,11 +4191,9 @@ fn call_inst(x: &Inst) {
     }
     // Owning arguments share storage with the caller, but the callee drops its
     // params on exit: keep them alive across the call.
-    // An argument handed over whole (`I_MOVED`) is the callee's already.
-    let handed_over = (x.bits & ir.I_MOVED) != 0
     let mut nkeep = 0
     for k in 0..x.nargs {
-        if arg_kept(call_arg_type(x, k)) && !handed_over {
+        if arg_kept(call_arg_type(x, k)) {
             nkeep = nkeep + 1
         }
     }
@@ -4246,33 +4277,57 @@ fn struct_lit(x: &Inst) {
                 continue
             }
             indent(1)
-            w("{{d}}.{{cid(types.TYPES[t].field_names[k])}} = {{lv(a)}};\n")
+            let field = "{{d}}.{{cid(types.TYPES[t].field_names[k])}}"
+            if tkind(types.TYPES[t].field_types[k]) == TK.Array {
+                w("memcpy({{field}}, {{lv(a)}}, sizeof {{field}});\n")
+            } else {
+                w("{{field}} = {{lv(a)}};\n")
+            }
         }
     } else {
+        // A C initializer cannot take an array: its bytes are copied after.
+        let mut arrays = false
         w("{{d}} = ({{cn}}){ ")
         for k in 0..x.nargs {
             if k > 0 {
                 w(", ")
             }
-            if k < nnames {
+            if k < nnames && is_struct && tkind(types.TYPES[t].field_types[k]) == TK.Array {
+                w(".{{cid(types.TYPES[t].field_names[k])}} = {0}")
+                arrays = true
+            } else if k < nnames {
                 w(".{{cid(types.TYPES[t].field_names[k])}} = {{lv(arg_of(x, k))}}")
             } else {
                 w(lv(arg_of(x, k)))
             }
         }
         w(" };\n")
-    }
-    // A struct that owns a string retains every refcounted leaf it was given.
-    if types.string_owns && is_struct && types.owns_string(t) {
-        if x.dflt != NONE {
+        if arrays {
             for k in 0..x.nargs {
-                if arg_of(x, k) < 0 {
+                if k < nnames && tkind(types.TYPES[t].field_types[k]) == TK.Array {
+                    let field = "{{d}}.{{cid(types.TYPES[t].field_names[k])}}"
+                    indent(1)
+                    w("memcpy({{field}}, {{lv(arg_of(x, k))}}, sizeof {{field}});\n")
+                }
+            }
+        }
+    }
+    // A struct that owns a string retains every refcounted leaf of a Copy
+    // field it was given; a field that is not Copy moved in (IR cleared its
+    // source), so it keeps nothing.
+    if types.string_owns && is_struct && types.owns_string(t) {
+        if x.dflt == NONE && types.is_copy(t) {
+            nested_keeps(d, t, 1)
+        } else {
+            for k in 0..x.nargs {
+                if x.dflt != NONE && arg_of(x, k) < 0 {
                     continue
                 }
-                nested_keeps("{{d}}.{{cid(types.TYPES[t].field_names[k])}}", types.TYPES[t].field_types[k], 1)
+                let ft = types.TYPES[t].field_types[k]
+                if types.is_copy(ft) {
+                    nested_keeps("{{d}}.{{cid(types.TYPES[t].field_names[k])}}", ft, 1)
+                }
             }
-        } else {
-            nested_keeps(d, t, 1)
         }
     }
 }
@@ -4369,6 +4424,8 @@ fn clos_inst(x: &Inst) {
             // A non-Copy owned capture is moved into the env.
             w("_ce->{{fnm}} = {{a}};\n")
             steal(a, ct, 2)
+        } else if tkind(ct) == TK.Array {
+            w("memcpy(_ce->{{fnm}}, {{a}}, sizeof _ce->{{fnm}});\n")
         } else {
             w("_ce->{{fnm}} = {{a}};\n")
             // The env outlives the frame that captured it: its own reference
@@ -4408,9 +4465,16 @@ fn inst(i: int) {
             w(";\n")
             break
         case Op.Load:
-            w("{{lv(x.dst)}} = ")
-            place(x.place)
-            w(";\n")
+            if tkind(x.ty) == TK.Array {
+                // C cannot assign an array: copy its bytes.
+                w("memcpy({{lv(x.dst)}}, ")
+                place(x.place)
+                w(", sizeof {{lv(x.dst)}});\n")
+            } else {
+                w("{{lv(x.dst)}} = ")
+                place(x.place)
+                w(";\n")
+            }
             if (x.bits & ir.I_TAKE) != 0 {
                 // `take`: the value is the reader's; the place keeps the
                 // empty one. A taken fn traps if it is called.

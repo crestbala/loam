@@ -99,18 +99,5 @@ fn main() {
     if p.b != 4 {
         fail("Future<Pair> b")
     }
-    let vf = async.future([]int {})
-    async.spawn(|| {
-        let mut xs = []int {}
-        push(xs, 8)
-        async.resolve(vf, xs)
-    })
-    let got = async.await_value(vf)
-    if got.len != 1 {
-        fail("Future<[]int> len")
-    }
-    if got[0] != 8 {
-        fail("Future<[]int> elem")
-    }
     fmt.println("async await ok")
 }

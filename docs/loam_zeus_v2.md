@@ -207,8 +207,9 @@ position, loses animation state, and allocates a full subtree on every update.
 The fix is the control-flow primitive set every fine-grained framework has, and
 Zeus must have these before any list-heavy app is written:
 
-- `Each(items, build)` — the one list primitive, for a fixed array or a signal
-  read. Identity is the item value. It **moves** a row whose value stays and
+- `Each(items, build)` — the one list primitive, over a `Signal<[]T>` (a fixed
+  array is `signal(list)`, a derived one `computed(..)`). Identity is the item
+  value. It **moves** a row whose value stays and
   replaces a row whose value changes. `For`, `ForLive`, and `Index` are not
   separate primitives.
 - `If(cond, then, else)` / `Show` — toggles a subtree without touching siblings.

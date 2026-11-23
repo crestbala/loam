@@ -1,0 +1,20 @@
+// `take` lifts a struct of plain fields out of its place and leaves it
+// zeroed, so the owner's drop frees nothing twice. Run in a loop: no leak.
+import "std:fmt"
+struct Report { n: int, rows: []string, tag: string }
+struct Done { report: Report, extra: []int }
+fn run() -> Done {
+    return Done { report: Report { n: 3, rows: []string { "a", "b" }, tag: "t" }, extra: []int { 1 } }
+}
+fn report_of() -> Report {
+    let mut done = run()
+    return take(done.report)
+}
+fn main() {
+    for i in 0..1000 {
+        let r = report_of()
+        if r.rows.len != 2 { fmt.println("bad") }
+    }
+    let r = report_of()
+    fmt.println(r.n, r.rows[1], r.tag)
+}

@@ -173,7 +173,7 @@ fn mean_i(xs: []int) -> int {
 }
 
 /** *The `pct` percentile (0..100) of `xs`, by a sorted copy. */
-fn percentile(xs: []int, pct: int) -> int {
+fn percentile(xs: &[]int, pct: int) -> int {
     if xs.len == 0 {
         return 0
     }
@@ -207,7 +207,16 @@ fn sort_ints(xs: &mut []int) {
     }
 }
 
-fn index_of(xs: []int, v: int) -> int {
+/** *An independent copy of `xs`, for a second owner. */
+fn ints(xs: &[]int) -> []int {
+    let mut out = []int {}
+    for i in 0..xs.len {
+        push(out, xs[i])
+    }
+    return out
+}
+
+fn index_of(xs: &[]int, v: int) -> int {
     for i in 0..xs.len {
         if xs[i] == v {
             return i

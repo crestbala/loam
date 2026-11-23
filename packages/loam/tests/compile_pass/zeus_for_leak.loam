@@ -19,7 +19,7 @@ fn main() {
     let names = zeus.signal([]string {})
     zui.push_item(names, "r0")
     zeus.snapshot(240, 160, fn() -> Node {
-        zui.Each(names.get(), Row)
+        zui.Each(names, Row)
     })
     // Reach the high-water mark, then hold it for 2k cycles.
     let mut cyc = 0

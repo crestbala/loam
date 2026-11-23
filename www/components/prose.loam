@@ -15,6 +15,11 @@ fn CodeBlock(lines: []string) -> Node {
     return highlight.Block(lines)
 }
 
+/** *`CodeBlock` over lines one signal owns. */
+fn CodeBlockOf(lines: Signal<[]string>) -> Node {
+    return highlight.BlockOf(lines)
+}
+
 fn Stack() -> Node {
     return zui.Column(Space.Sm)
 }

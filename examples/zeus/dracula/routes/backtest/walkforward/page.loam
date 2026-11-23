@@ -38,15 +38,17 @@ fn paint_pick() {
     }
 }
 
-fn paint_walk(v: WalkView) {
+fn paint_walk(v_in: WalkView) {
+    let mut v = v_in
     if !v.have {
         zeus.Text("Run the frozen rule once a scheme has loaded.")
         return
     }
-    if v.note.len > 0 {
-        zeus.Text(v.note, style = Style(wrap = true))
+    let note = v.note
+    if note.len > 0 {
+        zeus.Text(note, style = Style(wrap = true))
     }
-    let cells = v.folds
+    let cells = take(v.folds)
     if cells.len == 0 {
         return
     }
@@ -54,7 +56,7 @@ fn paint_walk(v: WalkView) {
     let rows = cells.len / present.walk_cols()
     let mut r = 0
     while r < rows {
-        zui.TableRowCols(present.row_at(cells, present.walk_cols(), r), spec(), zebra = true)
+        zui.TableRowCols(present.row_at(&cells, present.walk_cols(), r), spec(), zebra = true)
         r = r + 1
     }
 }
@@ -74,9 +76,9 @@ fn Page(p: Params) -> Node {
                 }
             })
             zeus.effect(fn() { lab.try_walk() })
-            zui.Match(lab.walk(), fn(v) {
+            zui.Match(lab.walk_gen(), fn(_g: int) {
                 return zeus.Box(style = Style(direction = Direction.Column)) {
-                    paint_walk(v)
+                    paint_walk(lab.walk_copy())
                 }
             })
         } else {

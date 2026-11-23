@@ -16,8 +16,8 @@ examples/zeus/greeninfer/
                              -> offline reply or optional TLS API call
   main.loam                  headless CLI (greeninfer-macos)
   smoke.loam                 headless self-test (no window)
-  runtime/greeninfer_runtime.c   the C seam — POSIX mmap + ARM NEON kernel
-                             + file data-movement trampolines, nothing else
+  runtime/greeninfer_runtime.c   the C seam — POSIX mmap + ARM NEON kernel,
+                             nothing else (files come from `std:sys`)
 ```
 
 ## The seam rule
@@ -48,38 +48,22 @@ conversion, no copy — while Loam keeps the top-k.
 
 ## Build & run (macOS desktop)
 
-The compiler auto-links the seam: loam compiles and links
-`runtime/<app>_runtime.c` whenever it sits next to the entry program
-(`driver.c`). From the repo root:
+`engine.loam` names the seam with `#![c_source]`, so every program that
+imports it builds and links it. From the repo root:
 
 ```
 ./nob.sh                      # loam (once)
 ./run.sh greeninfer           # compile + open the Cocoa window
 ```
 
-Or step by step, as the toolchain intends:
-
-```
-# 1. the C runtime: NEON + mmap primitives
-clang -O1 -I packages/zeus/hosts/common -c \
-  examples/zeus/greeninfer/runtime/greeninfer_runtime.c \
-  -o examples/zeus/greeninfer/build/greeninfer_runtime.o
-
-# 2. the native arm64 binary (Loam -> C99 -> cc; seam auto-linked)
-./bin/loamc examples/zeus/greeninfer/greeninfer.loam -o greeninfer-macos
-./greeninfer-macos
-```
-
 ## Headless self-test + CLI
 
 ```
 # smoke: engine + chunker + cosine + folder scan assertions
-LOAM_LINK_EXTRA="examples/zeus/greeninfer/runtime/greeninfer_runtime.c" \
-  ./bin/loamc --run examples/zeus/greeninfer/smoke.loam
+./bin/loamc --run examples/zeus/greeninfer/smoke.loam
 
 # CLI demo: index ./examples/zeus/greeninfer, run 4 prompts, print hits + timing
-LOAM_LINK_EXTRA="examples/zeus/greeninfer/runtime/greeninfer_runtime.c" \
-  ./bin/loamc examples/zeus/greeninfer/main.loam -o greeninfer-macos
+./bin/loamc examples/zeus/greeninfer/main.loam -o greeninfer-macos
 ./greeninfer-macos
 ```
 

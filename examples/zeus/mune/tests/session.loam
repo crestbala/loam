@@ -183,7 +183,6 @@ fn main() -> int {
     // The form: a phrase was placed, and the arc the take aimed for is
     // fuller in its middle than at its start.
     let heard = store.path_heard.peek()
-    let arc = store.path.peek()
     let mut placed = 0
     let mut line = ""
     for b in 0..heard.len {
@@ -196,6 +195,7 @@ fn main() -> int {
     if placed == 0 {
         fail("no phrase was placed")
     }
+    let arc = store.path.peek()
     if arc.len < 4 || arc[0] >= arc[arc.len / 2] {
         fail("the arc does not rise into the piece")
     }

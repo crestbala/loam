@@ -3,15 +3,15 @@ import "std:sys"
 import "zeus"
 import "zui"
 
-let mut opts: []string = []string {}
+fn opts() -> []string {
+    return []string { "A", "B" }
+}
 
 fn Menu(sel: Signal<int>) -> Node {
-    return zui.Select(sel, opts)
+    return zui.Select(sel, opts())
 }
 
 fn main() {
-    push(opts, "A")
-    push(opts, "B")
     let sel = zeus.signal(1)
     zeus.snapshot(240, 80, fn() -> Node {
         zui.Row(Space.Sm) {

@@ -49,7 +49,7 @@ fn push_boxed_temp(i: int) -> int {
 /** *(musl's is the largest, 272 bytes); `ru_maxrss` is slot 4 on all of them. */
 #[os("posix")]
 #[c("getrusage")]
-fn c_getrusage(who: i32, out: []i64) -> i32 {}
+fn c_getrusage(who: i32, out: &mut []i64) -> i32 {}
 
 /** *Peak resident memory in MB: bytes on macOS, KiB on Linux. */
 #[os("posix")]
@@ -88,8 +88,9 @@ fn push_temp() -> int {
 fn push_local() -> int {
     let mut rows = [][]int {}
     let row = big(250000)
+    let n = row.len
     push(rows, row)
-    return rows.len + row.len
+    return rows.len + n
 }
 
 fn array_lit() -> int {

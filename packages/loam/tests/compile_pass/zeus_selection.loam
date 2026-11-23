@@ -8,7 +8,9 @@ import "zeus"
 import "zui:colors"
 import "zui"
 
-let mut labels: []string = []string {}
+fn labels() -> []string {
+    return []string { "Foundations", "Components", "Patterns" }
+}
 
 fn check(what: string, got: int, want: int) {
     if got != want {
@@ -18,14 +20,11 @@ fn check(what: string, got: int, want: int) {
 }
 
 fn main() {
-    push(labels, "Foundations")
-    push(labels, "Components")
-    push(labels, "Patterns")
     let tab = zeus.signal(0)
 
     zeus.snapshot(400, 120, fn() -> Node {
         zui.Column(8) {
-            zui.Tabs(tab, labels)
+            zui.Tabs(tab, labels())
         }
     })
 

@@ -1,0 +1,20 @@
+// `r?` takes the payload out of `r`, so `r` is spent.
+import "std:result"
+
+fn list() -> Result<[]int> {
+    return result.res_ok([]int { 1 })
+}
+
+fn twice() -> Result<[]int> {
+    let r = list()
+    let x = r?
+    let y = r?
+    return result.res_ok(y)
+}
+
+fn main() {
+    let r = twice()
+    if result.is_err(&r) {
+        return
+    }
+}

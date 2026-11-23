@@ -40,7 +40,7 @@ fn has(hay: string, needle: string) -> int {
     return 0
 }
 
-fn has_any(lines: []string, needle: string) -> int {
+fn has_any(lines: &[]string, needle: string) -> int {
     let mut i = 0
     while i < lines.len {
         if has(lines[i], needle) == 1 {

@@ -34,7 +34,7 @@ fn near(got: f64, want: f64) {
 
 /** *The textbook variance. Correct on small numbers, and the thing Welford */
 /** *exists to replace once the numbers get large. */
-fn naive_variance(xs: []f64) -> f64 {
+fn naive_variance(xs: &[]f64) -> f64 {
     let n = xs.len
     if n < 2 {
         return 0.0
