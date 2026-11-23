@@ -47,7 +47,7 @@ fn warn_full_package_imports(idx: int, root: int) {
             continue
         }
         let x = ast.ex(im)
-        let spec = if ast.EXTRA[x].has_text { ast.EXTRA[x].text } else { "" }
+        let spec = if ast.EXTRA[x].has_text { "{{ast.EXTRA[x].text}}" } else { "" }
         if !is_bare_package_spec(spec) {
             continue
         }
@@ -57,7 +57,7 @@ fn warn_full_package_imports(idx: int, root: int) {
 }
 
 /** *`dir` of a path: everything before its last `/` ("." when none). */
-fn parent_dir(p: string) -> string {
+fn parent_dir(p: &string) -> string {
     let slash = str.last_index_of_byte(p, '/')
     if slash < 0 {
         return "."
@@ -112,7 +112,7 @@ fn home() -> string {
             HOME = if d.len > 0 { d } else { "." }
         }
     }
-    return HOME
+    return "{{HOME}}"
 }
 
 fn std_dir() -> string {
@@ -151,12 +151,12 @@ fn search_path() -> string {
 }
 
 /** *The non-empty entries of a `list_sep`-separated list. */
-fn roots_of(list: string) -> []string {
+fn roots_of(list: &string) -> []string {
     let parts = str.split(list, list_sep())
     let mut out = []string {}
     for i in 0..parts.len {
         if parts[i].len > 0 {
-            push(out, parts[i])
+            push(out, "{{parts[i]}}")
         }
     }
     return out
@@ -166,15 +166,15 @@ fn roots_of(list: string) -> []string {
 
 let EXTS: []string = []string { ".loam", ".loa" }
 
-fn is_file(p: string) -> bool {
+fn is_file(p: &string) -> bool {
     return p.len > 0 && sys.exists(p) != 0 && sys.is_dir(p) == 0
 }
 
-fn is_dir(p: string) -> bool {
+fn is_dir(p: &string) -> bool {
     return p.len > 0 && sys.is_dir(p) != 0
 }
 
-fn path_under(path: string, dir: string) -> bool {
+fn path_under(path: &string, dir: &string) -> bool {
     let d = dir.len
     if d == 0 || path.len < d || !str.starts_with(path, dir) {
         return false
@@ -184,7 +184,7 @@ fn path_under(path: string, dir: string) -> bool {
 
 /** *`path_under`, plus a relative path against an absolute directory: */
 /** *`packages/zeus/src/foo.loam` is under `/…/packages/zeus/src`. */
-fn path_under_flex(path: string, dir: string) -> bool {
+fn path_under_flex(path: &string, dir: &string) -> bool {
     if path_under(path, dir) {
         return true
     }
@@ -213,19 +213,19 @@ fn path_under_flex(path: string, dir: string) -> bool {
 let mut REALPATHS: Map<string> = map.new("")
 let mut REALPATH_ASKED: Map<int> = map.new(0)
 
-fn realpath_cached(p: string) -> string {
+fn realpath_cached(p: &string) -> string {
     if map.has(REALPATH_ASKED, p) {
-        return map.get(REALPATHS, p)
+        return "{{map.get(REALPATHS, p)}}"
     }
     let r = sys.realpath(p)
     map.put(&mut REALPATH_ASKED, p, 1)
-    map.put(&mut REALPATHS, p, r)
+    map.put(&mut REALPATHS, p, "{{r}}")
     return r
 }
 
 /** *Under the language std, or a framework root's `src/` (or `std/`): a */
 /** *module whose bodyless fns the runtime headers declare. */
-fn is_std_path(path: string) -> bool {
+fn is_std_path(path: &string) -> bool {
     if path_under(path, std_dir()) {
         return true
     }
@@ -247,12 +247,12 @@ fn is_std_path(path: string) -> bool {
 }
 
 /** *Collapse `.` and `..`, so one file is one module however it is spelled. */
-fn normalize_path(p: string) -> string {
+fn normalize_path(p: &string) -> string {
     let abs = p.len > 0 && p[0] == '/'
     let segs = str.split(p, "/")
     let mut parts = []string {}
     for i in 0..segs.len {
-        let s = segs[i]
+        let s = "{{segs[i]}}"
         if s.len == 0 || s == "." {
             continue
         }
@@ -283,9 +283,9 @@ fn normalize_path(p: string) -> string {
 }
 
 /** *A file name without its source extension (or its last `.suffix`). */
-fn stem_of(path: string) -> string {
+fn stem_of(path: &string) -> string {
     let slash = str.last_index_of_byte(path, '/')
-    let base = if slash >= 0 { str.slice_from(path, slash + 1) } else { path }
+    let base = if slash >= 0 { str.slice_from(path, slash + 1) } else { "{{path}}" }
     for e in 0..EXTS.len {
         if base.len > EXTS[e].len && str.ends_with(base, EXTS[e]) {
             return str.slice(base, 0, base.len - EXTS[e].len)
@@ -298,19 +298,19 @@ fn stem_of(path: string) -> string {
     return base
 }
 
-fn base_of(path: string) -> string {
+fn base_of(path: &string) -> string {
     let slash = str.last_index_of_byte(path, '/')
-    return if slash >= 0 { str.slice_from(path, slash + 1) } else { path }
+    return if slash >= 0 { str.slice_from(path, slash + 1) } else { "{{path}}" }
 }
 
 /** *The directory holding a file, for relative imports: "." when the path */
 /** *has no `/`. */
-fn dir_of(path: string) -> string {
+fn dir_of(path: &string) -> string {
     return parent_dir(path)
 }
 
 /** *One step up, as pkgresolve.c's `parent_of`; "" when there is none. */
-fn parent_of(dir: string) -> string {
+fn parent_of(dir: &string) -> string {
     if dir.len == 0 || dir == "/" {
         return ""
     }
@@ -330,17 +330,17 @@ fn parent_of(dir: string) -> string {
     return str.slice(dir, 0, slash)
 }
 
-fn join2(a: string, b: string) -> string {
+fn join2(a: &string, b: &string) -> string {
     if b.len == 0 {
         return ""
     }
     if sys.is_abs(b) || a.len == 0 || a == "." {
-        return b
+        return "{{b}}"
     }
     return "{{a}}/{{b}}"
 }
 
-fn read_text(path: string) -> string {
+fn read_text(path: &string) -> string {
     let r = sys.read(path)
     if r.tag == ResultTag.Ok {
         return r.val
@@ -350,7 +350,7 @@ fn read_text(path: string) -> string {
 
 // --- manifests: loam.toml and loam.lock ------------------------------------------------
 
-fn skip_ws(s: string, at: int) -> int {
+fn skip_ws(s: &string, at: int) -> int {
     let mut i = at
     while i < s.len && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r') {
         i = i + 1
@@ -359,7 +359,7 @@ fn skip_ws(s: string, at: int) -> int {
 }
 
 /** *A `[section]` header's name, or "" when the line is not one. */
-fn section_name(s: string, at: int) -> string {
+fn section_name(s: &string, at: int) -> string {
     let i = skip_ws(s, at)
     if i >= s.len || s[i] != '[' {
         return ""
@@ -371,7 +371,7 @@ fn section_name(s: string, at: int) -> string {
     return str.slice(s, i + 1, end)
 }
 
-fn is_header(s: string, at: int) -> bool {
+fn is_header(s: &string, at: int) -> bool {
     return section_name(s, at).len > 0
 }
 
@@ -382,7 +382,7 @@ struct Quoted {
     end: int,
 }
 
-fn quoted_at(s: string, at: int) -> Quoted {
+fn quoted_at(s: &string, at: int) -> Quoted {
     if at >= s.len || s[at] != '"' {
         return Quoted { text: "", end: -1 }
     }
@@ -396,7 +396,7 @@ fn quoted_at(s: string, at: int) -> Quoted {
     return Quoted { text: str.slice(s, at + 1, i), end: i + 1 }
 }
 
-fn key_at(s: string, at: int, key: string) -> bool {
+fn key_at(s: &string, at: int, key: &string) -> bool {
     if !str.has_at(s, key, at) || at + key.len >= s.len {
         return false
     }
@@ -409,13 +409,13 @@ struct PackageFields {
     entry: string,
 }
 
-fn read_package_fields(toml_path: string) -> PackageFields {
+fn read_package_fields(toml_path: &string) -> PackageFields {
     let mut f = PackageFields { name: "", entry: "" }
     let text = read_text(toml_path)
     let lines = str.split(text, "\n")
     let mut in_pkg = false
     for li in 0..lines.len {
-        let line = lines[li]
+        let line = &lines[li]
         let s = skip_ws(line, 0)
         if is_header(line, s) {
             in_pkg = section_name(line, s) == "package"
@@ -443,14 +443,14 @@ struct Workspace {
 
 /** *Whether `path` has a `[workspace]` section, and its `members` (up to */
 /** *`max`). The line rules are pkgresolve.c's, quirks included. */
-fn read_workspace(path: string, max: int) -> Workspace {
+fn read_workspace(path: &string, max: int) -> Workspace {
     let mut ws = Workspace { saw: false, members: []string {} }
     let text = read_text(path)
     let lines = str.split(text, "\n")
     let mut in_ws = false
     let mut in_list = false
     for li in 0..lines.len {
-        let line = lines[li]
+        let line = &lines[li]
         let mut s = skip_ws(line, 0)
         if is_header(line, s) {
             in_ws = section_name(line, s) == "workspace"
@@ -507,7 +507,7 @@ fn hash_step(h: i64, b: int) -> i64 {
     return (x * i64(16777619)) & i64(2147483647)
 }
 
-fn hash_text(h0: i64, s: string) -> i64 {
+fn hash_text(h0: i64, s: &string) -> i64 {
     let mut h = h0
     for i in 0..s.len {
         h = hash_step(h, s[i])
@@ -515,18 +515,18 @@ fn hash_text(h0: i64, s: string) -> i64 {
     return hash_step(h, 0)
 }
 
-fn collect_files(root: string, rel: string, out: &mut []string) {
-    let dir = if rel.len > 0 { "{{root}}/{{rel}}" } else { root }
+fn collect_files(root: &string, rel: &string, out: &mut []string) {
+    let dir = if rel.len > 0 { "{{root}}/{{rel}}" } else { "{{root}}" }
     let names = sys.list_dir(dir)
     for i in 0..names.len {
-        let n = names[i]
+        let n = "{{names[i]}}"
         if n == ".git" {
             continue
         }
         let child = if rel.len > 0 { "{{rel}}/{{n}}" } else { n }
         let full = "{{root}}/{{child}}"
         if sys.is_dir(full) != 0 {
-            collect_files(root, child, out)
+            collect_files("{{root}}", child, out)
         } else if sys.exists(full) != 0 {
             push(out, child)
         }
@@ -534,7 +534,7 @@ fn collect_files(root: string, rel: string, out: &mut []string) {
 }
 
 /** *Byte order, as `strcmp`. */
-fn less(a: string, b: string) -> bool {
+fn less(a: &string, b: &string) -> bool {
     let n = if a.len < b.len { a.len } else { b.len }
     for i in 0..n {
         if a[i] != b[i] {
@@ -546,19 +546,19 @@ fn less(a: string, b: string) -> bool {
 
 fn sort_strings(xs: &mut []string) {
     for i in 1..xs.len {
-        let key = xs[i]
+        let key = "{{xs[i]}}"
         let mut j = i - 1
         while j >= 0 && less(key, xs[j]) {
-            xs[j + 1] = xs[j]
+            xs[j + 1] = "{{xs[j]}}"
             j = j - 1
         }
         xs[j + 1] = key
     }
 }
 
-fn tree_hash(root: string) -> i64 {
+fn tree_hash(root: &string) -> i64 {
     let mut files = []string {}
-    collect_files(root, "", &mut files)
+    collect_files("{{root}}", "", &mut files)
     sort_strings(&mut files)
     let mut h = i64(18651461)
     for i in 0..files.len {
@@ -575,7 +575,7 @@ struct LockLine {
     sum: string,
 }
 
-fn lock_sum(appdir: string, name: string) -> LockLine {
+fn lock_sum(appdir: &string, name: &string) -> LockLine {
     let mut r = LockLine { found: false, listed: false, sum: "" }
     let path = "{{appdir}}/loam.lock"
     if sys.exists(path) == 0 {
@@ -584,7 +584,7 @@ fn lock_sum(appdir: string, name: string) -> LockLine {
     r.found = true
     let lines = str.split(read_text(path), "\n")
     for li in 0..lines.len {
-        let line = lines[li]
+        let line = &lines[li]
         if line.len == 0 || line[0] == '#' {
             continue
         }
@@ -592,7 +592,7 @@ fn lock_sum(appdir: string, name: string) -> LockLine {
         if fields[0] == name {
             r.listed = true
             if fields.len >= 4 {
-                r.sum = fields[3]
+                r.sum = "{{fields[3]}}"
             }
             break
         }
@@ -618,7 +618,7 @@ let mut ANCHOR: string = ""
 /** *Why the last package lookup failed, "" when it did not say. */
 let mut PKG_ERR: string = ""
 
-fn find_pkg(name: string) -> int {
+fn find_pkg(name: &string) -> int {
     if name.len == 0 {
         return NONE
     }
@@ -633,7 +633,7 @@ fn find_pkg(name: string) -> int {
 /** *The package a source file belongs to, for `--cost`: `std`, or the name */
 /** *of the registered package whose directory holds it most closely; `""` */
 /** *for none. */
-fn package_label(path: string) -> string {
+fn package_label(path: &string) -> string {
     if path_under(path, std_dir()) {
         return "std"
     }
@@ -642,21 +642,21 @@ fn package_label(path: string) -> string {
     for i in 0..PKGS.len {
         let n = PKGS[i].dir.len
         if n > best_len && path_under(path, PKGS[i].dir) {
-            best = PKGS[i].name
+            best = "{{PKGS[i].name}}"
             best_len = n
         }
     }
     return best
 }
 
-fn add_pkg(name: string, dir: string, entry: string, from_vendor: bool, sum: string) {
+fn add_pkg(name: &string, dir: &string, entry: &string, from_vendor: bool, sum: &string) {
     if name.len == 0 || dir.len == 0 || find_pkg(name) != NONE || PKGS.len >= PKG_MAX {
         return
     }
-    push(PKGS, Pkg { name: name, dir: dir, entry: entry, from_vendor: from_vendor, sum: sum })
+    push(PKGS, Pkg { name: "{{name}}", dir: "{{dir}}", entry: "{{entry}}", from_vendor: from_vendor, sum: "{{sum}}" })
 }
 
-fn add_dir(dir0: string, from_vendor: bool, allow_unnamed: bool, sum: string) {
+fn add_dir(dir0: &string, from_vendor: bool, allow_unnamed: bool, sum: &string) {
     if dir0.len == 0 {
         return
     }
@@ -682,7 +682,7 @@ fn add_dir(dir0: string, from_vendor: bool, allow_unnamed: bool, sum: string) {
 }
 
 /** *Every `vendor/<name>/` the lock lists, in name order. */
-fn add_vendor(appdir: string) {
+fn add_vendor(appdir: &string) {
     let vendor = "{{appdir}}/vendor"
     if !is_dir(vendor) {
         return
@@ -703,13 +703,13 @@ fn add_vendor(appdir: string) {
     }
 }
 
-fn add_workspace_file(toml: string, dir: string) {
+fn add_workspace_file(toml: &string, dir: &string) {
     let ws = read_workspace(toml, 64)
     if !ws.saw {
         return
     }
     for i in 0..ws.members.len {
-        let mem = join2(dir, ws.members[i])
+        let mem = join2(dir, "{{ws.members[i]}}")
         if mem.len > 0 {
             add_dir(mem, false, false, "")
         }
@@ -717,10 +717,10 @@ fn add_workspace_file(toml: string, dir: string) {
 }
 
 /** *Find the packages an entry file can import (see the file comment). */
-fn discover(anchor: string) {
+fn discover(anchor: &string) {
     PKGS = []Pkg {}
     PKG_ERR = ""
-    ANCHOR = anchor
+    ANCHOR = "{{anchor}}"
     let mut dir = if anchor.len > 0 { parent_dir(anchor) } else { "." }
     let mut vendor_done = false
     for depth in 0..64 {
@@ -753,7 +753,7 @@ fn discover(anchor: string) {
 }
 
 fn checksum_matches(p: int) -> bool {
-    let pk = PKGS[p]
+    let pk = &PKGS[p]
     if pk.sum.len == 0 {
         return true
     }
@@ -766,7 +766,7 @@ fn checksum_matches(p: int) -> bool {
 
 /** *A file under `vendor/<name>/` is listed in the lock beside `vendor`, and */
 /** *matches its checksum when the lock has one. */
-fn vendor_check(pkgdir: string) -> bool {
+fn vendor_check(pkgdir: &string) -> bool {
     PKG_ERR = ""
     if pkgdir.len == 0 {
         return true
@@ -799,7 +799,7 @@ fn vendor_check(pkgdir: string) -> bool {
 }
 
 /** *`dir/rel`, or (when `rel` has no `.`) `dir/rel` plus a source extension. */
-fn try_rel(dir: string, rel: string) -> string {
+fn try_rel(dir: &string, rel: &string) -> string {
     if rel.len == 0 {
         return ""
     }
@@ -820,9 +820,9 @@ fn try_rel(dir: string, rel: string) -> string {
 }
 
 fn entry_file(p: int) -> string {
-    let pk = PKGS[p]
+    let pk = &PKGS[p]
     let mut f = if pk.entry.len > 0 { try_rel(pk.dir, pk.entry) } else { "" }
-    let rels = []string { "src/{{pk.name}}", "std/{{pk.name}}", pk.name, "src/lib", "main" }
+    let rels = []string { "src/{{pk.name}}", "std/{{pk.name}}", "{{pk.name}}", "src/lib", "main" }
     let mut i = 0
     while f.len == 0 && i < rels.len {
         f = try_rel(pk.dir, rels[i])
@@ -831,11 +831,11 @@ fn entry_file(p: int) -> string {
     return f
 }
 
-fn module_file(p: int, mod: string) -> string {
+fn module_file(p: int, mod: &string) -> string {
     if mod.len == 0 {
         return ""
     }
-    let dir = PKGS[p].dir
+    let dir = &PKGS[p].dir
     let mut f = try_rel(dir, "src/{{mod}}")
     if f.len == 0 {
         f = try_rel(dir, "std/{{mod}}")
@@ -846,7 +846,7 @@ fn module_file(p: int, mod: string) -> string {
     return f
 }
 
-fn package_entry(name: string) -> string {
+fn package_entry(name: &string) -> string {
     PKG_ERR = ""
     let p = find_pkg(name)
     if p == NONE {
@@ -863,7 +863,7 @@ fn package_entry(name: string) -> string {
     return f
 }
 
-fn package_module(pkg: string, mod: string) -> string {
+fn package_module(pkg: &string, mod: &string) -> string {
     PKG_ERR = ""
     let p = find_pkg(pkg)
     if p == NONE {
@@ -879,7 +879,7 @@ fn package_module(pkg: string, mod: string) -> string {
     return f
 }
 
-fn std_name_exists(name: string) -> bool {
+fn std_name_exists(name: &string) -> bool {
     if name.len == 0 || str.index_of_byte(name, '/') >= 0 || str.index_of_byte(name, ':') >= 0 {
         return false
     }
@@ -891,7 +891,7 @@ fn std_name_exists(name: string) -> bool {
     return false
 }
 
-fn vendor_dir_unlisted(name: string) -> bool {
+fn vendor_dir_unlisted(name: &string) -> bool {
     if ANCHOR.len == 0 {
         return false
     }
@@ -911,7 +911,7 @@ fn vendor_dir_unlisted(name: string) -> bool {
     return false
 }
 
-fn package_missing(name: string) -> string {
+fn package_missing(name: &string) -> string {
     if std_name_exists(name) {
         return "cannot find package '{{name}}' (language modules use std:, as in import \"std:{{name}}\")"
     }
@@ -936,7 +936,7 @@ fn file_loc(m: int) -> Loc {
     return Loc { file: m, line: 1, col: 1, end_line: 0, end_col: 0 }
 }
 
-fn std_lookup(name: string) -> string {
+fn std_lookup(name: &string) -> string {
     for e in 0..EXTS.len {
         let p = "{{std_dir()}}/{{name}}{{EXTS[e]}}"
         if is_file(p) {
@@ -948,18 +948,18 @@ fn std_lookup(name: string) -> string {
 
 /** *`import "pkg:name"`: `vendor/<name>/<name or main>.loam`, walking up from */
 /** *the entry file. */
-fn pkg_lookup(name: string) -> string {
+fn pkg_lookup(name: &string) -> string {
     PKG_ERR = ""
     if name.len == 0 || str.index_of_byte(name, '/') >= 0 || str.index_of_byte(name, '\\') >= 0 ||
         str.index_of_byte(name, ':') >= 0 || typecheck.MODS.len == 0 {
         return ""
     }
-    let mut dir = typecheck.MODS[0].path
+    let mut dir = "{{typecheck.MODS[0].path}}"
     for depth in 0..64 {
         let slash = str.last_index_of_byte(dir, '/')
         dir = if slash >= 0 { str.slice(dir, 0, slash) } else { "" }
         for which in 0..2 {
-            let file = if which == 1 { "main" } else { name }
+            let file = if which == 1 { "main" } else { "{{name}}" }
             for e in 0..EXTS.len {
                 let cand = if dir.len > 0 { "{{dir}}/vendor/{{name}}/{{file}}{{EXTS[e]}}" } else { "vendor/{{name}}/{{file}}{{EXTS[e]}}" }
                 if !is_file(cand) {
@@ -980,7 +980,7 @@ fn pkg_lookup(name: string) -> string {
 }
 
 /** *A package name: no slash, colon, or source extension. */
-fn is_bare_package_spec(spec: string) -> bool {
+fn is_bare_package_spec(spec: &string) -> bool {
     if spec.len == 0 || str.index_of_byte(spec, '/') >= 0 || str.index_of_byte(spec, '\\') >= 0 ||
         str.index_of_byte(spec, ':') >= 0 {
         return false
@@ -988,23 +988,23 @@ fn is_bare_package_spec(spec: string) -> bool {
     return !str.ends_with(spec, ".loam") && !str.ends_with(spec, ".loa")
 }
 
-fn package_failure(loc: Loc, name: string) {
+fn package_failure(loc: Loc, name: &string) {
     if PKG_ERR.len > 0 {
-        error_at(loc, PKG_ERR)
+        error_at(loc, "{{PKG_ERR}}")
     } else {
         error_at(loc, package_missing(name))
     }
 }
 
 /** *The file an import names, or "" after reporting why there is none. */
-fn resolve_import(importer: string, im: int) -> string {
+fn resolve_import(importer: &string, im: int) -> string {
     let loc = ast.INFO[im].loc
     let x = ast.ex(im)
     if !ast.EXTRA[x].has_text {
         error_at(loc, "import requires a quoted path, e.g. import \"std:fmt\"")
         return ""
     }
-    let spec = ast.EXTRA[x].text
+    let spec = "{{ast.EXTRA[x].text}}"
     if str.starts_with(spec, "std:") {
         let name = str.slice_from(spec, 4)
         let p = std_lookup(name)
@@ -1020,7 +1020,7 @@ fn resolve_import(importer: string, im: int) -> string {
     }
     if str.starts_with(spec, "pkg:") {
         let name = str.slice_from(spec, 4)
-        let p = pkg_lookup(name)
+        let p = pkg_lookup("{{name}}")
         if p.len == 0 {
             package_failure(loc, name)
             return ""
@@ -1038,7 +1038,7 @@ fn resolve_import(importer: string, im: int) -> string {
         let p = package_module(pkg, mod)
         if p.len == 0 {
             if PKG_ERR.len > 0 {
-                error_at(loc, PKG_ERR)
+                error_at(loc, "{{PKG_ERR}}")
             } else {
                 error_at(loc, "cannot find module '{{mod}}' in package '{{pkg}}'")
             }
@@ -1062,7 +1062,7 @@ fn resolve_import(importer: string, im: int) -> string {
     return normalize_path(path)
 }
 
-fn name_taken(name: string) -> bool {
+fn name_taken(name: &string) -> bool {
     for i in 0..typecheck.MODS.len {
         if typecheck.MODS[i].name == name {
             return true
@@ -1071,7 +1071,7 @@ fn name_taken(name: string) -> bool {
     return false
 }
 
-fn numbered_module_name(name: string) -> string {
+fn numbered_module_name(name: &string) -> string {
     let mut n = 1
     while true {
         let cand = "{{name}}__{{n}}"
@@ -1080,12 +1080,12 @@ fn numbered_module_name(name: string) -> string {
         }
         n = n + 1
     }
-    return name
+    return "{{name}}"
 }
 
 /** *A module name unique in the session (it prefixes C symbols). A std */
 /** *module keeps the plain name; a user module that shares it steps aside. */
-fn unique_module_name(name: string, path: string) -> string {
+fn unique_module_name(name: &string, path: &string) -> string {
     for i in 0..typecheck.MODS.len {
         if typecheck.MODS[i].name != name {
             continue
@@ -1094,7 +1094,7 @@ fn unique_module_name(name: string, path: string) -> string {
             return numbered_module_name(name)
         }
         let moved = numbered_module_name(name)
-        typecheck.MODS[i].name = moved
+        typecheck.MODS[i].name = "{{moved}}"
         let root = typecheck.MODS[i].root
         if root != NONE {
             ast.EXTRA[ast.ex_mut(root)].sname = moved
@@ -1102,7 +1102,7 @@ fn unique_module_name(name: string, path: string) -> string {
         }
         break
     }
-    return name
+    return "{{name}}"
 }
 
 fn import_node(alias: string, spec: string, loc: Loc) -> int {
@@ -1126,7 +1126,7 @@ fn implicit_import(alias: string, spec: string, loc: Loc) -> int {
 /** *panic ends in, so no program has to (and `load` adds `std:key` when one */
 /** *is needed). All are `F_IMPLICIT`: no name in the program, so a local */
 /** *`key` stays a local. */
-fn implicit_imports(root: int, alias: string) {
+fn implicit_imports(root: int, alias: &string) {
     if typecheck.MODS.len == 1 && !imports_spec(root, "std:decimal") {
         push(ast.NODES[root].kids, implicit_import("decimal", "std:decimal", ast.INFO[root].loc))
     }
@@ -1151,7 +1151,7 @@ fn implicit_imports(root: int, alias: string) {
             has_json = true
         }
         if kind == Kind.Import && ast.EXTRA[ast.ex(d)].has_text {
-            let spec = ast.EXTRA[ast.ex(d)].text
+            let spec = &ast.EXTRA[ast.ex(d)].text
             if spec == "http" || spec == "std:http" || spec == "pkg:http" {
                 has_http = true
             }
@@ -1172,7 +1172,7 @@ fn implicit_imports(root: int, alias: string) {
 }
 
 /** *`root` already imports `spec`. */
-fn imports_spec(root: int, spec: string) -> bool {
+fn imports_spec(root: int, spec: &string) -> bool {
     let kids = &ast.NODES[root].kids
     for k in 0..kids.len {
         let d = kids[k]
@@ -1192,7 +1192,7 @@ let mut OVERRIDE_SRC: string = ""
 
 /** *Load `path` as module `alias`, then everything it imports. False on an */
 /** *error (reported in `ast.DIAGS`). */
-fn load_module(path: string, alias: string) -> bool {
+fn load_module(path: &string, alias: &string) -> bool {
     let seen = map.get(MOD_BY_PATH, path)
     if seen >= 0 {
         if LOADING[seen] {
@@ -1207,11 +1207,11 @@ fn load_module(path: string, alias: string) -> bool {
     }
     let unique = unique_module_name(alias, path)
     let idx = typecheck.MODS.len
-    push(typecheck.MODS, Module { name: unique, path: path, rank: 0, root: NONE, is_std: is_std_path(path) })
+    push(typecheck.MODS, Module { name: "{{unique}}", path: "{{path}}", rank: 0, root: NONE, is_std: is_std_path(path) })
     push(LOADING, true)
-    push(dump.PATHS, path)
+    push(dump.PATHS, "{{path}}")
     map.put(&mut MOD_BY_PATH, path, idx)
-    let mut src = OVERRIDE_SRC
+    let mut src = "{{OVERRIDE_SRC}}"
     if OVERRIDE_PATH.len == 0 || path != OVERRIDE_PATH {
         let r = sys.read(path)
         if r.tag == ResultTag.Err {
@@ -1240,9 +1240,9 @@ fn load_module(path: string, alias: string) -> bool {
         if ip.len == 0 {
             return false
         }
-        ast.EXTRA[ast.ex_mut(im)].sname = ip
+        ast.EXTRA[ast.ex_mut(im)].sname = "{{ip}}"
         ast.EXTRA[ast.ex_mut(im)].has_sname = true
-        if !load_module(ip, ast.INFO[im].name) {
+        if !load_module(ip, "{{ast.INFO[im].name}}") {
             return false
         }
     }
@@ -1261,12 +1261,12 @@ fn load_module(path: string, alias: string) -> bool {
 
 /** *Load the program whose entry file is `path`. False after a load or parse */
 /** *error (the diagnostics are in `ast.DIAGS`). */
-fn load(path: string) -> bool {
+fn load(path: &string) -> bool {
     typecheck.STD_DIR = std_dir()
-    discover(path)
+    discover("{{path}}")
     PARSER.value_key = false
     PARSER.uses_float = false
-    if !load_module(path, stem_of(path)) {
+    if !load_module("{{path}}", stem_of(path)) {
         return false
     }
     // Two std modules are loaded only when a program needs them, so no other
@@ -1286,18 +1286,18 @@ fn load(path: string) -> bool {
 /** *Load `spec` as an implicit import of the entry module `path`, after the */
 /** *rest; the entry module stays last in init order. Already loaded, it is */
 /** *only named. */
-fn load_on_demand(path: string, alias: string, spec: string) -> bool {
+fn load_on_demand(path: &string, alias: &string, spec: string) -> bool {
     let root = typecheck.MODS[0].root
     if imports_spec(root, spec) {
         return true
     }
-    let im = implicit_import(alias, spec, ast.INFO[root].loc)
+    let im = implicit_import("{{alias}}", spec, ast.INFO[root].loc)
     push(ast.NODES[root].kids, im)
     let ip = resolve_import(path, im)
     if ip.len == 0 {
         return false
     }
-    ast.EXTRA[ast.ex_mut(im)].sname = ip
+    ast.EXTRA[ast.ex_mut(im)].sname = "{{ip}}"
     ast.EXTRA[ast.ex_mut(im)].has_sname = true
     let before = typecheck.MODS.len
     if !load_module(ip, alias) {

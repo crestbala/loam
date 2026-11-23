@@ -61,15 +61,12 @@ fn clip(text: string, limit: int) -> string {
     return buf.to_string(&kept)
 }
 
-fn report(loc: Loc, message: string) {
-    let mut full = message
-    if HAS_SPAWN {
-        full = "{{message}} (thread.spawn at {{SPAWN_FILE}}:{{SPAWN_LINE}})"
-    }
+fn report(loc: Loc, message: &string) {
+    let full = if HAS_SPAWN { "{{message}} (thread.spawn at {{SPAWN_FILE}}:{{SPAWN_LINE}})" } else { "{{message}}" }
     push(ast.DIAGS, Diag { loc: loc, msg: clip(full, 512) })
 }
 
-fn in_worker_seam_ok(cname: string) -> bool {
+fn in_worker_seam_ok(cname: &string) -> bool {
     for i in 0..WORKER_SEAM_OK.len {
         if WORKER_SEAM_OK[i] == cname {
             return true
@@ -108,7 +105,7 @@ fn resolved_of(node: int) -> int {
 fn callee_cname(call: int) -> string {
     let fn_decl = resolved_of(ast.NODES[call].a)
     if fn_decl != ast.NONE && ast.NODES[fn_decl].kind == Kind.Fn && ast.EXTRA[ast.ex(fn_decl)].has_sname {
-        return ast.EXTRA[ast.ex(fn_decl)].sname
+        return "{{ast.EXTRA[ast.ex(fn_decl)].sname}}"
     }
     return ""
 }
@@ -139,7 +136,7 @@ fn worker_call(call: int) {
     }
     // Pure value helpers wired by name in typecheck.
     if ast.EXTRA[ast.ex(call)].has_cbuiltin {
-        let builtin = ast.EXTRA[ast.ex(call)].cbuiltin
+        let builtin = &ast.EXTRA[ast.ex(call)].cbuiltin
         if !in_worker_seam_ok(builtin) {
             report(ast.INFO[call].loc, clip("spawned fn calls the C seam '{{builtin}}'", 128))
         }
@@ -150,7 +147,7 @@ fn worker_call(call: int) {
     // future cells are UI-thread state.
     if callee != ast.NONE && ast.NODES[callee].kind == Kind.Ident && ast.NODES[callee].res == ast.NONE &&
         ast.INFO[callee].has_name {
-        let magic = ast.INFO[callee].name
+        let magic = &ast.INFO[callee].name
         if magic.len >= 5 && str_prefix(magic, "__ch_") {
             walk_args(call)
             return
@@ -192,7 +189,7 @@ fn worker_call(call: int) {
     if fn_decl != ast.NONE && ast.NODES[fn_decl].kind == Kind.Fn {
         if decl_is_seam(fn_decl) {
             let has_cname = ast.EXTRA[ast.ex(fn_decl)].has_sname
-            let cname = if has_cname { ast.EXTRA[ast.ex(fn_decl)].sname } else { "?" }
+            let cname = if has_cname { &ast.EXTRA[ast.ex(fn_decl)].sname } else { &"?" }
             if !has_cname || !in_worker_seam_ok(cname) {
                 report(ast.INFO[call].loc, clip("spawned fn calls the C seam '{{cname}}', which is not allowed from a worker (allowed: pure value helpers and channel ops)", 160))
             }
@@ -213,7 +210,7 @@ fn worker_call(call: int) {
     walk_args(call)
 }
 
-fn str_prefix(text: string, prefix: string) -> bool {
+fn str_prefix(text: &string, prefix: &string) -> bool {
     if text.len < prefix.len {
         return false
     }
@@ -243,7 +240,7 @@ fn worker_walk(n: int) {
             break
         case Kind.Ident:
             if ast.NODES[n].res != ast.NONE && is_module_global(ast.NODES[n].res) {
-                let name = if ast.INFO[n].has_name { ast.INFO[n].name } else { "?" }
+                let name = if ast.INFO[n].has_name { &ast.INFO[n].name } else { &"?" }
                 report(ast.INFO[n].loc, clip("spawned fn touches module state '{{name}}'; workers may only use their captures and channels", 160))
             }
             break
