@@ -40,7 +40,7 @@ let mut DONE: []bool = []bool {}
 let mut TODO: []int = []int {}
 
 /** *What the runtime and hosts call, by module: `loam_<module>_<name>`. */
-fn c_roots(module_name: string) -> []string {
+fn c_roots(module_name: &string) -> []string {
     if module_name == "zeus" {
         return []string {
             "engine_layout", "engine_paint", "engine_step", "engine_step_dt",
@@ -175,7 +175,7 @@ fn walk_params(f: int) {
 let mut BY_CNAME: Map<int> = map.new(-1)
 
 /** *Keep the Loam fn whose C name is `cname`, if there is one. */
-fn mark_cname(cname: string) {
+fn mark_cname(cname: &string) {
     let f = map.get(BY_CNAME, cname)
     if f >= 0 {
         mark_fn(f)
@@ -324,7 +324,7 @@ fn has_mono_instance(f: int) -> bool {
 }
 
 /** *A bare package spec: `wide`, not `wide.loam`, `./wide` or `zeus:router`. */
-fn entry_full_package(spec: string) -> bool {
+fn entry_full_package(spec: &string) -> bool {
     if spec.len == 0 {
         return false
     }
@@ -343,7 +343,7 @@ fn entry_full_package(spec: string) -> bool {
     return true
 }
 
-fn str_suffix(s: string, suffix: string) -> bool {
+fn str_suffix(s: &string, suffix: &string) -> bool {
     let off = s.len - suffix.len
     for k in 0..suffix.len {
         if s[off + k] != suffix[k] {
@@ -370,7 +370,7 @@ fn root_full_package_imports() {
             !ast.EXTRA[x].has_sname {
             continue
         }
-        let resolved = ast.EXTRA[x].sname
+        let resolved = &ast.EXTRA[x].sname
         for m in 1..typecheck.MODS.len {
             if typecheck.MODS[m].path != resolved {
                 continue
@@ -418,7 +418,7 @@ fn run() {
         if root == NONE {
             continue
         }
-        let module_name = typecheck.MODS[m].name
+        let module_name = &typecheck.MODS[m].name
         let test_mod = TEST_MODE && module_name == "test"
         let roots = c_roots(module_name)
         let decls = &ast.NODES[root].kids
@@ -497,7 +497,7 @@ fn run() {
 
 /** *The fn declared with C name `cname` is not emitted: DCE dropped it. A */
 /** *name no declaration has (an instance, a closure) is never dropped here. */
-fn dropped(cname: string) -> bool {
+fn dropped(cname: &string) -> bool {
     if !RAN {
         return false
     }
@@ -507,7 +507,7 @@ fn dropped(cname: string) -> bool {
 
 /** *The fn declared with C name `cname` is emitted: it exists and DCE kept */
 /** *it (every declared fn, when DCE did not run). */
-fn kept_cname(cname: string) -> bool {
+fn kept_cname(cname: &string) -> bool {
     let f = map.get(BY_CNAME, cname)
     return f >= 0 && keep(f)
 }

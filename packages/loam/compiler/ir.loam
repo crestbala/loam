@@ -71,7 +71,8 @@ enum PlaceKind {
 struct Place {
     kind: int,
     local: int,
-    field: string,
+    /** *Field: a text id, else `NONE`. */
+    field: int,
     /** *Index: the local holding the index. */
     index: int,
     base: int,
@@ -153,9 +154,9 @@ const L_NEEDS_ZERO: int = 16
 
 struct Local {
     ty: int,
-    /** *A global's name is its declaration's (see `local_name`). */
-    name: string,
-    has_name: bool,
+    /** *A text id, or `NONE`. A global's name is its declaration's (see */
+    /** *`local_name`). */
+    name: int,
     /** *A global's `typecheck.GVARS` index (its C symbol is there), or `NONE`. */
     gvar: int,
     flags: int,
@@ -199,7 +200,20 @@ let mut DFLT: []int = []int {}
 let mut INTS: []i64 = []i64 {}
 let mut SW_VALS: []i64 = []i64 {}
 let mut SW_BLOCKS: []int = []int {}
+/** *Every text an instruction, a place or a local names, once each. */
 let mut TEXTS: []string = []string {}
+let mut TEXT_IDS: Map<int> = map.new(-1)
+
+/** *`s`'s index in `TEXTS`. */
+fn text_id(s: &string) -> int {
+    let known = map.get(TEXT_IDS, s)
+    if known >= 0 {
+        return known
+    }
+    push(TEXTS, "{{s}}")
+    map.put(&mut TEXT_IDS, s, TEXTS.len - 1)
+    return TEXTS.len - 1
+}
 
 // --- the fn being lowered ------------------------------------------------------
 
@@ -224,8 +238,8 @@ let mut CUR_MOD: int = 0
 let mut SUBST_MONO: int = -1
 let mut CNAME_OVERRIDE: string = ""
 
-/** *Name → local, innermost last; each with the block depth it was bound at. */
-let mut SCOPE_NAMES: []string = []string {}
+/** *Name (a text id) → local, innermost last; each with the block depth it was bound at. */
+let mut SCOPE_NAMES: []int = []int {}
 let mut SCOPE_LOCALS: []int = []int {}
 let mut SCOPE_DEPTHS: []int = []int {}
 let mut SDEPTH: int = 0
@@ -324,7 +338,7 @@ fn begin_fn(cname: string, has_cname: bool, name: string, has_name: bool, sig: i
     SCRATCH_LEN = 0
     BHEAD = []int {}
     BTAIL = []int {}
-    SCOPE_NAMES = []string {}
+    SCOPE_NAMES = []int {}
     SCOPE_LOCALS = []int {}
     SCOPE_DEPTHS = []int {}
     SDEPTH = 0
@@ -364,23 +378,28 @@ fn needs_drop(t: int) -> bool {
     return DROP_MEMO[t] == 2
 }
 
-fn new_local(ty: int, name: string, has_name: bool, is_param: bool) -> int {
+fn new_local(ty: int, name: int, is_param: bool) -> int {
     let t = ir_subst(ty)
     let mut flags = 0
     if is_param {
         flags = L_PARAM
     }
-    // Under string ownership a parameter is a borrowed reference: the caller
-    // owns and releases it, so the callee must not drop it.
-    if needs_drop(t) && !(is_param && types.string_owns && tk(t) == TK.String) {
+    // A Copy string parameter is a borrowed reference: the caller owns and
+    // releases it, so the callee must not drop it.
+    if needs_drop(t) && !(is_param && tk(t) == TK.String && types.is_copy(t)) {
         flags = flags | L_DROP
     }
-    push(LOCALS, Local { ty: t, name: name, has_name: has_name, gvar: NONE, flags: flags })
+    push(LOCALS, Local { ty: t, name: name, gvar: NONE, flags: flags })
     return nlocals() - 1
 }
 
+/** *Node `n`'s name as a text id, or `NONE` when it has none. */
+fn name_id(n: int) -> int {
+    return if ast.INFO[n].has_name { text_id(ast.INFO[n].name) } else { NONE }
+}
+
 fn temp(ty: int) -> int {
-    return new_local(ty, "", false, false)
+    return new_local(ty, NONE, false)
 }
 
 fn new_block() -> int {
@@ -454,9 +473,8 @@ fn set_args(i: int, args: &[]int) {
     }
 }
 
-fn set_text(i: int, s: string) {
-    SCRATCH[i].text = TEXTS.len
-    push(TEXTS, s)
+fn set_text(i: int, s: &string) {
+    SCRATCH[i].text = text_id(s)
 }
 
 fn block_closed() -> bool {
@@ -537,8 +555,8 @@ fn loop_push(cont: int, brk: int, base: int) {
 
 // --- scopes ----------------------------------------------------------------------
 
-fn scope_push(name: string, local: int) {
-    push(SCOPE_NAMES, name)
+fn scope_push(name: &string, local: int) {
+    push(SCOPE_NAMES, text_id(name))
     push(SCOPE_LOCALS, local)
     push(SCOPE_DEPTHS, SDEPTH)
 }
@@ -551,10 +569,11 @@ fn scope_pop_to(d: int) {
     }
 }
 
-fn scope_find(name: string) -> int {
+fn scope_find(name: &string) -> int {
+    let id = map.get(TEXT_IDS, name)
     let mut i = SCOPE_NAMES.len - 1
-    while i >= 0 {
-        if SCOPE_NAMES[i] == name {
+    while i >= 0 && id >= 0 {
+        if SCOPE_NAMES[i] == id {
             return SCOPE_LOCALS[i]
         }
         i = i - 1
@@ -573,15 +592,15 @@ fn scope_find(name: string) -> int {
 fn local_name(f: int, l: int) -> string {
     let x = &LOCALS[FNS[f].locals + l]
     if x.gvar != NONE {
-        return ast.INFO[typecheck.GVARS[x.gvar].var].name
+        return "{{ast.INFO[typecheck.GVARS[x.gvar].var].name}}"
     }
-    return x.name
+    return if x.name == NONE { "" } else { "{{TEXTS[x.name]}}" }
 }
 
 // --- modules and callee names ------------------------------------------------------
 
 /** *The C name of fn `name` declared in module `m`, or "". */
-fn fn_cname_in(m: int, name: string) -> string {
+fn fn_cname_in(m: int, name: &string) -> string {
     let root = typecheck.MODS[m].root
     if root == NONE {
         return ""
@@ -590,7 +609,7 @@ fn fn_cname_in(m: int, name: string) -> string {
     for i in 0..decls.len {
         let d = decls[i]
         if ast.NODES[d].kind == Kind.Fn && ast.INFO[d].has_name && ast.INFO[d].name == name {
-            return ast.EXTRA[ast.ex(d)].sname
+            return "{{ast.EXTRA[ast.ex(d)].sname}}"
         }
     }
     return ""
@@ -613,7 +632,7 @@ fn imports_of(m: int) -> []int {
 }
 
 /** *Module `name`, preferring the one `cur` imported under that alias. */
-fn find_mod_here(cur: int, name: string) -> int {
+fn find_mod_here(cur: int, name: &string) -> int {
     if cur >= 0 {
         let ims = imports_of(cur)
         for i in 0..ims.len {
@@ -639,7 +658,7 @@ fn find_mod_here(cur: int, name: string) -> int {
 
 /** *C name of fn `name` as module `root` re-exports it: its own decls, its */
 /** *imports (last first), then their imports. "" when none. */
-fn fn_cname_through(root: int, name: string) -> string {
+fn fn_cname_through(root: int, name: &string) -> string {
     if root == NONE || typecheck.MODS[root].root == NONE {
         return ""
     }
@@ -699,9 +718,9 @@ fn resolve_callee(cal: int) -> string {
     if kind(cal) == Kind.Ident {
         let r = ast.NODES[cal].res
         if r != NONE && kind(r) == Kind.Fn && ast.EXTRA[ast.ex(r)].sname.len > 0 {
-            return ast.EXTRA[ast.ex(r)].sname
+            return "{{ast.EXTRA[ast.ex(r)].sname}}"
         }
-        let name = ast.INFO[cal].name
+        let name = &ast.INFO[cal].name
         let here = fn_cname_through(CUR_MOD, name)
         if here.len > 0 {
             return here
@@ -712,7 +731,7 @@ fn resolve_callee(cal: int) -> string {
                 return c
             }
         }
-        return name
+        return "{{name}}"
     }
     let tgt = ast.NODES[cal].a
     if kind(cal) == Kind.Field && kind(tgt) == Kind.Ident {
@@ -721,7 +740,7 @@ fn resolve_callee(cal: int) -> string {
         if c.len > 0 {
             return c
         }
-        return ast.INFO[cal].name
+        return "{{ast.INFO[cal].name}}"
     }
     return ""
 }
@@ -730,7 +749,7 @@ fn resolve_callee(cal: int) -> string {
 /** *(typecheck_callee_cname); records the instance. "" when unbound. */
 fn callee_cname(call: int) -> string {
     let rx = ast.ex(call)
-    let resolved = if ast.EXTRA[rx].has_sname { ast.EXTRA[rx].sname } else { "" }
+    let resolved = if ast.EXTRA[rx].has_sname { "{{ast.EXTRA[rx].sname}}" } else { "" }
     let f = typecheck.call_generic_fn(call)
     if f == NONE {
         return resolved
@@ -761,8 +780,8 @@ fn callee_cname(call: int) -> string {
         }
     }
     let cn = typecheck.mono_cname(f, &bound)
-    let m = typecheck.record_mono(f, bound, cn)
-    return if m >= 0 { typecheck.MONOS[m].cname } else { cn }
+    let m = typecheck.record_mono(f, bound, "{{cn}}")
+    return if m >= 0 { "{{typecheck.MONOS[m].cname}}" } else { cn }
 }
 
 // --- globals ------------------------------------------------------------------------
@@ -817,7 +836,7 @@ fn reset_global_locals() {
 
 fn new_global_local(g: int) -> int {
     let gv = typecheck.GVARS[g].var
-    push(LOCALS, Local { ty: ir_subst(ast.NODES[gv].ty), name: "", has_name: ast.INFO[gv].has_name, gvar: g, flags: L_GLOBAL })
+    push(LOCALS, Local { ty: ir_subst(ast.NODES[gv].ty), name: NONE, gvar: g, flags: L_GLOBAL })
     let id = nlocals() - 1
     let key = GVAR_OF_NODE[gv]
     if GLOBAL_LOCAL[key] == NONE {
@@ -854,13 +873,13 @@ fn local_for_global(gv: int) -> int {
 
 // --- places ----------------------------------------------------------------------------
 
-fn new_place(kind: int, local: int, field: string, index: int, base: int, ty: int) -> int {
+fn new_place(kind: int, local: int, field: int, index: int, base: int, ty: int) -> int {
     push(PLACES, Place { kind: kind, local: local, field: field, index: index, base: base, ty: ty })
     return PLACES.len - 1
 }
 
 fn place_local(id: int, ty: int) -> int {
-    return new_place(PlaceKind.Local, id, "", 0, NONE, ty)
+    return new_place(PlaceKind.Local, id, NONE, 0, NONE, ty)
 }
 
 fn clone_place(p: int) -> int {
@@ -904,7 +923,7 @@ fn lower_place_mode(n: int, allow_temp: bool) -> int {
         if base == NONE {
             return NONE
         }
-        return new_place(PlaceKind.Field, 0, ast.INFO[n].name, 0, base, ir_subst(ast.NODES[n].ty))
+        return new_place(PlaceKind.Field, 0, text_id(ast.INFO[n].name), 0, base, ir_subst(ast.NODES[n].ty))
     }
     if k == Kind.Index {
         let base = lower_place_mode(ast.NODES[n].a, allow_temp)
@@ -920,7 +939,7 @@ fn lower_place_mode(n: int, allow_temp: bool) -> int {
                 t = types.TYPES[t].elem
             }
             if tk(t) == TK.Vec || tk(t) == TK.String {
-                let lenp = new_place(PlaceKind.Field, 0, "len", 0, clone_place(base), types.ty_int())
+                let lenp = new_place(PlaceKind.Field, 0, text_id("len"), 0, clone_place(base), types.ty_int())
                 let lenl = temp(types.ty_int())
                 let ld = emit(Op.Load, loc)
                 SCRATCH[ld].dst = lenl
@@ -937,14 +956,14 @@ fn lower_place_mode(n: int, allow_temp: bool) -> int {
                 SCRATCH[bd].ty = types.ty_int()
             }
         }
-        return new_place(PlaceKind.Index, 0, "", idx, base, ir_subst(ast.NODES[n].ty))
+        return new_place(PlaceKind.Index, 0, NONE, idx, base, ir_subst(ast.NODES[n].ty))
     }
     if k == Kind.Deref {
         let base = lower_place_mode(ast.NODES[n].a, allow_temp)
         if base == NONE {
             return NONE
         }
-        return new_place(PlaceKind.Deref, 0, "", 0, base, ir_subst(ast.NODES[n].ty))
+        return new_place(PlaceKind.Deref, 0, NONE, 0, base, ir_subst(ast.NODES[n].ty))
     }
     if allow_temp {
         let v = lower_expr(n)
@@ -966,7 +985,7 @@ fn lower_place_rv(n: int) -> int {
 
 // --- calls --------------------------------------------------------------------------
 
-fn emit_named_call(callee: string, args: []int, ty: int, loc: Loc) -> int {
+fn emit_named_call(callee: &string, args: []int, ty: int, loc: Loc) -> int {
     let i = emit(Op.Call, loc)
     let dst = if ty != types.NO_TYPE && tk(ty) != TK.Void { temp(ty) } else { NONE }
     SCRATCH[i].dst = dst
@@ -994,7 +1013,7 @@ fn state_sig_local(n: int) -> int {
 // A captured `let mut int` is a `Signal<int>` local; its reads and writes
 // call the Loam signal store (`zeuscore/arena.loam`) with the handle's `id`.
 fn state_cell_id(sid: int, loc: Loc) -> int {
-    let idp = new_place(PlaceKind.Field, 0, "id", 0, place_local(sid, local_ty(sid)), types.ty_int())
+    let idp = new_place(PlaceKind.Field, 0, text_id("id"), 0, place_local(sid, local_ty(sid)), types.ty_int())
     let cell = temp(types.ty_int())
     let ld = emit(Op.Load, loc)
     SCRATCH[ld].dst = cell
@@ -1050,7 +1069,7 @@ fn assign_to_bin(op: int) -> int {
 fn lower_println(n: int) -> int {
     let loc = ast.INFO[n].loc
     let to_err = (ast.INFO[n].marks & ast.M_EPRINTLN) != 0
-    let w_str = if to_err { "loam_fmt_ewrite" } else { "loam_fmt_write" }
+    let w_str = if to_err { &"loam_fmt_ewrite" } else { &"loam_fmt_write" }
     for k in 0..ast.NODES[n].kids.len {
         if k > 0 {
             let sp = temp(types.ty_string())
@@ -1073,9 +1092,9 @@ fn lower_println(n: int) -> int {
         }
         let mut w = w_str
         if tk(t) == TK.Bool {
-            w = if to_err { "loam_fmt_ewrite_bool" } else { "loam_fmt_write_bool" }
+            w = if to_err { &"loam_fmt_ewrite_bool" } else { &"loam_fmt_write_bool" }
         } else if tk(t) == TK.Float {
-            w = if to_err { "loam_floattext_ewrite" } else { "loam_floattext_write" }
+            w = if to_err { &"loam_floattext_ewrite" } else { &"loam_floattext_write" }
         }
         emit_named_call(w, []int { v }, types.ty_void(), loc)
     }
@@ -1091,7 +1110,7 @@ fn push_elem_is_temporary(e: int, l: int) -> bool {
         return false
     }
     let loc = &LOCALS[F_LOCALS + l]
-    return !loc.has_name && (loc.flags & (L_PARAM | L_GLOBAL)) == 0 && (loc.flags & L_DROP) != 0
+    return loc.name == NONE && (loc.flags & (L_PARAM | L_GLOBAL)) == 0 && (loc.flags & L_DROP) != 0
 }
 
 /** *A borrow argument whose place goes through an index: lowered last, so */
@@ -1343,7 +1362,7 @@ fn lower_call(n: int) -> int {
         if ast.EXTRA[x].cbuiltin == "loam_string_from_u8" && args.len == 1 && is_local(args[0]) &&
             has_flag(args[0], L_DROP) {
             let arg_local = &LOCALS[F_LOCALS + args[0]]
-            if !arg_local.has_name && (arg_local.flags & (L_PARAM | L_GLOBAL)) == 0 {
+            if arg_local.name == NONE && (arg_local.flags & (L_PARAM | L_GLOBAL)) == 0 {
                 clear_flag(args[0], L_DROP)
                 set_text(i, "loam_string_adopt_u8")
             }
@@ -1362,7 +1381,7 @@ fn lower_call(n: int) -> int {
             callee = callee_cname(n)
         }
         if callee.len == 0 && ast.EXTRA[x].has_sname {
-            callee = ast.EXTRA[x].sname
+            callee = "{{ast.EXTRA[x].sname}}"
         }
         if callee.len == 0 {
             callee = resolve_callee(ast.NODES[n].a)
@@ -1451,7 +1470,7 @@ fn const_fn_val(e: int) -> string {
     if d == NONE {
         return ""
     }
-    return ast.EXTRA[ast.ex(d)].sname
+    return "{{ast.EXTRA[ast.ex(d)].sname}}"
 }
 
 /** *A call that always returns the empty vec (`no_keys()`). */
@@ -1814,7 +1833,7 @@ fn lower_expr(n: int) -> int {
             let v = lower_expr(ast.NODES[n].a)
             let ct = if is_local(v) { local_ty(v) } else { types.NO_TYPE }
             let vt = ir_subst(nty)
-            let tagp = new_place(PlaceKind.Field, 0, "tag", 0, place_local(v, ct), types.ty_int())
+            let tagp = new_place(PlaceKind.Field, 0, text_id("tag"), 0, place_local(v, ct), types.ty_int())
             let tagl = temp(types.ty_int())
             let ldt = emit(Op.Load, loc)
             SCRATCH[ldt].dst = tagl
@@ -1828,7 +1847,7 @@ fn lower_expr(n: int) -> int {
             CUR = fail
             term_ret(v, loc)
             CUR = join
-            let valp = new_place(PlaceKind.Field, 0, "val", 0, place_local(v, ct), vt)
+            let valp = new_place(PlaceKind.Field, 0, text_id("val"), 0, place_local(v, ct), vt)
             let d = temp(vt)
             let ldv = emit(Op.Load, loc)
             SCRATCH[ldv].dst = d
@@ -2209,7 +2228,7 @@ fn clos_cname(id: int) -> string {
 /** *a temp the env takes. A non-Copy field moves out, and the load clears it, */
 /** *so `p` does not drop it too. A Copy field is read in place: the env keeps */
 /** *its own reference. `-1` when `cap` is not a path or `p` is not in scope. */
-fn capture_field(cap: string, cap_types: &[]int, k: int, loc: Loc) -> int {
+fn capture_field(cap: &string, cap_types: &[]int, k: int, loc: Loc) -> int {
     let mut dot = -1
     for i in 0..cap.len {
         if dot < 0 && cap[i] == '.' {
@@ -2227,7 +2246,7 @@ fn capture_field(cap: string, cap_types: &[]int, k: int, loc: Loc) -> int {
     let d = temp(ty)
     let i = emit(Op.Load, loc)
     SCRATCH[i].dst = d
-    SCRATCH[i].place = new_place(PlaceKind.Field, 0, typecheck.substr(cap, dot + 1, cap.len), 0, place_local(root, local_ty(root)), ty)
+    SCRATCH[i].place = new_place(PlaceKind.Field, 0, text_id(typecheck.substr(cap, dot + 1, cap.len)), 0, place_local(root, local_ty(root)), ty)
     SCRATCH[i].ty = ty
     if needs_drop(ty) {
         if types.is_copy(ty) {
@@ -2762,7 +2781,6 @@ fn lower_stmt(n: int) {
 
 fn lower_var(n: int) {
     let loc = ast.INFO[n].loc
-    let name = ast.INFO[n].name
     let init = ast.NODES[n].b
     if (ast.NODES[n].flags & typecheck.ASTF_STATE) != 0 {
         let sig_ty = typecheck.signal_type()
@@ -2784,15 +2802,14 @@ fn lower_var(n: int) {
         set_args(lit, []int { cell })
         SCRATCH[lit].ty = sig_ty
         if id >= 0 && ast.INFO[n].has_name {
-            LOCALS[F_LOCALS + id].name = name
-            LOCALS[F_LOCALS + id].has_name = true
+            LOCALS[F_LOCALS + id].name = text_id(ast.INFO[n].name)
         }
-        scope_push(name, id)
+        scope_push(ast.INFO[n].name, id)
         return
     }
     let v = if init != NONE { lower_expr(init) } else { NONE }
-    let id = new_local(ast.NODES[n].ty, name, ast.INFO[n].has_name, false)
-    scope_push(name, id)
+    let id = new_local(ast.NODES[n].ty, name_id(n), false)
+    scope_push(ast.INFO[n].name, id)
     if v >= 0 {
         let i = emit(Op.Move, loc)
         SCRATCH[i].dst = id
@@ -2843,8 +2860,7 @@ fn lower_for(n: int) {
     }
     let lo = lower_expr(ast.NODES[rng].a)
     let hi = lower_expr(ast.NODES[rng].b)
-    let var_name = ast.INFO[n].name
-    let iv = new_local(types.ty_int(), var_name, ast.INFO[n].has_name, false)
+    let iv = new_local(types.ty_int(), name_id(n), false)
     let init = emit(Op.Move, loc)
     SCRATCH[init].dst = iv
     SCRATCH[init].a = lo
@@ -2863,7 +2879,7 @@ fn lower_for(n: int) {
     term_br(c, body, exit)
     CUR = body
     SDEPTH = SDEPTH + 1
-    scope_push(var_name, iv)
+    scope_push(ast.INFO[n].name, iv)
     let base = nlocals()
     loop_push(latch, exit, base)
     lower_stmt(ast.NODES[n].b)
@@ -3062,7 +3078,7 @@ fn bind_params(d: int) {
     for k in 0..ast.NODES[d].kids.len {
         let pt = if ft != types.NO_TYPE && k < types.TYPES[ft].params.len { types.TYPES[ft].params[k] } else { types.NO_TYPE }
         let pn = ast.NODES[d].kids[k]
-        let id = new_local(pt, ast.INFO[pn].name, ast.INFO[pn].has_name, true)
+        let id = new_local(pt, name_id(pn), true)
         scope_push(ast.INFO[pn].name, id)
     }
 }
@@ -3081,7 +3097,7 @@ fn lower_body(d: int) {
 fn lower_closure(d: int) {
     let x = ast.ex(d)
     let id = ast.EXTRA[x].clos_id
-    begin_fn(clos_cname(id), true, ast.INFO[d].name, ast.INFO[d].has_name, ir_subst(ast.NODES[d].ty))
+    begin_fn(clos_cname(id), true, "{{ast.INFO[d].name}}", ast.INFO[d].has_name, ir_subst(ast.NODES[d].ty))
     FNS[CF].clos_id = id
     FNS[CF].env_local = NONE
     let caps = &ast.EXTRA[x].caps
@@ -3089,7 +3105,7 @@ fn lower_closure(d: int) {
     // The IR fn owns a copy of the capture names (codegen reads them there).
     let mut own_caps = []string {}
     for k in 0..caps.len {
-        push(own_caps, caps[k])
+        push(own_caps, "{{caps[k]}}")
     }
     FNS[CF].caps = own_caps
     let mut cap_types = []int {}
@@ -3099,7 +3115,7 @@ fn lower_closure(d: int) {
     FNS[CF].cap_types = cap_types
     CUR = new_block()
     // `_env` first, so it is a known local even beside the module's globals.
-    let env = new_local(types.type_ptr(types.ty_void(), 1), "_env", true, true)
+    let env = new_local(types.type_ptr(types.ty_void(), 1), text_id("_env"), true)
     FNS[CF].env_local = env
     bind_module_globals()
     bind_params(d)
@@ -3107,9 +3123,9 @@ fn lower_closure(d: int) {
     let loc = ast.INFO[d].loc
     for k in 0..caps.len {
         let ct = ir_subst(raw_cap_types[k])
-        let cid = new_local(ct, caps[k], true, false)
+        let cid = new_local(ct, text_id(caps[k]), false)
         scope_push(caps[k], cid)
-        let fp = new_place(PlaceKind.Field, 0, caps[k], 0, place_local(env, local_ty(env)), ct)
+        let fp = new_place(PlaceKind.Field, 0, text_id(caps[k]), 0, place_local(env, local_ty(env)), ct)
         let ld = emit(Op.Load, loc)
         SCRATCH[ld].dst = cid
         SCRATCH[ld].place = fp
@@ -3128,8 +3144,8 @@ fn lower_closure(d: int) {
 fn lower_fn(d: int) {
     let x = ast.ex(d)
     let has_override = CNAME_OVERRIDE.len > 0
-    let cname = if has_override { CNAME_OVERRIDE } else { ast.EXTRA[x].sname }
-    begin_fn(cname, has_override || ast.EXTRA[x].has_sname, ast.INFO[d].name, ast.INFO[d].has_name, ir_subst(ast.NODES[d].ty))
+    let cname = if has_override { "{{CNAME_OVERRIDE}}" } else { "{{ast.EXTRA[x].sname}}" }
+    begin_fn(cname, has_override || ast.EXTRA[x].has_sname, "{{ast.INFO[d].name}}", ast.INFO[d].has_name, ir_subst(ast.NODES[d].ty))
     FNS[CF].env_local = NONE
     FNS[CF].decl = if has_override { NONE } else { d }
     FNS[CF].is_main = CUR_MOD == 0 && !has_override && ast.INFO[d].has_name && ast.INFO[d].name == "main"
@@ -3142,7 +3158,7 @@ fn lower_fn(d: int) {
 
 /** *`__init` of module `mi`: each global's non-constant initializer. */
 fn lower_init(mi: int) {
-    let name = typecheck.MODS[mi].name
+    let name = &typecheck.MODS[mi].name
     let cname = if mi == 0 { "loam__init" } else { "loam_{{name}}__init" }
     begin_fn(cname, true, "__init", true, types.NO_TYPE)
     FNS[CF].init_mod = mi
@@ -3231,7 +3247,7 @@ fn lower_modules() {
         let f = typecheck.MONOS[i].fn_
         if f != NONE {
             SUBST_MONO = i
-            CNAME_OVERRIDE = typecheck.MONOS[i].cname
+            CNAME_OVERRIDE = "{{typecheck.MONOS[i].cname}}"
             lower_fn(f)
             lower_clos_in(ast.NODES[f].b)
             SUBST_MONO = -1
@@ -3333,7 +3349,7 @@ fn borrow_read_only_loads(f: int) {
             let mut ok = INSTS[ld].op == Op.Load && t >= 0 && t < nl
             if ok {
                 let tl = &LOCALS[lbase + t]
-                ok = !tl.has_name && (tl.flags & (L_PARAM | L_GLOBAL)) == 0 && (tl.flags & L_DROP) != 0 &&
+                ok = tl.name == NONE && (tl.flags & (L_PARAM | L_GLOBAL)) == 0 && (tl.flags & L_DROP) != 0 &&
                     tk(tl.ty) == TK.String
             }
             let root = if ok { place_root_local(INSTS[ld].place) } else { NONE }
@@ -3446,7 +3462,7 @@ fn call_sets_dst_whole(i: int) -> bool {
     if INSTS[i].text == NONE {
         return false
     }
-    let c = TEXTS[INSTS[i].text]
+    let c = &TEXTS[INSTS[i].text]
     if c.len >= 13 && str_prefix(c, "loam_zeus_sig") {
         return false
     }
@@ -3457,7 +3473,7 @@ fn call_sets_dst_whole(i: int) -> bool {
         c == "loam_value_key" || c == "loam_vec_pop" || c == "loam_vec_push")
 }
 
-fn str_prefix(s: string, p: string) -> bool {
+fn str_prefix(s: &string, p: &string) -> bool {
     if s.len < p.len {
         return false
     }
@@ -3620,7 +3636,7 @@ fn verify() -> bool {
         if !fx.lowered {
             continue
         }
-        let cn = fx.cname
+        let cn = &fx.cname
         for b in 0..fx.nblocks {
             let blk = BLOCKS[fx.blocks + b]
             if blk.term == Term.Unreachable {

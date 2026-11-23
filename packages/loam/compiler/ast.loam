@@ -175,20 +175,17 @@ struct NodeBuild {
     cap_types: []int,
 }
 
-/** *What `full` returns: a node's scalar fields, without its lists. */
+/** *What `full` returns: a node's scalar fields, without its text and lists. */
 struct NodeView {
     kind: int,
     loc: Loc,
     flags: int,
     op: int,
     aux: int,
-    /** *Whether `name` / `text` / `doc` are present (C's non-NULL). */
+    /** *Whether `name` / `text` / `doc` are present in the arena. */
     has_name: bool,
     has_text: bool,
     has_doc: bool,
-    name: string,
-    text: string,
-    doc: string,
     num: i64,
     fnum: f64,
     a: int,
@@ -203,12 +200,7 @@ struct NodeView {
     /** *Ident: where the definition is (`def_loc`), 0 when unknown. */
     def_line: int,
     def_col: int,
-    /** *Fn / Closure: C name. Program: module name. Import: resolved path. */
-    /** *Try: the fn's return type name. Call: the resolved callee's C name. */
-    sname: string,
     has_sname: bool,
-    /** *Call: the C symbol a builtin emits. */
-    cbuiltin: string,
     has_cbuiltin: bool,
     /** *`M_*` bits below. */
     marks: int,
@@ -579,8 +571,9 @@ fn ex_mut(i: int) -> int {
     return INFO[i].extra
 }
 
-/** *Node `i`'s scalar fields, copied. Its lists (`kids`, `kids2`, `strs`, */
-/** *`caps`, `cap_types`) stay in the arena: borrow them there. */
+/** *Node `i`'s scalar fields, copied. Its text (`name`, `text`, `doc`, */
+/** *`sname`, `cbuiltin`) and lists (`kids`, `kids2`, `strs`, `caps`, */
+/** *`cap_types`) stay in the arena: borrow them there. */
 fn full(i: int) -> NodeView {
     let x = INFO[i].extra
     return NodeView {
@@ -592,9 +585,6 @@ fn full(i: int) -> NodeView {
         has_name: INFO[i].has_name,
         has_text: EXTRA[x].has_text,
         has_doc: EXTRA[x].has_doc,
-        name: INFO[i].name,
-        text: EXTRA[x].text,
-        doc: EXTRA[x].doc,
         num: INFO[i].num,
         fnum: EXTRA[x].fnum,
         a: NODES[i].a,
@@ -605,9 +595,7 @@ fn full(i: int) -> NodeView {
         res: NODES[i].res,
         def_line: INFO[i].def_line,
         def_col: INFO[i].def_col,
-        sname: EXTRA[x].sname,
         has_sname: EXTRA[x].has_sname,
-        cbuiltin: EXTRA[x].cbuiltin,
         has_cbuiltin: EXTRA[x].has_cbuiltin,
         marks: INFO[i].marks,
         numb: EXTRA[x].numb,
@@ -619,13 +607,9 @@ fn full(i: int) -> NodeView {
     }
 }
 
-/** *Node `dst` becomes node `src`. `src`'s lists move to `dst`, so `src` is */
-/** *left empty and must not be read again (its literal field names are */
-/** *copied into the pool, which is append-only). */
+/** *Node `dst` becomes node `src`: what `src` owns moves to `dst`, so `src` */
+/** *is left empty and must not be read again. */
 fn move_node(dst: int, src: int) {
-    // A struct literal's field names are read by its kid count: first.
-    let is_lit = NODES[src].kind == Kind.StructLit
-    let names = if is_lit { lit_names(src) } else { []string {} }
     let kids = take(NODES[src].kids)
     NODES[dst] = Node {
         kind: NODES[src].kind,
@@ -638,38 +622,26 @@ fn move_node(dst: int, src: int) {
         op: NODES[src].op,
         kids: kids,
     }
-    INFO[dst] = INFO[src]
-    let x = INFO[src].extra
-    if x != 0 {
-        let kids2 = take(EXTRA[x].kids2)
-        let strs = take(EXTRA[x].strs)
-        let caps = take(EXTRA[x].caps)
-        let cap_types = take(EXTRA[x].cap_types)
-        push(EXTRA, NodeExtra {
-            has_text: EXTRA[x].has_text,
-            has_doc: EXTRA[x].has_doc,
-            text: EXTRA[x].text,
-            doc: EXTRA[x].doc,
-            fnum: EXTRA[x].fnum,
-            kids2: kids2,
-            strs: strs,
-            sname: EXTRA[x].sname,
-            has_sname: EXTRA[x].has_sname,
-            cbuiltin: EXTRA[x].cbuiltin,
-            has_cbuiltin: EXTRA[x].has_cbuiltin,
-            numb: EXTRA[x].numb,
-            sig: EXTRA[x].sig,
-            fut: EXTRA[x].fut,
-            ch: EXTRA[x].ch,
-            clos_id: EXTRA[x].clos_id,
-            conv: EXTRA[x].conv,
-            caps: caps,
-            cap_types: cap_types,
-        })
-        INFO[dst].extra = EXTRA.len - 1
+    let name = take(INFO[src].name)
+    INFO[dst] = NodeInfo {
+        loc: INFO[src].loc,
+        aux: INFO[src].aux,
+        has_name: INFO[src].has_name,
+        name: name,
+        num: INFO[src].num,
+        place_mut: INFO[src].place_mut,
+        def_line: INFO[src].def_line,
+        def_col: INFO[src].def_col,
+        marks: INFO[src].marks,
+        extra: INFO[src].extra,
     }
-    if is_lit {
-        NODES[dst].c = new_lit_names(names)
+    INFO[src].extra = 0
+}
+
+fn push_lit_names(names: []string) {
+    let mut more = names
+    for k in 0..more.len {
+        push(LIT_NAMES, take(more[k]))
     }
 }
 
@@ -677,15 +649,13 @@ fn move_node(dst: int, src: int) {
 /** *holds. */
 fn new_lit_names(names: []string) -> int {
     let start = LIT_NAMES.len
-    for k in 0..names.len {
-        push(LIT_NAMES, names[k])
-    }
+    push_lit_names(names)
     return start
 }
 
-/** *The name of struct literal `lit`'s `k`th field. */
-fn init_name(lit: int, k: int) -> string {
-    return LIT_NAMES[NODES[lit].c + k]
+/** *Where in `LIT_NAMES` the name of struct literal `lit`'s `k`th field is. */
+fn init_name(lit: int, k: int) -> int {
+    return NODES[lit].c + k
 }
 
 /** *A copy of struct literal `lit`'s field names, in order. */
@@ -693,7 +663,7 @@ fn lit_names(lit: int) -> []string {
     let mut names = []string {}
     let start = NODES[lit].c
     for k in 0..NODES[lit].kids.len {
-        push(names, LIT_NAMES[start + k])
+        push(names, "{{LIT_NAMES[start + k]}}")
     }
     return names
 }
@@ -715,12 +685,13 @@ fn append_inits(lit: int, names: []string, values: []int) {
         // Another literal's names follow these: move these to the end.
         let moved = LIT_NAMES.len
         for k in 0..count {
-            push(LIT_NAMES, LIT_NAMES[start + k])
+            let name = take(LIT_NAMES[start + k])
+            push(LIT_NAMES, name)
         }
         NODES[lit].c = moved
     }
-    for k in 0..names.len {
-        push(LIT_NAMES, names[k])
+    push_lit_names(names)
+    for k in 0..values.len {
         push(NODES[lit].kids, values[k])
     }
 }
