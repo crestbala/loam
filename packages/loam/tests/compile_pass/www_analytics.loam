@@ -130,7 +130,7 @@ fn batch(vid: int, events: string) -> string {
     return "{\"v\":1,\"vid\":\"{{v}}\",\"events\":[{{events}}]}"
 }
 
-fn index_of(list: []string, s: string) -> int {
+fn index_of(list: &[]string, s: string) -> int {
     for i in 0..list.len {
         if list[i] == s {
             return i
@@ -139,7 +139,7 @@ fn index_of(list: []string, s: string) -> int {
     return -1
 }
 
-fn sum(list: []int) -> int {
+fn sum(list: &[]int) -> int {
     let mut t = 0
     for i in 0..list.len {
         t += list[i]

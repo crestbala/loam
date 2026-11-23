@@ -76,22 +76,19 @@ fn main() {
     let a = zeus.signal(-1)
     let b = zeus.signal(-1)
     let far = zeus.signal(-1)
-    let left_rows = []MenuRow { MenuRow(label = "Alpha"), MenuRow(label = "Beta") }
-    let right_rows = []MenuRow { MenuRow(label = "Cherry"), MenuRow(label = "Date") }
-    let far_rows = []MenuRow { MenuRow(label = "Zinc"), MenuRow(label = "Yarrow") }
     let tree = zui.Page() {
         zui.Row(Space.Sm) {
-            zui.Menu(active = a, items = left_rows, trigger = || {
+            zui.Menu(active = a, items = []MenuRow { MenuRow(label = "Alpha"), MenuRow(label = "Beta") }, trigger = || {
                 zui.Button("Left", look = zeus.Look.Outline, size = zeus.Size.Sm,
                            style = Style(zIndex = spacing.Z_FIELD))
             })
-            zui.Menu(active = b, items = right_rows, trigger = || {
+            zui.Menu(active = b, items = []MenuRow { MenuRow(label = "Cherry"), MenuRow(label = "Date") }, trigger = || {
                 zui.Button("Right", look = zeus.Look.Outline, size = zeus.Size.Sm,
                            style = Style(zIndex = spacing.Z_FIELD))
             })
         }
         zeus.Box(style = Style(height = px(460)))
-        zui.Menu(active = far, items = far_rows, trigger = || {
+        zui.Menu(active = far, items = []MenuRow { MenuRow(label = "Zinc"), MenuRow(label = "Yarrow") }, trigger = || {
             zui.Button("Far", look = zeus.Look.Outline, size = zeus.Size.Sm,
                        style = Style(zIndex = spacing.Z_FIELD))
         })

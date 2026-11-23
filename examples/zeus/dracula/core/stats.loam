@@ -40,7 +40,7 @@ struct Drawdown {
 }
 
 /** *One pass of Welford. `n == 0` leaves the means at zero. */
-fn welford(xs: []f64) -> Welford {
+fn welford(xs: &[]f64) -> Welford {
     let mut n = 0
     let mut mean: f64 = 0.0
     let mut m2: f64 = 0.0
@@ -59,13 +59,13 @@ fn welford(xs: []f64) -> Welford {
 }
 
 /** *Arithmetic mean. `0` for an empty series. */
-fn mean(xs: []f64) -> f64 {
+fn mean(xs: &[]f64) -> f64 {
     return welford(xs).mean
 }
 
 /** *Sample variance (divide by `n - 1`). `0` when there are fewer than two */
 /** *points, which is the only honest answer: one point has no spread. */
-fn variance(xs: []f64) -> f64 {
+fn variance(xs: &[]f64) -> f64 {
     let w = welford(xs)
     if w.n < 2 {
         return 0.0
@@ -74,7 +74,7 @@ fn variance(xs: []f64) -> f64 {
 }
 
 /** *Sample standard deviation. `sqrt` of `variance`. */
-fn sample_sd(xs: []f64) -> f64 {
+fn sample_sd(xs: &[]f64) -> f64 {
     return math.sqrt(variance(xs))
 }
 
@@ -85,7 +85,7 @@ fn sample_sd(xs: []f64) -> f64 {
 /** *nothing to the numerator and still counts in the denominator, so a series */
 /** *that was mostly fine is not punished as if only its bad days existed. */
 /** *`0` for an empty series. */
-fn downside_deviation(xs: []f64, mar: f64) -> f64 {
+fn downside_deviation(xs: &[]f64, mar: f64) -> f64 {
     let n = xs.len
     if n == 0 {
         return 0.0
@@ -111,7 +111,7 @@ fn downside_deviation(xs: []f64, mar: f64) -> f64 {
 /** *A non-positive peak contributes no decline. Dividing by it would invent a */
 /** *ratio, and a NAV of zero is a data error the validator rejects upstream, */
 /** *not a drawdown of infinity. */
-fn max_drawdown(navs: []f64) -> Drawdown {
+fn max_drawdown(navs: &[]f64) -> Drawdown {
     let n = navs.len
     if n == 0 {
         return Drawdown { depth: 0.0, duration: 0, trough: 0 }

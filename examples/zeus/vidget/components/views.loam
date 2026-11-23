@@ -186,9 +186,9 @@ fn PreviewBody() -> Node {
                 ),
             )
         }
-        zui.Select(
+        zui.SelectOf(
             store.fmt_idx,
-            store.p_labels.peek(),
+            store.p_labels,
             label = "Format",
             style = Style(width = pct(100)),
         )
@@ -205,7 +205,7 @@ fn Downloads() -> Node {
             )
         }
         zui.EachKeyed(
-            fn() -> []Row { return store.rows.get() },
+            store.rows,
             fn(r: Row) -> string { return "{{r.id}}" },
             fn(i: Signal<int>, item: Signal<Row>) -> Node {
                 return JobRow(item)

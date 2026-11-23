@@ -16,7 +16,8 @@ fn spec() -> []TableCol {
 }
 
 /** *The ranks: one arm while the list is empty or not; the rows are an `Each`, */
-/** *so a re-rank moves the rows instead of rebuilding them. */
+/** *so a re-rank moves the rows instead of rebuilding them. The rows stay in */
+/** *the ranks signal. */
 fn arm(v: Signal<RowList>) -> Node {
     if v.peek().rows.len == 0 {
         return zui.Empty(
@@ -34,13 +35,32 @@ fn rank_rows(v: Signal<RowList>) -> Node {
             ui.ServerDown(fn() { book.retry() })
         }
         zui.TableCols(spec())
-        zui.Each(v.get().rows, fn(i: int, r: CodeRow) -> Node {
-            let code = r.code
-            return zui.TableRowCols(r.cells, spec(), hover = true, on_click = fn() {
-                router.navigate("/scheme/{{code}}")
+        zui.Each(zeus.select(fn() -> int { return v.get().rows.len }), fn(i: int, _k: int) -> Node {
+            let spec_v = spec()
+            return zui.TableRowRead(fn(col: int) -> string {
+                if i < 0 || i >= v.get().rows.len {
+                    return ""
+                }
+                if col < 0 || col >= v.get().rows[i].cells.len {
+                    return ""
+                }
+                return v.get().rows[i].cells[col]
+            }, &spec_v, hover = true, on_click = fn() {
+                if i < 0 || i >= v.get().rows.len {
+                    return
+                }
+                router.navigate("/scheme/{{v.get().rows[i].code}}")
             })
         })
     }
+}
+
+/** *Arm key: whether the rank list is empty. The rows stay in `v`. */
+fn rows_key(v: Signal<RowList>) -> Signal<string> {
+    return zeus.computed(fn() -> string {
+        let empty = v.get().rows.len == 0
+        return "{{empty}}"
+    })
 }
 
 fn Page(p: Params) -> Node {
@@ -50,11 +70,8 @@ fn Page(p: Params) -> Node {
             "Ranks the watchlist by 12-month momentum. A tie keeps the earlier scheme. Warm-up is not a rank. Click a row for its chart.",
         )
         if book.started() {
-            zui.MatchBy(
-                book.ranks(),
-                fn(x: RowList) -> string { return "{{x.rows.len == 0}}" },
-                fn(v: Signal<RowList>) -> Node { return arm(v) },
-            )
+            let ranked = book.ranks()
+            zui.Match(rows_key(ranked), fn(_k: string) -> Node { return arm(ranked) })
         } else {
             zeus.Text("No schemes to rank.")
         }

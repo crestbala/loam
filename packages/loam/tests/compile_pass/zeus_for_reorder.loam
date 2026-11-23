@@ -8,7 +8,7 @@
 // keys its follow-up layout on that mark. Positions are asserted after each.
 // A reorder leaves the rows' parent box as it was, so it re-solves only that
 // subtree; the write is attributed to the host (`bind_host`, through the
-// `computed` that `Each(names.get(), ...)` reads), not the frame. `Each` adds no
+// `computed` that `Each(names, ...)` reads), not the frame. `Each` adds no
 // wrapper, so the rows sit in an inner column: rows directly under the root
 // would make "the parent's subtree" the whole tree.
 
@@ -33,7 +33,7 @@ fn main() {
     zeus.snapshot(240, 160, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
             zeus.Box(style = Style(direction = Direction.Column)) {
-                zui.Each(names.get(), Row)
+                zui.Each(names, Row)
             }
         }
     })

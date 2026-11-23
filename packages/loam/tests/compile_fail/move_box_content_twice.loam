@@ -1,0 +1,10 @@
+// `*b` moves the content out of the box once.
+struct S {
+    xs: []int,
+}
+
+fn main() {
+    let b = Box::new(S { xs: []int { 1 } })
+    let x = *b
+    let y = *b
+}

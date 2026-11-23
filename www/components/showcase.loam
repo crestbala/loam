@@ -3,6 +3,7 @@
 // sits above the calls that build it.
 
 import "zeus"
+import "std:result"
 import "zui:spacing"
 import "zui:colors"
 import "zui"
@@ -25,10 +26,11 @@ fn PageHead(kicker: string, title: string, lead: string) -> Node {
 
 /** *One section: a header, the live demo, then the code. */
 fn Section(kicker: string, title: string, lead: string, demo: fn(), code: []string) -> Node {
+    let lines = zeus.signal(code)
     return zui.Column(prose.BLOCK_GAP) {
         zui.SectionHeader(kicker, title, lead)
         widgets.Demo(demo)
-        prose.CodeBlock(code)
+        prose.CodeBlockOf(lines)
     }
 }
 
@@ -41,7 +43,7 @@ fn pad2(n: int) -> string {
     return if n < 10 { "0{{n}}" } else { "{{n}}" }
 }
 
-fn joined(items: []string) -> string {
+fn joined(items: &[]string) -> string {
     if items.len == 0 {
         return "none"
     }
@@ -217,7 +219,7 @@ fn Charts() -> Node {
     let data = zeus.signal(visits(0))
     let disk = zeus.signal(93)
     let score = zeus.signal(72)
-    let first = visits(0)
+    let first = zeus.signal(visits(0))
     return zui.Column(prose.SECTION_GAP) {
         PageHead(
             "Components",
@@ -249,10 +251,8 @@ fn Charts() -> Node {
                     spark = spark,
                 )
                 zui.Button("Add a point", look = zeus.Look.Outline, on_click = fn() {
-                    let mut next = spark.get()
-                    let point = 10 + (next.len * 7) % 25
-                    push(next, point)
-                    spark.set(next)
+                    let point = 10 + (spark.peek().len * 7) % 25
+                    zui.push_item(spark, point)
                 })
             },
             []string {
@@ -283,8 +283,8 @@ fn Charts() -> Node {
             "Lines and areas",
             "The same data in two more forms. The width is a hint: a chart follows its container.",
             fn() {
-                zui.LineChart(first.labels, first.names, first.vals, 760, 216)
-                zui.AreaChart(first.labels, first.names, first.vals, 760, 216)
+                zui.LineChartOf(first, 760, 216)
+                zui.AreaChartOf(first, 760, 216)
             },
             []string {
                 "zui.LineChart(labels, names, vals, 760, 216)",
@@ -481,16 +481,44 @@ fn DataDisplay() -> Node {
 // Navigation
 // ═══════════════════════════════════════════════════════════════════
 
+/** *The action menu's rows. Each menu owns its list, so each call builds one. */
+fn action_rows() -> []MenuRow {
+    return []MenuRow {
+        MenuRow(label = "Duplicate"),
+        MenuRow(label = "Archive"),
+        MenuRow(label = "Delete", isSeparated = true, danger = true),
+    }
+}
+
+/** *The command palette's entries. */
+fn palette_commands() -> []CommandItem {
+    return []CommandItem {
+        CommandItem(label = "New project", section = "File"),
+        CommandItem(label = "Open recent", section = "File"),
+        CommandItem(label = "Toggle theme", section = "View"),
+        CommandItem(label = "Go to playground", section = "Go"),
+    }
+}
+
+/** *The context menu's rows. */
+fn context_rows() -> []MenuRow {
+    return []MenuRow {
+        MenuRow(label = "Rename"),
+        MenuRow(label = "Delete", danger = true),
+    }
+}
+
 fn Navigation() -> Node {
     let step = zeus.signal(1)
     let page = zeus.signal(3)
     let section = zeus.signal(0)
     let last = zeus.signal("Nothing yet")
-    let menu = []MenuRow {
-        MenuRow(label = "Duplicate"),
-        MenuRow(label = "Archive"),
-        MenuRow(label = "Delete", isSeparated = true, danger = true),
+    let labels = [3]string { "Duplicate", "Archive", "Delete" }
+    fn picked(i: int) {
+        last.set(labels[i])
     }
+    // Two menus run the one handler: shared by id.
+    let pick_id = zeus.share_pick(result.some(picked))
     return zui.Column(prose.SECTION_GAP) {
         PageHead(
             "Components",
@@ -543,11 +571,11 @@ fn Navigation() -> Node {
             "A dropdown, a split button with a default action, and a joined group.",
             fn() {
                 zui.RowWrap(Space.Sm) {
-                    zui.DropdownMenu("Actions", items = menu, on_select = fn(i: int) { last.set(menu[i].label) })
+                    zui.DropdownMenu("Actions", items = action_rows(), on_select = zeus.shared_pick(pick_id))
                     zui.SplitButton(
                         "Deploy",
-                        items = menu,
-                        on_select = fn(i: int) { last.set(menu[i].label) },
+                        items = action_rows(),
+                        on_select = zeus.shared_pick(pick_id),
                         on_click = fn() => last.set("Deploy"),
                     )
                     zui.ButtonGroup([]string { "Day", "Week", "Month" })
@@ -594,16 +622,8 @@ fn Overlays() -> Node {
     let live = zeus.signal([]Notice {})
     let past = zeus.signal([]Notice {})
     let last = zeus.signal("Nothing yet")
-    let commands = []CommandItem {
-        CommandItem(label = "New project", section = "File"),
-        CommandItem(label = "Open recent", section = "File"),
-        CommandItem(label = "Toggle theme", section = "View"),
-        CommandItem(label = "Go to playground", section = "Go"),
-    }
-    let rows = []MenuRow {
-        MenuRow(label = "Rename"),
-        MenuRow(label = "Delete", danger = true),
-    }
+    let command_labels = [4]string { "New project", "Open recent", "Toggle theme", "Go to playground" }
+    let row_labels = [2]string { "Rename", "Delete" }
     return zui.Column(prose.SECTION_GAP) {
         PageHead(
             "Components",
@@ -662,7 +682,7 @@ fn Overlays() -> Node {
             "Context menu",
             "Right-click the panel. The same rows as a dropdown, opened at the pointer.",
             fn() {
-                zui.ContextMenu(items = rows, on_select = fn(i: int) => last.set(rows[i].label)) {
+                zui.ContextMenu(items = context_rows(), on_select = fn(i: int) => last.set(row_labels[i])) {
                     zeus.Box(style = Style(
                         height = px(72),
                         width = pct(100),
@@ -711,9 +731,7 @@ fn Overlays() -> Node {
                 zui.Callout("Heads up", "Drafts stay on this device.")
                 zui.InlineMessage("That name is already taken.", zeus.Tint.Danger)
                 zui.Button("Send a notification", look = zeus.Look.Outline, on_click = fn() {
-                    let mut next = live.get()
-                    push(next, Notice(title = "Build finished", body = "All hosts passed.", tint = zeus.Tint.Ok))
-                    live.set(next)
+                    zui.push_item(live, Notice(title = "Build finished", body = "All hosts passed.", tint = zeus.Tint.Ok))
                 })
                 zui.NotificationCenter(live, past)
             },
@@ -725,8 +743,8 @@ fn Overlays() -> Node {
         )
         zui.CommandPalette(
             palette,
-            commands,
-            on_select = fn(i: int) => last.set(commands[i].label),
+            palette_commands(),
+            on_select = fn(i: int) => last.set(command_labels[i]),
         )
         zui.Sheet(sheet, title = "Filters") {
             zui.Body("A bottom sheet with a grip. It slides up from the bottom edge.")

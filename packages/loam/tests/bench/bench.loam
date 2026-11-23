@@ -7,8 +7,8 @@ import "zeus"
 import "zui:colors"
 import "zui"
 
-fn row(label: string) {
-    zeus.Box(style = Style(direction = Direction.Row, gap = 4, padding = 2)) {
+fn row(label: string) -> Node {
+    return zeus.Box(style = Style(direction = Direction.Row, gap = 4, padding = 2)) {
         zeus.Text(label)
     }
 }
@@ -19,11 +19,12 @@ fn main() {
         push(items, "benchmark row")
     }
 
+    let rows = zeus.signal(items)
     zeus.window("bench", 1024, 768)
     zeus.view(fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column, gap = 4, padding = 12)) {
-            zui.Each(items, fn(i, s) {
-                row(s)
+            zui.Each(rows, fn(i, s) {
+                return row(s)
             })
         }
     })

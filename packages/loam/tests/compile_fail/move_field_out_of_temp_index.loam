@@ -1,0 +1,12 @@
+// The same, when the container is a temporary.
+struct S {
+    xs: []int,
+}
+
+fn list() -> []S {
+    return []S { S { xs: []int { 1 } } }
+}
+
+fn main() {
+    let xs = list()[0].xs
+}

@@ -71,12 +71,12 @@ fn blank_macd(n: int) -> Macd {
     }
 }
 
-fn price(s: NavSeries, i: int) -> f64 {
+fn price(s: &NavSeries, i: int) -> f64 {
     return f64(s.navs[i])
 }
 
 /** *The `bars` ending at `i` sit inside one unbroken run. */
-fn in_window(dates: []int, i: int, bars: int, ack: int) -> bool {
+fn in_window(dates: &[]int, i: int, bars: int, ack: int) -> bool {
     if bars < 1 || i < bars - 1 {
         return false
     }
@@ -95,7 +95,7 @@ fn in_window(dates: []int, i: int, bars: int, ack: int) -> bool {
 
 /** *Segment boundaries. `cuts[0] == 0`, `cuts[last] == len`, and each entry */
 /** *in between is the first bar after an unacknowledged gap. */
-fn cuts(dates: []int, ack: int) -> []int {
+fn cuts(dates: &[]int, ack: int) -> []int {
     let mut c = []int {}
     push(c, 0)
     if ack == 0 {
@@ -111,7 +111,7 @@ fn cuts(dates: []int, ack: int) -> []int {
     return c
 }
 
-fn mean_prices(s: NavSeries, from: int, to: int) -> f64 {
+fn mean_prices(s: &NavSeries, from: int, to: int) -> f64 {
     let mut sum: f64 = 0.0
     let mut i = from
     while i <= to {
@@ -125,7 +125,7 @@ fn mean_prices(s: NavSeries, from: int, to: int) -> f64 {
 /** *`pre[k]` is the number of unacknowledged gaps at bars `1..k`, so a run */
 /** *`(from, to]` crosses one exactly when `pre[to] - pre[from] > 0`. With */
 /** *`ack` set nothing is a gap. */
-fn gap_prefix(dates: []int, ack: int) -> []int {
+fn gap_prefix(dates: &[]int, ack: int) -> []int {
     let mut pre = []int {}
     let mut n = 0
     let mut i = 0
@@ -145,7 +145,7 @@ fn gap_prefix(dates: []int, ack: int) -> []int {
 /** *One pass: a running sum in paise, and the gap count from `gap_prefix`. */
 /** *NAVs are whole paise, so the sum is exact and the mean is the same */
 /** *value a fresh sum over the window gives. */
-fn sma(s: NavSeries, n: int, ack: int) -> Line {
+fn sma(s: &NavSeries, n: int, ack: int) -> Line {
     let mut line = blank(series.len(s))
     if n < 1 {
         return line
@@ -170,7 +170,7 @@ fn sma(s: NavSeries, n: int, ack: int) -> Line {
 /** *Exponential moving average. Seeded with the SMA of the first `n` bars of */
 /** *the segment, then `k = 2 / (n + 1)`. A gap that is not acknowledged */
 /** *throws the seed away and starts again. */
-fn ema(s: NavSeries, n: int, ack: int) -> Line {
+fn ema(s: &NavSeries, n: int, ack: int) -> Line {
     let mut line = blank(series.len(s))
     if n < 1 {
         return line
@@ -209,7 +209,7 @@ fn ema(s: NavSeries, n: int, ack: int) -> Line {
 /** *Wilder RSI of `n` changes. No opinion until `n` changes exist inside the */
 /** *segment. A flat window, gain and loss both zero, is 50. A window with no */
 /** *losses is 100. */
-fn rsi(s: NavSeries, n: int, ack: int) -> Line {
+fn rsi(s: &NavSeries, n: int, ack: int) -> Line {
     let mut line = blank(series.len(s))
     if n < 1 {
         return line
@@ -278,7 +278,7 @@ fn rsi(s: NavSeries, n: int, ack: int) -> Line {
 /** *that difference. The signal has no opinion until `sig` MACD values exist */
 /** *in the segment. `hist` is the line minus the signal, and only while the */
 /** *signal itself has an opinion. */
-fn macd(s: NavSeries, fast: int, slow: int, sig: int, ack: int) -> Macd {
+fn macd(s: &NavSeries, fast: int, slow: int, sig: int, ack: int) -> Macd {
     let mut out = blank_macd(series.len(s))
     if fast < 1 || slow < 1 || sig < 1 {
         return out
@@ -335,7 +335,7 @@ fn macd(s: NavSeries, fast: int, slow: int, sig: int, ack: int) -> Macd {
 /** *returns, so the window is `n + 1` prices. Not annualised: the fixture is */
 /** *the deviation itself, and a 252-day scale factor would only hide it. */
 /** *No opinion when any price in the window is not positive. */
-fn rolling_vol(s: NavSeries, n: int, ack: int) -> Line {
+fn rolling_vol(s: &NavSeries, n: int, ack: int) -> Line {
     let mut line = blank(series.len(s))
     if n < 2 {
         return line
@@ -370,7 +370,7 @@ fn rolling_vol(s: NavSeries, n: int, ack: int) -> Line {
 /** *Drawdown from the segment's running peak, as a positive fraction. */
 /** *The first bar of a segment is zero: it is the peak so far. An */
 /** *unacknowledged gap starts a new peak. A non-positive price has no opinion. */
-fn drawdown(s: NavSeries, ack: int) -> Line {
+fn drawdown(s: &NavSeries, ack: int) -> Line {
     let mut line = blank(series.len(s))
     let bounds = cuts(s.dates, ack)
     let mut b = 0
@@ -402,7 +402,7 @@ fn drawdown(s: NavSeries, ack: int) -> Line {
 
 /** *Latest bar whose date is on or before `ymd`, or `-1`. The series is in */
 /** *date order, so the scan stops at the first later date. */
-fn on_or_before(dates: []int, ymd: int) -> int {
+fn on_or_before(dates: &[]int, ymd: int) -> int {
     let mut found = -1
     let mut i = 0
     while i < dates.len {
@@ -416,7 +416,7 @@ fn on_or_before(dates: []int, ymd: int) -> int {
     return found
 }
 
-fn crosses(dates: []int, from: int, to: int, ack: int) -> bool {
+fn crosses(dates: &[]int, from: int, to: int, ack: int) -> bool {
     if ack != 0 {
         return false
     }
@@ -434,7 +434,7 @@ fn crosses(dates: []int, from: int, to: int, ack: int) -> bool {
 /** *before the calendar date `months` earlier, not a count of prints. No */
 /** *opinion when that bar is missing, is this same bar, or an unacknowledged */
 /** *gap sits between the two. */
-fn momentum(s: NavSeries, months: int, ack: int) -> Line {
+fn momentum(s: &NavSeries, months: int, ack: int) -> Line {
     let mut line = blank(series.len(s))
     if months < 1 {
         return line
@@ -473,7 +473,7 @@ fn momentum(s: NavSeries, months: int, ack: int) -> Line {
 /** *months. The reference bar is the latest one on or before the scheme's */
 /** *date. No opinion when either side has none, or when the two dates are */
 /** *more than five days apart and the gap is not acknowledged. */
-fn relative_strength(s: NavSeries, ref: NavSeries, months: int, ack: int) -> Line {
+fn relative_strength(s: &NavSeries, ref: &NavSeries, months: int, ack: int) -> Line {
     let mut line = blank(series.len(s))
     let sm = momentum(s, months, ack)
     let rm = momentum(ref, months, ack)

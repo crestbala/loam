@@ -40,7 +40,7 @@ fn secs(j: int) -> f64 {
 /** *How long note `i` of `h` sounds, in samples: its natural ring, or for a */
 /** *choked part until the next hit (a loop's last chokes on its first, one */
 /** *loop on). */
-fn note_len(h: Hits, i: int, natural: int, choke: bool, wrap: bool, loop_n: int) -> int {
+fn note_len(h: &Hits, i: int, natural: int, choke: bool, wrap: bool, loop_n: int) -> int {
     let mut len = natural
     if choke && h.at.len > 1 {
         let here = samples(h.at[i])
@@ -275,7 +275,7 @@ fn hat_note(
     }
 }
 
-fn drum_ring(g: Groove, part: int, gate: f64) -> f64 {
+fn drum_ring(g: &Groove, part: int, gate: f64) -> f64 {
     if part == synth.KICK {
         return 2.0
     }
@@ -289,7 +289,7 @@ fn drum_ring(g: Groove, part: int, gate: f64) -> f64 {
 }
 
 /** *One drum voice over its loop. */
-fn drum(g: Groove, part: int, variant: int) -> []f64 {
+fn drum(g: &Groove, part: int, variant: int) -> []f64 {
     let loop_n = samples(g.bar_sec * f64(synth.drum_bars(g)))
     let mut buf = dsp.zeros(loop_n)
     let h = synth.kit_hits(g, part, variant)
@@ -388,7 +388,7 @@ fn bass_note(buf: &mut []f64, at: int, len: int, cut: bool, vel: f64, f: f64, ga
     }
 }
 
-fn bass(g: Groove) -> []f64 {
+fn bass(g: &Groove) -> []f64 {
     let loop_n = samples(g.bar_sec * f64(synth.span_bars(g)))
     let mut buf = dsp.zeros(loop_n)
     let h = synth.humanize(synth.scaled(synth.bass_hits(g), g), g, synth.P_BASS, 0)
@@ -446,7 +446,7 @@ fn pad_osc(tone: int, f: f64, tw: f64, dtw: f64, ts: f64, loop: f64) -> f64 {
 }
 
 /** *Note `v` at the start of bar `b` (a split bar starts on its first chord). */
-fn first_note(chords: [][]int, alt: []int, b: int, v: int) -> int {
+fn first_note(chords: &[][]int, alt: &[]int, b: int, v: int) -> int {
     if b == chords.len - 1 && alt.len > 0 {
         return synth.note_of(alt, v)
     }
@@ -455,7 +455,7 @@ fn first_note(chords: [][]int, alt: []int, b: int, v: int) -> int {
 
 /** *Held chords on the loop's clock. A held note never restarts; a voice */
 /** *whose note changes dips for 25 ms, a split bar's change included. */
-fn legato_pad(g: Groove, tone: int) -> []f64 {
+fn legato_pad(g: &Groove, tone: int) -> []f64 {
     let chords = synth.pad_chords(g, tone)
     let nb = chords.len
     let bar: f64 = g.bar_sec
@@ -527,7 +527,7 @@ fn legato_pad(g: Groove, tone: int) -> []f64 {
 /** *Chords struck on the stab steps: keys that comp, or supersaw stabs. A */
 /** *stab rings from its onset and is gone by the next; the bar's last ends */
 /** *on the bar line. */
-fn stab_pad(g: Groove, tone: int) -> []f64 {
+fn stab_pad(g: &Groove, tone: int) -> []f64 {
     let chords = synth.pad_chords(g, tone)
     let nb = chords.len
     let bar: f64 = g.bar_sec
@@ -577,7 +577,7 @@ fn stab_pad(g: Groove, tone: int) -> []f64 {
     return buf
 }
 
-fn pad(g: Groove, tone: int) -> []f64 {
+fn pad(g: &Groove, tone: int) -> []f64 {
     if synth.stabbed(g, tone) {
         return stab_pad(g, tone)
     }
@@ -629,7 +629,7 @@ fn arp_note(buf: &mut []f64, at: int, len: int, vel: f64, f: f64, tone: int) {
     }
 }
 
-fn arp(g: Groove, tone: int) -> []f64 {
+fn arp(g: &Groove, tone: int) -> []f64 {
     let loop_n = samples(g.bar_sec * f64(synth.span_bars(g)))
     let mut buf = dsp.zeros(loop_n)
     let h = synth.humanize(synth.scaled(synth.arp_hits(g, tone), g), g, synth.P_ARP, 0)
@@ -686,11 +686,11 @@ fn line(h: Hits, loop_sec: f64, st: int) -> []f64 {
 }
 
 /** *The bells as a loop, for a part with no line of its own. */
-fn bells(g: Groove) -> []f64 {
+fn bells(g: &Groove) -> []f64 {
     let loop_n = samples(g.bar_sec * f64(synth.span_bars(g)))
     let mut buf = dsp.zeros(loop_n)
     let base = synth.scaled(synth.bell_hits(g), g)
-    let mut gg = g
+    let mut gg = synth.copy_groove(g)
     if gg.peak < 0 {
         gg.peak = synth.peak_step(gg, base)
     }

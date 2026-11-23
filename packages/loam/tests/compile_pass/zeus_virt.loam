@@ -36,6 +36,15 @@ fn PersonRow(i: int, p: Person) -> Node {
     }
 }
 
+/** *The table's columns, built where the table reads them. */
+fn people_cols() -> []TableCol {
+    let mut cols = []TableCol {}
+    push(cols, TableCol { title: "Name", width: 0 })
+    push(cols, TableCol { title: "Role", width: 0 })
+    push(cols, TableCol { title: "Status", width: 0 })
+    return cols
+}
+
 fn main() {
     let mut xs = []string {}
     let mut i = 0
@@ -52,16 +61,12 @@ fn main() {
         i = i + 1
     }
     let rows = zeus.signal(people)
-    let mut cols = []TableCol {}
-    push(cols, TableCol { title: "Name", width: 0 })
-    push(cols, TableCol { title: "Role", width: 0 })
-    push(cols, TableCol { title: "Status", width: 0 })
 
     zeus.snapshot(240, 240, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
             zui.VirtualList(items, 36, RowOf)
             zeus.Box(style = Style(height = px(200))) {
-                zui.VirtualTable(rows, cols, 36, PersonRow)
+                zui.VirtualTable(rows, people_cols(), 36, PersonRow)
             }
         }
     })

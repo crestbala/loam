@@ -1,0 +1,8 @@
+// Assigning a captured list frees the one another run may still read.
+fn main() {
+    let mut v = []int { 1 }
+    let f = fn() {
+        v = []int {}
+    }
+    f()
+}

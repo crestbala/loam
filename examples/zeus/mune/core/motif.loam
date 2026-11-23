@@ -44,7 +44,7 @@ fn no_line() -> Line {
     return Line { deg: []int {}, at: []int {}, len: []int {}, total: -1, term: []int {} }
 }
 
-fn from(deg: []int, at: []int, len: []int) -> Motif {
+fn from(deg: &[]int, at: &[]int, len: &[]int) -> Motif {
     let mut o = no_motif()
     for i in 0..deg.len {
         push(o.deg, deg[i])
@@ -54,11 +54,11 @@ fn from(deg: []int, at: []int, len: []int) -> Motif {
     return o
 }
 
-fn clone(m: Motif) -> Motif {
+fn clone(m: &Motif) -> Motif {
     return from(m.deg, m.at, m.len)
 }
 
-fn same(a: Motif, b: Motif) -> bool {
+fn same(a: Motif, b: &Motif) -> bool {
     if a.deg.len != b.deg.len || a.at.len != b.at.len || a.len.len != b.len.len {
         return false
     }
@@ -70,7 +70,7 @@ fn same(a: Motif, b: Motif) -> bool {
     return true
 }
 
-fn end_at(m: Motif) -> int {
+fn end_at(m: &Motif) -> int {
     if m.at.len == 0 || m.len.len == 0 {
         return 0
     }
@@ -79,7 +79,7 @@ fn end_at(m: Motif) -> int {
     return m.at[last] + l
 }
 
-fn transpose(m: Motif, d: int) -> Motif {
+fn transpose(m: &Motif, d: int) -> Motif {
     let mut o = clone(m)
     for i in 0..o.deg.len {
         o.deg[i] = o.deg[i] + d
@@ -88,7 +88,7 @@ fn transpose(m: Motif, d: int) -> Motif {
 }
 
 /** *Intervals mirrored around the first note. */
-fn invert(m: Motif) -> Motif {
+fn invert(m: &Motif) -> Motif {
     let mut o = clone(m)
     if o.deg.len == 0 {
         return o
@@ -102,7 +102,7 @@ fn invert(m: Motif) -> Motif {
 
 /** *Notes reversed. `flip` mirrors the rhythm in time as well; otherwise */
 /** *the onsets and lengths stay where they are. */
-fn retrograde(m: Motif, flip: bool) -> Motif {
+fn retrograde(m: &Motif, flip: bool) -> Motif {
     let n = m.deg.len
     let mut o = no_motif()
     if n == 0 {
@@ -127,7 +127,7 @@ fn retrograde(m: Motif, flip: bool) -> Motif {
     return o
 }
 
-fn augment(m: Motif) -> Motif {
+fn augment(m: &Motif) -> Motif {
     let mut o = clone(m)
     for i in 0..o.len.len {
         o.at[i] = o.at[i] * 2
@@ -146,7 +146,7 @@ fn diminish(m: Motif) -> Motif {
     return o
 }
 
-fn fragment(m: Motif, n: int) -> Motif {
+fn fragment(m: &Motif, n: int) -> Motif {
     let mut k = n
     if k < 1 {
         k = 1
@@ -199,7 +199,7 @@ fn ornament(m: Motif, seed: int) -> Motif {
     return o
 }
 
-fn append_at(dst: Motif, src: Motif, shift: int) -> Motif {
+fn append_at(dst: &Motif, src: Motif, shift: int) -> Motif {
     let mut o = clone(dst)
     for i in 0..src.deg.len {
         push(o.deg, src.deg[i])
@@ -268,7 +268,7 @@ fn midi(deg: int, tonic: int, minor: bool, centre: int) -> int {
 /** *that puts the middle of the line nearest `centre`, lowered while its */
 /** *highest note would pass `top`. Every note keeps its octave from there, */
 /** *so a step stays a step. */
-fn anchor(deg: []int, tonic: int, minor: bool, centre: int, top: int) -> int {
+fn anchor(deg: &[]int, tonic: int, minor: bool, centre: int, top: int) -> int {
     if deg.len == 0 {
         return theory.nearest(tonic, centre)
     }
@@ -353,7 +353,7 @@ fn snap_one(deg: int, chord: int, tonic: int, minor: bool) -> int {
 
 /** *Strong beats (every quarter) move to a chord tone. The last note is the */
 /** *cadence and stays put. */
-fn snap(m: Motif, start_bar: int, prog: []int, tonic: int, minor: bool) -> Motif {
+fn snap(m: &Motif, start_bar: int, prog: &[]int, tonic: int, minor: bool) -> Motif {
     let mut o = clone(m)
     if o.deg.len == 0 || prog.len == 0 {
         return o
@@ -480,7 +480,7 @@ fn tail_place(ending: int, span: int) -> []int {
     return []int { at, len }
 }
 
-fn build_seq(m: Motif, varn: int, seed: int, tail_at: int) -> Motif {
+fn build_seq(m: &Motif, varn: int, seed: int, tail_at: int) -> Motif {
     let nfrag = 2 + num.hash(seed, 5) % 2
     let mut frag = diminish(fragment(m, nfrag))
     if varn > 0 {
@@ -501,7 +501,7 @@ fn build_seq(m: Motif, varn: int, seed: int, tail_at: int) -> Motif {
 }
 
 /** *The idea a phrase starts from, before its response and its tail. */
-fn statement(m: Motif, label: int, varn: int, kind: int, seed: int) -> Motif {
+fn statement(m: &Motif, label: int, varn: int, kind: int, seed: int) -> Motif {
     if kind == plan.BUILD {
         let nfrag = 2 + num.hash(seed, 5) % 2
         let mut frag = diminish(fragment(m, nfrag))
@@ -530,7 +530,7 @@ fn statement(m: Motif, label: int, varn: int, kind: int, seed: int) -> Motif {
 /** *or more the body is diminished, except a build (it already sequences */
 /** *the fragment) and an intro (it stays stated). The cadence stays put. */
 fn plan_line(
-    m: Motif,
+    m: &Motif,
     label: int,
     varn: int,
     kind: int,
@@ -565,7 +565,7 @@ fn plan_line(
     return with_tail(line, tail_at, tail_len, tail_deg)
 }
 
-fn vary(m: Motif, seed: int) -> Motif {
+fn vary(m: &Motif, seed: int) -> Motif {
     let h = num.hash(seed, 1)
     let mut o = clone(m)
     if o.deg.len < 2 {
@@ -595,7 +595,7 @@ fn vary(m: Motif, seed: int) -> Motif {
 }
 
 /** *Levenshtein distance on the degree rows. */
-fn edit_dist(a: []int, b: []int) -> int {
+fn edit_dist(a: &[]int, b: &[]int) -> int {
     let n = a.len
     let m = b.len
     let w = m + 1
@@ -629,7 +629,7 @@ fn edit_dist(a: []int, b: []int) -> int {
     return d[n * w + m]
 }
 
-fn semis_of(m: Motif, minor: bool) -> []int {
+fn semis_of(m: &Motif, minor: bool) -> []int {
     let mut out = []int {}
     for i in 0..m.deg.len {
         push(out, theory.degree_semis(minor, m.deg[i]))
@@ -637,7 +637,7 @@ fn semis_of(m: Motif, minor: bool) -> []int {
     return out
 }
 
-fn term_steps(m: Motif, minor: bool) -> int {
+fn term_steps(m: &Motif, minor: bool) -> int {
     if m.deg.len < 2 {
         return 1000
     }
@@ -656,7 +656,7 @@ fn term_steps(m: Motif, minor: bool) -> int {
     return band(steps * 100 / n, 65, 85)
 }
 
-fn term_leaps(m: Motif, minor: bool) -> int {
+fn term_leaps(m: &Motif, minor: bool) -> int {
     let s = semis_of(m, minor)
     let mut leaps = 0
     let mut ok = 0
@@ -678,7 +678,7 @@ fn term_leaps(m: Motif, minor: bool) -> int {
     return ok * 1000 / leaps
 }
 
-fn span_semis(m: Motif, minor: bool) -> int {
+fn span_semis(m: &Motif, minor: bool) -> int {
     if m.deg.len == 0 {
         return 0
     }
@@ -696,7 +696,7 @@ fn span_semis(m: Motif, minor: bool) -> int {
     return hi - lo
 }
 
-fn term_range(m: Motif, minor: bool) -> int {
+fn term_range(m: &Motif, minor: bool) -> int {
     let span = span_semis(m, minor)
     if span <= 14 {
         return 1000
@@ -708,7 +708,7 @@ fn term_range(m: Motif, minor: bool) -> int {
     return score
 }
 
-fn term_chords(m: Motif, start_bar: int, prog: []int, tonic: int, minor: bool) -> int {
+fn term_chords(m: &Motif, start_bar: int, prog: &[]int, tonic: int, minor: bool) -> int {
     if prog.len == 0 || m.deg.len == 0 {
         return 1000
     }
@@ -730,7 +730,7 @@ fn term_chords(m: Motif, start_bar: int, prog: []int, tonic: int, minor: bool) -
     return hit * 1000 / n
 }
 
-fn term_record(m: Motif, start_bar: int, chroma: []int, tonic: int, minor: bool) -> int {
+fn term_record(m: &Motif, start_bar: int, chroma: &[]int, tonic: int, minor: bool) -> int {
     if chroma.len < 48 || m.deg.len == 0 {
         return 1000
     }
@@ -760,7 +760,7 @@ fn term_record(m: Motif, start_bar: int, chroma: []int, tonic: int, minor: bool)
     return ok * 1000 / n
 }
 
-fn term_contour(m: Motif) -> int {
+fn term_contour(m: &Motif) -> int {
     if m.deg.len == 0 || m.at.len == 0 {
         return 0
     }
@@ -778,7 +778,7 @@ fn term_contour(m: Motif) -> int {
     return band(frac, 55, 75)
 }
 
-fn term_rhythm(m: Motif) -> int {
+fn term_rhythm(m: &Motif) -> int {
     let mut seen = []int {}
     for i in 0..m.len.len {
         if num.index_of(seen, m.len[i]) < 0 {
@@ -827,7 +827,7 @@ fn band(pct: int, lo: int, hi: int) -> int {
     return score
 }
 
-fn cadence_ok(m: Motif, ending: int, span: int) -> bool {
+fn cadence_ok(m: &Motif, ending: int, span: int) -> bool {
     if m.deg.len == 0 || m.at.len == 0 || m.len.len == 0 {
         return false
     }
@@ -869,18 +869,18 @@ fn weighted(
         5 * rhythm + 10 * mot + 5 * fresh) / 100
 }
 
-fn as_line(m: Motif, total: int, term: []int) -> Line {
-    return Line { deg: m.deg, at: m.at, len: m.len, total: total, term: term }
+fn as_line(m: &Motif, total: int, term: []int) -> Line {
+    return Line { deg: num.ints(&m.deg), at: num.ints(&m.at), len: num.ints(&m.len), total: total, term: term }
 }
 
 fn judge(
-    m: Motif,
-    refm: Motif,
-    prev: []int,
+    m: &Motif,
+    refm: &Motif,
+    prev: &[]int,
     repeat: bool,
     start_bar: int,
-    prog: []int,
-    chroma: []int,
+    prog: &[]int,
+    chroma: &[]int,
     tonic: int,
     minor: bool,
     ending: int,
@@ -906,19 +906,19 @@ fn judge(
 /** *it, nudge a rhythm, or step the answer up. A line that misses its */
 /** *cadence is dropped. Ties keep the earlier candidate. */
 fn choose(
-    m: Motif,
+    m: &Motif,
     label: int,
     varn: int,
     kind: int,
     ending: int,
     span: int,
     start_bar: int,
-    prog: []int,
-    chroma: []int,
+    prog: &[]int,
+    chroma: &[]int,
     tonic: int,
     minor: bool,
     seed: int,
-    prev: []int,
+    prev: &[]int,
     repeat: bool,
     den: int
 ) -> Line {
@@ -967,7 +967,7 @@ fn choose(
 
 /** *Index of the lead note sounding at sixteenth `step`, or −1 when it rests. */
 /** *The latest onset wins where two overlap. */
-fn sounding(m: Motif, step: int) -> int {
+fn sounding(m: &Motif, step: int) -> int {
     let mut at = -1
     for i in 0..m.deg.len {
         if i < m.at.len && i < m.len.len && m.at[i] <= step && step < m.at[i] + m.len[i] {
@@ -977,7 +977,7 @@ fn sounding(m: Motif, step: int) -> int {
     return at
 }
 
-fn attacks(m: Motif, step: int) -> bool {
+fn attacks(m: &Motif, step: int) -> bool {
     for i in 0..m.at.len {
         if m.at[i] == step {
             return true
@@ -992,7 +992,7 @@ fn consonant(a: int, b: int) -> bool {
     return d == 0 || d == 3 || d == 4 || d == 8 || d == 9
 }
 
-fn chord_of(prog: []int, start_bar: int, step: int) -> int {
+fn chord_of(prog: &[]int, start_bar: int, step: int) -> int {
     if prog.len == 0 {
         return -1
     }
@@ -1044,7 +1044,7 @@ fn under(lead: int, chord: int, tonic: int, minor: bool) -> []int {
 
 /** *The lead note nearest in time to `step`: the one sounding, else the last */
 /** *one struck before it, else the first. */
-fn lead_near(m: Motif, step: int) -> int {
+fn lead_near(m: &Motif, step: int) -> int {
     let at = sounding(m, step)
     if at >= 0 {
         return at
@@ -1079,10 +1079,10 @@ fn chord_near(prev_deg: int, ceiling: int, chord: int, tonic: int, minor: bool) 
 /** *at least a third under the lead's last note. The last note is the */
 /** *downbeat of the last bar, held. */
 fn counter_draw(
-    lead: Motif,
+    lead: &Motif,
     span: int,
     start_bar: int,
-    prog: []int,
+    prog: &[]int,
     tonic: int,
     minor: bool,
     base: int,
@@ -1138,7 +1138,7 @@ fn counter_draw(
 
 /** *Contrary or oblique motion against the lead, as a share of the moves */
 /** *where the lead sounds at both ends. Parallel octaves count against. */
-fn term_motion(c: Motif, lead: Motif, minor: bool, base: int) -> int {
+fn term_motion(c: &Motif, lead: &Motif, minor: bool, base: int) -> int {
     let mut n = 0
     let mut good = 0
     for i in 1..c.deg.len {
@@ -1167,7 +1167,7 @@ fn term_motion(c: Motif, lead: Motif, minor: bool, base: int) -> int {
 }
 
 /** *Beats (every quarter) where both sound and the two are consonant. */
-fn term_consonance(c: Motif, lead: Motif, minor: bool, base: int) -> int {
+fn term_consonance(c: &Motif, lead: &Motif, minor: bool, base: int) -> int {
     let mut n = 0
     let mut ok = 0
     for i in 0..c.deg.len {
@@ -1191,7 +1191,7 @@ fn term_consonance(c: Motif, lead: Motif, minor: bool, base: int) -> int {
 
 /** *Onsets that fall where the lead does not strike: the counter moves */
 /** *while the lead holds or rests. */
-fn term_fill(c: Motif, lead: Motif) -> int {
+fn term_fill(c: &Motif, lead: &Motif) -> int {
     if c.at.len == 0 {
         return 0
     }
@@ -1204,7 +1204,7 @@ fn term_fill(c: Motif, lead: Motif) -> int {
     return band(apart * 100 / c.at.len, 50, 85)
 }
 
-fn term_counter_steps(c: Motif, minor: bool, base: int) -> int {
+fn term_counter_steps(c: &Motif, minor: bool, base: int) -> int {
     if c.deg.len < 2 {
         return 1000
     }
@@ -1222,10 +1222,10 @@ fn term_counter_steps(c: Motif, minor: bool, base: int) -> int {
 /** *the earlier candidate. Both lines are read over the tonic note `base` */
 /** *(`anchor`), so the counter's beats sit under the lead and never cross. */
 fn counter(
-    lead: Motif,
+    lead: &Motif,
     span: int,
     start_bar: int,
-    prog: []int,
+    prog: &[]int,
     tonic: int,
     minor: bool,
     base: int,

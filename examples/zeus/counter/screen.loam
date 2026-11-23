@@ -230,7 +230,12 @@ fn FeedCard(feed: Signal<[]string>) -> Node {
     }
 }
 
-fn JobsCard(jobs: Signal<[]Job>, cols: []TableCol) -> Node {
+fn JobsCard(jobs: Signal<[]Job>) -> Node {
+    let cols = []TableCol {
+        TableCol { title: "Name", width: 0 },
+        TableCol { title: "Role", width: 0 },
+        TableCol { title: "Status", width: 0 },
+    }
     return zui.Card() {
         zui.Title("Jobs")
         zui.Note("VirtualTable of Job structs. Columns are TableCol { title, width }.")
@@ -240,7 +245,7 @@ fn JobsCard(jobs: Signal<[]Job>, cols: []TableCol) -> Node {
             borderWidth = 1,
             borderColor = colors.rule(),
         )) {
-            zui.VirtualTable(jobs, cols, ROW_H, JobRow)
+            zui.VirtualTable(jobs, &cols, ROW_H, JobRow)
         }
     }
 }
@@ -321,10 +326,6 @@ fn Screen(
         i = i + 1
     }
     let job_rows = zeus.signal(job_xs)
-    let mut cols = []TableCol {}
-    push(cols, TableCol { title: "Name", width: 0 })
-    push(cols, TableCol { title: "Role", width: 0 })
-    push(cols, TableCol { title: "Status", width: 0 })
 
     return zeus.Box(style = Style(
         direction = Direction.Column,
@@ -339,7 +340,7 @@ fn Screen(
         CountCard(count, open)
         Load(load)
         FeedCard(feed)
-        JobsCard(job_rows, cols)
+        JobsCard(job_rows)
         Dialog(open)
     }
 }

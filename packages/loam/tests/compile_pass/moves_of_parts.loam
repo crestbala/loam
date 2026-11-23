@@ -1,0 +1,123 @@
+// Parts move on their own: a field of an owned value or of a temporary, the
+// content of a `Box`, the payload of `?`. What is left still drops once, and a
+// store fills a part again. `nob integration ownership_asan` runs this under
+// ASan and checks it for leaks.
+import "std:fmt"
+import "std:result"
+
+struct S {
+    xs: []int,
+    name: string,
+}
+
+struct P {
+    s: S,
+    b: Box<int>,
+    n: int,
+}
+
+struct G<T> {
+    v: T,
+    k: int,
+}
+
+fn make() -> S {
+    let mut v = []int {}
+    for i in 0..5 {
+        push(v, i)
+    }
+    let name = "made {{v.len}}"
+    return S { xs: v, name: name }
+}
+
+fn pair() -> P {
+    return P { s: make(), b: Box::new(7), n: 1 }
+}
+
+fn made(n: int) -> Result<S> {
+    if n == 0 {
+        return result.res_err("none", make())
+    }
+    return result.res_ok(make())
+}
+
+fn count(v: []int) -> int {
+    return v.len
+}
+
+fn unbox(b: Box<int>) -> int {
+    return *b
+}
+
+fn passed_on(n: int) -> Result<S> {
+    let s = made(n)?
+    return result.res_ok(s)
+}
+
+fn unwrap<T>(g: G<T>) -> T {
+    return g.v
+}
+
+fn of_param(p: P) -> int {
+    let s = p.s
+    return s.xs.len + p.n
+}
+
+fn refilled(move_first: bool) -> int {
+    let mut s = make()
+    if move_first {
+        count(s.xs)
+        s.xs = []int { 1 }
+    }
+    return s.xs.len
+}
+
+fn either(c: bool) -> []int {
+    return if c { make().xs } else { []int { 1 } }
+}
+
+fn main() {
+    // A field of a temporary.
+    let xs = make().xs
+    fmt.println(xs.len, count(pair().s.xs), unbox(pair().b), make().xs[2], pair().s.name)
+    let mut lists = [][]int {}
+    push(lists, make().xs)
+    let built = S { xs: make().xs, name: make().name }
+    fmt.println(lists.len, built.xs.len, built.name, either(true).len, either(false).len)
+
+    // A field of an owned value; the rest stays.
+    let p = pair()
+    let taken = p.s
+    fmt.println(taken.xs.len, *p.b, p.n, of_param(pair()))
+    let g = G { v: make(), k: 2 }
+    fmt.println(unwrap(g).name)
+
+    // A store fills the part again.
+    let mut s = make()
+    let mut total = 0
+    for i in 0..3 {
+        total = total + count(s.xs)
+        s.xs = []int { i }
+    }
+    fmt.println(total, s.xs.len, refilled(true), refilled(false))
+
+    // The content of a box, and a field through it.
+    let boxed = Box::new(make())
+    let content = *boxed
+    let boxed_pair = Box::new(pair())
+    let through = boxed_pair.s
+    fmt.println(content.xs.len, through.name, boxed_pair.n)
+
+    // The payload of `?`, and of a `Result` read by hand.
+    let ok = passed_on(1)
+    let err = passed_on(0)
+    fmt.println(ok.val.xs.len, result.is_err(&ok), err.err, result.is_err(&err))
+    let by_hand = made(1)
+    let payload = by_hand.val
+    fmt.println(payload.name)
+
+    // A closure reads a captured field in place; another field stays usable.
+    let q = pair()
+    let read = fn() -> int { return q.s.xs.len + q.s.xs[1] }
+    fmt.println(read(), read(), q.n)
+}

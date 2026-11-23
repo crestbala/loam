@@ -21,41 +21,43 @@ fn spec() -> []TableCol {
     return h
 }
 
-fn paint_result(v: BacktestView) {
+fn paint_result(v_in: BacktestView) {
+    let mut v = v_in
+    // Text reads its string later: plain copies, not fields of `v`.
+    let note = v.note
+    let score = v.score
     if !v.have {
-        if v.note.len > 0 {
-            zeus.Text(v.note, style = Style(wrap = true))
+        if note.len > 0 {
+            zeus.Text(note, style = Style(wrap = true))
         } else {
             zeus.Text("Run a rule once a scheme has loaded.")
         }
         return
     }
-    ui.StatGrid(v.ending)
+    ui.StatGrid(take(v.ending))
     zeus.Text("Sharpe, drawdown, and the rest are for the selected rule.")
-    zeus.Text(v.score, style = Style(wrap = true))
-    zeus.Text(v.note, style = Style(wrap = true))
-    let labels = v.labels
-    let vals = v.vals
+    zeus.Text(score, style = Style(wrap = true))
+    zeus.Text(note, style = Style(wrap = true))
     let names = lab.equity_names()
-    if labels.len > 0 && vals.len == labels.len * names.len {
+    if v.labels.len > 0 && v.vals.len == v.labels.len * names.len {
+        let chart = zeus.signal(ChartData { labels: take(v.labels), names: names, vals: take(v.vals) })
+        let decimals = v.decimals
         zui.Card(
             title = "Equity of the selected rule, rupees",
             subtitle = "Last equity in each bucket, and the equity on each fill date.",
         ) {
-            zui.LineChart(
-                labels,
-                names,
-                vals,
+            zui.LineChartOf(
+                chart,
                 720,
                 260,
                 fit = true,
-                decimals = v.decimals,
+                decimals = decimals,
                 labelEvery = 0,
                 dots = false,
             )
         }
     }
-    let cells = v.trades
+    let cells = take(v.trades)
     if cells.len == 0 {
         zeus.Text("No fill.")
         return
@@ -65,7 +67,7 @@ fn paint_result(v: BacktestView) {
     let rows = cells.len / present.ledger_cols()
     let mut r = 0
     while r < rows {
-        zui.TableRowCols(present.row_at(cells, present.ledger_cols(), r), spec(), zebra = true)
+        zui.TableRowCols(present.row_at(&cells, present.ledger_cols(), r), spec(), zebra = true)
         r = r + 1
     }
 }
@@ -104,9 +106,9 @@ fn Page(p: Params) -> Node {
             })
             zui.Segmented(lab.rule_signal(), lab.rule_labels())
             zeus.effect(fn() { lab.try_backtest() })
-            zui.Match(lab.backtest(), fn(v) {
+            zui.Match(lab.backtest_gen(), fn(_g: int) {
                 return zeus.Box(style = Style(direction = Direction.Column)) {
-                    paint_result(v)
+                    paint_result(lab.backtest_copy())
                 }
             })
         } else {

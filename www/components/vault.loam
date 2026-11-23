@@ -23,8 +23,14 @@ const FAILED: int = 3
 const SIGN_IN_W: int = 380
 const CHART_H: int = 216
 
+/** *One table row: up to four cells, by value (a Copy row needs no heap). */
 struct Line {
-    cells: []string,
+    cells: [4]string,
+    n: int,
+}
+
+fn line2(a: string, b: string) -> Line {
+    return Line { cells: [4]string { a, b, "", "" }, n: 2 }
 }
 
 struct Report {
@@ -101,15 +107,16 @@ fn percent(part: int, whole: int) -> string {
 }
 
 /** *Rows of a name and a count. */
-fn ranked(names: []string, counts: []int) -> []Line {
+fn ranked(names: &[]string, counts: &[]int) -> []Line {
     let mut out = []Line {}
     for i in 0..names.len {
-        push(out, Line { cells: []string { names[i], "{{counts[i]}}" } })
+        push(out, line2(names[i], "{{counts[i]}}"))
     }
     return out
 }
 
-fn show_report(r: StatsResp) {
+fn show_report(resp: StatsResp) {
+    let mut r = resp
     let mut days = []string {}
     let mut daily = []int {}
     for i in 0..r.daily_days.len {
@@ -137,13 +144,13 @@ fn show_report(r: StatsResp) {
     lengths.set(ChartData {
         labels: []string { "Under 10s", "10-30s", "30-60s", "1-5m", "Over 5m" },
         names: []string { "Sessions" },
-        vals: r.leaving,
+        vals: take(r.leaving),
     })
     let mut page_rows = []Line {}
     for i in 0..r.page_paths.len {
         let views = "{{r.page_view_counts[i]}}"
         let people = "{{r.page_visitors[i]}}"
-        push(page_rows, Line { cells: []string { r.page_paths[i], views, people, duration(r.page_avg_ms[i]) } })
+        push(page_rows, Line { cells: [4]string { r.page_paths[i], views, people, duration(r.page_avg_ms[i]) }, n: 4 })
     }
     pages.set(page_rows)
     entries.set(ranked(r.entry_paths, r.entry_sessions))
@@ -151,7 +158,7 @@ fn show_report(r: StatsResp) {
     clicks.set(ranked(r.click_names, r.click_counts))
     let mut event_rows = []Line {}
     for i in 0..r.event_names.len {
-        push(event_rows, Line { cells: []string { r.event_names[i], r.event_data[i], "{{r.event_counts[i]}}" } })
+        push(event_rows, Line { cells: [4]string { r.event_names[i], r.event_data[i], "{{r.event_counts[i]}}", "" }, n: 3 })
     }
     events.set(event_rows)
     referrers.set(ranked(r.referrer_hosts, r.referrer_sessions))
@@ -242,7 +249,11 @@ fn SignIn() -> Node {
 }
 
 fn line_cells(line: Line) -> []string {
-    return line.cells
+    let mut out = []string {}
+    for i in 0..line.n {
+        push(out, line.cells[i])
+    }
+    return out
 }
 
 fn Ranking(title: string, cols: []string, rows: Signal<[]Line>) -> Node {

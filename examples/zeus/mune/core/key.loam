@@ -60,7 +60,7 @@ fn sample_at(b: string, i: int) -> f64 {
     return f64(u)
 }
 
-fn correlate(a: []f64, prof: []f64, rot: int) -> f64 {
+fn correlate(a: &[]f64, prof: &[]f64, rot: int) -> f64 {
     let mut ma: f64 = 0.0
     let mut mp: f64 = 0.0
     for i in 0..12 {
@@ -85,7 +85,7 @@ fn correlate(a: []f64, prof: []f64, rot: int) -> f64 {
     return num_v / math.sqrt(da * dp)
 }
 
-fn key_of_chroma(c: []f64) -> Tonality {
+fn key_of_chroma(c: &[]f64) -> Tonality {
     let mut total: f64 = 0.0
     for i in 0..c.len {
         total = total + c[i]
@@ -122,7 +122,7 @@ fn key_of_chroma(c: []f64) -> Tonality {
 /** *The key of a recording from its chroma frames (`chroma_frames`): every */
 /** *frame votes, each already scaled to its own peak, so a loud chorus does */
 /** *not outvote the rest. */
-fn key_of_frames(frames: []f64) -> Tonality {
+fn key_of_frames(frames: &[]f64) -> Tonality {
     let mut c = []f64 {}
     for i in 0..12 {
         push(c, f64(0))
@@ -188,7 +188,7 @@ fn bass_frames(pcm: string) -> []f64 {
 }
 
 /** *Energy of each windowed frame. */
-fn frame_energy(pcm: string, win: []f64) -> []f64 {
+fn frame_energy(pcm: string, win: &[]f64) -> []f64 {
     let n = pcm.len / 2
     let frames = n / FRAME
     let mut out = []f64 {}
@@ -207,7 +207,7 @@ fn frame_energy(pcm: string, win: []f64) -> []f64 {
 /** *The silence gate for these frames: 40 dB under the loud ones (the */
 /** *90th percentile), never above the old fixed floor and never under a */
 /** *whisper. */
-fn gate_of(energy: []f64) -> f64 {
+fn gate_of(energy: &[]f64) -> f64 {
     let fixed: f64 = f64(FRAME) * 40000.0
     let whisper: f64 = f64(FRAME) * 400.0
     if energy.len == 0 {
@@ -329,7 +329,7 @@ fn block_frames(start: int, len: int, bars: int, b: int) -> []int {
 /** *Four blocks of chroma per phrase, flattened: `out[p * 48 + b * 12 + pc]`, */
 /** *each block scaled so its top pitch class is 1000. `bars` 0 is free time: */
 /** *the phrase is cut in four equal blocks. */
-fn phrase_chroma(frames: []f64, starts: []int, lens: []int, bars: []int) -> []int {
+fn phrase_chroma(frames: &[]f64, starts: &[]int, lens: &[]int, bars: &[]int) -> []int {
     let mut out = []int {}
     let n = frames.len / 12
     for p in 0..starts.len {
@@ -408,7 +408,7 @@ fn in_scale(pc: int, tonic: int, minor: bool) -> bool {
 
 /** *The block at `at` with its floor taken out: what stands above the */
 /** *broadband wash a drum or a noise leaves in every pitch class. */
-fn lifted(ch: []int, at: int) -> []int {
+fn lifted(ch: &[]int, at: int) -> []int {
     let mut lo = 1000
     for i in 0..12 {
         if ch[at + i] < lo {
@@ -425,7 +425,7 @@ fn lifted(ch: []int, at: int) -> []int {
 /** *How tonal a block is, 0..1000: how far its three strongest pitch */
 /** *classes stand above its six weakest. A chord stands out; a drum loop or */
 /** *a hiss spreads evenly and reads near 0. */
-fn tonal(ch: []int, at: int) -> int {
+fn tonal(ch: &[]int, at: int) -> int {
     if at + 12 > ch.len {
         return 0
     }
@@ -448,7 +448,7 @@ fn tonal(ch: []int, at: int) -> int {
 /** *How well the block at `at` sits on `chord` in the key, 0..1000: weight */
 /** *on chord tones counts fully, other scale tones half, the rest nothing. */
 /** *An atonal block fits everything. */
-fn fit(ch: []int, at: int, chord: int, tonic: int, minor: bool) -> int {
+fn fit(ch: &[]int, at: int, chord: int, tonic: int, minor: bool) -> int {
     if at + 12 > ch.len || chord < 0 {
         return 1000
     }
@@ -473,7 +473,7 @@ fn fit(ch: []int, at: int, chord: int, tonic: int, minor: bool) -> int {
 /** *The triad the block at `at` plays, or -1 when it is not tonal enough to */
 /** *say. Root, third, and fifth weigh 1, 0.8, 0.7; a chord inside the key */
 /** *wins a near tie. */
-fn best_chord(ch: []int, at: int, tonic: int, minor: bool) -> int {
+fn best_chord(ch: &[]int, at: int, tonic: int, minor: bool) -> int {
     if tonal(ch, at) < 250 {
         return -1
     }
@@ -497,7 +497,7 @@ fn best_chord(ch: []int, at: int, tonic: int, minor: bool) -> int {
 }
 
 /** *The block at `at` moved up by `semis`, as a new block of 12. */
-fn rotate(ch: []int, at: int, semis: int) -> []int {
+fn rotate(ch: &[]int, at: int, semis: int) -> []int {
     let mut out = []int {}
     for i in 0..12 {
         push(out, 0)
@@ -533,7 +533,7 @@ const HOLD_PCT: int = 40
 
 /** *How tonal frame `f` is, 0..1: its three strongest pitch classes against */
 /** *its six weakest, on the scale `tonal` uses for a block. */
-fn frame_tonal(c: []f64) -> f64 {
+fn frame_tonal(c: &[]f64) -> f64 {
     let mut v = []f64 {}
     for i in 0..12 {
         push(v, c[i])
@@ -567,7 +567,7 @@ const BASS_WEIGHT: f64 = 0.35
 /** *how strong its root is in the bass (`bass`, twelve values scaled to their */
 /** *peak, or empty). No chord scores high on silence, hiss, and drums, and */
 /** *low on a clear triad. */
-fn emissions(c: []f64, bass: []f64) -> []f64 {
+fn emissions(c: &[]f64, bass: &[]f64) -> []f64 {
     let mut out = []f64 {}
     let mut lo: f64 = c[0]
     for i in 1..12 {
@@ -627,7 +627,7 @@ fn move_cost(a: int, b: int, tonic: int, minor: bool) -> f64 {
 /** *Viterbi. The whole recording is one path, so a phrase cut from it */
 /** *inherits chords heard in context, not guessed from its bars alone. */
 /** *`bass` is `bass_frames` of the same copy, or empty. */
-fn chord_path(frames: []f64, bass: []f64, tonic: int, minor: bool) -> []int {
+fn chord_path(frames: &[]f64, bass: []f64, tonic: int, minor: bool) -> []int {
     let n = frames.len / 12
     let mut out = []int {}
     if n == 0 {
@@ -655,7 +655,8 @@ fn chord_path(frames: []f64, bass: []f64, tonic: int, minor: bool) -> []int {
         push(lowc, if bass.len >= 12 { bass[i] } else { f64(0) })
     }
     let has_bass = bass.len >= frames.len
-    let e0 = emissions(c, if has_bass { lowc } else { []f64 {} })
+    let no_bass = []f64 {}
+    let e0 = emissions(c, if has_bass { &lowc } else { &no_bass })
     for k in 0..STATES {
         // Starting outside the key costs what moving there would.
         let start: f64 = if k == NO_CHORD || in_key(k, tonic, minor) {
@@ -677,7 +678,7 @@ fn chord_path(frames: []f64, bass: []f64, tonic: int, minor: bool) -> []int {
                 lowc[i] = bass[f * 12 + i]
             }
         }
-        let e = emissions(c, if has_bass { lowc } else { []f64 {} })
+        let e = emissions(c, if has_bass { &lowc } else { &no_bass })
         for b in 0..STATES {
             let mut best: f64 = score[0] - cost[b * STATES]
             let mut arg = 0
@@ -720,7 +721,7 @@ fn chord_path(frames: []f64, bass: []f64, tonic: int, minor: bool) -> []int {
 /** *Four chords per phrase, one per block (`out[p * 4 + b]`), from the */
 /** *decoded path: the chord that holds at least `HOLD_PCT` of the block's */
 /** *frames, else −1. */
-fn phrase_chords(path: []int, starts: []int, lens: []int, bars: []int) -> []int {
+fn phrase_chords(path: &[]int, starts: &[]int, lens: &[]int, bars: &[]int) -> []int {
     let mut out = []int {}
     for p in 0..starts.len {
         for b in 0..BLOCKS {

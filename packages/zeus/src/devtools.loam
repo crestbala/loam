@@ -191,10 +191,10 @@ fn LogPanel(p: LogPanelProps) -> Node {
     ) {
         zeus.Text("log")
         zeus.Each(
-            fn() -> []Record {
+            zeus.computed(fn() -> []Record {
                 let v = log_rev.get()
                 return log_rows()
-            },
+            }),
             fn(i: int, r: Record) -> Node {
                 return zeus.Text(
                     log.line(r),

@@ -80,7 +80,7 @@ fn main() {
             zui.push_item(slides, src)
             picked.set("")
         })
-        zui.Carousel(slides.get(), height = 160, label = "Photos")
+        zui.Carousel(slides, height = 160, label = "Photos")
     })
     zeus.pump_frame()
 

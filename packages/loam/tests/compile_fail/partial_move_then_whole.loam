@@ -1,0 +1,12 @@
+// A value whose field moved out is not whole: moving it on would hand over a
+// null `Box`.
+struct S {
+    b: Box<int>,
+    n: int,
+}
+
+fn main() {
+    let s = S { b: Box::new(1), n: 2 }
+    let b = s.b
+    let whole = s
+}

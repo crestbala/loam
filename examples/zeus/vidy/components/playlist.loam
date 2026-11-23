@@ -40,7 +40,7 @@ fn Playlist() -> Node {
             zeus.Text("{{player.pl_srcs.get().len}} items", style = Style(font = 11, color = FAINT))
         }
         zui.Scroll(style = Style(grow = 1)) {
-            zui.Each(player.pl_names.get(), fn(i: int, name: string) -> Node {
+            zui.Each(player.pl_names, fn(i: int, name: string) -> Node {
                 return Row(i, name)
             })
         }

@@ -20,7 +20,7 @@ fn done(p: string) {
     sys.remove_path(p)
 }
 
-fn has_reason(lines: []string, reason: string) -> bool {
+fn has_reason(lines: &[]string, reason: string) -> bool {
     let mut i = 0
     while i < lines.len {
         let line = lines[i]

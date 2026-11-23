@@ -1,7 +1,7 @@
 // Phase 2: a `[]Json`-shaped tree — a slice of structs that themselves hold a
-// slice — is returned by value and copied, the exact shape `std:json` used to
-// refuse to move. The compiler bug that corrupted such a copy is fixed; this
-// pins it so the JSON pool can eventually move into `JsonDoc`.
+// slice — is returned by value and moved, the exact shape `std:json` used to
+// refuse to move. The compiler bug that corrupted such a value is fixed; this
+// pins it, since the JSON pool lives in `JsonDoc`.
 
 struct Json {
     kind: int,
@@ -29,9 +29,9 @@ fn main() {
     let d = parse_like()
     let d2 = d
     if d2.nodes[0].kids.len != 1 {
-        panic("nested slice lost in copy")
+        panic("nested slice lost in the move")
     }
-    if d.nodes[0].keys.len != 1 {
+    if d2.nodes[0].keys.len != 1 {
         panic("nested string slice lost")
     }
 }

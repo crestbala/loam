@@ -71,7 +71,7 @@ fn degraded_note() -> string {
 /** *through the following `test_bars`. The window then steps forward by */
 /** *`test_bars`. `min_hold` is not fitted; it is the exit-load constraint. */
 fn sma(
-    s: NavSeries,
+    s: &NavSeries,
     grid: []int,
     min_hold: int,
     train_bars: int,

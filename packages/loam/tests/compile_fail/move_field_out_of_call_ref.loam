@@ -1,0 +1,16 @@
+// A field moves out through the reference a call returns: the signal still
+// owns it and frees it again (an ASan use-after-free before this was an error).
+import "zeus"
+
+struct Data {
+    vals: []int,
+}
+
+fn total(vals: []int) -> int {
+    return vals.len
+}
+
+fn main() {
+    let d = zeus.signal(Data { vals: []int { 1, 2 } })
+    let n = total(d.get().vals)
+}

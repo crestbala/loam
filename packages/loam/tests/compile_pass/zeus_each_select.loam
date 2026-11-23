@@ -1,0 +1,51 @@
+// A list that lives inside a struct signal is not itself a `Signal<[]T>`.
+// `select` yields `0 .. len` so `Each` can walk it. The list stays with its
+// owner; a row reads an element in place. A write that keeps the length does
+// not rebuild the rows (the index list is unchanged), and the text still
+// follows the field.
+
+import "std:fmt"
+import "std:sys"
+import "zeus"
+import "zui"
+
+struct Bag {
+    hits: []string,
+}
+
+fn main() {
+    let bag = zeus.signal(Bag { hits: []string { "Ada", "Bea" } })
+    zeus.snapshot(240, 120, fn() -> Node {
+        return zeus.Box(style = Style(direction = Direction.Column)) {
+            zui.Each(zeus.select(fn() -> int { return bag.get().hits.len }), fn(i: int, _k: int) -> Node {
+                return zeus.Text(fn() -> string {
+                    if i < 0 || i >= bag.get().hits.len {
+                        return ""
+                    }
+                    return bag.get().hits[i]
+                })
+            })
+        }
+    })
+    if zeus.engine_find_text("Ada") == 0 || zeus.engine_find_text("Bea") == 0 {
+        fmt.println("FAIL select did not mount the field")
+        sys.exit(1)
+    }
+    // Same length: the index list is unchanged, so the rows stay. The text
+    // reads the field when it paints.
+    bag.set(Bag { hits: []string { "Ada!", "Bea" } })
+    zeus.engine_layout(240, 120)
+    zeus.engine_paint()
+    if zeus.engine_find_text("Ada!") == 0 {
+        fmt.println("FAIL a same-length write did not move the text")
+        sys.exit(1)
+    }
+    bag.set(Bag { hits: []string { "Ada!", "Bea", "Cy" } })
+    zeus.engine_layout(240, 120)
+    zeus.engine_paint()
+    if zeus.engine_find_text("Cy") == 0 {
+        fmt.println("FAIL a longer field did not add a row")
+        sys.exit(1)
+    }
+    fmt.println("each select ok")
+}

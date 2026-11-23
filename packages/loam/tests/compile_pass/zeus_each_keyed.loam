@@ -37,7 +37,7 @@ fn main() {
         Todo { id: 3, title: "rice" },
     })
     zeus.root(zeus.Box(style = Style(direction = Direction.Column)) {
-        zui.EachKeyed(todos.get(), fn(t: Todo) -> string { return "{{t.id}}" },
+        zui.EachKeyed(todos, fn(t: Todo) -> string { return "{{t.id}}" },
                       fn(i: Signal<int>, t: Signal<Todo>) -> Node {
             builds = builds + 1
             // Row-local state: a rebuild would recreate it at 0.
@@ -65,8 +65,9 @@ fn main() {
     let p0 = zui.each_patched()
     // The unchanged items keep their values (equal by value, so writing them
     // again is not a change: only `eggs` is patched).
-    let cur = todos.peek()
-    todos.set([]Todo { cur[0], Todo { id: 2, title: "EGGS" }, cur[2] })
+    let kept0 = todos.peek()[0]
+    let kept2 = todos.peek()[2]
+    todos.set([]Todo { kept0, Todo { id: 2, title: "EGGS" }, kept2 })
     frame()
     must(builds == 3, "a changed item does not rebuild its row")
     must(zui.each_patched() == p0 + 1, "it is patched in place")

@@ -16,13 +16,18 @@ fn member_cells(m: Member) -> []string {
     return []string { m.name, m.role, "{{m.qty}}" }
 }
 
+/** *The member table's columns: each table builds its own. */
+fn member_spec() -> []TableCol {
+    return []TableCol {
+        TableCol { title: "Name", width: 0, sortable: true },
+        TableCol { title: "Role", width: 0, sortable: true },
+        TableCol { title: "Qty", width: 64, align: Align.End, sortable: true },
+    }
+}
+
 fn main() {
     let picked_row = zeus.signal(0)
     let sort = zeus.signal(0)
-    let mut spec = []TableCol {}
-    push(spec, TableCol { title: "Name", width: 0, sortable: true })
-    push(spec, TableCol { title: "Role", width: 0, sortable: true })
-    push(spec, TableCol { title: "Qty", width: 64, align: Align.End, sortable: true })
     let mut members = []Member {}
     push(members, Member { name: "Ada", role: "Operator", qty: 12 })
     push(members, Member { name: "Bea", role: "Editor", qty: 7 })
@@ -51,9 +56,9 @@ fn main() {
                 zui.TableRow([]string { "Bea", "Editor", "Away" })
             }
             zui.Card() {
-                zui.Table(spec, rows, member_cells, sort = sort, zebra = true)
+                zui.Table(member_spec(), rows, member_cells, sort = sort, zebra = true)
             }
-            zui.TableCols(spec)
+            zui.TableCols(member_spec())
             zui.Tree(tree, tree_sel, tree_open, style = Style(maxWidth = 420))
         }
     })

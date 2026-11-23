@@ -180,7 +180,7 @@ fn parse(text: string, min_fields: int) -> Csv {
 }
 
 /** *Field `col` of accepted row `row`, or `""` when either index is out of range. */
-fn field(doc: Csv, row: int, col: int) -> string {
+fn field(doc: &Csv, row: int, col: int) -> string {
     if row < 0 || row >= doc.lines.len {
         return ""
     }

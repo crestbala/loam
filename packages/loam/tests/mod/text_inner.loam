@@ -1,0 +1,4 @@
+// A one-argument `text_of`, reached through `text_outer.loam`.
+fn text_of(s: string) -> string {
+    return "<{{s}}>"
+}

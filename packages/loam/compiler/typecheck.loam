@@ -858,7 +858,9 @@ fn lookup_unqualified_scan(name: string, k: int) -> int {
     while i > 0 {
         i = i - 1
         let import_node = IMPORT_LISTS[ims_slot][i]
-        if ast.NODES[import_node].kids.len > 0 {
+        // An implicit import (`std:decimal`, `std:panic`) is no name in the
+        // program: neither it nor what it imports may answer for one.
+        if ast.NODES[import_node].kids.len > 0 || (ast.NODES[import_node].flags & ast.F_IMPLICIT) != 0 {
             continue
         }
         d = pick(find_mod(ast.INFO[import_node].name), k, name)
@@ -870,7 +872,9 @@ fn lookup_unqualified_scan(name: string, k: int) -> int {
     while i > 0 {
         i = i - 1
         let import_node = IMPORT_LISTS[ims_slot][i]
-        if ast.NODES[import_node].kids.len > 0 {
+        // An implicit import (`std:decimal`, `std:panic`) is no name in the
+        // program: neither it nor what it imports may answer for one.
+        if ast.NODES[import_node].kids.len > 0 || (ast.NODES[import_node].flags & ast.F_IMPLICIT) != 0 {
             continue
         }
         let m = find_mod(ast.INFO[import_node].name)
@@ -2886,7 +2890,7 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
         record_gen_call(named, bound, nloc)
         let mut concrete = true
         for b in 0..nt {
-            if tk(bound[b]) == TK.Param {
+            if type_has_param(bound[b]) {
                 concrete = false
             }
         }
@@ -3008,16 +3012,40 @@ fn try_vec_builtin(n: int) -> bool {
     return true
 }
 
-/** *`take(place)` on a `[]T` or fn place: the value moves out and the place */
-/** *keeps its empty value (`[]`, or a fn that traps when called), so it can */
-/** *be read again. The place is borrowed `&mut` for the call. A type with no */
-/** *empty value (`Box`, a struct) cannot be taken. A `take` fn in scope wins. */
+/** *All zero bytes are a valid `t`: an empty list, a 0, "", false, and */
+/** *structs and arrays of those. A zero `Box` or fn would be a null one. */
+fn zero_is_value(t: int, depth: int) -> bool {
+    let k = tk(t)
+    if k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.String || k == TK.Vec {
+        return true
+    }
+    if k == TK.Array {
+        return zero_is_value(types.TYPES[t].elem, depth + 1)
+    }
+    if k == TK.Struct && depth < 16 {
+        for i in 0..types.TYPES[t].field_types.len {
+            if !zero_is_value(types.TYPES[t].field_types[i], depth + 1) {
+                return false
+            }
+        }
+        return true
+    }
+    return false
+}
+
+/** *`take(place)` on a `[]T`, fn, or plain-struct place: the value moves out */
+/** *and the place keeps its empty value (`[]`, a fn that traps when called, */
+/** *or zero bytes), so it can be read again. The place is borrowed `&mut` */
+/** *for the call. A type with no empty value (`Box`, a struct holding a */
+/** *`Box` or a fn) cannot be taken. A callable `take` in scope wins. */
 fn try_take_builtin(n: int) -> bool {
     let cal = ast.NODES[n].a
     if cal == NONE || kind(cal) != Kind.Ident || ast.INFO[cal].name != "take" {
         return false
     }
-    if scope_find("take") || lookup_unqualified("take", Kind.Fn) != NONE {
+    // A callable `take` in scope wins; a value named `take` does not hide it.
+    let bound = scope_find_s("take")
+    if (bound.s >= 0 && tk(SC_TYPES[bound.i]) == TK.Proc) || lookup_unqualified("take", Kind.Fn) != NONE {
         return false
     }
     let nloc = ast.INFO[n].loc
@@ -3035,8 +3063,8 @@ fn try_take_builtin(n: int) -> bool {
     }
     let t = check_expr(arg)
     stale_check_write(arg, nloc)
-    if tk(t) != TK.Vec && tk(t) != TK.Proc {
-        err(nloc, "take works on a `[]T` or a fn place; a {{types.type_name(t)}} has no empty value to leave behind")
+    if tk(t) != TK.Vec && tk(t) != TK.Proc && !(tk(t) == TK.Struct && zero_is_value(t, 0)) {
+        err(nloc, "take works on a `[]T`, a fn, or a struct whose zero bytes are a value (no `Box`, no fn); a {{types.type_name(t)}} has no empty value to leave behind")
         ast.NODES[n].ty = t
         return true
     }
@@ -5281,6 +5309,9 @@ fn check_fn(f: int) {
     let save_gfn = cur_gfn
     cur_gfn = if ast.EXTRA[ast.ex(f)].strs.len > 0 { f } else { NONE }
     cur_ret = ret_of(ft)
+    if cur_ret != NO_TYPE && tk(cur_ret) == TK.Array {
+        err(ast.INFO[f].loc, "a fn cannot return a fixed array ({{types.type_name(cur_ret)}}): return a struct that holds it, or fill a `&mut` one")
+    }
     loop_depth = 0
     switch_depth = 0
     let saved_async = cur_async
@@ -5777,7 +5808,9 @@ fn inject_json_fn(m: int, st: int, is_encode: bool) {
         let prm = new_param("m", named_type_node(sname, loc), loc)
         program_add_decl(m, new_fn(fnname, []int { prm }, named_type_node("string", loc), json_encode_body(t, loc), loc))
     } else {
-        let p0 = new_param("nodes", new_type("", 3, named_type_node("Json", loc), i64(-1), loc), loc)
+        // Reads the parsed nodes in place: `&[]Json`.
+        let nodes_ty = new_type("", 3, named_type_node("Json", loc), i64(-1), loc)
+        let p0 = new_param("nodes", new_type("", 0, nodes_ty, i64(0), loc), loc)
         let p1 = new_param("id", named_type_node("int", loc), loc)
         let p2 = new_param("path", named_type_node("string", loc), loc)
         program_add_decl(m, new_fn(fnname, []int { p0, p1, p2 }, named_type_node(sname, loc), json_decode_body(st, t, loc), loc))

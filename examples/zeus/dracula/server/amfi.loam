@@ -93,7 +93,7 @@ fn eq_field(a: string, b: string) -> bool {
     return a == b
 }
 
-fn find_field(cols: []string, name: string) -> int {
+fn find_field(cols: &[]string, name: string) -> int {
     let mut i = 0
     while i < cols.len {
         if eq_field(cols[i], name) {
@@ -104,7 +104,7 @@ fn find_field(cols: []string, name: string) -> int {
     return -1
 }
 
-fn find_isin(cols: []string, growth: bool) -> int {
+fn find_isin(cols: &[]string, growth: bool) -> int {
     let mut i = 0
     while i < cols.len {
         if contains(cols[i], "ISIN") {
@@ -120,7 +120,7 @@ fn find_isin(cols: []string, growth: bool) -> int {
     return -1
 }
 
-fn cell(cols: []string, at: int) -> string {
+fn cell(cols: &[]string, at: int) -> string {
     if at < 0 || at >= cols.len {
         return ""
     }

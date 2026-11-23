@@ -45,11 +45,9 @@ fn main() {
     expect(ring.len > 40, "the annulus path walks both edges")
 
     // --- the component, in a real tree ---
-    let names = []string { "Direct", "Search", "Social" }
-    let svals = []int { 60, 30, 10 }
     zeus.snapshot(320, 320, fn() -> Node {
         zui.Page() {
-            zui.DonutChart(names, svals, 200)
+            zui.DonutChart([]string { "Direct", "Search", "Social" }, []int { 60, 30, 10 }, 200)
         }
     })
     zeus.engine_layout(320, 320)

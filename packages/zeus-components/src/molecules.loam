@@ -71,6 +71,7 @@ fn Button(p: ButtonProps) -> Node {
         return BtnLook(p)
     }
     // A plain clickable label: the caller's style is the whole look.
+    let press = result.is_some(&p.on_click)
     return Component(
         raw_button(""),
         text = p.label,
@@ -80,7 +81,7 @@ fn Button(p: ButtonProps) -> Node {
         hoverOff = p.hoverOff,
         role = "button",
         label = p.label.get(),
-        press = result.is_some(p.on_click),
+        press = press,
         hoverFade = !p.hoverOff,
         keys = p.keys,
     )
@@ -907,8 +908,10 @@ fn User(initials: string, name: string, role: string, p: UserProps) -> Node {
 
 /** *Breadcrumb: items separated by chevron icons; last item is foreground. */
 fn Breadcrumbs(items: []string) -> Node {
+    let n = items.len
+    let items_rows = signal(items)
     return Row(6) {
-        Each(items, fn(i, s) {
+        Each(items_rows, fn(i, s) {
             // One root per crumb: the chevron rides with the item after it, in
             // a row with the same gap as the trail.
             return Row(6) {
@@ -917,7 +920,7 @@ fn Breadcrumbs(items: []string) -> Node {
                 }
                 Text(
                     s,
-                    style = Style(font = FONT_BODY, color = if i == items.len - 1 {
+                    style = Style(font = FONT_BODY, color = if i == n - 1 {
                         ink()
                     } else {
                         mute()
@@ -1031,6 +1034,7 @@ fn IndicatorTray(
     let n = labels.len
     // A row wrapper, so the tray hugs its triggers instead of stretching. One
     // indicator on the tray moves between them; the triggers carry no fill.
+    let labels_rows = signal(labels)
     return Row(0) {
         let tray = Box(style = Style(
             direction = Direction.Row,
@@ -1043,7 +1047,7 @@ fn IndicatorTray(
             borderColor = rule(),
             borderBottom = if underline { 1 } else { 0 },
         )) {
-            Each(labels, fn(i, lab) {
+            Each(labels_rows, fn(i, lab) {
                 return TrayItem(lab, selected, i, n, size, radio, underline, true)
             })
         }
@@ -1171,6 +1175,12 @@ fn select_open() -> Signal<int> {
 }
 
 fn Select(value: Signal<int>, labels: []string, p: SelectProps) -> Node {
+    return SelectOf(value, signal(labels), p)
+}
+
+/** *`Select` over a label list another owner keeps (one `Signal<[]string>`, read */
+/** *in place): the menu follows the list when it changes. */
+fn SelectOf(value: Signal<int>, items: Signal<[]string>, p: SelectProps) -> Node {
     let size = p.size
     select_seq = select_seq + 1
     let token = select_seq
@@ -1179,7 +1189,6 @@ fn Select(value: Signal<int>, labels: []string, p: SelectProps) -> Node {
     // stays in the caller's `value` signal.
     let active = signal(-1)
     let trigger = ref()
-    let n = labels.len
     let w = len_or(style_of(p.style).width, SELECT_W)
 
     // controller
@@ -1196,7 +1205,7 @@ fn Select(value: Signal<int>, labels: []string, p: SelectProps) -> Node {
     }
     fn next() {
         if active.get() >= 0 {
-            if active.get() + 1 < n {
+            if active.get() + 1 < items.peek().len {
                 active.set(active.get() + 1)
             }
         }
@@ -1253,7 +1262,7 @@ fn Select(value: Signal<int>, labels: []string, p: SelectProps) -> Node {
             hoverOff = false,
             press = true,
         ) {
-            Each(labels, fn(i, lab) {
+            Each(items, fn(i, lab) {
                 return Text(
                     lab,
                     style = Style(
@@ -1275,7 +1284,7 @@ fn Select(value: Signal<int>, labels: []string, p: SelectProps) -> Node {
             keys = keys,
             enter = ENTER_SURFACE,
         ) {
-            Each(labels, fn(i, lab) {
+            Each(items, fn(i, lab) {
                 return SelectRow(value, active, i, lab)
             })
         }
@@ -1344,8 +1353,9 @@ fn Radio(label: string, value: Signal<int>, index: int, p: RadioProps) -> Node {
 /** *`RadioGroup(value, labels)`: one circle per option. */
 fn RadioGroup(value: Signal<int>, labels: []string) -> Node {
     let n = labels.len
+    let labels_rows = signal(labels)
     return Column(Space.Exs) {
-        Each(labels, fn(i, lab) {
+        Each(labels_rows, fn(i, lab) {
             return Radio(lab, value, i, count = n)
         })
     }
@@ -1393,8 +1403,9 @@ fn Toggle(label: string, on: Signal<bool>, p: ToggleProps) -> Node {
 fn ToggleGroup(value: Signal<int>, labels: []string, p: ToggleProps) -> Node {
     let size = p.size
     let n = labels.len
+    let labels_rows = signal(labels)
     return Row(4) {
-        Each(labels, fn(i, lab) {
+        Each(labels_rows, fn(i, lab) {
             return ToggleItem(lab, value, i, n, size)
         })
     }
@@ -1882,9 +1893,10 @@ fn ButtonGroup(labels: []string, p: ButtonGroupProps) -> Node {
     let n = labels.len
     // Every segment runs the one `on_click`, by id.
     let pick = share_pick(p.on_click)
+    let labels_rows = signal(labels)
     return Row(0) {
         Box(style = Style(direction = Direction.Row, align = Align.Center), role = "group", label = p.label) {
-            Each(labels, fn(i, lab) {
+            Each(labels_rows, fn(i, lab) {
                 return GroupSegment(
                     lab,
                     i,
@@ -2349,13 +2361,14 @@ fn CheckboxGroup(labels: []string, checked: []Signal<bool>, p: CheckboxGroupProp
     let n = if labels.len < checked.len { labels.len } else { checked.len }
     let all = signal(false)
     let mixed = signal(false)
-    let items = checked
+    let items = signal(checked)
+    let labs = signal(labels)
     if p.allLabel.len > 0 {
         // Children → select-all: all on, some on (mixed), or none.
         effect(|| {
             let mut c = 0
             for i in 0..n {
-                if items[i].get() {
+                if get(items.peek()[i]) {
                     c = c + 1
                 }
             }
@@ -2368,17 +2381,17 @@ fn CheckboxGroup(labels: []string, checked: []Signal<bool>, p: CheckboxGroupProp
             let a = all.get()
             let mut c = 0
             for i in 0..n {
-                if peek(items[i]) {
+                if peek(items.peek()[i]) {
                     c = c + 1
                 }
             }
             if a && c < n {
                 for i in 0..n {
-                    items[i].set(true)
+                    set(items.peek()[i], true)
                 }
             } else if !a && c == n && n > 0 {
                 for i in 0..n {
-                    items[i].set(false)
+                    set(items.peek()[i], false)
                 }
             }
         })
@@ -2393,7 +2406,7 @@ fn CheckboxGroup(labels: []string, checked: []Signal<bool>, p: CheckboxGroupProp
             paddingLeft = if p.allLabel.len > 0 { 24 } else { 0 },
         )) {
             for i in 0..n {
-                Checkbox(labels[i], items[i], size = p.size, disabled = p.disabled)
+                Checkbox(labs.peek()[i], items.peek()[i], size = p.size, disabled = p.disabled)
             }
         }
     }
@@ -2721,8 +2734,9 @@ struct DescriptionListProps {
 /** *`termWidth` wide; on a narrow width the detail wraps under its term. */
 fn DescriptionList(items: []DescItem, p: DescriptionListProps) -> Node {
     let n = items.len
+    let items_rows = signal(items)
     return Box(style = Style(direction = Direction.Column), role = "list") {
-        Each(items, fn(i, it) {
+        Each(items_rows, fn(i, it) {
             return Box(
                 style = Style(direction = Direction.Column),
                 role = "listitem",
@@ -2787,6 +2801,7 @@ fn Steps(current: Signal<int>, labels: []string, p: StepsProps) -> Node {
     let descs = p.descriptions
     // Every row runs the one `on_select`, by id.
     let pick = share_pick(p.on_select)
+    let labels_rows = signal(labels)
     return Box(
         style = Style(
             direction = if p.vertical { Direction.Column } else { Direction.Row },
@@ -2796,7 +2811,7 @@ fn Steps(current: Signal<int>, labels: []string, p: StepsProps) -> Node {
         role = "list",
         label = "Step {{current.get() + 1}} of {{n}}",
     ) {
-        Each(labels, fn(i, lab) {
+        Each(labels_rows, fn(i, lab) {
             return StepItem(
                 current,
                 i,
@@ -2917,7 +2932,7 @@ fn StepItem(
 // --- tier B molecules: fields, lists, feedback, navigation ---------------
 
 /** *`true` only when `xs` holds `s`. */
-fn str_has(xs: []string, s: string) -> bool {
+fn str_has(xs: &[]string, s: string) -> bool {
     for i in 0..xs.len {
         if fmt.eq(xs[i], s) {
             return true
@@ -2927,7 +2942,7 @@ fn str_has(xs: []string, s: string) -> bool {
 }
 
 /** *`xs` without every copy of `s`. */
-fn str_without(xs: []string, s: string) -> []string {
+fn str_without(xs: &[]string, s: string) -> []string {
     let mut out = []string {}
     for i in 0..xs.len {
         if !fmt.eq(xs[i], s) {
@@ -2938,13 +2953,13 @@ fn str_without(xs: []string, s: string) -> []string {
 }
 
 /** *`xs` plus `s`, unless `s` is empty or already there. */
-fn str_add(xs: []string, s: string) -> []string {
-    if s.len == 0 || str_has(xs, s) {
-        return xs
-    }
+fn str_add(xs: &[]string, s: string) -> []string {
     let mut out = []string {}
     for i in 0..xs.len {
         push(out, xs[i])
+    }
+    if s.len == 0 || str_has(xs, s) {
+        return out
     }
     // The field's bind can alias the edit buffer. Copy before the clear
     // that follows a commit, or the stored chip loses its first byte.
@@ -2953,7 +2968,7 @@ fn str_add(xs: []string, s: string) -> []string {
 }
 
 /** *`xs` without its last item. Empty stays empty. */
-fn str_drop_last(xs: []string) -> []string {
+fn str_drop_last(xs: &[]string) -> []string {
     let mut out = []string {}
     let n = xs.len
     if n == 0 {
@@ -2966,7 +2981,7 @@ fn str_drop_last(xs: []string) -> []string {
 }
 
 /** *Options still available in a `MultiSelect`: match `q`, skip what's picked. */
-fn multi_filter(options: []string, selected: []string, q: string) -> []string {
+fn multi_filter(options: &[]string, selected: &[]string, q: string) -> []string {
     let mut out = []string {}
     for i in 0..options.len {
         if ci_has(options[i], q) && !str_has(selected, options[i]) {
@@ -3059,9 +3074,9 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
         if k == Key.Backspace && peek(query).len == 0 {
             selected.set(str_drop_last(peek(selected)))
         } else if k == Key.Enter {
-            let ms = peek(matches)
-            if ms.len > 0 {
-                multi_add(selected, query, ms[0])
+            if peek(matches).len > 0 {
+                let first = peek(matches)[0]
+                multi_add(selected, query, first)
             }
         } else if k == Key.Escape {
             open.set(false)
@@ -3095,7 +3110,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
             on_click = fn() { open.set(true); focus(input) },
             focusable = false,
         ) {
-            Each(selected.get(), fn(i, s) {
+            Each(selected, fn(i, s) {
                 return Tag(s, on_remove = fn() { selected.set(str_without(peek(selected), s)) })
             })
             Input(
@@ -3120,7 +3135,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
             visible = open.get(),
             enter = ENTER_SURFACE,
         ) {
-            Each(matches.get(), fn(i, s) {
+            Each(matches, fn(i, s) {
                 return Box(
                     style = Style(
                         direction = Direction.Row,
@@ -3193,7 +3208,7 @@ fn TagInput(tags: Signal<[]string>, p: TagInputProps) -> Node {
         enabled = !p.disabled,
         on_click = fn() { focus(input) },
     ) {
-        Each(tags.get(), fn(i, s) {
+        Each(tags, fn(i, s) {
             return Tag(s, on_remove = fn() { tags.set(str_without(peek(tags), s)) })
         })
         Input(
@@ -3591,6 +3606,7 @@ struct ListBoxProps {
 fn ListBox(value: Signal<int>, labels: []string, p: ListBoxProps) -> Node {
     let n = labels.len
     let size = p.size
+    let labels_rows = signal(labels)
     return Box(
         style = Style(direction = Direction.Column, gap = GAP_HAIR),
         restyle = p.style,
@@ -3598,7 +3614,7 @@ fn ListBox(value: Signal<int>, labels: []string, p: ListBoxProps) -> Node {
         label = p.label,
         enabled = !p.disabled,
     ) {
-        Each(labels, fn(i, lab) {
+        Each(labels_rows, fn(i, lab) {
             return ListItem(
                 lab,
                 picked = fn() -> bool { return value.get() == i },
@@ -3622,8 +3638,9 @@ struct TimelineItem {
 /** *Dot, rail, and text. Done events (before the last) share the accent rail. */
 fn Timeline(items: []TimelineItem) -> Node {
     let n = items.len
+    let items_rows = signal(items)
     return Box(style = Style(direction = Direction.Column), role = "list") {
-        Each(items, fn(i, it) {
+        Each(items_rows, fn(i, it) {
             return Box(
                 style = Style(direction = Direction.Row, gap = Space.Xs, align = Align.Stretch),
                 role = "listitem",
@@ -3865,13 +3882,14 @@ fn TableOfContents(current: Signal<int>, labels: []string, p: TocProps) -> Node 
             }
         })
     }
+    let labels_rows = signal(labels)
     return Box(
         style = Style(direction = Direction.Column, gap = GAP_HAIR),
         restyle = p.style,
         role = "navigation",
         label = "Contents",
     ) {
-        Each(labels, fn(i, lab) {
+        Each(labels_rows, fn(i, lab) {
             return TocRow(current, i, lab)
         })
     }

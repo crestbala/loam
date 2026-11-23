@@ -36,8 +36,12 @@ struct WalkView {
 
 let mut rule: Signal<int> = Signal { id: 0 }
 let mut pick: Signal<int> = Signal { id: 0 }
-let mut bt: Signal<BacktestView> = Signal { id: 0 }
-let mut wf: Signal<WalkView> = Signal { id: 0 }
+/** *The last result of each screen, and a count of its writes: a screen */
+/** *matches on the count and builds from a copy of the result. */
+let mut bt_view: BacktestView = BacktestView { ending: []string {}, labels: []string {}, vals: []int {}, trades: []string {} }
+let mut bt_gen: Signal<int> = Signal { id: 0 }
+let mut wf_view: WalkView = WalkView { folds: []string {} }
+let mut wf_gen: Signal<int> = Signal { id: 0 }
 
 let mut pending = 0
 let mut pending_code = ""
@@ -81,14 +85,50 @@ fn pick_labels() -> []string {
     return out
 }
 
-/** *The backtest result. The screen matches on it. */
-fn backtest() -> Signal<BacktestView> {
-    return bt
+/** *Moves once per backtest result. The screen matches on it. */
+fn backtest_gen() -> Signal<int> {
+    return bt_gen
 }
 
-/** *The walk-forward result. */
-fn walk() -> Signal<WalkView> {
-    return wf
+/** *The backtest result, the screen's own copy of it. */
+fn backtest_copy() -> BacktestView {
+    let v = &bt_view
+    return BacktestView {
+        have: v.have,
+        note: v.note,
+        ending: copy_strs(&v.ending),
+        score: v.score,
+        labels: copy_strs(&v.labels),
+        vals: copy_ints(&v.vals),
+        decimals: v.decimals,
+        trades: copy_strs(&v.trades),
+    }
+}
+
+/** *Moves once per walk-forward result. */
+fn walk_gen() -> Signal<int> {
+    return wf_gen
+}
+
+/** *The walk-forward result, the screen's own copy of it. */
+fn walk_copy() -> WalkView {
+    return WalkView { have: wf_view.have, note: wf_view.note, folds: copy_strs(&wf_view.folds) }
+}
+
+fn copy_strs(xs: &[]string) -> []string {
+    let mut out = []string {}
+    for i in 0..xs.len {
+        push(out, xs[i])
+    }
+    return out
+}
+
+fn copy_ints(xs: &[]int) -> []int {
+    let mut out = []int {}
+    for i in 0..xs.len {
+        push(out, xs[i])
+    }
+    return out
 }
 
 fn cash_sentence() -> string {
@@ -117,14 +157,16 @@ fn bt_note(msg: string) -> BacktestView {
 }
 
 fn show_bt(v: BacktestView) {
-    if bt.id != 0 {
-        bt.set(v)
+    bt_view = v
+    if bt_gen.id != 0 {
+        bt_gen.set(bt_gen.peek() + 1)
     }
 }
 
 fn show_wf(v: WalkView) {
-    if wf.id != 0 {
-        wf.set(v)
+    wf_view = v
+    if wf_gen.id != 0 {
+        wf_gen.set(wf_gen.peek() + 1)
     }
 }
 
@@ -152,14 +194,15 @@ fn compute_backtest(code: string, which: int) {
     let ack = book.ack_for(code)
     let cash = present.opening_cash()
     let cmp = strategy.compare(s, strategy.sma_200(s, ack), costs.equity(), cash)
-    let mut rep = cmp.rule
+    // The selected rule's report, read in place.
+    let mut rep = &cmp.rule
     if which == 1 {
-        rep = cmp.buy_hold
+        rep = &cmp.buy_hold
     }
     if which == 2 {
-        rep = cmp.sip
+        rep = &cmp.sip
     }
-    let plot = present.plot_series(rep.curve_dates, rep.curve_paise, rep.ledger.fill_dates)
+    let mut plot = present.plot_series(rep.curve_dates, rep.curve_paise, rep.ledger.fill_dates)
     let mut codes = []string {}
     push(codes, code)
     shown_rule = which
@@ -168,10 +211,10 @@ fn compute_backtest(code: string, which: int) {
     show_bt(BacktestView {
         have: true,
         note: "The fill is the next published NAV after the signal. A signal on the last bar stays unfilled.",
-        ending: present.end_cells("200-day average", cmp.rule, cmp.buy_hold, cmp.sip),
+        ending: present.end_cells("200-day average", &cmp.rule, &cmp.buy_hold, &cmp.sip),
         score: present.score_line(rep),
-        labels: plot.labels,
-        vals: plot.vals,
+        labels: take(plot.labels),
+        vals: take(plot.vals),
         decimals: present.decimals_for(present.scale_div(
             rep.curve_paise,
             present.keep_bars(rep.curve_dates, rep.curve_dates.len, 200, rep.ledger.fill_dates),
@@ -210,8 +253,8 @@ fn take_watch() -> Panel {
     while i < n {
         let code = book.watch_code(i)
         if book.loaded(code) {
-            let s = book.series_for(code)
-            p = backtest.add_scheme(p, code, s.dates, s.navs)
+            let mut s = book.series_for(code)
+            p = backtest.add_scheme(p, code, take(s.dates), take(s.navs))
             push(acks, book.ack_for(code))
         }
         i = i + 1
@@ -229,8 +272,8 @@ fn compute_momentum() {
     let cash = present.opening_cash()
     let top = strategy.momentum_top()
     let ran = strategy.momentum_book_each(p, 12, top, mom_acks, costs.equity(), cash)
-    let cmp = strategy.compare_book(p, ran.orders, costs.equity(), cash)
-    let plot = present.plot_series(
+    let mut cmp = strategy.compare_book(p, ran.orders, costs.equity(), cash)
+    let mut plot = present.plot_series(
         cmp.rule.curve_dates,
         cmp.rule.curve_paise,
         cmp.rule.ledger.fill_dates,
@@ -241,10 +284,10 @@ fn compute_momentum() {
     show_bt(BacktestView {
         have: true,
         note: "Ranked on the NAV already published, filled at the next one. Up to the top 5 of the watchlist, equal weight, on the last print of the month.",
-        ending: present.end_cells("12-month momentum", cmp.rule, cmp.buy_hold, cmp.sip),
-        score: present.score_line(cmp.rule),
-        labels: plot.labels,
-        vals: plot.vals,
+        ending: present.end_cells("12-month momentum", &cmp.rule, &cmp.buy_hold, &cmp.sip),
+        score: present.score_line(&cmp.rule),
+        labels: take(plot.labels),
+        vals: take(plot.vals),
         decimals: present.decimals_for(present.scale_div(
             cmp.rule.curve_paise,
             present.keep_bars(
@@ -375,7 +418,7 @@ fn try_walk() {
 }
 
 fn arm_walk() {
-    if wf.id == 0 {
+    if wf_gen.id == 0 {
         return
     }
     let code = chosen_code()
@@ -401,6 +444,6 @@ fn start() {
     }
     rule = zeus.signal(0)
     pick = zeus.signal(0)
-    bt = zeus.signal(bt_note(""))
-    wf = zeus.signal(WalkView { folds: []string {} })
+    bt_gen = zeus.signal(0)
+    wf_gen = zeus.signal(0)
 }

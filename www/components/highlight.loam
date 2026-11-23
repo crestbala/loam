@@ -211,9 +211,9 @@ fn SpanNode(span: string) -> Node {
 fn Line(line: string) -> Node {
     return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, height = px(20))) {
         zui.Each(
-            fn() -> []string {
+            zeus.computed(fn() -> []string {
                 return spans(line)
-            },
+            }),
             fn(i: int, span: string) -> Node {
                 return SpanNode(span)
             },
@@ -222,6 +222,11 @@ fn Line(line: string) -> Node {
 }
 
 fn Block(lines: []string) -> Node {
+    return BlockOf(zeus.signal(lines))
+}
+
+/** *`Block` over lines one signal owns, read in place. */
+fn BlockOf(items: Signal<[]string>) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Column,
         paddingX = 16,
@@ -234,9 +239,7 @@ fn Block(lines: []string) -> Node {
         overflow = Overflow.Hidden,
     )) {
         zui.Each(
-            fn() -> []string {
-                return lines
-            },
+            items,
             fn(i: int, line: string) -> Node {
                 return Line(line)
             },

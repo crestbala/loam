@@ -165,7 +165,7 @@ fn build_context(prompt: string, topk: int) -> AgentContext {
 }
 
 /** *The retrieved chunks as one newline-joined block (what the model reads). */
-fn context_text(ctx: AgentContext) -> string {
+fn context_text(ctx: &AgentContext) -> string {
     let mut b = []int {}
     let mut j = 0
     while j < ctx.chunks.len {
@@ -182,7 +182,7 @@ fn context_text(ctx: AgentContext) -> string {
 }
 
 /** *Answer text built purely from retrieved local memory (offline). */
-fn offline_reply(us: int, ctx: AgentContext) -> string {
+fn offline_reply(us: int, ctx: &AgentContext) -> string {
     let mut b = []int {}
     let head = "offline memory answer ({{us}} us, {{ctx.chunks.len}} chunks)\n"
     let mut i = 0

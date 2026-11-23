@@ -7,11 +7,10 @@
 //   - 500-token chunk boundaries for source and markdown;
 //   - per-chunk labels + snippets for the UI.
 //
-// The C seam (runtime/greeninfer_runtime.c) contributes only data movement
-// for this module: read a whole file, list one directory level, and return
-// an mtime. Chunks are embedded by engine.loam's word-overlap hash and
+// Files, directories and mtimes come from `std:sys`. Chunks are embedded by engine.loam's word-overlap hash and
 // stored L2-normalized by the engine, so every search score is a cosine.
 
+import "std:sys"
 import "engine.loam"
 
 /** *Chunk budget in tokens (a token is a word run or one punctuation byte). */
@@ -38,19 +37,11 @@ struct ChunkMeta {
     snippet: string,
 }
 
-// ---------------------------------------------------------------------------
-// C seam — bodyless declarations of `loam_watcher_gi_*` (same runtime file
-// as the engine seam; loam emits the extern prototypes automatically).
-// ---------------------------------------------------------------------------
-
-/** *Whole file as a string. Empty on error or when bigger than 256 MB. */
-fn gi_read_file(path: string) -> string {}
-
-/** *One directory level: "name\n" lines; directories end with '/'. */
-fn gi_dir_list(path: string) -> string {}
-
 /** *Modification time in seconds since the epoch; -1 on error. */
-fn gi_file_mtime(path: string) -> int {}
+fn file_mtime(path: string) -> int {
+    let ms = sys.mtime(path)
+    return if ms < 0 { -1 } else { (ms / 1000) as int }
+}
 
 // ---------------------------------------------------------------------------
 // Watch state (module-owned, like engine.loam's engine singleton)
@@ -222,7 +213,7 @@ fn cmp_str(a: string, b: string) -> int {
     return 0
 }
 
-fn has_ext(name: string, exts: []string) -> bool {
+fn has_ext(name: string, exts: &[]string) -> bool {
     for i in 0..exts.len {
         if ends_with(name, exts[i]) {
             return true
@@ -243,60 +234,28 @@ fn skip_dir(name: string) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// Recursive walk (policy in Loam; the seam lists one level at a time)
+// Recursive walk (policy in Loam; `sys.list_dir` lists one level at a time)
 // ---------------------------------------------------------------------------
 
 fn push_file(files: &mut []string, mts: &mut []int, full: string) {
     push(files, full)
-    push(mts, gi_file_mtime(full))
+    push(mts, file_mtime(full))
 }
 
-fn walk_dir(dir: string, depth: int, exts: []string, files: &mut []string, mts: &mut []int) {
+fn walk_dir(dir: string, depth: int, exts: &[]string, files: &mut []string, mts: &mut []int) {
     if depth > WALK_DEPTH {
         return
     }
-    let list = gi_dir_list(dir)
-    if list.len == 0 {
-        return
-    }
-    let mut name = []int {}
-    let mut i = 0
-    while i <= list.len {
-        let mut b = 0
-        let mut at_end = 0
-        if i < list.len {
-            b = list[i]
-        } else {
-            at_end = 1
+    let names = sys.list_dir(dir)
+    for i in 0..names.len {
+        let full = "{{dir}}/{{names[i]}}"
+        if sys.is_dir(full) != 0 {
+            if !skip_dir(names[i]) {
+                walk_dir(full, depth + 1, exts, files, mts)
+            }
+        } else if has_ext(names[i], exts) {
+            push_file(files, mts, full)
         }
-        if at_end == 0 && b != 10 {
-            push(name, b)
-        } else if name.len > 0 {
-            let mut is_dir = 0
-            if name[name.len - 1] == 47 {
-                is_dir = 1
-            }
-            let mut nb = []int {}
-            let mut k = 0
-            while k < name.len {
-                if is_dir == 0 || k < name.len - 1 {
-                    push(nb, name[k])
-                }
-                k = k + 1
-            }
-            let entry = string_from_bytes(nb)
-            if is_dir == 1 {
-                if skip_dir(entry) == false {
-                    let sub = "{{dir}}/{{entry}}"
-                    walk_dir(sub, depth + 1, exts, files, mts)
-                }
-            } else if has_ext(entry, exts) {
-                let full = "{{dir}}/{{entry}}"
-                push_file(files, mts, full)
-            }
-            name = []int {}
-        }
-        i = i + 1
     }
 }
 
@@ -343,7 +302,7 @@ fn snippet_of(s: string) -> string {
 /** *number of chunks indexed (0 for an unindexable file, -1 on engine error). */
 /** *Row ids are metas indices, so the UI can label hits 1:1. */
 fn scan_and_index_file(full: string) -> int {
-    let body = gi_read_file(full)
+    let body = sys.read_file(full)
     if body.len == 0 || body.len > MAX_FILE_BYTES {
         return 0
     }
@@ -378,7 +337,7 @@ fn scan_and_index_file(full: string) -> int {
 }
 
 /** *Collect every matching file under `root` into sorted manifest order. */
-fn collect_files(root: string, exts: []string, files: &mut []string, mts: &mut []int) {
+fn collect_files(root: string, exts: &[]string, files: &mut []string, mts: &mut []int) {
     walk_dir(root, 0, exts, files, mts)
     // Insertion sort by path so manifests and labels are deterministic
     // regardless of readdir order.
@@ -413,10 +372,10 @@ fn watch_scan(root: string, file: string, cap: int, exts: []string) -> int {
     }
     let mut files = []string {}
     let mut mts = []int {}
-    collect_files(root, exts, &mut files, &mut mts)
+    collect_files(root, watcher.exts, &mut files, &mut mts)
     manifest_paths = files
     manifest_mt = mts
-    let nfiles = files.len
+    let nfiles = manifest_paths.len
     if nfiles == 0 {
         watch_last = "no matching files under {{root}}"
         return 0
@@ -429,7 +388,7 @@ fn watch_scan(root: string, file: string, cap: int, exts: []string) -> int {
     let mut total_chunks = 0
     let mut f1 = 0
     while f1 < nfiles {
-        let body = gi_read_file(files[f1])
+        let body = sys.read_file(manifest_paths[f1])
         if body.len > 0 && body.len <= MAX_FILE_BYTES {
             let chunks = chunk_text(body, CHUNK_TOKENS)
             let mut c1 = 0
@@ -454,14 +413,14 @@ fn watch_scan(root: string, file: string, cap: int, exts: []string) -> int {
     // Pass 2: store the weighted vectors (embedding + meta per chunk).
     let mut fi = 0
     while fi < nfiles {
-        let got = scan_and_index_file(files[fi])
+        let got = scan_and_index_file(manifest_paths[fi])
         if got < 0 {
             return -1
         }
         fi = fi + 1
     }
     let n = metas.len
-    let nf = files.len
+    let nf = manifest_paths.len
     watch_last = "indexed {{n}} chunks from {{nf}} files under {{root}}"
     return n
 }
@@ -492,7 +451,7 @@ fn watch_tick() -> int {
     if changed == 0 {
         return 0
     }
-    let n = watch_scan(watcher.root, watcher.file, watcher.cap, watcher.exts)
+    let n = watch_scan(watcher.root, watcher.file, watcher.cap, take(watcher.exts))
     if n >= 0 {
         watch_last = "{{watch_last}}  (auto)"
     }

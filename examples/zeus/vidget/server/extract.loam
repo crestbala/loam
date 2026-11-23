@@ -202,7 +202,7 @@ fn rank(url: string) -> int {
     return e
 }
 
-fn has(list: []string, s: string) -> bool {
+fn has(list: &[]string, s: string) -> bool {
     for i in 0..list.len {
         if list[i] == s {
             return true

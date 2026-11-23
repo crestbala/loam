@@ -19,7 +19,7 @@ const FLOOR_LN: f64 = 9.21
 
 let mut sine_t: []f64 = []f64 {}
 
-fn sine_table() -> []f64 {
+fn fill_sine_table() {
     if sine_t.len == 0 {
         let mut t = []f64 {}
         for i in 0..(SINE_N + 1) {
@@ -27,7 +27,6 @@ fn sine_table() -> []f64 {
         }
         sine_t = t
     }
-    return sine_t
 }
 
 fn frac(x: f64) -> f64 {
@@ -40,7 +39,7 @@ fn frac(x: f64) -> f64 {
 /** *every call, and this runs for every sample of every oscillator. */
 fn sine(ph: f64) -> f64 {
     if sine_t.len == 0 {
-        sine_table()
+        fill_sine_table()
     }
     let x: f64 = frac(ph) * f64(SINE_N)
     let k = int(x)

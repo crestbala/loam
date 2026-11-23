@@ -30,7 +30,6 @@ fn main() {
     zeus.slot(top, fn() {
         zeus.Box(style = Style(direction = zeus.Direction.Column)) {
             zeus.Box(style = Style(height = px(140)))
-            let rows = []MenuRow { MenuRow(label = "Rename") }
             // The menu's trigger is the box; the popover's trigger is the
             // menu, which hugs the same box.
             let p = zui.Popover(open = tall,
@@ -38,7 +37,7 @@ fn main() {
                                 style = Style(width = px(160)),
                                 trigger = || {
                 let m = zui.Menu(active = open,
-items = rows,
+items = []MenuRow { MenuRow(label = "Rename") },
 style = Style(width = px(160)),
 trigger = || {
                     let trigger = zeus.Box(style = Style(width = px(120), height = px(32), background = colors.plate()))
