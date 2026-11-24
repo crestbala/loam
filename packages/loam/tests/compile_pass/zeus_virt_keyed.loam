@@ -21,7 +21,7 @@ fn expect(ok: bool, what: string) {
     sys.exit(1)
 }
 
-fn ItemKey(it: Item) -> string {
+fn ItemKey(it: &Item) -> string {
     return "k{{it.id}}"
 }
 

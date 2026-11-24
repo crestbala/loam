@@ -57,7 +57,7 @@ struct Rgba8 {
 // --- raylib ------------------------------------------------------------------------
 
 #[c("InitWindow")]
-fn c_init_window(w: i32, h: i32, title: string) {}
+fn c_init_window(w: i32, h: i32, title: &string) {}
 #[c("SetTargetFPS")]
 fn c_set_target_fps(fps: i32) {}
 #[c("WindowShouldClose")]
@@ -86,24 +86,24 @@ fn c_gui_set_style(control: i32, prop: i32, value: i32) {}
 #[c("GuiLoadStyleDefault")]
 fn c_gui_load_style_default() {}
 #[c("GuiLabel")]
-fn c_gui_label(bounds: Bounds, text: string) -> i32 {}
+fn c_gui_label(bounds: Bounds, text: &string) -> i32 {}
 #[c("GuiPanel")]
-fn c_gui_panel(bounds: Bounds, text: string) -> i32 {}
+fn c_gui_panel(bounds: Bounds, text: &string) -> i32 {}
 #[c("GuiGroupBox")]
-fn c_gui_group_box(bounds: Bounds, text: string) -> i32 {}
+fn c_gui_group_box(bounds: Bounds, text: &string) -> i32 {}
 #[c("GuiLine")]
-fn c_gui_line(bounds: Bounds, text: string) -> i32 {}
+fn c_gui_line(bounds: Bounds, text: &string) -> i32 {}
 #[c("GuiButton")]
-fn c_gui_button(bounds: Bounds, text: string) -> i32 {}
+fn c_gui_button(bounds: Bounds, text: &string) -> i32 {}
 #[c("GuiToggle")]
-fn c_gui_toggle(bounds: Bounds, text: string, active: &mut []bool) -> i32 {}
+fn c_gui_toggle(bounds: Bounds, text: &string, active: &mut []bool) -> i32 {}
 #[c("GuiCheckBox")]
-fn c_gui_check_box(bounds: Bounds, text: string, checked: &mut []bool) -> i32 {}
+fn c_gui_check_box(bounds: Bounds, text: &string, checked: &mut []bool) -> i32 {}
 #[c("GuiSlider")]
 fn c_gui_slider(
     bounds: Bounds,
-    left: string,
-    right: string,
+    left: &string,
+    right: &string,
     value: &mut []f32,
     lo: f32,
     hi: f32
@@ -111,27 +111,27 @@ fn c_gui_slider(
 #[c("GuiProgressBar")]
 fn c_gui_progress_bar(
     bounds: Bounds,
-    left: string,
-    right: string,
+    left: &string,
+    right: &string,
     value: &mut []f32,
     lo: f32,
     hi: f32
 ) -> i32 {}
 #[c("GuiSpinner")]
-fn c_gui_spinner(bounds: Bounds, text: string, value: &mut []i32, lo: i32, hi: i32, edit: bool) -> i32 {}
+fn c_gui_spinner(bounds: Bounds, text: &string, value: &mut []i32, lo: i32, hi: i32, edit: bool) -> i32 {}
 #[c("GuiValueBox")]
 fn c_gui_value_box(
     bounds: Bounds,
-    text: string,
+    text: &string,
     value: &mut []i32,
     lo: i32,
     hi: i32,
     edit: bool
 ) -> i32 {}
 #[c("GuiComboBox")]
-fn c_gui_combo_box(bounds: Bounds, text: string, active: &mut []i32) -> i32 {}
+fn c_gui_combo_box(bounds: Bounds, text: &string, active: &mut []i32) -> i32 {}
 #[c("GuiListView")]
-fn c_gui_list_view(bounds: Bounds, text: string, scroll: &mut []i32, active: &mut []i32) -> i32 {}
+fn c_gui_list_view(bounds: Bounds, text: &string, scroll: &mut []i32, active: &mut []i32) -> i32 {}
 
 /** *A control's bounds from integer pixels. */
 fn bounds(x: int, y: int, w: int, h: int) -> Bounds {
@@ -176,13 +176,13 @@ fn window_host() -> bool {
     return false
 }
 
-fn env_on(name: string) -> bool {
+fn env_on(name: &string) -> bool {
     let v = sys.env(name)
     return v.len > 0 && v[0] == '1'
 }
 
 /** *C's `atoi`: leading space, a sign, then digits; 0 when there are none. */
-fn leading_int(text: string) -> int {
+fn leading_int(text: &string) -> int {
     let mut i = 0
     while i < text.len && (text[i] == ' ' || (text[i] >= 9 && text[i] <= 13)) {
         i += 1
@@ -207,7 +207,7 @@ fn frame_cap() -> int {
     return if n > 0 { n } else { 3 }
 }
 
-fn plat_init(title: string, w: int, h: int, fps: int) {
+fn plat_init(title: &string, w: int, h: int, fps: int) {
     headless_run = if env_on("RAYGUI_HEADLESS") ||
         env_on("ZEUS_HEADLESS") ||
         env_on("LOAM_HEADLESS") ||
@@ -369,28 +369,28 @@ fn plat_load_style_default() {
 // is "was this activated". With no window there is no context to draw in, so
 // a control answers 0 and leaves its state as the caller passed it.
 
-fn plat_label(x: int, y: int, w: int, h: int, text: string) -> int {
+fn plat_label(x: int, y: int, w: int, h: int, text: &string) -> int {
     return if window_open { int(c_gui_label(bounds(x, y, w, h), text)) } else { 0 }
 }
 
-fn plat_panel(x: int, y: int, w: int, h: int, text: string) -> int {
+fn plat_panel(x: int, y: int, w: int, h: int, text: &string) -> int {
     return if window_open { int(c_gui_panel(bounds(x, y, w, h), text)) } else { 0 }
 }
 
-fn plat_group_box(x: int, y: int, w: int, h: int, text: string) -> int {
+fn plat_group_box(x: int, y: int, w: int, h: int, text: &string) -> int {
     return if window_open { int(c_gui_group_box(bounds(x, y, w, h), text)) } else { 0 }
 }
 
-fn plat_line(x: int, y: int, w: int, h: int, text: string) -> int {
+fn plat_line(x: int, y: int, w: int, h: int, text: &string) -> int {
     return if window_open { int(c_gui_line(bounds(x, y, w, h), text)) } else { 0 }
 }
 
-fn plat_button(x: int, y: int, w: int, h: int, text: string) -> int {
+fn plat_button(x: int, y: int, w: int, h: int, text: &string) -> int {
     return if window_open { int(c_gui_button(bounds(x, y, w, h), text)) } else { 0 }
 }
 
 /** *Toggle button. `active` is 1/0 in, 1/0 out. */
-fn plat_toggle(x: int, y: int, w: int, h: int, text: string, active: &mut int) -> int {
+fn plat_toggle(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -> int {
     if !window_open {
         return 0
     }
@@ -401,7 +401,7 @@ fn plat_toggle(x: int, y: int, w: int, h: int, text: string, active: &mut int) -
 }
 
 /** *Check box. `checked` is 1/0 in, 1/0 out. */
-fn plat_checkbox(x: int, y: int, w: int, h: int, text: string, checked: &mut int) -> int {
+fn plat_checkbox(x: int, y: int, w: int, h: int, text: &string, checked: &mut int) -> int {
     if !window_open {
         return 0
     }
@@ -416,8 +416,8 @@ fn plat_slider(
     y: int,
     w: int,
     h: int,
-    left: string,
-    right: string,
+    left: &string,
+    right: &string,
     value: &mut float,
     lo: float,
     hi: float
@@ -436,8 +436,8 @@ fn plat_progress(
     y: int,
     w: int,
     h: int,
-    left: string,
-    right: string,
+    left: &string,
+    right: &string,
     value: &mut float,
     lo: float,
     hi: float
@@ -456,7 +456,7 @@ fn plat_spinner(
     y: int,
     w: int,
     h: int,
-    text: string,
+    text: &string,
     value: &mut int,
     lo: int,
     hi: int,
@@ -476,7 +476,7 @@ fn plat_value_box(
     y: int,
     w: int,
     h: int,
-    text: string,
+    text: &string,
     value: &mut int,
     lo: int,
     hi: int,
@@ -492,7 +492,7 @@ fn plat_value_box(
 }
 
 /** *Dropdown. `active` is the selected index in, the new index out (-1 = none). */
-fn plat_combo(x: int, y: int, w: int, h: int, text: string, active: &mut int) -> int {
+fn plat_combo(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -> int {
     if !window_open {
         return 0
     }
@@ -508,7 +508,7 @@ fn plat_listview(
     y: int,
     w: int,
     h: int,
-    text: string,
+    text: &string,
     scroll: &mut int,
     active: &mut int
 ) -> int {
@@ -552,7 +552,7 @@ fn rgb(r: int, g: int, b: int) -> int {
 }
 
 /** *Open the window (`fps <= 0` keeps raylib's default of 60 target). */
-fn init(title: string, w: int, h: int, fps: int) {
+fn init(title: &string, w: int, h: int, fps: int) {
     plat_init(title, w, h, fps)
     if plat_headless() == 0 {
         plat_load_style_default()
@@ -614,37 +614,37 @@ fn set_style(control: int, prop: int, value: int) {
 }
 
 /** *Text label. Returns 0 (raygui labels have no result). */
-fn label(x: int, y: int, w: int, h: int, text: string) -> int {
+fn label(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_label(x, y, w, h, text)
 }
 
 /** *Panel background. */
-fn panel(x: int, y: int, w: int, h: int, text: string) -> int {
+fn panel(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_panel(x, y, w, h, text)
 }
 
 /** *Group box with a titled border. */
-fn group_box(x: int, y: int, w: int, h: int, text: string) -> int {
+fn group_box(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_group_box(x, y, w, h, text)
 }
 
 /** *Separator line. */
-fn line(x: int, y: int, w: int, h: int, text: string) -> int {
+fn line(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_line(x, y, w, h, text)
 }
 
 /** *Push button. 1 on the frame it is clicked. */
-fn button(x: int, y: int, w: int, h: int, text: string) -> int {
+fn button(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_button(x, y, w, h, text)
 }
 
 /** *Toggle button; flips `active` (1/0) when pressed. */
-fn toggle(x: int, y: int, w: int, h: int, text: string, active: &mut int) -> int {
+fn toggle(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -> int {
     return plat_toggle(x, y, w, h, text, active)
 }
 
 /** *Check box; flips `checked` (1/0) when clicked. */
-fn checkbox(x: int, y: int, w: int, h: int, text: string, checked: &mut int) -> int {
+fn checkbox(x: int, y: int, w: int, h: int, text: &string, checked: &mut int) -> int {
     return plat_checkbox(x, y, w, h, text, checked)
 }
 
@@ -654,8 +654,8 @@ fn slider(
     y: int,
     w: int,
     h: int,
-    left: string,
-    right: string,
+    left: &string,
+    right: &string,
     value: &mut float,
     lo: float,
     hi: float
@@ -669,8 +669,8 @@ fn progress(
     y: int,
     w: int,
     h: int,
-    left: string,
-    right: string,
+    left: &string,
+    right: &string,
     value: &mut float,
     lo: float,
     hi: float
@@ -684,7 +684,7 @@ fn spinner(
     y: int,
     w: int,
     h: int,
-    text: string,
+    text: &string,
     value: &mut int,
     lo: int,
     hi: int,
@@ -699,7 +699,7 @@ fn value_box(
     y: int,
     w: int,
     h: int,
-    text: string,
+    text: &string,
     value: &mut int,
     lo: int,
     hi: int,
@@ -709,7 +709,7 @@ fn value_box(
 }
 
 /** *Dropdown; `text` items separated by `;`, `active` is the index in/out. */
-fn combo(x: int, y: int, w: int, h: int, text: string, active: &mut int) -> int {
+fn combo(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -> int {
     return plat_combo(x, y, w, h, text, active)
 }
 
@@ -719,7 +719,7 @@ fn listview(
     y: int,
     w: int,
     h: int,
-    text: string,
+    text: &string,
     scroll: &mut int,
     active: &mut int
 ) -> int {

@@ -1,0 +1,139 @@
+// Lists, arms and tables over a struct that owns strings: each row gets its own
+// copy of the item, `key` / `arm` / `cells` borrow it, and a lifted prop copies
+// the text it reads, so a row may name its item as often as it likes.
+import "zeus"
+import "zui"
+import "zeus:res"
+import "std:fmt"
+
+struct Todo {
+    id: int,
+    title: string,
+    tags: []string,
+}
+
+let mut todos: Signal<[]Todo> = Signal { id: 0 }
+let mut name: Signal<string> = Signal { id: 0 }
+let mut picked: Signal<string> = Signal { id: 0 }
+
+let shared: Context<string> = zeus.create_context("none")
+let mut seen: string = ""
+
+fn todo(id: int, title: &string) -> Todo {
+    return Todo { id: id, title: "{{title}} {{id}}", tags: []string { "t{{id}}" } }
+}
+
+fn Row(i: int, t: Todo) -> Node {
+    let title = "{{t.title}}"
+    return zeus.Box(label = t.title, on_click = fn() { picked.set("{{title}}") }) {
+        zeus.Text(t.title)
+        zeus.Text("{{i}} {{t.title}} {{t.tags[0]}}")
+    }
+}
+
+fn cells(t: &Todo) -> []string {
+    return []string { "{{t.id}}", "{{t.title}}" }
+}
+
+fn spec() -> []TableCol {
+    return []TableCol { TableCol(title = "Id", width = 40, sortable = true), TableCol(title = "Title", width = 0) }
+}
+
+/** *A reference prop, lifted: the thunk copies the field it reads. */
+fn Badge(t: &Todo) -> Node {
+    return zeus.Text(t.title)
+}
+
+fn App() -> Node {
+    let cols = spec()
+    return zeus.Box() {
+        zui.Each(todos, Row)
+        zui.EachKeyed(todos, fn(t) => "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) -> Node {
+            return zeus.Text("keyed {{i.get()}} {{t.get().title}}")
+        })
+        zui.Match(name, fn(n) { return zeus.Text("match {{n}}") })
+        zui.MatchBy(name, fn(n) => "{{n.len}}", fn(n: Signal<string>) -> Node {
+            return zeus.Text("by {{n.get()}}")
+        })
+        zui.MatchKeep(name, fn(n) => "{{n}}", fn(n) { return zeus.Text("keep {{n}}") })
+        zui.VirtualList(todos, 20, fn(i, t) { return zeus.Text("virtual {{t.title}}") })
+        zui.VirtualListKeyed(todos, 20, fn(t) => "{{t.id}}", fn(i, t) { return zeus.Text("vkeyed {{t.title}}") })
+        zui.VirtualListVar(todos, zeus.signal([]int {}), 20, fn(i, t) { return zeus.Text("var {{t.title}}") })
+        zui.Table(cols, todos, cells, sort = zeus.signal(0))
+        Badge(&todo(9, "badge"))
+    }
+}
+
+fn want(what: &string, ok: bool) -> int {
+    if !ok {
+        fmt.println("FAIL", what)
+        return 1
+    }
+    return 0
+}
+
+fn has(label: &string) -> bool {
+    return zeus.engine_find_text(label) > 0
+}
+
+fn paint() {
+    zeus.engine_layout(400, 900)
+    zeus.engine_paint()
+}
+
+fn main() -> int {
+    todos = zeus.global_signal([]Todo { todo(1, "one"), todo(2, "two") })
+    name = zeus.global_signal("a")
+    picked = zeus.global_signal("")
+    zeus.root(App())
+    paint()
+    let mut bad = 0
+    bad += want("each row", has("0 one 1 t1"))
+    bad += want("keyed row", has("keyed 1 two 2"))
+    bad += want("match arm", has("match a"))
+    bad += want("by arm", has("by a"))
+    bad += want("keep arm", has("keep a"))
+    bad += want("virtual row", has("virtual two 2"))
+    bad += want("borrowed prop", has("badge 9"))
+    zeus.engine_click_text("two 2")
+    bad += want("handler keeps its own text", picked.peek() == "two 2")
+    // One item edited in place, one added, one removed.
+    todos.update(fn(xs) {
+        xs[0].title = "edited"
+        push(*xs, todo(3, "three"))
+    })
+    paint()
+    bad += want("patched row", has("keyed 0 edited"))
+    bad += want("replaced row", has("0 edited t1"))
+    bad += want("new row", has("2 three 3 t3"))
+    todos.update(fn(xs) { let gone = pop(*xs) })
+    paint()
+    bad += want("dropped row", !has("2 three 3 t3"))
+    zui.push_item(todos, todo(4, "four"))
+    zui.insert_item(todos, 0, todo(5, "five"))
+    paint()
+    bad += want("inserted", has("0 five 5 t5") && has("3 four 4 t4"))
+    zui.remove_item(todos, 0)
+    zui.pop_item(todos)
+    paint()
+    bad += want("removed", !has("0 five 5 t5") && !has("2 four 4 t4") && has("1 two 2 t2"))
+    let ctx = zeus.create_context("plain {{1}}")
+    bad += want("context default", zeus.use_context(ctx) == "plain 1")
+    zeus.provide(shared, "given {{2}}", fn() { seen = zeus.use_context(shared) })
+    bad += want("context value", seen == "given 2" && zeus.use_context(shared) == "none")
+    let r = res.resource(todo(0, "seed"), fn(gen, done) { done(gen, "", todo(7, "loaded")) })
+    bad += want("resource", res.is_ready(r) && res.data(r).title == "loaded 7" && res.error(r) == "")
+    name.set("b")
+    paint()
+    bad += want("same arm patched", has("by b") && has("match b") && has("keep b"))
+    name.set("long")
+    paint()
+    bad += want("new arm", has("by long") && has("match long"))
+    let base = []Todo { todo(1, "a"), todo(2, "b") }
+    let sorted = zui.sort_by(&base, fn(t) => "{{t.title}}", true)
+    bad += want("sorted copy", sorted[0].title == "b 2" && base[0].title == "a 1")
+    if bad == 0 {
+        fmt.println("owned rows ok")
+    }
+    return bad
+}

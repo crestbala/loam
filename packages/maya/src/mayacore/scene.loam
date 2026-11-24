@@ -156,7 +156,7 @@ fn empty_rec() -> Rec {
     }
 }
 
-fn append_str(buf: &mut []int, s: string) {
+fn append_str(buf: &mut []int, s: &string) {
     for i in 0..s.len {
         push(buf, s[i])
     }
@@ -781,18 +781,19 @@ fn sprite_name(i: int) -> string {
     if i >= nbody {
         return ""
     }
-    return bodies[i].name
+    return "{{bodies[i].name}}"
 }
 
-fn hud_text() -> string {
+/** *Bring `hud` up to date; hosts read it where it is. */
+fn ready_hud() {
     if hud.len == 0 {
         refresh_hud()
     }
-    return hud
 }
 
-fn window_title() -> string {
-    return win_title
+fn hud_text() -> string {
+    ready_hud()
+    return "{{hud}}"
 }
 
 fn window_w() -> int {

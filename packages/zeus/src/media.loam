@@ -66,7 +66,7 @@ fn media_src(p: Player) -> string {
 /** *Load `src` (a path, `file://`, `http(s)://`, or a picked file's src). */
 /** *Starts paused at 0. False when the host refused it outright; a source */
 /** *that fails later shows as `MEDIA_ERROR` with `media_error`. */
-fn media_open(p: Player, src: string) -> bool {
+fn media_open(p: Player, src: &string) -> bool {
     return mediastate.open(p.slot, src) != 0
 }
 
@@ -167,7 +167,7 @@ fn media_pick_audio() {
 
 /** *Deliver one file the way a drop does. Tests use this; the window drop and */
 /** *Open With call the same queue. */
-fn media_dropped(name: string, src: string) {
+fn media_dropped(name: &string, src: &string) {
     mediastate.picked(name, src)
 }
 
@@ -176,14 +176,14 @@ fn media_dropped(name: string, src: string) {
 /** *(hop 0.75 s), `start_ms end_ms voice`, voice the highest singing / speech */
 /** *confidence 0..100. Then `out.done` appears, or `out.fail` holding the */
 /** *reason. False when this host cannot do it. */
-fn media_voice_map(src: string, out: string) -> bool {
+fn media_voice_map(src: &string, out: &string) -> bool {
     return mediastate.voice(1, src, out) == 1
 }
 
 /** *Write `src` minus its voice to `out` (32-bit float WAV), in the background. */
 /** *On macOS 13+ an ML voice isolator finds the voice. Then `out.done` */
 /** *appears, or `out.fail`. False when this host cannot do it. */
-fn media_voice_split(src: string, out: string) -> bool {
+fn media_voice_split(src: &string, out: &string) -> bool {
     return mediastate.voice(2, src, out) == 1
 }
 
@@ -210,7 +210,7 @@ fn media_picked_src() -> string {
     return media_cut(t, nl + 1, t.len)
 }
 
-fn media_cut(s: string, a: int, b: int) -> string {
+fn media_cut(s: &string, a: int, b: int) -> string {
     let mut x = []int {}
     for i in a..b {
         push(x, s[i])
@@ -218,7 +218,7 @@ fn media_cut(s: string, a: int, b: int) -> string {
     return string_from_bytes(x)
 }
 
-fn media_nl(t: string) -> int {
+fn media_nl(t: &string) -> int {
     for i in 0..t.len {
         if t[i] == 10 {
             return i

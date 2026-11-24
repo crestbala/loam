@@ -13,6 +13,7 @@
 import "platform.loam"
 import "std:buf"
 import "std:font"
+import "std:str"
 import "std:unicode"
 
 /** *Font bytes for in-tree metrics, or `""` when unbound. */
@@ -81,7 +82,7 @@ fn reset_cache() {
 
 /** *Slot for a key: FNV-1a over the bytes, folded to the table size (the */
 /** *product is taken in `i64` because `int` multiplication is checked). */
-fn tc_slot(s: string, px: int, max_w: int, wrap: int) -> int {
+fn tc_slot(s: &string, px: int, max_w: int, wrap: int) -> int {
     let mut h: i64 = 2166136261
     for i in 0..s.len {
         h = h ^ i64(s[i] & 255)
@@ -94,7 +95,7 @@ fn tc_slot(s: string, px: int, max_w: int, wrap: int) -> int {
 
 /** *Measure through the cache: one line when `wrap` is 0, wrapped to `max_w` */
 /** *when 1, and one line by the host's own face (never the bound font) when 2. */
-fn tc_measure(s: string, px: int, max_w: int, wrap: int, w: &mut int, h: &mut int) {
+fn tc_measure(s: &string, px: int, max_w: int, wrap: int, w: &mut int, h: &mut int) {
     tc_ensure()
     let k = tc_slot(s, px, max_w, wrap)
     if tc_px[k] == px && tc_mw[k] == max_w && tc_wrap[k] == wrap && tc_key[k] == s {
@@ -115,7 +116,7 @@ fn tc_measure(s: string, px: int, max_w: int, wrap: int, w: &mut int, h: &mut in
     } else {
         host_wrap(s, px, max_w, &mut mw, &mut mh)
     }
-    tc_key[k] = s
+    tc_key[k] = "{{s}}"
     tc_px[k] = px
     tc_mw[k] = max_w
     tc_wrap[k] = wrap
@@ -182,11 +183,11 @@ fn decimal(v: int) -> string {
 
 /** *Measure one line of `s` at `px`. `w`/`h` are out-params (the shape layout */
 /** *already uses). */
-fn measure(s: string, px: int, w: &mut int, h: &mut int) {
+fn measure(s: &string, px: int, w: &mut int, h: &mut int) {
     tc_measure(s, px, 0, 0, w, h)
 }
 
-fn measure_raw(s: string, px: int, w: &mut int, h: &mut int) {
+fn measure_raw(s: &string, px: int, w: &mut int, h: &mut int) {
     if metrics_font.len > 0 {
         font.measure(metrics_font, px, s, w, h)
         return
@@ -204,7 +205,7 @@ fn measure_int(v: int, px: int, w: &mut int, h: &mut int) {
 }
 
 /** *Measure `s` wrapped to `max_w`, for the height a label grows to. */
-fn measure_wrap(s: string, px: int, max_w: int, w: &mut int, h: &mut int) {
+fn measure_wrap(s: &string, px: int, max_w: int, w: &mut int, h: &mut int) {
     tc_measure(s, px, max_w, 1, w, h)
 }
 
@@ -229,7 +230,7 @@ fn wrap_break(c: int) -> bool {
 /** *(no bound font): words split on space, tab and newline, a space counted */
 /** *only between words on one line. Paint lowers wrapped text with the same */
 /** *rules (`scene.lower_wrap`). Each word is measured in place, unsliced. */
-fn host_wrap(s: string, px: int, max_w: int, w: &mut int, h: &mut int) {
+fn host_wrap(s: &string, px: int, max_w: int, w: &mut int, h: &mut int) {
     let limit = if max_w < 1 { 1 } else { max_w }
     let line_h = host_line_h(px)
     let mut space_w = 0
@@ -293,28 +294,15 @@ fn host_wrap(s: string, px: int, max_w: int, w: &mut int, h: &mut int) {
 /** *Measure one line of `s` as the host draws it, ignoring any bound font. Paint */
 /** *positions the words of wrapped text with this, so they sit where the host's */
 /** *glyphs land. */
-fn measure_host(s: string, px: int, w: &mut int, h: &mut int) {
+fn measure_host(s: &string, px: int, w: &mut int, h: &mut int) {
     tc_measure(s, px, 0, 2, w, h)
 }
 
 // --- ellipsis -------------------------------------------------------------
 
-/** *`…` (U+2026) as UTF-8 bytes: one glyph, so an ellipsized label keeps a */
-/** *stable trailing width in every font that has it. */
-fn ellipsis_mark() -> string {
-    return string_from_bytes([]int { 226, 128, 166 })
-}
-
-/** *Bytes of `s` in `[a, b)`. */
-fn sub_bytes(s: string, a: int, b: int) -> string {
-    let mut out = []int {}
-    let mut i = a
-    while i < b {
-        push(out, s[i])
-        i = i + 1
-    }
-    return string_from_bytes(out)
-}
+/** *`…` (U+2026): one glyph, so an ellipsized label keeps a stable trailing */
+/** *width in every font that has it. */
+let ELLIPSIS: string = "…"
 
 /** *Truncate `s` to fit `max_w` at `px`, appending `…`, cutting only at a */
 /** *grapheme boundary so the result is always valid UTF-8. `full_w` is the */
@@ -324,15 +312,14 @@ fn sub_bytes(s: string, a: int, b: int) -> string {
 /** */
 /** *Returns `s` unchanged when it already fits, and `""` when not even the */
 /** *ellipsis glyph fits — an empty cell reads better than a mark that spills. */
-fn ellipsize(s: string, px: int, max_w: int, full_w: int, w: &mut int, h: &mut int) -> string {
+fn ellipsize(s: &string, px: int, max_w: int, full_w: int, w: &mut int, h: &mut int) -> string {
     if s.len == 0 || full_w <= max_w {
         *w = full_w
-        return s
+        return "{{s}}"
     }
-    let mark = ellipsis_mark()
     let mut mw = 0
     let mut mh = 0
-    measure(mark, px, &mut mw, &mut mh)
+    measure(ELLIPSIS, px, &mut mw, &mut mh)
     if max_w <= mw {
         *w = 0
         *h = mh
@@ -345,7 +332,7 @@ fn ellipsize(s: string, px: int, max_w: int, full_w: int, w: &mut int, h: &mut i
     let mut hi = total
     while lo < hi {
         let mid = (lo + hi + 1) / 2
-        let cand = sub_bytes(s, 0, unicode.grapheme_start(s, mid))
+        let cand = str.slice(s, 0, unicode.grapheme_start(s, mid))
         let mut cw = 0
         let mut ch = 0
         measure(cand, px, &mut cw, &mut ch)
@@ -355,15 +342,7 @@ fn ellipsize(s: string, px: int, max_w: int, full_w: int, w: &mut int, h: &mut i
             hi = mid - 1
         }
     }
-    let mut merged = []int {}
-    let cut = unicode.grapheme_start(s, lo)
-    for i in 0..cut {
-        push(merged, s[i])
-    }
-    for i in 0..mark.len {
-        push(merged, mark[i])
-    }
-    let res = string_from_bytes(merged)
+    let res = "{{str.slice(s, 0, unicode.grapheme_start(s, lo))}}{{ELLIPSIS}}"
     let mut rw = 0
     let mut rh = 0
     measure(res, px, &mut rw, &mut rh)

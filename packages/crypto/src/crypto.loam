@@ -38,15 +38,15 @@ const HEX_DIGITS = "0123456789abcdef"
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
 #[c("crypto_blake2b")]
-fn c_blake2b(out: &mut []u8, out_size: i64, message: string, message_size: i64) {}
+fn c_blake2b(out: &mut []u8, out_size: i64, message: &string, message_size: i64) {}
 
 #[c("crypto_blake2b_keyed")]
 fn c_blake2b_keyed(
     out: &mut []u8,
     out_size: i64,
-    key: string,
+    key: &string,
     key_size: i64,
-    message: string,
+    message: &string,
     message_size: i64
 ) {}
 
@@ -64,13 +64,13 @@ dicey fn c_argon2id(
     blocks: int,
     passes: int,
     lanes: int,
-    password: string,
+    password: &string,
     password_size: int,
     salt: &[]u8,
     salt_size: int,
-    key: string,
+    key: &string,
     key_size: int,
-    ad: string,
+    ad: &string,
     ad_size: int
 ) {}
 
@@ -127,7 +127,7 @@ fn hex(b: &[]u8) -> string {
 }
 
 /** *The BLAKE2b hash of `message`, `size` bytes long, from 1 to 64. */
-fn digest(message: string, size: int = 32) -> []u8 {
+fn digest(message: &string, size: int = 32) -> []u8 {
     if size < 1 || size > 64 {
         panic("crypto: a digest is 1 to 64 bytes")
     }
@@ -143,7 +143,7 @@ fn bytes_string(b: []u8) -> string {
 /** *A 32-byte tag proving someone with `key` wrote `message`: keyed BLAKE2b. `key` is */
 /** *32 to 64 bytes, and a key of any other size is a bug, so that panics. The tag is */
 /** *raw bytes in a string. Compare tags with `equal`. */
-fn mac(key: string, message: string) -> string {
+fn mac(key: &string, message: &string) -> string {
     if key.len < 32 || key.len > 64 {
         panic("crypto: a mac key is 32 to 64 bytes")
     }
@@ -153,7 +153,7 @@ fn mac(key: string, message: string) -> string {
 }
 
 /** *`mac` as hex, for a tag that travels in a cookie or a header. */
-fn mac_hex(key: string, message: string) -> string {
+fn mac_hex(key: &string, message: &string) -> string {
     let tag = mac(key, message)
     let mut out = []u8 {}
     for i in 0..tag.len {
@@ -168,7 +168,7 @@ let mut equal_key: string = ""
 /** *Whether `a` and `b` match, in a time that tells an attacker nothing about where */
 /** *they differ, or about their lengths. Hashing both with a secret key first turns */
 /** *any two strings into fixed-size values for `crypto_verify32`. */
-fn equal(a: string, b: string) -> bool {
+fn equal(a: &string, b: &string) -> bool {
     if equal_key.len == 0 {
         equal_key = bytes_string(random(32))
     }
@@ -183,13 +183,13 @@ fn equal(a: string, b: string) -> bool {
 /** *optional secret and associated data, and may be empty. */
 fn argon2id(
     out: &mut []u8,
-    password: string,
+    password: &string,
     salt: &[]u8,
     memory_kib: int,
     passes: int,
     lanes: int,
-    key: string,
-    ad: string
+    key: &string,
+    ad: &string
 ) -> bool {
     dicey {
         let size = i64(memory_kib) * 1024
@@ -230,7 +230,7 @@ fn params_ok(memory_kib: int, passes: int, lanes: int) -> bool {
 
 /** *Hash `password` with a fresh salt, for storing. The result is the standard */
 /** *`$argon2id$v=19$m=...,t=...,p=1$salt$hash` form. */
-fn hash_password(password: string, p: PasswordProps = PasswordProps {}) -> Result<string> {
+fn hash_password(password: &string, p: PasswordProps = PasswordProps {}) -> Result<string> {
     if password.len == 0 {
         return result.res_err("crypto: the password is empty", "")
     }
@@ -251,7 +251,7 @@ fn hash_password(password: string, p: PasswordProps = PasswordProps {}) -> Resul
 
 /** *Whether `password` matches `stored`, from `hash_password` or any Argon2id tool */
 /** *using a 32-byte hash. A malformed `stored` matches nothing. */
-fn verify_password(password: string, stored: string) -> bool {
+fn verify_password(password: &string, stored: &string) -> bool {
     let parts = split_on(stored, 36)
     if parts.len != 6 || parts[0].len != 0 || parts[1] != "argon2id" || parts[2] != "v=19" {
         return false
@@ -278,7 +278,7 @@ fn verify_password(password: string, stored: string) -> bool {
     return c_verify32(got, want) == 0
 }
 
-fn split_on(s: string, sep: int) -> []string {
+fn split_on(s: &string, sep: int) -> []string {
     let mut out = []string {}
     let mut piece = []int {}
     for i in 0..s.len {
@@ -294,7 +294,7 @@ fn split_on(s: string, sep: int) -> []string {
 }
 
 /** *The number in `m=123` when the letter is `name`, or -1. */
-fn field_int(s: string, name: int) -> int {
+fn field_int(s: &string, name: int) -> int {
     if s.len < 3 || s.len > 9 || s[0] != name || s[1] != 61 {
         return -1
     }
@@ -338,7 +338,7 @@ fn base64_value(c: int) -> int {
 }
 
 /** *Unpadded base64 as bytes. Empty when `s` is not valid. */
-fn unbase64(s: string) -> []u8 {
+fn unbase64(s: &string) -> []u8 {
     let mut out = []u8 {}
     let mut bits = 0
     let mut have = 0

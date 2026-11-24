@@ -18,7 +18,7 @@ fn plat_run() {
 fn plat_headless() -> int {
     return if run_bound_os() == 0 || headless_env_os() != 0 { 1 } else { 0 }
 }
-fn plat_measure(s: string, px: int, w: &mut int, h: &mut int) {
+fn plat_measure(s: &string, px: int, w: &mut int, h: &mut int) {
     plat_measure_span(s, 0, s.len, px, w, h)
 }
 /** *The frame: the whole draw list in one call, in the versioned format of */
@@ -33,15 +33,15 @@ fn plat_frame(head: &[]int, ops: &[]int, strs: &[]string, path: &[]int) {}
 /** *a per-node field: the text ABI carries a pixel size only, and every host */
 /** *(Cocoa / Canvas2D / Android) would have to change to thread a family */
 /** *through it. A design system uses one typeface, so the host holds it. */
-fn plat_set_font_family(name: string) {
-    font_family = name
+fn plat_set_font_family(name: &string) {
+    font_family = "{{name}}"
     set_font_family_os(name)
     mediastate.host_redraw()
 }
 /** *Register a font the host does not already have: `src` is a file path or, */
 /** *on the web, a URL. Returns 1 when the host accepted it. Call before */
 /** *`plat_set_font_family(name)`. */
-fn plat_load_font(family: string, src: string) -> int {
+fn plat_load_font(family: &string, src: &string) -> int {
     return load_font_os(family, src)
 }
 fn plat_measure_int(v: int, px: int, w: &mut int, h: &mut int) {
@@ -53,7 +53,7 @@ fn plat_measure_int(v: int, px: int, w: &mut int, h: &mut int) {
 }
 /** *Measure the bytes `s[from..to)` as one line, without slicing `s`: how */
 /** *the wrap (`metrics.host_wrap`) and the text-edit caret measure words. */
-fn plat_measure_span(s: string, from: int, to: int, px: int, w: &mut int, h: &mut int) {
+fn plat_measure_span(s: &string, from: int, to: int, px: int, w: &mut int, h: &mut int) {
     let mut a = if from < 0 { 0 } else { from }
     let mut b = if to > s.len { s.len } else { to }
     if b < a {
@@ -73,20 +73,20 @@ fn plat_measure_span(s: string, from: int, to: int, px: int, w: &mut int, h: &mu
 /** *URL fetch on the web). Empty when no hook answers; `zeus.use_font` then */
 /** *reads `src` as a path, and keeps host measurement if that is empty too */
 /** *(`packages/zeus/src/zeuscore/metrics.loam`). */
-fn plat_font_bytes(src: string) -> string {
+fn plat_font_bytes(src: &string) -> string {
     return font_bytes_os(src)
 }
-fn plat_set_window(title: string, width: int, height: int) {
-    window_title = title
+fn plat_set_window(title: &string, width: int, height: int) {
+    window_title = "{{title}}"
     set_window_size_os(width, height)
 }
 /** *Update the host window title without reopening it (router `Meta.title`). */
-fn plat_set_title(title: string) {
+fn plat_set_title(title: &string) {
     set_title_os(title)
 }
 /** *Update one piece of the page's metadata (`Meta`, by field name). "" removes */
 /** *it. Only a browser has a `<head>`; other hosts ignore this. */
-fn plat_set_head(key: string, value: string) {
+fn plat_set_head(key: &string, value: &string) {
     set_head_os(key, value)
 }
 /** *Window chrome: 0 the host's title bar, 1 drawn by the app (`TitleBar`). */
@@ -101,13 +101,13 @@ fn plat_set_titlebar_box(height: int, lead: int, trail: int) {
 }
 /** *Put `text` on the system clipboard (`CopyButton`). It is also kept, so */
 /** *`plat_clipboard_last` reads it back on a headless run. */
-fn plat_clipboard_write(text: string) {
-    clipboard_text = text
+fn plat_clipboard_write(text: &string) {
+    clipboard_text = "{{text}}"
     clipboard_write_os(text)
 }
 
 fn plat_clipboard_last() -> string {
-    return clipboard_text
+    return "{{clipboard_text}}"
 }
 /** *1 when shortcuts follow Apple conventions (⌘, ⌥, ⇧ glyphs): macOS, iOS, */
 /** *and a browser on an Apple platform. */
@@ -151,7 +151,7 @@ fn plat_view_height() -> int {
 /** *aspect ratio and shrinks to the container (device) width instead of */
 /** *collapsing to zero height. Hosts answer from their decode cache; a remote */
 /** *image reports 0 for a frame or two, then the host's own redraw re-lays out. */
-fn plat_image_size(src: string, w: &mut int, h: &mut int) {
+fn plat_image_size(src: &string, w: &mut int, h: &mut int) {
     image_size_os(src, w, h)
 }
 /** *Open a host image picker. Returns a path / blob URL immediately, or empty */
@@ -166,7 +166,7 @@ fn plat_pick_image(w: &mut int, h: &mut int) -> string {
 /** *current frame, and hosts keep frames coming while one plays. Returns 1 */
 /** *when the host accepted the source (it may still fail to load later: */
 /** *watch `plat_media_get(slot, MEDIA_STATE)`). */
-fn plat_media_open(slot: int, src: string) -> int {
+fn plat_media_open(slot: int, src: &string) -> int {
     return mediastate.open(slot, src)
 }
 /** *Play / pause / seek / rate / volume / mute / loop / close (`MEDIA_CMD_*`). */
@@ -195,13 +195,13 @@ fn plat_media_pick_audio() {
 /** *One file arrived, the way a drop does. Several calls queue. The pick */
 /** *counter advances one file at a time, after the previous file's text has */
 /** *been read. */
-fn plat_media_dropped(name: string, src: string) {
+fn plat_media_dropped(name: &string, src: &string) {
     mediastate.picked(name, src)
 }
 /** *Voice tools, async. `what` 1 maps where a voice is in `src`, 2 writes */
 /** *`src` minus its voice. 1 when started; `out`, then `out.done` or */
 /** *`out.fail`, appear later. 0 when the host has no such tool. */
-fn plat_media_voice(what: int, src: string, out: string) -> int {
+fn plat_media_voice(what: int, src: &string, out: &string) -> int {
     return mediastate.voice(what, src, out)
 }
 /** *Enter (1) or leave (0) full screen, or ask (-1). Returns 1 when full screen. */
@@ -240,11 +240,11 @@ fn plat_clock_skip(ms: int) {
 }
 /** *Router history: mirror a pushed / replaced entry into the host's own */
 /** *back stack (browser history, Cocoa/Android back button). */
-fn plat_history_push(path: string) {
+fn plat_history_push(path: &string) {
     history_push_os(path)
 }
 
-fn plat_history_replace(path: string) {
+fn plat_history_replace(path: &string) {
     history_replace_os(path)
 }
 
@@ -275,11 +275,11 @@ fn plat_appearance_save(dark: int) {
 }
 /** *Send analytics to `endpoint`. `local` also reports from a loopback host. */
 /** *Web only, like the two below: elsewhere these do nothing. */
-fn plat_track_start(endpoint: string, local: int) {
+fn plat_track_start(endpoint: &string, local: int) {
     track_start_os(endpoint, local)
 }
 /** *Report one thing. `kind`: 0 page (`name` is the path), 1 click, 2 event. */
-fn plat_track_send(kind: int, name: string, data: string) {
+fn plat_track_send(kind: int, name: &string, data: &string) {
     track_send_os(kind, name, data)
 }
 /** *Opt this browser out of analytics (1) or back in (0). */
@@ -296,7 +296,7 @@ fn plat_layout_verify() -> int {
     return layout_verify_os()
 }
 /** *Open a URL outside the app. A no-op on hosts without a browser to hand it to. */
-fn plat_open_external(url: string) {
+fn plat_open_external(url: &string) {
     open_external_os(url)
 }
 /** *The path a host wants the app to start on (the browser's URL), "" for none. */
@@ -371,7 +371,7 @@ fn default_measure(len: int, px: int, w: &mut int, h: &mut int) {
 }
 
 /** *Bytes of `s[from..to)` before the first NUL, as `strlen` on a slice sees it. */
-fn span_c_len(s: string, from: int, to: int) -> int {
+fn span_c_len(s: &string, from: int, to: int) -> int {
     for i in from..to {
         if s[i] == 0 {
             return i - from
@@ -441,7 +441,7 @@ let mut display_path_cfg: int = -1
 let mut surface_count_cfg: int = 0
 let mut env_flag_cache: []int = []int { -1, -1, -1, -1 }
 
-fn env_truthy(name: string) -> bool {
+fn env_truthy(name: &string) -> bool {
     let v = sys.env(name)
     return v.len > 0 && v != "0"
 }
@@ -523,21 +523,21 @@ fn native_run_bound() -> int {}
 /** *1 when a host text-measure hook is bound (`zeus_set_platform`). */
 fn native_measure_bound() -> int {}
 /** *Measure `s[from..to)` at `px` through the bound host hook. */
-fn native_measure_span(s: string, from: int, to: int, px: int, w: &mut int, h: &mut int) {}
+fn native_measure_span(s: &string, from: int, to: int, px: int, w: &mut int, h: &mut int) {}
 /** *The screen work area a desktop window will open at, or 0. */
 fn native_initial_w() -> int {}
 fn native_initial_h() -> int {}
 /** *The runtime's monotonic clock, in ms. */
 fn native_clock_ms() -> i64 {}
 /** *To the host's title hook (`zeus_set_title_hook`). */
-fn native_title_changed(title: string) {}
+fn native_title_changed(title: &string) {}
 /** *To the host's pasteboard hook (`zeus_set_clipboard_hook`). */
-fn native_clipboard_write(text: string) {}
+fn native_clipboard_write(text: &string) {}
 /** *To the host's font hooks (`zeus_set_font_hooks`). */
-fn native_set_font_family(name: string) {}
-fn native_load_font(family: string, src: string) -> int {}
+fn native_set_font_family(name: &string) {}
+fn native_load_font(family: &string, src: &string) -> int {}
 /** *To the host's image-size and image-picker hooks. */
-fn native_image_size(src: string, w: &mut int, h: &mut int) {}
+fn native_image_size(src: &string, w: &mut int, h: &mut int) {}
 fn native_pick_image(w: &mut int, h: &mut int) -> string {}
 /** *To the host's software-rasterizer blit hook (`zeus_set_blit`). */
 fn native_blit(px_buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {}
@@ -578,27 +578,27 @@ fn clock_ms_os() -> i64 {
 }
 
 #[os("wasm")]
-fn set_font_family_os(name: string) {
+fn set_font_family_os(name: &string) {
     js_set_font_family(name)
 }
 
 #[os("posix", "windows")]
-fn set_font_family_os(name: string) {
+fn set_font_family_os(name: &string) {
     native_set_font_family(name)
 }
 
 #[os("wasm")]
-fn load_font_os(family: string, src: string) -> int {
+fn load_font_os(family: &string, src: &string) -> int {
     return if js_load_font(family, src) != 0 { 1 } else { 0 }
 }
 
 #[os("posix", "windows")]
-fn load_font_os(family: string, src: string) -> int {
+fn load_font_os(family: &string, src: &string) -> int {
     return native_load_font(family, src)
 }
 
 #[os("wasm")]
-fn font_bytes_os(src: string) -> string {
+fn font_bytes_os(src: &string) -> string {
     if src.len > 0 {
         js_font_fetch(src)
     }
@@ -606,12 +606,12 @@ fn font_bytes_os(src: string) -> string {
 }
 
 #[os("posix", "windows")]
-fn font_bytes_os(src: string) -> string {
+fn font_bytes_os(src: &string) -> string {
     return ""
 }
 
 #[os("wasm")]
-fn image_size_os(src: string, w: &mut int, h: &mut int) {
+fn image_size_os(src: &string, w: &mut int, h: &mut int) {
     image_size_pair[0] = 0
     image_size_pair[1] = 0
     js_image_size(src, &mut image_size_pair)
@@ -620,7 +620,7 @@ fn image_size_os(src: string, w: &mut int, h: &mut int) {
 }
 
 #[os("posix", "windows")]
-fn image_size_os(src: string, w: &mut int, h: &mut int) {
+fn image_size_os(src: &string, w: &mut int, h: &mut int) {
     native_image_size(src, w, h)
 }
 
@@ -648,13 +648,13 @@ fn blit_os(buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {
 }
 
 #[os("wasm")]
-fn set_title_os(title: string) {
+fn set_title_os(title: &string) {
     js_set_title(title)
 }
 
 #[os("posix", "windows")]
-fn set_title_os(title: string) {
-    window_title = title
+fn set_title_os(title: &string) {
+    window_title = "{{title}}"
     native_title_changed(title)
 }
 
@@ -701,12 +701,12 @@ fn overlay_scroll_os() -> int {
 }
 
 #[os("wasm")]
-fn clipboard_write_os(text: string) {
+fn clipboard_write_os(text: &string) {
     js_clipboard_write(text)
 }
 
 #[os("posix", "windows")]
-fn clipboard_write_os(text: string) {
+fn clipboard_write_os(text: &string) {
     native_clipboard_write(text)
 }
 
@@ -733,12 +733,12 @@ fn view_height_os() -> int {
 }
 
 #[os("wasm")]
-fn set_head_os(key: string, value: string) {
+fn set_head_os(key: &string, value: &string) {
     js_set_head(key, value)
 }
 
 #[os("posix", "windows")]
-fn set_head_os(key: string, value: string) {
+fn set_head_os(key: &string, value: &string) {
     return
 }
 
@@ -760,22 +760,22 @@ fn apple_keys_os() -> int {
 }
 
 #[os("wasm")]
-fn history_push_os(path: string) {
+fn history_push_os(path: &string) {
     js_history_push(path)
 }
 
 #[os("posix", "windows")]
-fn history_push_os(path: string) {
+fn history_push_os(path: &string) {
     return
 }
 
 #[os("wasm")]
-fn history_replace_os(path: string) {
+fn history_replace_os(path: &string) {
     js_history_replace(path)
 }
 
 #[os("posix", "windows")]
-fn history_replace_os(path: string) {
+fn history_replace_os(path: &string) {
     return
 }
 
@@ -840,22 +840,22 @@ fn appearance_save_os(dark: int) {
 }
 
 #[os("wasm")]
-fn track_start_os(endpoint: string, local: int) {
+fn track_start_os(endpoint: &string, local: int) {
     js_track_start(endpoint, local)
 }
 
 #[os("posix", "windows")]
-fn track_start_os(endpoint: string, local: int) {
+fn track_start_os(endpoint: &string, local: int) {
     return
 }
 
 #[os("wasm")]
-fn track_send_os(kind: int, name: string, data: string) {
+fn track_send_os(kind: int, name: &string, data: &string) {
     js_track_send(kind, name, data)
 }
 
 #[os("posix", "windows")]
-fn track_send_os(kind: int, name: string, data: string) {
+fn track_send_os(kind: int, name: &string, data: &string) {
     return
 }
 
@@ -897,12 +897,12 @@ fn layout_verify_os() -> int {
 }
 
 #[os("wasm")]
-fn open_external_os(url: string) {
+fn open_external_os(url: &string) {
     js_open_external(url)
 }
 
 #[os("posix", "windows")]
-fn open_external_os(url: string) {
+fn open_external_os(url: &string) {
     return
 }
 
@@ -928,11 +928,11 @@ fn boot_path_os() -> string {
 
 #[os("wasm")]
 #[c("set_title")]
-fn js_set_title(title: string) {}
+fn js_set_title(title: &string) {}
 
 #[os("wasm")]
 #[c("clipboard_write")]
-fn js_clipboard_write(text: string) {}
+fn js_clipboard_write(text: &string) {}
 
 #[os("wasm")]
 #[c("view_w")]
@@ -944,7 +944,7 @@ fn js_view_h() -> int {}
 
 #[os("wasm")]
 #[c("set_head")]
-fn js_set_head(key: string, value: string) {}
+fn js_set_head(key: &string, value: &string) {}
 
 #[os("wasm")]
 #[c("apple_keys")]
@@ -952,11 +952,11 @@ fn js_apple_keys() -> int {}
 
 #[os("wasm")]
 #[c("history_push")]
-fn js_history_push(path: string) {}
+fn js_history_push(path: &string) {}
 
 #[os("wasm")]
 #[c("history_replace")]
-fn js_history_replace(path: string) {}
+fn js_history_replace(path: &string) {}
 
 #[os("wasm")]
 #[c("history_back")]
@@ -984,11 +984,11 @@ fn js_appearance_save(dark: int) {}
 
 #[os("wasm")]
 #[c("track_start")]
-fn js_track_start(endpoint: string, local: int) {}
+fn js_track_start(endpoint: &string, local: int) {}
 
 #[os("wasm")]
 #[c("track_send")]
-fn js_track_send(kind: int, name: string, data: string) {}
+fn js_track_send(kind: int, name: &string, data: &string) {}
 
 #[os("wasm")]
 #[c("track_opt_out")]
@@ -1000,7 +1000,7 @@ fn js_track_opted_out() -> int {}
 
 #[os("wasm")]
 #[c("open_external")]
-fn js_open_external(url: string) {}
+fn js_open_external(url: &string) {}
 
 #[os("wasm")]
 #[c("boot_path")]
@@ -1012,19 +1012,19 @@ fn js_now_ms() -> i64 {}
 
 #[os("wasm")]
 #[c("set_font_family")]
-fn js_set_font_family(name: string) {}
+fn js_set_font_family(name: &string) {}
 
 #[os("wasm")]
 #[c("load_font")]
-fn js_load_font(family: string, src: string) -> int {}
+fn js_load_font(family: &string, src: &string) -> int {}
 
 #[os("wasm")]
 #[c("font_fetch")]
-fn js_font_fetch(src: string) -> int {}
+fn js_font_fetch(src: &string) -> int {}
 
 #[os("wasm")]
 #[c("image_size")]
-fn js_image_size(src: string, out: &mut []int) {}
+fn js_image_size(src: &string, out: &mut []int) {}
 
 #[os("wasm")]
 #[c("pick_image")]

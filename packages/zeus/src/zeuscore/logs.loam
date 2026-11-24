@@ -20,7 +20,7 @@ let mut level: int = 0
 
 /** *`"all"`, `"debug"` (all, with `Log.Debug` lines), `"errors"` or `"off"`. Any */
 /** *other name changes nothing. */
-fn set_mode(mode: string) {
+fn set_mode(mode: &string) {
     if mode == "all" {
         level = 2
     } else if mode == "debug" {
@@ -40,38 +40,38 @@ fn tracking() -> bool {
     return level == 2
 }
 
-fn nav(msg: string) {
+fn nav(msg: &string) {
     if level == 2 {
         log.info(NAV, msg)
     }
 }
 
-fn nav_warn(msg: string) {
+fn nav_warn(msg: &string) {
     if level == 2 {
         log.warn(NAV, msg)
     }
 }
 
-fn event(msg: string) {
+fn event(msg: &string) {
     if level == 2 {
         log.info(EVENT, msg)
     }
 }
 
-fn app(msg: string) {
+fn app(msg: &string) {
     if level == 2 {
         log.info(APP, msg)
     }
 }
 
-fn app_ready(msg: string) {
+fn app_ready(msg: &string) {
     if level == 2 {
         log.success(APP, msg)
     }
 }
 
 /** *Something the app caught and recovered from. Survives an `errors` build. */
-fn failure(msg: string) {
+fn failure(msg: &string) {
     if level > 0 {
         log.error(APP, msg)
     }

@@ -913,7 +913,7 @@ let mut meas_hits: int = 0
 let mut meas_misses: int = 0
 let mut meas_evicts: int = 0
 
-fn str_hash_of(s: string) -> int {
+fn str_hash_of(s: &string) -> int {
     let mut h = 0
     let mut i = 0
     while i < s.len {
@@ -938,7 +938,7 @@ fn str_init() {
 /** *Intern a string, returning a stable id, or -1 when the table is full. A full */
 /** *table is a loud, counted, non-fatal condition: nothing is cached for the new */
 /** *string, and short strings are what fill it first. */
-fn str_intern(s: string) -> int {
+fn str_intern(s: &string) -> int {
     str_init()
     if s.len == 0 {
         return -1
@@ -958,7 +958,7 @@ fn str_intern(s: string) -> int {
             }
             let id = str_key.len
             str_ht[i] = id
-            push(str_key, s)
+            push(str_key, "{{s}}")
             return id
         }
         if str_key[signal_id] == s {

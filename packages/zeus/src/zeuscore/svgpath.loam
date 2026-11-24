@@ -89,7 +89,7 @@ struct SvgStyle {
 
 // --- string helpers -------------------------------------------------------
 
-fn svg_sub(s: string, a: int, b: int) -> string {
+fn svg_sub(s: &string, a: int, b: int) -> string {
     let mut out = []int {}
     let mut i = a
     let mut e = b
@@ -103,7 +103,7 @@ fn svg_sub(s: string, a: int, b: int) -> string {
     return string_from_bytes(out)
 }
 
-fn svg_eq_at(hay: string, at: int, needle: string) -> int {
+fn svg_eq_at(hay: &string, at: int, needle: &string) -> int {
     if at < 0 {
         return 0
     }
@@ -120,7 +120,7 @@ fn svg_eq_at(hay: string, at: int, needle: string) -> int {
     return 1
 }
 
-fn svg_find(hay: string, needle: string, from: int) -> int {
+fn svg_find(hay: &string, needle: &string, from: int) -> int {
     let mut i = from
     if i < 0 {
         i = 0
@@ -158,7 +158,7 @@ fn svg_is_cmd(c: int) -> int {
 }
 
 /** *Whitespace and commas, exactly as the host's `svg_skip`. */
-fn svg_skip(s: string, pos: int) -> int {
+fn svg_skip(s: &string, pos: int) -> int {
     let mut i = pos
     while i < s.len {
         let c = s[i]
@@ -181,7 +181,7 @@ fn svg_skip(s: string, pos: int) -> int {
 
 /** *`strtof` for the subset SVG uses. Advances `next` past the number, or leaves */
 /** *it at `pos` on failure (so a malformed coordinate stops the element). */
-fn svg_num(s: string, pos: int) -> SvgNum {
+fn svg_num(s: &string, pos: int) -> SvgNum {
     let mut i = svg_skip(s, pos)
     let mut neg = 0
     if i < s.len {
@@ -273,7 +273,7 @@ fn svg_num(s: string, pos: int) -> SvgNum {
 }
 
 /** *Numeric attribute value, or `def` when absent/malformed. */
-fn svg_attr_num(tag: string, name: string, def: float) -> float {
+fn svg_attr_num(tag: &string, name: &string, def: float) -> float {
     let a = svg_attr(tag, name)
     if a.found == 1 {
         let n = svg_num(a.val, 0)
@@ -285,7 +285,7 @@ fn svg_attr_num(tag: string, name: string, def: float) -> float {
 }
 
 /** *Quoted attribute lookup, exactly as the host's `svg_attr`. */
-fn svg_attr(tag: string, name: string) -> SvgAttr {
+fn svg_attr(tag: &string, name: &string) -> SvgAttr {
     let mut p = 0
     while p < tag.len {
         let mut prev_ok = 0
@@ -327,7 +327,7 @@ fn svg_attr(tag: string, name: string) -> SvgAttr {
 }
 
 /** *Position after a tag's `>`, handling `/` self-close and quoted `>`. */
-fn svg_tag_end(s: string, pos: int) -> SvgTagEnd {
+fn svg_tag_end(s: &string, pos: int) -> SvgTagEnd {
     let mut i = pos
     let mut self_close = 0
     while i < s.len {
@@ -379,7 +379,7 @@ fn svg_hex_val(c: int) -> int {
 }
 
 /** *`none` / `transparent` → off; `currentColor` → `current`; `#rgb` / `#rrggbb`. */
-fn svg_color(s: string, current: int) -> SvgColor {
+fn svg_color(s: &string, current: int) -> SvgColor {
     if s == "none" || s == "transparent" {
         return SvgColor { has: 0, rgb: 0 }
     }
@@ -424,7 +424,7 @@ fn svg_style_default() -> SvgStyle {
 }
 
 /** *Inherit `st`, overridden by this tag's presentation attributes. */
-fn svg_style_from(tag: string, st: SvgStyle, current: int) -> SvgStyle {
+fn svg_style_from(tag: &string, st: SvgStyle, current: int) -> SvgStyle {
     let mut r = st
     let fa = svg_attr(tag, "fill")
     if fa.found == 1 {
@@ -723,7 +723,7 @@ fn pb_arc(x0: float, y0: float, rx_in: float, ry_in: float, rot_deg: float, larg
 /** *of numbers after `M` is `L`, after anything else repeats the command), a */
 /** *segment before the first `M` is dropped, and a malformed number ends the */
 /** *path where it stands. */
-fn pb_path_d(d: string) {
+fn pb_path_d(d: &string) {
     let mut cx = 0.0
     let mut cy = 0.0
     let mut sx = 0.0
@@ -951,7 +951,7 @@ fn pb_rect(x: float, y: float, w: float, h: float, rx: float) {
     pb_cmd(SP_Z)
 }
 
-fn pb_element(name: string, tag: string, st: SvgStyle) {
+fn pb_element(name: &string, tag: &string, st: SvgStyle) {
     let from = pb_cmds.len
     if name == "path" {
         let da = svg_attr(tag, "d")
@@ -986,7 +986,7 @@ fn pb_element(name: string, tag: string, st: SvgStyle) {
 
 /** *Walk tags from `pos` (comments and self-close handled; a closing tag, or */
 /** *`stop`, returns to the caller), building every path / circle / rect. */
-fn pb_walk(s: string, pos: int, style: SvgStyle, stop: string, depth: int) -> int {
+fn pb_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) -> int {
     if depth > 24 {
         return pos
     }
@@ -1055,11 +1055,11 @@ fn pb_walk(s: string, pos: int, style: SvgStyle, stop: string, depth: int) -> in
     return p
 }
 
-fn sp_parse(markup: string) -> SvgEntry {
+fn sp_parse(markup: &string) -> SvgEntry {
     sp_parses = sp_parses + 1
     pb_cmds = []float {}
     pb_shapes = []SvgShape {}
-    let mut e = SvgEntry { key: markup, ok: 0, vb_x: 0.0, vb_y: 0.0, vb_w: 24.0, vb_h: 24.0,
+    let mut e = SvgEntry { key: "{{markup}}", ok: 0, vb_x: 0.0, vb_y: 0.0, vb_w: 24.0, vb_h: 24.0,
                            cmds: []float {}, shapes: []SvgShape {} }
     let at = svg_find(markup, "<svg", 0)
     if at < 0 {
@@ -1111,7 +1111,7 @@ fn sp_parse(markup: string) -> SvgEntry {
     return e
 }
 
-fn sp_slot(s: string) -> int {
+fn sp_slot(s: &string) -> int {
     let mut h: i64 = 2166136261
     for i in 0..s.len {
         h = h ^ i64(s[i] & 255)
@@ -1122,7 +1122,7 @@ fn sp_slot(s: string) -> int {
 
 /** *The cache slot holding `markup`'s parse, parsing it on a miss. Read the */
 /** *result through `sp_cache[slot]`; it stays valid until the next lookup. */
-fn lookup(markup: string) -> int {
+fn lookup(markup: &string) -> int {
     if sp_cache.len == 0 {
         let mut i = 0
         while i < SP_CACHE {

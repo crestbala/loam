@@ -13,7 +13,7 @@ struct LangRow {
     year: string
 }
 
-fn lang_cells(row: LangRow) -> []string {
+fn lang_cells(row: &LangRow) -> []string {
     return []string { row.name, row.kind, row.year }
 }
 

@@ -506,6 +506,35 @@ fn needs_drop(t: int) -> bool {
     return false
 }
 
+/** *`__copy_of` can copy a `t`: scalars, strings, and lists and structs of them. */
+/** *A fn, a box and a `&mut` have one owner, and a type that reaches itself has */
+/** *no fixed shape to copy. */
+fn can_copy(t: int) -> bool {
+    return can_copy_in(t, 0)
+}
+
+fn can_copy_in(t: int, depth: int) -> bool {
+    if t == NO_TYPE || depth > 16 {
+        return false
+    }
+    let k = TYPES[t].kind
+    if k == TK.Vec {
+        return can_copy_in(TYPES[t].elem, depth + 1)
+    }
+    if k == TK.Array {
+        return can_copy_in(TYPES[t].elem, depth + 1)
+    }
+    if k == TK.Struct {
+        for i in 0..TYPES[t].field_types.len {
+            if !can_copy_in(TYPES[t].field_types[i], depth + 1) {
+                return false
+            }
+        }
+        return true
+    }
+    return k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.String || k == TK.Param
+}
+
 fn owns_string(t: int) -> bool {
     if t == NO_TYPE {
         return false
