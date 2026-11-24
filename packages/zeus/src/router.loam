@@ -114,7 +114,7 @@ fn router_default_paths() -> []string {
 
 /** *1 when `pattern` has a `:name` capture (so a build cannot know its URLs */
 /** *without `paths()`). */
-fn is_dynamic(pattern: string) -> int {
+fn is_dynamic(pattern: &string) -> int {
     let mut i = 0
     while i < pattern.len {
         if pattern[i] == 58 {
@@ -156,7 +156,7 @@ fn r_is_slash(b: int) -> int {
     return 0
 }
 
-fn r_seg_end(s: string, i: int, end: int) -> int {
+fn r_seg_end(s: &string, i: int, end: int) -> int {
     let mut j = i
     while j < end {
         if s[j] == 47 {
@@ -168,7 +168,7 @@ fn r_seg_end(s: string, i: int, end: int) -> int {
 }
 
 /** *Length of `s` with trailing slashes removed (never below 1, so "/" stays). */
-fn r_trim_end(s: string) -> int {
+fn r_trim_end(s: &string) -> int {
     let mut e = s.len
     while e > 1 {
         if s[e - 1] == 47 {
@@ -180,17 +180,7 @@ fn r_trim_end(s: string) -> int {
     return e
 }
 
-fn r_substr(s: string, a: int, b: int) -> string {
-    let mut out = []int {}
-    let mut i = a
-    while i < b {
-        push(out, s[i])
-        i = i + 1
-    }
-    return string_from_bytes(out)
-}
-
-fn r_starts_slash(s: string) -> int {
+fn r_starts_slash(s: &string) -> int {
     if s.len == 0 {
         return 0
     }
@@ -212,7 +202,7 @@ let mut mr_vals: []string = []string {}
 /** *Match `path` against `pattern`. Literal segments compare byte-for-byte; a */
 /** *`:name` segment captures the path segment. Returns 1 on a match and fills */
 /** *`match_keys()` / `match_vals()` with the captured params. */
-fn match_route(pattern: string, path: string) -> int {
+fn match_route(pattern: &string, path: &string) -> int {
     mr_keys = []string {}
     mr_vals = []string {}
     if r_starts_slash(pattern) == 0 {
@@ -238,8 +228,8 @@ fn match_route(pattern: string, path: string) -> int {
         }
         if pattern[pi] == 58 {
             // `:name` — capture the path segment.
-            push(mr_keys, r_substr(pattern, pi + 1, pe))
-            push(mr_vals, r_substr(path, si, se))
+            push(mr_keys, str.slice(pattern, pi + 1, pe))
+            push(mr_vals, str.slice(path, si, se))
         } else {
             if plen != se - si {
                 return 0
@@ -280,20 +270,20 @@ fn params_copy(p: &Params) -> Params {
     let mut keys = []string {}
     let mut vals = []string {}
     for i in 0..p.keys.len {
-        push(keys, p.keys[i])
+        push(keys, "{{p.keys[i]}}")
     }
     for i in 0..p.vals.len {
-        push(vals, p.vals[i])
+        push(vals, "{{p.vals[i]}}")
     }
     return Params { keys: keys, vals: vals }
 }
 
-fn param(p: &Params, name: string) -> string {
+fn param(p: &Params, name: &string) -> string {
     let mut i = 0
     while i < p.keys.len {
         if p.keys[i] == name {
             if i < p.vals.len {
-                return p.vals[i]
+                return "{{p.vals[i]}}"
             }
         }
         i = i + 1
@@ -302,7 +292,7 @@ fn param(p: &Params, name: string) -> string {
 }
 
 /** *Decimal `:param` as an int (0 when absent or non-numeric). */
-fn param_int(p: &Params, name: string) -> int {
+fn param_int(p: &Params, name: &string) -> int {
     let s = param(p, name)
     let mut n = 0
     let mut i = 0
@@ -331,14 +321,14 @@ fn params_live() -> Params {
 }
 
 /** *`param` over `params_live()`, with no copy. */
-fn param_live(name: string) -> string {
+fn param_live(name: &string) -> string {
     ensure_path()
     params_gen.get()
     return param(&cur_params, name)
 }
 
 /** *`param_int` over `params_live()`, with no copy. */
-fn param_int_live(name: string) -> int {
+fn param_int_live(name: &string) -> int {
     ensure_path()
     params_gen.get()
     return param_int(&cur_params, name)
@@ -373,18 +363,18 @@ fn ensure_path() {
     if cur_path.id == 0 {
         let boot = platform.plat_boot_path()
         let start = if boot.len > 0 { boot } else { "/" }
+        hist = []string { "{{start}}" }
         cur_path = zeus.signal(start)
         params_gen = zeus.signal(0)
         page_key = zeus.signal(0)
         pending_sig = zeus.signal(false)
-        hist = []string { start }
         hist_at = 0
     }
 }
 
 /** *Match `path` against the mounted route table: sets `cur_index` / */
 /** *`cur_params` and returns the index (-1 for no route). */
-fn resolve(path: string) -> int {
+fn resolve(path: &string) -> int {
     let mut i = 0
     while i < cur_routes.len {
         if match_route(cur_routes[i].pattern, path) == 1 {
@@ -408,10 +398,10 @@ let mut pending_sig: Signal<bool> = Signal { id: 0 }
 /** *`params_gen` re-runs reads the new ones; the slot then rebuilds unless the */
 /** *route is the one already mounted and it is `live`, in which case only the */
 /** *title (which may depend on the params) is refreshed. */
-fn set_path(path: string) {
+fn set_path(path: &string) {
     let prev = cur_index
     let idx = resolve(path)
-    cur_path.set(path)
+    cur_path.set("{{path}}")
     params_gen.set(params_gen.get() + 1)
     // Its code is not here yet: the URL and the nav highlight have moved, and
     // the current page stays up until `engine_chunks_done`.
@@ -446,7 +436,7 @@ fn path_signal() -> Signal<string> {
     return cur_path
 }
 
-fn current() -> string {
+fn current() -> &string {
     ensure_path()
     return cur_path.get()
 }
@@ -454,7 +444,7 @@ fn current() -> string {
 /** *Start every loader registered for the route matching `path`, in order. */
 /** *Called the moment navigation begins — before `cur_path` changes and the */
 /** *page paints — so a route's fetches are all in flight together. */
-fn start_loaders(path: string) {
+fn start_loaders(path: &string) {
     let mut i = 0
     while i < route_loaders.len {
         if match_route(route_loaders[i].pattern, path) == 1 {
@@ -473,7 +463,7 @@ fn on_load(pattern: string, load: fn(Params)) {
 }
 
 /** *`path` without its query or fragment: what a canonical URL names. */
-fn clean_path(path: string) -> string {
+fn clean_path(path: &string) -> string {
     let mut out = []int {}
     for i in 0..path.len {
         if path[i] == 63 || path[i] == 35 {
@@ -491,7 +481,7 @@ fn clean_path(path: string) -> string {
 /** *`RouterPage`, where the matched route is already in hand. */
 fn apply_meta(m: Meta) {
     if m.title.len > 0 {
-        cur_title = m.title
+        cur_title = "{{m.title}}"
         platform.plat_set_title(m.title)
     }
     platform.plat_set_head("title", m.title)
@@ -510,47 +500,43 @@ fn apply_meta(m: Meta) {
 
 /** *Title last applied on navigation ("" until a route with `meta` is shown). */
 fn meta_title() -> string {
-    return cur_title
+    return "{{cur_title}}"
 }
 
 /** *Record a move off the current path: `navigate /a -> /b`. */
-fn note_nav(verb: string, to: string) {
+fn note_nav(verb: &string, to: &string) {
     if logs.tracking() {
         logs.nav("{{verb}} {{cur_path.peek()}} -> {{to}}")
     }
 }
 
 /** *Push `path` onto history and mount its route. */
-fn navigate(path: string) {
+fn navigate(path: &string) {
     ensure_path()
     note_nav("navigate", path)
     push_path(path)
 }
 
-fn push_path(path: string) {
-    let mut out = []string {}
-    let mut i = 0
-    while i <= hist_at {
-        push(out, hist[i])
-        i = i + 1
+fn push_path(path: &string) {
+    while hist.len > hist_at + 1 {
+        let _ = pop(hist)
     }
-    push(out, path)
-    hist_at = out.len - 1
-    hist = out
+    push(hist, "{{path}}")
+    hist_at = hist.len - 1
     start_loaders(path)
     set_path(path)
     platform.plat_history_push(path)
 }
 
 /** *Replace the current history entry (no new back step). */
-fn replace(path: string) {
+fn replace(path: &string) {
     ensure_path()
     note_nav("redirect", path)
     if hist.len == 0 {
-        push(hist, path)
+        push(hist, "{{path}}")
         hist_at = 0
     } else {
-        hist[hist_at] = path
+        hist[hist_at] = "{{path}}"
     }
     start_loaders(path)
     set_path(path)
@@ -561,10 +547,11 @@ fn replace(path: string) {
 fn back() {
     ensure_path()
     if hist_at > 0 {
-        note_nav("back", hist[hist_at - 1])
         hist_at = hist_at - 1
-        start_loaders(hist[hist_at])
-        set_path(hist[hist_at])
+        let path = "{{hist[hist_at]}}"
+        note_nav("back", path)
+        start_loaders(path)
+        set_path(path)
         platform.plat_history_back()
     }
 }
@@ -572,8 +559,9 @@ fn back() {
 /** *Host callback: a deep link or an OS back/forward button. `url` is the */
 /** *target path (for back, hosts pass `hist`-relative paths via the events they */
 /** *receive; the core keeps the stack). */
-fn engine_open_url(url: string) {
+fn engine_open_url(url: &string) {
     ensure_path()
+    // A copy of the bytes: `url` may be a view of the host's buffer.
     let owned = str.slice(url, 0, url.len)
     note_nav("open", owned)
     push_path(owned)
@@ -590,11 +578,11 @@ let mut preload_path: string = ""
 /** *enters it (`Router` installs that). Web only: `plat_chunks_preload` fetches */
 /** *on the web host and does nothing on desktop and mobile. Cheap to repeat, a */
 /** *no-op where code is not split, and it changes nothing about the current page. */
-fn preload(path: string) {
+fn preload(path: &string) {
     for i in 0..cur_routes.len {
         if match_route(cur_routes[i].pattern, path) == 1 {
             preload_hits = preload_hits + 1
-            preload_path = path
+            preload_path = "{{path}}"
             // Even for a loaded route: the newest hover replaces a waiting one.
             platform.plat_chunks_preload(i)
             return
@@ -609,7 +597,7 @@ fn preload_count() -> int {
 
 /** *The last path `preload` matched, or "". Tests read it. */
 fn preloaded() -> string {
-    return preload_path
+    return "{{preload_path}}"
 }
 
 /** *True while a navigation has been waiting on its code long enough to notice. */
@@ -686,7 +674,7 @@ fn Router(routes: []Route, p: RouterProps) -> Node {
     if initial_loads_done == 0 {
         initial_loads_done = 1
         logs.nav("open {{cur_path.peek()}}")
-        start_loaders(cur_path.get())
+        start_loaders("{{cur_path.get()}}")
     }
     return zui.Match(page_key, fn(k: int) { return RouterPage() })
 }

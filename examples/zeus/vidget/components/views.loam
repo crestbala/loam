@@ -206,7 +206,7 @@ fn Downloads() -> Node {
         }
         zui.EachKeyed(
             store.rows,
-            fn(r: Row) -> string { return "{{r.id}}" },
+            fn(r) => "{{r.id}}",
             fn(i: Signal<int>, item: Signal<Row>) -> Node {
                 return JobRow(item)
             },

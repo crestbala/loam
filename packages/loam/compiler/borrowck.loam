@@ -2187,7 +2187,8 @@ fn check_field_capture(n: int, path: &string, i: int) -> bool {
     }
     let loc = ast.INFO[n].loc
     let field_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
-    if BINDINGS[binding].kind == BindKind.Capture && field_type != types.NO_TYPE && not_copy(field_type) {
+    let copied = captures_copy(n, field_type)
+    if !copied && BINDINGS[binding].kind == BindKind.Capture && field_type != types.NO_TYPE && not_copy(field_type) {
         capture_move_error(loc, path)
         return true
     }
@@ -2199,7 +2200,7 @@ fn check_field_capture(n: int, path: &string, i: int) -> bool {
         return true
     }
     let capture_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
-    if capture_type == types.NO_TYPE || is_copy_memo(capture_type) {
+    if copied || capture_type == types.NO_TYPE || is_copy_memo(capture_type) {
         return check_use_path(path, loc)
     }
     if borrow_covers(path) {
@@ -2208,6 +2209,11 @@ fn check_field_capture(n: int, path: &string, i: int) -> bool {
     }
     mark_path_moved(binding, path)
     return false
+}
+
+/** *A lifted expression's thunk copies the string it captures. */
+fn captures_copy(clos: int, t: int) -> bool {
+    return (ast.NODES[clos].flags & typecheck.ASTF_LIFT) != 0 && t != types.NO_TYPE && types.kind_of(t) == TK.String
 }
 
 fn check_closure(n: int) -> bool {
@@ -2234,6 +2240,12 @@ fn check_closure(n: int) -> bool {
             types.kind_of(capture_type) == TK.Proc {
             report(ast.INFO[n].loc, "cannot move '{{captures[i]}}' into a closure")
             return true
+        }
+        if captures_copy(n, capture_type) {
+            if source >= 0 && check_use_path(captures[i], ast.INFO[n].loc) {
+                return true
+            }
+            continue
         }
         // A non-Copy capture is moved into the closure env. Taking one from
         // the enclosing closure's own env would empty it for its next run.
@@ -2867,6 +2879,10 @@ fn check_generic_instances() {
                 key = "{{key}} {{names[k]}}"
                 if culprit.len == 0 {
                     culprit = "`{{names[k]}}` is `{{types.type_name(args[k])}}`"
+                }
+                if !types.can_copy(args[k]) && typecheck.copies_param(fn_decl, names[k]) {
+                    let fn_name = &ast.INFO[fn_decl].name
+                    report(ast.INFO[fn_decl].loc, "`{{fn_name}}` copies a `{{names[k]}}`, and {{types.type_name(args[k])}} cannot be copied: it holds a fn, a Box or itself")
                 }
             }
         }

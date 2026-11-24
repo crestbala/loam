@@ -90,7 +90,7 @@ const SRC_MALFORMED: int = -1
 const SRC_UNSUPPORTED: int = -2
 
 /** *Sniff the container by magic bytes (not by file extension, which lies). */
-fn src_format_of(s: string) -> int {
+fn src_format_of(s: &string) -> int {
     if s.len >= 8 {
         if s[0] == 137 && s[1] == 80 && s[2] == 78 && s[3] == 71 {
             return FMT_PNG
@@ -216,18 +216,18 @@ fn src_gamma_assumed_count() -> int {
 
 // --- small readers ---------------------------------------------------------
 
-fn png_u16(s: string, o: int) -> int {
+fn png_u16(s: &string, o: int) -> int {
     return s[o] * 256 + s[o + 1]
 }
 
 // --- BMP readers: little-endian, and width/height are signed -----------------
 
-fn le16(s: string, o: int) -> int {
+fn le16(s: &string, o: int) -> int {
     return s[o] + s[o + 1] * 256
 }
 
 /** *Little-endian u32, refused (as -1) when it cannot fit an `int`. */
-fn le32_u(s: string, o: int) -> int {
+fn le32_u(s: &string, o: int) -> int {
     if s[o + 3] != 0 {
         return -1
     }
@@ -235,7 +235,7 @@ fn le32_u(s: string, o: int) -> int {
 }
 
 /** *Little-endian i32 (BMP stores a NEGATIVE height for top-down rows). */
-fn le32_i(s: string, o: int) -> int {
+fn le32_i(s: &string, o: int) -> int {
     let mut v: i64 = i64(s[o]) + i64(s[o + 1]) * 256 + i64(s[o + 2]) * 65536
     v = v + i64(s[o + 3]) * 16777216
     if v >= 2147483648 {
@@ -256,10 +256,10 @@ fn bit_pow2(n: int) -> int {
 
 /** *Record a decode failure with a reason, and return 0 so a caller can */
 /** *`return src_fail("...")`. */
-fn src_fail(msg: string) -> int {
+fn src_fail(msg: &string) -> int {
     src_w = 0
     src_h = 0
-    src_why = msg
+    src_why = "{{msg}}"
     src_status = SRC_MALFORMED
     src_failures = src_failures + 1
     return 0
@@ -267,7 +267,7 @@ fn src_fail(msg: string) -> int {
 
 /** *A 4-byte big-endian field, refused (as -1) rather than truncated when it */
 /** *cannot fit an `int`. A malformed file must fail cleanly, never trap. */
-fn png_u32(s: string, o: int) -> int {
+fn png_u32(s: &string, o: int) -> int {
     if s[o] != 0 {
         return -1
     }
@@ -275,7 +275,7 @@ fn png_u32(s: string, o: int) -> int {
 }
 
 /** *A 4-byte big-endian field as i64 (CRCs and Adler-32 are full 32-bit). */
-fn png_u32_64(s: string, o: int) -> i64 {
+fn png_u32_64(s: &string, o: int) -> i64 {
     let mut v: i64 = i64(s[o]) * 16777216
     v = v + i64(s[o + 1]) * 65536
     v = v + i64(s[o + 2]) * 256
@@ -283,7 +283,7 @@ fn png_u32_64(s: string, o: int) -> i64 {
     return v
 }
 
-fn png_is_tag(s: string, o: int, a: int, b: int, c: int, d: int) -> int {
+fn png_is_tag(s: &string, o: int, a: int, b: int, c: int, d: int) -> int {
     if s[o] != a {
         return 0
     }
@@ -331,7 +331,7 @@ fn png_crc_update(c: i64, b: int) -> i64 {
 }
 
 /** *CRC-32 over a chunk's type and data. */
-fn png_chunk_crc(s: string, off: int, len: int) -> i64 {
+fn png_chunk_crc(s: &string, off: int, len: int) -> i64 {
     png_crc_build()
     let mut c: i64 = 4294967295
     let mut i = 0
@@ -349,7 +349,7 @@ fn png_chunk_crc(s: string, off: int, len: int) -> i64 {
 
 /** *Adler-32 over the inflated bytes, compared with the 4 bytes at `o`. The */
 /** *stored value is (sum2 << 16) | sum1, big-endian. */
-fn png_adler_ok(s: string, o: int, n: int) -> int {
+fn png_adler_ok(s: &string, o: int, n: int) -> int {
     let mut sum1 = 1
     let mut sum2 = 0
     let mut i = 0
@@ -1108,7 +1108,7 @@ fn png_unfilter_rows(base0: int, stride: int, bpp: int, h: int) -> int {
 /** *Decode a PNG into `src_px` (RGBA8, premultiplied). Returns 1 on success; on */
 /** *failure `src_why` says why and the counters record it. Supported: 8-bit */
 /** *RGB/RGBA, non-interlaced, stored-block DEFLATE. Everything else is refused. */
-fn png_decode(s: string) -> int {
+fn png_decode(s: &string) -> int {
     src_status = 0
     let ok = png_decode_inner(s)
     if ok == 1 {
@@ -1119,7 +1119,7 @@ fn png_decode(s: string) -> int {
     return ok
 }
 
-fn png_decode_inner(src: string) -> int {
+fn png_decode_inner(src: &string) -> int {
     src_w = 0
     src_h = 0
     src_why = ""
@@ -1475,7 +1475,7 @@ fn png_decode_inner(src: string) -> int {
 // is also exactly what keeps every format this engine already displayed working.
 
 /** *Decode a BMP into `src_px` (RGBA8, premultiplied). */
-fn bmp_decode(s: string) -> int {
+fn bmp_decode(s: &string) -> int {
     src_status = 0
     src_w = 0
     src_h = 0
@@ -1770,7 +1770,7 @@ fn gif_lzw(fw: int, fh: int, min_size: int) -> int {
 
 /** *Skip a chain of sub-blocks starting at `p`, returning the offset after the */
 /** *terminating zero-length block, or -1. */
-fn gif_skip_blocks(s: string, p: int) -> int {
+fn gif_skip_blocks(s: &string, p: int) -> int {
     let mut q = p
     while q < s.len {
         let n = int(s[q])
@@ -1824,7 +1824,7 @@ fn gif_build_rowmap(fh: int, interlace: int) -> int {
 }
 
 /** *Decode a GIF's first frame into `src_px` (RGBA8, premultiplied). */
-fn gif_decode(s: string) -> int {
+fn gif_decode(s: &string) -> int {
     src_status = 0
     src_w = 0
     src_h = 0
@@ -2022,7 +2022,7 @@ fn gif_decode(s: string) -> int {
 // one decoded: the best rendering available in the file.
 
 /** *Decode an ICO/CUR's largest entry into `src_px`. */
-fn ico_decode(s: string) -> int {
+fn ico_decode(s: &string) -> int {
     src_status = 0
     src_w = 0
     src_h = 0
@@ -2105,7 +2105,7 @@ fn ico_decode(s: string) -> int {
 }
 
 /** *Decode a BMP DIB entry of an icon, applying its AND mask. */
-fn ico_dib(s: string, off: int, w: int, h: int) -> int {
+fn ico_dib(s: &string, off: int, w: int, h: int) -> int {
     if off + 40 > s.len {
         return src_fail("icon DIB too short")
     }
@@ -2418,7 +2418,7 @@ fn jpg_reset() {
 
 /** *Byte at `o` of the file, or 0 past the end (a truncated file must fail, not */
 /** *read past its buffer). */
-fn jpg_at(s: string, o: int) -> int {
+fn jpg_at(s: &string, o: int) -> int {
     if o < 0 || o >= s.len {
         return 0
     }
@@ -2427,7 +2427,7 @@ fn jpg_at(s: string, o: int) -> int {
 
 /** *DQT: `L` bytes of payload at `o`. Handles both 8- and 16-bit precision and */
 /** *multiple tables in one segment, and stores each in natural order. */
-fn jpg_dqt(s: string, o: int, L: int) -> int {
+fn jpg_dqt(s: &string, o: int, L: int) -> int {
     let mut p = o
     let end = o + L
     while p < end {
@@ -2462,7 +2462,7 @@ fn jpg_dqt(s: string, o: int, L: int) -> int {
 
 /** *DHT: `L` bytes of payload at `o`. Builds canonical decode tables directly: */
 /** *for each code length, the first code and the index of its first value. */
-fn jpg_dht(s: string, o: int, L: int) -> int {
+fn jpg_dht(s: &string, o: int, L: int) -> int {
     let mut p = o
     let end = o + L
     while p + 17 <= end {
@@ -2509,7 +2509,7 @@ fn jpg_dht(s: string, o: int, L: int) -> int {
 
 /** *SOF0/SOF1: precision, size, and each component's sampling factors and */
 /** *quantiser id. Anything other than 8-bit precision is not ours. */
-fn jpg_sof(s: string, o: int, L: int) -> int {
+fn jpg_sof(s: &string, o: int, L: int) -> int {
     if jpg_at(s, o) != 8 {
         return -1
     }
@@ -2581,7 +2581,7 @@ fn jpg_comp_of(component_id: int) -> int {
 
 /** *SOS: the scan's component order and their Huffman table ids. Baseline only — */
 /** *Ss/Se/AhAl must be exactly the full-band, no-refinement values. */
-fn jpg_sos(s: string, o: int, L: int) -> int {
+fn jpg_sos(s: &string, o: int, L: int) -> int {
     let ns = jpg_at(s, o)
     if ns < 1 || ns > jpg_ncomp {
         return -1
@@ -3086,7 +3086,7 @@ fn jpg_scan() -> int {
 /** *Decode a baseline JPEG into `src_px` (RGBA8, premultiplied — opaque, so the */
 /** *two are identical). Returns 1 on success, and SRC_UNSUPPORTED (not a */
 /** *failure) for a recognised variant that belongs to the platform path. */
-fn jpg_decode(s: string) -> int {
+fn jpg_decode(s: &string) -> int {
     src_status = 0
     src_w = 0
     src_h = 0
@@ -3099,7 +3099,7 @@ fn jpg_decode(s: string) -> int {
     if int(s[0]) != 255 || int(s[1]) != 216 {
         return src_fail("not a jpeg")
     }
-    jpg_src = s
+    jpg_src = "{{s}}"
     jpg_len = s.len
     jpg_reset()
     jpg_ncomp = 0
@@ -3242,7 +3242,7 @@ fn jpg_decode(s: string) -> int {
 /** *Decode any format the in-Loam decoders cover, choosing by magic bytes. On a */
 /** *recognised format we do not decode, `src_status` is SRC_UNSUPPORTED and the */
 /** *caller should use the platform image path. */
-fn src_decode_any(s: string) -> int {
+fn src_decode_any(s: &string) -> int {
     let f = src_format_of(s)
     if f == FMT_PNG {
         return png_decode(s)
@@ -3294,7 +3294,7 @@ fn src_failure_count() -> int {
 }
 
 fn src_failure_reason() -> string {
-    return src_why
+    return "{{src_why}}"
 }
 
 /** *Channel `c` (0 R, 1 G, 2 B, 3 A) of the decoded source at (x, y). PREMULTIPLIED */
@@ -3628,7 +3628,7 @@ fn img_evict_one() -> int {
 /** *the slot, or -1 when the image cannot be decoded or does not fit the budget. */
 /** *`src_last_status()` then distinguishes a malformed file (SRC_MALFORMED) from */
 /** *a format the platform should load instead (SRC_UNSUPPORTED). */
-fn img_get(id: int, encoded: string, dw: int, dh: int) -> int {
+fn img_get(id: int, encoded: &string, dw: int, dh: int) -> int {
     img_init()
     if dw <= 0 || dh <= 0 {
         return -1

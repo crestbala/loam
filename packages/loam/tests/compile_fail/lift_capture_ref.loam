@@ -1,0 +1,22 @@
+// A lifted expression copies the strings and Copy values it reads through a
+// reference; a struct or a list behind one cannot be captured.
+struct Todo {
+    title: string,
+    tags: []string,
+}
+
+fn show(text: fn() -> string) -> int {
+    return text().len
+}
+
+fn line(t: &Todo) -> string {
+    return "{{t.title}} {{t.tags.len}}"
+}
+
+fn row(t: &Todo) -> int {
+    return show(t.title) + show(line(t))
+}
+
+fn main() -> int {
+    return row(&Todo { title: "a", tags: []string {} })
+}

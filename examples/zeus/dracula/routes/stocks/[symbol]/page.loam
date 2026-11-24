@@ -109,7 +109,7 @@ fn Page(p: Params) -> Node {
             // with: everything else updates the mounted arm in place.
             zui.MatchBy(
                 stocks.view(),
-                fn(x: StockView) -> string { return "{{x.state}}:{{x.decimals}}" },
+                fn(x) => "{{x.state}}:{{x.decimals}}",
                 fn(v: Signal<StockView>) -> Node { return arm(sym, v) },
             )
             zui.Body(

@@ -37,7 +37,7 @@ fn main() {
         Todo { id: 3, title: "rice" },
     })
     zeus.root(zeus.Box(style = Style(direction = Direction.Column)) {
-        zui.EachKeyed(todos, fn(t: Todo) -> string { return "{{t.id}}" },
+        zui.EachKeyed(todos, fn(t) => "{{t.id}}",
                       fn(i: Signal<int>, t: Signal<Todo>) -> Node {
             builds = builds + 1
             // Row-local state: a rebuild would recreate it at 0.

@@ -12,7 +12,7 @@ struct Item {
     value: string,
 }
 
-fn cells(item: Item) -> []string {
+fn cells(item: &Item) -> []string {
     return []string { item.label, item.value }
 }
 

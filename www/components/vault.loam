@@ -248,7 +248,7 @@ fn SignIn() -> Node {
     }
 }
 
-fn line_cells(line: Line) -> []string {
+fn line_cells(line: &Line) -> []string {
     let mut out = []string {}
     for i in 0..line.n {
         push(out, line.cells[i])

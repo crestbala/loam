@@ -19,7 +19,7 @@ Entry forms the lint checks:
 To refresh after adding API, append the new entries by hand under the right
 heading; keep one entry per line.
 
-## `zeus.*` functions (588)
+## `zeus.*` functions (587)
 
 - `zeus.__ui_scope`
 - `zeus.__view_begin`
@@ -281,7 +281,6 @@ heading; keep one entry per line.
 - `zeus.layout_was_full`
 - `zeus.left`
 - `zeus.line_height`
-- `zeus.live_cell`
 - `zeus.live_note`
 - `zeus.load_font`
 - `zeus.loading`
@@ -1012,7 +1011,6 @@ were `zeus.*` before.
 - `zui.roving_step`
 - `zui.Row`
 - `zui.row_fill`
-- `zui.rows_in_order`
 - `zui.RowWrap`
 - `zui.Scroll`
 - `zui.ScrollArea`
@@ -1070,7 +1068,6 @@ were `zeus.*` before.
 - `zui.Tab`
 - `zui.Table`
 - `zui.table_col_width`
-- `zui.table_index_of`
 - `zui.table_row_odd`
 - `zui.TableCell`
 - `zui.TableColHead`

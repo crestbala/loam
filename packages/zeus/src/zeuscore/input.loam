@@ -338,10 +338,10 @@ let mut edited_id: int = 0
 /** *The first text at or under `id`, depth first, or "". */
 fn text_under(id: int) -> string {
     if nodes.ui[id].a11y_label.len > 0 {
-        return nodes.ui[id].a11y_label
+        return "{{nodes.ui[id].a11y_label}}"
     }
     if nodes.look[id].text.len > 0 {
-        return nodes.look[id].text
+        return "{{nodes.look[id].text}}"
     }
     let kids = &nodes.tree[id].kids
     for i in 0..kids.len {
@@ -358,7 +358,7 @@ fn text_under(id: int) -> string {
 fn node_name(id: int) -> string {
     let mut t = ""
     if int(nodes.tree[id].kind) == 10 {
-        t = nodes.ui[id].a11y_label
+        t = "{{nodes.ui[id].a11y_label}}"
     } else {
         t = text_under(id)
     }
@@ -366,12 +366,12 @@ fn node_name(id: int) -> string {
         return "\"{{t}}\""
     }
     if nodes.ui[id].a11y_role.len > 0 {
-        return nodes.ui[id].a11y_role
+        return "{{nodes.ui[id].a11y_role}}"
     }
     return if int(nodes.tree[id].kind) == 10 { "input" } else { "element" }
 }
 
-fn note_event(verb: string, id: int) {
+fn note_event(verb: &string, id: int) {
     edited_id = 0
     if logs.tracking() {
         logs.event("{{verb}} {{node_name(id)}}")
@@ -1114,21 +1114,21 @@ fn bar_hover(px: int, py: int) {
 
 /** *Installed by the router. Empty until a `Router` is mounted, so a hover in */
 /** *an app with no routes does nothing. */
-let mut href_preload: fn(string) = fn(path: string) {}
+let mut href_preload: fn(&string) = fn(path: &string) {}
 let mut href_preload_on: int = 0
 /** *The `href` the pointer is resting on. A move inside that same link does not */
 /** *ask again, so it cannot keep resetting the web host's wait. */
 let mut href_hot: string = ""
 
-fn set_href_preload(f: fn(string)) {
+fn set_href_preload(f: fn(&string)) {
     href_preload = f
     href_preload_on = 1
 }
 
-/** *The topmost shown node under the pointer that carries an `href`, or "". */
+/** *The topmost shown node under the pointer that carries an `href`, or -1. */
 /** *Later nodes win, the same order `cursor_at` uses, so a link inside a link */
 /** *is the one asked for. */
-fn href_under_pointer() -> string {
+fn href_under_pointer() -> int {
     let n = nodes.tree.len
     for i in 1..n {
         let id = n - i
@@ -1138,9 +1138,9 @@ fn href_under_pointer() -> string {
         if arena.ptr_in(id) == 0 {
             continue
         }
-        return nodes.ui[id].href
+        return id
     }
-    return ""
+    return -1
 }
 
 /** *Ask for the route under the pointer once, as the pointer enters its link. */
@@ -1150,14 +1150,17 @@ fn note_href_hover() {
     if href_preload_on == 0 {
         return
     }
-    let href = href_under_pointer()
-    if href == href_hot {
+    let id = href_under_pointer()
+    if id < 0 {
+        href_hot = ""
         return
     }
-    href_hot = href
-    if href.len > 0 {
-        href_preload(href)
+    if nodes.ui[id].href == href_hot {
+        return
     }
+    let href = "{{nodes.ui[id].href}}"
+    href_hot = "{{href}}"
+    href_preload(href)
 }
 
 fn hover(px: int, py: int) -> int {
@@ -1265,12 +1268,12 @@ fn over_button() -> int {
     return 0
 }
 
-/** *CSS cursor name for the node under the pointer. Nodes with an explicit */
-/** *cursor ("" = default) win; later-created nodes outrank earlier ones, so */
-/** *children override parents. Returns "" when nothing claims a cursor. */
-fn cursor_at() -> string {
+/** *The node under the pointer whose `cursor` (a CSS name) applies, or -1. Nodes */
+/** *with an explicit cursor win; later-created nodes outrank earlier ones, so */
+/** *children override parents. */
+fn cursor_node() -> int {
     if platform.plat_overlay_scroll() != 0 {
-        return ""
+        return -1
     }
     let n = nodes.tree.len
     for i in 1..n {
@@ -1289,10 +1292,10 @@ fn cursor_at() -> string {
             continue
         }
         if nodes.look[id].cursor.len > 0 {
-            return nodes.look[id].cursor
+            return id
         }
     }
-    return ""
+    return -1
 }
 
 /** *Move the caret one extended grapheme cluster. `dir` < 0 = left, > 0 = */
@@ -1300,13 +1303,15 @@ fn cursor_at() -> string {
 /** *ZWJ sequence moves as one unit instead of one code point (`docs/loam_zeus_v2.md` */
 /** *§1.4, Phase 13). */
 fn edit_move_grapheme(slot: int, dir: int, extend: int) -> int {
-    let text = runtime.edit_text(slot)
+    if !runtime.edit_ok(slot) {
+        return 1
+    }
     let caret = runtime.edit_caret(slot)
     let mut pos = caret
     if dir < 0 {
-        pos = unicode.prev_grapheme(text, caret)
+        pos = unicode.prev_grapheme(runtime.edit_texts[slot], caret)
     } else {
-        pos = unicode.next_grapheme(text, caret)
+        pos = unicode.next_grapheme(runtime.edit_texts[slot], caret)
     }
     runtime.edit_set_caret(slot, pos)
     if extend == 0 {
@@ -1321,11 +1326,10 @@ fn edit_back_grapheme(slot: int) -> int {
     if runtime.edit_anchor(slot) != caret {
         return runtime.edit_back(slot)
     }
-    if caret <= 0 {
+    if caret <= 0 || !runtime.edit_ok(slot) {
         return 0
     }
-    let text = runtime.edit_text(slot)
-    runtime.edit_set_anchor(slot, unicode.prev_grapheme(text, caret))
+    runtime.edit_set_anchor(slot, unicode.prev_grapheme(runtime.edit_texts[slot], caret))
     return runtime.edit_back(slot)
 }
 
@@ -1335,11 +1339,10 @@ fn edit_del_grapheme(slot: int) -> int {
     if runtime.edit_anchor(slot) != caret {
         return runtime.edit_del(slot)
     }
-    let text = runtime.edit_text(slot)
-    if caret >= text.len {
+    if !runtime.edit_ok(slot) || caret >= runtime.edit_texts[slot].len {
         return 0
     }
-    runtime.edit_set_anchor(slot, unicode.next_grapheme(text, caret))
+    runtime.edit_set_anchor(slot, unicode.next_grapheme(runtime.edit_texts[slot], caret))
     return runtime.edit_del(slot)
 }
 
@@ -1505,7 +1508,7 @@ fn key(k: int) -> int {
     return handled
 }
 
-fn insert_text(s: string) -> int {
+fn insert_text(s: &string) -> int {
     arena.ensure()
     if arena.focus_captures_text() == 0 {
         return 0
@@ -1551,7 +1554,7 @@ fn insert_text(s: string) -> int {
     return 1
 }
 
-fn mark_text(s: string) -> int {
+fn mark_text(s: &string) -> int {
     arena.ensure()
     if arena.focus_captures_text() == 0 {
         return 0

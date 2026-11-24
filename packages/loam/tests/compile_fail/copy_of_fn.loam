@@ -1,0 +1,14 @@
+// `__copy_of` copies strings and lists; a fn has one owner.
+struct Item {
+    run: fn() -> int,
+}
+
+fn twice<T>(x: &T) -> T {
+    return __copy_of(x)
+}
+
+fn main() -> int {
+    let it = Item { run: fn() -> int { return 1 } }
+    let other = twice(&it)
+    return other.run()
+}

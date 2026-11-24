@@ -753,7 +753,7 @@ let mut key_cnt: []int = []int {}
 /** *FNV-1a over the key's bytes, seeded with the host. Computed in `i64` and */
 /** *folded to 26 bits: `int` multiply is checked, so a full-width FNV step would */
 /** *trap (same reasoning as `std:map`'s `hash_str`). Never 0. */
-fn kt_hash_of(host: int, k: string) -> int {
+fn kt_hash_of(host: int, k: &string) -> int {
     let mut h: i64 = (531216261 ^ i64(host)) & 67108863
     let mut i = 0
     while i < k.len {
@@ -773,7 +773,7 @@ fn kt_hash_of(host: int, k: string) -> int {
 }
 
 /** *Slot of `(host, k)`, or -1. */
-fn kt_find(host: int, k: string) -> int {
+fn kt_find(host: int, k: &string) -> int {
     let cap = kt_used.len
     if cap == 0 {
         return -1
@@ -884,7 +884,7 @@ fn kt_place(host: int, k: string, node: int, serial: int) {
 fn kt_rehash(cap: int) {
     let o_used = take(kt_used)
     let o_host = take(kt_host)
-    let o_key = take(kt_key)
+    let mut o_key = take(kt_key)
     let o_node = take(kt_node)
     let o_serial = take(kt_serial)
     kt_used = []int {}
@@ -917,7 +917,7 @@ fn kt_rehash(cap: int) {
     let on = o_used.len
     for j in 0..on {
         if o_used[j] == 1 {
-            kt_place(o_host[j], o_key[j], o_node[j], o_serial[j])
+            kt_place(o_host[j], take(o_key[j]), o_node[j], o_serial[j])
         }
     }
 }
@@ -940,7 +940,7 @@ fn kt_reserve() {
     }
 }
 
-fn key_node(host: int, k: string) -> int {
+fn key_node(host: int, k: &string) -> int {
     let s = kt_find(host, k)
     if s < 0 {
         return 0
@@ -948,7 +948,7 @@ fn key_node(host: int, k: string) -> int {
     return kt_node[s]
 }
 
-fn key_set(host: int, k: string, node: int) {
+fn key_set(host: int, k: &string, node: int) {
     let s = kt_find(host, k)
     if s >= 0 {
         kt_node[s] = node
@@ -959,7 +959,7 @@ fn key_set(host: int, k: string, node: int) {
     }
     kt_reserve()
     key_serial = key_serial + 1
-    kt_place(host, k, node, key_serial)
+    kt_place(host, "{{k}}", node, key_serial)
 }
 
 fn key_count(host: int) -> int {
@@ -979,24 +979,43 @@ fn key_clear(host: int) {
 }
 
 /** *Drop one keyed entry. */
-fn key_forget(host: int, k: string) {
+fn key_forget(host: int, k: &string) {
     let s = kt_find(host, k)
     if s >= 0 {
         kt_unlink(s)
     }
 }
 
-/** *Every key currently mounted under `host`, in no particular order. An */
-/** *incremental reconcile diffs this against the new key set to find removals. */
-fn key_keys(host: int) -> []string {
-    let mut out = []string {}
+/** *Every key of `host` names a mounted node. */
+fn key_rows_live(host: int) -> bool {
+    if host < 0 || host >= key_head.len {
+        return true
+    }
+    let mut s = key_head[host]
+    while s >= 0 {
+        if kt_node[s] <= 0 {
+            return false
+        }
+        s = kt_next[s]
+    }
+    return true
+}
+
+/** *Forget the keys of `host` whose node does not carry stamp `g`, and hand */
+/** *those nodes back: what an incremental reconcile removes. */
+fn key_take_unstamped(host: int, g: int) -> []int {
+    let mut out = []int {}
     if host < 0 || host >= key_head.len {
         return out
     }
     let mut s = key_head[host]
     while s >= 0 {
-        push(out, kt_key[s])
-        s = kt_next[s]
+        let next = kt_next[s]
+        if !stamp_has(kt_node[s], g) {
+            push(out, kt_node[s])
+            kt_unlink(s)
+        }
+        s = next
     }
     return out
 }
@@ -2103,7 +2122,7 @@ fn boundary_open(id: int) {
 
 /** *Record a run-time trap against boundary `host` and queue its refresh. The */
 /** *first message wins until the fallback is built. */
-fn boundary_fail(host: int, msg: string) {
+fn boundary_fail(host: int, msg: &string) {
     if host <= 0 || host >= nodes.tree.len {
         return
     }
@@ -2117,7 +2136,6 @@ fn boundary_fail(host: int, msg: string) {
     if bnd_msg[host].len > 0 {
         return
     }
-    // A copy: `msg` may point at the runtime's static panic buffer.
     bnd_msg[host] = "{{msg}}"
     if nodes.tree[host].list_mode == 2 {
         nodes.tree[host].list_mode = 4
@@ -2132,9 +2150,7 @@ fn boundary_take(host: int) -> string {
     if host <= 0 || host >= bnd_msg.len {
         return ""
     }
-    let m = bnd_msg[host]
-    bnd_msg[host] = ""
-    return m
+    return take(bnd_msg[host])
 }
 
 /** *Invoke handler / effect body `fid` on behalf of `node`. Under a boundary it */
@@ -2230,7 +2246,7 @@ fn build_leave() {
 /** *trap hit there — and reset the transient state every export starts from. */
 /** *Returns 1 when a boundary took it, 0 when nothing could (the app is in an */
 /** *unknown state and the host should stop). */
-fn recover_trap(msg: string) -> int {
+fn recover_trap(msg: &string) -> int {
     let mut ok = 0
     let n = trap_host.len
     last_trap_seq = 0
@@ -8154,23 +8170,23 @@ fn stamp_edits() {
     }
 }
 
-fn input_shown(id: int) -> string {
+/** *Where the text input `id` shows is kept: the edit slot whose */
+/** *`runtime.edit_shown_cache` holds it, or -1 for the node's own text (its */
+/** *placeholder). */
+fn input_shown_slot(id: int) -> int {
     let slot = nodes.ui[id].edit_slot
     if slot < 0 {
-        return nodes.look[id].text
+        return -1
     }
     edit_sync_secure(id, slot)
-    let shown = runtime.edit_shown(slot)
-    if shown.len > 0 {
-        return shown
-    }
-    if secure_ids.len > 0 && runtime.edit_len(slot) > 0 {
-        return shown
-    }
-    if runtime.edit_len(slot) > 0 {
-        return runtime.edit_text(slot)
-    }
-    return nodes.look[id].text
+    runtime.edit_refresh_shown(slot)
+    return if runtime.edit_len(slot) > 0 || runtime.edit_shown_len(slot) > 0 { slot } else { -1 }
+}
+
+/** *A copy of the text input `id` shows. */
+fn input_shown(id: int) -> string {
+    let slot = input_shown_slot(id)
+    return if slot >= 0 { "{{runtime.edit_shown_cache[slot]}}" } else { "{{nodes.look[id].text}}" }
 }
 
 /** *1 while an input paints its placeholder: no editor text and no masked */
@@ -8181,13 +8197,23 @@ fn input_is_placeholder(id: int) -> int {
         return 1
     }
     edit_sync_secure(id, slot)
-    if runtime.edit_shown(slot).len > 0 {
+    runtime.edit_refresh_shown(slot)
+    if runtime.edit_shown_len(slot) > 0 {
         return 0
     }
     if runtime.edit_len(slot) > 0 {
         return 0
     }
     return 1
+}
+
+/** *The text committed in input `id` is `text`. */
+fn input_holds(id: int, text: &string) -> bool {
+    let slot = nodes.ui[id].edit_slot
+    if !runtime.edit_ok(slot) {
+        return text.len == 0
+    }
+    return runtime.edit_texts[slot] == text
 }
 
 fn input_committed(id: int) -> string {
@@ -8254,11 +8280,12 @@ fn style_row(id: int) -> int {
     return 0
 }
 
-/** *The last `Style` written to `id`, or an empty one (every key absent). */
-fn style_last(id: int) -> Style {
+/** *Take out the last `Style` written to `id`, or an empty one (every key */
+/** *absent). `style_keep` writes the next. */
+fn style_take(id: int) -> Style {
     let row = style_row(id)
     if row > 0 {
-        return style_rows[row]
+        return take(style_rows[row])
     }
     return Style {}
 }

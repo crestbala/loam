@@ -58,17 +58,17 @@ static void plat_out_of_memory(void) {
     abort();
 }
 
-static char *dup_ys(loam_str s) {
-    size_t n = s.len < 0 ? 0 : (size_t)s.len;
+static char *dup_ys(const loam_str *s) {
+    size_t n = s->len < 0 ? 0 : (size_t)s->len;
     char *p = (char *)malloc(n + 1);
     if (!p) plat_out_of_memory();
-    if (s.ptr && n) memcpy(p, s.ptr, n);
+    if (s->ptr && n) memcpy(p, s->ptr, n);
     p[n] = '\0';
     return p;
 }
 
 /* Defined with the frame forwarders. Image and media hooks above them use it. */
-static char *cstr_in(loam_str s, char *buf, size_t cap);
+static char *cstr_in(const loam_str *s, char *buf, size_t cap);
 static void cstr_done(char *p, char *buf);
 
 void zeus_set_platform(void (*run)(void),
@@ -94,7 +94,7 @@ void zeus_set_blit(void *ctx, ZeusBlit fn) {
 
 /* The header parse lives in `zeuscore/imagesize.loam`. This only asks the
    host hook, and leaves both sides 0 when the host has not registered one. */
-void loam_platform_native_image_size(loam_str src, int32_t *w, int32_t *h) {
+void loam_platform_native_image_size(const loam_str *src, int32_t *w, int32_t *h) {
     int64_t host_w = 0, host_h = 0;
     if (plat_image_size_fn) {
         char stack_buf[256];
@@ -123,7 +123,7 @@ void loam_platform_native_run(void) {
 int32_t loam_platform_native_run_bound(void) { return plat_run ? 1 : 0; }
 int32_t loam_platform_native_measure_bound(void) { return plat_measure ? 1 : 0; }
 
-void loam_platform_native_set_font_family(loam_str name) {
+void loam_platform_native_set_font_family(const loam_str *name) {
     if (plat_set_family_fn) {
         char buf[256], *f = cstr_in(name, buf, sizeof buf);
         plat_set_family_fn(f);
@@ -132,7 +132,7 @@ void loam_platform_native_set_font_family(loam_str name) {
     if (plat_redraw) plat_redraw();
 }
 
-int32_t loam_platform_native_load_font(loam_str family, loam_str src) {
+int32_t loam_platform_native_load_font(const loam_str *family, const loam_str *src) {
     char fam_buf[256], src_buf[256], *f, *u;
     int ok = 0;
     if (!plat_load_font_fn) return 0;
@@ -147,17 +147,17 @@ int32_t loam_platform_native_load_font(loam_str family, loam_str src) {
 /* `s[from..to)` as the host measures it: no allocation when it fits in 255
    bytes (`stack`), else heap-allocated for the call. Default metrics and empty
    spans are handled in `zeuscore/platform.loam`. */
-void loam_platform_native_measure_span(loam_str s, int32_t from, int32_t to, int32_t px,
+void loam_platform_native_measure_span(const loam_str *s, int32_t from, int32_t to, int32_t px,
                                        int32_t *w, int32_t *h) {
     char stack[256], *tmp;
     int64_t tw = 0, th = 0, n;
     if (from < 0) from = 0;
-    if (to > s.len) to = (int32_t)s.len;
+    if (to > s->len) to = (int32_t)s->len;
     if (to < from) to = from;
     n = to - from;
     tmp = (size_t)n + 1 <= sizeof stack ? stack : (char *)malloc((size_t)n + 1);
     if (!tmp) plat_out_of_memory();
-    if (n && s.ptr) memcpy(tmp, s.ptr + from, (size_t)n);
+    if (n && s->ptr) memcpy(tmp, s->ptr + from, (size_t)n);
     tmp[n] = '\0';
     if (plat_measure) plat_measure(tmp, px, &tw, &th);
     if (tmp != stack) free(tmp);
@@ -220,7 +220,7 @@ int32_t loam_platform_native_blit(const loam_vec *buf, int32_t w, int32_t h, int
 
 /* The title and the clipboard text are kept in Loam. These hand a native host
    each new one, NUL-terminated for the moment of the call. */
-void loam_platform_native_title_changed(loam_str title) {
+void loam_platform_native_title_changed(const loam_str *title) {
     char stack_buf[256];
     char *text;
     if (!plat_title_fn) return;
@@ -232,7 +232,7 @@ void loam_platform_native_title_changed(loam_str title) {
 static void (*plat_clip_fn)(const char *);
 void zeus_set_clipboard_hook(void (*fn)(const char *)) { plat_clip_fn = fn; }
 
-void loam_platform_native_clipboard_write(loam_str text) {
+void loam_platform_native_clipboard_write(const loam_str *text) {
     char stack_buf[256];
     char *copy;
     if (!plat_clip_fn) return;
@@ -264,13 +264,13 @@ void zeus_paint(void *ctx, ZeusDraw draw) {
 }
 
 void zeus_boundary_preset_add(int32_t seq, const char *msg, size_t n) {
-    loam_runtime_preset_store(seq, (loam_str){msg ? msg : "", (int64_t)(msg ? n : 0), 0});
+    loam_runtime_preset_store(seq, &(loam_str){msg ? msg : "", (int64_t)(msg ? n : 0), 0});
 }
 
 /* Router host entry points. A build that never imports `std:router` has no
    strong definition, so the web host's `zeus_open_url` still links; importing
    the router overrides these weak no-ops. */
-__attribute__((weak)) void loam_router_engine_open_url(loam_str url) { (void)url; }
+__attribute__((weak)) void loam_router_engine_open_url(const loam_str *url) { (void)url; }
 __attribute__((weak)) void loam_router_engine_history_back(void) {}
 __attribute__((weak)) void loam_router_engine_chunks_done(int32_t index) { (void)index; }
 __attribute__((weak)) void loam_router_engine_chunks_slow(int32_t index) { (void)index; }
@@ -332,11 +332,11 @@ int32_t loam_replay_draw_caps(void) {
 
 /* A Loam string as the NUL-terminated text a host takes: in `buf` when it
    fits, else on the heap (`cstr_done` frees that). */
-static char *cstr_in(loam_str s, char *buf, size_t cap) {
-    size_t n = s.len < 0 ? 0 : (size_t)s.len;
+static char *cstr_in(const loam_str *s, char *buf, size_t cap) {
+    size_t n = s->len < 0 ? 0 : (size_t)s->len;
     char *p = n < cap ? buf : dup_ys(s);
     if (p == buf) {
-        if (n) memcpy(buf, s.ptr, n);
+        if (n) memcpy(buf, s->ptr, n);
         buf[n] = '\0';
     }
     return p;
@@ -356,10 +356,10 @@ void loam_replay_draw_fill_a(int32_t x, int32_t y, int32_t w, int32_t h, int32_t
     if (ZD.fill_a) ZD.fill_a(paint_ctx, x, y, w, h, rgb, r, a);
 }
 /* String `si` of a frame's table, or "" (`si` -1 or out of range). */
-static loam_str frame_str_at(const loam_vec *strs, int32_t si) {
+static const loam_str *frame_str_at(const loam_vec *strs, int32_t si) {
     static const loam_str none = {"", 0, 0};
-    if (!strs || !strs->ptr || si < 0 || si >= strs->len) return none;
-    return ((const loam_str *)strs->ptr)[si];
+    if (!strs || !strs->ptr || si < 0 || si >= strs->len) return &none;
+    return (const loam_str *)strs->ptr + si;
 }
 void loam_replay_draw_text(int32_t x, int32_t y, const loam_vec *strs, int32_t si, int32_t rgb,
                            int32_t font) {
@@ -448,7 +448,7 @@ int32_t loam_imagesize_native_image_host_bound(void) {
     return plat_image_size_fn ? 1 : 0;
 }
 
-int32_t loam_mediastate_native_open(int32_t slot, loam_str src) {
+int32_t loam_mediastate_native_open(int32_t slot, const loam_str *src) {
     char stack_buf[256];
     char *text = cstr_in(src, stack_buf, sizeof stack_buf);
     int32_t opened = 0;
@@ -484,7 +484,7 @@ void loam_mediastate_native_pick_audio(void) {
     if (media_host.pick_audio) media_host.pick_audio();
 }
 
-int32_t loam_mediastate_native_voice(int32_t what, loam_str src, loam_str out_path) {
+int32_t loam_mediastate_native_voice(int32_t what, const loam_str *src, const loam_str *out_path) {
     char src_buf[256], out_buf[256];
     char *src_text, *out_text;
     int32_t started = 0;

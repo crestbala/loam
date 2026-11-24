@@ -118,7 +118,7 @@ fn edit_has_sel(slot: int) -> bool {
 }
 
 /** *Code points in `s[from..to)`: the bytes that are not continuations. */
-fn edit_cp_count(s: string, from: int, to: int) -> int {
+fn edit_cp_count(s: &string, from: int, to: int) -> int {
     let mut count = 0
     for i in from..to {
         if (s[i] & 0xC0) != 0x80 {
@@ -130,13 +130,14 @@ fn edit_cp_count(s: string, from: int, to: int) -> int {
 
 /** *Remove `[lo, hi)`; caret and anchor land at `lo`. 1 when bytes went. */
 fn edit_delete_range(slot: int, lo: int, hi: int) -> int {
-    let text = edit_texts[slot]
+    let text = &edit_texts[slot]
     let from = if lo < 0 { 0 } else { lo }
     let to = if hi > text.len { text.len } else { hi }
     if to <= from {
         return 0
     }
-    edit_texts[slot] = "{{str.slice(text, 0, from)}}{{str.slice(text, to, text.len)}}"
+    let left = "{{str.slice(text, 0, from)}}{{str.slice(text, to, text.len)}}"
+    edit_texts[slot] = left
     edit_carets[slot] = from
     edit_anchors[slot] = from
     edit_touch(slot)
@@ -145,19 +146,20 @@ fn edit_delete_range(slot: int, lo: int, hi: int) -> int {
 
 /** *Type `bytes` at the caret, replacing the selection and ending any marked */
 /** *text. 0 when the slot would reach `EDIT_MAX` (the selection is gone). */
-fn edit_insert_bytes(slot: int, bytes: string) -> int {
+fn edit_insert_bytes(slot: int, bytes: &string) -> int {
     if edit_has_sel(slot) {
         edit_delete_range(slot, edit_lo(slot), edit_hi(slot))
     }
     edit_marks[slot] = ""
     edit_touch(slot)
-    let text = edit_texts[slot]
+    let text = &edit_texts[slot]
     if text.len + bytes.len + 1 > EDIT_MAX {
         return 0
     }
     if bytes.len > 0 {
         let at = edit_carets[slot]
-        edit_texts[slot] = "{{str.slice(text, 0, at)}}{{bytes}}{{str.slice(text, at, text.len)}}"
+        let typed = "{{str.slice(text, 0, at)}}{{bytes}}{{str.slice(text, at, text.len)}}"
+        edit_texts[slot] = typed
         edit_carets[slot] = at + bytes.len
         edit_anchors[slot] = at + bytes.len
     }
@@ -226,30 +228,33 @@ fn edit_text(slot: int) -> string {
     if !edit_ok(slot) {
         return ""
     }
-    return edit_texts[slot]
+    return "{{edit_texts[slot]}}"
 }
 
-/** *What the slot shows: its text with the marked text at the caret, or one */
-/** *bullet per code point when masked. Built once per change. */
-fn edit_shown(slot: int) -> string {
-    if !edit_ok(slot) {
-        return ""
+/** *Bytes the slot shows (see `edit_refresh_shown`). */
+fn edit_shown_len(slot: int) -> int {
+    return if edit_ok(slot) { edit_shown_cache[slot].len } else { 0 }
+}
+
+/** *Bring `edit_shown_cache[slot]` up to date: the slot's text with the marked */
+/** *text at the caret, or one bullet per code point when masked. Built once per */
+/** *change, and read where it is. */
+fn edit_refresh_shown(slot: int) {
+    if !edit_ok(slot) || edit_shown_fresh[slot] {
+        return
     }
-    if edit_shown_fresh[slot] {
-        return edit_shown_cache[slot]
-    }
-    let text = edit_texts[slot]
-    let mark = edit_marks[slot]
-    let mut shown = text
-    if edit_secure_on[slot] {
-        shown = str.repeat(EDIT_BULLET, edit_cp_count(text, 0, text.len))
+    let text = &edit_texts[slot]
+    let mark = &edit_marks[slot]
+    let shown = if edit_secure_on[slot] {
+        str.repeat(EDIT_BULLET, edit_cp_count(text, 0, text.len))
     } else if mark.len > 0 {
         let at = edit_clamp_to(edit_carets[slot], text.len)
-        shown = "{{str.slice(text, 0, at)}}{{mark}}{{str.slice(text, at, text.len)}}"
+        "{{str.slice(text, 0, at)}}{{mark}}{{str.slice(text, at, text.len)}}"
+    } else {
+        "{{text}}"
     }
     edit_shown_cache[slot] = shown
     edit_shown_fresh[slot] = true
-    return shown
 }
 
 /** *Mask a slot (password field): shown, measured, and hit-tested as one */
@@ -263,20 +268,20 @@ fn edit_set_secure(slot: int, on: int) {
 }
 
 /** *Replace the text (cut to `EDIT_MAX - 1` bytes); the caret goes to the end. */
-fn edit_set(slot: int, text: string) -> int {
+fn edit_set(slot: int, text: &string) -> int {
     if !edit_ok(slot) {
         return 0
     }
-    let kept = if text.len > EDIT_MAX - 1 { str.slice(text, 0, EDIT_MAX - 1) } else { text }
-    edit_texts[slot] = kept
+    let kept = str.slice(text, 0, if text.len > EDIT_MAX - 1 { EDIT_MAX - 1 } else { text.len })
     edit_carets[slot] = kept.len
     edit_anchors[slot] = kept.len
+    edit_texts[slot] = kept
     edit_marks[slot] = ""
     edit_touch(slot)
     return 1
 }
 
-fn edit_insert(slot: int, text: string) -> int {
+fn edit_insert(slot: int, text: &string) -> int {
     if !edit_ok(slot) || text.len <= 0 {
         return 0
     }
@@ -320,11 +325,12 @@ fn edit_set_anchor(slot: int, pos: int) -> int {
 }
 
 /** *Set the IME marked text shown at the caret ("" ends it). */
-fn edit_mark(slot: int, text: string) -> int {
+fn edit_mark(slot: int, text: &string) -> int {
     if !edit_ok(slot) {
         return 0
     }
-    edit_marks[slot] = text
+    // A copy of the bytes: `text` may be a view of the host's buffer.
+    edit_marks[slot] = str.slice(text, 0, text.len)
     edit_touch(slot)
     return 1
 }
@@ -339,7 +345,7 @@ fn edit_metrics(slot: int, wrap_w: int, font: int) {
 
 /** *Width and height of `s[from..to)` as the slot shows it: the bytes, or a */
 /** *bullet per code point. */
-fn edit_measure(slot: int, s: string, from: int, to: int, font: int, w: &mut int, h: &mut int) {
+fn edit_measure(slot: int, s: &string, from: int, to: int, font: int, w: &mut int, h: &mut int) {
     if edit_secure_on[slot] {
         let mut bullet_w = 0
         let mut bullet_h = 0
@@ -369,7 +375,7 @@ fn edit_line_height(font: int) -> int {
     return h
 }
 
-fn edit_word_end(s: string, from: int, limit: int) -> int {
+fn edit_word_end(s: &string, from: int, limit: int) -> int {
     let mut j = from
     while j < limit && s[j] != 32 && s[j] != 9 && s[j] != 10 {
         j = j + 1
@@ -380,7 +386,7 @@ fn edit_word_end(s: string, from: int, limit: int) -> int {
 /** *The byte offset nearest point (`x`, `y`) in the slot's text, wrapped to */
 /** *`wrap_w` the way paint wraps it. */
 fn edit_xy_to_pos(slot: int, x: int, y: int, wrap_w: int, font: int) -> int {
-    let s = edit_texts[slot]
+    let s = &edit_texts[slot]
     let n = s.len
     if n <= 0 {
         return 0
@@ -452,7 +458,7 @@ fn edit_xy_to_pos(slot: int, x: int, y: int, wrap_w: int, font: int) -> int {
 
 /** *Where byte offset `pos` sits: `x` on its line and the line's `y`. */
 fn edit_pos_to_xy(slot: int, pos: int, wrap_w: int, font: int, x: &mut int, y: &mut int) {
-    let s = edit_texts[slot]
+    let s = &edit_texts[slot]
     let n = s.len
     let end = edit_clamp_to(pos, n)
     let limit = if wrap_w < 1 { EDIT_NO_WRAP } else { wrap_w }
@@ -507,7 +513,7 @@ fn edit_move(slot: int, dir: int, extend: int) -> int {
     if !edit_ok(slot) {
         return 0
     }
-    let s = edit_texts[slot]
+    let s = &edit_texts[slot]
     let n = s.len
     let font = edit_font_of(slot)
     let mut pos = edit_carets[slot]
@@ -947,7 +953,7 @@ let mut preset_count: int = 0
 
 /** *Record a startup failure for boundary `seq`. The web loader calls this */
 /** *before `main`, on a fresh instance. */
-fn preset_store(seq: int, msg: string) {
+fn preset_store(seq: int, msg: &string) {
     if preset_count >= PRESET_LIMIT {
         return
     }
