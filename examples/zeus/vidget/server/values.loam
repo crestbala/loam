@@ -4,7 +4,7 @@
 import "std:str"
 
 /** *`s` split on single spaces (runs of spaces yield no empty pieces). */
-fn words(s: string) -> []string {
+fn words(s: &string) -> []string {
     let mut out = []string {}
     let mut cur = []int {}
     for i in 0..s.len {
@@ -26,7 +26,7 @@ fn words(s: string) -> []string {
 
 /** *Decimal digits of `s` as an int; -1 when `s` is empty or not all digits. */
 /** *Stops before overflowing i32 (returns the clamp). */
-fn to_int(s: string) -> int {
+fn to_int(s: &string) -> int {
     let t = str.trim(s)
     if t.len == 0 {
         return -1
@@ -47,7 +47,7 @@ fn to_int(s: string) -> int {
 
 /** *A byte count (`12345`, `12345.0`, or a non-number) as KiB; -1 when absent. */
 /** *Byte counts outgrow i32, so the integer part is folded in as i64. */
-fn bytes_to_kib(s: string) -> int {
+fn bytes_to_kib(s: &string) -> int {
     let t = str.trim(s)
     let mut n: i64 = i64(0)
     let mut seen = false
@@ -69,7 +69,7 @@ fn bytes_to_kib(s: string) -> int {
 }
 
 /** *A float-ish number (`12.5`, `NA`) truncated to an int; -1 when absent. */
-fn num_int(s: string) -> int {
+fn num_int(s: &string) -> int {
     let t = str.trim(s)
     let mut cut = t.len
     let dot = str.index_of(t, ".")
@@ -79,14 +79,14 @@ fn num_int(s: string) -> int {
     return to_int(str.slice(t, 0, cut))
 }
 
-fn is_http_url(s: string) -> bool {
+fn is_http_url(s: &string) -> bool {
     let t = str.to_lower(str.trim(s))
     return str.starts_with(t, "http://") || str.starts_with(t, "https://")
 }
 
 /** *The URL path's last segment, without query or fragment. A trailing slash */
 /** *(`file.mp4/?token`, the shape a player uses for a file) is not part of the name. */
-fn url_file(url: string) -> string {
+fn url_file(url: &string) -> string {
     let mut end = url.len
     let q = str.index_of(url, "?")
     if q >= 0 {
@@ -109,7 +109,7 @@ fn url_file(url: string) -> string {
 }
 
 /** *Lower-case extension of the URL's file (`mp4`, `m3u8`), or "". */
-fn url_ext(url: string) -> string {
+fn url_ext(url: &string) -> string {
     let f = url_file(url)
     let mut dot = -1
     for i in 0..f.len {
@@ -166,7 +166,7 @@ fn aria_readout(ls: []string) -> Readout {
             let w = words(str.replace_all(str.replace_all(l, "[", " "), "]", " "))
             let mut r = no_readout()
             for k in 0..w.len {
-                let t = w[k]
+                let t = &w[k]
                 let slash = str.index_of(t, "/")
                 if slash > 0 && r.done_kib < 0 {
                     let paren = str.index_of(t, "(")
@@ -192,7 +192,7 @@ fn no_readout() -> Readout {
 }
 
 /** *`5.4MiB` / `512KiB` / `1.2GiB` / `900B` as KiB; -1 when unreadable. */
-fn size_kib(t: string) -> int {
+fn size_kib(t: &string) -> int {
     let mut whole = 0
     let mut tenths = 0
     let mut frac = false
@@ -229,7 +229,7 @@ fn size_kib(t: string) -> int {
 }
 
 /** *`1h2m3s` / `1m24s` / `45s` as seconds; -1 when unreadable. */
-fn clock_secs(t: string) -> int {
+fn clock_secs(t: &string) -> int {
     let mut total = 0
     let mut n = 0
     let mut any = false

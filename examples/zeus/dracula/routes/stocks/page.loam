@@ -65,7 +65,7 @@ fn hits(v: Signal<StockSearch>) -> Node {
                 if col < 0 || col >= v.get().hits[i].cells.len {
                     return ""
                 }
-                return v.get().hits[i].cells[col]
+                return "{{v.get().hits[i].cells[col]}}"
             }, &spec_v, hover = true, on_click = fn() {
                 if i < 0 || i >= v.get().hits.len {
                     return

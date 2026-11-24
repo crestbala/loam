@@ -6,11 +6,11 @@ import "std:test"
 import "std:str"
 import "../components/runner.loam" as runner
 
-fn ran(src: string) -> RunResult {
+fn ran(src: &string) -> RunResult {
     return runner.run_source(src)
 }
 
-fn ok_out(src: string, want: string) {
+fn ok_out(src: &string, want: &string) {
     let r = ran(src)
     if !r.ok {
         assert_eq_str(r.err, "")
@@ -19,7 +19,7 @@ fn ok_out(src: string, want: string) {
     assert_eq_str(r.out, want)
 }
 
-fn fails(src: string, part: string, line: int) {
+fn fails(src: &string, part: &string, line: int) {
     let r = ran(src)
     assert(!r.ok)
     if !str.contains(r.err, part) {

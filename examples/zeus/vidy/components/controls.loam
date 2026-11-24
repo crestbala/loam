@@ -104,7 +104,7 @@ fn Panel() -> Node {
 }
 
 /** *A transport icon button: a 40 dp hit target with a soft hover disc. */
-fn Ctl(icon: string, label: string, size: int, run: fn()) -> Node {
+fn Ctl(icon: string, label: &string, size: int, run: fn()) -> Node {
     return zeus.Box(
         style = Style(
             width = px(40),
@@ -288,7 +288,7 @@ fn VolumeBar(tw: int) -> Node {
 }
 
 /** *An on / off icon button (loop). */
-fn Toggle(icon: string, label: string, on: Signal<bool>, run: fn()) -> Node {
+fn Toggle(icon: string, label: &string, on: Signal<bool>, run: fn()) -> Node {
     return zeus.Box(
         style = Style(
             width = px(40),
@@ -322,7 +322,7 @@ fn Toggle(icon: string, label: string, on: Signal<bool>, run: fn()) -> Node {
 }
 
 /** *A labelled chip that opens popover `which` (speed, aspect). */
-fn Chip(icon: string, text: Signal<string>, label: string, which: int) -> Node {
+fn Chip(icon: string, text: Signal<string>, label: &string, which: int) -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Row,

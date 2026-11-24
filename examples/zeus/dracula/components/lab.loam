@@ -95,9 +95,9 @@ fn backtest_copy() -> BacktestView {
     let v = &bt_view
     return BacktestView {
         have: v.have,
-        note: v.note,
+        note: "{{v.note}}",
         ending: copy_strs(&v.ending),
-        score: v.score,
+        score: "{{v.score}}",
         labels: copy_strs(&v.labels),
         vals: copy_ints(&v.vals),
         decimals: v.decimals,
@@ -112,13 +112,13 @@ fn walk_gen() -> Signal<int> {
 
 /** *The walk-forward result, the screen's own copy of it. */
 fn walk_copy() -> WalkView {
-    return WalkView { have: wf_view.have, note: wf_view.note, folds: copy_strs(&wf_view.folds) }
+    return WalkView { have: wf_view.have, note: "{{wf_view.note}}", folds: copy_strs(&wf_view.folds) }
 }
 
 fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     for i in 0..xs.len {
-        push(out, xs[i])
+        push(out, "{{xs[i]}}")
     }
     return out
 }
@@ -204,7 +204,7 @@ fn compute_backtest(code: string, which: int) {
     }
     let mut plot = present.plot_series(rep.curve_dates, rep.curve_paise, rep.ledger.fill_dates)
     let mut codes = []string {}
-    push(codes, code)
+    push(codes, "{{code}}")
     shown_rule = which
     shown_code = code
     have = 1
@@ -254,7 +254,7 @@ fn take_watch() -> Panel {
         let code = book.watch_code(i)
         if book.loaded(code) {
             let mut s = book.series_for(code)
-            p = backtest.add_scheme(p, code, take(s.dates), take(s.navs))
+            p = backtest.add_scheme(p, "{{code}}", take(s.dates), take(s.navs))
             push(acks, book.ack_for(code))
         }
         i = i + 1
@@ -339,12 +339,12 @@ fn try_backtest() {
             if which == 3 {
                 arm_momentum()
             } else if book.loaded(shown_code) {
-                compute_backtest(shown_code, which)
+                compute_backtest("{{shown_code}}", which)
             }
         }
         return
     }
-    let code = pending_code
+    let code = "{{pending_code}}"
     let st = book.fetch_state(code)
     if st == 0 {
         return
@@ -376,16 +376,17 @@ fn arm_backtest() {
         return
     }
     pending = 1
-    pending_code = code
+    pending_code = "{{code}}"
     book.ensure(code)
     try_backtest()
 }
 
-fn compute_walk(code: string) {
+fn compute_walk(code: &string) {
     let s = book.series_for(code)
     let ack = book.ack_for(code)
     let w = walkforward.sma(s, grid(), 365, 504, 252, ack, costs.equity(), present.opening_cash())
-    show_wf(WalkView { have: true, note: w.note, folds: present.walk_cells(w) })
+    let folds = present.walk_cells(w)
+    show_wf(WalkView { have: true, note: w.note, folds: folds })
 }
 
 fn fail_walk(msg: string) {
@@ -400,7 +401,7 @@ fn try_walk() {
     if pending_walk == 0 {
         return
     }
-    let code = walk_code
+    let code = "{{walk_code}}"
     let st = book.fetch_state(code)
     if st == 0 {
         return
@@ -427,7 +428,7 @@ fn arm_walk() {
         return
     }
     pending_walk = 1
-    walk_code = code
+    walk_code = "{{code}}"
     book.ensure(code)
     try_walk()
 }

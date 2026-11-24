@@ -3602,7 +3602,7 @@ fn call(c: &Client, name: &string, body: &string) -> Res<string> {
 /** *Awaitable unary gRPC-Web call: `let raw = await c.async_call(name, body)` */
 /** *inside an `async fn`. Same `#[proto]` contract as `call` / `call_async`; */
 /** *the await pumps the one-thread async world until the response lands. */
-fn async_call(c: Client, name: string, body: &string) -> Future<string> {
+fn async_call(c: &Client, name: &string, body: &string) -> Future<string> {
     let f = async.future_str()
     // `await` pumps without yielding to the browser, so on wasm this one call
     // takes a blocking fetch; `call_async` itself never blocks the page.
@@ -3815,7 +3815,7 @@ fn io_pump() {
 /** *frame's async tick) with the same protobuf `out` `call` returns. Native: */
 /** *non-blocking TCP, pumped per frame. Wasm: JS fetch slots (`http.client("")` */
 /** *is same-origin). Prefer `await c.async_call(...)` inside an `async fn`. */
-fn call_async(c: Client, name: string, body: &string, cb: fn(string)) {
+fn call_async(c: &Client, name: &string, body: &string, cb: fn(string)) {
     let t0 = async.now_ms()
     let path = name_to_path(name)
     if path.len == 0 {
@@ -3836,7 +3836,7 @@ fn call_async(c: Client, name: string, body: &string, cb: fn(string)) {
         if fd >= 0 {
             let req = client_post(hp.host, hp.port, path, framed)
             push(acalls, RpcCall { req: req, sent: 0, fd: fd, stage: 5, acc: "",
-                cbid: cbid, at: async.now_ms() + 15000, name: name, addr: c.addr, t0: t0, size: body.len, slot: -1 })
+                cbid: cbid, at: async.now_ms() + 15000, name: "{{name}}", addr: "{{c.addr}}", t0: t0, size: body.len, slot: -1 })
             async.io_open()
             return
         }
@@ -3846,7 +3846,7 @@ fn call_async(c: Client, name: string, body: &string, cb: fn(string)) {
         if fd >= 0 {
             let req = client_post(hp.host, hp.port, path, framed)
             push(acalls, RpcCall { req: req, sent: 0, fd: fd, stage: 1, acc: "",
-                cbid: cbid, at: async.now_ms() + 8000, name: name, addr: c.addr, t0: t0, size: body.len, slot: -1 })
+                cbid: cbid, at: async.now_ms() + 8000, name: "{{name}}", addr: "{{c.addr}}", t0: t0, size: body.len, slot: -1 })
             async.io_open()
             return
         }
@@ -3856,7 +3856,7 @@ fn call_async(c: Client, name: string, body: &string, cb: fn(string)) {
     let slot = net.fetch_start(path, framed, fetch_sync)
     if slot >= 0 {
         push(acalls, RpcCall { req: "", sent: 0, fd: -1, stage: 4, acc: "",
-            cbid: cbid, at: async.now_ms() + i64(FETCH_TIMEOUT_MS), name: name, addr: c.addr, t0: t0, size: body.len, slot: slot })
+            cbid: cbid, at: async.now_ms() + i64(FETCH_TIMEOUT_MS), name: "{{name}}", addr: "{{c.addr}}", t0: t0, size: body.len, slot: slot })
         async.io_open()
         return
     }
@@ -4215,7 +4215,7 @@ const WATCH_WAKE_MS: int = 100
 /** *tick; `on_end` runs once when the stream closes or cannot open. Native: */
 /** *one socket, read per frame. Wasm: the loader's streaming XHR, same-origin */
 /** *for `http.client("")`. */
-fn watch(c: Client, name: string, body: &string, on_msg: fn(string), on_end: fn()) {
+fn watch(c: &Client, name: &string, body: &string, on_msg: fn(string), on_end: fn()) {
     let t0 = async.now_ms()
     let path = name_to_path(name)
     if path.len == 0 {
@@ -4238,8 +4238,8 @@ fn watch(c: Client, name: string, body: &string, on_msg: fn(string), on_end: fn(
         let fd = net.tcp_nb_connect(hp.host, hp.port)
         if fd >= 0 {
             push(watch_calls, WatchCall { req: client_post(hp.host, hp.port, path, framed), sent: 0, fd: fd,
-                stage: 1, acc: "", on_msg: on_msg, on_end: on_end, at: async.now_ms() + 8000, name: name,
-                addr: c.addr, t0: t0, msgs: 0, slot: -1 })
+                stage: 1, acc: "", on_msg: on_msg, on_end: on_end, at: async.now_ms() + 8000, name: "{{name}}",
+                addr: "{{c.addr}}", t0: t0, msgs: 0, slot: -1 })
             async.io_open()
             return
         }
@@ -4247,7 +4247,7 @@ fn watch(c: Client, name: string, body: &string, on_msg: fn(string), on_end: fn(
     let slot = net.stream_open(path, framed)
     if slot >= 0 {
         push(watch_calls, WatchCall { req: "", sent: 0, fd: -1, stage: 6, acc: "", on_msg: on_msg,
-            on_end: on_end, at: 0, name: name, addr: c.addr, t0: t0, msgs: 0, slot: slot })
+            on_end: on_end, at: 0, name: "{{name}}", addr: "{{c.addr}}", t0: t0, msgs: 0, slot: slot })
         watch_wake()
         return
     }

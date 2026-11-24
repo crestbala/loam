@@ -16,7 +16,7 @@ struct Build {
     status: string
 }
 
-fn PageHead(kicker: string, title: string, lead: string) -> Node {
+fn PageHead(kicker: &string, title: &string, lead: &string) -> Node {
     return zui.Column(prose.HEAD_GAP) {
         zui.Overline(kicker)
         zui.Display(title)
@@ -25,7 +25,7 @@ fn PageHead(kicker: string, title: string, lead: string) -> Node {
 }
 
 /** *One section: a header, the live demo, then the code. */
-fn Section(kicker: string, title: string, lead: string, demo: fn(), code: []string) -> Node {
+fn Section(kicker: &string, title: &string, lead: &string, demo: fn(), code: []string) -> Node {
     let lines = zeus.signal(code)
     return zui.Column(prose.BLOCK_GAP) {
         zui.SectionHeader(kicker, title, lead)
@@ -47,7 +47,7 @@ fn joined(items: &[]string) -> string {
     if items.len == 0 {
         return "none"
     }
-    let mut out = items[0]
+    let mut out = "{{items[0]}}"
     for i in 1..items.len {
         out = "{{out}}, {{items[i]}}"
     }
@@ -336,7 +336,7 @@ fn many_builds() -> []Build {
         push(out, Build {
             id: "#{{i + 1}}",
             branch: "feat/{{i % 40}}",
-            status: states[i % states.len],
+            status: "{{states[i % states.len]}}",
         })
     }
     return out
@@ -515,7 +515,7 @@ fn Navigation() -> Node {
     let last = zeus.signal("Nothing yet")
     let labels = [3]string { "Duplicate", "Archive", "Delete" }
     fn picked(i: int) {
-        last.set(labels[i])
+        last.set("{{labels[i]}}")
     }
     // Two menus run the one handler: shared by id.
     let pick_id = zeus.share_pick(result.some(picked))
@@ -623,7 +623,7 @@ fn Overlays() -> Node {
     let past = zeus.signal([]Notice {})
     let last = zeus.signal("Nothing yet")
     let command_labels = [4]string { "New project", "Open recent", "Toggle theme", "Go to playground" }
-    let row_labels = [2]string { "Rename", "Delete" }
+    let row_labels = zeus.signal([]string { "Rename", "Delete" })
     return zui.Column(prose.SECTION_GAP) {
         PageHead(
             "Components",
@@ -682,7 +682,7 @@ fn Overlays() -> Node {
             "Context menu",
             "Right-click the panel. The same rows as a dropdown, opened at the pointer.",
             fn() {
-                zui.ContextMenu(items = context_rows(), on_select = fn(i: int) => last.set(row_labels[i])) {
+                zui.ContextMenu(items = context_rows(), on_select = fn(i: int) => last.set("{{row_labels.peek()[i]}}")) {
                     zeus.Box(style = Style(
                         height = px(72),
                         width = pct(100),
@@ -744,7 +744,7 @@ fn Overlays() -> Node {
         zui.CommandPalette(
             palette,
             palette_commands(),
-            on_select = fn(i: int) => last.set(command_labels[i]),
+            on_select = fn(i: int) => last.set("{{command_labels[i]}}"),
         )
         zui.Sheet(sheet, title = "Filters") {
             zui.Body("A bottom sheet with a grip. It slides up from the bottom edge.")

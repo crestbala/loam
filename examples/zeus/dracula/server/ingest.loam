@@ -77,7 +77,7 @@ fn amfi_day(s: string) -> string {
     return ""
 }
 
-fn seen(codes: &[]string, code: string) -> bool {
+fn seen(codes: &[]string, code: &string) -> bool {
     let mut i = 0
     while i < codes.len {
         if codes[i] == code {
@@ -89,7 +89,7 @@ fn seen(codes: &[]string, code: string) -> bool {
 }
 
 /** *Parse `text` and merge it into the cache at `root`. */
-fn apply(root: string, text: string, url: string, stamp: string) -> Report {
+fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
     if store.ensure(root) != 0 {
         return report_err("cannot create cache")
     }
@@ -122,7 +122,7 @@ fn apply(root: string, text: string, url: string, stamp: string) -> Report {
             }
             if found < 0 {
                 found = uniq.len
-                push(uniq, sh.codes[i])
+                push(uniq, "{{sh.codes[i]}}")
             }
             push(ids, i64(found))
         }
@@ -157,7 +157,7 @@ fn apply(root: string, text: string, url: string, stamp: string) -> Report {
     while p < order.len {
         let row0 = int(order[p])
         let gid = ids[row0]
-        let code = sh.codes[row0]
+        let code = &sh.codes[row0]
         let mut ser = store.series(root, code)
         let mut prev_date = 0
         let mut prev_nav = i64(0)
@@ -169,7 +169,7 @@ fn apply(root: string, text: string, url: string, stamp: string) -> Report {
         let mut at = store.find_code(cat, code)
         let mut prev_name = ""
         if at >= 0 {
-            prev_name = cat.names[at]
+            prev_name = "{{cat.names[at]}}"
         }
         let mut added = 0
         while p < order.len {
@@ -179,7 +179,7 @@ fn apply(root: string, text: string, url: string, stamp: string) -> Report {
             }
             let ymd = sh.dates[row]
             let nav = sh.navs[row]
-            let name = sh.names[row]
+            let name = "{{sh.names[row]}}"
             let v = validate.review(prev_date, prev_nav, prev_name, ymd, nav, name)
             if v.accept == 1 {
                 push(ser.dates, ymd)
@@ -187,14 +187,14 @@ fn apply(root: string, text: string, url: string, stamp: string) -> Report {
                 push(ser.syncs, id)
                 prev_date = ymd
                 prev_nav = nav
-                prev_name = name
+                prev_name = "{{name}}"
                 added = added + 1
                 accepted = accepted + 1
                 if at < 0 {
-                    push(cat.codes, code)
+                    push(cat.codes, "{{code}}")
                     push(cat.names, name)
-                    push(cat.isin_g, sh.isin_g[row])
-                    push(cat.isin_d, sh.isin_d[row])
+                    push(cat.isin_g, "{{sh.isin_g[row]}}")
+                    push(cat.isin_d, "{{sh.isin_d[row]}}")
                     push(cat.dormant, 0)
                     push(cat.last_seen, ymd)
                     push(cat.gap_from, 0)
@@ -202,8 +202,8 @@ fn apply(root: string, text: string, url: string, stamp: string) -> Report {
                     at = cat.codes.len - 1
                 } else {
                     cat.names[at] = name
-                    cat.isin_g[at] = sh.isin_g[row]
-                    cat.isin_d[at] = sh.isin_d[row]
+                    cat.isin_g[at] = "{{sh.isin_g[row]}}"
+                    cat.isin_d[at] = "{{sh.isin_d[row]}}"
                     cat.dormant[at] = 0
                     cat.last_seen[at] = ymd
                 }
@@ -280,7 +280,7 @@ struct Span {
     to: []int
 }
 
-fn ymd_of(s: string) -> int {
+fn ymd_of(s: &string) -> int {
     let iso = date.parse_iso(s)
     if date.is_valid(iso) {
         return iso

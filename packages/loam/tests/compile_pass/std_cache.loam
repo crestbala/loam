@@ -6,7 +6,7 @@ import "std:sys"
 import "std:kv"
 import "zeus:cache"
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if !ok {
         fmt.println("FAIL", what)
         sys.exit(1)
@@ -23,13 +23,13 @@ fn produce() -> string {
 fn main() {
     let path = "packages/loam/tests/tmp/cache_test.dat"
     sys.write_file(path, "")
-    let c = cache.open_path(path)
+    let c = cache.open_path("{{path}}")
 
     let k = cache.key("/post/:slug", "abc")
     must(fmt.eq(k, "/post/:slug?abc"), "key shape")
     must(cache.get(c, k, 60).fresh == 0, "missing is not fresh")
 
-    cache.put(c, k, "v1")
+    cache.put(c, "{{k}}", "v1")
     let e = cache.get(c, k, 60)
     must(e.fresh == 1, "fresh within ttl")
     must(fmt.eq(e.val, "v1"), "value round-trips")

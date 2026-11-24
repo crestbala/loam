@@ -13,17 +13,17 @@ struct Item {
 }
 
 fn cells(item: &Item) -> []string {
-    return []string { item.label, item.value }
+    return []string { "{{item.label}}", "{{item.value}}" }
 }
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if !ok {
         fmt.println("FAIL", what)
         sys.exit(1)
     }
 }
 
-fn y(label: string) -> int {
+fn y(label: &string) -> int {
     return zeus.node_y(zeus.engine_find_text(label))
 }
 

@@ -17,7 +17,7 @@ const LIMIT: string = "0.84"
 /** *Loudness the limiter takes off a typical take, given back in the gain. */
 const LIMIT_LOSS: string = "0.4"
 
-fn q(s: string) -> string {
+fn q(s: &string) -> string {
     return str.shell_quote(s)
 }
 
@@ -37,39 +37,39 @@ fn mp3_ready() -> bool {
     return str.trim(out) != "" && str.trim(out) != "0"
 }
 
-fn src_wav(dir: string, i: int) -> string {
+fn src_wav(dir: &string, i: int) -> string {
     return "{{dir}}/src{{i}}.wav"
 }
 
-fn env_raw(dir: string, i: int) -> string {
+fn env_raw(dir: &string, i: int) -> string {
     return "{{dir}}/env{{i}}.raw"
 }
 
-fn pcm_raw(dir: string, i: int) -> string {
+fn pcm_raw(dir: &string, i: int) -> string {
     return "{{dir}}/pcm{{i}}.raw"
 }
 
-fn info_txt(dir: string, i: int) -> string {
+fn info_txt(dir: &string, i: int) -> string {
     return "{{dir}}/info{{i}}.txt"
 }
 
-fn voice_map(dir: string, i: int) -> string {
+fn voice_map(dir: &string, i: int) -> string {
     return "{{dir}}/voice{{i}}.map"
 }
 
-fn split_wav(dir: string, i: int) -> string {
+fn split_wav(dir: &string, i: int) -> string {
     return "{{dir}}/music{{i}}.wav"
 }
 
 /** *The 100 Hz three-band envelope: absolute value first, so a transient */
 /** *that swings both ways is not averaged away. */
-fn env_band(filters: string) -> string {
+fn env_band(filters: &string) -> string {
     return "{{filters}}aeval=abs(val(0)),aresample=100:resampler=swr:filter_size=32:phase_shift=6,aformat=sample_fmts=s16:sample_rates=100:channel_layouts=mono"
 }
 
 /** *One recording: 48 kHz stereo WAV (first 8 minutes), the envelope, a */
 /** *5512 Hz mono copy for the key, and `channels`, `ms`, `lufs` in info. */
-fn decode_one(dir: string, i: int, path: string) -> []string {
+fn decode_one(dir: &string, i: int, path: &string) -> []string {
     let in_q = q(path)
     let wav = q(src_wav(dir, i))
     let env = q(env_raw(dir, i))
@@ -110,7 +110,7 @@ fn decode_one(dir: string, i: int, path: string) -> []string {
 }
 
 /** *Decode every recording, three at a time, then touch `decode.done`. */
-fn decode_script(dir: string, paths: &[]string) -> string {
+fn decode_script(dir: &string, paths: &[]string) -> string {
     let log = q("{{dir}}/log.txt")
     let done = q("{{dir}}/decode.done")
     let fail = q("{{dir}}/decode.fail")
@@ -124,7 +124,7 @@ fn decode_script(dir: string, paths: &[]string) -> string {
     for i in 0..paths.len {
         let one = decode_one(dir, i, paths[i])
         for k in 0..one.len {
-            push(lines, one[k])
+            push(lines, "{{one[k]}}")
         }
         if i % 3 == 2 {
             push(lines, "wait")
@@ -137,7 +137,7 @@ fn decode_script(dir: string, paths: &[]string) -> string {
 }
 
 /** *`info{i}.txt` → [channels, ms, centi-LUFS]. Missing values are 0. */
-fn read_info(dir: string, i: int) -> []int {
+fn read_info(dir: &string, i: int) -> []int {
     let text = sys.read_file(info_txt(dir, i))
     let lines = str.split(text, "\n")
     let mut ch = 0
@@ -146,7 +146,7 @@ fn read_info(dir: string, i: int) -> []int {
     for k in 0..lines.len {
         let parts = str.split(str.trim(lines[k]), " ")
         if parts.len >= 2 {
-            let v = parts[1]
+            let v = &parts[1]
             if parts[0] == "channels" {
                 ch = whole(v)
             } else if parts[0] == "ms" {
@@ -161,7 +161,7 @@ fn read_info(dir: string, i: int) -> []int {
 }
 
 /** *The leading digits of `s` as an int (0 when there are none). */
-fn whole(s: string) -> int {
+fn whole(s: &string) -> int {
     let t = str.trim(s)
     let mut v = 0
     for i in 0..t.len {
@@ -177,7 +177,7 @@ fn whole(s: string) -> int {
 /** *Premaster from `graph.txt`, two-pass loudness to −14 LUFS, 24-bit WAV */
 /** *at `out`, a waveform overview at `peaks`, then `out.done`. */
 /** *`progress.txt` follows the render; `stage.txt` says which pass runs. */
-fn render_script(dir: string, inputs: &[]string, out: string, peaks: string) -> string {
+fn render_script(dir: &string, inputs: &[]string, out: &string, peaks: &string) -> string {
     let mut ins = []string {}
     for i in 0..inputs.len {
         push(ins, "-i {{q(inputs[i])}}")
@@ -254,7 +254,7 @@ fn render_script(dir: string, inputs: &[]string, out: string, peaks: string) -> 
 
 /** *Copy or encode the take to `dest`, then `dest.done`. `format` is */
 /** *"wav", "m4a", or "mp3". */
-fn export_script(take: string, dest: string, format: string) -> string {
+fn export_script(take: &string, dest: &string, format: &string) -> string {
     let in_q = q(take)
     let tmp = q("{{dest}}.part")
     let out_q = q(dest)
@@ -276,18 +276,18 @@ fn export_script(take: string, dest: string, format: string) -> string {
 }
 
 /** *Run a script in the background, detached from the app. */
-fn launch(script: string) {
+fn launch(script: &string) {
     sys.exec("nohup sh {{q(script)}} >/dev/null 2>&1 &")
 }
 
 /** *The last line of `log.txt`, for an error message. */
-fn last_log(dir: string, fallback: string) -> string {
+fn last_log(dir: &string, fallback: string) -> string {
     let text = str.trim(sys.read_file("{{dir}}/log.txt"))
     if text.len == 0 {
         return fallback
     }
     let i = str.last_index_of_byte(text, 10)
-    let mut line = text
+    let mut line = "{{text}}"
     if i >= 0 && i + 1 < text.len {
         line = str.slice(text, i + 1, text.len)
     }
@@ -298,7 +298,7 @@ fn last_log(dir: string, fallback: string) -> string {
 }
 
 /** *Render progress 0..100 from `stage.txt` and ffmpeg's `progress.txt`. */
-fn progress(dir: string, total_ms: int) -> int {
+fn progress(dir: &string, total_ms: int) -> int {
     let st = str.trim(sys.read_file("{{dir}}/stage.txt"))
     if st == "2" {
         return 82
@@ -331,7 +331,7 @@ fn progress(dir: string, total_ms: int) -> int {
     return pct
 }
 
-fn last_index(s: string, needle: string) -> int {
+fn last_index(s: &string, needle: &string) -> int {
     let n = needle.len
     let mut i = s.len - n
     while i >= 0 {

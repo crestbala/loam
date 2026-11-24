@@ -17,9 +17,7 @@ import "num.loam" as num
 const RATE: int = 5512
 const FRAME: int = 2048
 
-fn names() -> []string {
-    return []string { "C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B" }
-}
+let NAMES: []string = []string { "C", "C♯", "D", "E♭", "E", "F", "F♯", "G", "A♭", "A", "B♭", "B" }
 
 struct Tonality {
     /** *Pitch class of the tonic, 0 is C. -1 when there is no tonal centre. */
@@ -45,14 +43,14 @@ fn name(k: Tonality) -> string {
     if k.tonic < 0 || k.tonic > 11 {
         return "—"
     }
-    let t = names()[k.tonic]
+    let t = &NAMES[k.tonic]
     if k.minor {
         return "{{t}}m"
     }
-    return t
+    return "{{t}}"
 }
 
-fn sample_at(b: string, i: int) -> f64 {
+fn sample_at(b: &string, i: int) -> f64 {
     let u = b[i * 2] + b[i * 2 + 1] * 256
     if u >= 32768 {
         return f64(u - 65536)
@@ -178,17 +176,17 @@ const GATE_DB: f64 = 40.0
 
 /** *Chroma of every FRAME of the copy, back to back: twelve values a frame, */
 /** *each frame scaled to its own peak. A near-silent frame is all zero. */
-fn chroma_frames(pcm: string) -> []f64 {
+fn chroma_frames(pcm: &string) -> []f64 {
     return goertzel_frames(pcm, CHORD_LOW, CHORD_HIGH)
 }
 
 /** *The same frames over the bass register only. */
-fn bass_frames(pcm: string) -> []f64 {
+fn bass_frames(pcm: &string) -> []f64 {
     return goertzel_frames(pcm, BASS_LOW, BASS_HIGH)
 }
 
 /** *Energy of each windowed frame. */
-fn frame_energy(pcm: string, win: &[]f64) -> []f64 {
+fn frame_energy(pcm: &string, win: &[]f64) -> []f64 {
     let n = pcm.len / 2
     let frames = n / FRAME
     let mut out = []f64 {}
@@ -248,7 +246,7 @@ fn gate_of(energy: &[]f64) -> f64 {
 
 /** *Goertzel magnitudes of every semitone `low..high` over each FRAME, */
 /** *folded into twelve pitch classes and scaled to the frame's peak. */
-fn goertzel_frames(pcm: string, low: int, high: int) -> []f64 {
+fn goertzel_frames(pcm: &string, low: int, high: int) -> []f64 {
     let mut out = []f64 {}
     let n = pcm.len / 2
     let frames = n / FRAME
@@ -380,11 +378,11 @@ fn chord_name(c: int) -> string {
     if c < 0 {
         return "—"
     }
-    let r = names()[chord_root(c)]
+    let r = &NAMES[chord_root(c)]
     if chord_minor(c) {
         return "{{r}}m"
     }
-    return r
+    return "{{r}}"
 }
 
 /** *Pitch classes of the triad: root, third, fifth. */

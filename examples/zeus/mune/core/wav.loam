@@ -43,7 +43,7 @@ fn push32(b: &mut []int, v: int) {
 }
 
 /** *16-bit mono PCM. `0` when the file was written. */
-fn write_mono(path: string, rate: int, samples: []int) -> int {
+fn write_mono(path: &string, rate: int, samples: []int) -> int {
     let mut rate_v = rate
     if rate_v <= 0 {
         rate_v = 48000
@@ -84,21 +84,21 @@ fn write_mono(path: string, rate: int, samples: []int) -> int {
     return sys.write_file(path, string_from_bytes(b))
 }
 
-fn u16at(b: string, i: int) -> int {
+fn u16at(b: &string, i: int) -> int {
     if i < 0 || i + 1 >= b.len {
         return 0
     }
     return b[i] + b[i + 1] * 256
 }
 
-fn u32at(b: string, i: int) -> int {
+fn u32at(b: &string, i: int) -> int {
     if i < 0 || i + 3 >= b.len {
         return 0
     }
     return b[i] + b[i + 1] * 256 + b[i + 2] * 65536 + b[i + 3] * 16777216
 }
 
-fn sample_at(b: string, i: int, bits: int) -> int {
+fn sample_at(b: &string, i: int, bits: int) -> int {
     if bits == 24 {
         if i + 2 >= b.len {
             return 0
@@ -117,7 +117,7 @@ fn sample_at(b: string, i: int, bits: int) -> int {
 }
 
 /** *Header, rate, channels, bit depth, duration, and mean absolute sample. */
-fn inspect(path: string) -> WavInfo {
+fn inspect(path: &string) -> WavInfo {
     let b = sys.read_file(path)
     if b.len < 44 {
         return no_wav()

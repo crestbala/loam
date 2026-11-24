@@ -1,0 +1,4 @@
+// An element of a fixed array is never a bare fixed array: wrap it in a struct.
+fn main() {
+    let m = [2][2]int { [2]int { 1, 2 }, [2]int { 3, 4 } }
+}

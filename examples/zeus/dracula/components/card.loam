@@ -4,7 +4,7 @@
 import "zeus"
 import "zui"
 
-fn Card(text: string) -> Node {
+fn Card(text: &string) -> Node {
     return zeus.Box(style = Style(gap = 4, padding = 12, background = "#FFFFFF")) {
         zui.Body(text)
     }

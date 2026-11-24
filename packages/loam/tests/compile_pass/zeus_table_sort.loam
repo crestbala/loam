@@ -14,10 +14,10 @@ struct Job {
 }
 
 fn cells(j: &Job) -> []string {
-    return []string { j.name, "{{j.qty}}" }
+    return []string { "{{j.name}}", "{{j.qty}}" }
 }
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if !ok {
         fmt.println("FAIL", what)
         sys.exit(1)
@@ -31,7 +31,7 @@ fn JobRow(i: int, j: Job) -> Node {
     }
 }
 
-fn y(label: string) -> int {
+fn y(label: &string) -> int {
     return zeus.node_y(zeus.engine_find_text(label))
 }
 

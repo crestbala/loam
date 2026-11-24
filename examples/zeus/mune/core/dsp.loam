@@ -173,7 +173,7 @@ fn push_le(b: &mut []int, v: int, bytes: int) {
 
 /** *24-bit mono WAV of `buf` times `gain`, clipped to full scale. `0` when */
 /** *the file was written. */
-fn write_wav(path: string, buf: []f64, gain: f64) -> int {
+fn write_wav(path: &string, buf: []f64, gain: f64) -> int {
     let n = buf.len
     let data_n = n * 3
     let mut b = []int {}

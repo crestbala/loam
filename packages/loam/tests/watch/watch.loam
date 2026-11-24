@@ -17,7 +17,7 @@ import "std:sys"
 /** *A directory no reload watches: build output and caches live inside a watched */
 /** *root, so watching them would rebuild forever. The same list `zeli fmt` walks */
 /** *with, which is what keeps "the sources" one idea across the commands. */
-fn skip_dir(name: string) -> bool {
+fn skip_dir(name: &string) -> bool {
     if name == "build" {
         return true
     }
@@ -30,14 +30,14 @@ fn skip_dir(name: string) -> bool {
     return false
 }
 
-fn is_dot(name: string) -> bool {
+fn is_dot(name: &string) -> bool {
     if name.len == 0 {
         return false
     }
     return name[0] == 46 /* . */
 }
 
-fn ends_with(s: string, suffix: string) -> bool {
+fn ends_with(s: &string, suffix: &string) -> bool {
     if suffix.len > s.len {
         return false
     }
@@ -50,13 +50,13 @@ fn ends_with(s: string, suffix: string) -> bool {
     return true
 }
 
-fn under(dir: string, name: string) -> string {
+fn under(dir: &string, name: &string) -> string {
     return "{{dir}}/{{name}}"
 }
 
 /** *`a` with `b` after it. This probe stands alone — it imports nothing from the */
 /** *CLI — so it carries the one string join it needs. */
-fn cat(a: string, b: string) -> string {
+fn cat(a: &string, b: &string) -> string {
     let mut x = []int {}
     for i in 0..a.len {
         push(x, a[i])
@@ -69,18 +69,18 @@ fn cat(a: string, b: string) -> string {
 
 /** *Append `s` to `p`: read, join, write. There is no append in `std:sys`, and a */
 /** *probe that needs one can afford the copy. */
-fn append_file(p: string, s: string) {
+fn append_file(p: &string, s: &string) {
     sys.write_file(p, cat(sys.read_file(p), s))
 }
 
 /** *The `.loam` files directly in `dir`, skipping what a walk never enters. A */
 /** *directory event names only the directory, so this is what turns one back into */
 /** *the file that appeared or went away — the half a file watch cannot see. */
-fn sources_in(dir: string) -> []string {
+fn sources_in(dir: &string) -> []string {
     let mut out = []string {}
     let entries = sys.list_dir(dir)
     for i in 0..entries.len {
-        let name = entries[i]
+        let name = &entries[i]
         if is_dot(name) || skip_dir(name) {
             continue
         }
@@ -100,13 +100,13 @@ fn sources_in(dir: string) -> []string {
 fn path_of(id: int, paths: &[]string, ids: &[]int) -> string {
     for i in 0..ids.len {
         if ids[i] == id {
-            return paths[i]
+            return "{{paths[i]}}"
         }
     }
     return ""
 }
 
-fn already(hits: &[]string, p: string) -> int {
+fn already(hits: &[]string, p: &string) -> int {
     for i in 0..hits.len {
         if hits[i] == p {
             return 1
@@ -124,11 +124,7 @@ fn meaning(root_id: int, id: int, paths: &[]string, ids: &[]int) -> []string {
         return out
     }
     if id == root_id {
-        let names = sources_in(p)
-        for i in 0..names.len {
-            push(out, names[i])
-        }
-        return out
+        return sources_in(p)
     }
     push(out, p)
     return out
@@ -136,14 +132,14 @@ fn meaning(root_id: int, id: int, paths: &[]string, ids: &[]int) -> []string {
 
 /** *Wait for a burst and print what it named. `wait_ms` is bounded rather than */
 /** *zero because the kernel updates the knote, not the write. */
-fn report(h: int, root_id: int, paths: &[]string, ids: &[]int, label: string, wait_ms: int) {
+fn report(h: int, root_id: int, paths: &[]string, ids: &[]int, label: &string, wait_ms: int) {
     let mut hits = []string {}
     let mut ev = sys.watch_next(h, wait_ms)
     while ev != 0 {
         let names = meaning(root_id, ev, paths, ids)
         for i in 0..names.len {
             if already(hits, names[i]) == 0 {
-                push(hits, names[i])
+                push(hits, "{{names[i]}}")
             }
         }
         ev = sys.watch_next(h, 0)
@@ -187,7 +183,7 @@ fn main() {
         fmt.println("could not watch", root)
         sys.exit(1)
     }
-    let mut paths = []string { root }
+    let mut paths = []string { "{{root}}" }
     let mut ids = []int { root_id }
     let files = sources_in(root)
     for i in 0..files.len {
@@ -196,7 +192,7 @@ fn main() {
             fmt.println("could not watch", files[i])
             sys.exit(1)
         }
-        push(paths, files[i])
+        push(paths, "{{files[i]}}")
         push(ids, id)
     }
     fmt.println("armed", paths.len)

@@ -9,14 +9,14 @@ import "std:sys"
 import "zeus"
 import "zui"
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if !ok {
         fmt.println("FAIL", what)
         sys.exit(1)
     }
 }
 
-fn split(s: string, sep: int) -> []string {
+fn split(s: &string, sep: int) -> []string {
     let mut out = []string {}
     let mut cur = []int {}
     for i in 0..s.len {
@@ -31,7 +31,7 @@ fn split(s: string, sep: int) -> []string {
     return out
 }
 
-fn to_int(s: string) -> int {
+fn to_int(s: &string) -> int {
     let mut v = 0
     for i in 0..s.len {
         if s[i] >= 48 && s[i] <= 57 {
@@ -43,18 +43,18 @@ fn to_int(s: string) -> int {
 
 // Column `col` of the first line whose role is `role` and label `label`
 // ("" when there is none).
-fn field(dump: string, role: string, label: string, col: int) -> string {
+fn field(dump: &string, role: &string, label: &string, col: int) -> string {
     let lines = split(dump, 10)
     for i in 0..lines.len {
         let parts = split(lines[i], 9)
         if parts.len >= 9 && fmt.eq(parts[1], role) && fmt.eq(parts[2], label) {
-            return parts[col]
+            return "{{parts[col]}}"
         }
     }
     return ""
 }
 
-fn count(dump: string, role: string, label: string) -> int {
+fn count(dump: &string, role: &string, label: &string) -> int {
     let lines = split(dump, 10)
     let mut n = 0
     for i in 0..lines.len {
@@ -66,7 +66,7 @@ fn count(dump: string, role: string, label: string) -> int {
     return n
 }
 
-fn state(role: string, label: string) -> int {
+fn state(role: &string, label: &string) -> int {
     return to_int(field(zeus.engine_a11y_dump(), role, label, 8))
 }
 

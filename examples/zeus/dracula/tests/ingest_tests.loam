@@ -9,21 +9,21 @@ import "std:sys"
 import "../server/ingest.loam"
 import "../server/store.loam"
 
-fn fresh(name: string) -> string {
+fn fresh(name: &string) -> string {
     let p = "/tmp/{{name}}"
     sys.remove_path(p)
     sys.mkdir(p)
     return p
 }
 
-fn done(p: string) {
+fn done(p: &string) {
     sys.remove_path(p)
 }
 
-fn has_reason(lines: &[]string, reason: string) -> bool {
+fn has_reason(lines: &[]string, reason: &string) -> bool {
     let mut i = 0
     while i < lines.len {
-        let line = lines[i]
+        let line = &lines[i]
         if line.len >= reason.len {
             let mut k = 0
             let start = line.len - reason.len

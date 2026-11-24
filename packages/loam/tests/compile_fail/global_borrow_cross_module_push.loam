@@ -4,7 +4,9 @@ import "../mod/item_store.loam"
 
 fn main() {
     item_store.add_item(1)
+    item_store.add_item(2)
+    let last = pop(item_store.ITEMS)
     let first = &item_store.ITEMS[0]
-    push(item_store.ITEMS, item_store.ITEMS[0])
+    push(item_store.ITEMS, last)
     fmt.println(first.value)
 }

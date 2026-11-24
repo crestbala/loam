@@ -2,6 +2,6 @@
 
 import "zeus"
 
-fn Error(msg: string) -> Node {
+fn Error(msg: &string) -> Node {
     return zeus.Text("something went wrong")
 }

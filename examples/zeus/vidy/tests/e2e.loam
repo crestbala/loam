@@ -19,7 +19,7 @@ const ESC: int = 27
 
 let mut steps: int = 0
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL {{what}}")
     sys.exit(1)
 }
@@ -36,20 +36,20 @@ fn press(key: int) {
     frames()
 }
 
-fn click(label: string) {
+fn click(label: &string) {
     if zeus.engine_click_text(label) == 0 {
         fail("nothing to click labelled '{{label}}'")
     }
     frames()
 }
 
-fn shows(label: string) {
+fn shows(label: &string) {
     if !zeus.text_visible(label) {
         fail("'{{label}}' is not on screen")
     }
 }
 
-fn hides(label: string) {
+fn hides(label: &string) {
     if zeus.text_visible(label) {
         fail("'{{label}}' is still on screen")
     }
@@ -62,7 +62,7 @@ fn one_frame(w: int, h: int) {
 }
 
 /** *The video image's laid-out rect, as painted this frame. */
-fn picture_is(what: string, x: int, y: int, w: int, h: int) {
+fn picture_is(what: &string, x: int, y: int, w: int, h: int) {
     let id = zeus.engine_find_text("Video")
     if id <= 0 {
         fail("{{what}}: no video image")
@@ -88,13 +88,13 @@ fn bar_title(bar: int) -> int {
     return 0
 }
 
-fn check(what: string, ok: bool) {
+fn check(what: &string, ok: bool) {
     if !ok {
         fail(what)
     }
 }
 
-fn step(name: string) {
+fn step(name: &string) {
     steps += 1
     fmt.println("ok   {{name}}")
 }

@@ -19,6 +19,7 @@
 // never blocks on a transfer, and Cancel kills the whole group at once.
 
 import "std:async"
+import "std:list"
 import "std:log"
 import "std:str"
 import "std:sys"
@@ -91,7 +92,7 @@ let mut has_ffmpeg: bool = false
 /** *Distinct names for aria2c page fetches (curl's TLS is refused by some hosts). */
 let mut fetch_seq: int = 0
 
-fn have(name: string) -> bool {
+fn have(name: &string) -> bool {
     let out = sys.exec("{{PFX}}command -v {{name}} 2>/dev/null")
     return str.trim(out) != ""
 }
@@ -132,14 +133,14 @@ fn out_dir() -> string {
     return "{{home}}/Downloads/Vidget"
 }
 
-fn q(s: string) -> string {
+fn q(s: &string) -> string {
     return str.shell_quote(s)
 }
 
 /** *GET `url` via aria2c into a temp file. Used when curl's TLS stack is reset */
 /** *before any bytes (Apple SecureTransport against some nginx hosts). The body */
 /** *is dropped when it is over 8 MB so a mis-aimed fetch cannot become a video. */
-fn fetch_via_aria(url: string, secs: int) -> string {
+fn fetch_via_aria(url: &string, secs: int) -> string {
     fetch_seq += 1
     let dir = "{{out_dir()}}/.vidget"
     sys.mkdir(dir)
@@ -160,7 +161,7 @@ fn fetch_via_aria(url: string, secs: int) -> string {
 }
 
 /** *GET `url` as text (pages, playlists, bundles), capped at 8 MB and `secs`. */
-fn fetch_for(url: string, secs: int) -> string {
+fn fetch_for(url: &string, secs: int) -> string {
     detect()
     let via = sys.exec(
         "curl -sL --compressed --connect-timeout 4 --max-time {{secs}} --max-filesize 8000000 -A {{q(UA)}} {{q(url)}} 2>/dev/null",
@@ -171,7 +172,7 @@ fn fetch_for(url: string, secs: int) -> string {
     return fetch_via_aria(url, secs)
 }
 
-fn fetch(url: string) -> string {
+fn fetch(url: &string) -> string {
     return fetch_for(url, 8)
 }
 
@@ -192,7 +193,7 @@ let mut thumb_seq: int = 0
 /** *The slot the next new link overwrites once the cache is full. */
 let mut cache_next: int = 0
 
-fn cache_find(url: string) -> int {
+fn cache_find(url: &string) -> int {
     for i in 0..cache_urls.len {
         if cache_urls[i] == url {
             return i
@@ -230,15 +231,15 @@ fn cache_put(url: string, r: ProbeResp, preview: string) {
 fn copy_probe(r: &ProbeResp) -> ProbeResp {
     let mut formats = []string {}
     for i in 0..r.formats.len {
-        push(formats, r.formats[i])
+        push(formats, "{{r.formats[i]}}")
     }
     let mut labels = []string {}
     for i in 0..r.labels.len {
-        push(labels, r.labels[i])
+        push(labels, "{{r.labels[i]}}")
     }
     return ProbeResp {
-        ok: r.ok, error: r.error, kind: r.kind, title: r.title, description: r.description,
-        thumbnail: r.thumbnail, duration: r.duration, site: r.site, formats: formats,
+        ok: r.ok, error: "{{r.error}}", kind: r.kind, title: "{{r.title}}", description: "{{r.description}}",
+        thumbnail: "{{r.thumbnail}}", duration: r.duration, site: "{{r.site}}", formats: formats,
         labels: labels,
     }
 }
@@ -251,7 +252,7 @@ fn empty_probe(err: string) -> ProbeResp {
 }
 
 /** *Classify by extension alone; `kind_page` also means "unknown". */
-fn kind_of_url(url: string) -> int {
+fn kind_of_url(url: &string) -> int {
     let e = values.url_ext(url)
     if e == "m3u8" || e == "mpd" {
         return api.kind_stream()
@@ -276,12 +277,12 @@ fn kind_of_url(url: string) -> int {
 
 /** *The value of the last `name:` header in a `curl -I -L` dump (redirects */
 /** *print one block each; the final block is the file's). */
-fn last_header(dump: string, name: string) -> string {
+fn last_header(dump: &string, name: &string) -> string {
     let ls = str.lines(dump)
     let want = str.to_lower(name)
     let mut v = ""
     for i in 0..ls.len {
-        let l = ls[i]
+        let l = &ls[i]
         let c = str.index_of(l, ":")
         if c > 0 && str.to_lower(str.slice(l, 0, c)) == want {
             v = str.trim(str.slice(l, c + 1, l.len))
@@ -291,7 +292,7 @@ fn last_header(dump: string, name: string) -> string {
 }
 
 /** *The kind by content type, else by extension. */
-fn head_kind(url: string, head: string) -> int {
+fn head_kind(url: &string, head: &string) -> int {
     let ctype = str.to_lower(last_header(head, "content-type"))
     if str.contains(ctype, "mpegurl") || str.contains(ctype, "dash+xml") {
         return api.kind_stream()
@@ -306,7 +307,7 @@ fn head_kind(url: string, head: string) -> int {
 }
 
 /** *HEAD, following redirects. */
-fn head(url: string) -> string {
+fn head(url: &string) -> string {
     return sys.exec(
         "curl -sIL --connect-timeout 3 --max-time 5 -A {{q(UA)}} {{q(url)}} 2>/dev/null",
     )
@@ -314,7 +315,7 @@ fn head(url: string) -> string {
 
 /** *Formats for an HLS URL: each variant, then each separate audio track. */
 /** *Returns the playlist to preview from ("" when unreadable). */
-fn add_hls(r: &mut ProbeResp, url: string, prefix: string) -> string {
+fn add_hls(r: &mut ProbeResp, url: &string, prefix: &string) -> string {
     let body = fetch(url)
     if !hls.is_playlist(body) {
         return ""
@@ -330,31 +331,31 @@ fn add_hls(r: &mut ProbeResp, url: string, prefix: string) -> string {
         } else {
             push(r.labels, "{{prefix}}Stream · {{l.segments}} segments")
         }
-        return url
+        return "{{url}}"
     }
     let m = hls.parse_master(body, url)
     for i in 0..m.variants.len {
-        let v = m.variants[i]
+        let v = &m.variants[i]
         let a = hls.audio_for(m, v)
         push(r.formats, "hls:{{v.url}} {{a}}")
         push(r.labels, "{{prefix}}{{hls.variant_label(v)}}")
     }
     for i in 0..m.audios.len {
-        let a = m.audios[i]
+        let a = &m.audios[i]
         push(r.formats, "audio:{{a.url}}")
         push(r.labels, "{{prefix}}Audio only · {{a.name}}")
     }
     if m.variants.len == 0 {
         return ""
     }
-    return m.variants[0].url
+    return "{{m.variants[0].url}}"
 }
 
 /** *What a URL holds and the formats it can be saved in, from the cache when */
 /** *it was probed before. The first format is always "" — "best" — so a paste */
 /** *can start before the user picks. The thumbnail may come later: see `thumb`. */
 /** *Logged under `engine`. */
-fn probe(url: string) -> ProbeResp {
+fn probe(url: &string) -> ProbeResp {
     let cached = cache_find(str.trim(url)) >= 0
     let r = probe_url(url)
     if cached {
@@ -380,7 +381,7 @@ fn kind_label(kind: int) -> string {
     return "page"
 }
 
-fn probe_url(url: string) -> ProbeResp {
+fn probe_url(url: &string) -> ProbeResp {
     detect()
     let u = str.trim(url)
     if !values.is_http_url(u) {
@@ -413,7 +414,7 @@ fn probe_url(url: string) -> ProbeResp {
         } else {
             push(r.labels, "Original file")
         }
-        cache_put(u, copy_probe(&r), u)
+        cache_put("{{u}}", copy_probe(&r), u)
         return r
     }
     if kind == api.kind_stream() {
@@ -421,7 +422,7 @@ fn probe_url(url: string) -> ProbeResp {
             r.ok = 1
             push(r.formats, "url:{{u}}")
             push(r.labels, "DASH stream (ffmpeg)")
-            cache_put(u, copy_probe(&r), u)
+            cache_put("{{u}}", copy_probe(&r), u)
             return r
         }
         let pl = add_hls(&mut r, u, "")
@@ -469,7 +470,7 @@ fn probe_url(url: string) -> ProbeResp {
         if i >= 12 {
             break
         }
-        let m = media[i]
+        let m = "{{media[i]}}"
         let file = values.url_file(m)
         if values.url_ext(m) == "m3u8" {
             r.kind = api.kind_stream()
@@ -494,7 +495,7 @@ fn probe_url(url: string) -> ProbeResp {
 /** *The preview frame and length for a probed URL. The first call starts a */
 /** *detached ffmpeg + ffprobe job and answers `ready = 0`; later calls answer */
 /** *from its files. A page with an `og:image` answers at once. */
-fn thumb(url: string) -> ThumbResp {
+fn thumb(url: &string) -> ThumbResp {
     detect()
     let u = str.trim(url)
     let c = cache_find(u)
@@ -503,16 +504,16 @@ fn thumb(url: string) -> ThumbResp {
     }
     let r = &cache_resps[c]
     if r.thumbnail != "" || cache_previews[c] == "" || !has_ffmpeg {
-        return ThumbResp { ready: 1, thumbnail: r.thumbnail, duration: r.duration }
+        return ThumbResp { ready: 1, thumbnail: "{{r.thumbnail}}", duration: r.duration }
     }
-    let media = cache_previews[c]
-    let mut dir = cache_thumb_dirs[c]
+    let media = &cache_previews[c]
+    let mut dir = "{{cache_thumb_dirs[c]}}"
     if dir == "" {
         thumb_seq += 1
         let stamp = str.trim(sys.exec("date +%s"))
         dir = "{{out_dir()}}/.vidget/thumb-{{thumb_seq}}-{{stamp}}"
         sys.mkdir(dir)
-        cache_thumb_dirs[c] = dir
+        cache_thumb_dirs[c] = "{{dir}}"
         let jpg = "{{dir}}/thumb"
         let dur = "{{dir}}/dur"
         let done = "{{dir}}/done"
@@ -539,7 +540,7 @@ fn thumb(url: string) -> ThumbResp {
         img = "data:image/jpeg;base64,{{b64}}"
     }
     // Keep it, so the next ask (and a re-probe) answers from memory.
-    cache_resps[c].thumbnail = img
+    cache_resps[c].thumbnail = "{{img}}"
     cache_resps[c].duration = duration
     cache_previews[c] = ""
     return ThumbResp { ready: 1, thumbnail: img, duration: duration }
@@ -551,14 +552,14 @@ fn fail_plan(err: string) -> Plan {
     return Plan { ok: false, error: err, kind: 0, media: "", video_pl: "", audio_pl: "", title: "" }
 }
 
-fn stream_plan(v: string, a: string) -> Plan {
+fn stream_plan(v: string, a: &string) -> Plan {
     return Plan {
         ok: true,
         error: "",
         kind: api.kind_stream(),
-        media: v,
+        media: "{{v}}",
         video_pl: v,
-        audio_pl: a,
+        audio_pl: "{{a}}",
         title: "",
     }
 }
@@ -578,7 +579,7 @@ fn direct_plan(m: string) -> Plan {
 /** *Turn a URL plus a `ProbeResp.formats` id into the concrete thing to fetch. */
 /** *Network only when neither the format id, the extension, nor the probe */
 /** *cache says what the URL is. `depth` stops a page that links a page. */
-fn plan(url: string, format: string, depth: int) -> Plan {
+fn plan(url: string, format: &string, depth: int) -> Plan {
     if str.starts_with(format, "hls:") {
         let rest = str.slice(format, 4, format.len)
         let sp = str.index_of(rest, " ")
@@ -600,7 +601,7 @@ fn plan(url: string, format: string, depth: int) -> Plan {
         kind = cache_resps[c].kind
         // A page that held a stream is still a page to plan from.
         if cache_resps[c].formats.len > 1 && values.url_ext(target) != "m3u8" {
-            let f1 = cache_resps[c].formats[1]
+            let f1 = &cache_resps[c].formats[1]
             if str.starts_with(f1, "hls:") || str.starts_with(f1, "url:") {
                 if f1 != "url:{{target}}" {
                     kind = api.kind_page()
@@ -645,9 +646,9 @@ fn plan(url: string, format: string, depth: int) -> Plan {
         if m.variants.len == 0 {
             return fail_plan("the playlist lists no variants")
         }
-        let v = m.variants[0]
+        let v = &m.variants[0]
         let a = hls.audio_for(m, v)
-        return stream_plan(v.url, a)
+        return stream_plan("{{v.url}}", a)
     }
     if depth > 0 {
         return fail_plan("no video found on this page")
@@ -671,7 +672,7 @@ fn plan(url: string, format: string, depth: int) -> Plan {
 
 /** *A file-name-safe title: no `/`, `:`, control bytes, or leading dots, */
 /** *at most 100 bytes. */
-fn safe_name(t: string) -> string {
+fn safe_name(t: &string) -> string {
     let mut b = []int {}
     for i in 0..t.len {
         if b.len >= 100 {
@@ -703,7 +704,7 @@ fn safe_name(t: string) -> string {
 }
 
 /** *`od/base.ext`, or `od/base (n).ext` when taken. */
-fn unique_path(od: string, base: string, ext: string) -> string {
+fn unique_path(od: &string, base: &string, ext: &string) -> string {
     let first = "{{od}}/{{base}}.{{ext}}"
     if sys.exists(first) == 0 {
         return first
@@ -739,7 +740,7 @@ fn container_ext(container: int) -> string {
     if container < 0 || container >= exts.len {
         return ""
     }
-    return exts[container]
+    return "{{exts[container]}}"
 }
 
 /** *ffmpeg codec arguments for `container`: a stream copy where any codec */
@@ -762,7 +763,7 @@ fn ffmpeg_codec(container: int) -> string {
 
 /** *The aria2c (or curl) command that fetches `dir/list` into `dir`. */
 /** *`referer` is the page the stream was found on; some CDNs reject a bare fetch. */
-fn fetch_list_cmd(dir: string, conns: int, referer: string) -> string {
+fn fetch_list_cmd(dir: &string, conns: int, referer: &string) -> string {
     if has_aria2 {
         let lst = "{{dir}}/list"
         return "aria2c -i {{q(lst)}} -d {{q(dir)}} -j {{conns}} -x 1 -s 1 --file-allocation=none --console-log-level=error --summary-interval=0 --download-result=hide --auto-file-renaming=false --allow-overwrite=true --max-tries=5 --retry-wait=1 -U {{q(UA)}} --referer={{q(referer)}}"
@@ -774,7 +775,7 @@ fn fetch_list_cmd(dir: string, conns: int, referer: string) -> string {
 /** *HLS: write the local playlists and lists, return fetch + join. Sets the */
 /** *job's mode, segment count and output file. "" when the playlist needs */
 /** *ffmpeg itself (live or byte-range). */
-fn segments_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
+fn segments_cmd(job: &mut Job, p: &Plan, container: int, conns: int) -> string {
     let seg = "{{job.dir}}/seg"
     sys.mkdir(seg)
     let mut lv = hls.localize(fetch(p.video_pl), p.video_pl, "v")
@@ -783,7 +784,7 @@ fn segments_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
     }
     let mut urls = take(lv.urls)
     let mut names = take(lv.names)
-    let last_name = names[names.len - 1]
+    let last_name = "{{names[names.len - 1]}}"
     let mut total = lv.segments
     sys.write_file("{{seg}}/v.m3u8", lv.local)
     let mut audio = false
@@ -793,8 +794,8 @@ fn segments_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
             audio = true
             sys.write_file("{{seg}}/a.m3u8", la.local)
             for i in 0..la.urls.len {
-                push(urls, la.urls[i])
-                push(names, la.names[i])
+                push(urls, "{{la.urls[i]}}")
+                push(names, "{{la.names[i]}}")
             }
             total += la.segments
         }
@@ -803,7 +804,7 @@ fn segments_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
     sys.write_file("{{seg}}/clist", hls.curl_list(urls, names))
     job.mode = MODE_SEGMENTS
     job.segments = total
-    job.watch = seg
+    job.watch = "{{seg}}"
 
     let mut ext = container_ext(container)
     if ext == "" {
@@ -826,7 +827,7 @@ fn segments_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
 }
 
 /** *Direct: split-connection fetch, then a remux/convert when asked. */
-fn direct_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
+fn direct_cmd(job: &mut Job, p: &Plan, container: int, conns: int) -> string {
     let od = out_dir()
     let mut src_ext = values.url_ext(p.media)
     if src_ext == "" {
@@ -834,8 +835,8 @@ fn direct_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
     }
     let raw = unique_path(od, safe_name(job.title), src_ext)
     job.mode = MODE_FILE
-    job.watch = raw
-    job.file = raw
+    job.watch = "{{raw}}"
+    job.file = "{{raw}}"
     let name = values.url_file(raw)
     let lenf = "{{job.dir}}/len"
     // The size comes from a HEAD inside the job, so Start never waits on it.
@@ -854,26 +855,26 @@ fn direct_cmd(job: &mut Job, p: Plan, container: int, conns: int) -> string {
         return get
     }
     let out = unique_path(od, stem(name), ext)
-    job.file = out
+    job.file = "{{out}}"
     return "{{get}} && echo VGSTAGE Converting && ffmpeg -hide_banner -loglevel error -nostdin -y -i {{q(raw)}} {{ffmpeg_codec(container)}} {{q(out)}} && rm -f {{q(raw)}}"
 }
 
 /** *ffmpeg reading the URL itself: DASH, live and byte-range HLS. */
-fn ffmpeg_cmd(job: &mut Job, p: Plan, container: int) -> string {
+fn ffmpeg_cmd(job: &mut Job, p: &Plan, container: int) -> string {
     let mut ext = container_ext(container)
     if ext == "" {
         ext = "mp4"
     }
     job.mode = MODE_FFMPEG
     let out = unique_path(out_dir(), safe_name(job.title), ext)
-    job.file = out
-    job.watch = out
+    job.file = "{{out}}"
+    job.watch = "{{out}}"
     if !has_ffmpeg {
         return "echo 'error: this stream needs ffmpeg (brew install ffmpeg)' >&2; exit 1"
     }
-    let mut src = p.media
+    let mut src = "{{p.media}}"
     if p.video_pl != "" {
-        src = p.video_pl
+        src = "{{p.video_pl}}"
     }
     return "ffmpeg -hide_banner -loglevel error -nostdin -y -user_agent {{q(UA)}} -referer {{q(job.url)}} -i {{q(src)}} {{ffmpeg_codec(container)}} {{q(out)}}"
 }
@@ -895,14 +896,15 @@ fn start(req: StartReq) -> StartResp {
     // A repeated Save (a double click, or a retry after a reply that timed
     // out) must not download the same file twice.
     for i in 0..jobs.len {
-        let j = jobs[i]
+        let j = &jobs[i]
         let live = j.state == api.st_running() || j.state == api.st_queued()
         if live && j.url == url && j.format == req.format && j.container == req.container {
-            log.info("engine", "start {{url}}: already job {{j.id}}")
-            return StartResp { id: j.id, error: "" }
+            let id = j.id
+            log.info("engine", "start {{url}}: already job {{id}}")
+            return StartResp { id: id, error: "" }
         }
     }
-    let p = plan(url, req.format, 0)
+    let p = plan("{{url}}", req.format, 0)
     if !p.ok {
         log.warn("engine", "start {{url}}: {{p.error}}")
         return StartResp { id: 0, error: p.error }
@@ -916,13 +918,13 @@ fn start(req: StartReq) -> StartResp {
     sys.mkdir(jdir)
     let mut title = req.title
     if title == "" {
-        title = p.title
+        title = "{{p.title}}"
     }
     if title == "" {
         title = stem(values.url_file(p.media))
     }
     let mut job = Job {
-        id: id, url: url, format: req.format, container: req.container, title: title, dir: jdir,
+        id: id, url: url, format: req.format, container: req.container, title: title, dir: "{{jdir}}",
         file: "", watch: "", pid: 0, mode: MODE_FILE,
         segments: 0, state: api.st_running(), done_kib: 0, total_kib: -1, speed_kib: 0, eta: -1,
         stage: "Starting", error: "", last_kib: 0, last_ms: async.now_ms(),
@@ -970,7 +972,7 @@ fn mode_label(mode: int) -> string {
 // --- progress ---------------------------------------------------------------
 
 /** *KiB on disk under `path` (a file or a directory), or -1. */
-fn du_kib(path: string) -> int {
+fn du_kib(path: &string) -> int {
     if path == "" {
         return -1
     }
@@ -984,7 +986,7 @@ fn du_kib(path: string) -> int {
 
 /** *Finished segments in `seg`: files named like segments, less the ones */
 /** *aria2c still holds a `.aria2` control file for. */
-fn segments_done(seg: string) -> int {
+fn segments_done(seg: &string) -> int {
     let out = sys.exec(
         "ls {{q(seg)}} 2>/dev/null | awk '/^[va][0-9]+\\./{n++} /\\.aria2$/{a++} END{print n-a+0}'",
     )
@@ -1005,7 +1007,7 @@ fn error_line(ls: []string) -> string {
         if l == "" || str.starts_with(l, "VGSTAGE") {
             continue
         }
-        last = l
+        last = "{{l}}"
         let lo = str.to_lower(l)
         if str.contains(lo, "error") ||
             str.contains(lo, "failed") ||
@@ -1132,18 +1134,18 @@ fn snapshot() -> JobsResp {
     let mut errors = []string {}
     let mut i = jobs.len - 1
     while i >= 0 {
-        let mut j = jobs[i]
+        let mut j = take(jobs[i])
         refresh(&mut j)
         push(ids, j.id)
-        push(titles, j.title)
+        push(titles, "{{j.title}}")
         push(states, j.state)
         push(done, j.done_kib)
         push(total, j.total_kib)
         push(speed, j.speed_kib)
         push(eta, j.eta)
-        push(stages, j.stage)
-        push(files, j.file)
-        push(errors, j.error)
+        push(stages, "{{j.stage}}")
+        push(files, "{{j.file}}")
+        push(errors, "{{j.error}}")
         jobs[i] = j
         i -= 1
     }
@@ -1174,8 +1176,8 @@ fn cancel(id: int) -> int {
         let pid = jobs[i].pid
         sys.exec("kill -TERM -- -{{pid}} 2>/dev/null; kill -TERM {{pid}} 2>/dev/null")
         let seg = "{{jobs[i].dir}}/seg"
-        let f = jobs[i].file
-        let w = jobs[i].watch
+        let f = &jobs[i].file
+        let w = &jobs[i].watch
         let ctl = "{{w}}.aria2"
         sys.exec("sleep 0.2; rm -rf {{q(seg)}} {{q(f)}} {{q(w)}} {{q(ctl)}} 2>/dev/null")
         jobs[i].state = api.st_cancelled()
@@ -1195,7 +1197,7 @@ fn reveal(id: int) -> int {
         sys.exec("open {{q(od)}} >/dev/null 2>&1")
         return 1
     }
-    let f = jobs[i].file
+    let f = &jobs[i].file
     if f != "" && sys.exists(f) == 1 {
         sys.exec("open -R {{q(f)}} >/dev/null 2>&1")
     } else {
@@ -1211,13 +1213,7 @@ fn remove(id: int) -> int {
         return 0
     }
     cancel(id)
-    let mut keep = []Job {}
-    for k in 0..jobs.len {
-        if k != i {
-            push(keep, jobs[k])
-        }
-    }
-    jobs = keep
+    let gone = list.remove_at(&mut jobs, i)
     log.info("engine", "job {{id}} removed")
     return 1
 }

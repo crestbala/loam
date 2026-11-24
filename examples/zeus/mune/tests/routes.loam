@@ -14,12 +14,12 @@ import "../studio/controls.loam" as controls
 const W: int = 1280
 const H: int = 900
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL {{what}}")
     sys.exit(1)
 }
 
-fn need(label: string) {
+fn need(label: &string) {
     if zeus.engine_find_text(label) <= 0 {
         fail("missing '{{label}}'")
     }
@@ -31,7 +31,7 @@ fn frame() {
 }
 
 /** *Open the dropdown named `label` and pick the row reading `option`. */
-fn choose(label: string, option: string) {
+fn choose(label: &string, option: &string) {
     let id = zeus.engine_find_text(label)
     if id <= 0 {
         fail("no dropdown '{{label}}'")
@@ -54,7 +54,7 @@ fn choose(label: string, option: string) {
 }
 
 /** *Click the dropdown named `label` open. */
-fn open_menu(label: string) {
+fn open_menu(label: &string) {
     let id = zeus.engine_find_text(label)
     if id <= 0 {
         fail("no dropdown '{{label}}'")
@@ -81,7 +81,7 @@ fn bright(rgb: int) -> int {
 }
 
 /** *Colour of the text op that reads `label`. */
-fn text_rgb(label: string) -> int {
+fn text_rgb(label: &string) -> int {
     for i in 0..zeus.draw_count() {
         if zeus.draw_text(i) == label {
             return zeus.draw_rgb(i)

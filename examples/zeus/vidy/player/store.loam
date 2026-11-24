@@ -263,20 +263,20 @@ fn play_index(i: int) {
     if i < 0 || i >= pl_srcs.peek().len {
         return
     }
-    let name = pl_names.peek()[i]
-    let s = pl_srcs.peek()[i]
+    let name = "{{pl_names.peek()[i]}}"
+    let s = "{{pl_srcs.peek()[i]}}"
     cur.set(i)
     load(name, s)
     play()
 }
 
 /** *Open `s` (path, URL or picked file) and show `name` for it. */
-fn load(name: string, s: string) {
+fn load(name: string, s: &string) {
     error.set("")
     status.set("")
     conv_out = ""
     title.set(name)
-    src.set(s)
+    src.set("{{s}}")
     pos.set(0)
     dur.set(0)
     put_int(state, zeus.MEDIA_LOADING)
@@ -304,7 +304,8 @@ fn open_url() {
         return
     }
     url_open.set(false)
-    enqueue(names.file_name(u), u, true)
+    let shown = names.file_name("{{u}}")
+    enqueue(shown, u, true)
 }
 
 fn pick() {
@@ -365,7 +366,7 @@ fn remove_at(i: int) {
 // error instead.
 
 fn on_error() {
-    let s = src.peek()
+    let s = "{{src.peek()}}"
     let why = zeus.media_error(host)
     if sys.target() != "native" || s == conv_tried || s.starts_with("blob:") {
         fail(why)
@@ -375,7 +376,7 @@ fn on_error() {
         fail("{{why}} Install ffmpeg to play this format.")
         return
     }
-    conv_tried = s
+    conv_tried = "{{s}}"
     let out = transcode.temp_out("vidy", now())
     transcode.start(s, out)
     conv_out = out
@@ -393,11 +394,11 @@ fn poll_convert() {
     }
     let st = transcode.check(conv_out)
     if st == transcode.DONE {
-        let out = conv_out
+        let out = take(conv_out)
         let at = pos.peek()
         conv_out = ""
         status.set("")
-        src.set(out)
+        src.set("{{out}}")
         zeus.media_open(host, out)
         apply_settings()
         if at > 0 {

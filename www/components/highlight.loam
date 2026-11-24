@@ -45,7 +45,7 @@ fn is_hex(c: int) -> bool {
     return c >= 97 && c <= 102
 }
 
-fn is_kw(w: string) -> bool {
+fn is_kw(w: &string) -> bool {
     if w == "fn" || w == "let" || w == "mut" || w == "const" {
         return true
     }
@@ -64,13 +64,13 @@ fn is_kw(w: string) -> bool {
     return w == "true" || w == "false"
 }
 
-fn pack(kind: int, text: string) -> string {
+fn pack(kind: int, text: &string) -> string {
     let m = string_from_bytes([]int { kind })
     return "{{m}}{{text}}"
 }
 
 /** *Tokens of one line. An empty line is a single space so the row has height. */
-fn spans(line: string) -> []string {
+fn spans(line: &string) -> []string {
     let mut out = []string {}
     if line.len == 0 {
         push(out, pack(MARK_TEXT, " "))
@@ -196,7 +196,7 @@ fn tone(kind: int) -> string {
     return zeus.ink()
 }
 
-fn SpanNode(span: string) -> Node {
+fn SpanNode(span: &string) -> Node {
     let mut kind = MARK_TEXT
     let mut body = " "
     if span.len > 0 {

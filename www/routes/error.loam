@@ -4,6 +4,6 @@
 import "zeus"
 import "zui"
 
-fn Error(msg: string) -> Node {
+fn Error(msg: &string) -> Node {
     return zui.Heading("something went wrong")
 }

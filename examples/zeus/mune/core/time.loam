@@ -66,7 +66,7 @@ fn bpm_text(bpm_c: int) -> string {
 
 /** *A decimal-seconds string (ffprobe's duration) as milliseconds. */
 /** *Empty or non-numeric text is 0. */
-fn ms_of_seconds(text: string) -> int {
+fn ms_of_seconds(text: &string) -> int {
     let s = str.trim(text)
     if s.len == 0 {
         return 0

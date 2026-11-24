@@ -259,7 +259,7 @@ fn split(s: &string, sep: &string) -> []string {
 }
 
 /** *`s` split on `\n`, with a trailing `\r` dropped from each line. */
-fn lines(s: string) -> []string {
+fn lines(s: &string) -> []string {
     let parts = split(s, "\n")
     let mut out = []string {}
     for i in 0..parts.len {

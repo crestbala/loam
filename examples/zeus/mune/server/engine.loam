@@ -147,7 +147,7 @@ fn b2i(b: bool) -> int {
 
 /** *Add `name`/`path`. A duplicate path is ignored, so a re-drop of the same */
 /** *file (or a paste of it) does not build the recording twice. */
-fn add_file(path: string, name: string) {
+fn add_file(path: &string, name: &string) {
     let p = str.trim(path)
     if p.len == 0 {
         return
@@ -159,7 +159,7 @@ fn add_file(path: string, name: string) {
     }
     let mut nm = str.trim(name)
     if nm.len == 0 {
-        nm = files.base_name(p)
+        nm = files.base_name("{{p}}")
     }
     push(names, nm)
     push(paths, p)
@@ -200,7 +200,7 @@ fn generate(
     if !tools_ok {
         err = "Mune needs ffmpeg to render: brew install ffmpeg"
         stage = ST_ERROR
-        return err
+        return "{{err}}"
     }
     if scan_in != scan {
         return "The recordings changed; ask again."
@@ -507,7 +507,7 @@ fn name_at(i: int) -> string {
     if i < 0 || i >= names.len {
         return "a recording"
     }
-    return names[i]
+    return "{{names[i]}}"
 }
 
 // ---- Render ------------------------------------------------------------------
@@ -642,7 +642,7 @@ fn finish_render(n: int) {
 }
 
 /** *"F♯m" → "F#m", for a file name. */
-fn plain_key(k: string) -> string {
+fn plain_key(k: &string) -> string {
     return str.replace_all(str.replace_all(k, "♯", "#"), "♭", "b")
 }
 
@@ -656,7 +656,7 @@ fn errored(msg: string) {
 }
 
 /** *The waveform: `bars` peaks of the 50 Hz overview, 4..100. */
-fn load_peaks(path: string, bars: int) -> []int {
+fn load_peaks(path: &string, bars: int) -> []int {
     let b = sys.read_file(path)
     let n = b.len / 2
     let mut out = []int {}
@@ -710,7 +710,7 @@ fn section_marks(sc: &Score) -> []int {
 
 /** *Copy the take to `~/Documents/Mune` under `title`, in `format` */
 /** *(`FMT_*`). The job is detached; `poll_save` reports it. */
-fn save(id: int, title: string, format: int) -> string {
+fn save(id: int, title: &string, format: int) -> string {
     if take_n <= 0 || id != take_n {
         return "There is no take to save."
     }
@@ -751,7 +751,7 @@ fn poll_save() {
     if !saving {
         return
     }
-    let dest = save_target
+    let dest = "{{save_target}}"
     if sys.exists("{{dest}}.done") == 1 {
         sys.remove_path("{{dest}}.done")
         saving = false
@@ -762,12 +762,12 @@ fn poll_save() {
         sys.remove_path("{{dest}}.fail")
         saving = false
         save_err = "The piece could not be saved to {{files.short(files.export_dir())}}."
-        notice = save_err
+        notice = "{{save_err}}"
     }
 }
 
 /** *Show `path` in Finder (a no-op away from macOS). */
-fn reveal(path: string) {
+fn reveal(path: &string) {
     files.reveal(path)
 }
 
@@ -789,8 +789,8 @@ fn cancel() {
 /** *The stage as `PollResp`. */
 fn poll_state() -> PollResp {
     return PollResp {
-        live: 1, stage: stage, percent: percent, status: status,
-        error: err, notice: notice, saving: b2i(saving), saved: saved,
+        live: 1, stage: stage, percent: percent, status: "{{status}}",
+        error: "{{err}}", notice: "{{notice}}", saving: b2i(saving), saved: "{{saved}}",
     }
 }
 
@@ -811,7 +811,7 @@ fn take_resp() -> TakeResp {
         path = files.take_wav(take_n)
     }
     return TakeResp {
-        live: 1, ready: if id > 0 { 1 } else { 0 }, id: id, ms: take_ms, line: take_line,
+        live: 1, ready: if id > 0 { 1 } else { 0 }, id: id, ms: take_ms, line: "{{take_line}}",
         path: path, peaks: copy_ints(&peaks), sections: copy_ints(&sections),
         path_target: copy_ints(&path_target), path_height: copy_ints(&path_height),
         detail: ds, role: rs,

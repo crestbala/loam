@@ -110,7 +110,7 @@ fn percent(part: int, whole: int) -> string {
 fn ranked(names: &[]string, counts: &[]int) -> []Line {
     let mut out = []Line {}
     for i in 0..names.len {
-        push(out, line2(names[i], "{{counts[i]}}"))
+        push(out, line2("{{names[i]}}", "{{counts[i]}}"))
     }
     return out
 }
@@ -121,7 +121,7 @@ fn show_report(resp: StatsResp) {
     let mut daily = []int {}
     for i in 0..r.daily_days.len {
         // Month and day of YYYY-MM-DD.
-        let name = r.daily_days[i]
+        let name = &r.daily_days[i]
         push(days, str.slice(name, 5, name.len))
         push(daily, r.daily_page_views[i])
         push(daily, r.daily_visitors[i])
@@ -150,7 +150,7 @@ fn show_report(resp: StatsResp) {
     for i in 0..r.page_paths.len {
         let views = "{{r.page_view_counts[i]}}"
         let people = "{{r.page_visitors[i]}}"
-        push(page_rows, Line { cells: [4]string { r.page_paths[i], views, people, duration(r.page_avg_ms[i]) }, n: 4 })
+        push(page_rows, Line { cells: [4]string { "{{r.page_paths[i]}}", views, people, duration(r.page_avg_ms[i]) }, n: 4 })
     }
     pages.set(page_rows)
     entries.set(ranked(r.entry_paths, r.entry_sessions))
@@ -158,7 +158,7 @@ fn show_report(resp: StatsResp) {
     clicks.set(ranked(r.click_names, r.click_counts))
     let mut event_rows = []Line {}
     for i in 0..r.event_names.len {
-        push(event_rows, Line { cells: [4]string { r.event_names[i], r.event_data[i], "{{r.event_counts[i]}}", "" }, n: 3 })
+        push(event_rows, Line { cells: [4]string { "{{r.event_names[i]}}", "{{r.event_data[i]}}", "{{r.event_counts[i]}}", "" }, n: 3 })
     }
     events.set(event_rows)
     referrers.set(ranked(r.referrer_hosts, r.referrer_sessions))
@@ -197,7 +197,7 @@ fn sign_in() {
     }
     busy.set(true)
     sign_in_error.set("")
-    let req = LoginReq { email: email.peek(), password: password.peek() }
+    let req = LoginReq { email: "{{email.peek()}}", password: "{{password.peek()}}" }
     http.client("").call_async(api.LOGIN_RPC, api.encode_LoginReq(req), fn(body: string) {
         busy.set(false)
         password.set("")
@@ -251,15 +251,15 @@ fn SignIn() -> Node {
 fn line_cells(line: &Line) -> []string {
     let mut out = []string {}
     for i in 0..line.n {
-        push(out, line.cells[i])
+        push(out, "{{line.cells[i]}}")
     }
     return out
 }
 
-fn Ranking(title: string, cols: []string, rows: Signal<[]Line>) -> Node {
+fn Ranking(title: &string, cols: []string, rows: Signal<[]Line>) -> Node {
     let mut spec = []TableCol {}
     for i in 0..cols.len {
-        push(spec, TableCol { title: cols[i], width: 0 })
+        push(spec, TableCol { title: "{{cols[i]}}", width: 0 })
     }
     return zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = pct(100))) {
         zui.Title(title)

@@ -102,7 +102,7 @@ fn toggle() {
     a.set(if a.peek() != 0 { 0 } else { 1 })
 }
 
-fn paint_role(s: string, light: int, dark: int) {
+fn paint_role(s: &string, light: int, dark: int) {
     let mut n = 0
     for i in 1..s.len {
         n = n * 10 + (s[i] - 48)

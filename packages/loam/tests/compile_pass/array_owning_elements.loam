@@ -1,0 +1,84 @@
+// A fixed array of values that own memory is one value: its elements move in,
+// it moves whole (into a struct, a closure, a box, a list, a call), and a store
+// drops what it replaces. A global array handed to a fn is copied, and `.len`
+// is a constant.
+import "std:fmt"
+struct Pair { a: [2]string, n: int = 3 }
+fn mk(i: int) -> string { return "dyn{{i}}" }
+fn lens(a: [2]string) -> int { return a[0].len + a[1].len }
+fn fill(r: &mut [2]string, a: [2]string) { *r = a }
+fn put(s: &mut Pair, a: [2]string) { s.a = a }
+fn show(r: &[2]string) { fmt.println(r[0], r[1]) }
+fn eat(a: [2]string) { return }
+let mut H: [2]string = [2]string { "a", "b" }
+let mut GS: Pair = Pair { a: [2]string { "x", "y" } }
+let mut G: [3]int = [3]int { 4, 5, 6 }
+fn writes_global(a: [3]int) -> int {
+    G[0] = 9
+    return a[0] + a.len
+}
+
+fn locals() {
+    let x = mk(1)
+    let y = mk(2)
+    let a = [2]string { x, y }
+    show(&a)
+    let b = a
+    fmt.println(lens(b))
+    let mut c = [2]string { mk(3), mk(4) }
+    c[0] = mk(5)
+    show(&c)
+    c = [2]string { mk(6), mk(7) }
+    show(&c)
+    let s = Pair { a: [2]string { mk(8), mk(9) }, n: 1 }
+    let t = s
+    let mut pairs = []Pair {}
+    push(pairs, t)
+    push(pairs, Pair { a: c, n: 2 })
+    fmt.println(pairs[1].a[0], pairs[0].a[1])
+    let mut w = [2]string { mk(16), mk(17) }
+    if w[0].len > 3 {
+        eat(w)
+    }
+    w = [2]string { mk(18), mk(19) }
+    let m = Pair { a: w }.a
+    let held = Box::new(Pair { a: m })
+    show(&held.a)
+    for i in 0..2 {
+        let lists = [2][]int { []int { i }, []int { i, i } }
+        fmt.println(lists[1].len)
+    }
+}
+
+fn through() {
+    let mut x = [2]string { mk(0), mk(1) }
+    fill(&mut x, [2]string { mk(2), mk(3) })
+    show(&x)
+    let mut s = Pair { a: x }
+    put(&mut s, [2]string { mk(4), mk(5) })
+    let f = fn() { show(&s.a) }
+    f()
+    let z = [2]string { mk(6), mk(7) }
+    let g = fn() { show(&z) }
+    g()
+    g()
+    let calls = [2]fn(int) -> int {
+        fn(i: int) -> int { return i + s.n },
+        fn(i: int) -> int { return i },
+    }
+    fmt.println(calls[0](1), calls[1](1))
+}
+
+fn main() {
+    locals()
+    through()
+    H[1] = mk(8)
+    H[1] = mk(9)
+    show(&H)
+    H = [2]string { mk(10), mk(11) }
+    show(&H)
+    GS.a = [2]string { mk(12), mk(13) }
+    GS = Pair { a: [2]string { mk(14), mk(15) } }
+    show(&GS.a)
+    fmt.println(writes_global(G), G[0], H.len)
+}

@@ -16,7 +16,7 @@ fn clamp(v: int) -> int {
     }
 }
 
-fn Header(title: string, ticks: Signal<int>, open: Signal<bool>) -> Node {
+fn Header(title: &string, ticks: Signal<int>, open: Signal<bool>) -> Node {
     return zui.Row(Space.Md) {
         zeus.Box(style = Style(width = px(8), height = px(24), radius = 4, background = zeus.ink()))
         zeus.Text(title, style = Style(font = spacing.FONT_TITLE, color = zeus.ink()))
@@ -40,7 +40,7 @@ fn Header(title: string, ticks: Signal<int>, open: Signal<bool>) -> Node {
     }
 }
 
-fn Activity(title: string, meta: string) -> Node {
+fn Activity(title: &string, meta: &string) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
         gap = Space.Sm,

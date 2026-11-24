@@ -1,0 +1,6 @@
+// A fixed array of strings has one owner, as its elements do.
+fn main() {
+    let a = [2]string { "a", "b" }
+    let b = a
+    let c = a
+}

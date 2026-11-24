@@ -31,7 +31,7 @@ fn wide() -> bool {
 }
 
 /** *Go to `href` and close the drawer, if it is open. */
-fn go(href: string) {
+fn go(href: &string) {
     menu_open.set(false)
     router.navigate(href)
 }
@@ -47,7 +47,7 @@ fn content_w() -> int {
     return w
 }
 
-fn starts_with(path: string, href: string) -> bool {
+fn starts_with(path: &string, href: &string) -> bool {
     if href.len == 0 || href == "/" {
         return false
     }
@@ -66,11 +66,13 @@ fn starts_with(path: string, href: string) -> bool {
 }
 
 /** *A nav link lights on its page and any page under it. */
-fn nav_active(path: Signal<string>, href: string) -> bool {
-    return starts_with(path.get(), href) || path.get() == href
+fn nav_active(path: Signal<string>, href: &string) -> bool {
+    let at = path.get()
+    return starts_with(at, href) || at == href
 }
 
-fn NavLink(label: string, href: string) -> Node {
+fn NavLink(label: &string, href: &string) -> Node {
+    let to = "{{href}}"
     let path = router.path_signal()
     return zeus.Box(
         style = Style(
@@ -85,8 +87,8 @@ fn NavLink(label: string, href: string) -> Node {
         hoverStyle = fn() -> Style {
             return Style(background = colors.raised())
         },
-        on_click = fn() => go(href),
-        href = href,
+        on_click = fn() => go(to),
+        href = "{{href}}",
         role = "link",
         label = label,
     ) {
@@ -179,7 +181,8 @@ fn Topbar() -> Node {
     }
 }
 
-fn SideLink(label: string, href: string) -> Node {
+fn SideLink(label: &string, href: &string) -> Node {
+    let to = "{{href}}"
     let path = router.path_signal()
     return zeus.Box(
         style = Style(
@@ -195,8 +198,8 @@ fn SideLink(label: string, href: string) -> Node {
         hoverStyle = fn() -> Style {
             return Style(background = colors.raised())
         },
-        on_click = fn() => go(href),
-        href = href,
+        on_click = fn() => go(to),
+        href = "{{href}}",
         role = "link",
         label = label,
     ) {
@@ -212,10 +215,12 @@ fn SideLink(label: string, href: string) -> Node {
 }
 
 /** *A group heading. It is a link to the group's overview page. */
-fn Group(title: string, href: string) -> Node {
+fn Group(title: &string, href: &string) -> Node {
+    let to = "{{href}}"
+    let here = "{{href}}"
     let path = router.path_signal()
     fn active() -> bool {
-        return path.get() == href
+        return path.get() == here
     }
     return zeus.Box(
         style = Style(
@@ -232,8 +237,8 @@ fn Group(title: string, href: string) -> Node {
         hoverStyle = fn() -> Style {
             return Style(background = colors.raised())
         },
-        on_click = fn() => go(href),
-        href = href,
+        on_click = fn() => go(to),
+        href = "{{href}}",
         role = "link",
         label = title,
     ) {

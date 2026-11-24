@@ -26,7 +26,7 @@ fn main() {
         box_id = b.id
         // A string prop (`SET.Background` parses a hex color) and an int prop, both
         // paint-only.
-        zeus.prop_str(b, zeus.SET.Background, || { bg.get() })
+        zeus.prop_str(b, zeus.SET.Background, || { "{{bg.get()}}" })
         zeus.styled(b, || { zeus.set_prop_int(b, zeus.SET.Opacity, op.get()) })
     })
     zeus.pump_frame()

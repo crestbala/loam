@@ -361,14 +361,14 @@ fn Field(name: Signal<string>, note: Signal<string>, st: Store) -> Node {
             zui.TextArea(
                 note,
                 "Draft — saved as you type",
-                on_edit = fn() => kv.set(st, "draft", note.get()),
+                on_edit = fn() => kv.set(st, "draft", "{{note.get()}}"),
             )
             zui.Note("{{note.get().len}} chars · std:kv under Application Support")
             zui.Button(
                 "Submit",
                 look = zeus.Look.Solid,
                 size = zeus.Size.Md,
-                on_click = fn() => name.set(name.get()),
+                on_click = fn() => name.set("{{name.get()}}"),
             )
         }
     }
@@ -541,7 +541,7 @@ fn CarouselDemo() -> Node {
         // mobile write it later. Either way this appends the file, then clears
         // the slot so the same path can be added again.
         zeus.effect(fn() {
-            let src = picked.get()
+            let src = "{{picked.get()}}"
             if src.len == 0 {
                 return
             }
@@ -580,7 +580,7 @@ struct Member {
 }
 
 fn member_cells(m: &Member) -> []string {
-    return []string { m.name, m.role, "{{m.qty}}" }
+    return []string { "{{m.name}}", "{{m.role}}", "{{m.qty}}" }
 }
 
 fn Data() -> Node {
@@ -616,7 +616,7 @@ fn Data() -> Node {
                 member_cells,
                 sort = sort,
                 zebra = true,
-                on_pick = fn(i: int) => picked.set(rows.get()[i].name),
+                on_pick = fn(i: int) => picked.set("{{rows.get()[i].name}}"),
             )
         }
         zui.Note("Pagination — {{page.get()}} / 5 · ghost pages, outline current")
@@ -984,7 +984,7 @@ fn Components() -> Node {
     }
 }
 
-fn NameRow(name: string) -> Node {
+fn NameRow(name: &string) -> Node {
     zui.Row(Space.Sm) {
         zui.Pip(colors.mute(), 6)
         zui.Body(name)
@@ -1203,11 +1203,11 @@ fn Menus() -> Node {
                 style = Style(width = px(200)),
                 label = "File",
                 items = []MenuRow {
-                    MenuRow(label = menu_labels[0]),
-                    MenuRow(label = menu_labels[1], isSeparated = true),
-                    MenuRow(label = menu_labels[2]),
+                    MenuRow(label = "{{menu_labels[0]}}"),
+                    MenuRow(label = "{{menu_labels[1]}}", isSeparated = true),
+                    MenuRow(label = "{{menu_labels[2]}}"),
                 },
-                on_select = fn(i: int) => active_label.set(menu_labels[i]),
+                on_select = fn(i: int) => active_label.set("{{menu_labels[i]}}"),
                 trigger = || {
                     zeus.Box(
                         style = Style(
@@ -1281,7 +1281,7 @@ fn Feedback() -> Node {
 /** *"resting" one could not be typed into — the one thing the row is for. A */
 /** *`TextInput` bound to its own signal gives the resting and invalid rows a */
 /** *caret and a working keyboard, and disabled keeps its inert state. */
-fn StateField(text: string, edge: string, off: int, bad: int) -> Node {
+fn StateField(text: string, edge: &string, off: int, bad: int) -> Node {
     let value = zeus.signal(text)
     let f = zui.TextInput(
         value,

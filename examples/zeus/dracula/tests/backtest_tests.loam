@@ -214,7 +214,7 @@ fn cut(s: &NavSeries, last: int) -> NavSeries {
         }
         i = i + 1
     }
-    return series.build(s.code, dates, navs)
+    return series.build("{{s.code}}", dates, navs)
 }
 
 #[test]

@@ -31,7 +31,7 @@ fn count() -> int {
 fn label(a: int) -> string {
     let ls = labels()
     if a >= 0 && a < ls.len {
-        return ls[a]
+        return "{{ls[a]}}"
     }
     return "Fit"
 }

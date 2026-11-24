@@ -66,7 +66,7 @@ fn reject_head(total: int) -> string {
     return "First {{shown}} of {{total}} rejected rows."
 }
 
-fn slice_str(s: string, from: int, to: int) -> string {
+fn slice_str(s: &string, from: int, to: int) -> string {
     let mut b = []int {}
     let mut i = from
     while i < to && i < s.len {
@@ -76,7 +76,7 @@ fn slice_str(s: string, from: int, to: int) -> string {
     return string_from_bytes(b)
 }
 
-fn trim(s: string) -> string {
+fn trim(s: &string) -> string {
     let mut a = 0
     while a < s.len {
         let c = s[a]
@@ -98,7 +98,7 @@ fn trim(s: string) -> string {
     return slice_str(s, a, b)
 }
 
-fn digits(s: string) -> bool {
+fn digits(s: &string) -> bool {
     if s.len == 0 {
         return false
     }
@@ -120,7 +120,7 @@ fn is_sep(c: int) -> bool {
     return false
 }
 
-fn split_ws(s: string) -> []string {
+fn split_ws(s: &string) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < s.len {
@@ -146,9 +146,9 @@ fn join_ws(xs: &[]string) -> string {
     let mut i = 0
     while i < xs.len {
         if i == 0 {
-            s = xs[i]
+            s = "{{xs[i]}}"
         } else {
-            let bit = xs[i]
+            let bit = &xs[i]
             s = "{{s}} {{bit}}"
         }
         i = i + 1
@@ -157,7 +157,7 @@ fn join_ws(xs: &[]string) -> string {
 }
 
 /** *Decimal paise. Empty or any non-digit is `-1`. */
-fn parse_i64(s: string) -> i64 {
+fn parse_i64(s: &string) -> i64 {
     let mut n: i64 = 0
     let mut i = 0
     if s.len == 0 {
@@ -260,7 +260,7 @@ fn ratio(x: f64) -> string {
 }
 
 /** *`YYYY-MM-DD` or AMFI's `DD-Mon-YYYY`. Anything else is `0`. */
-fn parse_day(s: string) -> int {
+fn parse_day(s: &string) -> int {
     let t = trim(s)
     let iso = date.parse_iso(t)
     if date.is_valid(iso) {
@@ -307,7 +307,7 @@ fn join_ints(xs: &[]int) -> string {
     return s
 }
 
-fn parse_int(s: string) -> int {
+fn parse_int(s: &string) -> int {
     if s.len == 0 {
         return 0
     }
@@ -324,7 +324,7 @@ fn parse_int(s: string) -> int {
     return n
 }
 
-fn split_ints(s: string) -> []int {
+fn split_ints(s: &string) -> []int {
     let bits = split_ws(s)
     let mut out = []int {}
     let mut i = 0
@@ -335,7 +335,7 @@ fn split_ints(s: string) -> []int {
     return out
 }
 
-fn split_i64(s: string) -> []i64 {
+fn split_i64(s: &string) -> []i64 {
     let bits = split_ws(s)
     let mut out = []i64 {}
     let mut i = 0
@@ -349,7 +349,7 @@ fn split_i64(s: string) -> []i64 {
     return out
 }
 
-fn nav_series(code: string, dates_text: string, navs_text: string) -> NavSeries {
+fn nav_series(code: string, dates_text: &string, navs_text: &string) -> NavSeries {
     return series.build(code, split_ints(dates_text), split_i64(navs_text))
 }
 
@@ -410,7 +410,7 @@ fn momentum_view(s: &NavSeries, ack: int) -> Mom {
     }
 }
 
-fn price_bit(line: &Line, i: int, ready_at: string, missing: string) -> string {
+fn price_bit(line: &Line, i: int, ready_at: &string, missing: string) -> string {
     if i < line.ready.len && i < line.v.len && line.ready[i] == 1 {
         let avg = rupees(i64(math.round(line.v[i])))
         return "{{ready_at}} {{avg}}"
@@ -487,7 +487,7 @@ fn gap_line(gap_from: int, ack: int) -> string {
     return "A gap starts on {{day}}. It is acknowledged, so indicators may cross it."
 }
 
-fn ended_line(name: string, r: Report) -> string {
+fn ended_line(name: &string, r: Report) -> string {
     let cash = rupees(r.end_equity)
     let rate = pct(r.cagr)
     return "{{name}} ended at {{cash}} rupees, {{rate}} a year."
@@ -558,7 +558,7 @@ fn scheme_label(codes: &[]string, at: int) -> string {
     if at < 0 || at >= codes.len {
         return ""
     }
-    return codes[at]
+    return "{{codes[at]}}"
 }
 
 fn ledger_cells(rows: &Ledger, codes: &[]string) -> []string {
@@ -633,7 +633,7 @@ fn row_at(cells: &[]string, cols: int, r: int) -> []string {
     while c < cols {
         let i = r * cols + c
         if i >= 0 && i < cells.len {
-            push(out, cells[i])
+            push(out, "{{cells[i]}}")
         } else {
             push(out, "")
         }
@@ -1057,7 +1057,7 @@ fn stat_cells(s: &NavSeries, ack: int) -> []string {
     return out
 }
 
-fn split_semi(s: string) -> []string {
+fn split_semi(s: &string) -> []string {
     let mut out = []string {}
     let mut from = 0
     let mut i = 0
@@ -1087,18 +1087,18 @@ fn reject_cells(line: string) -> []string {
         push(out, line)
         return out
     }
-    push(out, bits[0])
-    push(out, bits[1])
+    push(out, "{{bits[0]}}")
+    push(out, "{{bits[1]}}")
     let ymd = parse_int(bits[2])
     if date.is_valid(ymd) {
         push(out, date.fmt_iso(ymd))
     } else {
-        push(out, bits[2])
+        push(out, "{{bits[2]}}")
     }
-    let mut reason = bits[3]
+    let mut reason = "{{bits[3]}}"
     let mut k = 4
     while k < bits.len {
-        let more = bits[k]
+        let more = &bits[k]
         reason = "{{reason}};{{more}}"
         k = k + 1
     }

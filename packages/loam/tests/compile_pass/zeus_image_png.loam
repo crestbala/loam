@@ -11,7 +11,7 @@ import "std:sys"
 import "zeus"
 import "zeus:zeusraster"
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if ok {
         return
     }
@@ -19,7 +19,7 @@ fn must(ok: bool, what: string) {
     sys.exit(1)
 }
 
-fn load(name: string) -> string {
+fn load(name: &string) -> string {
     let s = sys.read_file("packages/loam/tests/images/{{name}}")
     must(s.len > 0, "fixture not loaded")
     return s

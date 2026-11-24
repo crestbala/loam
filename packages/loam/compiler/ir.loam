@@ -1102,17 +1102,6 @@ fn lower_println(n: int) -> int {
     return NONE
 }
 
-/** *Whether a pushed element `e`, lowered to local `l`, is a temporary only */
-/** *the push reads: a struct literal or a call result, in a compiler temp */
-/** *that owns what it holds. */
-fn push_elem_is_temporary(e: int, l: int) -> bool {
-    if e == NONE || (kind(e) != Kind.StructLit && kind(e) != Kind.Call) {
-        return false
-    }
-    let loc = &LOCALS[F_LOCALS + l]
-    return loc.name == NONE && (loc.flags & (L_PARAM | L_GLOBAL)) == 0 && (loc.flags & L_DROP) != 0
-}
-
 /** *A borrow argument whose place goes through an index: lowered last, so */
 /** *no other argument can reallocate the buffer it points into. */
 fn addr_through_index(a: int) -> bool {
@@ -1149,6 +1138,20 @@ fn args_transfer(args: &[]int) {
             clear_flag(a, L_DROP)
         }
     }
+}
+
+/** *C passes an array by address: a global one the callee could write is copied. */
+fn own_array(a: int, loc: Loc) -> int {
+    if !is_local(a) || !has_flag(a, L_GLOBAL) || tk(local_ty(a)) != TK.Array {
+        return a
+    }
+    let t = local_ty(a)
+    let d = temp(t)
+    let i = emit(Op.Move, loc)
+    SCRATCH[i].dst = d
+    SCRATCH[i].a = a
+    SCRATCH[i].ty = t
+    return d
 }
 
 fn kid_ty(n: int, k: int) -> int {
@@ -1289,12 +1292,8 @@ fn lower_call(n: int) -> int {
         set_text(i, "loam_vec_push")
         set_args(i, []int { a0, a1 })
         SCRATCH[i].ty = if ac > 1 && ast.NODES[n].kids[1] != NONE { ir_subst(kid_ty(n, 1)) } else { types.ty_int() }
-        // `loam_vec_push_owned` retains every refcounted leaf for the slot, so
-        // a named element keeps its own reference and still drops. An element
-        // holding a Box is moved, and a temporary is read by nothing else, so
-        // either is handed over whole: no retain now, no release after.
-        if a1 >= 0 && is_local(a1) && has_flag(a1, L_DROP) &&
-            (types.has_one_owner(local_ty(a1)) || push_elem_is_temporary(ast.NODES[n].kids[1], a1)) {
+        // An element with one owner moves in (a global's literal is read).
+        if is_local(a1) && types.has_one_owner(local_ty(a1)) {
             clear_flag(a1, L_DROP)
             SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
         }
@@ -1407,7 +1406,7 @@ fn lower_call(n: int) -> int {
                     return NONE
                 }
             } else {
-                args[k] = lower_expr(ast.NODES[n].kids[k])
+                args[k] = own_array(lower_expr(ast.NODES[n].kids[k]), loc)
             }
         }
     }
@@ -1423,9 +1422,7 @@ fn lower_call(n: int) -> int {
     } else if callee.len > 0 {
         set_text(i, callee)
     }
-    // The callee adopts a Box, an fn, or a `[]T` of non-Copy elements handed
-    // to it; any other []T arrives retained, so the caller still drops its
-    // own reference.
+    // The callee adopts an argument with one owner.
     args_transfer(args)
     return dst
 }
@@ -1827,6 +1824,15 @@ fn lower_expr(n: int) -> int {
     }
     let loc = ast.INFO[n].loc
     let nty = ast.NODES[n].ty
+    if (ast.NODES[n].flags & typecheck.ASTF_COPY_READ) != 0 {
+        let p = temp(types.type_ptr(ir_subst(nty), 0))
+        let place = lower_place_rv(n)
+        let i = emit(Op.Addr, loc)
+        SCRATCH[i].dst = p
+        SCRATCH[i].place = place
+        SCRATCH[i].ty = local_ty(p)
+        return emit_named_call("loam_copy_of", []int { p }, ir_subst(nty), loc)
+    }
     switch ast.NODES[n].kind {
         case Kind.Try:
             // `expr?`: return the container whole on failure (tag != 0),
@@ -2204,15 +2210,12 @@ fn lower_array_lit(n: int) -> int {
     let i = emit(Op.ArrayLit, loc)
     SCRATCH[i].dst = d
     set_args(i, args)
-    let t = ir_subst(nty)
-    SCRATCH[i].ty = t
-    if tk(t) == TK.Vec {
-        for k in 0..args.len {
-            let a = args[k]
-            // As `push`: an element with one owner moves in.
-            if is_local(a) && types.has_one_owner(local_ty(a)) {
-                clear_flag(a, L_DROP)
-            }
+    SCRATCH[i].ty = ir_subst(nty)
+    for k in 0..args.len {
+        let a = args[k]
+        // As `push`: an element with one owner moves in.
+        if is_local(a) && types.has_one_owner(local_ty(a)) {
+            clear_flag(a, L_DROP)
         }
     }
     return d
@@ -2250,7 +2253,7 @@ fn capture_field(cap: &string, cap_types: &[]int, k: int, lifted: bool, loc: Loc
     SCRATCH[i].place = new_place(PlaceKind.Field, 0, text_id(typecheck.substr(cap, dot + 1, cap.len)), 0, place_local(root, local_ty(root)), ty)
     SCRATCH[i].ty = ty
     if needs_drop(ty) {
-        if types.is_copy(ty) || (lifted && tk(ty) == TK.String) {
+        if types.is_copy(ty) || (lifted && types.owns_only_text(ty)) {
             SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
             clear_flag(d, L_DROP)
         } else {
@@ -2266,7 +2269,7 @@ fn is_place_kind(k: int) -> bool {
 }
 
 /** *What a lifted expression's env takes for captured local `id`: the value a */
-/** *captured `&T` points at, and a string's copy. */
+/** *captured `&T` points at, and a copy of text. */
 fn lift_capture(id: int, want: int, loc: Loc) -> int {
     let mut v = id
     if tk(local_ty(id)) == TK.Ptr && tk(want) != TK.Ptr {
@@ -2280,10 +2283,18 @@ fn lift_capture(id: int, want: int, loc: Loc) -> int {
             clear_flag(v, L_DROP)
         }
     }
-    if tk(want) == TK.String && !types.is_copy(want) {
+    if types.is_copy(want) || !types.owns_only_text(want) {
+        return v
+    }
+    if tk(want) == TK.String {
         return emit_named_call("loam_str_dup", []int { v }, want, loc)
     }
-    return v
+    let p = temp(types.type_ptr(want, 0))
+    let i = emit(Op.Addr, loc)
+    SCRATCH[i].dst = p
+    SCRATCH[i].place = place_local(v, want)
+    SCRATCH[i].ty = local_ty(p)
+    return emit_named_call("loam_copy_of", []int { p }, want, loc)
 }
 
 fn lower_clos_value(n: int) -> int {
