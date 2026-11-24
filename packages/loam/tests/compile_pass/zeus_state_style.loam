@@ -8,7 +8,7 @@ import "std:fmt"
 import "std:sys"
 import "zeus"
 
-fn expect(ok: bool, what: string) {
+fn expect(ok: bool, what: &string) {
     if ok {
         return
     }
@@ -21,16 +21,19 @@ const RED: int = 0xff0000
 const GREEN: int = 0x00ff00
 const GREY: int = 0x808080
 
+// Not a literal, so the compile-time check cannot see its `height`: the engine
+// drops it at run time instead.
+fn hover_look() -> Style {
+    return Style(background = "#ff0000", color = "#00ff00", height = px(80))
+}
+
 fn main() {
     let clicks = zeus.signal(0)
-    // Not a literal, so the compile-time check cannot see its `height`: the
-    // engine drops it at run time instead.
-    let hover_look = Style(background = "#ff0000", color = "#00ff00", height = px(80))
     zeus.snapshot(300, 200, fn() -> Node {
         return zeus.Box(style = Style(direction = Direction.Column, gap = 8, padding = 8)) {
             zeus.Box(label = "btn",
                      style = Style(width = px(100), height = px(40), background = "#0000ff"),
-                     hoverStyle = hover_look,
+                     hoverStyle = hover_look(),
                      pressStyle = Style(background = "#00ff00"),
                      focusStyle = Style(borderWidth = 2, borderColor = "#ff0000"),
                      on_click = fn() => clicks.set(clicks.get() + 1))

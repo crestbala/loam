@@ -1,0 +1,44 @@
+// A global string literal may move anywhere, any number of times: it owns
+// nothing, so it is read and never emptied.
+import "std:async"
+import "std:fmt"
+import "std:result"
+let A: string = "lit"
+const B: string = "lit2"
+struct P { s: string, n: int = 1 }
+fn same(s: string) -> string { return s }
+fn held<T>(x: T) -> T { return x }
+fn some() -> Option<string> { return result.some(A) }
+fn pick(i: int) -> string {
+    switch i {
+        case 0: return A
+        default: return B
+    }
+}
+
+fn main() {
+    let mut v = []string {}
+    push(v, A)
+    push(v, B)
+    let p = P { s: A }
+    let q = same(A)
+    let list = []string { A, B }
+    let b = Box::new(A)
+    let mut w = B
+    w = A
+    v[0] = B
+    let fixed = [2]string { A, B }
+    let t = if v.len > 1 { A } else { B }
+    fmt.println(v[0], v[1], p.s, q, list[0], *b, w, fixed[1], t)
+    fmt.println(held(A), pick(0), pick(1), some().val)
+    let c = fn() -> string { return A }
+    fmt.println(c(), c())
+    let f = async.future_str()
+    async.resolve(f, A)
+    let mut r = P { s: "q" }
+    r.s = A
+    let moved = r
+    let mut x = A
+    x = "{{x}}!"
+    fmt.println(moved.s, x, A, B)
+}

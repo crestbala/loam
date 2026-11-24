@@ -44,10 +44,6 @@ struct EdState {
 
 // ---- text helpers ----
 
-fn cat(a: string, b: string) -> string {
-    return "{{a}}{{b}}"
-}
-
 fn spaces(n: int) -> string {
     if n <= 0 {
         return ""
@@ -55,7 +51,7 @@ fn spaces(n: int) -> string {
     return str.repeat(" ", n)
 }
 
-fn clamp_at(s: string, at: int) -> int {
+fn clamp_at(s: &string, at: int) -> int {
     if at < 0 {
         return 0
     }
@@ -65,7 +61,7 @@ fn clamp_at(s: string, at: int) -> int {
     return at
 }
 
-fn line_start_of(s: string, at: int) -> int {
+fn line_start_of(s: &string, at: int) -> int {
     let mut i = clamp_at(s, at)
     while i > 0 && s[i - 1] != 10 {
         i -= 1
@@ -73,7 +69,7 @@ fn line_start_of(s: string, at: int) -> int {
     return i
 }
 
-fn line_end_of(s: string, at: int) -> int {
+fn line_end_of(s: &string, at: int) -> int {
     let mut i = clamp_at(s, at)
     while i < s.len && s[i] != 10 {
         i += 1
@@ -81,7 +77,7 @@ fn line_end_of(s: string, at: int) -> int {
     return i
 }
 
-fn line_count(s: string) -> int {
+fn line_count(s: &string) -> int {
     let mut n = 1
     for i in 0..s.len {
         if s[i] == 10 {
@@ -91,7 +87,7 @@ fn line_count(s: string) -> int {
     return n
 }
 
-fn line_index_at(s: string, at: int) -> int {
+fn line_index_at(s: &string, at: int) -> int {
     let end = clamp_at(s, at)
     let mut n = 0
     for i in 0..end {
@@ -102,7 +98,7 @@ fn line_index_at(s: string, at: int) -> int {
     return n
 }
 
-fn line_start(s: string, index: int) -> int {
+fn line_start(s: &string, index: int) -> int {
     let mut n = 0
     let mut at = 0
     while n < index && at < s.len {
@@ -114,7 +110,7 @@ fn line_start(s: string, index: int) -> int {
     return at
 }
 
-fn line_at(s: string, index: int) -> string {
+fn line_at(s: &string, index: int) -> string {
     let a = line_start(s, index)
     return str.slice(s, a, line_end_of(s, a))
 }
@@ -127,7 +123,7 @@ fn indexes(n: int) -> []int {
     return out
 }
 
-fn indent_width(s: string, ls: int) -> int {
+fn indent_width(s: &string, ls: int) -> int {
     let mut i = ls
     while i < s.len && s[i] == 32 {
         i += 1
@@ -149,7 +145,7 @@ fn is_word(c: int) -> bool {
 }
 
 /** *Previous UTF-8 boundary. */
-fn prev_char(s: string, at: int) -> int {
+fn prev_char(s: &string, at: int) -> int {
     let mut i = clamp_at(s, at)
     if i == 0 {
         return 0
@@ -162,7 +158,7 @@ fn prev_char(s: string, at: int) -> int {
 }
 
 /** *Next UTF-8 boundary. */
-fn next_char(s: string, at: int) -> int {
+fn next_char(s: &string, at: int) -> int {
     let mut i = clamp_at(s, at)
     if i >= s.len {
         return s.len
@@ -174,7 +170,7 @@ fn next_char(s: string, at: int) -> int {
     return i
 }
 
-fn word_left(s: string, at: int) -> int {
+fn word_left(s: &string, at: int) -> int {
     let mut i = clamp_at(s, at)
     while i > 0 && !is_word(s[i - 1]) && s[i - 1] != 10 {
         i -= 1
@@ -188,7 +184,7 @@ fn word_left(s: string, at: int) -> int {
     return i
 }
 
-fn word_right(s: string, at: int) -> int {
+fn word_right(s: &string, at: int) -> int {
     let mut i = clamp_at(s, at)
     while i < s.len && !is_word(s[i]) && s[i] != 10 {
         i += 1
@@ -203,7 +199,7 @@ fn word_right(s: string, at: int) -> int {
 }
 
 /** *Drop carriage returns and turn tabs into four spaces. */
-fn clean(t: string) -> string {
+fn clean(t: &string) -> string {
     let mut out = []int {}
     for i in 0..t.len {
         let c = t[i]
@@ -240,8 +236,7 @@ fn has_sel(st: EdState) -> bool {
 }
 
 fn move_to(st: EdState, to: int, extend: bool) {
-    let s = st.src.get()
-    let at = clamp_at(s, to)
+    let at = clamp_at(st.src.get(), to)
     st.caret.set(at)
     if !extend {
         st.anchor.set(at)
@@ -249,42 +244,40 @@ fn move_to(st: EdState, to: int, extend: bool) {
     st.typing.set(false)
 }
 
-fn push_snap(list: Signal<[]EdSnap>, snap: EdSnap) {
-    let old = list.get()
-    let mut next = []EdSnap {}
-    let start = if old.len >= UNDO_MAX { old.len - UNDO_MAX + 1 } else { 0 }
-    for i in start..old.len {
-        push(next, old[i])
+/** *Keep the buffer as it stands on `stack`, dropping the oldest past the cap. */
+fn push_snap(st: EdState, stack: Signal<[]EdSnap>) {
+    if stack.peek().len >= UNDO_MAX {
+        zeus.remove_item(stack, 0)
     }
-    push(next, snap)
-    list.set(next)
+    zeus.push_item(stack, EdSnap { text: "{{st.src.peek()}}", caret: st.caret.peek() })
 }
 
-fn pop_snap(list: Signal<[]EdSnap>) -> EdSnap {
-    let old = list.get()
-    let mut next = []EdSnap {}
-    for i in 0..(old.len - 1) {
-        push(next, old[i])
-    }
-    let last = old[old.len - 1]
-    list.set(next)
-    return last
+/** *Put the last snapshot of `stack` back into the buffer. */
+fn restore_snap(st: EdState, stack: Signal<[]EdSnap>) {
+    let last = stack.peek().len - 1
+    let text = "{{stack.peek()[last].text}}"
+    let at = clamp_at(text, stack.peek()[last].caret)
+    zeus.pop_item(stack)
+    st.src.set(text)
+    st.caret.set(at)
+    st.anchor.set(at)
+    st.typing.set(false)
 }
 
 /** *Replace `[a, b)` with `text`, leaving the caret after it. `typing` edits */
 /** *in a row share one undo step. */
-fn replace(st: EdState, a: int, b: int, text: string, typing: bool) {
-    let s = st.src.get()
+fn replace(st: EdState, a: int, b: int, text: &string, typing: bool) {
+    let s = "{{st.src.get()}}"
     let lo = clamp_at(s, a)
     let hi = clamp_at(s, b)
     if s.len - (hi - lo) + text.len > CAP {
         return
     }
     if !(typing && st.typing.get()) {
-        push_snap(st.undo, EdSnap { text: s, caret: st.caret.get() })
+        push_snap(st, st.undo)
     }
     st.redo.set([]EdSnap {})
-    st.src.set(cat(cat(str.slice(s, 0, lo), text), str.slice(s, hi, s.len)))
+    st.src.set("{{str.slice(s, 0, lo)}}{{text}}{{str.slice(s, hi, s.len)}}")
     st.caret.set(lo + text.len)
     st.anchor.set(lo + text.len)
     st.goal.set(-1)
@@ -293,12 +286,13 @@ fn replace(st: EdState, a: int, b: int, text: string, typing: bool) {
 
 /** *Replace the whole buffer as one undo step, then select `[a, c)`. */
 fn rewrite(st: EdState, text: string, a: int, c: int) {
-    let s = st.src.get()
-    push_snap(st.undo, EdSnap { text: s, caret: st.caret.get() })
+    push_snap(st, st.undo)
     st.redo.set([]EdSnap {})
+    let from = clamp_at(text, a)
+    let to = clamp_at(text, c)
     st.src.set(text)
-    st.anchor.set(clamp_at(text, a))
-    st.caret.set(clamp_at(text, c))
+    st.anchor.set(from)
+    st.caret.set(to)
     st.goal.set(-1)
     st.typing.set(false)
 }
@@ -307,32 +301,24 @@ fn undo(st: EdState) {
     if st.undo.get().len == 0 {
         return
     }
-    let snap = pop_snap(st.undo)
-    push_snap(st.redo, EdSnap { text: st.src.get(), caret: st.caret.get() })
-    st.src.set(snap.text)
-    st.caret.set(clamp_at(snap.text, snap.caret))
-    st.anchor.set(clamp_at(snap.text, snap.caret))
-    st.typing.set(false)
+    push_snap(st, st.redo)
+    restore_snap(st, st.undo)
 }
 
 fn redo(st: EdState) {
     if st.redo.get().len == 0 {
         return
     }
-    let snap = pop_snap(st.redo)
-    push_snap(st.undo, EdSnap { text: st.src.get(), caret: st.caret.get() })
-    st.src.set(snap.text)
-    st.caret.set(clamp_at(snap.text, snap.caret))
-    st.anchor.set(clamp_at(snap.text, snap.caret))
-    st.typing.set(false)
+    push_snap(st, st.undo)
+    restore_snap(st, st.redo)
 }
 
-fn type_text(st: EdState, raw: string) {
+fn type_text(st: EdState, raw: &string) {
     let t = clean(raw)
     if t.len == 0 {
         return
     }
-    let s = st.src.get()
+    let s = "{{st.src.get()}}"
     let lo = sel_lo(st)
     let hi = sel_hi(st)
     // A closing brace typed into leading spaces steps back one indent.
@@ -350,7 +336,7 @@ fn type_text(st: EdState, raw: string) {
 }
 
 fn newline(st: EdState) {
-    let s = st.src.get()
+    let s = "{{st.src.get()}}"
     let lo = sel_lo(st)
     let hi = sel_hi(st)
     let ls = line_start_of(s, lo)
@@ -385,7 +371,7 @@ fn newline(st: EdState) {
 }
 
 /** *Start of each line touched by `[lo, hi]`. */
-fn touched_lines(s: string, lo: int, hi: int) -> []int {
+fn touched_lines(s: &string, lo: int, hi: int) -> []int {
     let mut out = []int {}
     let mut ls = line_start_of(s, lo)
     let mut end = hi
@@ -406,7 +392,7 @@ fn touched_lines(s: string, lo: int, hi: int) -> []int {
 
 /** *Indent (`dir` 1) or dedent (-1) every line in the selection by 4. */
 fn shift_lines(st: EdState, dir: int) {
-    let s = st.src.get()
+    let s = "{{st.src.get()}}"
     let lo = sel_lo(st)
     let hi = sel_hi(st)
     let starts = touched_lines(s, lo, hi)
@@ -455,13 +441,13 @@ fn shift_lines(st: EdState, dir: int) {
     }
 }
 
-fn starts_comment(s: string, at: int) -> bool {
+fn starts_comment(s: &string, at: int) -> bool {
     return at + 1 < s.len && s[at] == 47 && s[at + 1] == 47
 }
 
 /** *Cmd/Ctrl + /: comment the selected lines out, or back in. */
 fn toggle_comment(st: EdState) {
-    let s = st.src.get()
+    let s = "{{st.src.get()}}"
     let lo = sel_lo(st)
     let hi = sel_hi(st)
     let starts = touched_lines(s, lo, hi)
@@ -517,14 +503,15 @@ fn toggle_comment(st: EdState) {
     let text = str.join(out, "")
     if has_sel(st) {
         let last_idx = line_index_at(s, starts[starts.len - 1])
-        rewrite(st, text, starts[0], line_end_of(text, line_start(text, last_idx)))
+        let end = line_end_of(text, line_start(text, last_idx))
+        rewrite(st, text, starts[0], end)
         return
     }
     rewrite(st, text, caret + delta_caret, caret + delta_caret)
 }
 
 fn copy_sel(st: EdState) -> bool {
-    let s = st.src.get()
+    let s = "{{st.src.get()}}"
     if has_sel(st) {
         zeus.copy_text(str.slice(s, sel_lo(st), sel_hi(st)))
         return true
@@ -532,12 +519,12 @@ fn copy_sel(st: EdState) -> bool {
     // No selection: copy the whole line, as most code editors do.
     let ls = line_start_of(s, st.caret.get())
     let le = line_end_of(s, ls)
-    zeus.copy_text(cat(str.slice(s, ls, le), "\n"))
+    zeus.copy_text("{{str.slice(s, ls, le)}}\n")
     return false
 }
 
 fn vertical(st: EdState, lines: int, extend: bool) {
-    let s = st.src.get()
+    let s = "{{st.src.get()}}"
     let at = clamp_at(s, st.caret.get())
     let ls = line_start_of(s, at)
     let mut col = st.goal.get()
@@ -573,7 +560,7 @@ fn on_key(st: EdState, run: &fn()) {
         type_text(st, ev.text)
         return
     }
-    let s = st.src.get()
+    let s = "{{st.src.get()}}"
     let at = clamp_at(s, st.caret.get())
     let lo = sel_lo(st)
     let hi = sel_hi(st)
@@ -723,7 +710,7 @@ fn on_key(st: EdState, run: &fn()) {
 
 /** *x of column `col` in `line`, measured span by span the way the row lays */
 /** *the spans out. */
-fn col_x(line: string, col: int) -> int {
+fn col_x(line: &string, col: int) -> int {
     let spans = highlight.spans(line)
     let mut x = 0
     let mut used = 0
@@ -746,7 +733,7 @@ fn col_x(line: string, col: int) -> int {
 }
 
 /** *The column nearest `x` in `line`. */
-fn col_at(line: string, x: int) -> int {
+fn col_at(line: &string, x: int) -> int {
     if x <= 0 {
         return 0
     }
@@ -765,12 +752,12 @@ fn col_at(line: string, x: int) -> int {
 }
 
 fn point_to_offset(st: EdState, code: Ref) -> int {
-    let s = st.src.get()
     let id = zeus.ref_id(code)
     if id <= 0 {
         return st.caret.get()
     }
     let m = zeus.current_mouse()
+    let s = st.src.get()
     let mut row = (m.y - zeus.node_y(id) - PAD_Y) / LH
     let n = line_count(s)
     if m.y < zeus.node_y(id) + PAD_Y {
@@ -787,14 +774,15 @@ fn point_to_offset(st: EdState, code: Ref) -> int {
 // ---- view ----
 
 fn on_line(st: EdState, index: int) -> bool {
+    let caret = st.caret.get()
     let s = st.src.get()
-    return line_index_at(s, clamp_at(s, st.caret.get())) == index
+    return line_index_at(s, clamp_at(s, caret)) == index
 }
 
 fn sel_left(st: EdState, index: int) -> int {
+    let lo = sel_lo(st)
     let s = st.src.get()
     let ls = line_start(s, index)
-    let lo = sel_lo(st)
     if lo <= ls {
         return 0
     }
@@ -802,11 +790,11 @@ fn sel_left(st: EdState, index: int) -> int {
 }
 
 fn sel_width(st: EdState, index: int) -> int {
+    let lo = sel_lo(st)
+    let hi = sel_hi(st)
     let s = st.src.get()
     let ls = line_start(s, index)
     let le = line_end_of(s, ls)
-    let lo = sel_lo(st)
-    let hi = sel_hi(st)
     if lo == hi || hi < ls || lo > le || (hi == ls && lo < ls) {
         return 0
     }
@@ -822,8 +810,9 @@ fn sel_width(st: EdState, index: int) -> int {
 }
 
 fn caret_left(st: EdState, index: int) -> int {
+    let caret = st.caret.get()
     let s = st.src.get()
-    let at = clamp_at(s, st.caret.get())
+    let at = clamp_at(s, caret)
     let ls = line_start_of(s, at)
     if line_index_at(s, at) != index {
         return 0
@@ -909,10 +898,10 @@ fn CodeEditor(src: Signal<string>, run: fn()) -> Node {
     let code = zeus.ref()
     // A new program loaded from outside (an example button) resets the caret.
     zeus.effect(fn() {
-        let s = src.get()
-        if zeus.peek(st.caret) > s.len || zeus.peek(st.anchor) > s.len {
-            st.caret.set(s.len)
-            st.anchor.set(s.len)
+        let end = src.get().len
+        if zeus.peek(st.caret) > end || zeus.peek(st.anchor) > end {
+            st.caret.set(end)
+            st.anchor.set(end)
         }
     })
     return zeus.Box(

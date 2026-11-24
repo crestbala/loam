@@ -22,7 +22,7 @@ import "std:fmt"
 import "std:sys"
 
 /** *`name` from the environment, or `fallback` when unset or empty. */
-fn env_str(name: string, fallback: string) -> string {
+fn env_str(name: &string, fallback: string) -> string {
     let v = sys.env(name)
     if v.len == 0 {
         return fallback
@@ -37,7 +37,7 @@ fn out_dir() -> string {
 }
 
 /** *Create `dir` and its parents. `0` on success. */
-fn ensure_dir(dir: string) -> int {
+fn ensure_dir(dir: &string) -> int {
     return sys.mkdir(dir)
 }
 
@@ -47,7 +47,7 @@ fn ensure_dir(dir: string) -> int {
 /** *the scan and returns the fallback rather than a partial read, and the */
 /** *accumulator stops growing at seven digits so a typo cannot overflow `int` */
 /** *and trap before the fallback is reached. */
-fn parse_int(s: string, fallback: int) -> int {
+fn parse_int(s: &string, fallback: int) -> int {
     if s.len == 0 {
         return fallback
     }
@@ -69,12 +69,12 @@ fn parse_int(s: string, fallback: int) -> int {
 
 /** *`name` from the environment as an int, or `fallback` when it is unset or */
 /** *not a plain decimal number. */
-fn env_int(name: string, fallback: int) -> int {
+fn env_int(name: &string, fallback: int) -> int {
     return parse_int(sys.env(name), fallback)
 }
 
 /** *`1`/`true` when `name` is set and non-empty. */
-fn env_flag(name: string) -> bool {
+fn env_flag(name: &string) -> bool {
     return sys.env_set(name) == 1
 }
 
@@ -83,7 +83,7 @@ fn env_flag(name: string) -> bool {
 /** *x264 preset names are all of that shape (`veryfast`, `medium`, `slower`), */
 /** *and this value is pasted into a shell command, so anything else falls back */
 /** *to the default instead of reaching the shell. */
-fn is_word(s: string) -> bool {
+fn is_word(s: &string) -> bool {
     let mut i = 0
     while i < s.len {
         let c = s[i]
@@ -134,12 +134,12 @@ fn padded(i: int, digits: int) -> string {
 
 /** *`dir/name-003.ppm` — the file one frame is written to. `ffmpeg` reads the */
 /** *same names back through the `dir/name-%03d.ppm` pattern in `encode`. */
-fn path(dir: string, name: string, i: int, digits: int) -> string {
+fn path(dir: &string, name: &string, i: int, digits: int) -> string {
     return "{{dir}}/{{name}}-{{padded(i, digits)}}.ppm"
 }
 
 /** *The `ffmpeg` input pattern, `dir/name-%03d.ppm`. */
-fn pattern(dir: string, name: string, digits: int) -> string {
+fn pattern(dir: &string, name: &string, digits: int) -> string {
     return "{{dir}}/{{name}}-%0{{digits}}d.ppm"
 }
 
@@ -155,7 +155,7 @@ fn image(w: int, h: int) -> []int {
 }
 
 /** *Append every byte of `s`. */
-fn push_str(b: &mut []int, s: string) {
+fn push_str(b: &mut []int, s: &string) {
     let mut i = 0
     while i < s.len {
         b.push(s[i])
@@ -193,7 +193,7 @@ fn rgbf(b: &mut []int, r: float, g: float, bl: float) {
 
 /** *Write frame `i`. `0` on success. The pixel buffer is converted to a */
 /** *`string` and handed to `sys.write_file` in one call. */
-fn save(dir: string, name: string, i: int, digits: int, body: []int) -> int {
+fn save(dir: &string, name: &string, i: int, digits: int, body: []int) -> int {
     return sys.write_file(path(dir, name, i, digits), string_from_bytes(body))
 }
 
@@ -210,7 +210,7 @@ fn save(dir: string, name: string, i: int, digits: int, body: []int) -> int {
 /** *- `-framerate` on the *input* side: a still-image sequence otherwise */
 /** *arrives at ffmpeg's default 25 fps and the output plays at the wrong */
 /** *speed. `-pix_fmt yuv420p` is what makes the file playable outside ffmpeg. */
-fn encode(dir: string, name: string, digits: int, fps: int) -> int {
+fn encode(dir: &string, name: &string, digits: int, fps: int) -> int {
     let crf = env_int("LOAM_PPM_CRF", 16)
     let cmd = "ffmpeg -y -loglevel error -framerate {{fps}} -i \"{{pattern(dir, name, digits)}}\" -c:v libx264 -crf {{crf}} -preset {{preset()}} -pix_fmt yuv420p \"{{dir}}/{{name}}.mp4\""
     sys.exec(cmd)
@@ -222,13 +222,13 @@ fn encode(dir: string, name: string, digits: int, fps: int) -> int {
 /** *The directory is quoted so it survives a path with spaces, and the */
 /** *`name-*.ppm` glob deliberately is not: it has to reach the shell */
 /** *unexpanded, or `rm` is handed a literal `*` and matches nothing. */
-fn remove_frames(dir: string, name: string) {
+fn remove_frames(dir: &string, name: &string) {
     sys.exec("rm -f \"{{dir}}\"/{{name}}-*.ppm")
 }
 
 /** *Encode the frames and report where the video landed: the one step both */
 /** *demos end with, so each of them is only its pixel loop. */
-fn finish(dir: string, name: string, digits: int, count: int, fps: int) {
+fn finish(dir: &string, name: &string, digits: int, count: int, fps: int) {
     fmt.println("encoding", count, "frame(s) at", fps, "fps ...")
     if encode(dir, name, digits, fps) != 0 {
         fmt.println("ffmpeg failed; frames left in", dir)

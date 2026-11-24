@@ -17,7 +17,7 @@ import "../core/listen.loam" as listen
 import "../core/sound.loam" as sound
 import "../core/time.loam" as time
 
-fn int_of(s: string) -> int {
+fn int_of(s: &string) -> int {
     return listen.int_of(s)
 }
 
@@ -27,13 +27,13 @@ fn main() -> int {
         fmt.println("usage: bench OUT_DIR STYLE LENGTH SEED files…")
         return 2
     }
-    let dir = a[1]
+    let dir = &a[1]
     let mut s = sound.preset(int_of(a[2]))
     s.length_ix = int_of(a[3])
     s.seed = int_of(a[4])
     let mut paths = []string {}
     for i in 5..a.len {
-        push(paths, a[i])
+        push(paths, "{{a[i]}}")
     }
     sys.mkdir(dir)
     sys.write_file("{{dir}}/decode.sh", jobs.decode_script(dir, paths))

@@ -60,7 +60,7 @@ fn paint_ready() {
     let mut i = 0
     while i < shown {
         let cells = present.reject_cells(data.reject_at(i))
-        let code = cells[1]
+        let code = "{{cells[1]}}"
         if present.digits(code) {
             zui.TableRowCols(cells, reject_spec(), hover = true, on_click = fn() {
                 router.navigate("/scheme/{{code}}")
@@ -112,7 +112,7 @@ fn paint_stocks() {
     zui.TableCols(stock_reject_spec())
     let mut i = 0
     while i < rows.len {
-        zui.TableRowCols(present.reject_cells(rows[i]), stock_reject_spec(), zebra = true)
+        zui.TableRowCols(present.reject_cells("{{rows[i]}}"), stock_reject_spec(), zebra = true)
         i = i + 1
     }
 }

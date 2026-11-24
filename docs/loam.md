@@ -65,13 +65,14 @@ Owned ──copy──► Owned
 Owned ──move──► Moved
 Owned ──&────► Borrowed ──last use──► Owned
 Owned ──&mut─► MutBorrowed ──last use──► Owned
-Owned ──scope exit──► Dropped   (free boxes / []T / closures)
+Owned ──scope exit──► Dropped   (free boxes / []T / string / closures)
 ```
 
-`Box<T>` and `[]T` are not Copy: each has one owner. A hand-off moves, a read
-borrows (`&[]T`, an index, a field), and a copy is a loop you write. A
-capturing `fn` has one owner (see [Closures](#5-closures)). A struct is Copy
-when every field is.
+`Box<T>`, `[]T` and `string` are not Copy: each has one owner. A hand-off
+moves and a read borrows (`&[]T`, `&string`, an index, a field). A copy is
+written out: `"{{s}}"` for a string, a loop for a list. A capturing `fn` has one
+owner (see [Closures](#5-closures)). A struct or a fixed array is Copy when all
+it holds is.
 
 Only an owner moves a value out. A field of a value the fn owns, or the
 content of a `Box` (`*b`), may move out: the rest stays usable, and the whole
@@ -539,9 +540,14 @@ overflow-checked C 0.456 s at `-O1`, 0.261 s at `-O2`; plain-add C 0.491 s and
 proved the index in range. `struct Pair<T> { a: T, b: T }` is
 monomorphized; `Pair { a: 1, b: 2 }` infers `Pair<int>`. A generic is
 checked as if its `T` were Copy, and again for each instance where `T` is not
-Copy (a capturing fn, a `Box`): there a use of a `T` moves it, so a second use
+Copy (a `string`, a `[]T`, a capturing fn, a `Box`): there a use of a `T` moves it, so a second use
 or a read out through a reference is a compile error, as in code without
 generics.
+
+`[N]T` is a fixed array: one value of `N` elements, held in place. It moves or
+copies whole, `.len` is a constant, and a parameter may borrow it (`&[N]T`). A
+fixed array is not an element, a `Box` content, a type argument or a return
+value: wrap it in a struct there.
 
 `int` is `i32` and `float` is `f32` by default. Sized widths are also
 available:
@@ -629,8 +635,8 @@ fn main() {
 }
 ```
 
-A Copy capture is captured by copy. A non-Copy **owned** value (`Box`, or a
-struct/array/vec of one) is **moved** into the closure env: the source is
+A Copy capture is captured by copy. A non-Copy **owned** value (a
+`string`, a `[]T`, a `Box`, or what holds one) is **moved** into the closure env: the source is
 consumed, so a later read of it is a use-after-move, and a closure returned from
 a function keeps the value live. A reference (`&T` / `&mut T`) cannot be
 captured — that would outlive the borrow.

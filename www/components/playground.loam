@@ -12,7 +12,7 @@ import "prose.loam" as prose
 
 /** *Samples are written with `%{` and `}%` for interpolation braces: a Loam */
 /** *string literal cannot hold two opening braces without interpolating. */
-fn tpl(s: string) -> string {
+fn tpl(s: &string) -> string {
     let o = string_from_bytes([]int { 123, 123 })
     let c = string_from_bytes([]int { 125, 125 })
     return str.replace_all(str.replace_all(s, "%{", o), "}%", c)
@@ -60,7 +60,7 @@ fn example(i: int) -> string {
     return "import \"std:fmt\"\n\nfn main() {\n    fmt.println(\"hello, loam\")\n}\n"
 }
 
-fn lines_of(s: string) -> []string {
+fn lines_of(s: &string) -> []string {
     let mut out = str.lines(s)
     // The final newline of the last println is not an empty line.
     if out.len > 0 && out[out.len - 1].len == 0 {
@@ -120,7 +120,7 @@ fn StatusPill(state: Signal<int>, line: Signal<int>) -> Node {
     }
 }
 
-fn OutLine(line: string, tone: string) -> Node {
+fn OutLine(line: string, tone: &string) -> Node {
     let shown = if line.len == 0 { " " } else { line }
     return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, minHeight = 20)) {
         zeus.Text(shown, style = Style(font = highlight.CODE_FONT, color = tone))
@@ -141,14 +141,16 @@ struct PlaygroundState {
 /** *Run the program in the editor and show what it printed or why it failed. */
 fn playground_run(pg: PlaygroundState) {
     let r = runner.run_source(pg.src.get())
+    let written = r.out.len
+    let failure = "{{r.err}}"
     pg.out.set(r.out)
     pg.err.set(r.err)
     pg.err_line.set(r.line)
     pg.state.set(if r.ok { 1 } else { 2 })
     if r.ok {
-        zeus.logger("ran · {{r.out.len}} bytes of output", Log.Success, scope = "playground")
+        zeus.logger("ran · {{written}} bytes of output", Log.Success, scope = "playground")
     } else {
-        zeus.logger("line {{r.line}}: {{r.err}}", Log.Error, scope = "playground")
+        zeus.logger("line {{r.line}}: {{failure}}", Log.Error, scope = "playground")
     }
 }
 

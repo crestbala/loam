@@ -151,7 +151,7 @@ fn sync_send(gen: int, i: int) {
         settled()
         return
     }
-    let req = AddReq { name: sync_names[i], path: sync_paths[i] }
+    let req = AddReq { name: "{{sync_names[i]}}", path: "{{sync_paths[i]}}" }
     http.client().call_async(api.add_rpc(), api.encode_AddReq(req), fn(raw) {
         let r = api.decode_AddResp(raw)
         state_scan = r.scan

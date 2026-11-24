@@ -1,0 +1,8 @@
+// A type parameter is never a fixed array.
+fn same<T>(x: T) -> T {
+    return x
+}
+
+fn main() {
+    let a = same([2]int { 1, 2 })
+}

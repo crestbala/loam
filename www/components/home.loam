@@ -35,7 +35,9 @@ fn TileGrid(build: fn()) -> Node {
 }
 
 /** *A bordered card. `href` makes the whole card a link. */
-fn Tile(title: string, body: string, href: string) -> Node {
+fn Tile(title: &string, body: &string, href: &string) -> Node {
+    let linked = href.len > 0
+    let to = "{{href}}"
     return zeus.Box(
         style = Style(
             direction = Direction.Column,
@@ -46,18 +48,18 @@ fn Tile(title: string, body: string, href: string) -> Node {
             background = colors.plate(),
             borderWidth = 1,
             borderColor = colors.rule(),
-            cursor = if href.len > 0 { "pointer" } else { "" },
+            cursor = if linked { "pointer" } else { "" },
         ),
         hoverStyle = fn() -> Style {
-            return Style(borderColor = if href.len > 0 { zeus.accent() } else { colors.rule() })
+            return Style(borderColor = if linked { zeus.accent() } else { colors.rule() })
         },
         on_click = fn() {
-            if href.len > 0 {
-                router.navigate(href)
+            if linked {
+                router.navigate(to)
             }
         },
-        href = href,
-        role = if href.len > 0 { "link" } else { "" },
+        href = "{{href}}",
+        role = if linked { "link" } else { "" },
         label = title,
     ) {
         zeus.Text(title, style = Style(font = spacing.FONT_TITLE, color = zeus.ink()))

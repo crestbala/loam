@@ -66,7 +66,7 @@ fn window(s: &NavSeries, from: int, to: int) -> NavSeries {
         push(p, s.navs[i])
         i = i + 1
     }
-    return build(s.code, d, p)
+    return build("{{s.code}}", d, p)
 }
 
 /** *Calendar days from the previous bar into bar `i`. `0` at the first bar */

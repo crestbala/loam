@@ -17,7 +17,7 @@ fn sum(signed: int, double: int, static: int) -> int {
     return extern + static
 }
 
-fn take(r: Reg) -> int {
+fn take(r: &Reg) -> int {
     return r.signed + r.unsigned + r.register
 }
 

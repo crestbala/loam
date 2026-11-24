@@ -9,7 +9,7 @@ import "icons.loam"
 import { WHITE, SOFT, FAINT, GLASS, ACCENT } "../theme.loam"
 
 /** *A glass list panel pinned above the control panel's right side. */
-fn Popover(which: int, title: string, right: int, build: fn()) -> Node {
+fn Popover(which: int, title: &string, right: int, build: fn()) -> Node {
     return zeus.Box(
         style = Style(
             position = pos_absolute(),
@@ -35,7 +35,7 @@ fn Popover(which: int, title: string, right: int, build: fn()) -> Node {
 }
 
 /** *One row of a popover list, with a check when it is the current pick. */
-fn Choice(text: string, picked: Signal<bool>, run: fn()) -> Node {
+fn Choice(text: &string, picked: Signal<bool>, run: fn()) -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Row,

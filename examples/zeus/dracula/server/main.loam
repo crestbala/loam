@@ -76,9 +76,9 @@ fn main() {
         if at >= 0 {
             found = 1
             sync_id = log.ids[at]
-            stamp = log.stamps[at]
-            url = log.urls[at]
-            kind = log.kinds[at]
+            stamp = "{{log.stamps[at]}}"
+            url = "{{log.urls[at]}}"
+            kind = "{{log.kinds[at]}}"
             accepted = log.accepted[at]
             rejected = log.rejected[at]
             warnings = log.warnings[at]
@@ -123,7 +123,7 @@ fn main() {
         let mut gap_ack = 0
         if at >= 0 {
             found = 1
-            name = cat.names[at]
+            name = "{{cat.names[at]}}"
             dormant = cat.dormant[at]
             gap_from = cat.gap_from[at]
             gap_ack = cat.gap_ack[at]
@@ -154,10 +154,10 @@ fn main() {
         let mut i = 0
         while i < page.len {
             let at = page[i]
-            let code = cat.codes[at]
+            let code = "{{cat.codes[at]}}"
             let ser = store.series(root, code)
             push(codes, code)
-            push(names, cat.names[at])
+            push(names, "{{cat.names[at]}}")
             push(dormant, cat.dormant[at])
             let n = ser.dates.len
             if n > 0 {
@@ -192,8 +192,8 @@ fn main() {
         let mut i = 0
         while i < page.len {
             let at = page[i]
-            push(symbols, ix.symbols[at])
-            push(names, ix.names[at])
+            push(symbols, "{{ix.symbols[at]}}")
+            push(names, "{{ix.names[at]}}")
             push(last_dates, ix.last_dates[at])
             push(last_closes, store.i64_str(ix.last_paise[at]))
             i = i + 1
@@ -219,8 +219,8 @@ fn main() {
         while i < ix.symbols.len {
             if ix.symbols[i] == req.symbol {
                 found = 1
-                name = ix.names[i]
-                isin = ix.isins[i]
+                name = "{{ix.names[i]}}"
+                isin = "{{ix.isins[i]}}"
                 break
             }
             i = i + 1
@@ -273,8 +273,8 @@ fn main() {
         if f.len >= 7 {
             found = 1
             id = store.parse_int(f[0])
-            stamp = f[1]
-            url = f[2]
+            stamp = "{{f[1]}}"
+            url = "{{f[2]}}"
             day = store.parse_int(f[3])
             accepted = store.parse_int(f[4])
             rejected = store.parse_int(f[5])

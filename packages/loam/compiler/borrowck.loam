@@ -1947,13 +1947,16 @@ fn check_expr(n: int, as_move: bool) -> bool {
             }
             if as_move && !BINDINGS[binding].is_copy {
                 if BINDINGS[binding].kind == BindKind.Global {
-                    if is_literal_global(ast.NODES[n].res) {
+                    if is_literal_global(ast.NODES[n].res) || lift_copy_read(n) {
                         return false
                     }
                     global_move_error(ast.INFO[n].loc, name)
                     return true
                 }
                 if BINDINGS[binding].kind == BindKind.Capture {
+                    if lift_copy_read(n) {
+                        return false
+                    }
                     capture_move_error(ast.INFO[n].loc, name)
                     return true
                 }
@@ -2121,6 +2124,20 @@ fn check_expr(n: int, as_move: bool) -> bool {
     }
 }
 
+/** *The innermost closure being checked is a lifted expression. */
+let mut IN_LIFT: bool = false
+
+/** *A lifted expression is a read and may run again: text it takes by value out */
+/** *of a place it does not own (a capture, a global, an element, a field behind */
+/** *a reference) is a copy. `true` when `n` is such a read. */
+fn lift_copy_read(n: int) -> bool {
+    if !IN_LIFT || !types.owns_only_text(ast.NODES[n].ty) {
+        return false
+    }
+    ast.NODES[n].flags = ast.NODES[n].flags | typecheck.ASTF_COPY_READ
+    return true
+}
+
 /** *Move the non-Copy value in place `n` (a field, `*box`) out of its owner. */
 /** *Only a value this fn owns whole may lose a part: not what a reference */
 /** *points at, an element of a container, a global, or a capture. The part */
@@ -2132,12 +2149,18 @@ fn move_out_of_place(n: int) -> bool {
     let mut at = n
     while at != ast.NONE && is_projection(ast.NODES[at].kind) {
         if ast.NODES[at].kind == Kind.Index {
+            if lift_copy_read(n) {
+                return false
+            }
             report(loc, "cannot move an element out through an index; the container still owns it — borrow it with `&`, or `pop` / `remove_at` it")
             return true
         }
         let base = ast.NODES[at].a
         let base_ty = if base != ast.NONE { ast.NODES[base].ty } else { types.NO_TYPE }
         if base_ty != types.NO_TYPE && types.kind_of(base_ty) == TK.Ptr {
+            if lift_copy_read(n) {
+                return false
+            }
             report(loc, "cannot move {{named}} out through a reference; call it, borrow it with `&`, or pass the owner")
             return true
         }
@@ -2146,7 +2169,7 @@ fn move_out_of_place(n: int) -> bool {
     if path.len > 0 {
         let binding = find_path_b(path)
         let global = global_of_place(n)
-        if is_literal_global(global) {
+        if is_literal_global(global) || (global != ast.NONE && lift_copy_read(n)) {
             return false
         }
         if global != ast.NONE {
@@ -2154,6 +2177,9 @@ fn move_out_of_place(n: int) -> bool {
             return true
         }
         if binding >= 0 && BINDINGS[binding].kind == BindKind.Capture {
+            if lift_copy_read(n) {
+                return false
+            }
             capture_move_error(loc, path)
             return true
         }
@@ -2211,9 +2237,9 @@ fn check_field_capture(n: int, path: &string, i: int) -> bool {
     return false
 }
 
-/** *A lifted expression's thunk copies the string it captures. */
+/** *A lifted expression's thunk copies the text it captures. */
 fn captures_copy(clos: int, t: int) -> bool {
-    return (ast.NODES[clos].flags & typecheck.ASTF_LIFT) != 0 && t != types.NO_TYPE && types.kind_of(t) == TK.String
+    return (ast.NODES[clos].flags & typecheck.ASTF_LIFT) != 0 && types.owns_only_text(t)
 }
 
 fn check_closure(n: int) -> bool {
@@ -2278,7 +2304,10 @@ fn check_closure(n: int) -> bool {
     }
     // The body runs later: outer holders stay as they are.
     push_frame(ast.NONE, false, DEPTH, true)
+    let outer_lift = IN_LIFT
+    IN_LIFT = (ast.NODES[n].flags & typecheck.ASTF_LIFT) != 0
     let failed = if ast.NODES[n].b != ast.NONE { check_stmt(ast.NODES[n].b) } else { false }
+    IN_LIFT = outer_lift
     pop_frame()
     pop_to_depth(DEPTH - 1)
     DEPTH = DEPTH - 1

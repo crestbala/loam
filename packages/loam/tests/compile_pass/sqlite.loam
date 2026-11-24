@@ -10,7 +10,7 @@ import "std:sys"
 const FILE = "/tmp/loam_sqlite_test.db"
 const COPY = "/tmp/loam_sqlite_test_copy.db"
 
-fn expect(good: bool, what: string) {
+fn expect(good: bool, what: &string) {
     if !good {
         fmt.println("FAIL", what)
         sys.exit(1)
@@ -18,7 +18,7 @@ fn expect(good: bool, what: string) {
 }
 
 /** *`r` failed, and its error mentions `text`. */
-fn expect_err(r: Result<bool>, text: string, what: string) {
+fn expect_err(r: &Result<bool>, text: &string, what: &string) {
     if result.is_ok(r) {
         fmt.println("FAIL", what, "succeeded")
         sys.exit(1)
@@ -30,7 +30,7 @@ fn expect_err(r: Result<bool>, text: string, what: string) {
 }
 
 fn remove_files(path: string) {
-    let names = []string { path, "{{path}}-wal", "{{path}}-shm" }
+    let names = []string { "{{path}}", "{{path}}-wal", "{{path}}-shm" }
     for i in 0..names.len {
         if sys.exists(names[i]) != 0 {
             sys.remove_path(names[i])
@@ -38,7 +38,7 @@ fn remove_files(path: string) {
     }
 }
 
-fn scalar_i64(db: Db, sql: string) -> Result<i64> {
+fn scalar_i64(db: Db, sql: &string) -> Result<i64> {
     let mut st = Stmt {}
     let prepared = sqlite.prepare(db, sql, &mut st)
     if result.is_err(prepared) {
@@ -55,7 +55,7 @@ fn scalar_i64(db: Db, sql: string) -> Result<i64> {
     return result.res_ok(v)
 }
 
-fn count(db: Db, table: string) -> i64 {
+fn count(db: Db, table: &string) -> i64 {
     return result.unwrap(scalar_i64(db, "SELECT count(*) FROM {{table}}"))
 }
 
@@ -127,7 +127,7 @@ fn hostile_text() -> Result<bool> {
         "\"double\" and `back`",
         "%_?:1 $1 @a",
         "line\nbreak\ttab\\",
-        nul,
+        "{{nul}}",
         long,
     }
     let mut add = Stmt {}
@@ -405,7 +405,7 @@ fn report_sql() -> Result<bool> {
     return sqlite.close(&mut db)
 }
 
-fn check(r: Result<bool>, what: string) {
+fn check(r: &Result<bool>, what: &string) {
     if result.is_err(r) {
         fmt.println("FAIL", what, r.err)
         sys.exit(1)

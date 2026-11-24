@@ -50,11 +50,11 @@ struct VectorIndex {
 /** *Create the file with `cap` vector rows (plus a scratch row) and map it. */
 /** *Returns the map handle or 0 on failure. */
 #[c("gi_map_create")]
-fn gi_map_create(path: string, cap: int) -> int {}
+fn gi_map_create(path: &string, cap: int) -> int {}
 
 /** *Reopen an existing map file. Returns handle or 0. */
 #[c("gi_map_open")]
-fn gi_map_open(path: string) -> int {}
+fn gi_map_open(path: &string) -> int {}
 
 /** *msync + munmap + close. 0 ok, -1 unknown handle. */
 #[c("gi_map_close")]
@@ -62,7 +62,7 @@ fn gi_map_close(map: int) -> int {}
 
 /** *Delete the file from disk. 0 ok, -1 error. */
 #[c("gi_map_unlink")]
-fn gi_map_unlink(path: string) -> int {}
+fn gi_map_unlink(path: &string) -> int {}
 
 /** *Rows written so far (live header count; -1 unknown handle). */
 #[c("gi_map_count")]
@@ -101,7 +101,7 @@ fn gi_now_us() -> int {}
 
 /** *Open the index at `file_path` if present, otherwise create it with room */
 /** *for `max_vectors` vectors. `count` / `cap` are read back from the file. */
-fn create_vector_index(file_path: string, max_vectors: int) -> VectorIndex {
+fn create_vector_index(file_path: &string, max_vectors: int) -> VectorIndex {
     let mut map = gi_map_open(file_path)
     if map == 0 {
         map = gi_map_create(file_path, max_vectors)
@@ -128,7 +128,7 @@ fn close_vector_index(index: VectorIndex) {
 }
 
 /** *Delete the backing file (call after close). 0 ok, -1 error. */
-fn delete_index_file(file_path: string) -> int {
+fn delete_index_file(file_path: &string) -> int {
     return gi_map_unlink(file_path)
 }
 
@@ -383,7 +383,7 @@ fn is_word_char_raw(raw: int) -> bool {
 
 /** *Stopwords (and any single-letter token) are dropped: they appear in */
 /** *nearly every chunk and only add noise to the weighted space. */
-fn is_stop_word(w: string) -> bool {
+fn is_stop_word(w: &string) -> bool {
     if w.len < 2 {
         return true
     }
@@ -550,7 +550,7 @@ fn hash_word_run(word: []int, out: &mut []float) {
 /** *Embed `text` as GI_DIM doubles: identifiers split at word boundaries, */
 /** *stopwords dropped, tokens weighted by corpus frequency when a scan */
 /** *provided one. Used for chunks and queries alike. */
-fn embed_text(text: string) -> []float {
+fn embed_text(text: &string) -> []float {
     let mut out = []float {}
     for i in 0..GI_DIM {
         push(out, 0.0)
@@ -608,7 +608,7 @@ fn now_us() -> int {
 let mut gi: VectorIndex = VectorIndex { map: 0, dim: GI_DIM, count: 0, cap: 0 }
 
 /** *Open (or create) the engine on `file_path` with `cap` vector slots. */
-fn engine_open(file_path: string, cap: int) -> bool {
+fn engine_open(file_path: &string, cap: int) -> bool {
     gi = create_vector_index(file_path, cap)
     return gi.map != 0
 }
@@ -621,7 +621,7 @@ fn engine_close() {
 
 /** *Wipe and recreate the engine file. 0 ok, -1 error (also returned when */
 /** *the old file did not exist). */
-fn engine_wipe(file_path: string, cap: int) -> int {
+fn engine_wipe(file_path: &string, cap: int) -> int {
     engine_close()
     delete_index_file(file_path)
     if engine_open(file_path, cap) {
@@ -661,7 +661,7 @@ fn engine_open_map() -> int {
 }
 
 /** *Word-overlap embedding stub (GI_DIM doubles). */
-fn engine_embed(text: string) -> []float {
+fn engine_embed(text: &string) -> []float {
     return embed_text(text)
 }
 

@@ -11,22 +11,22 @@ fn head() -> string {
     return "TradDt,BizDt,Sgmt,Src,FinInstrmTp,FinInstrmId,ISIN,TckrSymb,SctySrs,XpryDt,FininstrmActlXpryDt,StrkPric,OptnTp,FinInstrmNm,OpnPric,HghPric,LwPric,ClsPric,LastPric,PrvsClsgPric,UndrlygPric,SttlmPric,OpnIntrst,ChngInOpnIntrst,TtlTradgVol,TtlTrfVal,TtlNbOfTxsExctd,SsnId,NewBrdLotQty,Rmks,Rsvd1,Rsvd2,Rsvd3,Rsvd4"
 }
 
-fn row(day: string, sym: string, srs: string, name: string, close: string) -> string {
+fn row(day: &string, sym: &string, srs: &string, name: &string, close: &string) -> string {
     return "{{day}},{{day}},CM,NSE,STK,1,INE000000000,{{sym}},{{srs}},,,,,{{name}},1.00,1.00,1.00,{{close}},1.00,1.00,,1.00,,,1,1.00,1,F1,1,,,,,"
 }
 
-fn file(day: string, rows: &[]string) -> string {
+fn file(day: &string, rows: &[]string) -> string {
     let mut s = head()
     let mut i = 0
     while i < rows.len {
-        let r = rows[i]
+        let r = &rows[i]
         s = "{{s}}\n{{r}}"
         i = i + 1
     }
     return "{{s}}\n"
 }
 
-fn fresh(tag: string) -> string {
+fn fresh(tag: &string) -> string {
     let root = "/tmp/dracula-tape-{{tag}}"
     sys.exec("rm -rf '{{root}}'")
     return root

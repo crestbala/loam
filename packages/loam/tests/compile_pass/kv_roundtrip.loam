@@ -3,12 +3,12 @@ import "std:fmt"
 import "std:sys"
 import "std:kv"
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL", what)
     sys.exit(1)
 }
 
-fn expect(ok: bool, what: string) {
+fn expect(ok: bool, what: &string) {
     if ok {
         return
     }
@@ -18,7 +18,7 @@ fn expect(ok: bool, what: string) {
 fn main() {
     let path = "/tmp/loam_kv_roundtrip.kv"
     sys.write_file(path, "")
-    let s = kv.open_path(path)
+    let s = kv.open_path("{{path}}")
     kv.set(s, "a", "one")
     kv.set(s, "b", "two")
     kv.set(s, "nl", "x\ny")

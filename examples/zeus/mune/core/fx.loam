@@ -31,7 +31,7 @@ fn echo_ms(which: int, bpm_c: int) -> int {
 }
 
 /** *Wet-only ping-pong from stereo `[in]` to stereo `[out]`. */
-fn echo_lines(input: string, output: string, amount: int, which: int, bpm_c: int) -> []string {
+fn echo_lines(input: &string, output: &string, amount: int, which: int, bpm_c: int) -> []string {
     let d = echo_ms(which, bpm_c)
     let fb = 0.3 + 0.4 * f64(amount) / 100.0
     let f2 = fb * fb
@@ -74,7 +74,7 @@ fn reverb_ir(space: int) -> string {
 }
 
 /** *Convolution of stereo `[in]` with the room, to `[out]`. */
-fn reverb_lines(input: string, output: string, amount: int, space: int) -> []string {
+fn reverb_lines(input: &string, output: &string, amount: int, space: int) -> []string {
     let gain = -16.0 + 15.0 * f64(amount) / 100.0
     let mut out = []string {}
     push(out, "{{reverb_ir(space)}}[{{output}}_ir]")
@@ -128,7 +128,7 @@ fn lofi(amount: int) -> string {
 }
 
 /** *Crackle and hiss for the lo-fi layer, `sec` long, stereo. */
-fn vinyl(amount: int, sec: f64, crackle: string) -> string {
+fn vinyl(amount: int, sec: f64, crackle: &string) -> string {
     let a = f64(num.clampi(amount, 0, 100)) / 100.0
     let gain = num.f3(-34.0 + 12.0 * a)
     let d = num.f3(sec)

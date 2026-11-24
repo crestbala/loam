@@ -73,7 +73,7 @@ fn main() {
     zeus.root(zeus.Box(style = Style(width = px(400), height = px(320))) {
         // The gallery's upload: append the picked file, then clear the slot.
         zeus.effect(fn() {
-            let src = picked.get()
+            let src = "{{picked.get()}}"
             if src.len == 0 {
                 return
             }

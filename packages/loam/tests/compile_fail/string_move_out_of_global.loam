@@ -1,0 +1,10 @@
+// A global string that may change is read by other fns: it does not move out.
+let mut NAME: string = "a"
+
+fn name() -> string {
+    return NAME
+}
+
+fn main() {
+    let s = name()
+}

@@ -1,0 +1,18 @@
+// A string or a list handed to C by value moved in: it is freed after the call.
+// A borrowed one stays the caller's.
+import "std:fmt"
+
+#[c("strlen")]
+fn length_of(s: string) -> i64 {}
+
+#[c("strlen")]
+fn length_in(s: &string) -> i64 {}
+
+fn main() {
+    let mut total = i64(0)
+    for i in 0..3 {
+        let name = "named {{i}}"
+        total = total + length_of("made {{i}}") + length_in(name) + length_of(name)
+    }
+    fmt.println(total, length_of("literal"))
+}

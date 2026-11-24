@@ -13,7 +13,7 @@ struct Member {
 }
 
 fn member_cells(m: &Member) -> []string {
-    return []string { m.name, m.role, "{{m.qty}}" }
+    return []string { "{{m.name}}", "{{m.role}}", "{{m.qty}}" }
 }
 
 /** *The member table's columns: each table builds its own. */
