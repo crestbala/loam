@@ -727,8 +727,10 @@ LOAM_DEBUG=1 ./bin/loamc app.loam -o app
 
 ### 8. Text, Unicode, and fonts
 
-`string` is bytes: `s[i]` is one byte and `s.len` is a byte count. A
-character literal is an untyped integer literal holding one byte, so it
+`string` is bytes: `s[i]` is one byte and `s.len` is a byte count. A heap
+string is plain memory with one owner and no refcount, and a literal is static.
+`string_from_bytes` of a `[]u8` it takes keeps that buffer, so nothing is
+copied. A character literal is an untyped integer literal holding one byte, so it
 compares with `s[i]` directly and takes `u8` in a `u8` context: `'a'`, `' '`,
 and the escapes `'\n'` `'\t'` `'\r'` `'\0'` `'\\'` `'\''` `'\"'` `'\xHH'`.
 A non-ASCII character is several bytes, so `'é'` is an error; use a string.

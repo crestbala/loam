@@ -104,7 +104,7 @@ fn put_inst(b: &mut []u8, i: int) {
             push(b, u8('"'))
             break
         case Op.Load:
-            buf.push_str(b, if (x.bits & ir.I_BORROWED) != 0 { "load.borrow " } else { "load " })
+            buf.push_str(b, "load ")
             put_place(b, x.place)
             break
         case Op.Store:

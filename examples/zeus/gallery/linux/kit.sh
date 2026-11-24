@@ -46,7 +46,7 @@ for f in zeus_host linux; do
   $CC -std=gnu99 -O1 -c -Iruntime -DLOAM_ALLOC_TRACE "runtime/$f.c" -o "obj/$f.o"
 done
 $CC -std=gnu99 -O1 -fno-asynchronous-unwind-tables -fomit-frame-pointer -ffp-contract=off \
-  -DLOAM_ALLOC_TRACE -DLOAM_STRING_OWNS -w app.c obj/zeus_host.o obj/linux.o \
+  -DLOAM_ALLOC_TRACE -w app.c obj/zeus_host.o obj/linux.o \
   -Wl,--gc-sections -lX11 -lm -o gallery
 echo "built ./gallery — run it with ./gallery (needs an X11 or XWayland display)"
 BUILD

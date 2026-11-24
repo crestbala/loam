@@ -69,7 +69,6 @@ const T_STRING: int = 12
 /** *`int` / `float` are i64 / f64 (instead of i32 / f32) under */
 /** *`--int64-compat`. */
 let mut int64_compat: bool = false
-let mut string_owns: bool = true
 
 fn blank(kind: int) -> Ty {
     return Ty {
@@ -241,8 +240,6 @@ fn type_eq(a: int, b: int) -> bool {
     if a == NO_TYPE || b == NO_TYPE {
         return false
     }
-    // Fields are read in place: copying a Ty retains and releases its strings
-    // and vecs, and this runs for every argument and assignment.
     if TYPES[a].kind != TYPES[b].kind {
         return false
     }
@@ -486,11 +483,8 @@ fn needs_drop(t: int) -> bool {
         return false
     }
     let k = TYPES[t].kind
-    if k == TK.Box || k == TK.Vec || k == TK.Proc {
+    if k == TK.Box || k == TK.Vec || k == TK.Proc || k == TK.String {
         return true
-    }
-    if k == TK.String {
-        return string_owns
     }
     if k == TK.Array {
         return needs_drop(TYPES[t].elem)
@@ -553,34 +547,6 @@ fn can_copy_in(t: int, depth: int) -> bool {
         return true
     }
     return k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.String || k == TK.Param
-}
-
-fn owns_string(t: int) -> bool {
-    if t == NO_TYPE {
-        return false
-    }
-    let k = TYPES[t].kind
-    if k == TK.String {
-        return true
-    }
-    if k == TK.Array {
-        return owns_string(TYPES[t].elem)
-    }
-    if k == TK.Struct {
-        let fts = &TYPES[t].field_types
-        for i in 0..fts.len {
-            if owns_string(fts[i]) {
-                return true
-            }
-        }
-    }
-    return false
-}
-
-/** *A value that frees something and is not Copy (a `Box`, an fn, a `[]T`, a */
-/** *value holding one): it only moves, so whoever receives it adopts it whole. */
-fn has_one_owner(t: int) -> bool {
-    return needs_drop(t) && !is_copy(t)
 }
 
 // --- names -----------------------------------------------------------------------

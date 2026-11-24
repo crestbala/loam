@@ -82,9 +82,7 @@ struct Place {
 // `Inst.bits`.
 const I_MUT: int = 1
 const I_CHECKED: int = 2
-const I_BORROWED: int = 4
-// Call `loam_vec_push`: the element is handed over whole (no retain, no
-// drop).
+// A Load that empties its place; a push whose element moves in.
 const I_MOVED: int = 8
 // Unary `-` that `ranges` proved cannot overflow: emitted plain.
 const I_NO_TRAP: int = 16
@@ -384,9 +382,7 @@ fn new_local(ty: int, name: int, is_param: bool) -> int {
     if is_param {
         flags = L_PARAM
     }
-    // A Copy string parameter is a borrowed reference: the caller owns and
-    // releases it, so the callee must not drop it.
-    if needs_drop(t) && !(is_param && tk(t) == TK.String && types.is_copy(t)) {
+    if needs_drop(t) {
         flags = flags | L_DROP
     }
     push(LOCALS, Local { ty: t, name: name, gvar: NONE, flags: flags })
@@ -1134,7 +1130,7 @@ fn lower_kids(n: int) -> []int {
 fn args_transfer(args: &[]int) {
     for k in 0..args.len {
         let a = args[k]
-        if is_local(a) && types.has_one_owner(local_ty(a)) {
+        if is_local(a) && needs_drop(local_ty(a)) {
             clear_flag(a, L_DROP)
         }
     }
@@ -1217,7 +1213,7 @@ fn lower_call(n: int) -> int {
         // `resolve`), so its local is not dropped.
         if (fut == 1 && ac > 0) || (fut == 3 && ac >= 2) {
             let value = args[if fut == 1 { 0 } else { 1 }]
-            if is_local(value) && types.has_one_owner(local_ty(value)) {
+            if is_local(value) && needs_drop(local_ty(value)) {
                 clear_flag(value, L_DROP)
             }
         }
@@ -1249,7 +1245,7 @@ fn lower_call(n: int) -> int {
         let i = emit(Op.Call, loc)
         let no_dst = ch == 2
         // A value that is not Copy moves into the channel.
-        if (ch == 2 || ch == 3) && ac >= 2 && is_local(args[1]) && types.has_one_owner(local_ty(args[1])) {
+        if (ch == 2 || ch == 3) && ac >= 2 && is_local(args[1]) && needs_drop(local_ty(args[1])) {
             clear_flag(args[1], L_DROP)
         }
         SCRATCH[i].dst = if no_dst { NONE } else { dst }
@@ -1293,7 +1289,7 @@ fn lower_call(n: int) -> int {
         set_args(i, []int { a0, a1 })
         SCRATCH[i].ty = if ac > 1 && ast.NODES[n].kids[1] != NONE { ir_subst(kid_ty(n, 1)) } else { types.ty_int() }
         // An element with one owner moves in (a global's literal is read).
-        if is_local(a1) && types.has_one_owner(local_ty(a1)) {
+        if is_local(a1) && needs_drop(local_ty(a1)) {
             clear_flag(a1, L_DROP)
             SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
         }
@@ -1693,8 +1689,6 @@ fn lower_read(n: int) -> int {
     if PLACES[p].kind == PlaceKind.Local {
         src = PLACES[p].local
     } else {
-        // A Copy value is an owned copy: codegen retains on the load and `d`
-        // drops it unless a consumer moves it out first.
         let d = temp(nty)
         let i = emit(Op.Load, loc)
         SCRATCH[i].dst = d
@@ -1706,10 +1700,9 @@ fn lower_read(n: int) -> int {
             SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
             return d
         }
-        if types.has_one_owner(ir_subst(nty)) {
+        if needs_drop(ir_subst(nty)) {
             // A value that is not Copy has one owner, the place: a read only
             // borrows it, so the temp neither keeps nor drops.
-            SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
             clear_flag(d, L_DROP)
         }
         src = d
@@ -1861,7 +1854,7 @@ fn lower_expr(n: int) -> int {
             SCRATCH[ldv].place = valp
             SCRATCH[ldv].ty = vt
             // The container is spent: a payload that is not Copy moves out.
-            if types.has_one_owner(vt) {
+            if needs_drop(vt) {
                 SCRATCH[ldv].bits = SCRATCH[ldv].bits | I_MOVED
             }
             return d
@@ -2179,12 +2172,6 @@ fn lower_struct_lit(n: int) -> int {
         if !is_local(a) || !needs_drop(local_ty(a)) {
             continue
         }
-        // A Copy value that owns a string is copied in: the container
-        // retains and the source keeps its own reference. Anything not Copy
-        // (a Box, a fn, a `[]T`, a struct holding one) has one owner: it moves.
-        if types.string_owns && types.is_copy(local_ty(a)) && types.owns_string(local_ty(a)) {
-            continue
-        }
         clear_flag(a, L_DROP)
     }
     return d
@@ -2214,7 +2201,7 @@ fn lower_array_lit(n: int) -> int {
     for k in 0..args.len {
         let a = args[k]
         // As `push`: an element with one owner moves in.
-        if is_local(a) && types.has_one_owner(local_ty(a)) {
+        if is_local(a) && needs_drop(local_ty(a)) {
             clear_flag(a, L_DROP)
         }
     }
@@ -2253,8 +2240,7 @@ fn capture_field(cap: &string, cap_types: &[]int, k: int, lifted: bool, loc: Loc
     SCRATCH[i].place = new_place(PlaceKind.Field, 0, text_id(typecheck.substr(cap, dot + 1, cap.len)), 0, place_local(root, local_ty(root)), ty)
     SCRATCH[i].ty = ty
     if needs_drop(ty) {
-        if types.is_copy(ty) || (lifted && types.owns_only_text(ty)) {
-            SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
+        if lifted && types.owns_only_text(ty) {
             clear_flag(d, L_DROP)
         } else {
             SCRATCH[i].bits = SCRATCH[i].bits | I_MOVED
@@ -2278,10 +2264,7 @@ fn lift_capture(id: int, want: int, loc: Loc) -> int {
         SCRATCH[i].dst = v
         SCRATCH[i].place = new_place(PlaceKind.Deref, 0, NONE, 0, place_local(id, local_ty(id)), want)
         SCRATCH[i].ty = want
-        if needs_drop(want) {
-            SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
-            clear_flag(v, L_DROP)
-        }
+        clear_flag(v, L_DROP)
     }
     if types.is_copy(want) || !types.owns_only_text(want) {
         return v
@@ -3167,13 +3150,8 @@ fn lower_closure(d: int) {
         SCRATCH[ld].dst = cid
         SCRATCH[ld].place = fp
         SCRATCH[ld].ty = ct
-        // Caps live in the env, which releases them when the closure is
-        // dropped. A Copy capture that holds a reference (`[]T`, string) is
-        // read as an owned copy the body drops, so a `return` or a move of it
-        // hands out its own reference. Any other capture is an alias.
-        if !(types.is_copy(ct) && needs_drop(ct)) {
-            clear_flag(cid, L_DROP)
-        }
+        // The env owns its captures; the body's local is an alias.
+        clear_flag(cid, L_DROP)
     }
     lower_body(d)
 }
@@ -3293,203 +3271,9 @@ fn lower_modules() {
         i = i + 1
     }
     for f in 0..FNS.len {
-        borrow_read_only_loads(f)
-    }
-    for f in 0..FNS.len {
         mark_needs_zero(f)
     }
     LOWERED = true
-}
-
-// --- borrowed loads -------------------------------------------------------------------
-
-fn place_reads_local(p: int, l: int) -> bool {
-    let mut q = p
-    while q != NONE {
-        if PLACES[q].kind == PlaceKind.Local && PLACES[q].local == l {
-            return true
-        }
-        if PLACES[q].kind == PlaceKind.Index && PLACES[q].index == l {
-            return true
-        }
-        q = PLACES[q].base
-    }
-    return false
-}
-
-fn place_root_local(p: int) -> int {
-    let mut q = p
-    while q != NONE && PLACES[q].base != NONE {
-        q = PLACES[q].base
-    }
-    if q != NONE && PLACES[q].kind == PlaceKind.Local {
-        return PLACES[q].local
-    }
-    return NONE
-}
-
-fn inst_reads_local(i: int, l: int) -> bool {
-    let x = &INSTS[i]
-    if x.a == l || x.b == l {
-        return true
-    }
-    for k in 0..x.nargs {
-        if ARGS[x.args + k] == l {
-            return true
-        }
-    }
-    return place_reads_local(x.place, l)
-}
-
-/** *Frees, writes and calls nothing, so a place it runs beside keeps its value. */
-fn inst_keeps_places(op: int) -> bool {
-    return op == Op.ConstInt || op == Op.ConstBool || op == Op.ConstStr || op == Op.ConstFloat ||
-        op == Op.Load || op == Op.Bin || op == Op.Un || op == Op.Bound || op == Op.Cast ||
-        op == Op.Sizeof || op == Op.Addr || op == Op.FnVal
-}
-
-/** *Only reads string temp `t` in place: a `==` / `!=` operand. */
-fn inst_reads_string_in_place(i: int, t: int) -> bool {
-    let x = &INSTS[i]
-    if x.dst == t || x.op != Op.Bin {
-        return false
-    }
-    if x.binop != Tok.EqEq && x.binop != Tok.BangEq {
-        return false
-    }
-    for k in 0..x.nargs {
-        if ARGS[x.args + k] == t {
-            return false
-        }
-    }
-    return !place_reads_local(x.place, t)
-}
-
-/** *A string temp loaded from a place and only compared before anything */
-/** *could release what the place holds takes no reference: its load is */
-/** *marked borrowed and its drops go (see src/ir.c for the conditions). */
-fn borrow_read_only_loads(f: int) {
-    if !FNS[f].lowered || !types.string_owns {
-        return
-    }
-    let lbase = FNS[f].locals
-    let nl = FNS[f].nlocals
-    let bbase = FNS[f].blocks
-    let nb = FNS[f].nblocks
-    for b in 0..nb {
-        let mut i = 0
-        while i < BLOCKS[bbase + b].count {
-            let first = BLOCKS[bbase + b].first
-            let count = BLOCKS[bbase + b].count
-            let ld = first + i
-            let t = INSTS[ld].dst
-            let mut ok = INSTS[ld].op == Op.Load && t >= 0 && t < nl
-            if ok {
-                let tl = &LOCALS[lbase + t]
-                ok = tl.name == NONE && (tl.flags & (L_PARAM | L_GLOBAL)) == 0 && (tl.flags & L_DROP) != 0 &&
-                    tk(tl.ty) == TK.String
-            }
-            let root = if ok { place_root_local(INSTS[ld].place) } else { NONE }
-            if ok && root == t {
-                ok = false
-            }
-            // Reads and drops of `t` in this block, after the load.
-            let mut last_read = -1
-            if ok {
-                let mut j = i + 1
-                while j < count && ok {
-                    let x = first + j
-                    if !(INSTS[x].op == Op.Drop && INSTS[x].a == t) {
-                        if INSTS[x].dst == t {
-                            ok = false
-                        } else if inst_reads_local(x, t) {
-                            if inst_reads_string_in_place(x, t) {
-                                last_read = j
-                            } else {
-                                ok = false
-                            }
-                        }
-                    }
-                    j = j + 1
-                }
-            }
-            if ok && (last_read < 0 || BLOCKS[bbase + b].term_val == t) {
-                ok = false
-            }
-            if ok {
-                let mut j = i + 1
-                while j <= last_read && ok {
-                    let x = first + j
-                    if INSTS[x].op == Op.Drop && INSTS[x].a == t {
-                        ok = false
-                        break
-                    }
-                    if !inst_keeps_places(INSTS[x].op) {
-                        ok = false
-                    }
-                    if root >= 0 && INSTS[x].dst == root {
-                        ok = false
-                    }
-                    j = j + 1
-                }
-            }
-            // Elsewhere `t` may only be dropped, never read or set.
-            if ok {
-                for ob in 0..nb {
-                    if !ok {
-                        break
-                    }
-                    if BLOCKS[bbase + ob].term_val == t {
-                        ok = false
-                    }
-                    let end = if ob == b { i } else { BLOCKS[bbase + ob].count }
-                    let ofirst = BLOCKS[bbase + ob].first
-                    for j in 0..end {
-                        if !ok {
-                            break
-                        }
-                        let x = ofirst + j
-                        if INSTS[x].op == Op.Drop && INSTS[x].a == t {
-                            continue
-                        }
-                        if INSTS[x].dst == t || inst_reads_local(x, t) {
-                            ok = false
-                        }
-                    }
-                }
-            }
-            if ok {
-                INSTS[ld].bits = INSTS[ld].bits | I_BORROWED
-                LOCALS[lbase + t].flags = LOCALS[lbase + t].flags - L_DROP
-                // Its drops go: the temp holds no reference of its own.
-                for ob in 0..nb {
-                    let ofirst = BLOCKS[bbase + ob].first
-                    let ocount = BLOCKS[bbase + ob].count
-                    let mut w = 0
-                    for j in 0..ocount {
-                        let x = ofirst + j
-                        if INSTS[x].op == Op.Drop && INSTS[x].a == t {
-                            continue
-                        }
-                        if w != j {
-                            INSTS[ofirst + w] = INSTS[x]
-                        }
-                        w = w + 1
-                    }
-                    BLOCKS[bbase + ob].count = w
-                }
-                // The block may have shrunk: rescan from the load's new spot.
-                let nfirst = BLOCKS[bbase + b].first
-                for j in 0..BLOCKS[bbase + b].count {
-                    if INSTS[nfirst + j].op == Op.Load && INSTS[nfirst + j].dst == t {
-                        i = j
-                        break
-                    }
-                }
-            }
-            i = i + 1
-        }
-    }
 }
 
 // --- which owning locals need a `{0}` --------------------------------------------------

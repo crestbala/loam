@@ -518,9 +518,7 @@ fn add(n_in: NodeBuild) -> int {
 }
 
 /** *Store a node that sets none of `NodeExtra`'s fields straight into the */
-/** *arena. Going through `NodeBuild` costs a retain and a release of its ten */
-/** *owning fields per copy (the build, the pass, the drop); this touches only */
-/** *what it stores. The other fields are `node`'s defaults. */
+/** *arena: it touches only what it stores. The other fields are `node`'s defaults. */
 fn add_plain(kind: int, loc: Loc, flags: int, op: int, a: int, b: int, kids: []int, name: string, has_name: bool, num: i64) -> int {
     push(NODES, Node { kind: kind, flags: flags, a: a, b: b, c: NONE, ty: -1, res: NONE, op: op, kids: kids })
     push(INFO, NodeInfo {
