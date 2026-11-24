@@ -44,7 +44,7 @@ fn to_field() -> Signal<string> {
 }
 
 fn progress_text() -> string {
-    return progress
+    return "{{progress}}"
 }
 
 fn ready() -> bool {
@@ -52,7 +52,7 @@ fn ready() -> bool {
 }
 
 fn status_text() -> string {
-    return status_line
+    return "{{status_line}}"
 }
 
 /** *The last status reply was a dead server. */
@@ -70,7 +70,7 @@ fn down_line() -> string {
 }
 
 fn error_text() -> string {
-    return sync_err
+    return "{{sync_err}}"
 }
 
 fn reject_count() -> int {
@@ -81,14 +81,14 @@ fn reject_at(i: int) -> string {
     if i < 0 || i >= reject_lines.len {
         return ""
     }
-    return reject_lines[i]
+    return "{{reject_lines[i]}}"
 }
 
 fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < xs.len {
-        push(out, xs[i])
+        push(out, "{{xs[i]}}")
         i = i + 1
     }
     return out
@@ -191,7 +191,7 @@ fn stop_walk() {
     walk_i = 0
 }
 
-fn on_backfill(raw: string) {
+fn on_backfill(raw: &string) {
     if walking == 0 {
         return
     }
@@ -239,7 +239,7 @@ fn walk_step() {
     bump()
     http.client().call_async(
         api.backfill_rpc(),
-        api.encode_BackfillReq(BackfillReq { frm: day, to: day }),
+        api.encode_BackfillReq(BackfillReq { frm: "{{day}}", to: day }),
         fn(raw) {
             on_backfill(raw)
         },

@@ -85,9 +85,9 @@ fn publish_view() {
     }
     focus_view.set(StockView {
         state: focus_state,
-        sym: focus_sym,
-        name: focus_name,
-        isin: focus_isin,
+        sym: "{{focus_sym}}",
+        name: "{{focus_name}}",
+        isin: "{{focus_isin}}",
         decimals: chart_decimals,
     })
 }
@@ -184,11 +184,11 @@ fn publish_search() {
     let mut hits = []StockHit {}
     let n = hit_syms.len
     for i in 0..n {
-        push(hits, StockHit { sym: hit_syms[i], cells: hit_cells(i) })
+        push(hits, StockHit { sym: "{{hit_syms[i]}}", cells: hit_cells(i) })
     }
     search_view.set(StockSearch {
         state: search_state,
-        query: asked_query,
+        query: "{{asked_query}}",
         total: hit_total,
         hits: hits,
     })
@@ -205,7 +205,7 @@ fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < xs.len {
-        push(out, xs[i])
+        push(out, "{{xs[i]}}")
         i = i + 1
     }
     return out
@@ -248,7 +248,7 @@ fn search_tick() {
     if q == asked_query {
         return
     }
-    asked_query = q
+    asked_query = "{{q}}"
     if q.len == 0 {
         search_state = 0
         clear_hits()
@@ -257,13 +257,13 @@ fn search_tick() {
     }
     search_state = 1
     bump_search()
-    let req = StockSearchReq { query: q, offset: 0, limit: 12 }
+    let req = StockSearchReq { query: "{{q}}", offset: 0, limit: 12 }
     http.client().call_async(api.stock_search_rpc(), api.encode_StockSearchReq(req), fn(raw) {
         got_search(q, raw)
     })
 }
 
-fn got_search(q: string, raw: string) {
+fn got_search(q: &string, raw: &string) {
     if q != asked_query {
         return
     }
@@ -289,7 +289,7 @@ fn search_retry() {
 }
 
 fn search_query() -> string {
-    return asked_query
+    return "{{asked_query}}"
 }
 
 /** *`0` no query, `1` asking, `2` answered, `3` the server did not answer. */
@@ -309,7 +309,7 @@ fn hit_symbol(i: int) -> string {
     if i < 0 || i >= hit_syms.len {
         return ""
     }
-    return hit_syms[i]
+    return "{{hit_syms[i]}}"
 }
 
 /** *Name, symbol, last close, as of. */
@@ -318,8 +318,8 @@ fn hit_cells(i: int) -> []string {
     if i < 0 || i >= hit_syms.len {
         return row
     }
-    push(row, hit_names[i])
-    push(row, hit_syms[i])
+    push(row, "{{hit_names[i]}}")
+    push(row, "{{hit_syms[i]}}")
     let mut px = ""
     if i < hit_closes.len {
         let p = present.parse_i64(hit_closes[i])
@@ -354,7 +354,7 @@ fn focus(sym: string) {
     if sym == focus_sym {
         return
     }
-    focus_sym = sym
+    focus_sym = "{{sym}}"
     focus_state = 0
     focus_name = ""
     focus_isin = ""
@@ -366,14 +366,16 @@ fn focus(sym: string) {
 }
 
 fn ask(sym: string) {
-    http.client().call_async(api.stock_rpc(), api.encode_StockReq(StockReq { symbol: sym }), fn(
-        raw
-    ) {
-        got_stock(sym, raw)
-    })
+    http.client().call_async(
+        api.stock_rpc(),
+        api.encode_StockReq(StockReq { symbol: "{{sym}}" }),
+        fn(raw) {
+            got_stock(sym, raw)
+        },
+    )
 }
 
-fn got_stock(sym: string, raw: string) {
+fn got_stock(sym: &string, raw: &string) {
     if sym != focus_sym {
         return
     }
@@ -399,7 +401,7 @@ fn got_stock(sym: string, raw: string) {
 }
 
 fn retry() {
-    let sym = focus_sym
+    let sym = "{{focus_sym}}"
     focus_sym = ""
     focus(sym)
 }
@@ -408,7 +410,7 @@ fn publish() {
     if focus_state != 1 {
         return
     }
-    let s = series.build(focus_sym, copy_ints(&focus_dates), copy_i64s(&focus_paise))
+    let s = series.build("{{focus_sym}}", copy_ints(&focus_dates), copy_i64s(&focus_paise))
     let mut which = 2
     if range_sel.id != 0 {
         which = range_sel.get()
@@ -445,11 +447,11 @@ fn state() -> int {
 }
 
 fn name() -> string {
-    return focus_name
+    return "{{focus_name}}"
 }
 
 fn isin() -> string {
-    return focus_isin
+    return "{{focus_isin}}"
 }
 
 fn decimals() -> int {
@@ -467,7 +469,7 @@ fn status_ready() -> bool {
 }
 
 fn status_text() -> string {
-    return status_line
+    return "{{status_line}}"
 }
 
 fn status_stats() -> []string {
@@ -483,11 +485,11 @@ fn reject_rows() -> []string {
 }
 
 fn walk_text() -> string {
-    return progress
+    return "{{progress}}"
 }
 
 fn walk_error() -> string {
-    return walk_err
+    return "{{walk_err}}"
 }
 
 fn stat3(out: []string, label: string, value: string, cap: string) -> []string {
@@ -574,14 +576,14 @@ fn walk_step() {
     bump_data()
     http.client().call_async(
         api.stock_day_rpc(),
-        api.encode_StockDayReq(StockDayReq { day: day }),
+        api.encode_StockDayReq(StockDayReq { day: "{{day}}" }),
         fn(raw) {
             on_day(day, raw)
         },
     )
 }
 
-fn on_day(day: string, raw: string) {
+fn on_day(day: &string, raw: &string) {
     if walking == 0 {
         return
     }

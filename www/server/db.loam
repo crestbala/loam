@@ -29,7 +29,7 @@ let mut store = Db {}
 let mut insert_event = Stmt {}
 
 /** *Open the database at `path`, and make its tables. */
-fn open(path: string) -> Result<bool> {
+fn open(path: &string) -> Result<bool> {
     sqlite.open(path, OpenProps {}, &mut store)?
     sqlite.exec(store, "CREATE TABLE IF NOT EXISTS events (
         id INTEGER PRIMARY KEY,
@@ -69,7 +69,7 @@ fn connection() -> Db {
     return store
 }
 
-fn bind_text_or_null(st: Stmt, i: int, v: string) -> Result<bool> {
+fn bind_text_or_null(st: Stmt, i: int, v: &string) -> Result<bool> {
     if v.len == 0 {
         return st.bind_null(i)
     }
@@ -86,7 +86,7 @@ fn bind_int_or_null(st: Stmt, i: int, v: int) -> Result<bool> {
 fn write_rows(rows: []EventRow) -> Result<bool> {
     let st = insert_event
     for i in 0..rows.len {
-        let r = rows[i]
+        let r = &rows[i]
         st.bind_i64(1, r.vid)?
         st.bind_i64(2, r.sid)?
         st.bind_i64(3, r.pv)?

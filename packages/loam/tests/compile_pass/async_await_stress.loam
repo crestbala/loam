@@ -6,7 +6,7 @@ import "std:async"
 import "std:fmt"
 import "std:sys"
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL", what)
     sys.exit(1)
 }
@@ -19,7 +19,7 @@ async fn after_int(n: int) -> int {
 
 async fn after_str(s: string) -> string {
     let f = async.future_str()
-    async.spawn(|| { async.resolve(f, s) })
+    async.spawn(|| { async.resolve(f, "{{s}}") })
     return await f
 }
 

@@ -8,12 +8,12 @@ import "zeus"
 import "zeus:router"
 import "../app_routes.loam" as approutes
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL", what)
     sys.exit(1)
 }
 
-fn visit(path: string, want: string) {
+fn visit(path: &string, want: &string) {
     router.navigate(path)
     zeus.engine_layout(1200, 800)
     if zeus.engine_find_text(want) == 0 {

@@ -38,7 +38,7 @@ fn exts() -> []string {
 }
 
 /** *Trim trailing whitespace/newline bytes off the key file read. */
-fn trim_tail(s: string) -> string {
+fn trim_tail(s: &string) -> string {
     let mut n = s.len
     while n > 0 {
         let c = s[n - 1]
@@ -81,13 +81,13 @@ fn main() {
     // Optional models: a Grok key file goes to api.x.ai; a model name file
     // asks a local Ollama; without either the agent answers offline.
     let key = trim_tail(sys.read_file(KEY_FILE))
-    let mut p = agent.grok_pipeline(key)
+    let mut p = agent.grok_pipeline("{{key}}")
     if key.len > 0 {
         fmt.println("grok key loaded from", KEY_FILE, "- questions go to api.x.ai")
     } else {
         let local_model = trim_tail(sys.read_file(MODEL_FILE))
         if local_model.len > 0 {
-            p = agent.ollama_pipeline(local_model)
+            p = agent.ollama_pipeline("{{local_model}}")
             fmt.println(
                 "local model",
                 local_model,
@@ -102,7 +102,7 @@ fn main() {
 
     let mut qi = 0
     while qi < queries.len {
-        let q = queries[qi]
+        let q = &queries[qi]
         fmt.println("")
         fmt.println("prompt:", q)
 

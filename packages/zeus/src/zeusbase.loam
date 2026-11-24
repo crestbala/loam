@@ -78,8 +78,8 @@ fn global_signal<T>(value: T) -> Signal<T> {
 /** *Read the current value of `sig`. Reading inside a reactive scope (an */
 /** *`effect`, a `computed`, or the thunk behind any widget prop) records */
 /** *`sig` as a dependency of that scope, so a later `set` re-runs it. */
-/** *Call as `sig.get()`. A Copy `T` (`int`, `string`, a plain struct) reads */
-/** *by value. Any other `T` (a `[]T`, a struct holding one) is read in place */
+/** *Call as `sig.get()`. A Copy `T` (`int`, a plain struct) reads by value. Any */
+/** *other `T` (a `string`, a `[]T`, a struct holding one) is read in place */
 /** *through a `&T`: `xs.get().len`, `xs.get()[i]`, `let v = xs.get()`. While */
 /** *such a reference lives, the compiler rejects a call that could grow or */
 /** *free the signal store (`signal`, `set`, a builder), so it never dangles. */
@@ -372,7 +372,7 @@ fn effect_owner() -> int {
 // (signal ids) and needs no per-type copy of the machinery.
 
 /** *A typed key for `provide` / `use_context`. The default travels on the */
-/** *handle, so lookups need no side table; `T` must be Copy, as for `Signal`. */
+/** *handle, so lookups need no side table; `T` holds no fn, `Box` or `&mut`. */
 struct Context<T> {
     id: int,
     default_value: T,

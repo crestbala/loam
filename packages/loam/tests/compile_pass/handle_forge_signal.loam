@@ -12,7 +12,7 @@ struct Pair {
 }
 
 fn read(s: Signal<string>) -> string {
-    return s.get()
+    return "{{s.get()}}"
 }
 
 fn main() {

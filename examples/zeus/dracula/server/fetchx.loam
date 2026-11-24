@@ -30,7 +30,7 @@ let FETCH_TMP: string = "/tmp/dracula-fetch.body"
 /** *Wrap `s` in single quotes for the shell, with an embedded `'` written as */
 /** *the usual `'\''` sequence. A URL is data; it must not be able to end the */
 /** *quoted string early. */
-fn sh_quote(s: string) -> string {
+fn sh_quote(s: &string) -> string {
     let mut b = []int {}
     push(b, 39)
     let mut i = 0
@@ -51,7 +51,7 @@ fn sh_quote(s: string) -> string {
 
 /** *True when `path` exists and is not empty. `test -s` is a status, and its */
 /** *stdout is irrelevant; the status is what the caller checks. */
-fn nonempty(path: string) -> bool {
+fn nonempty(path: &string) -> bool {
     let probe = sys.exec("test -s {{sh_quote(path)}}")
     let st = sys.exec_status()
     if probe.len < 0 {
@@ -65,7 +65,7 @@ fn nonempty(path: string) -> bool {
 /** */
 /** *The temporary download is removed before returning. A caller that keeps a */
 /** *cache should write that cache only after reading a successful result. */
-fn fetch_text(url: string) -> Res<string> {
+fn fetch_text(url: &string) -> Res<string> {
     let tmp = FETCH_TMP
     // stderr is discarded. `-S` would print curl's own message, and a missing
     // file is a result we return, not a line on the process's stderr.

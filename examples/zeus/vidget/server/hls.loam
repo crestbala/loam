@@ -47,16 +47,16 @@ struct Local {
     byterange: bool,
 }
 
-fn is_playlist(body: string) -> bool {
+fn is_playlist(body: &string) -> bool {
     return str.starts_with(str.trim(body), "#EXTM3U")
 }
 
-fn is_master(body: string) -> bool {
+fn is_master(body: &string) -> bool {
     return str.contains(body, "#EXT-X-STREAM-INF")
 }
 
 /** *The value of `key` in an attribute list (`KEY=v` or `KEY="v"`), or "". */
-fn attr(line: string, key: string) -> string {
+fn attr(line: &string, key: &string) -> string {
     let mut from = 0
     while true {
         let at = str.index_from(line, "{{key}}=", from)
@@ -86,7 +86,7 @@ fn attr(line: string, key: string) -> string {
 }
 
 /** *`640x360` -> (640, 360); -1s when absent. */
-fn res_w(r: string) -> int {
+fn res_w(r: &string) -> int {
     let x = str.index_of(r, "x")
     if x < 0 {
         return -1
@@ -94,7 +94,7 @@ fn res_w(r: string) -> int {
     return values.to_int(str.slice(r, 0, x))
 }
 
-fn res_h(r: string) -> int {
+fn res_h(r: &string) -> int {
     let x = str.index_of(r, "x")
     if x < 0 {
         return -1
@@ -102,7 +102,7 @@ fn res_h(r: string) -> int {
     return values.to_int(str.slice(r, x + 1, r.len))
 }
 
-fn parse_master(body: string, base: string) -> Master {
+fn parse_master(body: &string, base: &string) -> Master {
     let ls = str.lines(body)
     let mut vs = []Variant {}
     let mut auds = []Audio {}
@@ -151,8 +151,8 @@ fn parse_master(body: string, base: string) -> Master {
             }
         }
         if best != a {
-            let t = vs[a]
-            vs[a] = vs[best]
+            let t = take(vs[a])
+            vs[a] = take(vs[best])
             vs[best] = t
         }
     }
@@ -161,19 +161,19 @@ fn parse_master(body: string, base: string) -> Master {
 
 /** *The audio rendition a variant names (its group's default, else the */
 /** *group's first), or "" when the variant carries its own audio. */
-fn audio_for(m: &Master, v: Variant) -> string {
+fn audio_for(m: &Master, v: &Variant) -> string {
     if v.audio == "" {
         return ""
     }
     let mut first = ""
     for i in 0..m.audios.len {
-        let a = m.audios[i]
+        let a = &m.audios[i]
         if a.group == v.audio {
             if a.is_default {
-                return a.url
+                return "{{a.url}}"
             }
             if first == "" {
-                first = a.url
+                first = "{{a.url}}"
             }
         }
     }
@@ -181,7 +181,7 @@ fn audio_for(m: &Master, v: Variant) -> string {
 }
 
 /** *`URI="…"` in `line` replaced by `URI="name"`. */
-fn swap_uri(line: string, name: string) -> string {
+fn swap_uri(line: string, name: &string) -> string {
     let a = str.index_of(line, "URI=\"")
     if a < 0 {
         return line
@@ -211,7 +211,7 @@ fn pad5(n: int) -> string {
 }
 
 /** *The extension a segment keeps locally (ffmpeg's HLS demuxer checks it). */
-fn seg_ext(url: string) -> string {
+fn seg_ext(url: &string) -> string {
     let e = values.url_ext(url)
     if e == "ts" ||
         e == "m4s" ||
@@ -227,7 +227,7 @@ fn seg_ext(url: string) -> string {
 
 /** *Rewrite media playlist `body` (fetched from `base`) to local names with */
 /** *prefix `tag` (`v` video, `a` audio) so two playlists share one directory. */
-fn localize(body: string, base: string, tag: string) -> Local {
+fn localize(body: &string, base: &string, tag: &string) -> Local {
     let ls = str.lines(body)
     let mut out = []string {}
     let mut urls = []string {}
@@ -258,7 +258,7 @@ fn localize(body: string, base: string, tag: string) -> Local {
                 }
                 let secs = str.slice(l, 8, end)
                 let dot = str.index_of(secs, ".")
-                let mut whole = secs
+                let mut whole = "{{secs}}"
                 let mut frac = 0
                 if dot >= 0 {
                     whole = str.slice(secs, 0, dot)
@@ -276,14 +276,14 @@ fn localize(body: string, base: string, tag: string) -> Local {
                 let name = "{{tag}}key{{keys}}.key"
                 keys += 1
                 push(urls, extract.resolve(base, uri))
-                push(names, name)
+                push(names, "{{name}}")
                 push(out, swap_uri(l, name))
             } else if str.starts_with(l, "#EXT-X-MAP:") && uri != "" {
                 let src = extract.resolve(base, uri)
                 let name = "{{tag}}init{{maps}}.{{seg_ext(src)}}"
                 maps += 1
                 push(urls, src)
-                push(names, name)
+                push(names, "{{name}}")
                 push(out, swap_uri(l, name))
             } else {
                 push(out, l)
@@ -294,13 +294,13 @@ fn localize(body: string, base: string, tag: string) -> Local {
         let name = "{{tag}}{{pad5(segs)}}.{{seg_ext(src)}}"
         segs += 1
         push(urls, src)
-        push(names, name)
+        push(names, "{{name}}")
         push(out, name)
     }
     let mut body_out = ""
     let mut b = []int {}
     for i in 0..out.len {
-        let s = out[i]
+        let s = &out[i]
         for k in 0..s.len {
             push(b, s[k])
         }
@@ -338,7 +338,7 @@ fn curl_list(urls: &[]string, names: &[]string) -> string {
 }
 
 /** *"1080p · 5.2 Mbps · avc1" for a variant. */
-fn variant_label(v: Variant) -> string {
+fn variant_label(v: &Variant) -> string {
     let mut l = ""
     if v.height > 0 {
         l = "{{v.height}}p"

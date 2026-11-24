@@ -198,7 +198,7 @@ fn scheme_series(p: &Panel, i: int) -> NavSeries {
     }
     let mut code = ""
     if i < p.codes.len {
-        code = p.codes[i]
+        code = "{{p.codes[i]}}"
     }
     return series.build(code, d, navs)
 }
@@ -489,7 +489,7 @@ fn copy_list<T>(xs: &[]T) -> []T {
 /** *columns. */
 fn one_panel(s: &NavSeries) -> Panel {
     let mut codes = []string {}
-    push(codes, s.code)
+    push(codes, "{{s.code}}")
     let mut starts = []int {}
     push(starts, 0)
     push(starts, s.dates.len)

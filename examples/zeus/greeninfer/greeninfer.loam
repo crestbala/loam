@@ -53,7 +53,7 @@ fn default_exts() -> []string {
 }
 
 /** *Does `s` contain `p`? (byte scan, for error-ish captions) */
-fn has_text(s: string, p: string) -> bool {
+fn has_text(s: &string, p: &string) -> bool {
     if p.len == 0 || p.len > s.len {
         return false
     }
@@ -76,7 +76,7 @@ fn has_text(s: string, p: string) -> bool {
     return false
 }
 
-fn is_err_msg(s: string) -> bool {
+fn is_err_msg(s: &string) -> bool {
     return has_text(s, "error") || has_text(s, "fail") || has_text(s, "unparsed")
 }
 
@@ -138,12 +138,7 @@ fn Header() -> Node {
 
 /** *Card caption: quiet by default, red when it reports a problem. */
 fn Caption(sig: Signal<string>) -> Node {
-    let t = zeus.Text(
-        fn() -> string {
-            return sig.get()
-        },
-        style = Style(font = spacing.FONT_CAPTION),
-    )
+    let t = zeus.Text(sig, style = Style(font = spacing.FONT_CAPTION))
     // Colour tracks the message, so it is an effect: style props are data.
     return zeus.styled(t, || {
         if is_err_msg(sig.get()) {
@@ -179,7 +174,7 @@ fn AnsRow(i: int, s: string) -> Node {
 }
 
 /** *Split `s` into newline-separated lines (for the model answer box). */
-fn split_lines(s: string) -> []string {
+fn split_lines(s: &string) -> []string {
     let mut out = []string {}
     let mut b = []int {}
     let mut i = 0
@@ -231,7 +226,7 @@ fn StepWatch(
             )
             zui.Button("Index folder", look = zeus.Look.Solid, size = zeus.Size.Md, on_click = fn(
             ) {
-                let root = folder.get()
+                let root = "{{folder.get()}}"
                 if root.len == 0 {
                     cap.set("folder path is empty")
                     return
@@ -288,7 +283,7 @@ fn StepAsk(
                 look = zeus.Look.Solid,
                 size = zeus.Size.Md,
                 on_click = fn() {
-                    let text = query.get()
+                    let text = "{{query.get()}}"
                     if text.len == 0 {
                         cap.set("type a question first")
                         return
@@ -380,21 +375,21 @@ fn StepModel(
                 style = Style(width = px(420)),
             )
             zui.Button("Ask model", look = zeus.Look.Solid, size = zeus.Size.Md, on_click = fn() {
-                let question = prompt.get()
+                let question = "{{prompt.get()}}"
                 if question.len == 0 {
                     cap.set("type a question above first")
                     return
                 }
-                let mut p = agent.ollama_pipeline(model_sig.get())
+                let mut p = agent.ollama_pipeline("{{model_sig.get()}}")
                 if endpoint.get() == 1 {
-                    let key = key_sig.get()
+                    let key = "{{key_sig.get()}}"
                     if key.len == 0 {
                         cap.set("paste a Grok API key, or switch to the local endpoint")
                         return
                     }
                     p = agent.grok_pipeline(key)
                 }
-                p.model = model_sig.get()
+                p.model = "{{model_sig.get()}}"
                 let a = agent.query_agent(p, question, KNN_K)
                 let lines = split_lines(a.text)
                 ans.set(lines)

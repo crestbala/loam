@@ -8,8 +8,9 @@ import "zeus"
 import "zui"
 
 /** *`deep` 1 also lights the link on any path under `href`. */
-fn NavLink(label: string, href: string, deep: int = 0) -> Node {
+fn NavLink(label: &string, href: &string, deep: int = 0) -> Node {
     let path = router.path_signal()
+    let to = "{{href}}"
     return zeus.Box(
         style = Style(
             height = px(36),
@@ -21,7 +22,7 @@ fn NavLink(label: string, href: string, deep: int = 0) -> Node {
             cursor = "pointer",
             background = if lit(path.get(), href, deep) { colors.raised() } else { "" },
         ),
-        on_click = fn() => router.navigate(href),
+        on_click = fn() => router.navigate(to),
         role = "button",
         label = label,
     ) {
@@ -36,7 +37,7 @@ fn NavLink(label: string, href: string, deep: int = 0) -> Node {
     }
 }
 
-fn lit(path: string, href: string, deep: int) -> bool {
+fn lit(path: &string, href: &string, deep: int) -> bool {
     if path == href {
         return true
     }

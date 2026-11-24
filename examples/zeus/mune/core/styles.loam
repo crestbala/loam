@@ -45,9 +45,9 @@ fn blurbs() -> []string {
 fn name(s: int) -> string {
     let ns = names()
     if s < 0 || s >= ns.len {
-        return ns[0]
+        return "{{ns[0]}}"
     }
-    return ns[s]
+    return "{{ns[s]}}"
 }
 
 fn energy_names() -> []string {
@@ -57,9 +57,9 @@ fn energy_names() -> []string {
 fn energy_name(e: int) -> string {
     let ns = energy_names()
     if e < 0 || e >= ns.len {
-        return ns[1]
+        return "{{ns[1]}}"
     }
-    return ns[e]
+    return "{{ns[e]}}"
 }
 
 /** *Centi-BPM when no recording sets the tempo. */

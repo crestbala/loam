@@ -130,7 +130,7 @@ fn timbre(bands: &[][]int, on: &[]f64, starts: &[]int, lens: &[]int) -> [][]int 
 }
 
 /** *Little-endian s16 frames of `channels` → one array per channel, absolute. */
-fn parse_bands(b: string, channels: int) -> [][]int {
+fn parse_bands(b: &string, channels: int) -> [][]int {
     let mut out = [][]int {}
     let ch = if channels < 1 { 1 } else { channels }
     for c in 0..ch {
@@ -519,7 +519,7 @@ struct VoiceMap {
     voice: []int,
 }
 
-fn parse_voice(text: string) -> VoiceMap {
+fn parse_voice(text: &string) -> VoiceMap {
     let mut m = VoiceMap { start: []int {}, end: []int {}, voice: []int {} }
     let lines = str.split(text, "\n")
     for i in 0..lines.len {
@@ -533,7 +533,7 @@ fn parse_voice(text: string) -> VoiceMap {
     return m
 }
 
-fn int_of(s: string) -> int {
+fn int_of(s: &string) -> int {
     let t = str.trim(s)
     let mut v = 0
     let mut neg = false
@@ -846,7 +846,7 @@ fn free_phrases(level: &[]int, vm: &VoiceMap) -> Pool {
 /** *Everything about one recording the arranger needs. */
 /** *`env` is the three-band envelope bytes, `voice_text` the voice map (or */
 /** *empty), `probed_ms` the decoded length. */
-fn hear(env: string, voice_text: string, probed_ms: int) -> Heard {
+fn hear(env: &string, voice_text: &string, probed_ms: int) -> Heard {
     let bands = parse_bands(env, 3)
     if bands.len == 0 || bands[0].len < 50 {
         return no_heard()

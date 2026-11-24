@@ -38,7 +38,7 @@ struct ChunkMeta {
 }
 
 /** *Modification time in seconds since the epoch; -1 on error. */
-fn file_mtime(path: string) -> int {
+fn file_mtime(path: &string) -> int {
     let ms = sys.mtime(path)
     return if ms < 0 { -1 } else { (ms / 1000) as int }
 }
@@ -66,7 +66,7 @@ fn is_word_byte(b: int) -> bool {
 
 /** *Count tokens in `text` with the same rule the chunker uses: a word run */
 /** *is one token, every non-space punctuation byte is one token. */
-fn count_tokens(text: string) -> int {
+fn count_tokens(text: &string) -> int {
     let mut n = 0
     let mut in_word = 0
     for i in 0..text.len {
@@ -94,7 +94,7 @@ fn byte_is_ws(b: int) -> bool {
 /** *on token edges (word starts and punctuation), preferring line ends: a */
 /** *chunk is flushed when the budget is met at a newline, or immediately at */
 /** *the next token edge mid-line. Whitespace is preserved inside chunks. */
-fn chunk_text(text: string, max_tokens: int) -> []string {
+fn chunk_text(text: &string, max_tokens: int) -> []string {
     let mut out = []string {}
     let mut acc = []int {}
     let mut acc_tok = 0
@@ -165,7 +165,7 @@ fn chunk_text(text: string, max_tokens: int) -> []string {
 // Byte-string helpers (no slicing in Loam; walk bytes into a new string)
 // ---------------------------------------------------------------------------
 
-fn starts_with(s: string, p: string) -> bool {
+fn starts_with(s: &string, p: &string) -> bool {
     if p.len > s.len {
         return false
     }
@@ -177,7 +177,7 @@ fn starts_with(s: string, p: string) -> bool {
     return true
 }
 
-fn ends_with(s: string, suf: string) -> bool {
+fn ends_with(s: &string, suf: &string) -> bool {
     if suf.len > s.len {
         return false
     }
@@ -191,7 +191,7 @@ fn ends_with(s: string, suf: string) -> bool {
 }
 
 /** *Lexicographic compare of two strings (byte order), for stable manifests. */
-fn cmp_str(a: string, b: string) -> int {
+fn cmp_str(a: &string, b: &string) -> int {
     let mut n = a.len
     if b.len < n {
         n = b.len
@@ -213,7 +213,7 @@ fn cmp_str(a: string, b: string) -> int {
     return 0
 }
 
-fn has_ext(name: string, exts: &[]string) -> bool {
+fn has_ext(name: &string, exts: &[]string) -> bool {
     for i in 0..exts.len {
         if ends_with(name, exts[i]) {
             return true
@@ -223,7 +223,7 @@ fn has_ext(name: string, exts: &[]string) -> bool {
 }
 
 /** *Directories the walk skips: dot-prefixed plus repo/vendor noise. */
-fn skip_dir(name: string) -> bool {
+fn skip_dir(name: &string) -> bool {
     if name.len > 0 && name[0] == 46 {
         return true
     }
@@ -237,12 +237,12 @@ fn skip_dir(name: string) -> bool {
 // Recursive walk (policy in Loam; `sys.list_dir` lists one level at a time)
 // ---------------------------------------------------------------------------
 
-fn push_file(files: &mut []string, mts: &mut []int, full: string) {
-    push(files, full)
+fn push_file(files: &mut []string, mts: &mut []int, full: &string) {
+    push(files, "{{full}}")
     push(mts, file_mtime(full))
 }
 
-fn walk_dir(dir: string, depth: int, exts: &[]string, files: &mut []string, mts: &mut []int) {
+fn walk_dir(dir: &string, depth: int, exts: &[]string, files: &mut []string, mts: &mut []int) {
     if depth > WALK_DEPTH {
         return
     }
@@ -265,7 +265,7 @@ fn walk_dir(dir: string, depth: int, exts: &[]string, files: &mut []string, mts:
 
 /** *The part of `full` after the watcher root, for display. */
 fn rel_of(full: string) -> string {
-    let root = watcher.root
+    let root = &watcher.root
     if starts_with(full, root) && full.len > root.len {
         let mut b = []int {}
         let mut i = root.len + 1
@@ -279,7 +279,7 @@ fn rel_of(full: string) -> string {
 }
 
 /** *First line of `s`, collapsed whitespace, capped for the row + prompt. */
-fn snippet_of(s: string) -> string {
+fn snippet_of(s: &string) -> string {
     let mut b = []int {}
     let mut i = 0
     while i < s.len && b.len < 120 {
@@ -314,7 +314,7 @@ fn scan_and_index_file(full: string) -> int {
     let total = chunks.len
     let mut ci = 0
     while ci < total {
-        let chunk = chunks[ci]
+        let chunk = &chunks[ci]
         if chunk.len > 0 {
             let vec = engine.embed_text(chunk)
             let id = metas.len
@@ -337,17 +337,17 @@ fn scan_and_index_file(full: string) -> int {
 }
 
 /** *Collect every matching file under `root` into sorted manifest order. */
-fn collect_files(root: string, exts: &[]string, files: &mut []string, mts: &mut []int) {
+fn collect_files(root: &string, exts: &[]string, files: &mut []string, mts: &mut []int) {
     walk_dir(root, 0, exts, files, mts)
     // Insertion sort by path so manifests and labels are deterministic
     // regardless of readdir order.
     let mut i = 1
     while i < files.len {
-        let p = files[i]
+        let p = take(files[i])
         let m = mts[i]
         let mut j = i
         while j > 0 && cmp_str(p, files[j - 1]) < 0 {
-            files[j] = files[j - 1]
+            files[j] = take(files[j - 1])
             mts[j] = mts[j - 1]
             j = j - 1
         }
@@ -359,9 +359,9 @@ fn collect_files(root: string, exts: &[]string, files: &mut []string, mts: &mut 
 
 /** *Full scan: wipe the engine file, walk `root`, index every matching file */
 /** *as chunks. Returns the chunk count (0 when nothing matched, -1 on error). */
-fn watch_scan(root: string, file: string, cap: int, exts: []string) -> int {
-    watcher.root = root
-    watcher.file = file
+fn watch_scan(root: &string, file: &string, cap: int, exts: []string) -> int {
+    watcher.root = "{{root}}"
+    watcher.file = "{{file}}"
     watcher.cap = cap
     watcher.exts = exts
     metas = []ChunkMeta {}
@@ -413,7 +413,7 @@ fn watch_scan(root: string, file: string, cap: int, exts: []string) -> int {
     // Pass 2: store the weighted vectors (embedding + meta per chunk).
     let mut fi = 0
     while fi < nfiles {
-        let got = scan_and_index_file(manifest_paths[fi])
+        let got = scan_and_index_file("{{manifest_paths[fi]}}")
         if got < 0 {
             return -1
         }
@@ -451,7 +451,7 @@ fn watch_tick() -> int {
     if changed == 0 {
         return 0
     }
-    let n = watch_scan(watcher.root, watcher.file, watcher.cap, take(watcher.exts))
+    let n = watch_scan("{{watcher.root}}", "{{watcher.file}}", watcher.cap, take(watcher.exts))
     if n >= 0 {
         watch_last = "{{watch_last}}  (auto)"
     }
@@ -473,22 +473,22 @@ fn watch_chunks() -> int {
 
 fn watch_label(id: int) -> string {
     if id >= 0 && id < metas.len {
-        return metas[id].label
+        return "{{metas[id].label}}"
     }
     return "row #{{id}}"
 }
 
 fn watch_snippet(id: int) -> string {
     if id >= 0 && id < metas.len {
-        return metas[id].snippet
+        return "{{metas[id].snippet}}"
     }
     return ""
 }
 
 fn watch_last_msg() -> string {
-    return watch_last
+    return "{{watch_last}}"
 }
 
 fn watch_err_msg() -> string {
-    return watch_err
+    return "{{watch_err}}"
 }

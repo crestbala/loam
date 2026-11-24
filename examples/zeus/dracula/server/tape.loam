@@ -71,7 +71,7 @@ fn tape_root() -> string {
     return "{{d}}/stocks"
 }
 
-fn ensure(root: string) -> int {
+fn ensure(root: &string) -> int {
     if sys.mkdir(root) != 0 && sys.exists(root) == 0 {
         return 1
     }
@@ -89,7 +89,7 @@ fn hex(n: int) -> int {
     return 55 + n
 }
 
-fn file_of(symbol: string) -> string {
+fn file_of(symbol: &string) -> string {
     let mut b = []int {}
     let mut i = 0
     while i < symbol.len {
@@ -106,7 +106,7 @@ fn file_of(symbol: string) -> string {
     return string_from_bytes(b)
 }
 
-fn px_path(root: string, symbol: string) -> string {
+fn px_path(root: &string, symbol: &string) -> string {
     let f = file_of(symbol)
     return "{{root}}/px/{{f}}.csv"
 }
@@ -122,7 +122,7 @@ fn empty_index() -> Index {
     }
 }
 
-fn read_index(root: string) -> Index {
+fn read_index(root: &string) -> Index {
     let text = sys.read_file("{{root}}/symbols.txt")
     let mut ix = empty_index()
     let lines = csvx.split_lines(text)
@@ -130,9 +130,9 @@ fn read_index(root: string) -> Index {
     while i < lines.len {
         let f = csvx.split_fields(lines[i])
         if f.len >= 6 && f[0].len > 0 {
-            push(ix.symbols, f[0])
-            push(ix.names, f[1])
-            push(ix.isins, f[2])
+            push(ix.symbols, "{{f[0]}}")
+            push(ix.names, "{{f[1]}}")
+            push(ix.isins, "{{f[2]}}")
             push(ix.last_dates, store.parse_int(f[3]))
             push(ix.last_paise, store.parse_i64(f[4]))
             push(ix.bars, store.parse_int(f[5]))
@@ -142,7 +142,7 @@ fn read_index(root: string) -> Index {
     return ix
 }
 
-fn write_index(root: string, ix: &Index) -> int {
+fn write_index(root: &string, ix: &Index) -> int {
     let mut b = []int {}
     let mut i = 0
     while i < ix.symbols.len {
@@ -163,7 +163,7 @@ fn write_index(root: string, ix: &Index) -> int {
     return store.write_atomic("{{root}}/symbols.txt", store.finish(b))
 }
 
-fn closes(root: string, symbol: string) -> Closes {
+fn closes(root: &string, symbol: &string) -> Closes {
     let text = sys.read_file(px_path(root, symbol))
     let mut out = Closes { dates: []int {}, paise: []i64 {} }
     let lines = csvx.split_lines(text)
@@ -184,7 +184,7 @@ fn closes(root: string, symbol: string) -> Closes {
 }
 
 /** *Date on the last line of a price file, or 0. */
-fn last_date_in(text: string) -> int {
+fn last_date_in(text: &string) -> int {
     let mut end = text.len
     while end > 0 && (text[end - 1] == 10 || text[end - 1] == 13) {
         end = end - 1
@@ -203,7 +203,7 @@ fn last_date_in(text: string) -> int {
     return store.parse_int(f[0])
 }
 
-fn next_fetch_id(root: string) -> int {
+fn next_fetch_id(root: &string) -> int {
     let lines = csvx.split_lines(sys.read_file("{{root}}/fetches.txt"))
     let mut top = 0
     let mut i = 0
@@ -220,7 +220,7 @@ fn next_fetch_id(root: string) -> int {
     return top + 1
 }
 
-fn append_line(path: string, line: string) -> int {
+fn append_line(path: &string, line: &string) -> int {
     let prev = sys.read_file(path)
     if prev.len > 0 && prev[prev.len - 1] != 10 {
         return store.write_atomic(path, "{{prev}}\n{{line}}\n")
@@ -257,9 +257,9 @@ fn big_move(prev: i64, now: i64) -> bool {
 }
 
 /** *Cache one parsed day. `url` and `stamp` go to the fetch log. */
-fn apply(root: string, b: &Bhav, url: string, stamp: string) -> DayReport {
+fn apply(root: &string, b: &Bhav, url: &string, stamp: &string) -> DayReport {
     if b.ok == 0 {
-        return day_err(b.err)
+        return day_err("{{b.err}}")
     }
     if ensure(root) != 0 {
         return day_err("cannot create the stock cache")
@@ -279,21 +279,21 @@ fn apply(root: string, b: &Bhav, url: string, stamp: string) -> DayReport {
     i = 0
     while i < b.bad_lines.len {
         let ln = b.bad_lines[i]
-        let sym = b.bad_symbols[i]
-        let why = b.bad_reasons[i]
+        let sym = &b.bad_symbols[i]
+        let why = &b.bad_reasons[i]
         push(rej, "{{id}};{{ln}};{{sym}};{{b.day}};{{why}}")
         rejected = rejected + 1
         i = i + 1
     }
     i = 0
     while i < b.symbols.len {
-        let sym = b.symbols[i]
+        let sym = &b.symbols[i]
         let px = b.closes[i]
         let mut k = map.get(at, sym)
         if k < 0 {
-            push(ix.symbols, sym)
-            push(ix.names, b.names[i])
-            push(ix.isins, b.isins[i])
+            push(ix.symbols, "{{sym}}")
+            push(ix.names, "{{b.names[i]}}")
+            push(ix.isins, "{{b.isins[i]}}")
             push(ix.last_dates, 0)
             push(ix.last_paise, i64(0))
             push(ix.bars, 0)
@@ -327,7 +327,7 @@ fn apply(root: string, b: &Bhav, url: string, stamp: string) -> DayReport {
             ix.last_dates[k] = b.day
             ix.last_paise[k] = px
             ix.bars[k] = ix.bars[k] + 1
-            ix.names[k] = b.names[i]
+            ix.names[k] = "{{b.names[i]}}"
             accepted = accepted + 1
         }
         i = i + 1
@@ -356,7 +356,7 @@ fn apply(root: string, b: &Bhav, url: string, stamp: string) -> DayReport {
 }
 
 /** *Fetch and cache one trading day. A day with no session is `closed`. */
-fn day_live(ymd: int, stamp: string) -> DayReport {
+fn day_live(ymd: int, stamp: &string) -> DayReport {
     if !date.is_valid(ymd) {
         return day_err("not a date")
     }
@@ -386,7 +386,7 @@ fn day_live(ymd: int, stamp: string) -> DayReport {
 }
 
 /** *Last fetch as `id;stamp;url;day;accepted;rejected;warnings` fields, or empty. */
-fn last_fetch(root: string) -> []string {
+fn last_fetch(root: &string) -> []string {
     let lines = csvx.split_lines(sys.read_file("{{root}}/fetches.txt"))
     let mut i = lines.len - 1
     while i >= 0 {
@@ -401,7 +401,7 @@ fn last_fetch(root: string) -> []string {
 
 /** *Up to `cap` reject lines `line;symbol;date;reason` for fetch `id`, and */
 /** *the full count. */
-fn rejects_for(root: string, id: int, cap: int) -> []string {
+fn rejects_for(root: &string, id: int, cap: int) -> []string {
     let lines = csvx.split_lines(sys.read_file("{{root}}/rejects.txt"))
     let mut out = []string {}
     let mut i = 0

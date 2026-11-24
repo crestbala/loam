@@ -44,7 +44,7 @@ fn Header() -> Node {
 fn LinkBar() -> Node {
     // A pasted link opens the preview dialog; nothing downloads until Save.
     zeus.effect(fn() {
-        let v = store.url.get()
+        let v = "{{store.url.get()}}"
         zeus.untrack(fn() { store.url_changed(v) })
     })
     return zui.Card() {

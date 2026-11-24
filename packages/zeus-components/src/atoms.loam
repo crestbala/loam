@@ -191,7 +191,7 @@ struct IconProps {
 
 /** *`px` is the glyph box: pass an `IconSize` (`IconSize.Md` is 16) or, for */
 /** *SVG art, any raw px. */
-fn Icon(markup: string, px: int, tint: string, p: IconProps) -> Node {
+fn Icon(markup: string, px: int, tint: &string, p: IconProps) -> Node {
     return Component(
         raw_svg(markup),
         style = Style(width = px(px), height = px(px), color = "{{tint}}"),

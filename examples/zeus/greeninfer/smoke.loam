@@ -16,12 +16,12 @@ import "watcher.loam"
 const SMOKE_FILE: string = "/tmp/greeninfer_smoke.bin"
 const SMOKE_CAP: int = 512
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL:", what)
     sys.exit(1)
 }
 
-fn expect(ok: bool, what: string) {
+fn expect(ok: bool, what: &string) {
     if ok {
         return
     }
@@ -29,7 +29,7 @@ fn expect(ok: bool, what: string) {
 }
 
 /** *Build a string of `n` copies of `piece` (for chunker tests). */
-fn repeat(piece: string, n: int) -> string {
+fn repeat(piece: &string, n: int) -> string {
     let mut b = []int {}
     let mut k = 0
     while k < n {
@@ -43,7 +43,7 @@ fn repeat(piece: string, n: int) -> string {
     return string_from_bytes(b)
 }
 
-fn chunk_token_counts(text: string, max: int, out: &mut []int) {
+fn chunk_token_counts(text: &string, max: int, out: &mut []int) {
     let chunks = watcher.chunk_text(text, max)
     let mut i = 0
     while i < chunks.len {

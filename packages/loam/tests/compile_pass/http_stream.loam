@@ -11,7 +11,7 @@ import "std:fmt"
 import "http"
 import "std:sys"
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL", what)
     sys.exit(1)
 }
@@ -32,7 +32,7 @@ fn counter_app() -> App {
     return app
 }
 
-fn text_int(s: string) -> int {
+fn text_int(s: &string) -> int {
     let mut v = 0
     for i in 0..s.len {
         if s[i] >= 48 && s[i] <= 57 {

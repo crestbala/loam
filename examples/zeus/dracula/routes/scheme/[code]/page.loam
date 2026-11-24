@@ -33,7 +33,7 @@ fn arm(code: string, v: Signal<SchemeView>) -> Node {
     return zeus.Text("Loading the NAV history for {{code}}.")
 }
 
-fn missing(code: string) -> Node {
+fn missing(code: &string) -> Node {
     return zui.Empty(
         icon = zeus.IC_INFO,
         title = "No NAV file for {{code}}",
@@ -55,8 +55,8 @@ fn chart_note() -> string {
     if labels.len == 0 {
         return ""
     }
-    let first = labels[0]
-    let last = labels[labels.len - 1]
+    let first = &labels[0]
+    let last = &labels[labels.len - 1]
     let n = labels.len
     return "{{first}} to {{last}}. {{n}} points: the last NAV in each bucket and every signal date."
 }
@@ -68,7 +68,7 @@ fn loaded(code: string, v: Signal<SchemeView>) -> Node {
     let signal_rows_n = zeus.computed(fn() -> int { return signals.get().len / 3 })
     return zui.Column(0) {
         zeus.Box(style = Style(display = zeus.shown(v.get().name.len > 0))) {
-            zui.Title(fn() -> string { return v.get().name })
+            zui.Title("{{v.get().name}}")
         }
         zui.Row(8) {
             zui.Badge(code, zeus.Tint.Mute)
@@ -84,17 +84,17 @@ fn loaded(code: string, v: Signal<SchemeView>) -> Node {
             )
             zeus.Box(style = Style(display = zeus.shown(!v.get().watching))) {
                 zui.Button(label = "Add to Holdings", size = zeus.Size.Sm, on_click = fn() {
-                    book.add_watch(code)
+                    book.add_watch("{{code}}")
                 })
             }
         }
         zeus.Text(
-            fn() -> string { return v.get().status },
+            v.get().status,
             style = Style(wrap = true, display = zeus.shown(v.get().status.len > 0)),
         )
         zeus.Box(style = Style(display = zeus.shown(v.get().gap.len > 0))) {
             zui.Row(8) {
-                zeus.Text(fn() -> string { return v.get().gap }, style = Style(wrap = true))
+                zeus.Text(v.get().gap, style = Style(wrap = true))
                 zeus.Box(style = Style(display = zeus.shown(v.get().gap_open))) {
                     zui.Button(label = "Acknowledge gap", size = zeus.Size.Sm, on_click = fn() {
                         book.acknowledge()
@@ -164,7 +164,7 @@ fn Page(p: Params) -> Node {
             zui.MatchBy(
                 book.view(),
                 fn(x) => "{{x.state}}:{{x.decimals}}",
-                fn(v: Signal<SchemeView>) -> Node { return arm(code, v) },
+                fn(v: Signal<SchemeView>) -> Node { return arm("{{code}}", v) },
             )
             zui.Body(
                 "The line keeps the last published NAV in each bucket and every bar that produced a signal. The 200-day average starts where it has 200 prints; before that it is a gap, not a zero. Nothing here is an order.",

@@ -253,9 +253,9 @@ fn role_names() -> []string {
 fn role_name(r: int) -> string {
     let ns = role_names()
     if r < 0 || r >= ns.len {
-        return ns[0]
+        return "{{ns[0]}}"
     }
-    return ns[r]
+    return "{{ns[r]}}"
 }
 
 fn section_name(k: int) -> string {
@@ -263,7 +263,7 @@ fn section_name(k: int) -> string {
     if k < 0 || k >= ns.len {
         return ""
     }
-    return ns[k]
+    return "{{ns[k]}}"
 }
 
 fn empty_score() -> Score {
@@ -2454,10 +2454,10 @@ fn arrange(srcs: &[]Source, s: Sound) -> Score {
 /** *One recording, heard: its envelope, voice map text, decoded length, and */
 /** *the 5512 Hz copy (`pcm`) its key and chords are read from. */
 fn source_of(
-    env: string,
-    voice: string,
+    env: &string,
+    voice: &string,
     probed_ms: int,
-    pcm: string,
+    pcm: &string,
     lufs_c: int,
     mono: bool,
     has_map: bool

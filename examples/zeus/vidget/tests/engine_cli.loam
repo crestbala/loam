@@ -19,7 +19,7 @@ fn main() {
         fmt.println("usage: engine_cli probe|get <url> [format] [container]")
         sys.exit(2)
     }
-    let url = argv[2]
+    let url = "{{argv[2]}}"
     let t0 = async.now_ms()
     if argv[1] == "probe" || argv[1] == "get" {
         let r = engine.probe(url)
@@ -51,7 +51,7 @@ fn main() {
     let mut format = ""
     let mut container = 1
     if argv.len > 3 {
-        format = argv[3]
+        format = "{{argv[3]}}"
     }
     if argv.len > 4 {
         container = values.to_int(argv[4])

@@ -49,7 +49,7 @@ struct SyncLog {
     rolled: []int,
 }
 
-fn add_str(b: &mut []int, s: string) {
+fn add_str(b: &mut []int, s: &string) {
     let mut i = 0
     while i < s.len {
         push(b, s[i])
@@ -89,7 +89,7 @@ fn i64_str(n: i64) -> string {
     return string_from_bytes(b)
 }
 
-fn parse_int(s: string) -> int {
+fn parse_int(s: &string) -> int {
     if s.len == 0 {
         return 0
     }
@@ -106,7 +106,7 @@ fn parse_int(s: string) -> int {
     return n
 }
 
-fn parse_i64(s: string) -> i64 {
+fn parse_i64(s: &string) -> i64 {
     let mut n: i64 = 0
     let mut i = 0
     if s.len == 0 {
@@ -127,7 +127,7 @@ fn finish(b: []int) -> string {
     return string_from_bytes(b)
 }
 
-fn write_atomic(path: string, body: string) -> int {
+fn write_atomic(path: &string, body: &string) -> int {
     let tmp = "{{path}}.tmp"
     if sys.write_file(tmp, body) != 0 {
         return 1
@@ -149,7 +149,7 @@ fn nav_root() -> string {
     return "{{d}}/nav"
 }
 
-fn ensure(root: string) -> int {
+fn ensure(root: &string) -> int {
     if sys.mkdir(root) != 0 && sys.exists(root) == 0 {
         return 1
     }
@@ -177,7 +177,7 @@ fn empty_catalog() -> Catalog {
     }
 }
 
-fn series(root: string, code: string) -> Series {
+fn series(root: &string, code: &string) -> Series {
     let text = sys.read_file("{{root}}/nav/{{code}}.csv")
     let mut out = empty_series()
     let lines = csvx.split_lines(text)
@@ -199,7 +199,7 @@ fn series(root: string, code: string) -> Series {
     return out
 }
 
-fn write_series(root: string, code: string, ser: &Series) -> int {
+fn write_series(root: &string, code: &string, ser: &Series) -> int {
     let path = "{{root}}/nav/{{code}}.csv"
     if ser.dates.len == 0 {
         if sys.exists(path) != 0 {
@@ -221,7 +221,7 @@ fn write_series(root: string, code: string, ser: &Series) -> int {
     return write_atomic(path, finish(b))
 }
 
-fn read_catalog(root: string) -> Catalog {
+fn read_catalog(root: &string) -> Catalog {
     let text = sys.read_file("{{root}}/schemes.txt")
     let mut cat = empty_catalog()
     let lines = csvx.split_lines(text)
@@ -229,10 +229,10 @@ fn read_catalog(root: string) -> Catalog {
     while i < lines.len {
         let cols = csvx.split_fields(lines[i])
         if cols.len >= 8 && cols[0].len > 0 {
-            push(cat.codes, cols[0])
-            push(cat.names, cols[1])
-            push(cat.isin_g, cols[2])
-            push(cat.isin_d, cols[3])
+            push(cat.codes, "{{cols[0]}}")
+            push(cat.names, "{{cols[1]}}")
+            push(cat.isin_g, "{{cols[2]}}")
+            push(cat.isin_d, "{{cols[3]}}")
             push(cat.dormant, parse_int(cols[4]))
             push(cat.last_seen, parse_int(cols[5]))
             push(cat.gap_from, parse_int(cols[6]))
@@ -243,7 +243,7 @@ fn read_catalog(root: string) -> Catalog {
     return cat
 }
 
-fn write_catalog(root: string, cat: &Catalog) -> int {
+fn write_catalog(root: &string, cat: &Catalog) -> int {
     let mut b = []int {}
     let mut i = 0
     while i < cat.codes.len {
@@ -269,17 +269,17 @@ fn write_catalog(root: string, cat: &Catalog) -> int {
 }
 
 /** *Copy the current catalog aside so the latest sync can be undone. */
-fn snapshot(root: string) -> int {
+fn snapshot(root: &string) -> int {
     let cur = sys.read_file("{{root}}/schemes.txt")
     return write_atomic("{{root}}/schemes.bak", cur)
 }
 
-fn restore_snapshot(root: string) -> int {
+fn restore_snapshot(root: &string) -> int {
     let bak = sys.read_file("{{root}}/schemes.bak")
     return write_atomic("{{root}}/schemes.txt", bak)
 }
 
-fn read_syncs(root: string) -> SyncLog {
+fn read_syncs(root: &string) -> SyncLog {
     let text = sys.read_file("{{root}}/syncs.txt")
     let mut log = SyncLog {
         ids: []int {},
@@ -297,9 +297,9 @@ fn read_syncs(root: string) -> SyncLog {
         let cols = csvx.split_fields(lines[i])
         if cols.len >= 8 {
             push(log.ids, parse_int(cols[0]))
-            push(log.stamps, cols[1])
-            push(log.urls, cols[2])
-            push(log.kinds, cols[3])
+            push(log.stamps, "{{cols[1]}}")
+            push(log.urls, "{{cols[2]}}")
+            push(log.kinds, "{{cols[3]}}")
             push(log.accepted, parse_int(cols[4]))
             push(log.rejected, parse_int(cols[5]))
             push(log.warnings, parse_int(cols[6]))
@@ -310,7 +310,7 @@ fn read_syncs(root: string) -> SyncLog {
     return log
 }
 
-fn write_syncs(root: string, log: &SyncLog) -> int {
+fn write_syncs(root: &string, log: &SyncLog) -> int {
     let mut b = []int {}
     let mut i = 0
     while i < log.ids.len {
@@ -335,7 +335,7 @@ fn write_syncs(root: string, log: &SyncLog) -> int {
     return write_atomic("{{root}}/syncs.txt", finish(b))
 }
 
-fn next_id(root: string) -> int {
+fn next_id(root: &string) -> int {
     let log = read_syncs(root)
     let mut m = 0
     let mut i = 0
@@ -361,7 +361,7 @@ fn latest_open(log: &SyncLog) -> int {
 }
 
 fn append_sync(
-    root: string,
+    root: &string,
     id: int,
     stamp: string,
     url: string,
@@ -382,7 +382,7 @@ fn append_sync(
     return write_syncs(root, log)
 }
 
-fn append_note(path: string, id: int, line: int, code: string, ymd: int, reason: string) -> int {
+fn append_note(path: &string, id: int, line: int, code: &string, ymd: int, reason: &string) -> int {
     let prev = sys.read_file(path)
     let mut b = []int {}
     add_str(b, prev)
@@ -402,16 +402,16 @@ fn append_note(path: string, id: int, line: int, code: string, ymd: int, reason:
     return write_atomic(path, finish(b))
 }
 
-fn add_reject(root: string, id: int, line: int, code: string, ymd: int, reason: string) -> int {
+fn add_reject(root: &string, id: int, line: int, code: &string, ymd: int, reason: &string) -> int {
     return append_note("{{root}}/rejects.txt", id, line, code, ymd, reason)
 }
 
-fn add_warning(root: string, id: int, line: int, code: string, ymd: int, reason: string) -> int {
+fn add_warning(root: &string, id: int, line: int, code: &string, ymd: int, reason: &string) -> int {
     return append_note("{{root}}/warnings.txt", id, line, code, ymd, reason)
 }
 
 /** *Lines `line;code;date;reason` for one sync, from `rejects.txt` or `warnings.txt`. */
-fn notes(path: string, id: int) -> []string {
+fn notes(path: &string, id: int) -> []string {
     let text = sys.read_file(path)
     let mut out = []string {}
     let lines = csvx.split_lines(text)
@@ -426,15 +426,15 @@ fn notes(path: string, id: int) -> []string {
     return out
 }
 
-fn rejects_for(root: string, id: int) -> []string {
+fn rejects_for(root: &string, id: int) -> []string {
     return notes("{{root}}/rejects.txt", id)
 }
 
-fn warnings_for(root: string, id: int) -> []string {
+fn warnings_for(root: &string, id: int) -> []string {
     return notes("{{root}}/warnings.txt", id)
 }
 
-fn find_code(cat: &Catalog, code: string) -> int {
+fn find_code(cat: &Catalog, code: &string) -> int {
     let mut i = 0
     while i < cat.codes.len {
         if cat.codes[i] == code {
@@ -446,7 +446,7 @@ fn find_code(cat: &Catalog, code: string) -> int {
 }
 
 /** *Acknowledge the open gap on `code`. Returns 1 when there was one. */
-fn ack_gap(root: string, code: string) -> int {
+fn ack_gap(root: &string, code: &string) -> int {
     let mut cat = read_catalog(root)
     let at = find_code(cat, code)
     if at < 0 || cat.gap_from[at] == 0 {
@@ -484,12 +484,12 @@ fn open_gaps(cat: &Catalog) -> int {
 }
 
 /** *Drop NAV rows from sync `id` in every scheme file. An emptied file is removed. */
-fn strip_sync(root: string, id: int) -> int {
+fn strip_sync(root: &string, id: int) -> int {
     let dir = "{{root}}/nav"
     let names = sys.list_dir(dir)
     let mut i = 0
     while i < names.len {
-        let name = names[i]
+        let name = &names[i]
         if name.len > 4 {
             let tail = name.len - 4
             let mut csv = true
@@ -529,7 +529,7 @@ fn strip_sync(root: string, id: int) -> int {
 }
 
 /** *Undo the latest sync that is still applied. Returns 1 on success. */
-fn rollback(root: string) -> int {
+fn rollback(root: &string) -> int {
     let mut log = read_syncs(root)
     let at = latest_open(log)
     if at < 0 {

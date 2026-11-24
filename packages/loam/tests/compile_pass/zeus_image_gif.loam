@@ -13,7 +13,7 @@ import "std:sys"
 import "zeus"
 import "zeus:zeusraster"
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if ok {
         return
     }
@@ -21,7 +21,7 @@ fn must(ok: bool, what: string) {
     sys.exit(1)
 }
 
-fn load(name: string) -> string {
+fn load(name: &string) -> string {
     let s = sys.read_file("packages/loam/tests/images/{{name}}")
     must(s.len > 0, "fixture not loaded")
     return s
@@ -29,7 +29,7 @@ fn load(name: string) -> string {
 
 /** *Decode a GIF and compare every channel against Pillow's expectation. */
 /** *Returns the number of mismatched bytes. */
-fn diff_against_oracle(name: string) -> int {
+fn diff_against_oracle(name: &string) -> int {
     must(zeusraster.image_decode_any(load(name)) == 1, "gif decodes")
     let w = zeusraster.image_src_width()
     let h = zeusraster.image_src_height()

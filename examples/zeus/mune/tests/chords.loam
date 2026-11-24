@@ -22,7 +22,7 @@ import "../core/time.loam" as time
 
 /** *Render style `st` with `seed` into `dir` and its 5512 Hz copy, unless */
 /** *it is there already. Returns the score. */
-fn rendered(dir: string, st: int, seed: int) -> Score {
+fn rendered(dir: &string, st: int, seed: int) -> Score {
     sys.mkdir(dir)
     let mut s = sound.preset(st)
     s.length_ix = 0
@@ -45,7 +45,7 @@ fn rendered(dir: string, st: int, seed: int) -> Score {
 
 fn main() -> int {
     let a = sys.args()
-    let root = if a.len > 1 { a[1] } else { "/tmp/mune-chords-work" }
+    let root = if a.len > 1 { "{{a[1]}}" } else { "/tmp/mune-chords-work" }
     sys.mkdir(root)
     let miss = sys.env("MISS").len > 0
     let mut all_old = 0

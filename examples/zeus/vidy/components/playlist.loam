@@ -51,7 +51,7 @@ fn Playlist() -> Node {
     }
 }
 
-fn Row(i: int, name: string) -> Node {
+fn Row(i: int, name: &string) -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Row,

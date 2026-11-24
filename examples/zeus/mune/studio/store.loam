@@ -186,14 +186,14 @@ fn poll_remote() {
     if engine.gen_seq != rem_gen {
         rem_gen = engine.gen_seq
         if !engine.gen_ok && busy() {
-            fail(engine.gen_error)
+            fail("{{engine.gen_error}}")
         }
     }
     if engine.save_seq != rem_save {
         rem_save = engine.save_seq
         if engine.save_error.len > 0 && saving.peek() {
             saving.set(false)
-            notice.set(engine.save_error)
+            notice.set("{{engine.save_error}}")
         }
     }
     if engine.take_ready && engine.take_id != rem_take {
@@ -219,36 +219,36 @@ fn poll_remote() {
             // Done: the take arrives on a later tick and ends the run.
             engine.fetch_take()
         } else if st == 3 {
-            fail(engine.poll_error)
+            fail("{{engine.poll_error}}")
         }
         if busy() {
             if engine.poll_status.len > 0 {
-                status.set(engine.poll_status)
+                status.set("{{engine.poll_status}}")
             }
             progress.set(engine.poll_percent)
         }
     }
     if engine.poll_notice.len > 0 {
-        notice.set(engine.poll_notice)
+        notice.set("{{engine.poll_notice}}")
     }
     if saving.peek() && !engine.poll_saving {
         saving.set(false)
         if engine.poll_saved.len > 0 {
-            saved.set(engine.poll_saved)
+            saved.set("{{engine.poll_saved}}")
         }
     }
 }
 
 /** *The engine's finished take, into the player. */
 fn adopt_take() {
-    let out = engine.take_path
+    let out = "{{engine.take_path}}"
     playing.set(false)
     zeus.media_pause(host)
     let opened = zeus.media_open(host, out)
     take.set(out)
     saved.set("")
     take_ms.set(engine.take_ms)
-    take_line.set(engine.take_line)
+    take_line.set("{{engine.take_line}}")
     peaks.set(take(engine.take_peaks))
     sections.set(take(engine.take_sections))
     path.set(take(engine.take_path_target))
@@ -257,7 +257,7 @@ fn adopt_take() {
     let mut ds = []string {}
     let mut rs = []int {}
     for i in 0..n {
-        push(ds, engine.take_detail[i])
+        push(ds, "{{engine.take_detail[i]}}")
         push(rs, engine.take_role[i])
     }
     details.set(ds)
@@ -265,7 +265,7 @@ fn adopt_take() {
     listened.set(true)
     if title.peek().len == 0 || title.peek() == auto_title {
         let suggestion = suggest_title(engine.take_line)
-        title.set(suggestion)
+        title.set("{{suggestion}}")
         auto_title = suggestion
     }
     if opened {
@@ -275,7 +275,7 @@ fn adopt_take() {
 }
 
 /** *"LoFi · 110 BPM · F#m · 4:38" → a title for the take. */
-fn suggest_title(line: string) -> string {
+fn suggest_title(line: &string) -> string {
     let parts = str.split(line, " · ")
     if parts.len < 3 {
         return "Mune"
@@ -283,7 +283,7 @@ fn suggest_title(line: string) -> string {
     return "{{parts[0]}} in {{plain_key_of(parts[2])}}"
 }
 
-fn plain_key_of(k: string) -> string {
+fn plain_key_of(k: &string) -> string {
     return str.replace_all(str.replace_all(k, "♯", "#"), "♭", "b")
 }
 
@@ -316,7 +316,7 @@ fn add_typed() {
     add_file(copy, "")
 }
 
-fn add_file(path: string, name: string) {
+fn add_file(path: &string, name: &string) {
     let trimmed = str.trim(path)
     if trimmed.len == 0 || has_path(trimmed) {
         return
@@ -324,7 +324,7 @@ fn add_file(path: string, name: string) {
     let copy = str.slice(trimmed, 0, trimmed.len)
     let mut nm = str.trim(name)
     if nm.len == 0 {
-        nm = files.base_name(copy)
+        nm = files.base_name("{{copy}}")
     }
     zeus.push_item(names, str.slice(nm, 0, nm.len))
     zeus.push_item(paths, copy)
@@ -405,7 +405,7 @@ fn detail_at(ix: int) -> string {
     if ix < 0 || ix >= ds.len {
         return ""
     }
-    return ds[ix]
+    return "{{ds[ix]}}"
 }
 
 fn name_at(ix: int) -> string {
@@ -413,7 +413,7 @@ fn name_at(ix: int) -> string {
     if ix < 0 || ix >= ns.len {
         return ""
     }
-    return ns[ix]
+    return "{{ns[ix]}}"
 }
 
 // ---- State -------------------------------------------------------------------
@@ -586,7 +586,7 @@ fn begin_listen() {
         return
     }
     let script = "{{session}}/decode.sh"
-    if sys.write_file(script, jobs.decode_script(session, paths.peek())) != 0 {
+    if sys.write_file(script, jobs.decode_script("{{session}}", paths.peek())) != 0 {
         fail("Could not write the decode job.")
         return
     }
@@ -989,7 +989,7 @@ fn finish_render(n: int) {
     take_line.set(line)
     let suggestion = "{{st}} in {{plain_key(k)}}"
     if title.peek().len == 0 || title.peek() == auto_title {
-        title.set(suggestion)
+        title.set("{{suggestion}}")
     }
     auto_title = suggestion
     phase.set(PHASE_READY)
@@ -1001,12 +1001,12 @@ fn finish_render(n: int) {
 }
 
 /** *"F♯m" → "F#m", for a file name. */
-fn plain_key(k: string) -> string {
+fn plain_key(k: &string) -> string {
     return str.replace_all(str.replace_all(k, "♯", "#"), "♭", "b")
 }
 
 /** *The waveform: `bars` peaks of the 50 Hz overview, 4..100. */
-fn load_peaks(path: string, bars: int) -> []int {
+fn load_peaks(path: &string, bars: int) -> []int {
     let b = sys.read_file(path)
     let n = b.len / 2
     let mut out = []int {}
@@ -1075,7 +1075,7 @@ fn poll_player() {
 }
 
 fn toggle_play() {
-    let t = take.peek()
+    let t = "{{take.peek()}}"
     if t.len == 0 {
         return
     }
@@ -1135,7 +1135,7 @@ fn format_names() -> []string {
 
 /** *Copy the take to `~/Documents/Mune` under the title, in the format. */
 fn save() {
-    let t = take.peek()
+    let t = "{{take.peek()}}"
     if t.len == 0 || saving.peek() {
         return
     }
@@ -1143,7 +1143,7 @@ fn save() {
         saving.set(true)
         saved.set("")
         notice.set("")
-        engine.save(rem_take, title.peek(), export_fmt.peek())
+        engine.save(rem_take, "{{title.peek()}}", export_fmt.peek())
         return
     }
     let fmt = format_ext(export_fmt.peek())
@@ -1169,7 +1169,7 @@ fn poll_save() {
     if !saving.peek() {
         return
     }
-    let dest = save_target
+    let dest = "{{save_target}}"
     if sys.exists("{{dest}}.done") == 1 {
         sys.remove_path("{{dest}}.done")
         saving.set(false)
@@ -1185,7 +1185,7 @@ fn poll_save() {
 }
 
 fn reveal_saved() {
-    let s = saved.peek()
+    let s = "{{saved.peek()}}"
     if engine.remote() {
         engine.reveal(s)
         return
@@ -1204,10 +1204,10 @@ fn name_at_peek(i: int) -> string {
     if i < 0 || i >= ns.len {
         return "a recording"
     }
-    return ns[i]
+    return "{{ns[i]}}"
 }
 
-fn has_path(p: string) -> bool {
+fn has_path(p: &string) -> bool {
     let xs = paths.peek()
     for i in 0..xs.len {
         if xs[i] == p {
@@ -1236,7 +1236,7 @@ fn blank_strs(n: int) -> []string {
 fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     for i in 0..xs.len {
-        let s = xs[i]
+        let s = &xs[i]
         push(out, str.slice(s, 0, s.len))
     }
     return out
@@ -1246,7 +1246,7 @@ fn drop_str(xs: []string, drop: int) -> []string {
     let mut out = []string {}
     for i in 0..xs.len {
         if i != drop {
-            let s = xs[i]
+            let s = &xs[i]
             push(out, str.slice(s, 0, s.len))
         }
     }

@@ -32,9 +32,9 @@ async fn start() {
         return screen.Screen(
             "API",
             host_chip(),
-            stats.users,
-            stats.jobs,
-            stats.uptime,
+            "{{stats.users}}",
+            "{{stats.jobs}}",
+            "{{stats.uptime}}",
             stats.load,
             hello.count,
         )

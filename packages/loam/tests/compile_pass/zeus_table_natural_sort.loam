@@ -10,7 +10,7 @@ import "std:sys"
 import "zeus"
 import "zui"
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if !ok {
         fmt.println("FAIL", what)
         sys.exit(1)
@@ -27,7 +27,7 @@ fn joined(xs: &[]string) -> string {
         if i > 0 {
             out = "{{out}} | {{xs[i]}}"
         } else {
-            out = xs[i]
+            out = "{{xs[i]}}"
         }
     }
     return out
@@ -40,29 +40,29 @@ fn sorted(xs: &[]string, desc: bool) -> string {
 // `want` is the ascending order; every rotation and the reverse of it must
 // sort back to `want`, and descending must be its exact reverse (empties
 // excepted, which stay last).
-fn check(name: string, want: []string) {
+fn check(name: &string, want: []string) {
     let n = want.len
     let mut rev = []string {}
     for i in 0..n {
-        push(rev, want[n - 1 - i])
+        push(rev, "{{want[n - 1 - i]}}")
     }
     // Odd positions first, then even: no element keeps its neighbours.
     let mut mixed = []string {}
     for i in 0..n {
         if i % 2 == 1 {
-            push(mixed, want[i])
+            push(mixed, "{{want[i]}}")
         }
     }
     for i in 0..n {
         if i % 2 == 0 {
-            push(mixed, want[i])
+            push(mixed, "{{want[i]}}")
         }
     }
     let mut starts = [][]string { rev, mixed }
     for r in 1..n {
         let mut rot = []string {}
         for i in 0..n {
-            push(rot, want[(i + r) % n])
+            push(rot, "{{want[(i + r) % n]}}")
         }
         push(starts, rot)
     }
@@ -70,7 +70,7 @@ fn check(name: string, want: []string) {
     let mut desc_list = []string {}
     let mut empties = []string {}
     for i in 0..n {
-        let v = want[n - 1 - i]
+        let v = "{{want[n - 1 - i]}}"
         if v.len == 0 {
             push(empties, v)
         } else {
@@ -78,7 +78,7 @@ fn check(name: string, want: []string) {
         }
     }
     for i in 0..empties.len {
-        push(desc_list, empties[i])
+        push(desc_list, "{{empties[i]}}")
     }
     let desc = joined(&desc_list)
     push(starts, want)

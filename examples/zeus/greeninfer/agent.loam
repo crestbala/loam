@@ -144,7 +144,7 @@ fn openai_chat_pipeline(
 
 /** *Retrieve the `topk` chunks nearest to `prompt` (engine sweep), labeled */
 /** *through watcher.loam's metadata. Works for any engine content. */
-fn build_context(prompt: string, topk: int) -> AgentContext {
+fn build_context(prompt: &string, topk: int) -> AgentContext {
     let mut ctx = AgentContext { chunks: []string {}, chars: 0 }
     let qv = engine.embed_text(prompt)
     let hits = engine.engine_search(qv, topk)
@@ -169,7 +169,7 @@ fn context_text(ctx: &AgentContext) -> string {
     let mut b = []int {}
     let mut j = 0
     while j < ctx.chunks.len {
-        let line = ctx.chunks[j]
+        let line = &ctx.chunks[j]
         let mut k = 0
         while k < line.len {
             push(b, line[k])
@@ -203,7 +203,7 @@ fn offline_reply(us: int, ctx: &AgentContext) -> string {
 // JSON + HTTP/1.1 over the net seam (all Loam)
 // ---------------------------------------------------------------------------
 
-fn find_from(s: string, pat: string, from: int) -> int {
+fn find_from(s: &string, pat: &string, from: int) -> int {
     if pat.len == 0 || from < 0 || from > s.len {
         return -1
     }
@@ -228,7 +228,7 @@ fn find_from(s: string, pat: string, from: int) -> int {
 
 /** *Escape a string into a JSON string literal body (quotes, backslashes, */
 /** *newlines escaped; tabs/CR collapsed to spaces). */
-fn json_escape(s: string) -> string {
+fn json_escape(s: &string) -> string {
     let mut b = []int {}
     for i in 0..s.len {
         let c = s[i]
@@ -252,7 +252,7 @@ fn json_escape(s: string) -> string {
 
 /** *Extract the JSON string that follows the first `"key":` occurrence at or */
 /** *after `from`. */
-fn extract_after_from(body: string, key: string, from: int) -> string {
+fn extract_after_from(body: &string, key: &string, from: int) -> string {
     let idx = find_from(body, key, from)
     if idx < 0 {
         return ""
@@ -284,7 +284,7 @@ fn extract_after_from(body: string, key: string, from: int) -> string {
 
 /** *Pull the answer text out of a reply, per API shape, with fallbacks so a */
 /** *shape drift degrades to a visible error instead of a silent miss. */
-fn extract_reply(body: string, kind: int) -> string {
+fn extract_reply(body: &string, kind: int) -> string {
     if kind == 1 {
         // Anthropic Messages: content:[{type:"text", text:"..."}]
         return extract_after_from(body, "\"text\":", 0)
@@ -332,7 +332,7 @@ fn clip(s: string, n: int) -> string {
 /** *A JSON error message from an API error body, when the reply has none. */
 /** *OpenAI-style errors carry "message"; Ollama's simple errors carry */
 /** *"error": "..." directly. */
-fn extract_error(body: string) -> string {
+fn extract_error(body: &string) -> string {
     let msg = extract_after_from(body, "\"message\":", 0)
     if msg.len > 0 {
         return msg
@@ -353,7 +353,7 @@ fn extract_error(body: string) -> string {
 
 /** *The request body per kind: retrieved context always rides in the system */
 /** *slot (instructions / system field / system-role message). */
-fn body_of(p: FrontierPipeline, system_esc: string, user_esc: string) -> string {
+fn body_of(p: &FrontierPipeline, system_esc: &string, user_esc: &string) -> string {
     if p.kind == 1 {
         return "{\"model\":\"{{p.model}}\",\"max_tokens\":{{p.max_tokens}},\"system\":\"{{system_esc}}\",\"messages\":[{\"role\":\"user\",\"content\":\"{{user_esc}}\"}]}"
     }
@@ -365,7 +365,7 @@ fn body_of(p: FrontierPipeline, system_esc: string, user_esc: string) -> string 
 
 /** *One HTTP/1.1 POST over TLS (cloud) or plain TCP (local Ollama). Returns */
 /** *the response body, or "" on any failure (agent_err carries the reason). */
-fn http_post(p: FrontierPipeline, body: string) -> string {
+fn http_post(p: &FrontierPipeline, body: &string) -> string {
     let mut auth_line = ""
     if p.kind == 1 {
         auth_line = "x-api-key: {{p.key}}\r\n"
@@ -424,7 +424,7 @@ fn http_post(p: FrontierPipeline, body: string) -> string {
 /** *summarize it offline or ask the configured model with the chunks in the */
 /** *system slot. The engine must be open and indexed (watcher.watch_scan or */
 /** *engine.engine_open). */
-fn query_agent(p: FrontierPipeline, prompt: string, topk: int) -> AgentAnswer {
+fn query_agent(p: &FrontierPipeline, prompt: &string, topk: int) -> AgentAnswer {
     agent_err = ""
     let t0 = engine.engine_now_us()
     let ctx = build_context(prompt, topk)
@@ -451,7 +451,7 @@ fn query_agent(p: FrontierPipeline, prompt: string, topk: int) -> AgentAnswer {
         // Network failure: fall back to the offline summary + the reason.
         let us = engine.engine_now_us() - t0
         text = offline_reply(us, ctx)
-        let e = agent_err
+        let e = &agent_err
         text = "{{text}}[remote failed: {{e}}]"
     } else {
         let reply = extract_reply(resp, p.kind)
@@ -463,7 +463,7 @@ fn query_agent(p: FrontierPipeline, prompt: string, topk: int) -> AgentAnswer {
             let err = extract_error(resp)
             let us = engine.engine_now_us() - t0
             if err.len > 0 {
-                agent_err = clip(err, 220)
+                agent_err = clip("{{err}}", 220)
                 text = "model/api error: {{err}}"
             } else {
                 text = offline_reply(us, ctx)
@@ -482,5 +482,5 @@ fn query_agent(p: FrontierPipeline, prompt: string, topk: int) -> AgentAnswer {
 }
 
 fn agent_last_error() -> string {
-    return agent_err
+    return "{{agent_err}}"
 }

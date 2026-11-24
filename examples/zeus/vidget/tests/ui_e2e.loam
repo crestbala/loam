@@ -12,13 +12,13 @@ import "zeus"
 import "../app_routes.loam" as approutes
 import "../components/store.loam" as store
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL", what)
     sys.exit(1)
 }
 
 /** *Pump frames until `label` paints, for up to `ms`. */
-fn wait_for(label: string, ms: int) -> bool {
+fn wait_for(label: &string, ms: int) -> bool {
     let mut left = ms
     while left > 0 {
         zeus.pump_frame()

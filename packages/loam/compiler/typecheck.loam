@@ -407,9 +407,11 @@ const ASTF_MOVED_LINEAR: int = 2048
 /** *sits under a `*` typecheck added (`read_through`). */
 const ASTF_REF_READ: int = 4096
 /** *A closure the compiler made of an expression (`Text(title)`). The author */
-/** *wrote a read, so it copies the strings it captures, and reads a captured */
+/** *wrote a read, so it copies the text it captures, and reads a captured */
 /** *`&T` once, as it is built. */
 const ASTF_LIFT: int = 8192
+/** *A place in a lifted expression whose text is read by value: a copy. */
+const ASTF_COPY_READ: int = 16384
 
 // --- generics ------------------------------------------------------------------------
 
@@ -1392,6 +1394,9 @@ fn record_gen_call(callee: int, bound: &[]int, loc: Loc) {
     let mut own = []int {}
     for i in 0..bound.len {
         push(own, bound[i])
+        if tk(bound[i]) == TK.Array {
+            err(loc, "'{{ast.INFO[callee].name}}' cannot take a fixed array for '{{ast.EXTRA[ast.ex(callee)].strs[i]}}' ({{types.type_name(bound[i])}}) — wrap it in a struct")
+        }
     }
     push(GEN_CALLS, GenCall { caller: cur_gfn, callee: callee, bound: own, loc: loc })
 }
@@ -1445,9 +1450,19 @@ fn check_boxed_tparams() {
     }
 }
 
-fn reject_ref_elem(loc: Loc, container: int) {
+/** *An element is a value of its own: never a reference, and not a bare fixed */
+/** *array, which C can neither assign nor return. */
+fn check_elem(loc: Loc, container: int) {
+    let held = tk(types.TYPES[container].elem)
+    if held != TK.Ptr && held != TK.Array {
+        return
+    }
     let k = tk(container)
     let what = if k == TK.Box { "a Box" } else if k == TK.Array { "an array" } else { "a list" }
+    if held == TK.Array {
+        err(loc, "{{what}} cannot hold a fixed array ({{types.type_name(container)}}) — wrap it in a struct")
+        return
+    }
     err(loc, "{{what}} cannot hold a reference ({{types.type_name(container)}}) — store owned values or indices")
 }
 
@@ -1722,18 +1737,14 @@ fn resolve_type(tn: int) -> int {
     if tag == 3 {
         let et = resolve_type(n.a)
         let ct = if n.num < i64(0) { types.type_vec(et) } else { types.type_array(et, n.num) }
-        if tk(et) == TK.Ptr {
-            reject_ref_elem(n.loc, ct)
-        }
+        check_elem(n.loc, ct)
         note_boxed(et)
         return ct
     }
     if tag == 4 {
         let et = resolve_type(n.a)
         let bt = types.type_box(et)
-        if tk(et) == TK.Ptr {
-            reject_ref_elem(n.loc, bt)
-        }
+        check_elem(n.loc, bt)
         note_boxed(et)
         return bt
     }
@@ -2225,21 +2236,21 @@ fn wants_thunk(pt: int, arg: int) -> bool {
     return true
 }
 
-/** *The text a lifted expression stands for. A place (`title`, `p.name`, */
+/** *The value a lifted expression stands for. A place (`title`, `p.name`, */
 /** *`name.get()`) is copied: the thunk runs again, and hands out its own text */
 /** *each time. The arms of an `if` each are. */
-fn own_text(arg: int) -> int {
+fn own_value(arg: int) -> int {
     let k = kind(arg)
     if k == Kind.If {
         for side in 0..2 {
             let arm = if side == 0 { ast.NODES[arg].b } else { ast.NODES[arg].c }
             if kind(arm) == Kind.If {
-                own_text(arm)
+                own_value(arm)
             } else if kind(arm) == Kind.Block && ast.NODES[arm].kids.len > 0 {
                 let last = ast.NODES[arm].kids[ast.NODES[arm].kids.len - 1]
                 if kind(last) == Kind.ExprStmt {
-                    let text = own_text(ast.NODES[last].a)
-                    ast.NODES[last].a = text
+                    let own = own_value(ast.NODES[last].a)
+                    ast.NODES[last].a = own
                 }
             }
         }
@@ -2247,7 +2258,7 @@ fn own_text(arg: int) -> int {
     }
     if k == Kind.Ident || k == Kind.Field || k == Kind.Index || k == Kind.Deref || k == Kind.Call {
         let loc = ast.INFO[arg].loc
-        return new_call(new_ident("__own_text", loc), []int { arg }, loc)
+        return new_call(new_ident("__own_value", loc), []int { arg }, loc)
     }
     return arg
 }
@@ -2266,8 +2277,8 @@ fn make_thunk(arg0: int, want: int) -> int {
             }
         }
     }
-    if tk(want) == TK.String {
-        arg = own_text(arg)
+    if types.owns_only_text(want) {
+        arg = own_value(arg)
     }
     let loc = ast.INFO[arg].loc
     let body = new_block([]int { new_expr_stmt(arg, loc) }, loc)
@@ -3515,9 +3526,7 @@ fn check_call(n: int, expect: int) -> int {
         let et = check_expr(ast.NODES[n].kids[0])
         ast.INFO[n].marks = ast.INFO[n].marks | ast.M_BOX_NEW
         ast.NODES[n].ty = types.type_box(et)
-        if tk(et) == TK.Ptr {
-            reject_ref_elem(nloc, ast.NODES[n].ty)
-        }
+        check_elem(nloc, ast.NODES[n].ty)
         note_boxed(et)
         ast.INFO[n].place_mut = 0
         return ast.NODES[n].ty
@@ -3563,29 +3572,20 @@ fn check_call(n: int, expect: int) -> int {
             lookup_unqualified(nm, Kind.Fn) == NONE {
             return check_raw_op(n, nm, nloc)
         }
-        // `"a {{x}} b"` arrives as __interp(parts...): one `loam_interp`
-        // call over the raw parts, which codegen builds in one exact
-        // allocation (an integer's digits on the stack). A lone string is a
-        // copy of it (itself, when it is a value nobody else owns), a lone
-        // integer `loam_decimal_of_*`.
-        // What `own_text` wraps a lifted expression in: the string itself when
-        // it is a value nobody else owns, else a copy of it.
-        if nm == "__own_text" {
+        // What `own_value` wraps a lifted expression in: the value itself when
+        // nobody else owns it, else a copy of it.
+        if nm == "__own_value" {
             let part = ast.NODES[n].kids[0]
-            let t = read_operand(part, check_expr(part))
-            if tk(t) != TK.String {
-                err(ast.INFO[part].loc, "expected string, got {{types.type_name(t)}}")
-            }
-            if kind(part) != Kind.Call {
-                let copy = new_call(NONE, []int { part }, nloc)
-                ast.EXTRA[ast.ex_mut(copy)].cbuiltin = "loam_str_dup"
-                ast.EXTRA[ast.ex_mut(copy)].has_cbuiltin = true
-                ast.NODES[copy].ty = types.ty_string()
-                ast.move_node(n, copy)
-            } else {
+            let t = check_expr_ty(part, if types.owns_only_text(expect) { expect } else { NO_TYPE })
+            let held = peel_ref(t)
+            // Checked: `Style(...)` is a struct literal by now, not a call.
+            let k = kind(part)
+            let place = k == Kind.Ident || k == Kind.Field || k == Kind.Index || k == Kind.Deref
+            if types.is_copy(held) || !types.owns_only_text(held) || (!place && held == t) {
                 ast.move_node(n, part)
+                return if held == t { t } else { read_through(n, t) }
             }
-            return types.ty_string()
+            return check_copy_of(n, if held == t { new_addr_of(part, t) } else { part }, held)
         }
         // A copy of the value behind a reference, every string and list in it
         // copied too: how zeus gives a list row its own item.
@@ -3610,13 +3610,13 @@ fn check_call(n: int, expect: int) -> int {
             } else if !types.can_copy(copied) {
                 err(nloc, "cannot copy {{types.type_name(copied)}}")
             }
-            let copy = new_call(NONE, []int { part }, nloc)
-            ast.EXTRA[ast.ex_mut(copy)].cbuiltin = "loam_copy_of"
-            ast.EXTRA[ast.ex_mut(copy)].has_cbuiltin = true
-            ast.NODES[copy].ty = copied
-            ast.move_node(n, copy)
-            return copied
+            return check_copy_of(n, part, copied)
         }
+        // `"a {{x}} b"` arrives as __interp(parts...): one `loam_interp`
+        // call over the raw parts, which codegen builds in one exact
+        // allocation (an integer's digits on the stack). A lone string is a
+        // copy of it (itself, when it is a value nobody else owns), a lone
+        // integer `loam_decimal_of_*`.
         if nm == "__interp" {
             // Parts are read by index: checking one may add nodes.
             let nparts = ast.NODES[n].kids.len
@@ -4183,9 +4183,27 @@ fn check_closure(n: int, expect0: int) -> int {
     return ast.NODES[n].ty
 }
 
-/** *A lifted expression's thunk may copy a value of type `t` it captures. */
+/** *A lifted expression's thunk may copy a value of type `t` it captures: text, */
+/** *or a Copy value. Never a list, so no list is copied unseen. */
 fn lift_copies(t: int) -> bool {
-    return tk(t) == TK.String || (types.is_copy(t) && !type_has_param(t))
+    return types.owns_only_text(t) || (types.is_copy(t) && !type_has_param(t))
+}
+
+/** *`&part`, where `part` (of type `t`) is already checked. */
+fn new_addr_of(part: int, t: int) -> int {
+    let addr = new_addr(part, 0, ast.INFO[part].loc)
+    ast.NODES[addr].ty = types.type_ptr(t, 0)
+    return addr
+}
+
+/** *Make call `n` the copy of the value behind reference `part`. */
+fn check_copy_of(n: int, part: int, copied: int) -> int {
+    let copy = new_call(NONE, []int { part }, ast.INFO[n].loc)
+    ast.EXTRA[ast.ex_mut(copy)].cbuiltin = "loam_copy_of"
+    ast.EXTRA[ast.ex_mut(copy)].has_cbuiltin = true
+    ast.NODES[copy].ty = copied
+    ast.move_node(n, copy)
+    return copied
 }
 
 /** *Is `n` the identifier `root` that resolved to `decl`? */
@@ -4871,6 +4889,10 @@ fn check_field(n: int) -> int {
     if (bk == TK.Vec || bk == TK.Array || bk == TK.String) && has_name {
         if ast.INFO[n].name == "len" || (bk == TK.Vec && ast.INFO[n].name == "cap") {
             ast.INFO[n].place_mut = 0
+            if bk == TK.Array {
+                let count = new_number(types.TYPES[base].array_len, x.loc)
+                ast.move_node(n, count)
+            }
             return set_ty(n, types.ty_int())
         }
     }
@@ -5219,9 +5241,7 @@ fn check_expr_ty(n: int, expect: int) -> int {
             }
             let t = if x.num < i64(0) { types.type_vec(et) } else { types.type_array(et, x.num) }
             ast.NODES[n].ty = t
-            if tk(et) == TK.Ptr {
-                reject_ref_elem(x.loc, t)
-            }
+            check_elem(x.loc, t)
             note_boxed(et)
             return t
         case Kind.Tuple:
@@ -5548,6 +5568,11 @@ fn named_type_node(name: string, loc: Loc) -> int {
     return new_type(name, 2, NONE, i64(0), loc)
 }
 
+/** *`&elem`. */
+fn ref_type_node(elem: int, loc: Loc) -> int {
+    return new_type("", 0, elem, i64(0), loc)
+}
+
 fn new_if(c: int, t: int, e: int, loc: Loc) -> int {
     let mut n = mk(Kind.If, loc)
     n.a = c
@@ -5833,10 +5858,10 @@ fn inject_proto_fn(m: int, st: int, is_encode: bool) {
     let mut prm = NONE
     let mut ret = NONE
     if is_encode {
-        prm = new_param("m", named_type_node(sname, loc), loc)
+        prm = new_param("m", ref_type_node(named_type_node(sname, loc), loc), loc)
         ret = named_type_node("string", loc)
     } else {
-        prm = new_param("buf", named_type_node("string", loc), loc)
+        prm = new_param("buf", ref_type_node(named_type_node("string", loc), loc), loc)
         ret = named_type_node(sname, loc)
     }
     let body = if is_encode { proto_encode_body(t, loc) } else { proto_decode_body(st, t, loc) }

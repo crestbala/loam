@@ -14,7 +14,7 @@ import "std:sys"
 import "ingest.loam"
 import "store.loam"
 
-fn fetch_problem(err: string) -> bool {
+fn fetch_problem(err: &string) -> bool {
     let w = "fetch failed"
     if err.len < w.len {
         return false
@@ -31,13 +31,13 @@ fn fetch_problem(err: string) -> bool {
 
 /** *One slow week is not a reason to stop a multi-year load. A refused row */
 /** *or a file the reader cannot take is returned on the first try. */
-fn fetch_window(a: string, b: string) -> Report {
-    let mut last = ingest.backfill_live(a, b)
+fn fetch_window(a: &string, b: &string) -> Report {
+    let mut last = ingest.backfill_live("{{a}}", "{{b}}")
     let mut n = 1
     while last.ok == 0 && fetch_problem(last.err) && n < 3 {
         let err = last.err
         fmt.println("retry {{a}} {{b}} {{err}}")
-        last = ingest.backfill_live(a, b)
+        last = ingest.backfill_live("{{a}}", "{{b}}")
         n = n + 1
     }
     return last

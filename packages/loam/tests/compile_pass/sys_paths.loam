@@ -6,7 +6,7 @@ import "std:fmt"
 import "std:str"
 import "std:sys"
 
-fn no_backslash(p: string) -> bool {
+fn no_backslash(p: &string) -> bool {
     return str.index_of(p, "\\") < 0
 }
 

@@ -28,7 +28,7 @@ fn verdict(accept: int, warn: int, gap: int, reason: string) -> Verdict {
     return Verdict { accept: accept, warn: warn, gap: gap, reason: reason }
 }
 
-fn contains(s: string, w: string) -> bool {
+fn contains(s: &string, w: &string) -> bool {
     if w.len == 0 || w.len > s.len {
         return false
     }
@@ -55,7 +55,7 @@ fn contains(s: string, w: string) -> bool {
 /** *True when the plan (Direct/Regular) or the option (Growth/IDCW/Dividend/Bonus) */
 /** *wording differs. A direct-to-regular switch is how a large NAV jump shows */
 /** *up without the fund having moved. */
-fn plan_moved(prev: string, now: string) -> bool {
+fn plan_moved(prev: &string, now: &string) -> bool {
     if contains(prev, "Direct") != contains(now, "Direct") {
         return true
     }
@@ -77,7 +77,7 @@ fn plan_moved(prev: string, now: string) -> bool {
     return false
 }
 
-fn trim(s: string) -> string {
+fn trim(s: &string) -> string {
     let mut a = 0
     while a < s.len {
         let c = s[a]
@@ -109,7 +109,7 @@ fn trim(s: string) -> string {
 /** */
 /** *The third digit after the dot is the half-paisa place. `100.005` is */
 /** *10000.5 paise and rounds to `10001`. `100.004` stays `10000`. */
-fn paise_of(s: string) -> i64 {
+fn paise_of(s: &string) -> i64 {
     let t = trim(s)
     if t.len == 0 {
         return i64(-1)
@@ -193,10 +193,10 @@ fn jumped(prev: i64, nav: i64) -> bool {
 fn review(
     prev_date: int,
     prev_nav: i64,
-    prev_name: string,
+    prev_name: &string,
     ymd: int,
     nav: i64,
-    name: string
+    name: &string
 ) -> Verdict {
     if !date.is_valid(ymd) {
         return verdict(0, 0, 0, "bad date")
