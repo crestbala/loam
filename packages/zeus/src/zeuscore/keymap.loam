@@ -47,7 +47,7 @@ const CONTEXT_PREFIX_MAX: int = 63
 let mut interned_names: []string = []string { "" }
 
 /** *The id of `name`, adding it on first sight. `""` is always 0. */
-fn intern(name: string) -> int {
+fn intern(name: &string) -> int {
     if name.len == 0 {
         return 0
     }
@@ -56,13 +56,13 @@ fn intern(name: string) -> int {
             return i
         }
     }
-    push(interned_names, name)
+    push(interned_names, "{{name}}")
     return interned_names.len - 1
 }
 
 /** *The context an action belongs to: its family before the first `.` */
 /** *(`button.press` → `button`), or the whole name when there is none. */
-fn context_from_action(action: string) -> int {
+fn context_from_action(action: &string) -> int {
     if action.len == 0 {
         return 0
     }
@@ -104,7 +104,7 @@ struct Chord {
 }
 
 /** *The modifier bit a word names, or 0. */
-fn modifier_bit(word: string) -> int {
+fn modifier_bit(word: &string) -> int {
     if word == "cmd" || word == "super" {
         return MOD_CMD
     }
@@ -123,7 +123,7 @@ fn modifier_bit(word: string) -> int {
 /** *One chord: modifier words joined by `-` or `+`, then a key name. Both */
 /** *separators are accepted because "cmd+s" is what people write. A letter */
 /** *is stored lowercased. */
-fn parse_chord(text: string) -> Chord {
+fn parse_chord(text: &string) -> Chord {
     let failed = Chord { key: 0, mods: 0 }
     let mut mods = 0
     let mut start = 0
@@ -166,7 +166,7 @@ struct ChordSpec {
     second: Chord,
 }
 
-fn parse_spec(spec: string) -> ChordSpec {
+fn parse_spec(spec: &string) -> ChordSpec {
     let none = Chord { key: 0, mods: 0 }
     let mut space = -1
     for i in 0..spec.len {
@@ -208,7 +208,7 @@ let mut bind_action: []int = []int {}
 /** *1 for a user entry, which outranks a default at the same context. */
 let mut bind_user: []int = []int {}
 
-fn add_bind(spec: string, action: string, ctx: int, user: int) {
+fn add_bind(spec: &string, action: &string, ctx: int, user: int) {
     let parsed = parse_spec(spec)
     if parsed.first.key == 0 {
         return
@@ -235,17 +235,17 @@ fn add_bind(spec: string, action: string, ctx: int, user: int) {
 }
 
 /** *Default binding in the context `ctx` (an interned id; 0 = any). */
-fn map_in_context(spec: string, action: string, ctx: int) {
+fn map_in_context(spec: &string, action: &string, ctx: int) {
     add_bind(spec, action, ctx, 0)
 }
 
 /** *Default binding in the context named `ctx`. */
-fn map(spec: string, action: string, ctx: string) {
+fn map(spec: &string, action: &string, ctx: &string) {
     add_bind(spec, action, intern(ctx), 0)
 }
 
 /** *User binding in the context named `ctx`: outranks the defaults there. */
-fn remap(spec: string, action: string, ctx: string) {
+fn remap(spec: &string, action: &string, ctx: &string) {
     add_bind(spec, action, intern(ctx), 1)
 }
 
@@ -267,11 +267,11 @@ let mut handler_value: []int = []int {}
 let mut handler_lo: []int = []int {}
 let mut handler_hi: []int = []int {}
 
-fn on_action(node_id: int, action: string, signal_id: int, mode: int, value: int) {
+fn on_action(node_id: int, action: &string, signal_id: int, mode: int, value: int) {
     on_action_clamped(node_id, action, signal_id, mode, value, 0, 0)
 }
 
-fn on_action_clamped(node_id: int, action: string, signal_id: int, mode: int, value: int, lo: int, hi: int) {
+fn on_action_clamped(node_id: int, action: &string, signal_id: int, mode: int, value: int, lo: int, hi: int) {
     let action_id = intern(action)
     let slot = handler_count
     handler_count += 1

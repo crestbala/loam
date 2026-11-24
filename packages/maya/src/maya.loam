@@ -61,11 +61,11 @@ struct Body {
 /** *Open the Cocoa window (`hosts/mac.m`). */
 #[os("macos")]
 #[c("maya_mac_window")]
-fn plat_window(title: string, w: int, h: int) {}
+fn plat_window(title: &string, w: int, h: int) {}
 
 /** *No window host off macOS: such a build is always headless. */
 #[os("ios", "linux", "android", "windows", "wasm", "other")]
-fn plat_window(title: string, w: int, h: int) {
+fn plat_window(title: &string, w: int, h: int) {
     return
 }
 
@@ -94,10 +94,10 @@ fn host_ring(cx: int, cy: int, r: int) {}
 fn host_disc(x: int, y: int, r: int, rgb: int, glow: int) {}
 #[os("macos")]
 #[c("maya_mac_label")]
-fn host_label(text: string, x: int, y: int, r: int) {}
+fn host_label(text: &string, x: int, y: int, r: int) {}
 #[os("macos")]
 #[c("maya_mac_hud")]
-fn host_hud(text: string) {}
+fn host_hud(text: &string) {}
 #[os("macos")]
 #[c("maya_mac_blit")]
 fn host_blit(rgba: &[]u8, w: int, h: int) {}
@@ -116,7 +116,8 @@ let mut host_have_mouse: int = 0
 fn engine_present() {
     if scene.is_map() != 0 {
         present_map()
-        host_hud(scene.hud_text())
+        scene.ready_hud()
+        host_hud(scene.hud)
         return
     }
     if scene.fb_rgba() == 0 {
@@ -124,7 +125,8 @@ fn engine_present() {
         return
     }
     host_blit(&scene.frame_rgba, scene.fb_w(), scene.fb_h())
-    host_hud(scene.hud_text())
+    scene.ready_hud()
+    host_hud(scene.hud)
 }
 
 /** *No window host off macOS, so nothing to present. */
@@ -179,7 +181,7 @@ fn present_map() {
 }
 
 /** *An environment flag set to `1`. */
-fn env_on(name: string) -> bool {
+fn env_on(name: &string) -> bool {
     let v = sys.env(name)
     return v.len > 0 && v[0] == '1'
 }
@@ -327,7 +329,7 @@ fn run() {
         }
         return
     }
-    plat_window(scene.window_title(), scene.window_w(), scene.window_h())
+    plat_window(scene.win_title, scene.window_w(), scene.window_h())
     plat_run()
 }
 

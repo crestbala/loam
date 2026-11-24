@@ -219,7 +219,7 @@ fn svg_rect_sub(x: float, y: float, w: float, h: float, rx: float) {
 }
 
 /** *Parse an SVG `d` string (user space) into flattened device subpaths. */
-fn svg_parse_d(d: string) {
+fn svg_parse_d(d: &string) {
     let mut cx = 0.0
     let mut cy = 0.0
     let mut sx = 0.0
@@ -762,7 +762,7 @@ fn svg_emit(style: SvgStyle) -> int {
 
 // --- elements -------------------------------------------------------------
 
-fn svg_paint_path(tag: string, style: SvgStyle) {
+fn svg_paint_path(tag: &string, style: SvgStyle) {
     let da = svg_attr(tag, "d")
     if da.found == 0 {
         return
@@ -772,7 +772,7 @@ fn svg_paint_path(tag: string, style: SvgStyle) {
     svg_painted = svg_painted + svg_emit(style)
 }
 
-fn svg_paint_circle(tag: string, style: SvgStyle) {
+fn svg_paint_circle(tag: &string, style: SvgStyle) {
     let cx = svg_attr_num(tag, "cx", 0.0)
     let cy = svg_attr_num(tag, "cy", 0.0)
     let r = svg_attr_num(tag, "r", 0.0)
@@ -784,7 +784,7 @@ fn svg_paint_circle(tag: string, style: SvgStyle) {
     svg_painted = svg_painted + svg_emit(style)
 }
 
-fn svg_paint_rect(tag: string, style: SvgStyle) {
+fn svg_paint_rect(tag: &string, style: SvgStyle) {
     let x = svg_attr_num(tag, "x", 0.0)
     let y = svg_attr_num(tag, "y", 0.0)
     let w = svg_attr_num(tag, "width", 0.0)
@@ -814,7 +814,7 @@ fn svg_paint_rect(tag: string, style: SvgStyle) {
 /** *self-close are handled, any closing tag returns to the caller (or a */
 /** *matching `stop` recurses out of `g`/`svg`), everything but path/circle/rect */
 /** *is skipped. */
-fn svg_walk(s: string, pos: int, style: SvgStyle, stop: string, depth: int) -> int {
+fn svg_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) -> int {
     if depth > 24 {
         return pos
     }
@@ -899,7 +899,7 @@ fn svg_walk(s: string, pos: int, style: SvgStyle, stop: string, depth: int) -> i
 /** *`currentColor`. `alpha` is the op's composite alpha (0..255). Returns the */
 /** *number of `<path>` / `<circle>` / `<rect>` elements painted, or -1 when the */
 /** *string holds no `<svg`. */
-fn svg_add(markup: string, x: int, y: int, w: int, h: int, rgb: int, alpha: int) -> int {
+fn svg_add(markup: &string, x: int, y: int, w: int, h: int, rgb: int, alpha: int) -> int {
     let at = svg_find(markup, "<svg", 0)
     if at < 0 {
         return -1

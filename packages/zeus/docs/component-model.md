@@ -177,6 +177,9 @@ identity (React `key`, our own `Each(items, ...)`).
   `fn() -> string` / `fn() -> bool`, and the compiler wraps a plain
   expression in a closure that runs it later (`wants_thunk` in `typecheck.c`).
   So `Text("n = {{count.get()}}")` is reactive for free.
+  The wrapped expression is a read: the closure copies the strings (and the
+  Copy fields behind a `&T`) it captures, so `Text(title)` leaves `title`
+  usable. A closure you write yourself captures by move, as always.
 - Component props are `Signal<T>`. A literal argument becomes `signal(v)` and
   any other expression `computed(|| expr)` (`make_signal`). Inside the
   component the prop is read like any signal, with `.get()`: `"Remove

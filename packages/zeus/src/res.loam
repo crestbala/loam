@@ -94,11 +94,11 @@ fn is_error<T>(r: Resource<T>) -> bool {
 }
 
 /** *The current value (the seed value until the first success). */
-fn data<T>(r: Resource<T>) -> T {
+fn data<T>(r: Resource<T>) -> &T {
     return r.value.get()
 }
 
 /** *The most recent error ("" until one arrives). */
-fn error<T>(r: Resource<T>) -> string {
+fn error<T>(r: Resource<T>) -> &string {
     return r.err.get()
 }

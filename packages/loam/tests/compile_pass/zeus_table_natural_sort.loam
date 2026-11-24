@@ -17,8 +17,8 @@ fn must(ok: bool, what: string) {
     }
 }
 
-fn id(s: string) -> string {
-    return s
+fn id(s: &string) -> string {
+    return "{{s}}"
 }
 
 fn joined(xs: &[]string) -> string {

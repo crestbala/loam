@@ -32,7 +32,7 @@ struct Entry {
 }
 
 /** *Open the app's persistent cache (`kv.open(app)`). */
-fn open(app: string) -> Cache {
+fn open(app: &string) -> Cache {
     return Cache { store: kv.open(app) }
 }
 
@@ -43,11 +43,11 @@ fn open_path(path: string) -> Cache {
 }
 
 /** *Cache key for a route pattern plus already-serialized params. */
-fn key(pattern: string, params: string) -> string {
+fn key(pattern: &string, params: &string) -> string {
     return "{{pattern}}?{{params}}"
 }
 
-fn cut(s: string, a: int, b: int) -> string {
+fn cut(s: &string, a: int, b: int) -> string {
     let mut out = []int {}
     let mut i = a
     if i < 0 {
@@ -66,7 +66,7 @@ fn cut(s: string, a: int, b: int) -> string {
 
 /** *Read the entry for `k`. `fresh == 1` when present and no older than `ttl` */
 /** *seconds (`ttl <= 0` means "never expires"). Missing entries are not fresh. */
-fn get(c: Cache, k: string, ttl: int) -> Entry {
+fn get(c: Cache, k: &string, ttl: int) -> Entry {
     let raw = kv.get(c.store, k)
     if raw.len == 0 {
         return Entry { fresh: 0, val: "" }
@@ -103,18 +103,18 @@ fn get(c: Cache, k: string, ttl: int) -> Entry {
 }
 
 /** *The stored value regardless of age ("" when absent). */
-fn value(c: Cache, k: string) -> string {
+fn value(c: Cache, k: &string) -> string {
     return get(c, k, 0).val
 }
 
 /** *Store `val` under `k`, dated now. */
-fn put(c: Cache, k: string, val: string) {
+fn put(c: Cache, k: string, val: &string) {
     let ts = async.now_ms()
     kv.set(c.store, k, "{{ts}}\n{{val}}")
 }
 
 /** *Drop one key. */
-fn invalidate(c: Cache, k: string) {
+fn invalidate(c: Cache, k: &string) {
     kv.delete(c.store, k)
 }
 
@@ -128,12 +128,12 @@ fn clear(c: Cache) {
 /** *Return the cached value when fresh, otherwise call `produce()`, cache the */
 /** *result, and return it. This is the loader-side primitive: `revalidate` is */
 /** *the `ttl` in seconds and `invalidate` forces the next call to recompute. */
-fn cached(c: Cache, k: string, ttl: int, produce: fn() -> string) -> string {
+fn cached(c: Cache, k: &string, ttl: int, produce: fn() -> string) -> string {
     let e = get(c, k, ttl)
     if e.fresh == 1 {
         return e.val
     }
     let v = produce()
-    put(c, k, v)
+    put(c, "{{k}}", v)
     return v
 }

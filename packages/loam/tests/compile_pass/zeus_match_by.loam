@@ -32,7 +32,7 @@ fn main() {
     zeus.window("matchby", 300, 200)
     let state = zeus.signal(Load { tag: 1, pct: 10 })
     zeus.root(zeus.Box(style = Style(direction = Direction.Column)) {
-        zui.MatchBy(state, fn(s: Load) -> string { return "{{s.tag}}" }, fn(p: Signal<Load>) -> Node {
+        zui.MatchBy(state, fn(s) => "{{s.tag}}", fn(p: Signal<Load>) -> Node {
             builds = builds + 1
             let local = zeus.signal(0)
             local_id = local.id
@@ -73,7 +73,7 @@ fn main() {
     let base = zeus.signal(1)
     let doubled = zeus.computed(fn() -> int { return base.get() * 2 })
     zeus.root(zeus.Box(style = Style(direction = Direction.Column)) {
-        zui.MatchBy(doubled, fn(d: int) -> string { return "one" }, fn(p: Signal<int>) -> Node {
+        zui.MatchBy(doubled, fn(d) => "one", fn(p: Signal<int>) -> Node {
             return zeus.Text("twice {{p.get()}}")
         })
         zui.Match(doubled, fn(d: int) {

@@ -133,19 +133,19 @@ struct Scale {
     s7: string, s8: string, s9: string, s10: string, s11: string, s12: string,
 }
 
-fn scale_at(sc: Scale, step: int) -> string {
-    if step <= 1 { return sc.s1 }
-    if step == 2 { return sc.s2 }
-    if step == 3 { return sc.s3 }
-    if step == 4 { return sc.s4 }
-    if step == 5 { return sc.s5 }
-    if step == 6 { return sc.s6 }
-    if step == 7 { return sc.s7 }
-    if step == 8 { return sc.s8 }
-    if step == 9 { return sc.s9 }
-    if step == 10 { return sc.s10 }
-    if step == 11 { return sc.s11 }
-    return sc.s12
+fn scale_at(sc: &Scale, step: int) -> &string {
+    if step <= 1 { return &sc.s1 }
+    if step == 2 { return &sc.s2 }
+    if step == 3 { return &sc.s3 }
+    if step == 4 { return &sc.s4 }
+    if step == 5 { return &sc.s5 }
+    if step == 6 { return &sc.s6 }
+    if step == 7 { return &sc.s7 }
+    if step == 8 { return &sc.s8 }
+    if step == 9 { return &sc.s9 }
+    if step == 10 { return &sc.s10 }
+    if step == 11 { return &sc.s11 }
+    return &sc.s12
 }
 
 /** *Neutral ramp, light. A cool grey with a trace of blue, so a surface reads */
@@ -388,22 +388,22 @@ enum ACCENT {
     Terracotta = 5,
 }
 
-fn accent_scale_light(which: int) -> Scale {
-    if which == ACCENT.Graphite { return ACCENT_GRAPHITE_L }
-    if which == ACCENT.Stone { return ACCENT_STONE_L }
-    if which == ACCENT.Ocean { return ACCENT_OCEAN_L }
-    if which == ACCENT.Forest { return ACCENT_FOREST_L }
-    if which == ACCENT.Terracotta { return ACCENT_TERRA_L }
-    return ACCENT_INK_L
+fn accent_scale_light(which: int) -> &Scale {
+    if which == ACCENT.Graphite { return &ACCENT_GRAPHITE_L }
+    if which == ACCENT.Stone { return &ACCENT_STONE_L }
+    if which == ACCENT.Ocean { return &ACCENT_OCEAN_L }
+    if which == ACCENT.Forest { return &ACCENT_FOREST_L }
+    if which == ACCENT.Terracotta { return &ACCENT_TERRA_L }
+    return &ACCENT_INK_L
 }
 
-fn accent_scale_dark(which: int) -> Scale {
-    if which == ACCENT.Graphite { return ACCENT_GRAPHITE_D }
-    if which == ACCENT.Stone { return ACCENT_STONE_D }
-    if which == ACCENT.Ocean { return ACCENT_OCEAN_D }
-    if which == ACCENT.Forest { return ACCENT_FOREST_D }
-    if which == ACCENT.Terracotta { return ACCENT_TERRA_D }
-    return ACCENT_INK_D
+fn accent_scale_dark(which: int) -> &Scale {
+    if which == ACCENT.Graphite { return &ACCENT_GRAPHITE_D }
+    if which == ACCENT.Stone { return &ACCENT_STONE_D }
+    if which == ACCENT.Ocean { return &ACCENT_OCEAN_D }
+    if which == ACCENT.Forest { return &ACCENT_FOREST_D }
+    if which == ACCENT.Terracotta { return &ACCENT_TERRA_D }
+    return &ACCENT_INK_D
 }
 
 /** *Display name, for the gallery's accent picker. */
@@ -611,7 +611,7 @@ fn set_accent(which: int) {
     register_accent()
 }
 
-fn register_scale(base: int, light: Scale, dark: Scale) {
+fn register_scale(base: int, light: &Scale, dark: &Scale) {
     for i in 0..12 {
         theme(
             base + i,
@@ -621,7 +621,7 @@ fn register_scale(base: int, light: Scale, dark: Scale) {
     }
 }
 
-fn register_tier(base: int, light: Tier, dark: Tier) {
+fn register_tier(base: int, light: &Tier, dark: &Tier) {
     theme(base + 0, parse_hex_color(light.bg), parse_hex_color(dark.bg))
     theme(base + 1, parse_hex_color(light.line), parse_hex_color(dark.line))
     theme(base + 2, parse_hex_color(light.fill), parse_hex_color(dark.fill))
@@ -732,7 +732,7 @@ fn tint_ink(kind: int) -> string {
 /** *Register every theme role once, before the first paint: the palette roles, */
 /** *the neutral / status / accent ramps, and the flat roles bound onto them. */
 /** *`theme` from two hex strings, for the long role table below. */
-fn theme_hex(role: int, light: string, dark: string) {
+fn theme_hex(role: int, light: &string, dark: &string) {
     theme(role, parse_hex_color(light), parse_hex_color(dark))
 }
 

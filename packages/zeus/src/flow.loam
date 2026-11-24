@@ -14,6 +14,7 @@ import "enums.loam"
 import "zeusbase.loam"
 import "zeus_constants.loam"
 import "std:fmt"
+import "std:list"
 import "zeuscore/logs.loam"
 import "zeuscore/platform.loam"
 import "zeuscore/runtime.loam"
@@ -145,27 +146,17 @@ fn push_item<T>(sig: Signal<[]T>, v: T) {
 fn insert_item<T>(sig: Signal<[]T>, i: int, v: T) {
     arena.ensure()
     track.pull(sig.id)
-    let xs: []T = __sig_take(sig.id)
-    let n = xs.len
-    let mut at = i
-    if at < 0 {
-        at = 0
+    let mut xs: []T = __sig_take(sig.id)
+    let at = if i < 0 { 0 } else { i }
+    let mut tail = []T {}
+    while xs.len > at {
+        push(tail, pop(xs))
     }
-    if at > n {
-        at = n
+    push(xs, v)
+    while tail.len > 0 {
+        push(xs, pop(tail))
     }
-    let mut out = []T {}
-    let mut j = 0
-    while j < at {
-        push(out, xs[j])
-        j = j + 1
-    }
-    push(out, v)
-    while j < n {
-        push(out, xs[j])
-        j = j + 1
-    }
-    __sig_store(sig.id, out)
+    __sig_store(sig.id, xs)
 }
 
 /** *Remove the item at index `i`. No-op if `i` is out of range. */
@@ -178,16 +169,9 @@ fn remove_item<T>(sig: Signal<[]T>, i: int) {
         return
     }
     arena.ensure()
-    let xs: []T = __sig_take(sig.id)
-    let mut out = []T {}
-    let mut j = 0
-    while j < n {
-        if j != i {
-            push(out, xs[j])
-        }
-        j = j + 1
-    }
-    __sig_store(sig.id, out)
+    let mut xs: []T = __sig_take(sig.id)
+    let gone = list.remove_at(&mut xs, i)
+    __sig_store(sig.id, xs)
 }
 
 /** *Remove the last item from a live list signal. No-op if empty. */
@@ -246,7 +230,7 @@ fn virtual_refresh<T>(node_id: int, items: Signal<[]T>, build: &fn(int, T) -> No
     }
     let mut i = first
     while i < last {
-        build(i, items.peek()[i])
+        build(i, __copy_of(&items.peek()[i]))
         i = i + 1
     }
     if row_h > 0 {
@@ -262,7 +246,7 @@ fn virtual_refresh<T>(node_id: int, items: Signal<[]T>, build: &fn(int, T) -> No
 
 /** *A spacer row under `node_id` keyed by `k`, reused across shifts: only its */
 /** *height changes, so a scroll does not reallocate it. Returns the node id. */
-fn keyed_spacer(node_id: int, k: string, px: int) -> int {
+fn keyed_spacer(node_id: int, k: &string, px: int) -> int {
     let id = arena.key_node(node_id, k)
     if id > 0 {
         set_height(node_handle(id), px)
@@ -276,7 +260,7 @@ fn keyed_spacer(node_id: int, k: string, px: int) -> int {
 }
 
 /** *Free a spacer keyed `k` under `node_id` when the window reaches the end. */
-fn drop_keyed_spacer(node_id: int, k: string) {
+fn drop_keyed_spacer(node_id: int, k: &string) {
     let id = arena.key_node(node_id, k)
     if id > 0 {
         arena.key_forget(node_id, k)
@@ -293,7 +277,7 @@ fn drop_keyed_spacer(node_id: int, k: string) {
 fn virtual_refresh_keyed<T>(
     node_id: int,
     items: Signal<[]T>,
-    key: &fn(T) -> string,
+    key: &fn(&T) -> string,
     build: &fn(int, T) -> Node,
     row_h: int
 ) {
@@ -322,8 +306,9 @@ fn virtual_refresh_keyed<T>(
     let mut keys = []string {}
     let mut i = first
     let mut ok = 1
+    let held: []T = __sig_take(items.id)
     while i < last {
-        let k = key(items.peek()[i])
+        let k = key(&held[i])
         if kfor_has(keys, k) == 1 {
             ok = 0
             break
@@ -331,22 +316,14 @@ fn virtual_refresh_keyed<T>(
         push(keys, k)
         i = i + 1
     }
+    __sig_put(items.id, held)
     if ok == 0 {
         virtual_refresh(node_id, items, build, row_h)
         return
     }
     // Existing keyed rows (from a previous keyed refresh) that are still visible
     // are kept in place; everything else is built or freed below.
-    let old = arena.key_keys(node_id)
-    let mut o = 0
-    while o < old.len {
-        if arena.key_node(node_id, old[o]) <= 0 {
-            ok = 0
-            break
-        }
-        o = o + 1
-    }
-    if ok == 0 {
+    if !arena.key_rows_live(node_id) {
         virtual_refresh(node_id, items, build, row_h)
         return
     }
@@ -364,7 +341,7 @@ fn virtual_refresh_keyed<T>(
         if arena.key_node(node_id, keys[i - first]) <= 0 {
             let before = nodes.tree[node_id].kids.len
             let s_mark = arena.rec_mark()
-            build(i, items.peek()[i])
+            build(i, __copy_of(&items.peek()[i]))
             let after = nodes.tree[node_id].kids.len
             if after == before + 1 {
                 let row = nodes.tree[node_id].kids[before]
@@ -380,21 +357,20 @@ fn virtual_refresh_keyed<T>(
     arena.scope_end(previous)
     // Free the rows whose key left the window. The spacer keys are not rows;
     // they are kept and updated below.
-    o = 0
+    let g = arena.stamp_begin()
+    arena.stamp_set(arena.key_node(node_id, "@top"), g)
+    arena.stamp_set(arena.key_node(node_id, "@bot"), g)
+    i = 0
+    while i < keys.len {
+        arena.stamp_set(arena.key_node(node_id, keys[i]), g)
+        i = i + 1
+    }
+    let gone = arena.key_take_unstamped(node_id, g)
     arena.defer_drops_begin()
-    while o < old.len {
-        if old[o] != "@top" {
-            if old[o] != "@bot" {
-                if kfor_has(keys, old[o]) == 0 {
-                    let row = arena.key_node(node_id, old[o])
-                    arena.key_forget(node_id, old[o])
-                    if row > 0 {
-                        arena.free_subtree(row)
-                    }
-                }
-            }
+    for o in 0..gone.len {
+        if gone[o] > 0 {
+            arena.free_subtree(gone[o])
         }
-        o = o + 1
     }
     arena.defer_drops_end()
     // Order the children: top spacer (rows before the window), the visible
@@ -565,7 +541,7 @@ fn virt_refresh_var<T>(
     }
     let mut i = first
     while i < last {
-        build(i, items.peek()[i])
+        build(i, __copy_of(&items.peek()[i]))
         i = i + 1
     }
     if last < m {
@@ -577,7 +553,7 @@ fn virt_refresh_var<T>(
     arena.rebuild_end(previous)
 }
 
-fn kfor_has(keys: &[]string, k: string) -> int {
+fn kfor_has(keys: &[]string, k: &string) -> int {
     let n = keys.len
     for i in 0..n {
         if keys[i] == k {
@@ -634,19 +610,8 @@ fn Each<T>(items: Signal<[]T>, build: fn(int, T) -> Node) -> Node {
     nodes.tree[host].frag_of = -1
     arena.bind_host(items.id, host)
     arena.host_push(host)
-    // Each row keeps a cell holding the item it was built from; a refresh
-    // writes the current item into it, and a moved generation means the value
-    // changed (a byte-equal write is a no-op).
-    let row = fn(i: int, item: T) -> Node {
-        let cell = signal(item)
-        let r = build(i, item)
-        // Read by the engine right after this row builds (`live_note`); set
-        // last, so a list nested inside the row cannot overwrite it.
-        live_pending_item = cell.id
-        return r
-    }
-    // The rebuild hook owns `row`. The first build runs that hook.
-    Component(marker, rebuild = || { kfor_refresh(host, items, &row) })
+    // The rebuild hook owns `build`. The first build runs that hook.
+    Component(marker, rebuild = || { kfor_refresh(host, items, &build) })
     // The marker is bookkeeping only: hidden, it takes no space or gap slot.
     // With no parent (an `Each` as the root) it is the rows' container instead.
     if nodes.tree[host].parent > 0 {
@@ -660,7 +625,7 @@ fn Each<T>(items: Signal<[]T>, build: fn(int, T) -> Node) -> Node {
 /** *row whose key survives a refresh is **kept and patched**, never rebuilt. */
 /** */
 /** *``` */
-/** *zui.EachKeyed(todos, fn(t: Todo) => "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) { */
+/** *zui.EachKeyed(todos, fn(t) => "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) { */
 /** *zeus.Text("{{i.get() + 1}}. {{t.get().title}}") */
 /** *}) */
 /** *``` */
@@ -675,7 +640,7 @@ fn Each<T>(items: Signal<[]T>, build: fn(int, T) -> Node) -> Node {
 /** *`style`). A value copied out at build time is a snapshot. */
 fn EachKeyed<T>(
     items: Signal<[]T>,
-    key: fn(T) -> string,
+    key: fn(&T) -> string,
     build: fn(Signal<int>, Signal<T>) -> Node
 ) -> Node {
     let marker = raw_box()
@@ -700,7 +665,7 @@ fn EachKeyed<T>(
     return marker
 }
 
-fn kby_refresh<T>(host: int, items: Signal<[]T>, key: &fn(T) -> string, build: &fn(int, T) -> Node) {
+fn kby_refresh<T>(host: int, items: Signal<[]T>, key: &fn(&T) -> string, build: &fn(int, T) -> Node) {
     // Items are read in place through the signal, by index: a row builder may
     // create signals, so no reference into the store is held across it.
     let m = items.get().len
@@ -712,14 +677,17 @@ fn kby_refresh<T>(host: int, items: Signal<[]T>, key: &fn(T) -> string, build: &
     nodes.tree[host].list_gen = sigcells.gen(items.id)
     nodes.tree[host].list_n = m
     let mut nk = []string {}
-    for i in 0..m {
+    // Out of the cell while `key` runs, which may be any code.
+    let held: []T = __sig_take(items.id)
+    for i in 0..held.len {
         kfor_derivations = kfor_derivations + 1
-        push(nk, key(items.peek()[i]))
+        push(nk, key(&held[i]))
     }
+    __sig_put(items.id, held)
     // A kept row is patched in place: its item and index cells take the new
     // value and position, and the row is never rebuilt.
     let patch = fn(r: int, j: int) -> int {
-        if kfor_item_changed(r, items.peek()[j]) != 0 {
+        if kfor_item_changed(r, items, j) != 0 {
             kby_patched = kby_patched + 1
         }
         kby_index_set(r, j)
@@ -749,7 +717,8 @@ fn kby_index_set(row: int, j: int) {
     if c <= 0 {
         return
     }
-    live_cell(c, j).set(j)
+    let cell: Signal<int> = Signal { id: c }
+    cell.set(j)
 }
 
 // The item cell of each keyed row, by row node id (0 = none). Written for
@@ -779,12 +748,8 @@ fn live_note(row: int) {
     live_pending_index = 0
 }
 
-fn live_cell<T>(id: int, like: T) -> Signal<T> {
-    return Signal { id: id }
-}
-
-/** *Write `x` into `row`'s item cell; 1 when the value changed. */
-fn kfor_item_changed<T>(row: int, x: T) -> int {
+/** *Copy item `j` into `row`'s item cell; 1 when it differs from the one held. */
+fn kfor_item_changed<T>(row: int, items: Signal<[]T>, j: int) -> int {
     if row <= 0 || row >= live_item_sig.len {
         return 0
     }
@@ -792,27 +757,27 @@ fn kfor_item_changed<T>(row: int, x: T) -> int {
     if c <= 0 {
         return 0
     }
-    let g0 = sigcells.gen(c)
-    live_cell(c, x).set(x)
-    if sigcells.gen(c) != g0 {
-        return 1
+    if __sig_same(c, &items.peek()[j]) != 0 {
+        return 0
     }
-    return 0
+    let cell: Signal<T> = Signal { id: c }
+    cell.set(__copy_of(&items.peek()[j]))
+    return 1
 }
 
 /** *Build row `i` (key `k`) into the host's parent, under the host's build */
-/** *scope, and key it. Returns the row id. `mk(i)` builds the row for item `i`. */
+/** *scope, and key it. Returns the row id. The row owns its copy of the item. */
 /** */
 /** *The row machinery below is not generic: `kfor_refresh<T>` hands it `mk` and */
 /** *`changed`, the only two things that touch a `T`, so each item type adds one */
 /** *small `kfor_refresh` instance instead of a copy of all of it. */
-fn kfor_build_row<T>(host: int, i: int, k: string, build: &fn(int, T) -> Node, item: T) -> int {
+fn kfor_build_row<T>(host: int, i: int, k: &string, build: &fn(int, T) -> Node, items: Signal<[]T>) -> int {
     let parent = nodes.frag_parent(host)
     let previous = arena.scope_begin(host)
     ui_push(parent)
     let before = nodes.tree[parent].kids.len
     let s_mark = arena.rec_mark()
-    build(i, item)
+    build(i, __copy_of(&items.peek()[i]))
     let after = nodes.tree[parent].kids.len
     let mut r = 0
     if after == before + 1 && nodes.tree[nodes.tree[parent].kids[before]].frag_of != -1 {
@@ -858,7 +823,8 @@ fn kfor_refresh<T>(host: int, items: Signal<[]T>, build: &fn(int, T) -> Node) {
         push(nk, __value_key(items.peek()[i]))
         i = i + 1
     }
-    let changed = fn(r: int, j: int) -> int { return kfor_item_changed(r, items.peek()[j]) }
+    // The key is the value, so a row that keeps its key keeps its item.
+    let changed = fn(r: int, j: int) -> int { return 0 }
     if arena.keys_unique(nk) == 1 {
         if kfor_reconcile(host, m, &nk, items, build, &changed) != 0 {
             return
@@ -882,12 +848,8 @@ fn kfor_reconcile<T>(
     build: &fn(int, T) -> Node,
     changed: &fn(int, int) -> int
 ) -> int {
-    let old = arena.key_keys(host)
-    let on = old.len
-    for o in 0..on {
-        if arena.key_node(host, old[o]) <= 0 {
-            return 0
-        }
+    if !arena.key_rows_live(host) {
+        return 0
     }
     // Rows for new keys, and fresh rows for kept keys whose item changed. The
     // replaced rows are freed after every new row has built.
@@ -895,10 +857,10 @@ fn kfor_reconcile<T>(
     for j in 0..m {
         let r = arena.key_node(host, nk[j])
         if r <= 0 {
-            kfor_build_row(host, j, nk[j], build, items.peek()[j])
+            kfor_build_row(host, j, nk[j], build, items)
         } else if changed(r, j) != 0 {
             push(stale, r)
-            kfor_build_row(host, j, nk[j], build, items.peek()[j])
+            kfor_build_row(host, j, nk[j], build, items)
         }
     }
     let g = arena.stamp_begin()
@@ -911,13 +873,10 @@ fn kfor_reconcile<T>(
     // Vanished keys: free the row, or let it play its exit transition. Every
     // free from here to `frag_set` shares one effect sweep.
     arena.defer_drops_begin()
-    for o in 0..on {
-        let r = arena.key_node(host, old[o])
-        if arena.stamp_has(r, g) == false {
-            arena.key_forget(host, old[o])
-            if r > 0 {
-                arena.exit_or_free(r)
-            }
+    let gone = arena.key_take_unstamped(host, g)
+    for o in 0..gone.len {
+        if gone[o] > 0 {
+            arena.exit_or_free(gone[o])
         }
     }
     let sn = stale.len
@@ -1006,7 +965,7 @@ fn kfor_rebuild<T>(host: int, m: int, nk: &[]string, items: Signal<[]T>, build: 
     for j in 0..m {
         // A duplicate key maps to the last row built for it; every row is
         // still laid out, in item order.
-        push(order, kfor_build_row(host, j, nk[j], build, items.peek()[j]))
+        push(order, kfor_build_row(host, j, nk[j], build, items))
     }
     arena.frag_set(host, order)
 }
@@ -1033,7 +992,8 @@ fn Match<T>(on: Signal<T>, build: fn(T) -> Node) -> Node {
 /** *`list_gen` records the slot it was built from, so `match_refresh` can tell */
 /** *a real change from a bare refresh sweep. */
 fn match_build<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
-    let value = on.get()
+    let held: &T = on.get()
+    let value = __copy_of(held)
     nodes.tree[node_id].list_gen = sigcells.gen(on.id)
     let mut leaving = []int {}
     // Replaced by `kept` below.
@@ -1111,7 +1071,7 @@ fn match_rebuild(node_id: int, on_id: int, body: fn()) {
 fn match_refresh<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
     // Pull first: a `computed` is recomputed on read, and its generation only
     // moves once it is.
-    let cur = on.peek()
+    track.pull(on.id)
     if sigcells.gen(on.id) == nodes.tree[node_id].list_gen {
         return
     }
@@ -1126,14 +1086,14 @@ fn match_refresh<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
 /** *one, as `Match` does. */
 /** */
 /** *``` */
-/** *zui.MatchBy(state, fn(s: Load) => "{{s.tag}}", fn(p: Signal<Load>) { */
+/** *zui.MatchBy(state, fn(s) => "{{s.tag}}", fn(p: Signal<Load>) { */
 /** *if p.peek().tag == 1 { zeus.Text("{{p.get().pct}}%") } else { zeus.Text("idle") } */
 /** *}) */
 /** *``` */
 /** */
 /** *Branch on the arm at build time with `peek()` (the arm cannot change */
 /** *without a rebuild); read the fields that move with `get()` in effects. */
-fn MatchBy<T>(on: Signal<T>, arm: fn(T) -> string, build: fn(Signal<T>) -> Node) -> Node {
+fn MatchBy<T>(on: Signal<T>, arm: fn(&T) -> string, build: fn(Signal<T>) -> Node) -> Node {
     let n = raw_box()
     let node_id = n.id
     mby_forget(node_id)
@@ -1167,21 +1127,24 @@ fn mby_forget(node_id: int) {
 fn match_by_refresh<T>(
     node_id: int,
     on: Signal<T>,
-    arm: &fn(T) -> string,
+    arm: &fn(&T) -> string,
     build: &fn(Signal<T>) -> Node
 ) {
     // Pull first: a `computed` is recomputed on read, and its generation only
     // moves once it is.
-    let v = on.peek()
+    track.pull(on.id)
     let gen = sigcells.gen(on.id)
     if gen == nodes.tree[node_id].list_gen && mby_cell[node_id] > 0 {
         return
     }
-    let k = arm(v)
+    let held: &T = on.peek()
+    let v = __copy_of(held)
+    let k = arm(&v)
     if mby_cell[node_id] > 0 && fmt.eq(k, mby_arm[node_id]) {
         // Same arm: hand it the new value.
         nodes.tree[node_id].list_gen = gen
-        live_cell(mby_cell[node_id], v).set(v)
+        let cell: Signal<T> = Signal { id: mby_cell[node_id] }
+        cell.set(v)
         mby_patched = mby_patched + 1
         return
     }
@@ -1235,7 +1198,7 @@ fn match_by_refresh<T>(
 /** *if t == 0 { Inbox() } else { Settings() } */
 /** *}) */
 /** *``` */
-fn MatchKeep<T>(on: Signal<T>, key: fn(T) -> string, build: fn(T) -> Node) -> Node {
+fn MatchKeep<T>(on: Signal<T>, key: fn(&T) -> string, build: fn(T) -> Node) -> Node {
     let n = raw_box()
     let node_id = n.id
     arena.bind_host(on.id, node_id)
@@ -1246,9 +1209,9 @@ fn MatchKeep<T>(on: Signal<T>, key: fn(T) -> string, build: fn(T) -> Node) -> No
     })
 }
 
-fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(T) -> string, build: &fn(T) -> Node) {
+fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, build: &fn(T) -> Node) {
     // Pull first (see `match_refresh`).
-    let pulled = on.peek()
+    track.pull(on.id)
     let gen = sigcells.gen(on.id)
     if gen == nodes.tree[node_id].list_gen {
         if nodes.tree[node_id].kids.len > 0 {
@@ -1256,8 +1219,9 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(T) -> string, bui
         }
     }
     nodes.tree[node_id].list_gen = gen
-    let v = on.get()
-    let k = key(v)
+    let held: &T = on.get()
+    let v = __copy_of(held)
+    let k = key(&v)
     let mut arm = arena.key_node(node_id, k)
     if arm <= 0 {
         let previous = arena.scope_begin(node_id)
@@ -1542,7 +1506,7 @@ fn VirtualList<T>(items: Signal<[]T>, row_h: int, build: fn(int, T) -> Node) -> 
 fn VirtualListKeyed<T>(
     items: Signal<[]T>,
     row_h: int,
-    key: fn(T) -> string,
+    key: fn(&T) -> string,
     build: fn(int, T) -> Node
 ) -> Node {
     let n = raw_scroll()

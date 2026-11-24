@@ -139,15 +139,15 @@ void zeus_set_media(ZeusMedia media);
 /* `zeuscore/mediastate.loam` and `imagesize.loam`: bodyless hooks. One bit of
    `media_host_caps` per non-NULL `ZeusMedia` callback, plus 256 on wasm. */
 int32_t loam_imagesize_native_image_host_bound(void);
-int32_t loam_imagesize_media_slot(loam_str src);
+int32_t loam_imagesize_media_slot(const loam_str *src);
 int32_t loam_mediastate_native_caps(void);
-int32_t loam_mediastate_native_open(int32_t slot, loam_str src);
+int32_t loam_mediastate_native_open(int32_t slot, const loam_str *src);
 void loam_mediastate_native_cmd(int32_t slot, int32_t command, int32_t value);
 int32_t loam_mediastate_native_get(int32_t slot, int32_t what);
 loam_str loam_mediastate_native_text(int32_t slot, int32_t what);
 void loam_mediastate_native_pick(void);
 void loam_mediastate_native_pick_audio(void);
-int32_t loam_mediastate_native_voice(int32_t what, loam_str src, loam_str out);
+int32_t loam_mediastate_native_voice(int32_t what, const loam_str *src, const loam_str *out);
 int32_t loam_mediastate_native_fullscreen(int32_t on);
 void loam_mediastate_native_redraw(void);
 
@@ -172,8 +172,8 @@ void zeus_set_blit(void *ctx, ZeusBlit fn);
 /* Font hooks a host registers to load or switch a family. */
 void zeus_set_font_hooks(int (*load)(const char *family, const char *src),
                          void (*set_family)(const char *family));
-void loam_platform_plat_set_font_family(loam_str name);
-int32_t loam_platform_plat_load_font(loam_str family, loam_str src);
+void loam_platform_plat_set_font_family(const loam_str *name);
+int32_t loam_platform_plat_load_font(const loam_str *family, const loam_str *src);
 int32_t loam_metrics_font_reserve(int32_t n);
 int32_t loam_metrics_font_commit(int32_t n);
 
@@ -199,24 +199,24 @@ int32_t loam_platform_host_env_flag(int32_t which);
 void loam_platform_native_run(void);
 int32_t loam_platform_native_run_bound(void);
 int32_t loam_platform_native_measure_bound(void);
-void loam_platform_native_measure_span(loam_str s, int32_t from, int32_t to, int32_t px,
+void loam_platform_native_measure_span(const loam_str *s, int32_t from, int32_t to, int32_t px,
                                        int32_t *w, int32_t *h);
 int32_t loam_platform_native_initial_w(void);
 int32_t loam_platform_native_initial_h(void);
 int64_t loam_platform_native_clock_ms(void);
-void loam_platform_native_title_changed(loam_str title);
-void loam_platform_native_clipboard_write(loam_str text);
-void loam_platform_native_set_font_family(loam_str name);
-int32_t loam_platform_native_load_font(loam_str family, loam_str src);
-void loam_platform_native_image_size(loam_str src, int32_t *w, int32_t *h);
+void loam_platform_native_title_changed(const loam_str *title);
+void loam_platform_native_clipboard_write(const loam_str *text);
+void loam_platform_native_set_font_family(const loam_str *name);
+int32_t loam_platform_native_load_font(const loam_str *family, const loam_str *src);
+void loam_platform_native_image_size(const loam_str *src, int32_t *w, int32_t *h);
 loam_str loam_platform_native_pick_image(int32_t *w, int32_t *h);
 int32_t loam_platform_native_blit(const loam_vec *buf, int32_t w, int32_t h, int32_t gen,
                                   int32_t scale);
-void loam_platform_plat_measure(loam_str s, int32_t px, int32_t *w, int32_t *h);
+void loam_platform_plat_measure(const loam_str *s, int32_t px, int32_t *w, int32_t *h);
 void loam_platform_plat_measure_int(int32_t v, int32_t px, int32_t *w, int32_t *h);
-void loam_platform_plat_measure_span(loam_str s, int32_t from, int32_t to, int32_t px,
+void loam_platform_plat_measure_span(const loam_str *s, int32_t from, int32_t to, int32_t px,
                                      int32_t *w, int32_t *h);
-void loam_platform_plat_image_size(loam_str src, int32_t *w, int32_t *h);
+void loam_platform_plat_image_size(const loam_str *src, int32_t *w, int32_t *h);
 loam_str loam_platform_plat_pick_image(int32_t *w, int32_t *h);
 /* `zeuscore/replay.loam`'s forwarders and geometry helpers. */
 int32_t loam_replay_draw_caps(void);
@@ -258,12 +258,12 @@ void loam_platform_plat_frame(const loam_vec *head, const loam_vec *ops, const l
 int32_t loam_platform_plat_blit(const loam_vec *buf, int32_t w, int32_t h, int32_t gen,
                                 int32_t scale);
 /* Startup preset, filled by the web loader before `main`. */
-void loam_runtime_preset_store(int32_t seq, loam_str msg);
+void loam_runtime_preset_store(int32_t seq, const loam_str *msg);
 void zeus_boundary_preset_add(int32_t seq, const char *msg, size_t n);
 
 /* Loam engine entry points (packages/zeus/src/zeus.loam). Every host calls
    these directly; there is no C layer in between. A `loam_str` argument is
-   borrowed for the call (a host may pass `(loam_str){ptr, len}` over its own
+   borrowed for the call (a host may pass `&(loam_str){ptr, len}` over its own
    buffer: the engine copies what it keeps). A returned `loam_str` is the
    host's: `loam_abi_str_release` it once read. Points are in view coordinates,
    and calls that answer an `int32_t` answer 1 when the view needs a redraw. */
@@ -297,7 +297,7 @@ int32_t loam_zeus_engine_pointer_move(int32_t x, int32_t y, int32_t dx, int32_t 
 int32_t loam_zeus_engine_touch_began(int32_t x256, int32_t y256);
 int32_t loam_zeus_engine_touch_moved(int32_t x256, int32_t y256);
 void loam_zeus_engine_touch_ended(void);
-int32_t loam_zeus_engine_ios_insert(loam_str text);
+int32_t loam_zeus_engine_ios_insert(const loam_str *text);
 int32_t loam_zeus_engine_a11y_sync(int32_t force);
 int32_t loam_zeus_engine_state_snapshot(void);
 int32_t loam_zeus_engine_cursor_sync(void);
@@ -347,11 +347,11 @@ loam_str loam_zeus_engine_tree_dump(void);
 loam_str loam_zeus_engine_signals_dump(void);
 /* Hot reload (§2.5): restore signal values from a signals dump. Returns the
    number of slots applied. */
-int32_t loam_zeus_engine_state_load(loam_str snapshot);
+int32_t loam_zeus_engine_state_load(const loam_str *snapshot);
 
 /* Router host entry points (std:router). A host calls `open_url` for a deep
    link and `history_back` for an OS back button. */
-void loam_router_engine_open_url(loam_str url);
+void loam_router_engine_open_url(const loam_str *url);
 void loam_router_engine_history_back(void);
 void loam_router_engine_chunks_done(int32_t index);
 void loam_router_engine_chunks_slow(int32_t index);
@@ -364,14 +364,14 @@ int32_t loam_zeus_engine_key_ev(int32_t key, int32_t mods);
 int32_t loam_zeus_engine_key_up(int32_t key, int32_t mods);
 void loam_zeus_engine_set_mods(int32_t mods);
 /* UTF-8 into the focused input (IME commit, paste). */
-int32_t loam_zeus_engine_insert(loam_str text);
+int32_t loam_zeus_engine_insert(const loam_str *text);
 /* IME composition overlay; "" clears the mark. */
-int32_t loam_zeus_engine_marked(loam_str text);
+int32_t loam_zeus_engine_marked(const loam_str *text);
 /* The image a `pick_image` dialog chose (its path or URL, and its size);
    the engine redraws. */
-void loam_zeus_engine_picked_image(loam_str src, int32_t w, int32_t h);
+void loam_zeus_engine_picked_image(const loam_str *src, int32_t w, int32_t h);
 /* A file a media pick chose, or one dropped on the window. */
-void loam_zeus_engine_media_picked(loam_str name, loam_str src);
+void loam_zeus_engine_media_picked(const loam_str *name, const loam_str *src);
 
 /* Paint one frame into `draw` (with `ctx` passed to every callback). */
 void zeus_paint(void *ctx, ZeusDraw draw);

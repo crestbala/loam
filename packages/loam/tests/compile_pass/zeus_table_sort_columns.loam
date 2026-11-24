@@ -16,7 +16,7 @@ struct Job {
     qty: int,
 }
 
-fn cells(j: Job) -> []string {
+fn cells(j: &Job) -> []string {
     return []string { j.name, "{{j.qty}}" }
 }
 

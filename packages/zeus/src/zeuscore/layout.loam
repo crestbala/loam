@@ -11,6 +11,7 @@ import "geometry.loam"
 import "platform.loam"
 import "imagesize.loam"
 import "metrics.loam"
+import "runtime.loam"
 
 fn flex_grow_shrink(id: int, extra: int, row: int) -> int {
     let nk = nodes.tree[id].kids.len
@@ -106,7 +107,9 @@ fn apply_input_wrap(id: int) {
     }
     let mut ww = 0
     let mut hh = 0
-    metrics.measure_wrap(arena.input_shown(id), i32(nodes.look[id].font), inner, &mut ww, &mut hh)
+    let slot = arena.input_shown_slot(id)
+    let shown = if slot >= 0 { &runtime.edit_shown_cache[slot] } else { &nodes.look[id].text }
+    metrics.measure_wrap(shown, i32(nodes.look[id].font), inner, &mut ww, &mut hh)
     let need = hh + nodes.box_pad_y(id)
     if need > nodes.box[id].h {
         nodes.box[id].h = arena.clamp_h(id, need)
@@ -203,8 +206,9 @@ fn measure_text(id: int) {
             &mut text_height,
         )
     } else if int(nodes.tree[id].kind) == 10 {
+        let slot = arena.input_shown_slot(id)
         metrics.measure(
-            arena.input_shown(id),
+            if slot >= 0 { &runtime.edit_shown_cache[slot] } else { &nodes.look[id].text },
             i32(nodes.look[id].font),
             &mut text_width,
             &mut text_height,

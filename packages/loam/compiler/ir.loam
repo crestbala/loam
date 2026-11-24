@@ -1187,10 +1187,11 @@ fn lower_call(n: int) -> int {
     if sig != 0 {
         let args = lower_kids(n)
         let i = emit(Op.Call, loc)
-        SCRATCH[i].dst = if sig == 3 { NONE } else { dst }
+        let no_dst = sig == 3 || sig == 7
+        SCRATCH[i].dst = if no_dst { NONE } else { dst }
         // A non-Copy value moves into the cell (`signal`, `set`): the cell
         // owns it now, so the local is not dropped.
-        if sig == 1 || sig == 3 {
+        if sig == 1 || no_dst {
             let value_arg = if sig == 1 { 0 } else { 1 }
             if value_arg < args.len {
                 let a = args[value_arg]
@@ -1200,9 +1201,9 @@ fn lower_call(n: int) -> int {
             }
         }
         set_args(i, args)
-        SCRATCH[i].ty = if sig == 1 && ac > 0 { ir_subst(kid_ty(n, 0)) } else { ir_subst(nty) }
-        set_text(i, if sig == 1 { "loam_sig_push" } else if sig == 2 { "loam_sig_load" } else if sig == 4 { "loam_sig_ref" } else if sig == 5 { "loam_sig_take" } else { "loam_sig_store" })
-        return if sig == 3 { NONE } else { dst }
+        SCRATCH[i].ty = if sig == 1 && ac > 0 { ir_subst(kid_ty(n, 0)) } else if sig >= 6 { ir_subst(kid_ty(n, 1)) } else { ir_subst(nty) }
+        set_text(i, if sig == 1 { "loam_sig_push" } else if sig == 2 { "loam_sig_load" } else if sig == 4 { "loam_sig_ref" } else if sig == 5 { "loam_sig_take" } else if sig == 6 { "loam_sig_same" } else if sig == 7 { "loam_sig_put" } else { "loam_sig_store" })
+        return if no_dst { NONE } else { dst }
     }
     let fut = ast.EXTRA[x].fut
     if fut != 0 {
@@ -2228,7 +2229,7 @@ fn clos_cname(id: int) -> string {
 /** *a temp the env takes. A non-Copy field moves out, and the load clears it, */
 /** *so `p` does not drop it too. A Copy field is read in place: the env keeps */
 /** *its own reference. `-1` when `cap` is not a path or `p` is not in scope. */
-fn capture_field(cap: &string, cap_types: &[]int, k: int, loc: Loc) -> int {
+fn capture_field(cap: &string, cap_types: &[]int, k: int, lifted: bool, loc: Loc) -> int {
     let mut dot = -1
     for i in 0..cap.len {
         if dot < 0 && cap[i] == '.' {
@@ -2249,7 +2250,7 @@ fn capture_field(cap: &string, cap_types: &[]int, k: int, loc: Loc) -> int {
     SCRATCH[i].place = new_place(PlaceKind.Field, 0, text_id(typecheck.substr(cap, dot + 1, cap.len)), 0, place_local(root, local_ty(root)), ty)
     SCRATCH[i].ty = ty
     if needs_drop(ty) {
-        if types.is_copy(ty) {
+        if types.is_copy(ty) || (lifted && tk(ty) == TK.String) {
             SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
             clear_flag(d, L_DROP)
         } else {
@@ -2264,6 +2265,27 @@ fn is_place_kind(k: int) -> bool {
     return k == Kind.Ident || k == Kind.Field || k == Kind.Index || k == Kind.Deref
 }
 
+/** *What a lifted expression's env takes for captured local `id`: the value a */
+/** *captured `&T` points at, and a string's copy. */
+fn lift_capture(id: int, want: int, loc: Loc) -> int {
+    let mut v = id
+    if tk(local_ty(id)) == TK.Ptr && tk(want) != TK.Ptr {
+        v = temp(want)
+        let i = emit(Op.Load, loc)
+        SCRATCH[i].dst = v
+        SCRATCH[i].place = new_place(PlaceKind.Deref, 0, NONE, 0, place_local(id, local_ty(id)), want)
+        SCRATCH[i].ty = want
+        if needs_drop(want) {
+            SCRATCH[i].bits = SCRATCH[i].bits | I_BORROWED
+            clear_flag(v, L_DROP)
+        }
+    }
+    if tk(want) == TK.String && !types.is_copy(want) {
+        return emit_named_call("loam_str_dup", []int { v }, want, loc)
+    }
+    return v
+}
+
 fn lower_clos_value(n: int) -> int {
     let loc = ast.INFO[n].loc
     if ast.EXTRA[ast.ex(n)].clos_id == 0 {
@@ -2271,15 +2293,19 @@ fn lower_clos_value(n: int) -> int {
     }
     let x = ast.ex(n)
     let caps = &ast.EXTRA[x].caps
+    let lifted = (ast.NODES[n].flags & typecheck.ASTF_LIFT) != 0
     let mut args = []int {}
     for k in 0..caps.len {
         let mut id = scope_find(caps[k])
         if id < 0 {
-            id = capture_field(caps[k], &ast.EXTRA[x].cap_types, k, loc)
+            id = capture_field(caps[k], &ast.EXTRA[x].cap_types, k, lifted, loc)
         }
         if id < 0 {
             FNS[CF].lowered = false
             return NONE
+        }
+        if lifted && k < ast.EXTRA[x].cap_types.len {
+            id = lift_capture(id, ir_subst(ast.EXTRA[x].cap_types[k]), loc)
         }
         push(args, id)
     }
@@ -3469,7 +3495,7 @@ fn call_sets_dst_whole(i: int) -> bool {
     return !(c == "loam_ch_alloc" || c == "loam_ch_pop" || c == "loam_ch_ready" || c == "loam_ch_recv" ||
         c == "loam_ch_send" || c == "loam_ch_try_send" || c == "loam_fut_load" || c == "loam_fut_push" ||
         c == "loam_fut_store" || c == "loam_sig_load" || c == "loam_sig_push" || c == "loam_sig_ref" || c == "loam_sig_store" ||
-        c == "loam_sig_take" ||
+        c == "loam_sig_take" || c == "loam_sig_same" || c == "loam_copy_of" ||
         c == "loam_value_key" || c == "loam_vec_pop" || c == "loam_vec_push")
 }
 

@@ -128,7 +128,7 @@ fn peek<T>(sig: Signal<T>) -> &T {
 /** *generic `Option<fn() -> T>` does not monomorphize. */
 fn opt_reader_string(s: Option<Signal<string>>) -> Option<fn() -> string> {
     let sig = s.val
-    let read = fn() -> string { return get(sig) }
+    let read = fn() -> string { return "{{get(sig)}}" }
     if result.is_some(s) {
         return result.some(read)
     }
@@ -240,7 +240,7 @@ fn shared_pick(id: int) -> Option<fn(int)> {
     })
 }
 
-/** *One key binding of a shared list: its handler runs by id. Copy. */
+/** *One key binding of a shared list: its handler runs by id. */
 struct SharedKey {
     chord: string,
     action: string,
@@ -268,7 +268,7 @@ fn share_keys(keys: []KeyBind) -> []SharedKey {
 fn shared_keys(keys: &[]SharedKey) -> []KeyBind {
     let mut out = []KeyBind {}
     for i in 0..keys.len {
-        push(out, KeyBind(chord = keys[i].chord, action = keys[i].action, run = shared_handler(keys[i].id), global = keys[i].global))
+        push(out, KeyBind(chord = "{{keys[i].chord}}", action = "{{keys[i].action}}", run = shared_handler(keys[i].id), global = keys[i].global))
     }
     return out
 }
@@ -289,7 +289,7 @@ fn shared_cell_at(id: int, i: int) -> string {
     shared_cell_arg = i
     shared_cell_out = ""
     runtime.invoke_fn(id)
-    return shared_cell_out
+    return take(shared_cell_out)
 }
 
 /** *A fresh reader over a shared cell reader (`share_cell`). */
@@ -318,7 +318,7 @@ fn shared_style(id: int) -> Option<fn() -> Style> {
     return result.some(fn() -> Style {
         shared_style_out = Style {}
         runtime.invoke_fn(id)
-        return shared_style_out
+        return take(shared_style_out)
     })
 }
 
@@ -425,7 +425,7 @@ fn create_context<T>(default_value: T) -> Context<T> {
 /** *Make `value` the current binding of `ctx` for the dynamic extent of */
 /** *`body`. Call as `provide(ctx, value, fn() { ... })`; scopes nest, and the */
 /** *innermost binding wins. */
-fn provide<T>(ctx: Context<T>, value: T, body: fn()) {
+fn provide<T>(ctx: &Context<T>, value: T, body: fn()) {
     arena.ensure()
     let cell = signal(value)
     ctx_push(ctx.id, cell.id)
@@ -433,18 +433,16 @@ fn provide<T>(ctx: Context<T>, value: T, body: fn()) {
     ctx_pop()
 }
 
-/** *The topmost provided value for `ctx`, else the default it was created with. */
-/** *Reading a context does not subscribe the caller to anything. */
-fn use_context<T>(ctx: Context<T>) -> T {
+/** *A copy of the topmost provided value for `ctx`, else of the default it was */
+/** *created with. Reading a context does not subscribe the caller to anything. */
+fn use_context<T>(ctx: &Context<T>) -> T {
     arena.ensure()
     let signal_id = ctx_cell(ctx.id)
     if signal_id < 0 {
-        return ctx.default_value
+        return __copy_of(&ctx.default_value)
     }
-    // Read without subscribing: `__sig_load` is what `peek` wraps, and its
-    // result type comes from the return type, so no `Signal<T>` value is
-    // needed here.
-    return __sig_load(signal_id)
+    let held: &T = __sig_ref(signal_id)
+    return __copy_of(held)
 }
 
 // --- effects and derivations ---
@@ -713,7 +711,7 @@ fn input_value(node: Node) -> string {
 }
 
 /** *Replace the typed buffer for `node`. No-op if it is not an input. */
-fn set_input(node: Node, text: string) -> Node {
+fn set_input(node: Node, text: &string) -> Node {
     if node.id <= 0 {
         return node
     }
@@ -1391,16 +1389,16 @@ fn show_ne(node: Node, sig: Signal<int>, value: int) -> Node {
 /** *chord. The `key.` family becomes the keymap context, so every */
 /** *prop-bound shortcut shares one context and the innermost focused node */
 /** *wins — which is what "the same chord on two widgets" should do. */
-fn key_action_name(spec: string, action: string) -> string {
+fn key_action_name(spec: &string, action: &string) -> string {
     if action.len > 0 {
-        return action
+        return "{{action}}"
     }
     return "key.{{spec}}"
 }
 
 /** *Install a `key` prop: map the chord to an action, then bind the action to */
 /** *`handler_fn` (an interned id). Node-scoped unless `is_global`. */
-fn install_key(node: Node, spec: string, action: string, handler_fn: int, is_global: bool) -> Node {
+fn install_key(node: Node, spec: &string, action: &string, handler_fn: int, is_global: bool) -> Node {
     if spec.len == 0 {
         return node
     }
@@ -1484,7 +1482,7 @@ fn install_keys(node: Node, keys: []KeyBind) -> Node {
         }
         if kfn > 0 && logs.tracking() {
             let inner = kfn
-            let chord = k.chord
+            let chord = "{{k.chord}}"
             kfn = intern_fn(fn() {
                 logs.event("key {{chord}}")
                 runtime.invoke_fn(inner)
@@ -1495,7 +1493,7 @@ fn install_keys(node: Node, keys: []KeyBind) -> Node {
     return node
 }
 
-fn key_context(node: Node, name: string) -> Node {
+fn key_context(node: Node, name: &string) -> Node {
     nodes.ui[node.id].key_ctx = keymap.intern(name)
     return node
 }
@@ -1514,7 +1512,7 @@ fn capture_text(node: Node) -> Node {
 /** *is the keymap context; `key_context` is only needed to override that name. */
 /** *Implies `.focusable()` — a node with a key binding needs focus to receive */
 /** *it, so components don't chain both. */
-fn key(node: Node, spec: string, action: string) -> Node {
+fn key(node: Node, spec: &string, action: &string) -> Node {
     let mut ctx = nodes.ui[node.id].key_ctx
     if ctx == 0 {
         ctx = keymap.context_from_action(action)
@@ -1527,23 +1525,23 @@ fn key(node: Node, spec: string, action: string) -> Node {
     return node
 }
 
-fn on_key_set(node: Node, action: string, sig: Signal<int>, value: int) -> Node {
+fn on_key_set(node: Node, action: &string, sig: Signal<int>, value: int) -> Node {
     return on_action(node, action, sig, 2, value)
 }
 
-fn on_key_add(node: Node, action: string, sig: Signal<int>, delta: int) -> Node {
+fn on_key_add(node: Node, action: &string, sig: Signal<int>, delta: int) -> Node {
     return on_action(node, action, sig, 3, delta)
 }
 
-fn on_key_toggle(node: Node, action: string, sig: Signal<int>) -> Node {
+fn on_key_toggle(node: Node, action: &string, sig: Signal<int>) -> Node {
     return on_action(node, action, sig, 1, 0)
 }
 
-fn on_key_fn(node: Node, action: string) -> Node {
+fn on_key_fn(node: Node, action: &string) -> Node {
     return on_action(node, action, signal_handle(0), 5, nodes.ui[node.id].click_fn)
 }
 
-fn global_key_set(action: string, sig: Signal<int>, value: int) {
+fn global_key_set(action: &string, sig: Signal<int>, value: int) {
     on_action_global(action, sig, 2, value)
 }
 
@@ -1882,7 +1880,7 @@ fn appearance() -> Signal<int> {
 
 /** *Open a URL outside the app, in a new browser tab on the web. Call it from a */
 /** *click: a browser blocks a new tab that no user action asked for. */
-fn open_external(url: string) {
+fn open_external(url: &string) {
     logs.nav("external {{url}}")
     platform.plat_open_external(url)
 }
@@ -2515,7 +2513,7 @@ fn scaled(v: int) -> int {
 }
 /** *`#rrggbb` / `#rgb` to packed RGB. -1 for empty or malformed, which every */
 /** *style setter reads as "leave unset". */
-fn parse_hex_color(s: string) -> int {
+fn parse_hex_color(s: &string) -> int {
     let n = s.len
     if n == 0 {
         return -1
@@ -2649,7 +2647,7 @@ fn current_key() -> KeyEvent {
         shift: arena.ev_mods % 2 == 1,
         alt: arena.ev_mods % 8 >= 4,
         meta: arena.ev_mods % 16 >= 8,
-        text: arena.ev_text,
+        text: "{{arena.ev_text}}",
     }
 }
 
@@ -3430,7 +3428,7 @@ fn set_secure(r: Ref, on: bool) {
 }
 
 /** *Put `text` on the system clipboard. */
-fn copy_text(text: string) {
+fn copy_text(text: &string) {
     platform.plat_clipboard_write(text)
 }
 
@@ -3512,7 +3510,7 @@ fn skip_exit_node(n: Node) {
 
 /** *Children of the slot being built whose a11y role is `role`, so far: how a */
 /** *table row knows whether it is odd without a counter of its own. */
-fn slot_count_role(role: string) -> int {
+fn slot_count_role(role: &string) -> int {
     let pid = current_slot()
     if pid <= 0 {
         return 0
@@ -3635,7 +3633,8 @@ fn state_overlay(s: &StateStyles, m: int) -> Style {
 fn install_state_style(node: Node, base: fn() -> Style, states: StateStyles) {
     let node_id = node.id
     // Apply the base once so `rest` holds what the node looks like at rest.
-    style_apply(node_id, Style {}, base())
+    let shown = base()
+    style_apply(node_id, &Style {}, &shown)
     let rest = paint_rest(node_id)
     let mask = signal(0)
     let m0 = arena.state_watch(node_id, mask.id)
@@ -3655,14 +3654,14 @@ fn state_style_run(
     rest: PaintRest
 ) {
     let next = merge(base(), state_overlay(states, mask.get()))
-    let last = arena.style_last(node_id)
-    style_apply(node_id, last, next)
-    state_restore(node_id, last, next, rest)
+    let last = arena.style_take(node_id)
+    style_apply(node_id, &last, &next)
+    state_restore(node_id, &last, &next, rest)
     arena.style_keep(node_id, next)
 }
 
 /** *A paint key that was set last run and is absent now goes back to `rest`. */
-fn state_restore(id: int, a: Style, b: Style, rest: PaintRest) {
+fn state_restore(id: int, a: &Style, b: &Style, rest: PaintRest) {
     if result.is_some(a.background) && !result.is_some(b.background) {
         apply_int_value(id, SET.Background, rest.bg)
     }
@@ -3686,14 +3685,15 @@ fn state_restore(id: int, a: Style, b: Style, rest: PaintRest) {
 /** *One run of a style effect: diff against the last written `Style`. */
 fn style_run(node_id: int, style: &fn() -> Style) {
     let next = style()
-    style_apply(node_id, arena.style_last(node_id), next)
+    let last = arena.style_take(node_id)
+    style_apply(node_id, &last, &next)
     arena.style_keep(node_id, next)
 }
 
 /** *Write every key of `b` that is present and differs from `a`. An absent key */
 /** *writes nothing, so a key that goes from present to absent keeps its last */
 /** *value: give both branches a value (`if on { x } else { y }`). */
-fn style_apply(id: int, a: Style, b: Style) {
+fn style_apply(id: int, a: &Style, b: &Style) {
     let kind = int(nodes.tree[id].kind)
     st_int(id, SET.ShowOn, a.display, b.display)
     // Direction re-kinds a label into a box, so only containers take it.
@@ -3831,7 +3831,7 @@ fn st_bool(id: int, setter: int, a: Option<bool>, b: Option<bool>) {
 }
 
 /** *A color or a name. `""` is a value too: a cleared background. */
-fn st_str(id: int, setter: int, a: Option<string>, b: Option<string>) {
+fn st_str(id: int, setter: int, a: &Option<string>, b: &Option<string>) {
     if !result.is_some(b) {
         return
     }
@@ -3843,7 +3843,7 @@ fn st_str(id: int, setter: int, a: Option<string>, b: Option<string>) {
             apply_int_value(id, setter, parse_hex_color(b.val))
             break
         default:
-            apply_str(id, setter, b.val)
+            apply_str(id, setter, "{{b.val}}")
             break
     }
 }
@@ -3884,7 +3884,7 @@ fn opt_int_eq(a: Option<int>, b: Option<int>) -> bool {
     return !result.is_some(a) || a.val == b.val
 }
 
-fn st_padding(id: int, a: Style, b: Style) {
+fn st_padding(id: int, a: &Style, b: &Style) {
     st_box(
         id,
         SET.Padding,
@@ -3911,7 +3911,7 @@ fn st_padding(id: int, a: Style, b: Style) {
     )
 }
 
-fn st_margin(id: int, a: Style, b: Style) {
+fn st_margin(id: int, a: &Style, b: &Style) {
     st_box(
         id,
         SET.Margin,
@@ -4133,7 +4133,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
                holds what the signal holds, the two agree and there is nothing
                to adopt. */
             let seed = sig.get()
-            if arena.input_committed(node_id) != seed {
+            if !arena.input_holds(node_id, seed) {
                 set_input(node, seed)
             }
             // Two-way: a value written from outside (a clear button, a picked
@@ -4141,7 +4141,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
             // buffer first, so the two already agree and nothing is reset.
             node_effect(node, || {
                 let v = sig.get()
-                if arena.input_committed(node_id) != v {
+                if !arena.input_holds(node_id, v) {
                     set_input(node_handle(node_id), v)
                 }
             })
@@ -4330,7 +4330,7 @@ fn logger(p: LoggerProps) {
 /** *line), `"debug"` (those and `Log.Debug`), `"errors"` or `"off"`. The */
 /** *generated `app_routes.loam` calls this, from `zeus.toml`'s `logs` setting; */
 /** *an app built without `zeli` calls it once before `zeus.App` to be tracked. */
-fn logger_mode(mode: string) {
+fn logger_mode(mode: &string) {
     let was = logs.tracking()
     logs.set_mode(mode)
     if !was {
@@ -4469,7 +4469,7 @@ fn line_height(font: int, lead: int) -> int {
 /** *zeus.set_font_family("Universal Sans") */
 /** *``` */
 /** *Pass `""` to fall back to the host's default UI font. */
-fn set_font_family(name: string) {
+fn set_font_family(name: &string) {
     arena.ensure()
     platform.plat_set_font_family(name)
     metrics.reset_cache()
@@ -4485,7 +4485,7 @@ fn set_font_family(name: string) {
 /** *zeus.set_font_family("Inter") */
 /** *} */
 /** *``` */
-fn load_font(family: string, src: string) -> int {
+fn load_font(family: &string, src: &string) -> int {
     arena.ensure()
     let ok = platform.plat_load_font(family, src)
     if ok != 0 {
@@ -4509,7 +4509,7 @@ fn load_font(family: string, src: string) -> int {
 /** * // host metrics remain in effect */
 /** *} */
 /** *``` */
-fn use_font(src: string) -> int {
+fn use_font(src: &string) -> int {
     arena.ensure()
     // A host hook (the web's fetch) answers first; otherwise `src` is a path.
     let fetched = platform.plat_font_bytes(src)
@@ -4535,24 +4535,24 @@ fn clear_font() {
 // --- keymap hooks ---------------------------------------------------------
 // The keymap is `zeuscore/keymap.loam`; `zeus` re-exports these.
 
-fn on_action(node: Node, action: string, sig: Signal<int>, mode: int, value: int) -> Node {
+fn on_action(node: Node, action: &string, sig: Signal<int>, mode: int, value: int) -> Node {
     keymap.on_action(node.id, action, sig.id, mode, value)
     return node
 }
-fn on_action_global(action: string, sig: Signal<int>, mode: int, value: int) {
+fn on_action_global(action: &string, sig: Signal<int>, mode: int, value: int) {
     keymap.on_action(0, action, sig.id, mode, value)
 }
 
 /** *Step `sig` by `delta`, clamped to lo..hi — arrow navigation over a range. */
-fn on_range(node: Node, action: string, sig: Signal<int>, delta: int, lo: int, hi: int) -> Node {
+fn on_range(node: Node, action: &string, sig: Signal<int>, delta: int, lo: int, hi: int) -> Node {
     keymap.on_action_clamped(node.id, action, sig.id, 4, delta, lo, hi)
     return node
 }
-fn map_key(spec: string, action: string, ctx: string) {
+fn map_key(spec: &string, action: &string, ctx: &string) {
     keymap.map(spec, action, ctx)
 }
 /** *A user binding: outranks the defaults in the same context. */
-fn remap_key(spec: string, action: string, ctx: string) {
+fn remap_key(spec: &string, action: &string, ctx: &string) {
     keymap.remap(spec, action, ctx)
 }
 /** *Foreground text. `ink` is the strongest ink. */

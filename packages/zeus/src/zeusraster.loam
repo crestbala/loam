@@ -254,13 +254,13 @@ fn scene_raster_rounded_clips() -> int {
 
 /** *Register a decoded image slot under the `src` string draw ops carry, so the */
 /** *raster pass blits from our own cache instead of the host. */
-fn scene_register_image(src: string, slot: int) -> int {
+fn scene_register_image(src: &string, slot: int) -> int {
     return pass.raster_register_image(src, slot)
 }
 
 /** *Load the font the raster pass draws text with (a file path). Until this is */
 /** *called, text ops are counted as unhandled rather than dropped silently. */
-fn scene_load_font(src: string) -> int {
+fn scene_load_font(src: &string) -> int {
     return pass.raster_load_font(src)
 }
 
@@ -455,7 +455,7 @@ fn atlas_mem_bytes() -> i64 {
 
 /** *Intern a string, returning a stable id, or -1 when the fixed table is full */
 /** *(a counted, non-fatal condition: the measurement simply is not cached). */
-fn string_intern(s: string) -> int {
+fn string_intern(s: &string) -> int {
     return atlas.str_intern(s)
 }
 
@@ -496,7 +496,7 @@ fn measure_cache_clear() {
 
 /** *Decode a PNG into the reusable source buffers (RGBA8, premultiplied). */
 /** *Returns 1 on success. See `image.loam` for exactly what is supported. */
-fn image_decode_png(src: string) -> int {
+fn image_decode_png(src: &string) -> int {
     return image.png_decode(src)
 }
 
@@ -504,20 +504,20 @@ fn image_decode_png(src: string) -> int {
 /** *premultiplied — JPEG is opaque). Returns 1 on success; a recognised variant */
 /** *this decoder does not cover (progressive, CMYK) sets the status to */
 /** *UNSUPPORTED instead, so the platform image path keeps loading it. */
-fn image_decode_jpeg(src: string) -> int {
+fn image_decode_jpeg(src: &string) -> int {
     return image.jpg_decode(src)
 }
 
 /** *Decode any format the in-Loam decoders cover, choosing by magic bytes. When */
 /** *it returns 0, `image_last_status()` says whether the file was malformed or */
 /** *simply a format that the platform image path (`plat_image`) should load. */
-fn image_decode_any(src: string) -> int {
+fn image_decode_any(src: &string) -> int {
     return image.src_decode_any(src)
 }
 
 /** *FMT_PNG / FMT_BMP / FMT_JPEG / ... for the given encoded bytes; 0 for */
 /** *unknown. Decided by magic bytes, because a file extension lies. */
-fn image_format_of(src: string) -> int {
+fn image_format_of(src: &string) -> int {
     return image.src_format_of(src)
 }
 
@@ -590,7 +590,7 @@ fn image_decode_failure_reason() -> string {
 /** *Resized image for (id, display pixels), decoding and resampling on a miss. */
 /** *Returns the slot, or -1 when the image cannot be decoded or does not fit the */
 /** *fixed byte budget. Repeated calls for the same key are cache hits. */
-fn image_get(id: int, encoded: string, dw: int, dh: int) -> int {
+fn image_get(id: int, encoded: &string, dw: int, dh: int) -> int {
     return image.img_get(id, encoded, dw, dh)
 }
 
@@ -662,7 +662,7 @@ fn image_mem_bytes() -> i64 {
     return image.img_mem_bytes()
 }
 
-fn raster_push_str(b: &mut []int, s: string) {
+fn raster_push_str(b: &mut []int, s: &string) {
     let mut i = 0
     while i < s.len {
         b.push(s[i])
@@ -692,7 +692,7 @@ fn raster_blit() -> int {
 /** *Write the framebuffer as a binary PPM (P6). This is the headless capture */
 /** *path: no graphics API, just the bytes we own, which is what lets a pixel */
 /** *golden exist without a display. Returns 0 on success. */
-fn raster_dump_ppm(path: string) -> int {
+fn raster_dump_ppm(path: &string) -> int {
     let w = raster.raster_width()
     let h = raster.raster_height()
     let mut b: []int = []int {}

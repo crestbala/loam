@@ -68,7 +68,7 @@ fn VirtualTable<T>(
     build: fn(int, T) -> Node,
     p: VirtualTableProps
 ) -> Node {
-    let head = table_cols_copy(cols)
+    let head = __copy_of(cols)
     return Box(style = Style(direction = Direction.Column, grow = 1), role = "table") {
         TableCols(&head, sort = p.sort)
         VirtualList(rows, row_h, build)
@@ -167,8 +167,7 @@ fn Combobox(text: Signal<string>, options: []string, p: ComboboxProps) -> Node {
         let picked = combo_key(active, matches)
         if picked >= 0 {
             if picked < matches.get().len {
-                let chosen = matches.get()[picked]
-                text.set(chosen)
+                text.set("{{matches.get()[picked]}}")
             }
             active.set(-1)
         }
@@ -199,7 +198,7 @@ fn Combobox(text: Signal<string>, options: []string, p: ComboboxProps) -> Node {
             Input(
                 ref = input,
                 bind = text,
-                placeholder = cbplaceholder,
+                placeholder = "{{cbplaceholder}}",
                 style = Style(grow = 1, font = control_font(cbsize), padding = 0, color = ink()),
                 label = field_name(cblabel, cbplaceholder),
                 on_click = open_list_field,
@@ -230,8 +229,9 @@ fn ComboRow(
     label: string
 ) -> Node {
     // controller
+    let chosen = "{{label}}"
     fn pick() {
-        text.set(label)
+        text.set("{{chosen}}")
         active.set(-1)
     }
 
@@ -655,7 +655,7 @@ fn MenuItem(p: MenuItemProps) -> Node {
         if picon.len > 0 {
             Icon(picon, IconSize.Md, dim())
         }
-        Text(plabel, style = Style(grow = 1, font = FONT_BODY, color = row_ink, ellipsis = true))
+        Text(plabel, style = Style(grow = 1, font = FONT_BODY, color = "{{row_ink}}", ellipsis = true))
     }
 }
 
@@ -1174,7 +1174,7 @@ fn NavTab(label: string, page: Signal<int>, index: int) -> Node {
 /** *A `sortable` column is a button that cycles `sort`; the sorted column */
 /** *shows a direction arrow (see `TableColsProps`). */
 fn TableCols(cols: &[]TableCol, p: TableColsProps) -> Node {
-    let cols_rows = signal(table_cols_copy(cols))
+    let cols_rows = signal(__copy_of(cols))
     return Column(Space.Exs) {
         // Same gutter as the body rows (`padding_x = Space.Exs`), so header
         // and cells share the same column boundaries.
@@ -1185,10 +1185,11 @@ fn TableCols(cols: &[]TableCol, p: TableColsProps) -> Node {
             paddingX = Space.Exs,
         )) {
             Each(cols_rows, fn(i, c) {
+                let sortable = c.sortable && result.is_some(p.sort)
                 return TableColHead(
                     c,
                     i,
-                    c.sortable && result.is_some(p.sort),
+                    sortable,
                     result.some_or(p.sort, no_signal()),
                 )
             })
@@ -1403,7 +1404,6 @@ fn donut_legend(d: Signal<DonutData>) -> Node {
     )) {
         // The names stay in `d`: each row reads its own in place.
         Each(select(fn() -> int { return d.get().names.len }), fn(i, _k) {
-            let name = d.get().names[i]
             return Row(Space.Exxs) {
                 Box(style = Style(
                     width = px(8),
@@ -1416,9 +1416,9 @@ fn donut_legend(d: Signal<DonutData>) -> Node {
                         let x = d.get()
                         if i < x.vals.len {
                             let pct = donut_sweep(x.vals, i) * 100 / 360
-                            return "{{name}} {{pct}}%"
+                            return "{{x.names[i]}} {{pct}}%"
                         }
-                        return name
+                        return "{{x.names[i]}}"
                     },
                     style = Style(font = FONT_CAPTION, color = mute()),
                 )
@@ -1840,7 +1840,7 @@ fn SplitButton(label: string, p: SplitButtonProps) -> Node {
                     items = sitems,
                     on_select = sselect,
                     place = Place.PlaceBelow,
-                    trigger = fn() { SplitCaret(slook, ssize, smenu) },
+                    trigger = fn() { SplitCaret(slook, ssize, "{{smenu}}") },
                 )
             }
         }
@@ -1885,7 +1885,7 @@ fn DropdownMenu(label: string, p: DropdownMenuProps) -> Node {
     let dlook = p.look
     let dsize = p.size
     return Menu(items = p.items, on_select = p.on_select, place = p.place, trigger = fn() {
-        GroupSegment(label, 0, 1, dlook, dsize, noop, true, IC_CHEV_DOWN)
+        GroupSegment("{{label}}", 0, 1, dlook, dsize, noop, true, IC_CHEV_DOWN)
     })
 }
 
@@ -2010,13 +2010,13 @@ fn PromptDialog(open: Signal<bool>, value: Signal<string>, p: PromptDialogProps)
     // into two owners.
     let ok_id = share_handler(result.some(fn() {
         open.set(false)
-        emit_with(submit, value.get())
+        emit_with(submit, "{{value.get()}}")
     }))
     return Dialog(open, title = ptitle) {
         if pbody.len > 0 {
             Text(pbody, style = Style(wrap = true, font = FONT_BODY, color = mute()))
         }
-        TextInput(value, pholder, keys = []KeyBind { key_bind("enter", "prompt.ok", fn() { invoke_fn(ok_id) }) })
+        TextInput(value, "{{pholder}}", keys = []KeyBind { key_bind("enter", "prompt.ok", fn() { invoke_fn(ok_id) }) })
         Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center, justify = Align.End)) {
             Button(pcancel, look = Look.Outline, on_click = fn() { open.set(false) })
             Button(pconfirm, look = Look.Solid, on_click = fn() { invoke_fn(ok_id) })
@@ -2178,7 +2178,7 @@ fn TreeRow(
     index: int
 ) -> Node {
     // The rows stay in `items`: read in place, one statement at a time.
-    let name = items.get()[index].label
+    let name = "{{items.get()[index].label}}"
     let folder = tree_folder(items.get(), index)
     let depth = tree_depth(items.get(), index)
     let opened = result.some_or(on_open, tree_noop)
@@ -2247,12 +2247,7 @@ fn TreeRow(
                 ),
                 on_click = toggle,
                 role = "button",
-                label = fn() -> string {
-                    if int_has(open.get(), index) {
-                        return "Collapse {{name}}"
-                    }
-                    return "Expand {{name}}"
-                },
+                label = if int_has(open.get(), index) { "Collapse {{name}}" } else { "Expand {{name}}" },
             ) {
                 Icon(
                     IC_CHEV_DOWN,
@@ -2606,10 +2601,7 @@ struct Notice {
 
 /** *`xs` plus `n`. */
 fn notice_plus(xs: &[]Notice, n: Notice) -> []Notice {
-    let mut out = []Notice {}
-    for i in 0..xs.len {
-        push(out, xs[i])
-    }
+    let mut out = __copy_of(xs)
     push(out, n)
     return out
 }
@@ -2619,7 +2611,7 @@ fn notice_without(xs: &[]Notice, drop: int) -> []Notice {
     let mut out = []Notice {}
     for i in 0..xs.len {
         if i != drop {
-            push(out, xs[i])
+            push(out, __copy_of(&xs[i]))
         }
     }
     return out
@@ -2693,7 +2685,7 @@ fn notice_dismiss(live: Signal<[]Notice>, history: Signal<[]Notice>, i: int) {
     if i < 0 || i >= peek(live).len {
         return
     }
-    let gone = peek(live)[i]
+    let gone = __copy_of(&peek(live)[i])
     let rest = notice_without(peek(live), i)
     history.set(notice_plus(peek(history), gone))
     live.set(rest)
@@ -2733,7 +2725,7 @@ struct CommandPaletteProps {
 }
 
 /** *Indices of `items` whose label contains `q`. */
-fn command_matches(items: &[]CommandItem, q: string) -> []int {
+fn command_matches(items: &[]CommandItem, q: &string) -> []int {
     let mut out = []int {}
     for i in 0..items.len {
         if ci_has(items[i].label, q) {
@@ -2754,8 +2746,8 @@ fn CommandRow(
     dismiss: Signal<bool>
 ) -> Node {
     // Read in place from the palette's one list.
-    let sec = items.peek()[index].section
-    let label = items.peek()[index].label
+    let sec = "{{items.peek()[index].section}}"
+    let label = "{{items.peek()[index].label}}"
     let mut lead = false
     if sec.len > 0 {
         if row == 0 {
@@ -2826,7 +2818,7 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
         }
     })
     effect(|| {
-        let q = query.get()
+        let q = "{{query.get()}}"
         let ms = command_matches(cmds.peek(), q)
         let found = ms.len
         matches.set(ms)
@@ -2890,7 +2882,7 @@ fn CommandPalette(open: Signal<bool>, items: []CommandItem, p: CommandPalettePro
                 Input(
                     ref = input,
                     bind = query,
-                    placeholder = p.placeholder,
+                    placeholder = "{{p.placeholder}}",
                     label = p.placeholder,
                     style = Style(
                         grow = 1,
@@ -2976,7 +2968,7 @@ fn carousel_current(sources: Signal<[]string>, index: Signal<int>) -> string {
     if i >= n {
         i = n - 1
     }
-    return sources.get()[i]
+    return "{{sources.get()[i]}}"
 }
 
 /** *The counter under a carousel: `"2 / 5"`, or "" with no slides. */
@@ -3287,8 +3279,8 @@ fn TableRowShell(p: TableRowProps) -> Node {
             align = Align.Center,
             padding = Space.Exs,
             radius = RAD_SM,
-            background = opt_color(fill),
-            cursor = opt_color(cursor),
+            background = opt_color("{{fill}}"),
+            cursor = opt_color("{{cursor}}"),
         ),
         on_click = p.on_click,
         role = "row",
@@ -3312,7 +3304,7 @@ fn TableCell(text: fn() -> string, width: int, align: int, tint: string) -> Node
         direction = Direction.Row,
         justify = align,
     )) {
-        Text(text, style = Style(font = FONT_BODY, color = tint, ellipsis = true))
+        Text(text, style = Style(font = FONT_BODY, color = "{{tint}}", ellipsis = true))
     }
 }
 
@@ -3333,7 +3325,7 @@ fn TableRow(cols: []string, p: TableRowProps) -> Node {
 /** *alignment match the `TableCols` header. `cols` beyond `spec` share the */
 /** *row, start-aligned. */
 fn TableRowCols(cols: []string, spec: &[]TableCol, p: TableRowProps) -> Node {
-    return table_row_of(signal(cols), signal(table_cols_copy(spec)), p)
+    return table_row_of(signal(cols), signal(__copy_of(spec)), p)
 }
 
 /** *Body row whose cells are read in place from the one list that owns them. */
@@ -3382,35 +3374,6 @@ fn table_row_of(cells: Signal<[]string>, widths: Signal<[]TableCol>, p: TableRow
     return shell
 }
 
-/** *true when `a` and `b` show the same cells in the same order. */
-fn rows_in_order<T>(a: &[]T, b: &[]T, cells: &fn(T) -> []string) -> bool {
-    if a.len != b.len {
-        return false
-    }
-    for i in 0..a.len {
-        if !fmt.eq(cells_key(cells(a[i])), cells_key(cells(b[i]))) {
-            return false
-        }
-    }
-    return true
-}
-
-/** *Index of the row whose cells key is `k` in `rows` (-1 when it is gone). */
-/** *Resolved at click time: a sort moves the row node, so the index it was */
-/** *built with is not where it sits now. */
-fn table_index_of<T>(rows: Signal<[]T>, cells: &fn(T) -> []string, k: string) -> int {
-    // By index: `cells` is caller code, so no reference into the store is
-    // held across it.
-    let n = rows.get().len
-    for i in 0..n {
-        let item = rows.get()[i]
-        if fmt.eq(cells_key(cells(item)), k) {
-            return i
-        }
-    }
-    return -1
-}
-
 /** *Extras for `Table`. */
 struct TableProps {
     /** *Sort state (see `TableColsProps`). A change rewrites `rows` into that */
@@ -3430,7 +3393,7 @@ struct TableProps {
 /** *the sort (the third click) leaves the rows where the last column put them. */
 /** *`zebra` / `hover` / `on_pick` go to every row. A long list wants */
 /** *`VirtualTable` (windowed) instead. */
-fn Table<T>(spec: &[]TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: TableProps) -> Node {
+fn Table<T>(spec: &[]TableCol, rows: Signal<[]T>, cells: fn(&T) -> []string, p: TableProps) -> Node {
     let sort_set = p.sort.tag == OptionTag.Some
     let sort = result.some_or(p.sort, no_signal())
     let zebra = p.zebra
@@ -3439,8 +3402,10 @@ fn Table<T>(spec: &[]TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: T
     // by this table. The sort and every row read it by id.
     let mapper = share_handler(result.some(fn() {
         if table_cells_row >= 0 && table_cells_row < peek(rows).len {
-            let item = peek(rows)[table_cells_row]
-            table_cells_out = cells(item)
+            // Out of the cell while `cells` runs, which may be any code.
+            let list: []T = __sig_take(rows.id)
+            table_cells_out = cells(&list[table_cells_row])
+            __sig_put(rows.id, list)
         }
     }))
     let pick = share_pick(p.on_pick)
@@ -3452,16 +3417,16 @@ fn Table<T>(spec: &[]TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: T
             if !is_identity(order) {
                 let mut next = []T {}
                 for i in 0..order.len {
-                    push(next, peek(rows)[order[i]])
+                    push(next, __copy_of(&peek(rows)[order[i]]))
                 }
                 rows.set(next)
             }
         }
     })
 
-    // The header gets its own (Copy) column spec; every row reads one handle.
-    let head_spec = table_cols_copy(spec)
-    let row_spec = signal(table_cols_copy(spec))
+    // The header gets its own column spec; every row reads one handle.
+    let head_spec = __copy_of(spec)
+    let row_spec = signal(__copy_of(spec))
     // One top-level child per item, so `Each` can reorder rows.
     return Box(style = Style(direction = Direction.Column, gap = 0), role = "table") {
         TableCols(&head_spec, sort = p.sort)
@@ -3471,8 +3436,9 @@ fn Table<T>(spec: &[]TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: T
             let cells_of_row = signal(row_cells)
             return Column(0) {
                 if pick != 0 {
+                    let row_key = "{{key}}"
                     table_row_of(cells_of_row, row_spec, zebra = zebra, hover = hover, on_click = fn() {
-                        emit_with(shared_pick(pick), table_row_index(mapper, rows, key))
+                        emit_with(shared_pick(pick), table_row_index(mapper, rows, row_key))
                     })
                 } else {
                     table_row_of(cells_of_row, row_spec, zebra = zebra, hover = hover)
@@ -3480,15 +3446,6 @@ fn Table<T>(spec: &[]TableCol, rows: Signal<[]T>, cells: fn(T) -> []string, p: T
             }
         })
     }
-}
-
-/** *A row's own copy of the column spec: a `TableCol` is Copy, the list is not. */
-fn table_cols_copy(spec: &[]TableCol) -> []TableCol {
-    let mut out = []TableCol {}
-    for i in 0..spec.len {
-        push(out, spec[i])
-    }
-    return out
 }
 
 /** *The row a table's mapper reads next, and the cells it read. */
@@ -3504,7 +3461,7 @@ fn table_cells_at(mapper: int, i: int) -> []string {
 }
 
 /** *Where the row whose cells key is `k` sits now, or -1. */
-fn table_row_index<T>(mapper: int, rows: Signal<[]T>, k: string) -> int {
+fn table_row_index<T>(mapper: int, rows: Signal<[]T>, k: &string) -> int {
     let n = peek(rows).len
     for i in 0..n {
         if fmt.eq(cells_key(table_cells_at(mapper, i)), k) {
@@ -3521,10 +3478,10 @@ fn table_sort_order(mapper: int, n: int, sort: int) -> []int {
     let mut raw = []string {}
     let mut keys = [][]int {}
     for i in 0..n {
-        let c = if col >= 0 { table_cells_at(mapper, i) } else { []string {} }
-        let k = if col >= 0 && col < c.len { c[col] } else { "" }
-        push(raw, k)
+        let mut c = if col >= 0 { table_cells_at(mapper, i) } else { []string {} }
+        let k = if col >= 0 && col < c.len { take(c[col]) } else { "" }
         push(keys, sort_key(k))
+        push(raw, k)
     }
     if col < 0 {
         let mut same = []int {}
