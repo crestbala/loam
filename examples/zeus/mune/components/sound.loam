@@ -16,7 +16,7 @@ fn Sound() -> Node {
     return kit.Panel(
         "Sound",
         fn() -> string {
-            return styles.blurbs()[controls.style.get()]
+            return "{{styles.blurbs()[controls.style.get()]}}"
         },
         fn() {
             StyleLine()
@@ -184,8 +184,8 @@ fn style_mark(s: int, k: int) -> string {
 /** *One instrument line: its colour, name, on/off, level, and its tone */
 /** *dropdown when `toned`. A muted line dims but keeps its place. */
 fn Instrument(
-    name: string,
-    color: string,
+    name: &string,
+    color: &string,
     on: Signal<bool>,
     level: Signal<int>,
     toned: bool,
@@ -212,7 +212,7 @@ fn Instrument(
                 style = Style(font = 13, color = theme.INK, ellipsis = true, shrink = 1),
             )
         }
-        zui.Switch(on, size = zeus.Size.Sm, label = name)
+        zui.Switch(on, size = zeus.Size.Sm, label = "{{name}}")
         zeus.Box(style = Style(
             direction = Direction.Row,
             align = Align.Center,
@@ -234,7 +234,7 @@ fn Instrument(
 
 /** *One effect line: name, amount, and its dropdown when `choice`. */
 fn Effect(
-    name: string,
+    name: &string,
     amount: Signal<int>,
     off: bool,
     choice: bool,
@@ -260,7 +260,7 @@ fn Effect(
             shrink = 1,
             minWidth = 0,
         )) {
-            kit.Slider(amount, 0, 100, name, off)
+            kit.Slider(amount, 0, 100, "{{name}}", off)
         }
         Readout(fn() -> string { return kit.percent(amount.get()) })
         if choice {

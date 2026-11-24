@@ -77,7 +77,7 @@ fn empty_bhav(err: string) -> Bhav {
 }
 
 /** *Split one line on `,`. The file has no quoting. */
-fn split_commas(line: string) -> []string {
+fn split_commas(line: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
     let mut i = 0
@@ -92,7 +92,7 @@ fn split_commas(line: string) -> []string {
     return out
 }
 
-fn col(head: &[]string, name: string) -> int {
+fn col(head: &[]string, name: &string) -> int {
     let mut i = 0
     while i < head.len {
         if head[i] == name {
@@ -104,7 +104,7 @@ fn col(head: &[]string, name: string) -> int {
 }
 
 /** *`YYYY-MM-DD` as `YYYYMMDD`, or 0. */
-fn iso_day(s: string) -> int {
+fn iso_day(s: &string) -> int {
     if s.len != 10 || s[4] != 45 || s[7] != 45 {
         return 0
     }
@@ -126,7 +126,7 @@ fn iso_day(s: string) -> int {
 /** *Parse one bhavcopy for `want` (`YYYYMMDD`). A file without the header */
 /** *fields, or with a row for another trade date, is refused whole. A row */
 /** *with a bad close is kept in `bad_*` with its reason. */
-fn parse(text: string, want: int) -> Bhav {
+fn parse(text: &string, want: int) -> Bhav {
     let lines = csvx.split_lines(text)
     if lines.len == 0 {
         return empty_bhav("empty file")
@@ -141,7 +141,7 @@ fn parse(text: string, want: int) -> Bhav {
     let mut head = []string {}
     let mut h = 0
     while h < named {
-        push(head, raw_head[h])
+        push(head, "{{raw_head[h]}}")
         h = h + 1
     }
     let c_day = col(head, "TradDt")
@@ -179,7 +179,7 @@ fn parse(text: string, want: int) -> Bhav {
             i = i + 1
             continue
         }
-        let sym = f[c_sym]
+        let sym = "{{f[c_sym]}}"
         let px = validate.paise_of(f[c_close])
         if sym.len == 0 {
             push(out.bad_lines, line_no)
@@ -192,8 +192,8 @@ fn parse(text: string, want: int) -> Bhav {
         } else {
             push(out.lines, line_no)
             push(out.symbols, sym)
-            push(out.names, f[c_name])
-            push(out.isins, f[c_isin])
+            push(out.names, "{{f[c_name]}}")
+            push(out.isins, "{{f[c_isin]}}")
             push(out.closes, px)
         }
         i = i + 1

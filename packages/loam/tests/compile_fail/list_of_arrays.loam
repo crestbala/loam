@@ -1,0 +1,5 @@
+// A list of fixed arrays: each is wrapped in a struct.
+fn main() {
+    let mut v = [][2]int {}
+    push(v, [2]int { 1, 2 })
+}

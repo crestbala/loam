@@ -23,7 +23,7 @@ const RATE: int = 48000
 /** *120 BPM: a beat is half a second, a bar two. */
 const BEAT: int = 24000
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL {{what}}")
     fmt.println("phase {{store.phase.peek()}} error {{store.error.peek()}}")
     sys.exit(1)
@@ -35,19 +35,19 @@ fn frames() {
     }
 }
 
-fn shows(label: string) {
+fn shows(label: &string) {
     if !zeus.text_visible(label) {
         fail("missing '{{label}}'")
     }
 }
 
-fn hides(label: string) {
+fn hides(label: &string) {
     if zeus.text_visible(label) {
         fail("'{{label}}' is still on screen")
     }
 }
 
-fn click(label: string) {
+fn click(label: &string) {
     if zeus.engine_click_text(label) == 0 {
         fail("nothing to click labelled '{{label}}'")
     }
@@ -67,7 +67,7 @@ fn click_at(i: int) -> int {
 }
 
 /** *Clicks, and one held note per bar in a shuffled order of pitches. */
-fn write_melody(path: string) {
+fn write_melody(path: &string) {
     let notes = []int { 62, 50, 69, 57, 74, 53, 65, 60, 71, 55, 67, 48 }
     let mut samples = []int {}
     for i in 0..(notes.len * 4 * BEAT) {
@@ -84,7 +84,7 @@ fn write_melody(path: string) {
 }
 
 /** *A steady low hum, for the air bus. */
-fn write_pad(path: string) {
+fn write_pad(path: &string) {
     let mut samples = []int {}
     let f = num.midi_hz(45)
     for i in 0..(RATE * 16) {
@@ -95,7 +95,7 @@ fn write_pad(path: string) {
     }
 }
 
-fn paste(path: string) {
+fn paste(path: &string) {
     let id = zeus.engine_find_text("Paste a file path")
     if id <= 0 {
         fail("no path field")

@@ -16,7 +16,7 @@ const MAX_WIDTH: int = 100000
 /** *A browser clock can be wrong: outside this window the server's time is used. */
 const MAX_SKEW_MS: i64 = 86400000
 
-fn is_id(s: string) -> bool {
+fn is_id(s: &string) -> bool {
     if s.len != 32 {
         return false
     }
@@ -31,7 +31,7 @@ fn is_id(s: string) -> bool {
 
 /** *An id as an integer: its last 15 hex digits, which is 60 random bits, plenty to */
 /** *tell a site's visitors apart. `s` has passed `is_id`. */
-fn short_id(s: string) -> i64 {
+fn short_id(s: &string) -> i64 {
     let mut v: i64 = 0
     for i in 17..32 {
         let digit = if s[i] <= 57 { s[i] - 48 } else { s[i] - 87 }
@@ -40,7 +40,7 @@ fn short_id(s: string) -> i64 {
     return v
 }
 
-fn known_kind(k: string) -> bool {
+fn known_kind(k: &string) -> bool {
     return k == "page" || k == "leave" || k == "click" || k == "event"
 }
 
@@ -67,7 +67,7 @@ fn clean_text(s: string) -> string {
     return string_from_bytes(out)
 }
 
-fn text_at(doc: &JsonDoc, id: int, key: string) -> string {
+fn text_at(doc: &JsonDoc, id: int, key: &string) -> string {
     let f = json.field(doc.nodes, id, key, key)
     if f.ok != 1 {
         return ""
@@ -80,7 +80,7 @@ fn text_at(doc: &JsonDoc, id: int, key: string) -> string {
 }
 
 /** *The whole number at `key`, from 0 to `most`, or -1. */
-fn count_at(doc: &JsonDoc, id: int, key: string, most: int) -> int {
+fn count_at(doc: &JsonDoc, id: int, key: &string, most: int) -> int {
     let f = json.field(doc.nodes, id, key, key)
     if f.ok != 1 {
         return -1

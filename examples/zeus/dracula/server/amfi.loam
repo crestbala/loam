@@ -65,7 +65,7 @@ fn empty_sheet() -> Sheet {
     }
 }
 
-fn contains(s: string, w: string) -> bool {
+fn contains(s: &string, w: &string) -> bool {
     if w.len == 0 || w.len > s.len {
         return false
     }
@@ -89,11 +89,11 @@ fn contains(s: string, w: string) -> bool {
     return false
 }
 
-fn eq_field(a: string, b: string) -> bool {
+fn eq_field(a: &string, b: &string) -> bool {
     return a == b
 }
 
-fn find_field(cols: &[]string, name: string) -> int {
+fn find_field(cols: &[]string, name: &string) -> int {
     let mut i = 0
     while i < cols.len {
         if eq_field(cols[i], name) {
@@ -124,10 +124,10 @@ fn cell(cols: &[]string, at: int) -> string {
     if at < 0 || at >= cols.len {
         return ""
     }
-    return cols[at]
+    return "{{cols[at]}}"
 }
 
-fn digits_only(s: string) -> bool {
+fn digits_only(s: &string) -> bool {
     if s.len == 0 || s.len > 12 {
         return false
     }
@@ -154,7 +154,7 @@ fn clean_isin(s: string) -> string {
 /** *the plural header AMFI also writes is covered. Index equity funds and */
 /** *equity ETFs use a different heading and are included on purpose. Hybrid */
 /** *"Equity Savings" does not match either phrase. */
-fn equity_section(section: string) -> bool {
+fn equity_section(section: &string) -> bool {
     if contains(section, "Equity Scheme") {
         return true
     }
@@ -170,7 +170,7 @@ fn equity_section(section: string) -> bool {
 /** *`scheme`, plus plan and option when the file split them into columns. */
 /** *Empty pieces are left out, so an older file whose name already contains */
 /** *the plan is stored unchanged. */
-fn join_name(scheme: string, plan: string, option: string) -> string {
+fn join_name(scheme: string, plan: &string, option: &string) -> string {
     if plan.len == 0 && option.len == 0 {
         return scheme
     }
@@ -191,7 +191,7 @@ fn join_name(scheme: string, plan: string, option: string) -> string {
 /** *under an equity category and be a Direct plan. A history file with a */
 /** *category line uses that same equity test. One with no category line, the */
 /** *older report, keeps every new Direct plan. */
-fn track(kind: string, section: string, name: string, known: bool) -> bool {
+fn track(kind: &string, section: &string, name: &string, known: bool) -> bool {
     if known {
         return true
     }
@@ -208,7 +208,7 @@ fn track(kind: string, section: string, name: string, known: bool) -> bool {
 }
 
 /** *Walk `text`. Category lines that contain `Scheme` stick until the next one. */
-fn parse(text: string) -> Sheet {
+fn parse(text: &string) -> Sheet {
     let mut sh = empty_sheet()
     let mut section = ""
     let mut kind = ""
@@ -225,7 +225,7 @@ fn parse(text: string) -> Sheet {
     let mut li = 0
     while li < parts.len {
         let line_no = li + 1
-        let raw = parts[li]
+        let raw = &parts[li]
         let trimmed = csvx.trim(raw)
         if trimmed.len == 0 {
             li = li + 1
@@ -305,7 +305,7 @@ fn parse(text: string) -> Sheet {
         push(sh.dates, date.parse_amfi(cell(cols, date_at)))
         push(sh.navs, validate.paise_of(cell(cols, nav_at)))
         push(sh.lines, line_no)
-        push(sh.sections, section)
+        push(sh.sections, "{{section}}")
         li = li + 1
     }
     sh.kind = kind

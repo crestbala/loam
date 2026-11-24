@@ -1,0 +1,12 @@
+// A string has one owner: a hand-off moves it.
+import "std:fmt"
+
+fn keep(s: string) -> int {
+    return s.len
+}
+
+fn main() {
+    let a = "n{{1}}"
+    let n = keep(a)
+    fmt.println(n, a)
+}

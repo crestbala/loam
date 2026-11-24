@@ -14,7 +14,7 @@ import "../components/stocks.loam" as stocks
 import "../routes/stocks/[symbol]/page.loam" as stock_page
 import "../routes/stocks/page.loam" as search_page
 
-fn fail(what: string) {
+fn fail(what: &string) {
     fmt.println("FAIL", what)
     sys.exit(1)
 }

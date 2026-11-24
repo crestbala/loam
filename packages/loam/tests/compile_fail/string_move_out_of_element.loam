@@ -1,0 +1,8 @@
+// A list owns its strings: borrow an element, copy it (`"{{xs[0]}}"`) or take it.
+fn first(xs: &[]string) -> string {
+    return xs[0]
+}
+
+fn main() {
+    let s = first([]string { "a" })
+}

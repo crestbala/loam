@@ -16,7 +16,7 @@ import "zui"
 import "zeus:zeuscore/arena"
 import "zeus:zeuscore/nodes"
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if ok {
         return
     }
@@ -49,8 +49,7 @@ fn main() {
         pct_id = p.id
         let t = zeus.Text("hi", style = Style(color = "#123456", font = 20))
         text_id = t.id
-        let base = Style(paddingY = 8, paddingX = 12, background = "#000000")
-        let m = zeus.Box(style = merge(base, Style(paddingTop = 0)))
+        let m = zeus.Box(style = merge(Style(paddingY = 8, paddingX = 12, background = "#000000"), Style(paddingTop = 0)))
         merged_id = m.id
         zui.Match(arm, fn(a: int) {
             if a == 0 {

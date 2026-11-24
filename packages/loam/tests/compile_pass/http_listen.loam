@@ -9,14 +9,14 @@ import "std:net"
 import "std:str"
 import "std:sys"
 
-fn expect(good: bool, what: string) {
+fn expect(good: bool, what: &string) {
     if !good {
         fmt.println("FAIL", what)
         sys.exit(1)
     }
 }
 
-fn expect_has(hay: string, needle: string, what: string) {
+fn expect_has(hay: &string, needle: &string, what: &string) {
     if !str.contains(hay, needle) {
         fmt.println("FAIL", what, "got:", str.slice(hay, 0, 300))
         sys.exit(1)
@@ -29,7 +29,7 @@ fn dial(s: &Server) -> int {
     return fd
 }
 
-fn get(path: string) -> string {
+fn get(path: &string) -> string {
     return "GET {{path}} HTTP/1.1\r\nHost: t\r\n\r\n"
 }
 
@@ -53,7 +53,7 @@ fn reply(s: &mut Server, fd: int) -> string {
     return out
 }
 
-fn ask(s: &mut Server, path: string) -> string {
+fn ask(s: &mut Server, path: &string) -> string {
     let fd = dial(s)
     expect(net.tcp_write(fd, get(path)) > 0, "send")
     return reply(s, fd)
@@ -324,7 +324,7 @@ fn binding() {
     server_stop(&mut stop)
 }
 
-fn cookie_header(s: &mut Server, cookie: string) -> string {
+fn cookie_header(s: &mut Server, cookie: &string) -> string {
     let fd = dial(s)
     net.tcp_write(fd, "GET /who HTTP/1.1\r\nHost: t\r\nCookie: {{cookie}}\r\nX-Probe: seen\r\n\r\n")
     return reply(s, fd)

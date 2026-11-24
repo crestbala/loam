@@ -388,7 +388,7 @@ fn is_copy_except(t: int, linear: &[]string) -> bool {
         return false
     }
     let k = TYPES[t].kind
-    if k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.String || k == TK.Void {
+    if k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.Void {
         return true
     }
     // A generic body is checked with its type parameters Copy. An instance
@@ -404,8 +404,8 @@ fn is_copy_except(t: int, linear: &[]string) -> bool {
     if k == TK.Ptr {
         return TYPES[t].is_mut == 0
     }
-    // A `[]T` has one owner: it moves, and a read borrows.
-    if k == TK.Vec {
+    // A `string` and a `[]T` have one owner: they move, and a read borrows.
+    if k == TK.String || k == TK.Vec {
         return false
     }
     if k == TK.Array {
@@ -504,6 +504,26 @@ fn needs_drop(t: int) -> bool {
         }
     }
     return false
+}
+
+/** *A value that owns strings and nothing else: text, or a struct of it. */
+fn owns_only_text(t: int) -> bool {
+    if t == NO_TYPE {
+        return false
+    }
+    if TYPES[t].kind == TK.Struct {
+        let mut text = false
+        for i in 0..TYPES[t].field_types.len {
+            let f = TYPES[t].field_types[i]
+            if owns_only_text(f) {
+                text = true
+            } else if needs_drop(f) || !is_copy(f) {
+                return false
+            }
+        }
+        return text
+    }
+    return TYPES[t].kind == TK.String
 }
 
 /** *`__copy_of` can copy a `t`: scalars, strings, and lists and structs of them. */

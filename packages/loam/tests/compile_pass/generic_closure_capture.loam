@@ -20,16 +20,16 @@ fn run(f: fn() -> int) -> int {
     return f()
 }
 
-fn size_a(a: A) -> int {
+fn size_a(a: &A) -> int {
     return a.x + a.s.len
 }
 
-fn size_b(b: B) -> int {
+fn size_b(b: &B) -> int {
     return int(b.y)
 }
 
-fn cap<T>(v: T, f: fn(T) -> int) -> int {
-    return run(|| { return f(v) })
+fn cap<T>(v: T, f: fn(&T) -> int) -> int {
+    return run(|| { return f(&v) })
 }
 
 fn main() {

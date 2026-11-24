@@ -6,7 +6,7 @@ import "std:test"
 import "std:sys"
 import "../server/fetchx.loam"
 
-fn write_ok(path: string, body: string) {
+fn write_ok(path: &string, body: &string) {
     if sys.write_file(path, body) != 0 {
         test.fail("could not write {{path}}")
     }

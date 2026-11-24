@@ -149,14 +149,14 @@ fn slider_db(layer: int, s: Sound) -> f64 {
 fn labels(xs: &[]string) -> string {
     let mut parts = []string {}
     for i in 0..xs.len {
-        let x = xs[i]
+        let x = &xs[i]
         push(parts, "[{{x}}]")
     }
     return str.join(parts, "")
 }
 
 /** *`n` copies of `[from]`: `[from_0]` … `[from_{n-1}]`. */
-fn split(from: string, n: int) -> string {
+fn split(from: &string, n: int) -> string {
     if n <= 1 {
         return "[{{from}}]anull[{{from}}_0]"
     }
@@ -168,9 +168,9 @@ fn split(from: string, n: int) -> string {
 }
 
 /** *A plain sum (no normalising, no ducking) of `xs` into `[dest]`. */
-fn sum(xs: &[]string, dest: string) -> string {
+fn sum(xs: &[]string, dest: &string) -> string {
     if xs.len == 1 {
-        let x = xs[0]
+        let x = &xs[0]
         return "[{{x}}]anull[{{dest}}]"
     }
     return "{{labels(xs)}}amix=inputs={{xs.len}}:normalize=0:dropout_transition=0:duration=longest[{{dest}}]"
@@ -200,7 +200,7 @@ fn shift_stretch(semis: int, tempo: int) -> string {
     return str.join(parts, ",")
 }
 
-fn sweep(name: string, kind: string, from: f64, to: f64, sec: f64) -> string {
+fn sweep(name: &string, kind: &string, from: f64, to: f64, sec: f64) -> string {
     let steps = 16
     let mut cmds = []string {}
     for k in 0..(steps + 1) {
@@ -218,7 +218,7 @@ fn log2(x: f64) -> f64 {
 }
 
 /** *One recording loop, from `[from]` to `[lp{i}]`. */
-fn loop_line(sc: &Score, i: int, from: string, src_mono: bool) -> string {
+fn loop_line(sc: &Score, i: int, from: &string, src_mono: bool) -> string {
     let unit = sc.lp_unit[i]
     let reps = sc.lp_reps[i]
     let len = unit * reps
@@ -600,8 +600,8 @@ fn groove_for(sc: &Score, g0: &Groove, layer: int, variant: int, part: int) -> G
 /** *`unit` samples long. Returns the head of the chain. */
 fn voice_src(
     gr: &mut Graph,
-    dir: string,
-    name: string,
+    dir: &string,
+    name: &string,
     layer: int,
     variant: int,
     part: int,
@@ -610,7 +610,7 @@ fn voice_src(
 ) -> string {
     let k = gr.inputs.len
     let path = "{{dir}}/voices/{{name}}.wav"
-    push(gr.inputs, path)
+    push(gr.inputs, "{{path}}")
     push(gr.voice_path, path)
     push(gr.voice_layer, layer)
     push(gr.voice_variant, variant)
@@ -624,7 +624,7 @@ fn voice_src(
 fn generator(
     lines: &mut []string,
     gr: &mut Graph,
-    dir: string,
+    dir: &string,
     sc: &Score,
     s: Sound,
     g0: &Groove,
@@ -784,7 +784,7 @@ fn voice_samples(sc: &Score, s: Sound, gr: &Graph, k: int) -> []f64 {
 /** */
 /** *A take has dozens of voices and each costs up to a second, so a UI */
 /** *thread must not call this: it walks `render_voice` one tick at a time. */
-fn render_voices(sc: &Score, s: Sound, gr: &Graph, dir: string) -> int {
+fn render_voices(sc: &Score, s: Sound, gr: &Graph, dir: &string) -> int {
     let mut failed = 0
     for k in 0..gr.voice_path.len {
         if render_voice(sc, s, gr, dir, k) != 0 {
@@ -795,7 +795,7 @@ fn render_voices(sc: &Score, s: Sound, gr: &Graph, dir: string) -> int {
 }
 
 /** *Render voice `k` of `gr` to its WAV. `0` when it was written. */
-fn render_voice(sc: &Score, s: Sound, gr: &Graph, dir: string, k: int) -> int {
+fn render_voice(sc: &Score, s: Sound, gr: &Graph, dir: &string, k: int) -> int {
     if k == 0 {
         sys.mkdir("{{dir}}/voices")
     }
@@ -817,7 +817,7 @@ fn empty() -> Graph {
 }
 
 /** *One synth part from copy `[from]` of its generator to `[sy{i}]`. */
-fn part_line(sc: &Score, s: Sound, i: int, from: string) -> string {
+fn part_line(sc: &Score, s: Sound, i: int, from: &string) -> string {
     let layer = sc.sy_layer[i]
     let unit = unit_of(sc, layer, i)
     let len = sc.sy_bars[i] * sc.bar_s
@@ -842,7 +842,7 @@ fn part_line(sc: &Score, s: Sound, i: int, from: string) -> string {
 }
 
 /** *A bus: its members summed, then `fx` (may be empty), to `[dest]`. */
-fn bus(lines: &mut []string, members: []string, dest: string, chain: string) -> bool {
+fn bus(lines: &mut []string, members: []string, dest: &string, chain: &string) -> bool {
     if members.len == 0 {
         return false
     }
@@ -859,7 +859,7 @@ fn joined_fx(xs: []string) -> string {
     let mut parts = []string {}
     for i in 0..xs.len {
         if xs[i].len > 0 {
-            push(parts, xs[i])
+            push(parts, "{{xs[i]}}")
         }
     }
     return str.join(parts, ",")
@@ -874,16 +874,16 @@ fn build(
     paths: []string,
     splits: []string,
     mono: &[]bool,
-    dir: string
+    dir: &string
 ) -> Graph {
     let mut lines = []string {}
     let mut inputs = []string {}
     let mut loop_in = []int {}
     for i in 0..sc.lp_src.len {
         let si = sc.lp_src[i]
-        let mut p = paths[si]
+        let mut p = "{{paths[si]}}"
         if sc.lp_split[i] == 1 && si < splits.len && splits[si].len > 0 {
-            p = splits[si]
+            p = "{{splits[si]}}"
         }
         let mut at = -1
         for k in 0..inputs.len {
@@ -1066,7 +1066,7 @@ fn build(
     let mut key_at = 0
     if has_b {
         if pump {
-            let key = keys_out[key_at]
+            let key = &keys_out[key_at]
             key_at = key_at + 1
             push(
                 lines,
@@ -1080,7 +1080,7 @@ fn build(
     if has_p {
         let mut src_label = "bp"
         if pump {
-            let key = keys_out[key_at]
+            let key = &keys_out[key_at]
             key_at = key_at + 1
             push(
                 lines,
@@ -1099,7 +1099,7 @@ fn build(
     let melodic_names = []string { "bq", "bl" }
     for m in 0..2 {
         if melodic[m] {
-            let nm = melodic_names[m]
+            let nm = &melodic_names[m]
             let n = 1 + (if echo_on { 1 } else { 0 }) + (if verb_on { 1 } else { 0 })
             push(lines, split(nm, n))
             push(mix, "{{nm}}_0")
@@ -1125,7 +1125,7 @@ fn build(
         push(lines, sum(echo_in, "echo_in"))
         let el = fx.echo_lines("echo_in", "echo", s.echo, s.echo_time, sc.bpm_c)
         for i in 0..el.len {
-            push(lines, el[i])
+            push(lines, "{{el[i]}}")
         }
         push(mix, "echo")
     }
@@ -1133,7 +1133,7 @@ fn build(
         push(lines, sum(verb_in, "verb_in"))
         let vl = fx.reverb_lines("verb_in", "verb", s.reverb, s.space)
         for i in 0..vl.len {
-            push(lines, vl[i])
+            push(lines, "{{vl[i]}}")
         }
         push(mix, "verb")
     }

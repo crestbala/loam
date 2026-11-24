@@ -18,8 +18,8 @@ struct Node {
     id: int,
 }
 
-/** *Opaque reactive cell. Copy handle (`id`). `T` must be Copy (`int`, */
-/** *`string`, `float`, `bool`, `[]U` when `U` is Copy, or a Copy struct). */
+/** *Opaque reactive cell. Copy handle (`id`). The cell owns its `T`: a Copy one */
+/** *is read by value, any other (a `string`, a `[]U`) in place through a `&T`. */
 /** */
 /** *``` */
 /** *let n = zeus.signal(0) */

@@ -14,11 +14,11 @@ struct CardStyle {
     radius: int = 8,
 }
 
-fn Tab(label: string, sel: bool) -> Node {
+fn Tab(label: &string, sel: bool) -> Node {
     return zeus.Text(label, style = Style(color = if sel { ACCENT } else { MUTED }))
 }
 
-fn Card(style: CardStyle, compact: bool) -> Node {
+fn Card(style: &CardStyle, compact: bool) -> Node {
     return zeus.Box(
         style = Style(direction = if compact { Direction.Row } else { Direction.Column },
                       gap = Space.Sm,

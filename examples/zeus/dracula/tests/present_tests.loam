@@ -121,7 +121,7 @@ fn trend_line_names_the_rule_and_the_nav_it_saw() {
     test.assert_eq_str(present.trend_line(bars(up), 200, 1), not_ready)
 }
 
-fn has(s: string, part: string) -> bool {
+fn has(s: &string, part: &string) -> bool {
     if part.len == 0 || part.len > s.len {
         return false
     }

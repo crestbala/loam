@@ -10,7 +10,7 @@ import "zeus:router"
 
 let mut log: []string = []string {}
 
-fn eq(a: string, b: string) -> bool {
+fn eq(a: &string, b: &string) -> bool {
     if a.len != b.len {
         return false
     }
@@ -24,7 +24,7 @@ fn eq(a: string, b: string) -> bool {
     return true
 }
 
-fn cat(a: string, b: string) -> string {
+fn cat(a: &string, b: &string) -> string {
     let mut out = []int {}
     let mut i = 0
     while i < a.len {
@@ -39,7 +39,7 @@ fn cat(a: string, b: string) -> string {
     return string_from_bytes(out)
 }
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if !ok {
         fmt.println("FAIL", what)
         sys.exit(1)

@@ -77,7 +77,7 @@ fn Bar(sig: Signal<int>) -> Node {
     }
 }
 
-fn Header(title: string, chip: string) -> Node {
+fn Header(title: &string, chip: &string) -> Node {
     return zui.Row(Space.Md) {
         zeus.Box(style = Style(width = px(8), height = px(24), radius = 4, background = zeus.ink()))
         zeus.Text(title, style = Style(font = spacing.FONT_TITLE, color = zeus.ink()))
@@ -295,8 +295,8 @@ fn Dialog(open: Signal<bool>) -> Node {
 /** *Page built once from RPC results. `chip` is the host label */
 /** *(Canvas2D / iOS / macOS / Android). Call from `zeus.App`. */
 fn Screen(
-    title: string,
-    chip: string,
+    title: &string,
+    chip: &string,
     users: string,
     jobs: string,
     uptime: string,

@@ -21,7 +21,7 @@ fn main() {
             zeus.Text("{{v}}")
         }
         for i in 0..rows.len {
-            let a = rows[i].a
+            let a = &rows[i].a
             zeus.Text(a)
         }
         zeus.Box(visible = open.get() != 0) {

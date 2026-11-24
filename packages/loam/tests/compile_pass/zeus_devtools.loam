@@ -7,14 +7,14 @@ import "zeus"
 import "zui"
 import "zeus:devtools"
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if !ok {
         fmt.println("FAIL", what)
         sys.exit(1)
     }
 }
 
-fn has(hay: string, needle: string) -> int {
+fn has(hay: &string, needle: &string) -> int {
     if needle.len == 0 {
         return 1
     }
@@ -40,7 +40,7 @@ fn has(hay: string, needle: string) -> int {
     return 0
 }
 
-fn has_any(lines: &[]string, needle: string) -> int {
+fn has_any(lines: &[]string, needle: &string) -> int {
     let mut i = 0
     while i < lines.len {
         if has(lines[i], needle) == 1 {

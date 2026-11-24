@@ -23,7 +23,7 @@ fn available() -> bool {
 }
 
 /** *A fresh output path under `$TMPDIR` (or `/tmp`): `<dir>/<prefix>-<stamp>.mp4`. */
-fn temp_out(prefix: string, stamp: int) -> string {
+fn temp_out(prefix: &string, stamp: int) -> string {
     let mut tmp = sys.env("TMPDIR")
     if tmp == "" {
         tmp = "/tmp"
@@ -33,7 +33,7 @@ fn temp_out(prefix: string, stamp: int) -> string {
 
 /** *The `sh` job that writes `out` from `src`: copy first, re-encode only if */
 /** *the copy is refused, then touch the marker. */
-fn command(src: string, out: string) -> string {
+fn command(src: &string, out: &string) -> string {
     let q = str.shell_quote(src)
     let o = str.shell_quote(out)
     let maps = "-map 0:v:0? -map 0:a:0?"
@@ -43,13 +43,13 @@ fn command(src: string, out: string) -> string {
 }
 
 /** *Start converting `src` into `out` in the background. */
-fn start(src: string, out: string) {
+fn start(src: &string, out: &string) {
     sys.exec("sh -c {{str.shell_quote(command(src, out))}} >/dev/null 2>&1 &")
 }
 
 /** *`DONE`, `FAILED` or `PENDING` for the job writing `out`. A finished job's */
 /** *marker is removed, so each outcome is reported once. */
-fn check(out: string) -> int {
+fn check(out: &string) -> int {
     if sys.exists("{{out}}.done") == 1 {
         sys.remove_path("{{out}}.done")
         return DONE

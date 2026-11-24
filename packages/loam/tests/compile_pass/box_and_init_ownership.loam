@@ -163,7 +163,9 @@ fn borrowed_temporaries() -> int {
         total = total + len_ints(&Slot { v: mk_ints(3), tag: "q" }.v)
         total = total + read_int(&*Box::new(i)) + read_int(Box::new(i))
         total = total + len_ints(Box::new(mk_ints(i))) + len_ints(&*Box::new(mk_ints(i + 1)))
-        total = total + call_ref(&fn() -> int { return tag.len }) + call_ref(fn() -> int { return tag.len + 1 })
+        let a = "{{tag}}"
+        let b = "{{tag}}"
+        total = total + call_ref(&fn() -> int { return a.len }) + call_ref(fn() -> int { return b.len + 1 })
     }
     return total
 }
@@ -175,10 +177,10 @@ fn main() {
     let names = mk_names(3)
     fmt.println("{{names.len}} {{names[0]}} {{names[2]}}")
 
-    // A named local boxed, then still used.
+    // A named local moves into its box.
     let local = Node { v: 7, name: "local{{b.v}}" }
     let bl = Box::new(local)
-    fmt.println("{{bl.name}} {{local.name}}")
+    fmt.println("{{bl.name}} {{bl.v}}")
 
     let l = chain(3)
     if l.tag == OptionTag.Some {

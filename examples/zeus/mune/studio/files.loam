@@ -72,7 +72,7 @@ fn export_dir() -> string {
 
 /** *A file name from the listener's title: no slashes or colons, no leading */
 /** *dot, at most 80 bytes. */
-fn safe_name(title: string) -> string {
+fn safe_name(title: &string) -> string {
     let t = str.trim(title)
     let mut b = []int {}
     for i in 0..t.len {
@@ -94,7 +94,7 @@ fn safe_name(title: string) -> string {
 }
 
 /** *`dir/name.ext`, or `dir/name 2.ext`, … — never an existing file. */
-fn unique_path(dir: string, name: string, ext: string) -> string {
+fn unique_path(dir: &string, name: &string, ext: &string) -> string {
     let first = "{{dir}}/{{name}}.{{ext}}"
     if sys.exists(first) != 1 {
         return first
@@ -111,7 +111,7 @@ fn unique_path(dir: string, name: string, ext: string) -> string {
 }
 
 /** *Show `path` selected in Finder (or open the folder). */
-fn reveal(path: string) {
+fn reveal(path: &string) {
     if sys.target() != "native" || path.len == 0 {
         return
     }
@@ -125,13 +125,13 @@ fn reveal(path: string) {
 
 /** *`~/Documents/Mune/x.wav` → `~/Documents/Mune/x.wav` with the home folder */
 /** *written as `~`, for the screen. */
-fn short(path: string) -> string {
+fn short(path: &string) -> string {
     let home = sys.env("HOME")
     if home.len > 0 && str.starts_with(path, home) {
         let rest = str.slice(path, home.len, path.len)
         return "~{{rest}}"
     }
-    return path
+    return "{{path}}"
 }
 
 fn base_name(path: string) -> string {

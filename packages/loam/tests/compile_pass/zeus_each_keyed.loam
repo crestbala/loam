@@ -8,7 +8,7 @@ import "std:sys"
 import "zeus"
 import "zui"
 
-fn must(ok: bool, what: string) {
+fn must(ok: bool, what: &string) {
     if ok {
         return
     }
@@ -65,9 +65,9 @@ fn main() {
     let p0 = zui.each_patched()
     // The unchanged items keep their values (equal by value, so writing them
     // again is not a change: only `eggs` is patched).
-    let kept0 = todos.peek()[0]
-    let kept2 = todos.peek()[2]
-    todos.set([]Todo { kept0, Todo { id: 2, title: "EGGS" }, kept2 })
+    let kept0 = "{{todos.peek()[0].title}}"
+    let kept2 = "{{todos.peek()[2].title}}"
+    todos.set([]Todo { Todo { id: 1, title: kept0 }, Todo { id: 2, title: "EGGS" }, Todo { id: 3, title: kept2 } })
     frame()
     must(builds == 3, "a changed item does not rebuild its row")
     must(zui.each_patched() == p0 + 1, "it is patched in place")

@@ -26,20 +26,27 @@ struct Auth {
     secure_cookie: bool,
 }
 
-fn configured(a: Auth) -> bool {
+fn copy(a: &Auth) -> Auth {
+    return Auth {
+        email: "{{a.email}}", password_hash: "{{a.password_hash}}", session_secret: "{{a.session_secret}}",
+        secure_cookie: a.secure_cookie,
+    }
+}
+
+fn configured(a: &Auth) -> bool {
     return a.email.len > 0 && a.password_hash.len > 0 && a.session_secret.len >= 32 &&
         a.session_secret.len <= 64
 }
 
-fn normal_email(s: string) -> string {
+fn normal_email(s: &string) -> string {
     return str.to_lower(str.trim(s))
 }
 
-fn sign(a: Auth, expires: string) -> string {
+fn sign(a: &Auth, expires: &string) -> string {
     return crypto.mac_hex(a.session_secret, "vault-session:{{expires}}")
 }
 
-fn issue(a: Auth, now: i64) -> bool {
+fn issue(a: &Auth, now: i64) -> bool {
     let expires = "{{now + SESSION_MS}}"
     let tag = sign(a, expires)
     return http.set_cookie(
@@ -54,7 +61,7 @@ fn issue(a: Auth, now: i64) -> bool {
     )
 }
 
-fn parse_ms(s: string) -> i64 {
+fn parse_ms(s: &string) -> i64 {
     if s.len == 0 || s.len > 18 {
         return i64(-1)
     }
@@ -69,7 +76,7 @@ fn parse_ms(s: string) -> i64 {
 }
 
 /** *Whether `cookie` is a session this server signed that has not expired. */
-fn session_ok(a: Auth, cookie: string, now: i64) -> bool {
+fn session_ok(a: &Auth, cookie: &string, now: i64) -> bool {
     if !configured(a) {
         return false
     }
@@ -82,12 +89,12 @@ fn session_ok(a: Auth, cookie: string, now: i64) -> bool {
     return crypto.equal(tag, sign(a, expires)) && parse_ms(expires) > now
 }
 
-fn signed_in(a: Auth, now: i64) -> bool {
+fn signed_in(a: &Auth, now: i64) -> bool {
     return session_ok(a, http.req_cookie(COOKIE), now)
 }
 
 /** *Check an attempt. Returns an `api` status, and sets the cookie on success. */
-fn login(a: Auth, req: LoginReq, now: i64) -> int {
+fn login(a: &Auth, req: &LoginReq, now: i64) -> int {
     if !configured(a) {
         return api.UNAVAILABLE
     }
@@ -110,7 +117,7 @@ fn login(a: Auth, req: LoginReq, now: i64) -> int {
 }
 
 /** *Clear the cookie, with the attributes it was set with. */
-fn logout(a: Auth) -> int {
+fn logout(a: &Auth) -> int {
     let cleared = http.set_cookie(
         COOKIE,
         "",

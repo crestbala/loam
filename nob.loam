@@ -2772,13 +2772,13 @@ fn ig_android_project() {
 /** *plain build must show 0 leaks under `leaks --atExit`. */
 fn ig_ownership_asan() {
     mark("ownership asan")
-    let names = []string { "box_and_init_ownership", "moves_of_parts", "string_borrow" }
+    let names = []string { "box_and_init_ownership", "moves_of_parts", "string_borrow", "string_global_moves", "c_string_moves", "array_owning_elements" }
     for i in 0..names.len {
         if !ownership_asan_case(names[i]) {
             return
         }
     }
-    ok("ownership asan (Box contents, module-let temporaries, parts that move, borrowed strings: ASan clean, no leaks)")
+    ok("ownership asan (Box contents, module-let temporaries, parts that move, borrowed and moved strings, strings into C, arrays that own: ASan clean, no leaks)")
 }
 
 /** *One fixture of the stanza: its output, no ASan report, no leak. */

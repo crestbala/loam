@@ -34,7 +34,7 @@ fn clamp_days(days: int) -> int {
     return if days > MAX_DAYS { MAX_DAYS } else { days }
 }
 
-fn prepared(db: Db, sql: string, since: i64, st: &mut Stmt) -> Result<bool> {
+fn prepared(db: Db, sql: &string, since: i64, st: &mut Stmt) -> Result<bool> {
     sqlite.prepare(db, sql, st)?
     return sqlite.bind_i64(*st, 1, since)
 }
@@ -143,7 +143,7 @@ fn read_pages(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
 }
 
 /** *Rows of a name and a count, into `names` and `counts`. */
-fn read_ranked(db: Db, since: i64, sql: string, names: &mut []string, counts: &mut []int) -> Result<bool> {
+fn read_ranked(db: Db, since: i64, sql: &string, names: &mut []string, counts: &mut []int) -> Result<bool> {
     let mut st = Stmt {}
     prepared(db, sql, since, &mut st)?
     let mut more = st.step()

@@ -23,7 +23,7 @@ import "app.loam" as server
 import "auth.loam" as auth
 import "db.loam" as db
 
-fn text_int(s: string, fallback: int) -> int {
+fn text_int(s: &string, fallback: int) -> int {
     if s.len == 0 || s.len > 5 {
         return fallback
     }

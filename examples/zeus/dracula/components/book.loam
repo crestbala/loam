@@ -168,12 +168,12 @@ fn publish_scheme_view() {
     }
     scheme_view.set(SchemeView {
         state: focus_state(),
-        code: focus_code,
-        name: scheme_name,
-        status: scheme_line,
-        gap: scheme_gap,
+        code: "{{focus_code}}",
+        name: "{{scheme_name}}",
+        status: "{{scheme_line}}",
+        gap: "{{scheme_gap}}",
         gap_open: gap_open(),
-        dormant: scheme_dormant,
+        dormant: "{{scheme_dormant}}",
         watching: watching(focus_code),
         decimals: nav_decimals,
     })
@@ -237,7 +237,7 @@ fn publish_lists() {
     let mut hits = []FundHit {}
     for i in 0..hit_count() {
         let code = hit_code(i)
-        push(hits, FundHit { code: code, cells: hit_cells(i), watching: watching(code) })
+        push(hits, FundHit { code: "{{code}}", cells: hit_cells(i), watching: watching(code) })
     }
     search_view.set(FundSearch {
         state: search_status(),
@@ -259,7 +259,7 @@ fn publish_lists() {
 
 /** *Remove `code` from the watchlist (by code, so a row that moved still */
 /** *removes itself). */
-fn remove_code(code: string) {
+fn remove_code(code: &string) {
     let at = find_str(watch_codes, code)
     if at >= 0 {
         remove_at(at)
@@ -270,7 +270,7 @@ fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < xs.len {
-        push(out, xs[i])
+        push(out, "{{xs[i]}}")
         i = i + 1
     }
     return out
@@ -305,7 +305,7 @@ fn search_tick() {
     if q == asked_query {
         return
     }
-    asked_query = q
+    asked_query = "{{q}}"
     if q.len == 0 {
         search_state = 0
         clear_hits()
@@ -314,7 +314,7 @@ fn search_tick() {
     }
     search_state = 1
     bump_search()
-    let req = CatalogReq { query: q, offset: 0, limit: search_page() }
+    let req = CatalogReq { query: "{{q}}", offset: 0, limit: search_page() }
     http.client().call_async(api.catalog_rpc(), api.encode_CatalogReq(req), fn(raw) {
         got_catalog(q, raw)
     })
@@ -324,7 +324,7 @@ fn search_page() -> int {
     return 12
 }
 
-fn got_catalog(q: string, raw: string) {
+fn got_catalog(q: &string, raw: &string) {
     if q != asked_query {
         return
     }
@@ -358,7 +358,7 @@ fn search_retry() {
 }
 
 fn search_query() -> string {
-    return asked_query
+    return "{{asked_query}}"
 }
 
 /** *`0` no query, `1` asking, `2` answered, `3` the server did not answer. */
@@ -378,7 +378,7 @@ fn hit_code(i: int) -> string {
     if i < 0 || i >= hit_codes.len {
         return ""
     }
-    return hit_codes[i]
+    return "{{hit_codes[i]}}"
 }
 
 /** *Scheme, code, last NAV, as of, and a dormant mark. */
@@ -387,8 +387,8 @@ fn hit_cells(i: int) -> []string {
     if i < 0 || i >= hit_codes.len {
         return row
     }
-    push(row, hit_names[i])
-    push(row, hit_codes[i])
+    push(row, "{{hit_names[i]}}")
+    push(row, "{{hit_codes[i]}}")
     let mut nav = ""
     if i < hit_navs.len {
         let p = present.parse_i64(hit_navs[i])
@@ -408,7 +408,7 @@ fn hit_cells(i: int) -> []string {
     return row
 }
 
-fn watching(code: string) -> bool {
+fn watching(code: &string) -> bool {
     return find_str(watch_codes, code) >= 0
 }
 
@@ -428,7 +428,7 @@ fn put_int(xs: &mut []int, i: int, v: int) {
     xs[i] = v
 }
 
-fn find_str(xs: &[]string, s: string) -> int {
+fn find_str(xs: &[]string, s: &string) -> int {
     let mut i = 0
     while i < xs.len {
         if xs[i] == s {
@@ -444,7 +444,7 @@ fn drop_at(xs: &[]string, i: int) -> []string {
     let mut k = 0
     while k < xs.len {
         if k != i {
-            push(out, xs[k])
+            push(out, "{{xs[k]}}")
         }
         k = k + 1
     }
@@ -466,7 +466,7 @@ fn blank_cache(code: string) {
     push(cache_dormant, 0)
 }
 
-fn fetch_state(code: string) -> int {
+fn fetch_state(code: &string) -> int {
     let at = find_str(cache_codes, code)
     if at < 0 || at >= cache_found.len {
         return 0
@@ -474,19 +474,19 @@ fn fetch_state(code: string) -> int {
     return cache_found[at]
 }
 
-fn ensure_cache(code: string) {
+fn ensure_cache(code: &string) {
     if !present.digits(code) {
         return
     }
     if find_str(cache_codes, code) >= 0 {
         return
     }
-    blank_cache(code)
-    ask_scheme(code)
+    blank_cache("{{code}}")
+    ask_scheme("{{code}}")
 }
 
 fn ask_scheme(code: string) {
-    http.client().call_async(api.scheme_rpc(), api.encode_SchemeReq(SchemeReq { code: code }), fn(
+    http.client().call_async(api.scheme_rpc(), api.encode_SchemeReq(SchemeReq { code: "{{code}}" }), fn(
         raw
     ) {
         if raw.len == 0 {
@@ -497,7 +497,7 @@ fn ask_scheme(code: string) {
     })
 }
 
-fn server_down(code: string) {
+fn server_down(code: &string) {
     let at = find_str(cache_codes, code)
     if at < 0 {
         return
@@ -516,7 +516,7 @@ fn retry() {
     while i < cache_codes.len {
         if i < cache_found.len && cache_found[i] == 3 {
             put_int(&mut cache_found, i, 0)
-            ask_scheme(cache_codes[i])
+            ask_scheme("{{cache_codes[i]}}")
         }
         i = i + 1
     }
@@ -534,7 +534,7 @@ fn got_scheme(reply: &SchemeResp) {
     if at < 0 {
         return
     }
-    put_str(&mut cache_names, at, reply.name)
+    put_str(&mut cache_names, at, "{{reply.name}}")
     put_int(&mut cache_ack, at, reply.gap_ack)
     put_int(&mut cache_gap, at, reply.gap_from)
     put_int(&mut cache_dormant, at, reply.dormant)
@@ -554,23 +554,17 @@ fn got_scheme(reply: &SchemeResp) {
     }
 }
 
-fn series_for(code: string) -> NavSeries {
+fn series_for(code: &string) -> NavSeries {
     let at = find_str(cache_codes, code)
     if at < 0 {
-        return series.build(code, []int {}, []i64 {})
+        return series.build("{{code}}", []int {}, []i64 {})
     }
-    let mut dates_text = ""
-    let mut navs_text = ""
-    if at < cache_dates.len {
-        dates_text = cache_dates[at]
-    }
-    if at < cache_navs.len {
-        navs_text = cache_navs[at]
-    }
-    return present.nav_series(code, dates_text, navs_text)
+    let dates_text = if at < cache_dates.len { &cache_dates[at] } else { &"" }
+    let navs_text = if at < cache_navs.len { &cache_navs[at] } else { &"" }
+    return present.nav_series("{{code}}", dates_text, navs_text)
 }
 
-fn ack_for(code: string) -> int {
+fn ack_for(code: &string) -> int {
     let at = find_str(cache_codes, code)
     if at < 0 || at >= cache_ack.len {
         return 0
@@ -578,12 +572,12 @@ fn ack_for(code: string) -> int {
     return cache_ack[at]
 }
 
-fn name_for(code: string) -> string {
+fn name_for(code: &string) -> string {
     let at = find_str(cache_codes, code)
     if at < 0 || at >= cache_names.len {
         return ""
     }
-    return cache_names[at]
+    return "{{cache_names[at]}}"
 }
 
 fn state_word(st: int) -> string {
@@ -607,7 +601,7 @@ fn rerank() {
     let mut states = []string {}
     let mut i = 0
     while i < n {
-        let code = watch_codes[i]
+        let code = &watch_codes[i]
         let st = fetch_state(code)
         if st != 1 {
             push(score, f64(0))
@@ -635,9 +629,9 @@ fn rerank() {
     let mut k = 0
     while k < order.len {
         let at = order[k]
-        push(codes, watch_codes[at])
-        push(out_moms, moms[at])
-        push(out_states, states[at])
+        push(codes, "{{watch_codes[at]}}")
+        push(out_moms, "{{moms[at]}}")
+        push(out_states, "{{states[at]}}")
         k = k + 1
     }
     rank_codes = codes
@@ -660,7 +654,7 @@ fn set_lists(chart: ChartData, stats: []string, signals: []string) {
     scheme_signals.set(signals)
 }
 
-fn publish_scheme(code: string) {
+fn publish_scheme(code: &string) {
     if code != focus_code {
         return
     }
@@ -736,7 +730,7 @@ fn range_tick() {
     if which == focus_range || focus_ready == 0 {
         return
     }
-    publish_scheme(focus_code)
+    publish_scheme("{{focus_code}}")
 }
 
 fn clear_focus_view() {
@@ -748,12 +742,12 @@ fn clear_focus_view() {
 }
 
 /** *The scheme page. Fetches `code` without adding it to the watchlist. */
-fn focus(code: string) {
+fn focus(code: &string) {
     if gen.id == 0 || code.len == 0 {
         return
     }
     if focus_code != code {
-        focus_code = code
+        focus_code = "{{code}}"
         focus_ready = 0
         clear_focus_view()
         bump_scheme()
@@ -776,7 +770,7 @@ fn watch_code(i: int) -> string {
     if i < 0 || i >= watch_codes.len {
         return ""
     }
-    return watch_codes[i]
+    return "{{watch_codes[i]}}"
 }
 
 fn first_watch() -> string {
@@ -790,10 +784,10 @@ fn holding_row(i: int) -> []string {
     let st = fetch_state(code)
     let mut name = name_for(code)
     if name.len == 0 {
-        name = code
+        name = "{{code}}"
     }
     push(row, name)
-    push(row, code)
+    push(row, "{{code}}")
     if st == 1 {
         let s = series_for(code)
         push(row, present.last_price(s))
@@ -815,7 +809,7 @@ fn rank_code(i: int) -> string {
     if i < 0 || i >= rank_codes.len {
         return ""
     }
-    return rank_codes[i]
+    return "{{rank_codes[i]}}"
 }
 
 /** *Rank, scheme, code, 12-month momentum, status. A scheme in warm-up has */
@@ -825,7 +819,7 @@ fn rank_cells(i: int) -> []string {
     if i < 0 || i >= rank_codes.len {
         return row
     }
-    let code = rank_codes[i]
+    let code = "{{rank_codes[i]}}"
     if rank_moms[i].len > 0 {
         let place = i + 1
         push(row, "{{place}}")
@@ -834,12 +828,12 @@ fn rank_cells(i: int) -> []string {
     }
     let mut name = name_for(code)
     if name.len == 0 {
-        name = code
+        name = "{{code}}"
     }
     push(row, name)
     push(row, code)
-    push(row, rank_moms[i])
-    push(row, rank_states[i])
+    push(row, "{{rank_moms[i]}}")
+    push(row, "{{rank_states[i]}}")
     return row
 }
 
@@ -861,7 +855,7 @@ fn add_watch(code: string) {
     if find_str(watch_codes, code) >= 0 {
         return
     }
-    push(watch_codes, code)
+    push(watch_codes, "{{code}}")
     save_watch()
     ensure_cache(code)
     rerank()
@@ -900,7 +894,7 @@ fn ensure(code: string) {
     ensure_cache(code)
 }
 
-fn loaded(code: string) -> bool {
+fn loaded(code: &string) -> bool {
     if fetch_state(code) != 1 {
         return false
     }
@@ -908,19 +902,19 @@ fn loaded(code: string) -> bool {
 }
 
 fn scheme_title() -> string {
-    return scheme_name
+    return "{{scheme_name}}"
 }
 
 fn scheme_status() -> string {
-    return scheme_line
+    return "{{scheme_line}}"
 }
 
 fn scheme_gap_text() -> string {
-    return scheme_gap
+    return "{{scheme_gap}}"
 }
 
 fn scheme_dormant_text() -> string {
-    return scheme_dormant
+    return "{{scheme_dormant}}"
 }
 
 fn chart_decimals() -> int {
@@ -935,7 +929,7 @@ fn focus_state() -> int {
 }
 
 fn focused() -> string {
-    return focus_code
+    return "{{focus_code}}"
 }
 
 fn gap_open() -> bool {
@@ -953,11 +947,11 @@ fn gap_open() -> bool {
 }
 
 fn acknowledge() {
-    let code = focus_code
+    let code = "{{focus_code}}"
     if gen.id == 0 || code.len == 0 {
         return
     }
-    http.client().call_async(api.ack_rpc(), api.encode_AckReq(AckReq { code: code }), fn(raw) {
+    http.client().call_async(api.ack_rpc(), api.encode_AckReq(AckReq { code: "{{code}}" }), fn(raw) {
         let reply = api.decode_AckResp(raw)
         if reply.ok == 0 {
             return
@@ -992,7 +986,7 @@ fn start() {
     watch_codes = present.split_ws(kv.get(kv.open("dracula"), "watch"))
     let mut i = 0
     while i < watch_codes.len {
-        ensure_cache(watch_codes[i])
+        ensure_cache("{{watch_codes[i]}}")
         i = i + 1
     }
     rerank()

@@ -45,7 +45,7 @@ fn PlayerBar() -> Node {
                         if l.len == 0 {
                             return "No piece yet"
                         }
-                        return l
+                        return "{{l}}"
                     },
                     style = Style(font = 13, color = theme.INK, grow = 1, ellipsis = true),
                 )
@@ -278,10 +278,10 @@ fn StatusLine() -> Node {
             zeus.Text(
                 fn() -> string {
                     if store.error.get().len > 0 {
-                        return store.error.get()
+                        return "{{store.error.get()}}"
                     }
                     if store.notice.get().len > 0 {
-                        return store.notice.get()
+                        return "{{store.notice.get()}}"
                     }
                     if store.saved.get().len > 0 {
                         return "Saved to {{files.short(store.saved.get())}}"

@@ -32,7 +32,7 @@ fn is_space(c: int) -> bool {
 }
 
 /** *The query as lowercase words. */
-fn words(q: string) -> []string {
+fn words(q: &string) -> []string {
     let mut out = []string {}
     let mut i = 0
     while i < q.len {
@@ -50,7 +50,7 @@ fn words(q: string) -> []string {
     return out
 }
 
-fn has_at(hay: string, at: int, needle: string) -> bool {
+fn has_at(hay: &string, at: int, needle: &string) -> bool {
     if at + needle.len > hay.len {
         return false
     }
@@ -65,7 +65,7 @@ fn has_at(hay: string, at: int, needle: string) -> bool {
 }
 
 /** *`needle` is already lowercase. */
-fn contains(hay: string, needle: string) -> bool {
+fn contains(hay: &string, needle: &string) -> bool {
     if needle.len == 0 {
         return true
     }
@@ -80,14 +80,14 @@ fn contains(hay: string, needle: string) -> bool {
 }
 
 /** *`a` case-folded equals `w`, which is already lowercase. */
-fn fold_eq(a: string, w: string) -> bool {
+fn fold_eq(a: &string, w: &string) -> bool {
     return a.len == w.len && has_at(a, 0, w)
 }
 
-fn hit(code: string, name: string, ws: &[]string) -> bool {
+fn hit(code: &string, name: &string, ws: &[]string) -> bool {
     let mut i = 0
     while i < ws.len {
-        let w = ws[i]
+        let w = &ws[i]
         if !has_at(code, 0, w) && !contains(name, w) {
             return false
         }
@@ -98,21 +98,21 @@ fn hit(code: string, name: string, ws: &[]string) -> bool {
 
 /** *Catalog rows that match `query`, best first. An empty query is every */
 /** *row in catalog order. */
-fn search(cat: &Catalog, query: string) -> []int {
+fn search(cat: &Catalog, query: &string) -> []int {
     return search_rows(cat.codes, cat.names, query)
 }
 
 /** *`search` over parallel code and name columns. A stock symbol is a code: */
 /** *`rel` finds `RELIANCE` by its start, `M&M` by itself. */
-fn search_rows(codes: &[]string, names: &[]string, query: string) -> []int {
+fn search_rows(codes: &[]string, names: &[]string, query: &string) -> []int {
     let ws = words(query)
     let mut exact = []int {}
     let mut lead = []int {}
     let mut rest = []int {}
     let mut i = 0
     while i < codes.len && i < names.len {
-        let code = codes[i]
-        let name = names[i]
+        let code = &codes[i]
+        let name = &names[i]
         if hit(code, name, ws) {
             if ws.len == 1 && fold_eq(code, ws[0]) {
                 push(exact, i)

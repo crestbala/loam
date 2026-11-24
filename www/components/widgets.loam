@@ -14,7 +14,7 @@ struct LangRow {
 }
 
 fn lang_cells(row: &LangRow) -> []string {
-    return []string { row.name, row.kind, row.year }
+    return []string { "{{row.name}}", "{{row.kind}}", "{{row.year}}" }
 }
 
 /** *A live demo on a plate, then the code that builds it. */

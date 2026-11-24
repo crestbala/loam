@@ -44,7 +44,7 @@ fn rank_rows(v: Signal<RowList>) -> Node {
                 if col < 0 || col >= v.get().rows[i].cells.len {
                     return ""
                 }
-                return v.get().rows[i].cells[col]
+                return "{{v.get().rows[i].cells[col]}}"
             }, &spec_v, hover = true, on_click = fn() {
                 if i < 0 || i >= v.get().rows.len {
                     return

@@ -30,7 +30,7 @@ fn main() {
         let b = zeus.Box(style = Style(width = px(40), height = px(20), background = "#ff0000"))
         box_id = b.id
         zeus.styled(b, || { zeus.set_prop_int(b, zeus.SET.Opacity, op.get()) })
-        zeus.prop_str(b, zeus.SET.Color, || { tint.get() })
+        zeus.prop_str(b, zeus.SET.Color, || { "{{tint.get()}}" })
     })
     zeus.pump_frame()
     let total = zeus.chrome_sync_count()

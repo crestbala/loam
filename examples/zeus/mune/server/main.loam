@@ -15,7 +15,7 @@ import "std:sys"
 import "api.loam"
 import "engine.loam"
 
-fn port_from(env: string) -> int {
+fn port_from(env: &string) -> int {
     let t = str.trim(env)
     let mut n = 0
     for i in 0..t.len {

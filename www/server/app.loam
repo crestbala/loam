@@ -37,7 +37,7 @@ fn wall_ms() -> i64 {
 
 /** *Whether a beacon came from the site. A request with no `Origin` is not from a */
 /** *page on another site, as browsers send one there. */
-fn same_origin(c: Config) -> bool {
+fn same_origin(c: &Config) -> bool {
     let origin = http.req_header("origin")
     if origin.len == 0 {
         return true
@@ -62,7 +62,7 @@ fn prune_daily(now: i64) {
     }
 }
 
-fn on_track(c: Config, body: string) -> string {
+fn on_track(c: &Config, body: string) -> string {
     if !same_origin(c) {
         http.set_status(403)
         return ""
@@ -82,7 +82,7 @@ fn on_health() -> string {
     return "{\"ok\":true}"
 }
 
-fn on_stats(c: Config, req: StatsReq) -> StatsResp {
+fn on_stats(c: &Config, req: StatsReq) -> StatsResp {
     let now = wall_ms()
     if !auth.signed_in(c.auth, now) {
         let mut refused = report.empty()
@@ -93,19 +93,27 @@ fn on_stats(c: Config, req: StatsReq) -> StatsResp {
 }
 
 /** *The app. Handlers are made once here: a closure made per request would leak. */
+/** *Each handler owns its settings: it runs for as long as the app does. */
+fn copy(c: &Config) -> Config {
+    return Config { auth: auth.copy(&c.auth), site_origin: "{{c.site_origin}}" }
+}
+
 fn build(c: Config) -> App {
     let app = http.app()
+    let login = copy(&c)
+    let logout = copy(&c)
+    let stats = copy(&c)
     app.json("/api/track", |body| { on_track(c, body) })
     app.json("/healthz", |body| { on_health() })
     app.rpc(api.LOGIN_RPC, |body| {
         let req = api.decode_LoginReq(body)
-        api.encode_LoginResp(LoginResp { status: auth.login(c.auth, req, wall_ms()) })
+        api.encode_LoginResp(LoginResp { status: auth.login(login.auth, req, wall_ms()) })
     })
     app.rpc(api.LOGOUT_RPC, |body| {
-        api.encode_LogoutResp(LogoutResp { status: auth.logout(c.auth) })
+        api.encode_LogoutResp(LogoutResp { status: auth.logout(logout.auth) })
     })
     app.rpc(api.STATS_RPC, |body| {
-        api.encode_StatsResp(on_stats(c, api.decode_StatsReq(body)))
+        api.encode_StatsResp(on_stats(stats, api.decode_StatsReq(body)))
     })
     return app
 }

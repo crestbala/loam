@@ -26,7 +26,7 @@ fn file_name(u: string) -> string {
 
 /** *Upper-case extension of a name (`movie.mkv` → `MKV`), or `""` when it has */
 /** *none. */
-fn ext_of(name: string) -> string {
+fn ext_of(name: &string) -> string {
     let dot = str.last_index_of_byte(name, 46 /* . */ )
     if dot < 0 || dot + 1 >= name.len {
         return ""

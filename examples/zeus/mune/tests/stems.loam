@@ -16,7 +16,7 @@ import "../core/sound.loam" as sound
 import "../core/styles.loam" as styles
 
 /** *Integrated loudness of `wav` in LUFS ×10, or -999 when silent. */
-fn lufs(wav: string) -> int {
+fn lufs(wav: &string) -> int {
     let out = sys.exec(
         "ffmpeg -nostdin -v info -i '{{wav}}' -af ebur128 -f null - 2>&1 | sed -n 's/^ *I: *\\(-*[0-9.]*\\) LUFS.*/\\1/p' | tail -n 1",
     )
@@ -75,7 +75,7 @@ fn inputs(g: &Graph) -> string {
 
 fn main() -> int {
     let a = sys.args()
-    let dir = if a.len > 1 { a[1] } else { "/tmp/mune-stems" }
+    let dir = if a.len > 1 { "{{a[1]}}" } else { "/tmp/mune-stems" }
     sys.mkdir(dir)
     let layers = []int {
         arrange.L_DRUMS,
@@ -86,7 +86,7 @@ fn main() -> int {
     }
     let names = []string { "drums", "bass", "pad", "arp", "bells" }
     if a.len > 2 {
-        sys.write_file("{{dir}}/decode.sh", jobs.decode_script(dir, []string { a[2] }))
+        sys.write_file("{{dir}}/decode.sh", jobs.decode_script(dir, []string { "{{a[2]}}" }))
         sys.exec("sh '{{dir}}/decode.sh'")
         let info = jobs.read_info(dir, 0)
         let mut src = arrange.source_of(

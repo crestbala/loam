@@ -60,14 +60,14 @@ fn hit_cell(v: Signal<FundSearch>, i: int, col: int) -> string {
     if col < 0 || col >= v.get().hits[i].cells.len {
         return ""
     }
-    return v.get().hits[i].cells[col]
+    return "{{v.get().hits[i].cells[col]}}"
 }
 
 fn hit_code(v: Signal<FundSearch>, i: int) -> string {
     if i < 0 || i >= v.get().hits.len {
         return ""
     }
-    return v.get().hits[i].code
+    return "{{v.get().hits[i].code}}"
 }
 
 fn hit_on(v: Signal<FundSearch>, i: int) -> bool {
@@ -124,14 +124,14 @@ fn hold_cell(v: Signal<RowList>, i: int, col: int) -> string {
     if col < 0 || col >= v.get().rows[i].cells.len {
         return ""
     }
-    return v.get().rows[i].cells[col]
+    return "{{v.get().rows[i].cells[col]}}"
 }
 
 fn hold_code(v: Signal<RowList>, i: int) -> string {
     if i < 0 || i >= v.get().rows.len {
         return ""
     }
-    return v.get().rows[i].code
+    return "{{v.get().rows[i].code}}"
 }
 
 fn hold_rows(v: Signal<RowList>) -> Node {

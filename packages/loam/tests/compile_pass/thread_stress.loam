@@ -31,7 +31,7 @@ fn main() {
                 } else {
                     // A new string made here, sent back across threads.
                     let back = "{{job}}:done"
-                    texts.send(back)
+                    texts.send("{{back}}")
                     replies.send(Reply { job: job.len, len: back.len })
                 }
             }

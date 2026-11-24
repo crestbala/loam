@@ -22,7 +22,7 @@ fn main() {
                     if i < 0 || i >= bag.get().hits.len {
                         return ""
                     }
-                    return bag.get().hits[i]
+                    return "{{bag.get().hits[i]}}"
                 })
             })
         }

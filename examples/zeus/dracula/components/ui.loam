@@ -14,9 +14,9 @@ fn StatGrid(cells: []string) -> Node {
     return zui.RowWrap(Space.Sm) {
         let mut i = 0
         while i < n {
-            let label = cells[i * 3]
-            let value = cells[i * 3 + 1]
-            let caption = cells[i * 3 + 2]
+            let label = &cells[i * 3]
+            let value = &cells[i * 3 + 1]
+            let caption = &cells[i * 3 + 2]
             zeus.Box(style = Style(width = px(190), direction = Direction.Column)) {
                 zui.Stat(label, value, zeus.Tint.Ink, delta = caption)
             }
@@ -36,6 +36,14 @@ fn StatGridOf(cells: Signal<[]string>) -> Node {
     })
 }
 
+/** *The text of cell `at`; "" while a shorter list waits for its new arm. */
+fn live_cell(p: Signal<[]string>, at: int) -> string {
+    if at >= p.get().len {
+        return ""
+    }
+    return "{{p.get()[at]}}"
+}
+
 fn stat_grid_live(p: Signal<[]string>) -> Node {
     let n = p.peek().len / 3
     return zui.RowWrap(Space.Sm) {
@@ -44,10 +52,10 @@ fn stat_grid_live(p: Signal<[]string>) -> Node {
             let at = i * 3
             zeus.Box(style = Style(width = px(190), direction = Direction.Column)) {
                 zui.Stat(
-                    fn() -> string { return p.get()[at] },
-                    fn() -> string { return p.get()[at + 1] },
+                    live_cell(p, at),
+                    live_cell(p, at + 1),
                     zeus.Tint.Ink,
-                    delta = fn() -> string { return p.get()[at + 2] },
+                    delta = live_cell(p, at + 2),
                 )
             }
             i = i + 1
@@ -92,14 +100,15 @@ fn LinkRowWithAction(cells: []string, spec: []TableCol, href: string, action: fn
     }
     let widths = zeus.signal(ws)
     let aligns = zeus.signal(als)
+    let open_id = zeus.share_handler(result.some(fn() { router.navigate(href) }))
     return zui.Row(Space.Sm) {
         let body = zui.Column(0) {
             zui.TableRowFrom(fn(i: int) -> string {
                 if i < 0 || i >= items.get().len {
                     return ""
                 }
-                return items.get()[i]
-            }, widths, aligns, hover = true, on_click = fn() { router.navigate(href) })
+                return "{{items.get()[i]}}"
+            }, widths, aligns, hover = true, on_click = zeus.shared_handler(open_id))
         }
         zeus.grow(body, 1)
         zeus.Box(style = Style(width = px(96), direction = Direction.Row, justify = Align.End)) {

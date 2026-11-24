@@ -23,13 +23,13 @@ import "../core/synth.loam" as synth
 import "../core/theory.loam" as theory
 import "../core/time.loam" as time
 
-fn eq(what: string, got: int, want: int) {
+fn eq(what: &string, got: int, want: int) {
     if got != want {
         test.fail("{{what}}: got {{got}}, want {{want}}")
     }
 }
 
-fn has(text: string, needle: string) {
+fn has(text: &string, needle: &string) {
     if !str.contains(text, needle) {
         test.fail("missing {{needle}}")
     }
