@@ -48,7 +48,8 @@ struct Cell {
 /** *A cell holding `value`. `T` is inferred from the argument, so the width is */
 /** *the compiler's answer and nothing has to be declared. */
 fn cell_new<T>(value: T) -> Cell {
-    return Cell { id: __sig_push(value), n: __sizeof(value), gen: 1 }
+    let n = __sizeof(value)
+    return Cell { id: __sig_push(value), n: n, gen: 1 }
 }
 
 /* The per-kind constructors. `cell_new` already infers `T` from its argument,
@@ -111,7 +112,7 @@ fn cell_same_int(id: int, value: int) -> int {
     return 0
 }
 
-fn cell_same_str(id: int, value: string) -> int {
+fn cell_same_str(id: int, value: &string) -> int {
     let held: string = __sig_load(id)
     if held == value {
         return 1

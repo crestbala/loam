@@ -69,13 +69,13 @@ let mut started = false
 let mut last_path = ""
 
 /** *`path` without its query or fragment, which can carry personal data. */
-fn clean_path(path: string) -> string {
+fn clean_path(path: &string) -> string {
     for i in 0..path.len {
         if path[i] == 63 || path[i] == 35 {
             return str.slice(path, 0, i)
         }
     }
-    return path
+    return "{{path}}"
 }
 
 /** *Start reporting. Call once from the app's root builder, so the first page */
@@ -90,7 +90,7 @@ fn start(p: AnalyticsProps) {
         let path = clean_path(router.path_signal().get())
         // A change of query alone is the same page.
         if !fmt.eq(path, last_path) {
-            last_path = path
+            last_path = "{{path}}"
             platform.plat_track_send(0, path, "")
         }
     })
@@ -103,7 +103,7 @@ fn start(p: AnalyticsProps) {
 
 /** *Report something the page view and click reports cannot see. `data` is one */
 /** *short detail for the report to group by. */
-fn event(name: string, data: string = "") {
+fn event(name: &string, data: &string = &"") {
     platform.plat_track_send(2, name, data)
 }
 

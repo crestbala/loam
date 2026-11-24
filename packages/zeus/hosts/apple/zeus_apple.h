@@ -29,12 +29,12 @@ typedef NSColor ZAColor;
 #include "zeus_host.h"
 #include <string.h>
 
-/* A C string as the borrowed `loam_str` the engine's entry points take
-   (NULL is ""). The engine copies what it keeps, so `s` need only live for
-   the call. */
-static inline loam_str za_str(const char *s) {
+/* A C string as the `loam_str` the engine's entry points borrow (NULL is "").
+   The engine copies what it keeps, so `s` need only live for the call. */
+static inline loam_str za_view(const char *s) {
     return (loam_str){ s ? s : "", s ? (int64_t)strlen(s) : 0, 0 };
 }
+#define za_str(s) ((const loam_str[]){ za_view(s) })
 
 /* --- provided by the platform file -------------------------------------- */
 

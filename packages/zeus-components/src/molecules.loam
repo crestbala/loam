@@ -553,11 +553,8 @@ struct TextInputProps {
 }
 
 /** *A field's accessible name: `label` when set, else the placeholder. */
-fn field_name(label: string, placeholder: string) -> string {
-    if label.len > 0 {
-        return label
-    }
-    return placeholder
+fn field_name(label: &string, placeholder: &string) -> string {
+    return if label.len > 0 { "{{label}}" } else { "{{placeholder}}" }
 }
 
 /** *X control that appears while `value` is non-empty and clears the bound */
@@ -654,13 +651,13 @@ fn TextInput(value: Signal<string>, placeholder: string, p: TextInputProps) -> N
         Input(
             ref = field,
             bind = value,
-            placeholder = placeholder,
+            placeholder = "{{placeholder}}",
             style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
             restyle = text_keys_of(shared_style(field_style)),
             label = field_name(p.label, placeholder),
             on_key_down = fn() {
                 if current_key().key == Key.Enter {
-                    emit_with(p.on_submit, value.get())
+                    emit_with(p.on_submit, "{{value.get()}}")
                 }
             },
         )
@@ -711,7 +708,7 @@ fn TextArea(value: Signal<string>, placeholder: string, p: TextAreaProps) -> Nod
         Input(
             ref = field,
             bind = value,
-            placeholder = placeholder,
+            placeholder = "{{placeholder}}",
             style = Style(grow = 1, font = FONT_BODY, padding = 0, color = ink()),
             multiline = true,
             label = field_name(p.label, placeholder),
@@ -799,7 +796,7 @@ fn Field(label: string, value: Signal<string>, placeholder: string, p: FieldProp
     return FormField(label, description = p.description, error = p.error, required = p.required) {
         TextInput(
             value,
-            placeholder,
+            "{{placeholder}}",
             size = p.size,
             invalid = p.error.get().len > 0,
             style = shared_style(input_style),
@@ -1716,7 +1713,7 @@ fn BtnLook(p: ButtonProps) -> Node {
     let ls = result.some_or(p.loading, no_flag_signal())
     // The icon and spinner take the caller's color, read once here; the box
     // and the label both read the caller style, through one shared thunk.
-    let glyph_ink = text_color(style_of(p.style), ink_c)
+    let glyph_ink = text_color(style_of(p.style), "{{ink_c}}")
     let btn_style = share_style(p.style)
 
     // view. Disabled: the muted fill is the styling, the shared overlay turns
@@ -1738,9 +1735,9 @@ fn BtnLook(p: ButtonProps) -> Node {
             paddingX = control_pad_x(size),
             radius = RAD_CONTROL,
             borderWidth = button_border_width(look),
-            borderColor = opt_color(edge),
-            background = opt_color(fill),
-            color = ink_c,
+            borderColor = opt_color("{{edge}}"),
+            background = opt_color("{{fill}}"),
+            color = "{{ink_c}}",
             opacity = if !on || (busy && ls.get()) { 70 } else { 100 },
             cursor = "pointer",
         ),
@@ -1759,7 +1756,7 @@ fn BtnLook(p: ButtonProps) -> Node {
         if busy {
             Spinner(
                 size = control_icon(size),
-                color = glyph_ink,
+                color = "{{glyph_ink}}",
                 style = Style(display = shown(ls.get())),
             )
         }
@@ -1773,7 +1770,7 @@ fn BtnLook(p: ButtonProps) -> Node {
         }
         Text(
             p.label,
-            style = Style(font = control_font(size), color = ink_c),
+            style = Style(font = control_font(size), color = "{{ink_c}}"),
             restyle = text_keys_of(shared_style(btn_style)),
         )
     }
@@ -1967,7 +1964,7 @@ fn CopyButton(text: Signal<string>, p: CopyButtonProps) -> Node {
 }
 
 /** *`s` as an int, or `fallback` when it is not one (optional `-`, digits only). */
-fn parse_int_or(s: string, fallback: int) -> int {
+fn parse_int_or(s: &string, fallback: int) -> int {
     if s.len == 0 {
         return fallback
     }
@@ -2183,11 +2180,11 @@ fn SearchInput(value: Signal<string>, p: SearchInputProps) -> Node {
         if k == Key.Escape {
             value.set("")
         } else if k == Key.Enter {
-            emit_with(p.on_submit, value.get())
+            emit_with(p.on_submit, "{{value.get()}}")
         }
     }
     let keys = if p.shortcut.len > 0 {
-        []KeyBind { key_bind_global(p.shortcut, "search.focus", fn() { focus(field) }) }
+        []KeyBind { key_bind_global("{{p.shortcut}}", "search.focus", fn() { focus(field) }) }
     } else {
         no_keys()
     }
@@ -2204,7 +2201,7 @@ fn SearchInput(value: Signal<string>, p: SearchInputProps) -> Node {
         Input(
             ref = field,
             bind = value,
-            placeholder = p.placeholder,
+            placeholder = "{{p.placeholder}}",
             style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
             label = field_name(p.label, p.placeholder),
             on_key_down = key,
@@ -2249,13 +2246,13 @@ fn PasswordInput(value: Signal<string>, p: PasswordInputProps) -> Node {
         Input(
             ref = field,
             bind = value,
-            placeholder = p.placeholder,
+            placeholder = "{{p.placeholder}}",
             style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
             secure = !reveal.get(),
             label = field_name(p.label, p.placeholder),
             on_key_down = fn() {
                 if current_key().key == Key.Enter {
-                    emit_with(p.on_submit, value.get())
+                    emit_with(p.on_submit, "{{value.get()}}")
                 }
             },
         )
@@ -2329,7 +2326,7 @@ fn InputGroup(value: Signal<string>, placeholder: string, p: InputGroupProps) ->
         Input(
             ref = field,
             bind = value,
-            placeholder = placeholder,
+            placeholder = "{{placeholder}}",
             style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
             label = field_name(p.label, placeholder),
         )
@@ -2398,7 +2395,7 @@ fn CheckboxGroup(labels: []string, checked: []Signal<bool>, p: CheckboxGroupProp
     }
     return Box(style = Style(direction = Direction.Column, gap = Space.Exs), role = "group") {
         if p.allLabel.len > 0 {
-            Checkbox(p.allLabel, all, indeterminate = mixed, size = p.size, disabled = p.disabled)
+            Checkbox("{{p.allLabel}}", all, indeterminate = mixed, size = p.size, disabled = p.disabled)
         }
         Box(style = Style(
             direction = Direction.Column,
@@ -2406,7 +2403,7 @@ fn CheckboxGroup(labels: []string, checked: []Signal<bool>, p: CheckboxGroupProp
             paddingLeft = if p.allLabel.len > 0 { 24 } else { 0 },
         )) {
             for i in 0..n {
-                Checkbox(labs.peek()[i], items.peek()[i], size = p.size, disabled = p.disabled)
+                Checkbox("{{labs.peek()[i]}}", items.peek()[i], size = p.size, disabled = p.disabled)
             }
         }
     }
@@ -2817,7 +2814,7 @@ fn Steps(current: Signal<int>, labels: []string, p: StepsProps) -> Node {
                 i,
                 n,
                 lab,
-                if i < descs.len { descs[i] } else { "" },
+                if i < descs.len { "{{descs[i]}}" } else { "" },
                 p.vertical,
                 shared_pick(pick),
             )
@@ -2932,7 +2929,7 @@ fn StepItem(
 // --- tier B molecules: fields, lists, feedback, navigation ---------------
 
 /** *`true` only when `xs` holds `s`. */
-fn str_has(xs: &[]string, s: string) -> bool {
+fn str_has(xs: &[]string, s: &string) -> bool {
     for i in 0..xs.len {
         if fmt.eq(xs[i], s) {
             return true
@@ -2942,28 +2939,26 @@ fn str_has(xs: &[]string, s: string) -> bool {
 }
 
 /** *`xs` without every copy of `s`. */
-fn str_without(xs: &[]string, s: string) -> []string {
+fn str_without(xs: &[]string, s: &string) -> []string {
     let mut out = []string {}
     for i in 0..xs.len {
         if !fmt.eq(xs[i], s) {
-            push(out, xs[i])
+            push(out, "{{xs[i]}}")
         }
     }
     return out
 }
 
 /** *`xs` plus `s`, unless `s` is empty or already there. */
-fn str_add(xs: &[]string, s: string) -> []string {
+fn str_add(xs: &[]string, s: &string) -> []string {
     let mut out = []string {}
     for i in 0..xs.len {
-        push(out, xs[i])
+        push(out, "{{xs[i]}}")
     }
     if s.len == 0 || str_has(xs, s) {
         return out
     }
-    // The field's bind can alias the edit buffer. Copy before the clear
-    // that follows a commit, or the stored chip loses its first byte.
-    push(out, str_slice(s, 0, s.len))
+    push(out, "{{s}}")
     return out
 }
 
@@ -2975,24 +2970,24 @@ fn str_drop_last(xs: &[]string) -> []string {
         return out
     }
     for i in 0..n - 1 {
-        push(out, xs[i])
+        push(out, "{{xs[i]}}")
     }
     return out
 }
 
 /** *Options still available in a `MultiSelect`: match `q`, skip what's picked. */
-fn multi_filter(options: &[]string, selected: &[]string, q: string) -> []string {
+fn multi_filter(options: &[]string, selected: &[]string, q: &string) -> []string {
     let mut out = []string {}
     for i in 0..options.len {
         if ci_has(options[i], q) && !str_has(selected, options[i]) {
-            push(out, options[i])
+            push(out, "{{options[i]}}")
         }
     }
     return out
 }
 
 /** *Digits of `s`, at most `n`. */
-fn pin_clean(s: string, n: int) -> string {
+fn pin_clean(s: &string, n: int) -> string {
     let mut b = []int {}
     for i in 0..s.len {
         if b.len >= n {
@@ -3007,7 +3002,7 @@ fn pin_clean(s: string, n: int) -> string {
 }
 
 /** *The character `PinInput` shows in cell `i` (a bullet when masked). */
-fn pin_char(s: string, i: int, masked: bool) -> string {
+fn pin_char(s: &string, i: int, masked: bool) -> string {
     if i < 0 || i >= s.len {
         return ""
     }
@@ -3054,7 +3049,7 @@ struct MultiSelectProps {
 /** *a row adds a chip; the chip's X removes it. Backspace in an empty field */
 /** *removes the last chip. */
 /** *Add `s` to a multi-select's pick and clear its query. */
-fn multi_add(selected: Signal<[]string>, query: Signal<string>, s: string) {
+fn multi_add(selected: Signal<[]string>, query: Signal<string>, s: &string) {
     selected.set(str_add(peek(selected), s))
     query.set("")
 }
@@ -3075,7 +3070,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
             selected.set(str_drop_last(peek(selected)))
         } else if k == Key.Enter {
             if peek(matches).len > 0 {
-                let first = peek(matches)[0]
+                let first = "{{peek(matches)[0]}}"
                 multi_add(selected, query, first)
             }
         } else if k == Key.Escape {
@@ -3116,7 +3111,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
             Input(
                 ref = input,
                 bind = query,
-                placeholder = p.placeholder,
+                placeholder = "{{p.placeholder}}",
                 label = p.placeholder,
                 style = Style(
                     grow = 1,
@@ -3136,6 +3131,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
             enter = ENTER_SURFACE,
         ) {
             Each(matches, fn(i, s) {
+                let chosen = "{{s}}"
                 return Box(
                     style = Style(
                         direction = Direction.Row,
@@ -3146,7 +3142,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
                         cursor = "pointer",
                     ),
                     hoverStyle = Style(background = raised()),
-                    on_click = fn() { multi_add(selected, query, s) },
+                    on_click = fn() { multi_add(selected, query, chosen) },
                     role = "option",
                     label = s,
                 ) {
@@ -3174,7 +3170,7 @@ fn TagInput(tags: Signal<[]string>, p: TagInputProps) -> Node {
     let input = ref()
     let size = p.size
     fn commit() {
-        let t = peek(draft)
+        let t = "{{peek(draft)}}"
         if t.len == 0 {
             return
         }
@@ -3214,7 +3210,7 @@ fn TagInput(tags: Signal<[]string>, p: TagInputProps) -> Node {
         Input(
             ref = input,
             bind = draft,
-            placeholder = p.placeholder,
+            placeholder = "{{p.placeholder}}",
             label = p.placeholder,
             style = Style(
                 grow = 1,

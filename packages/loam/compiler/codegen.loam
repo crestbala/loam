@@ -3393,6 +3393,55 @@ fn nested_keeps(pl: &string, t: int, ind: int) {
     }
 }
 
+/** *`pl` holds the bytes of a value someone else owns: give it its own strings */
+/** *and list buffers (`__copy_of`). */
+fn copy_leaves(pl: &string, t: int, ind: int) {
+    if t == NO_TYPE || !needs_drop(t) {
+        return
+    }
+    if !types.can_copy(t) {
+        fatal("cannot copy a {{types.type_name(t)}}: it holds a fn, a box, or itself")
+    }
+    let k = types.TYPES[t].kind
+    if k == TK.String {
+        rt_note_name("loam_str_dup")
+        indent(ind)
+        w("{{pl}} = loam_str_dup({{pl}});\n")
+        return
+    }
+    let e = types.TYPES[t].elem
+    if k == TK.Vec {
+        let cn = ctype(e)
+        indent(ind)
+        w("{ const void *_cv{{ind}} = {{pl}}.ptr; {{pl}}.cap = {{pl}}.len; {{pl}}.ptr = NULL;\n")
+        indent(ind)
+        w("if ({{pl}}.len > 0) { {{pl}}.ptr = loam_new((size_t){{pl}}.len * sizeof({{cn}}), \"copy\", 0); memcpy({{pl}}.ptr, _cv{{ind}}, (size_t){{pl}}.len * sizeof({{cn}})); }\n")
+        if needs_drop(e) {
+            indent(ind)
+            w("for (int64_t _ci{{ind}} = 0; _ci{{ind}} < {{pl}}.len; _ci{{ind}}++) {\n")
+            copy_leaves("(({{cn}} *){{pl}}.ptr)[_ci{{ind}}]", e, ind + 1)
+            indent(ind)
+            w("}\n")
+        }
+        indent(ind)
+        w("}\n")
+        return
+    }
+    if k == TK.Array {
+        indent(ind)
+        w("for (int64_t _ci{{ind}} = 0; _ci{{ind}} < {{types.TYPES[t].array_len}}; _ci{{ind}}++) {\n")
+        copy_leaves("{{pl}}[_ci{{ind}}]", e, ind + 1)
+        indent(ind)
+        w("}\n")
+        return
+    }
+    if k == TK.Struct {
+        for i in 0..types.TYPES[t].field_types.len {
+            copy_leaves("{{pl}}.{{cid(types.TYPES[t].field_names[i])}}", types.TYPES[t].field_types[i], ind)
+        }
+    }
+}
+
 fn array_copy(dst: int, src: int, t: int) {
     let n = if tkind(t) == TK.Array { types.TYPES[t].array_len } else { i64(0) }
     w("    { int64_t _ci; for (_ci = 0; _ci < {{n}}; _ci++) {{lv(dst)}}[_ci] = {{lv(src)}}[_ci]; }\n")
@@ -3619,7 +3668,10 @@ fn builtin_call(x: &Inst) -> bool {
             sig_bind_vec(vt, d, "_sigv")
             w(" }\n")
         } else if is_refcounted(vt) {
-            w("{ loam_str _sigv = {{a0}}; {{core_op(CoreOp.StrRetain)}}(_sigv); ")
+            w("{ loam_str _sigv = {{a0}}; ")
+            if types.is_copy(vt) {
+                w("{{core_op(CoreOp.StrRetain)}}(_sigv); ")
+            }
             sig_put(vt, d, "_sigv", SIG_KIND_STR, "0", 0)
             w(" }\n")
         } else if tkind(vt) == TK.Struct && needs_drop(vt) {
@@ -3663,6 +3715,36 @@ fn builtin_call(x: &Inst) -> bool {
         w("if (_so >= 0) { memcpy(&{{d}}, (char *)loam_sigcells_bytes.ptr + _so, sizeof({{d}})); ")
         w("memset((char *)loam_sigcells_bytes.ptr + _so, 0, sizeof({{d}})); } ")
         w("else memset(&{{d}}, 0, sizeof({{d}})); }\n")
+        return true
+    }
+    if name == "loam_sig_put" && x.nargs >= 2 {
+        // What `__sig_take` took goes back, unless the cell was freed or
+        // written meanwhile: then it is dropped.
+        let v = lv(arg_of(x, 1))
+        let et = x.ty
+        w("{ static const ")
+        w_ctype(et)
+        w(" _sz; int32_t _so = loam_sigcells_load_at({{lv(arg_of(x, 0))}}, (int32_t)sizeof(_sz), {{handle_key(et)}}); ")
+        w("if (_so >= 0 && memcmp((char *)loam_sigcells_bytes.ptr + _so, &_sz, sizeof(_sz)) == 0) ")
+        w("memcpy((char *)loam_sigcells_bytes.ptr + _so, &{{v}}, sizeof(_sz));\n")
+        indent(1)
+        w("else {\n")
+        drop_place(v, et, 2)
+        indent(1)
+        w("} }\n")
+        return true
+    }
+    if name == "loam_sig_same" && x.nargs >= 2 && has_dst {
+        // Argument 1 is a reference: the value is compared where it is.
+        w("{{lv(x.dst)}} = !")
+        sig_changed(types.TYPES[x.ty].elem, lv(arg_of(x, 0)), "(*{{lv(arg_of(x, 1))}})")
+        w(";\n")
+        return true
+    }
+    if name == "loam_copy_of" && x.nargs >= 1 && has_dst {
+        let d = lv(x.dst)
+        w("{{d}} = *{{lv(arg_of(x, 0))}};\n")
+        copy_leaves(d, x.ty, 1)
         return true
     }
     if name == "loam_sig_load" && x.nargs >= 1 && has_dst {
@@ -3718,13 +3800,24 @@ fn builtin_call(x: &Inst) -> bool {
             sig_get(vt, s, "_old")
             wc('\n')
             indent(2)
-            w("loam_str _new = {{v}}; {{core_op(CoreOp.StrRetain)}}(_new); ")
+            w("loam_str _new = {{v}}; ")
+            if types.is_copy(vt) {
+                w("{{core_op(CoreOp.StrRetain)}}(_new); ")
+            }
             sig_put(vt, s, "_new", SIG_KIND_STR, "0", 0)
             wc('\n')
             indent(2)
             w("loam_str_release(&_old); loam_arena_note_write({{s}});\n")
             indent(1)
-            w("}\n")
+            w("}")
+            // A string that moved in and equals the one held is dropped here.
+            if !types.is_copy(vt) {
+                w(" else {\n")
+                drop_place(v, vt, 2)
+                indent(1)
+                w("}")
+            }
+            wc('\n')
         } else if tkind(vt) == TK.Struct && needs_drop(vt) {
             w("if (")
             sig_changed(vt, s, v)

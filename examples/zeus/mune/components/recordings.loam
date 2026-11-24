@@ -16,7 +16,7 @@ fn Recordings() -> Node {
         fn() {
             DropZone()
             zeus.Box(style = Style(direction = Direction.Column, gap = 8)) {
-                zeus.EachKeyed(store.paths, fn(path: string) -> string { return path }, fn(
+                zeus.EachKeyed(store.paths, fn(path) => "{{path}}", fn(
                     at: Signal<int>,
                     path: Signal<string>
                 ) -> Node {

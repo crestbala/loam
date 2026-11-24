@@ -154,7 +154,7 @@ fn str_index(si: int, ns: int) -> int {
 
 /** *String `si` of the frame (the trace host's copy). */
 fn str_at(strs: &[]string, si: int) -> string {
-    return if si >= 0 && si < strs.len { strs[si] } else { "" }
+    return if si >= 0 && si < strs.len { "{{strs[si]}}" } else { "" }
 }
 
 /** *The op at `o` (`kind x y w h rgb radius alpha font value str`), with the */
@@ -694,7 +694,7 @@ fn xform(dx: int, dy: int, scale: int, rot: int, ox: int, oy: int) {
 /** *One formatter for every kind, called with plain ints, so the trace host */
 /** *costs a program little code. */
 fn trace_vals(
-    name: string,
+    name: &string,
     n: int,
     a: int,
     b: int,
@@ -711,11 +711,11 @@ fn trace_vals(
 }
 
 /** *A text line: the values, then the text (even empty, as C's `%s` was). */
-fn trace_text(name: string, n: int, a: int, b: int, c: int, d: int, e: int, text: string) {
+fn trace_text(name: &string, n: int, a: int, b: int, c: int, d: int, e: int, text: &string) {
     fmt.println("{{trace_ints(name, n, []int { a, b, c, d, e })}} {{text}}")
 }
 
-fn trace_ints(name: string, n: int, vals: &[]int) -> string {
+fn trace_ints(name: &string, n: int, vals: &[]int) -> string {
     let mut line = "T {{name}}"
     for k in 0..n {
         line = "{{line}} {{vals[k]}}"
@@ -750,7 +750,7 @@ fn trace_path(path: &[]int, start: int, n: int, rgb: int, alpha: int, width: int
 }
 
 /** *How many bytes a host sees of `s`: C text ends at the first NUL. */
-fn c_len(s: string) -> int {
+fn c_len(s: &string) -> int {
     for i in 0..s.len {
         if s[i] == 0 {
             return i
@@ -760,10 +760,10 @@ fn c_len(s: string) -> int {
 }
 
 /** *`s` as a host's C string reads it. */
-fn c_text(s: string) -> string {
+fn c_text(s: &string) -> string {
     let n = c_len(s)
     if n == s.len {
-        return s
+        return "{{s}}"
     }
     return str.slice(s, 0, n)
 }

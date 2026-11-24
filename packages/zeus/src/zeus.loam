@@ -141,7 +141,7 @@ let mut view_builds: int = 0
 /** *a bar appears when they overflow. A full-bleed `VirtualList` inside should */
 /** *`grow = 1` so it is the scrolling pane — nested momentum chaining is not */
 /** *this function. */
-fn App(title: string, build: fn() -> Node, width: int = 0, height: int = 0) {
+fn App(title: &string, build: fn() -> Node, width: int = 0, height: int = 0) {
     init()
     let mut w = width
     let mut h = height
@@ -169,7 +169,7 @@ fn raw_init() {
     arena.ensure()
 }
 
-fn open_window(title: string, width: int, height: int) {
+fn open_window(title: &string, width: int, height: int) {
     arena.ensure()
     arena.win_w = width
     arena.win_h = height
@@ -215,7 +215,7 @@ fn init() {
 
 /** *Open a native window. Sizes are CSS-like points, not pixels. */
 /** *Prefer `zeus.App(...)` over calling this alone. */
-fn window(title: string, width: int, height: int) {
+fn window(title: &string, width: int, height: int) {
     init()
     open_window(title, width, height)
 }
@@ -331,7 +331,7 @@ fn view(build: fn() -> Node) {
 /** *zeus.Text("frame") */
 /** *}) */
 /** *``` */
-fn app(title: string, width: int, height: int, build: fn() -> Node) {
+fn app(title: &string, width: int, height: int, build: fn() -> Node) {
     window(title, width, height)
     view(build)
     init()
@@ -630,12 +630,12 @@ fn engine_key(key: int) -> int {
 
 /** *Insert UTF-8 into the focused input (IME commit, paste). Headless tests */
 /** *can call this instead of synthesizing one key per byte. */
-fn engine_insert(text: string) -> int {
+fn engine_insert(text: &string) -> int {
     return input.insert_text(text)
 }
 
 /** *IME composition overlay on the focused input. Empty clears the mark. */
-fn engine_marked(text: string) -> int {
+fn engine_marked(text: &string) -> int {
     return input.mark_text(text)
 }
 
@@ -967,7 +967,7 @@ fn click_node(id: int) -> int {
 
 /** *Node id whose `text` or `a11y_label` equals `label` (tests, headless */
 /** *hosts). 0 when nothing visible matches. Hidden nodes are skipped. */
-fn engine_find_text(label: string) -> int {
+fn engine_find_text(label: &string) -> int {
     let n = nodes.tree.len
     for i in 1..n {
         if arena.want_show(i) == 0 {
@@ -986,7 +986,7 @@ fn engine_find_text(label: string) -> int {
 /** *Ancestor-aware text presence for tests: 1 when a node whose ancestors are */
 /** *all visible carries `label`. `engine_find_text` only checks the node's own */
 /** *visibility, so it cannot see a child of a hidden container. */
-fn text_visible(label: string) -> bool {
+fn text_visible(label: &string) -> bool {
     let n = nodes.tree.len
     for i in 1..n {
         if arena.shown_in_tree(i) == 0 {
@@ -1004,7 +1004,7 @@ fn text_visible(label: string) -> bool {
 
 /** *Node id whose `a11y_role` equals `role` (tests, headless hosts); the */
 /** *first match in tree order, 0 when none is visible. */
-fn engine_find_role(role: string) -> int {
+fn engine_find_role(role: &string) -> int {
     let n = nodes.tree.len
     for i in 1..n {
         if arena.want_show(i) == 0 {
@@ -1019,7 +1019,7 @@ fn engine_find_role(role: string) -> int {
 
 let mut A11Y_out: []int = []int {}
 
-fn a11y_push(s: string) {
+fn a11y_push(s: &string) {
     let mut i = 0
     while i < s.len {
         // Tabs and newlines are the line format's separators: a label that
@@ -1036,7 +1036,7 @@ fn a11y_push(s: string) {
 
 /** *Roles a user operates: their own label is what assistive tech announces, */
 /** *so the text drawn inside them is not listed again. */
-fn a11y_control(role: string) -> bool {
+fn a11y_control(role: &string) -> bool {
     return fmt.eq(role, "button") ||
         fmt.eq(role, "checkbox") ||
         fmt.eq(role, "radio") ||
@@ -1198,9 +1198,9 @@ fn a11y_keep(i: int) -> bool {
     if arena.shown_in_tree(i) == 0 {
         return false
     }
-    let role = nodes.ui[i].a11y_role
-    let label = nodes.ui[i].a11y_label
-    let txt = nodes.look[i].text
+    let role = &nodes.ui[i].a11y_role
+    let label = &nodes.ui[i].a11y_label
+    let txt = &nodes.look[i].text
     if role.len == 0 && label.len == 0 && txt.len == 0 {
         return false
     }
@@ -1213,7 +1213,7 @@ fn a11y_keep(i: int) -> bool {
     return true
 }
 
-fn a11y_role_id(role: string) -> int {
+fn a11y_role_id(role: &string) -> int {
     if role == "button" {
         return 1
     }
@@ -1275,8 +1275,7 @@ fn engine_a11y_item(
     *w = nodes.box[i].w
     *h = nodes.box[i].h
     *role_id = a11y_role_id(nodes.ui[i].a11y_role)
-    let label = nodes.ui[i].a11y_label
-    return if label.len > 0 { label } else { nodes.look[i].text }
+    return node_label(i)
 }
 
 fn a11y_build() {
@@ -1287,10 +1286,10 @@ fn a11y_build() {
     let mut i = 1
     while i < n {
         if a11y_keep(i) {
-            let role = nodes.ui[i].a11y_role
-            let label = nodes.ui[i].a11y_label
-            let txt = nodes.look[i].text
-            let r = if role.len > 0 { role } else { "text" }
+            let role = &nodes.ui[i].a11y_role
+            let label = &nodes.ui[i].a11y_label
+            let txt = &nodes.look[i].text
+            let r = if role.len > 0 { role } else { &"text" }
             let l = if label.len > 0 { label } else { txt }
             let mut d = 0
             let mut p = nodes.tree[i].parent
@@ -1326,7 +1325,7 @@ fn link_of(id: int) -> string {
     let mut p = id
     while p > 0 {
         if nodes.ui[p].href.len > 0 {
-            return nodes.ui[p].href
+            return "{{nodes.ui[p].href}}"
         }
         p = nodes.tree[p].parent
     }
@@ -1341,7 +1340,7 @@ fn click_text(id: int) -> string {
         return ""
     }
     if (k == 3 || k == 4) && nodes.look[id].text.len > 0 {
-        return nodes.look[id].text
+        return "{{nodes.look[id].text}}"
     }
     let kids = &nodes.tree[id].kids
     for i in 0..kids.len {
@@ -1356,7 +1355,7 @@ fn click_text(id: int) -> string {
 /** *What to call control `id` in a report: its accessible label, else its text. */
 fn click_name(id: int) -> string {
     if nodes.ui[id].a11y_label.len > 0 {
-        return nodes.ui[id].a11y_label
+        return "{{nodes.ui[id].a11y_label}}"
     }
     return click_text(id)
 }
@@ -1375,7 +1374,7 @@ fn watch_clicks(watch: fn(string, string)) {
 fn engine_text_outline() -> string {
     A11Y_out = []int {}
     for i in 1..nodes.tree.len {
-        let txt = nodes.look[i].text
+        let txt = &nodes.look[i].text
         if txt.len == 0 || arena.shown_in_tree(i) == 0 {
             continue
         }
@@ -1450,7 +1449,7 @@ fn engine_tree_dump() -> string {
             push(A11Y_out, 9)
             a11y_push(nodes.ui[i].a11y_role)
             push(A11Y_out, 9)
-            let l = nodes.ui[i].a11y_label
+            let l = &nodes.ui[i].a11y_label
             if l.len > 0 {
                 a11y_push(l)
             } else {
@@ -1483,7 +1482,7 @@ fn engine_signals_dump() -> string {
 /** *many slots were applied. This is the hot-reload primitive (§2.5): save the */
 /** *arena before a rebuild, restore after. Ids are positional, so the dev loop */
 /** *should only restore when the new build's signal set still lines up. */
-fn engine_state_load(s: string) -> int {
+fn engine_state_load(s: &string) -> int {
     let mut i = 0
     let mut applied = 0
     while i < s.len {
@@ -1551,7 +1550,7 @@ fn node_visible(id: int) -> int {
 
 /** *Click the control whose label or `a11y_label` is `label`. Tests use this */
 /** *instead of pixel coordinates. */
-fn engine_click_text(label: string) -> int {
+fn engine_click_text(label: &string) -> int {
     let id = engine_find_text(label)
     if id <= 0 {
         return 0
@@ -1626,7 +1625,8 @@ fn engine_over_button() -> int {
 /** *CSS cursor name under the pointer: the most recently created node with an */
 /** *explicit `cursor` wins (children outrank parents). "" = default arrow. */
 fn engine_cursor() -> string {
-    return input.cursor_at()
+    let id = input.cursor_node()
+    return if id >= 0 { "{{nodes.look[id].cursor}}" } else { "" }
 }
 
 /** *Set a cursor name directly on any node (native thumbs have no props). */
@@ -1688,7 +1688,7 @@ fn draw_value(i: int) -> int {
 }
 /** *The `text` field of draw `i` (tests). */
 fn draw_text(i: int) -> string {
-    return scene.draws[i].text
+    return "{{scene.texts[scene.draws[i].text]}}"
 }
 
 /** *Layout results for tests: the box of the node that matched */
@@ -1708,9 +1708,9 @@ fn node_background_rgb(id: int) -> int {
 /** *A node's accessible label (or its text when it has none), for tests. */
 fn node_label(id: int) -> string {
     if nodes.ui[id].a11y_label.len > 0 {
-        return nodes.ui[id].a11y_label
+        return "{{nodes.ui[id].a11y_label}}"
     }
-    return nodes.look[id].text
+    return "{{nodes.look[id].text}}"
 }
 
 /** *Resolved foreground (text / icon tint) of a node id, as `node_background_rgb`. */
@@ -1970,11 +1970,11 @@ fn dump_draw_list() {
         } else if d.kind == 1 {
             fmt.println("fill_a", d.x, d.y, d.w, d.h, d.rgb, d.alpha)
         } else if d.kind == 2 {
-            fmt.println("text", d.x, d.y, d.rgb, d.font, d.text)
+            fmt.println("text", d.x, d.y, d.rgb, d.font, scene.texts[d.text])
         } else if d.kind == 3 {
             fmt.println("text_int", d.x, d.y, d.value, d.rgb, d.font)
         } else if d.kind == 4 {
-            fmt.println("text_wrap", d.x, d.y, d.w, d.text)
+            fmt.println("text_wrap", d.x, d.y, d.w, scene.texts[d.text])
         } else if d.kind == 5 {
             fmt.println("svg", d.x, d.y, d.w, d.h, d.rgb)
         } else if d.kind == 6 {
@@ -1984,7 +1984,7 @@ fn dump_draw_list() {
         } else if d.kind == 8 {
             fmt.println("restore")
         } else if d.kind == 9 {
-            fmt.println("text_rot", d.x, d.y, d.rgb, d.font, d.w, d.text)
+            fmt.println("text_rot", d.x, d.y, d.rgb, d.font, d.w, scene.texts[d.text])
         } else if d.kind == 10 {
             fmt.println("image", d.x, d.y, d.w, d.h, d.alpha, d.radius, d.value)
         } else if d.kind == 11 {
@@ -2066,7 +2066,7 @@ fn snapshot(width: int, height: int, build: fn() -> Node) {
 
 /** *Host async completion for `pick_image` (file input, photo library). */
 /** *`src` may be a view of the host's buffer, so the signal keeps a copy. */
-fn engine_picked_image(src: string, w: int, h: int) {
+fn engine_picked_image(src: &string, w: int, h: int) {
     if pick_dest.id > 0 {
         if src.len > 0 {
             set(pick_dest, str.slice(src, 0, src.len))
@@ -2086,7 +2086,7 @@ fn engine_picked_image(src: string, w: int, h: int) {
 
 /** *A picker or a drop produced one file. The queue and the redraw live in */
 /** *`mediastate`. */
-fn engine_media_picked(name: string, src: string) {
+fn engine_media_picked(name: &string, src: &string) {
     mediastate.picked(name, src)
 }
 
@@ -2296,7 +2296,7 @@ fn engine_touch_ended() {
 
 /** *UIKeyInput `insertText:`: a newline submits as Return (13), anything else */
 /** *inserts into the focused input. */
-fn engine_ios_insert(text: string) -> int {
+fn engine_ios_insert(text: &string) -> int {
     if text == "\n" {
         return engine_key_ev(13, 0)
     }
@@ -2365,12 +2365,12 @@ fn engine_state_snapshot() -> int {
 /** *Current CSS cursor name as NUL-terminated UTF-8 bytes in `cursor_sync_buf`, */
 /** *read in place by the host. Returns the bytes written. */
 fn engine_cursor_sync() -> int {
-    let name = engine_cursor()
+    let id = input.cursor_node()
     while cursor_sync_buf.len > 0 {
         pop(cursor_sync_buf)
     }
-    for i in 0..name.len {
-        push(cursor_sync_buf, u8(name[i] & 255))
+    if id >= 0 {
+        buf.push_str(&mut cursor_sync_buf, nodes.look[id].cursor)
     }
     push(cursor_sync_buf, u8(0))
     return cursor_sync_buf.len
@@ -2414,7 +2414,11 @@ fn engine_picked_commit(n: int, w: int, h: int) {
 /** *0 arrow, 1 pointer, 2 text, 3 crosshair, 4 not-allowed, 5 grab, */
 /** *6 grabbing, 7 ew-resize, 8 ns-resize. */
 fn engine_cursor_id() -> int {
-    let c = engine_cursor()
+    let id = input.cursor_node()
+    if id < 0 {
+        return 0
+    }
+    let c = &nodes.look[id].cursor
     if c == "pointer" {
         return 1
     }

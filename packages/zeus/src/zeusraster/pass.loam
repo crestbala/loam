@@ -61,7 +61,7 @@ let mut rs_glyphs_missing: int = 0
 
 /** *Load the font the raster pass draws text with. `src` is a file path. Returns */
 /** *1 when the file parsed as a TrueType/OpenType font. */
-fn raster_font_load(src: string) -> int {
+fn raster_font_load(src: &string) -> int {
     let s = sys.read_file(src)
     if s.len == 0 {
         return 0
@@ -70,10 +70,10 @@ fn raster_font_load(src: string) -> int {
     if upm <= 0 {
         return 0
     }
-    rs_font = s
     rs_font_upm = upm
     rs_font_asc = font.ascender(s)
     rs_font_desc = font.descender(s)
+    rs_font = s
     rs_font_ok = 1
     return 1
 }
@@ -106,7 +106,7 @@ fn raster_glyphs_missing() -> int {
 /** *so the baseline is derived here from the font's own ascent. `kind` is the */
 /** *draw op's kind, so a pass with no font loaded reports the gap on the right */
 /** *counter rather than dropping pixels silently. */
-fn rs_text_dev(xd: int, yd: int, logical: int, alpha: int, text: string, s: int, kind: int) {
+fn rs_text_dev(xd: int, yd: int, logical: int, alpha: int, text: &string, s: int, kind: int) {
     if rs_font_ok == 0 {
         rs_note_unhandled(kind)
         return
@@ -170,7 +170,7 @@ fn rs_text_dev(xd: int, yd: int, logical: int, alpha: int, text: string, s: int,
 }
 
 fn rs_text(d: Draw, s: int) {
-    rs_text_dev(d.x * s, d.y * s, d.font, d.alpha, d.text, s, d.kind)
+    rs_text_dev(d.x * s, d.y * s, d.font, d.alpha, scene.texts[d.text], s, d.kind)
 }
 
 fn rs_int_str(v: int) -> string {
@@ -199,12 +199,12 @@ fn rs_int_str(v: int) -> string {
     return string_from_bytes(b)
 }
 
-fn rs_text_int(d: Draw, s: int) {
+fn rs_text_int(d: &Draw, s: int) {
     rs_text_dev(d.x * s, d.y * s, d.font, d.alpha, rs_int_str(d.value), s, d.kind)
 }
 
 /** *Advance width, in device pixels, of `text[a..b)`. */
-fn rs_span_w(px: int, text: string, a: int, b: int) -> int {
+fn rs_span_w(px: int, text: &string, a: int, b: int) -> int {
     let mut w = 0
     let mut i = a
     while i < b {
@@ -215,7 +215,7 @@ fn rs_span_w(px: int, text: string, a: int, b: int) -> int {
     return w
 }
 
-fn rs_slice(text: string, a: int, b: int) -> string {
+fn rs_slice(text: &string, a: int, b: int) -> string {
     let mut out: []int = []int {}
     let mut i = a
     while i < b {
@@ -246,7 +246,7 @@ fn rs_text_wrap(d: Draw, s: int) {
     }
     let px = logical * s
     let max_w = d.w * s
-    let text = d.text
+    let text = &scene.texts[d.text]
     while rw_start.len > 0 {
         pop(rw_start)
         pop(rw_end)
@@ -505,14 +505,14 @@ fn rs_rect(x: float, y: float, w: float, h: float) {
 
 /** *Register a decoded image slot under the `src` string a draw op carries, so */
 /** *`rasterize()` can blit it from the cache. Returns the number registered. */
-fn raster_register_image(src: string, slot: int) -> int {
+fn raster_register_image(src: &string, slot: int) -> int {
     rs_init()
-    push(rs_img_src, src)
+    push(rs_img_src, "{{src}}")
     push(rs_img_slot, slot)
     return rs_img_src.len
 }
 
-fn rs_image_slot(src: string) -> int {
+fn rs_image_slot(src: &string) -> int {
     let mut i = rs_img_src.len - 1
     while i >= 0 {
         if rs_img_src[i] == src {
@@ -577,7 +577,7 @@ fn rasterize(scale: int, br: int, bg: int, bb: int) -> int {
         } else if d.kind == 5 {
             // SVG: parsed and rasterized here, in Loam, from the markup the op
             // carries — no host SVG reader, no NSBezierPath, no CGPath.
-            let added = svg.svg_add(d.text, d.x * s, d.y * s, d.w * s, d.h * s, d.rgb, d.alpha)
+            let added = svg.svg_add(scene.texts[d.text], d.x * s, d.y * s, d.w * s, d.h * s, d.rgb, d.alpha)
             if added >= 0 {
                 rs_drawn = rs_drawn + 1
             } else {
@@ -672,7 +672,7 @@ fn rasterize(scale: int, br: int, bg: int, bb: int) -> int {
             rs_apply_clip()
             rs_drawn = rs_drawn + 1
         } else if d.kind == 10 {
-            let slot = rs_image_slot(d.text)
+            let slot = rs_image_slot(scene.texts[d.text])
             if slot >= 0 {
                 image.img_blit(slot, d.x * s, d.y * s, d.alpha)
                 rs_drawn = rs_drawn + 1
@@ -718,7 +718,7 @@ fn raster_blit() -> int {
 /** *Load the font the raster pass draws text with (a file path). Returns 1 on */
 /** *success. Until this is called, text ops are COUNTED as unhandled rather than */
 /** *dropped silently. */
-fn raster_load_font(src: string) -> int {
+fn raster_load_font(src: &string) -> int {
     return raster_font_load(src)
 }
 

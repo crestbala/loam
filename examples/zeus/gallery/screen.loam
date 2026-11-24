@@ -579,7 +579,7 @@ struct Member {
     qty: int,
 }
 
-fn member_cells(m: Member) -> []string {
+fn member_cells(m: &Member) -> []string {
     return []string { m.name, m.role, "{{m.qty}}" }
 }
 

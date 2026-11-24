@@ -58,7 +58,7 @@ struct BenchRow {
     id: int,
 }
 
-fn RowKey(r: BenchRow) -> string {
+fn RowKey(r: &BenchRow) -> string {
     return "r{{r.id}}"
 }
 

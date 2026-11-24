@@ -258,6 +258,30 @@ const LOAM_MAX_STRUCT_INSTS: int = 2048
 const LOAM_MAX_GLOBALS: int = 4096
 
 let mut MONOS: []Mono = []Mono {}
+
+/** *Generic fn `fn_` copies (`__copy_of`) a value of its type parameter. */
+struct CopiedParam {
+    fn_: int,
+    param: string,
+}
+
+let mut COPIED_PARAMS: []CopiedParam = []CopiedParam {}
+
+fn note_copied_param(param: &string) {
+    if cur_gfn != NONE {
+        push(COPIED_PARAMS, CopiedParam { fn_: cur_gfn, param: "{{param}}" })
+    }
+}
+
+/** *Generic fn `f` copies a value of its parameter `param`. */
+fn copies_param(f: int, param: &string) -> bool {
+    for i in 0..COPIED_PARAMS.len {
+        if COPIED_PARAMS[i].fn_ == f && COPIED_PARAMS[i].param == param {
+            return true
+        }
+    }
+    return false
+}
 let mut STRUCT_INSTS: []int = []int {}
 
 struct GVar {
@@ -382,6 +406,10 @@ const ASTF_MOVED_LINEAR: int = 2048
 /** *A generic call whose `&T` result (`T` Copy) is read by value: the call */
 /** *sits under a `*` typecheck added (`read_through`). */
 const ASTF_REF_READ: int = 4096
+/** *A closure the compiler made of an expression (`Text(title)`). The author */
+/** *wrote a read, so it copies the strings it captures, and reads a captured */
+/** *`&T` once, as it is built. */
+const ASTF_LIFT: int = 8192
 
 // --- generics ------------------------------------------------------------------------
 
@@ -2084,6 +2112,11 @@ fn clone_const(e: int) -> int {
             return new_bool(x.op, x.loc)
         case Kind.String:
             return new_string("{{ast.EXTRA[ast.ex(e)].text}}", x.loc)
+        case Kind.Addr:
+            if x.op != 0 || kind(x.a) != Kind.String {
+                return NONE
+            }
+            return new_addr(clone_const(x.a), 0, x.loc)
         case Kind.Ident:
             return new_ident("{{ast.INFO[e].name}}", x.loc)
         case Kind.Unary:
@@ -2192,8 +2225,36 @@ fn wants_thunk(pt: int, arg: int) -> bool {
     return true
 }
 
-/** *`|| { arg }`; a signal where a reader is wanted is read inside. */
-fn make_thunk(arg0: int) -> int {
+/** *The text a lifted expression stands for. A place (`title`, `p.name`, */
+/** *`name.get()`) is copied: the thunk runs again, and hands out its own text */
+/** *each time. The arms of an `if` each are. */
+fn own_text(arg: int) -> int {
+    let k = kind(arg)
+    if k == Kind.If {
+        for side in 0..2 {
+            let arm = if side == 0 { ast.NODES[arg].b } else { ast.NODES[arg].c }
+            if kind(arm) == Kind.If {
+                own_text(arm)
+            } else if kind(arm) == Kind.Block && ast.NODES[arm].kids.len > 0 {
+                let last = ast.NODES[arm].kids[ast.NODES[arm].kids.len - 1]
+                if kind(last) == Kind.ExprStmt {
+                    let text = own_text(ast.NODES[last].a)
+                    ast.NODES[last].a = text
+                }
+            }
+        }
+        return arg
+    }
+    if k == Kind.Ident || k == Kind.Field || k == Kind.Index || k == Kind.Deref || k == Kind.Call {
+        let loc = ast.INFO[arg].loc
+        return new_call(new_ident("__own_text", loc), []int { arg }, loc)
+    }
+    return arg
+}
+
+/** *`|| { arg }`; a signal where a reader is wanted is read inside. `want` is */
+/** *the value the thunk returns, `NO_TYPE` when not known. */
+fn make_thunk(arg0: int, want: int) -> int {
     let mut arg = arg0
     let k = kind(arg)
     if k == Kind.Ident || k == Kind.Field {
@@ -2205,9 +2266,14 @@ fn make_thunk(arg0: int) -> int {
             }
         }
     }
+    if tk(want) == TK.String {
+        arg = own_text(arg)
+    }
     let loc = ast.INFO[arg].loc
     let body = new_block([]int { new_expr_stmt(arg, loc) }, loc)
-    return new_closure([]int {}, NONE, body, loc)
+    let thunk = new_closure([]int {}, NONE, body, loc)
+    ast.NODES[thunk].flags = ast.NODES[thunk].flags | ASTF_LIFT
+    return thunk
 }
 
 fn is_option_ty(t: int) -> bool {
@@ -2408,7 +2474,7 @@ fn not_signal(a: int) -> bool {
 
 /** *A literal becomes `signal(v)`, a no-argument fn `computed(f)`, anything */
 /** *else `computed(|| expr)`. */
-fn make_signal(arg: int) -> int {
+fn make_signal(arg: int, want: int) -> int {
     let k = kind(arg)
     let lit = k == Kind.String || k == Kind.Number || k == Kind.Float || k == Kind.Bool
     let at = if k == Kind.Closure { NO_TYPE } else { peek_type(arg) }
@@ -2419,7 +2485,7 @@ fn make_signal(arg: int) -> int {
     } else if is_fn {
         c = zeus_call("computed", arg)
     } else {
-        c = zeus_call("computed", make_thunk(arg))
+        c = zeus_call("computed", make_thunk(arg, want))
     }
     return if c != NONE { c } else { arg }
 }
@@ -2451,16 +2517,17 @@ fn check_arg_ty(slot0: int, pt: int) -> Arg {
     if is_option_ty(pt) && is_bare_none(slot) {
         slot = make_none(slot)
     } else if wants_some(pt, slot) {
-        if wants_thunk(types.TYPES[pt].params[0], slot) {
-            slot = make_thunk(slot)
-        } else if wants_signal(types.TYPES[pt].params[0], slot) {
-            slot = make_signal(slot)
+        let inner = types.TYPES[pt].params[0]
+        if wants_thunk(inner, slot) {
+            slot = make_thunk(slot, types.TYPES[inner].ret)
+        } else if wants_signal(inner, slot) {
+            slot = make_signal(slot, types.TYPES[inner].params[0])
         }
         slot = make_some(slot)
     } else if wants_thunk(pt, slot) {
-        slot = make_thunk(slot)
+        slot = make_thunk(slot, types.TYPES[pt].ret)
     } else if wants_signal(pt, slot) {
-        slot = make_signal(slot)
+        slot = make_signal(slot, types.TYPES[pt].params[0])
     }
     return Arg { node: slot, ty: check_expr_ty(slot, pt) }
 }
@@ -2831,7 +2898,7 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
             expect = subst_type(pt, tps, bound)
             if type_has_param(expect) {
                 if wants_thunk(pt, ast.NODES[n].kids[k]) {
-                    ast.NODES[n].kids[k] = make_thunk(ast.NODES[n].kids[k])
+                    ast.NODES[n].kids[k] = make_thunk(ast.NODES[n].kids[k], NO_TYPE)
                 }
                 expect = NO_TYPE
             }
@@ -3308,6 +3375,8 @@ fn cell_ops() -> []CellOp {
         CellOp { name: "__sig_store", arity: 2, family: 1, cell: 3, what: "id", ret: 1 },
         CellOp { name: "__sig_ref", arity: 1, family: 1, cell: 4, what: "id", ret: 2 },
         CellOp { name: "__sig_take", arity: 1, family: 1, cell: 5, what: "id", ret: 2 },
+        CellOp { name: "__sig_put", arity: 2, family: 1, cell: 7, what: "id", ret: 1 },
+        CellOp { name: "__sig_same", arity: 2, family: 1, cell: 6, what: "id", ret: 0 },
         CellOp { name: "__fut_push", arity: 1, family: 2, cell: 1, what: "", ret: 0 },
         CellOp { name: "__fut_load", arity: 1, family: 2, cell: 2, what: "id", ret: 2 },
         CellOp { name: "__fut_store", arity: 2, family: 2, cell: 3, what: "id", ret: 1 },
@@ -3499,6 +3568,55 @@ fn check_call(n: int, expect: int) -> int {
         // allocation (an integer's digits on the stack). A lone string is a
         // copy of it (itself, when it is a value nobody else owns), a lone
         // integer `loam_decimal_of_*`.
+        // What `own_text` wraps a lifted expression in: the string itself when
+        // it is a value nobody else owns, else a copy of it.
+        if nm == "__own_text" {
+            let part = ast.NODES[n].kids[0]
+            let t = read_operand(part, check_expr(part))
+            if tk(t) != TK.String {
+                err(ast.INFO[part].loc, "expected string, got {{types.type_name(t)}}")
+            }
+            if kind(part) != Kind.Call {
+                let copy = new_call(NONE, []int { part }, nloc)
+                ast.EXTRA[ast.ex_mut(copy)].cbuiltin = "loam_str_dup"
+                ast.EXTRA[ast.ex_mut(copy)].has_cbuiltin = true
+                ast.NODES[copy].ty = types.ty_string()
+                ast.move_node(n, copy)
+            } else {
+                ast.move_node(n, part)
+            }
+            return types.ty_string()
+        }
+        // A copy of the value behind a reference, every string and list in it
+        // copied too: how zeus gives a list row its own item.
+        if nm == "__copy_of" {
+            if ast.NODES[n].kids.len != 1 {
+                err(nloc, "__copy_of expects 1 argument")
+                return types.ty_void()
+            }
+            let part = ast.NODES[n].kids[0]
+            let t = check_expr(part)
+            if tk(t) != TK.Ptr {
+                err(nloc, "__copy_of expects a reference")
+                return types.ty_void()
+            }
+            let copied = types.TYPES[t].elem
+            let mut leaf = copied
+            while tk(leaf) == TK.Vec {
+                leaf = types.TYPES[leaf].elem
+            }
+            if tk(leaf) == TK.Param {
+                note_copied_param(types.TYPES[leaf].name)
+            } else if !types.can_copy(copied) {
+                err(nloc, "cannot copy {{types.type_name(copied)}}")
+            }
+            let copy = new_call(NONE, []int { part }, nloc)
+            ast.EXTRA[ast.ex_mut(copy)].cbuiltin = "loam_copy_of"
+            ast.EXTRA[ast.ex_mut(copy)].has_cbuiltin = true
+            ast.NODES[copy].ty = copied
+            ast.move_node(n, copy)
+            return copied
+        }
         if nm == "__interp" {
             // Parts are read by index: checking one may add nodes.
             let nparts = ast.NODES[n].kids.len
@@ -4065,6 +4183,11 @@ fn check_closure(n: int, expect0: int) -> int {
     return ast.NODES[n].ty
 }
 
+/** *A lifted expression's thunk may copy a value of type `t` it captures. */
+fn lift_copies(t: int) -> bool {
+    return tk(t) == TK.String || (types.is_copy(t) && !type_has_param(t))
+}
+
 /** *Is `n` the identifier `root` that resolved to `decl`? */
 fn names_capture(n: int, root: &string, decl: int) -> bool {
     return n != NONE && kind(n) == Kind.Ident && ast.INFO[n].name == root && ast.NODES[n].res == decl
@@ -4130,10 +4253,16 @@ fn narrow_captures(clos: int) {
         let found = scope_find_s(caps[i])
         let decl = if found.s >= 0 { SC_NODES[found.i] } else { NONE }
         let mut uses = []int {}
+        // A lifted expression reads a `&T` through its fields.
+        let through_ref = ty != NO_TYPE && tk(ty) == TK.Ptr
+        let held = if through_ref { types.TYPES[ty].elem } else { ty }
         // A `#[no_send]` handle (`Signal`, `Future`) is captured whole, so the
         // thread check still sees what the closure holds.
-        if decl == NONE || ty == NO_TYPE || tk(ty) != TK.Struct || types.TYPES[ty].no_send != 0 ||
+        if decl == NONE || ty == NO_TYPE || tk(held) != TK.Struct || types.TYPES[held].no_send != 0 ||
             !field_uses(ast.NODES[clos].b, caps[i], decl, &mut uses) || uses.len == 0 {
+            if through_ref {
+                err(ast.INFO[clos].loc, "cannot capture reference '{{caps[i]}}'")
+            }
             push(out_caps, "{{caps[i]}}")
             push(out_types, ty)
             continue
@@ -4148,6 +4277,9 @@ fn narrow_captures(clos: int) {
                 ast.NODES[node].res = NONE
             }
             let path = "{{ast.INFO[node].name}}"
+            if through_ref && !lift_copies(ast.NODES[node].ty) {
+                err(ast.INFO[node].loc, "cannot capture '{{path}}' through reference '{{caps[i]}}'")
+            }
             let mut seen = false
             for j in 0..out_caps.len {
                 if out_caps[j] == path {
@@ -4451,7 +4583,7 @@ fn check_ident(n: int) -> int {
     }
     let found = scope_find_s(name)
     if found.s >= 0 {
-        let ty = SC_TYPES[found.i]
+        let mut ty = SC_TYPES[found.i]
         let mt = SC_MUTS[found.i]
         let dloc = SC_LOCS[found.i]
         let dnode = SC_NODES[found.i]
@@ -4462,8 +4594,14 @@ fn check_ident(n: int) -> int {
                     break
                 }
                 if tk(ty) == TK.Ptr {
-                    err(x.loc, "cannot capture reference '{{name}}'")
-                    break
+                    let elem = types.TYPES[ty].elem
+                    let lifted = (ast.NODES[clos_stack[c]].flags & ASTF_LIFT) != 0 && types.TYPES[ty].is_mut == 0
+                    if lifted && lift_copies(elem) {
+                        ty = elem
+                    } else if !lifted || tk(elem) != TK.Struct {
+                        err(x.loc, "cannot capture reference '{{name}}'")
+                        break
+                    }
                 }
                 if !types.is_copy(ty) && !types.needs_drop(ty) {
                     err(x.loc, "cannot capture non-Copy '{{name}}'")
@@ -5055,6 +5193,11 @@ fn check_expr_ty(n: int, expect: int) -> int {
             let read_before = ast.NODES[n].flags & ASTF_REF_READ
             let call_type = check_call(n, expect)
             if read_before == 0 && (ast.NODES[n].flags & ASTF_REF_READ) != 0 {
+                // Unless a reference is what is wanted here.
+                if tk(expect) == TK.Ptr && types.type_eq(call_type, expect) {
+                    ast.NODES[n].flags = ast.NODES[n].flags & ~ASTF_REF_READ
+                    return call_type
+                }
                 return read_through(n, call_type)
             }
             return call_type
@@ -6356,6 +6499,7 @@ fn typecheck_modules() -> int {
     Gcur = 0
     scopes_clear()
     MONOS = []Mono {}
+    COPIED_PARAMS = []CopiedParam {}
     STRUCT_INSTS = []int {}
     GVARS = []GVar {}
     next_clos_id = 1
@@ -6530,6 +6674,7 @@ fn reset() {
     clos_infer = 0
     clos_infer_ty = NO_TYPE
     MONOS = []Mono {}
+    COPIED_PARAMS = []CopiedParam {}
     STRUCT_INSTS = []int {}
     GVARS = []GVar {}
     STALE = []StaleCap {}

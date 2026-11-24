@@ -16,7 +16,7 @@ import "mediastate.loam"
 import "platform.loam"
 
 /** *First `cap` bytes of `path`, or empty on wasm and on any failure. */
-fn read_head(path: string, cap: int) -> []u8 {
+fn read_head(path: &string, cap: int) -> []u8 {
     return sys.read_prefix(path, cap)
 }
 
@@ -221,7 +221,7 @@ fn four_bytes(bytes: &[4096]u8, index: int, b0: int, b1: int, b2: int, b3: int) 
 }
 
 /** *1 when `text` begins with `prefix`. Stops at a NUL, as a C string does. */
-fn c_prefix(text: string, prefix: string) -> bool {
+fn c_prefix(text: &string, prefix: &string) -> bool {
     if prefix.len > text.len {
         return false
     }
@@ -336,7 +336,7 @@ fn read_header(bytes: &[4096]u8, count: int, width: &mut int, height: &mut int) 
 let base64_marker: [7]int = [7]int { 98, 97, 115, 101, 54, 52, 44 }
 
 /** *Base64 body of a `data:` URI, then the header. */
-fn data_uri_size(uri: string, width: &mut int, height: &mut int) {
+fn data_uri_size(uri: &string, width: &mut int, height: &mut int) {
     let limit = uri.len
     let mut index = 0
     let mut matched = 0
@@ -384,7 +384,7 @@ fn data_uri_size(uri: string, width: &mut int, height: &mut int) {
 }
 
 /** *First 4096 bytes of a local file, then the header. */
-fn file_size(path: string, width: &mut int, height: &mut int) {
+fn file_size(path: &string, width: &mut int, height: &mut int) {
     let file_bytes = read_head(path, HEADER_LIMIT)
     let mut count = file_bytes.len
     if count > HEADER_LIMIT {
@@ -402,7 +402,7 @@ fn file_size(path: string, width: &mut int, height: &mut int) {
 }
 
 /** *`data:` is decoded here. `http(s)://` stays unknown. Anything else is a file. */
-fn read_source(src: string, width: &mut int, height: &mut int) {
+fn read_source(src: &string, width: &mut int, height: &mut int) {
     if src.len <= 0 || src[0] == 0 {
         return
     }
@@ -413,12 +413,15 @@ fn read_source(src: string, width: &mut int, height: &mut int) {
     if c_prefix(src, "http://") || c_prefix(src, "https://") {
         return
     }
-    let path = if c_prefix(src, "file://") { str.slice(src, 7, src.len) } else { src }
-    file_size(path, width, height)
+    if c_prefix(src, "file://") {
+        file_size(str.slice(src, 7, src.len), width, height)
+        return
+    }
+    file_size(src, width, height)
 }
 
 /** *The media player slot a `"media:<n>"` source names, or -1. */
-fn media_slot(src: string) -> int {
+fn media_slot(src: &string) -> int {
     if !c_prefix(src, "media:") {
         return -1
     }
@@ -442,7 +445,7 @@ fn media_slot(src: string) -> int {
 }
 
 /** *Host hook first. The header fallback runs only when either side is still unknown. */
-fn measure(src: string, width: &mut int, height: &mut int) {
+fn measure(src: &string, width: &mut int, height: &mut int) {
     let slot = media_slot(src)
     if slot >= 0 {
         *width = mediastate.get(slot, 4)

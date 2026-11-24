@@ -46,12 +46,12 @@ fn media_host_caps() -> int {
 }
 
 #[os("wasm")]
-fn host_open(slot: int, src: string) -> int {
+fn host_open(slot: int, src: &string) -> int {
     return js_media_open(slot, src)
 }
 
 #[os("posix", "windows")]
-fn host_open(slot: int, src: string) -> int {
+fn host_open(slot: int, src: &string) -> int {
     return native_open(slot, src)
 }
 
@@ -123,12 +123,12 @@ fn host_pick_audio() {
 
 /** *No speech on the web host. */
 #[os("wasm")]
-fn host_voice(what: int, src: string, out: string) -> int {
+fn host_voice(what: int, src: &string, out: &string) -> int {
     return 0
 }
 
 #[os("posix", "windows")]
-fn host_voice(what: int, src: string, out: string) -> int {
+fn host_voice(what: int, src: &string, out: &string) -> int {
     return native_voice(what, src, out)
 }
 
@@ -158,18 +158,18 @@ fn redraw_os() {
 
 fn native_redraw() {}
 fn native_caps() -> int {}
-fn native_open(slot: int, src: string) -> int {}
+fn native_open(slot: int, src: &string) -> int {}
 fn native_cmd(slot: int, command: int, value: int) {}
 fn native_get(slot: int, what: int) -> int {}
 fn native_text(slot: int, what: int) -> string {}
 fn native_pick() {}
 fn native_pick_audio() {}
-fn native_voice(what: int, src: string, out: string) -> int {}
+fn native_voice(what: int, src: &string, out: &string) -> int {}
 fn native_fullscreen(on: int) -> int {}
 
 #[os("wasm")]
 #[c("media_open")]
-fn js_media_open(slot: int, src: string) -> int {}
+fn js_media_open(slot: int, src: &string) -> int {}
 
 #[os("wasm")]
 #[c("media_cmd")]
@@ -222,7 +222,7 @@ fn slot_in_range(slot: int) -> bool {
 }
 
 /** *Bytes a C string would see: up to the first NUL. */
-fn c_length(text: string) -> int {
+fn c_length(text: &string) -> int {
     let mut index = 0
     while index < text.len {
         if text[index] == 0 {
@@ -233,23 +233,23 @@ fn c_length(text: string) -> int {
     return text.len
 }
 
-fn c_prefix_text(text: string) -> string {
+fn c_prefix_text(text: &string) -> string {
     let length = c_length(text)
     if length == text.len {
-        return text
+        return "{{text}}"
     }
     return str.slice(text, 0, length)
 }
 
 /** *`name\nsrc`, each side cut at its first NUL, as `strlen` did. */
-fn pack_pick(name: string, src: string) -> string {
+fn pack_pick(name: &string, src: &string) -> string {
     let name_text = c_prefix_text(name)
     let src_text = c_prefix_text(src)
     return "{{name_text}}\n{{src_text}}"
 }
 
-fn publish(text: string, redraw: int) {
-    published_text = text
+fn publish(text: &string, redraw: int) {
+    published_text = "{{text}}"
     have_published = 1
     published_sequence = published_sequence + 1
     text_was_taken = 0
@@ -269,23 +269,22 @@ fn promote() {
         return
     }
     ensure_queue()
-    let kept = queued_picks[0]
+    let kept = take(queued_picks[0])
     let last = queued_count - 1
     let mut index = 0
     while index < last {
-        queued_picks[index] = queued_picks[index + 1]
+        queued_picks[index] = take(queued_picks[index + 1])
         index = index + 1
     }
-    queued_picks[last] = ""
     queued_count = last
     publish(kept, 0)
 }
 
-fn source_is_empty(src: string) -> bool {
+fn source_is_empty(src: &string) -> bool {
     return src.len <= 0 || src[0] == 0
 }
 
-fn open(slot: int, src: string) -> int {
+fn open(slot: int, src: &string) -> int {
     if slot <= 0 || slot >= SLOT_COUNT {
         return 0
     }
@@ -367,7 +366,7 @@ fn clipped_text() -> string {
     if have_published == 0 {
         return ""
     }
-    let text = published_text
+    let text = &published_text
     let mut count = text.len
     if count > TEXT_LIMIT {
         count = TEXT_LIMIT
@@ -379,9 +378,6 @@ fn clipped_text() -> string {
             break
         }
         index = index + 1
-    }
-    if count == text.len {
-        return text
     }
     return str.slice(text, 0, count)
 }
@@ -423,7 +419,7 @@ fn pick_audio() {
     }
 }
 
-fn voice(what: int, src: string, out: string) -> int {
+fn voice(what: int, src: &string, out: &string) -> int {
     let host = caps()
     if (host & CAP_WASM) != 0 || (host & CAP_VOICE) == 0 {
         return 0
@@ -447,7 +443,7 @@ fn fullscreen(on: int) -> int {
 }
 
 /** *One file from a picker or a drop. Queues past the one that is published. */
-fn picked(name: string, src: string) {
+fn picked(name: &string, src: &string) {
     let packed = pack_pick(name, src)
     if have_published == 0 {
         publish(packed, 1)

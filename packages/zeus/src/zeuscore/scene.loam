@@ -10,13 +10,13 @@ import "platform.loam"
 import "svgpath.loam"
 import "runtime.loam"
 import "replay.loam"
+import "std:str"
 
-// Fields grouped by width, widest first, so the 8-byte-aligned `text` slice
-// does not force padding between 4-byte ints (Phase 11). `text` is empty for
-// every primitive except text ops, but keeping it in the record means one
-// uniform draw list; grouping recovers the bytes that interleaving cost.
+// One plain record for every primitive, so the draw list is one uniform vec of
+// Copy values; `text` is 0 for all but text, SVG and image ops.
 struct Draw {
-    text: string,
+    /** *Its text, SVG markup or image source: a slot of `texts` (0 is ""). */
+    text: int,
     kind: int,
     x: int,
     y: int,
@@ -30,6 +30,59 @@ struct Draw {
 }
 
 let mut draws: []Draw = []Draw {}
+
+// --- the text table --------------------------------------------------------
+//
+// The strings of the draw list, which the frame hands the host as they stand.
+// An op owns its slot. A full record gives slots out in order and a slot that
+// already holds the text keeps it, so a steady frame copies nothing; a patched
+// frame takes slots off the free list and gives back those of the ops it
+// replaced. The slots past `texts_used` hold what one `present` lowers (words,
+// decimals).
+let mut texts: []string = []string { "" }
+let mut texts_used: int = 1
+let mut texts_free: []int = []int {}
+
+/** *A slot for an op's `s`. */
+fn text_slot(s: &string) -> int {
+    if s.len == 0 {
+        return 0
+    }
+    let mut slot = texts_used
+    if texts_free.len > 0 {
+        slot = pop(texts_free)
+    } else {
+        texts_used = texts_used + 1
+    }
+    if slot >= texts.len {
+        push(texts, "{{s}}")
+    } else if texts[slot] != s {
+        texts[slot] = "{{s}}"
+    }
+    return slot
+}
+
+/** *Ops `from..to` of `ops` leave the list. The slots go back last first, so a */
+/** *run recorded again takes them in the order it had them. */
+fn free_texts(ops: &mut []Draw, from: int, to: int) {
+    let mut i = to
+    while i > from {
+        i = i - 1
+        if ops[i].text != 0 {
+            push(texts_free, ops[i].text)
+            ops[i].text = 0
+        }
+    }
+}
+
+/** *Give back the slots of every retained run this frame's patches replace. */
+fn free_patched_texts() {
+    let mut i = patch_dst.len
+    while i > 0 {
+        i = i - 1
+        free_texts(&mut draws, patch_dst[i], patch_dst[i] + patch_len0[i])
+    }
+}
 
 // --- retained draw-op spans (Phase 10) -------------------------------------
 //
@@ -157,7 +210,7 @@ fn emit(
     radius: int,
     alpha: int,
     font: int,
-    text: string,
+    text: int,
     value: int
 ) {
     let d = Draw {
@@ -173,11 +226,11 @@ fn emit(
 }
 
 fn fill(x: int, y: int, w: int, h: int, rgb: int, radius: int) {
-    emit(0, x, y, w, h, rgb, radius, 255, 0, "", 0)
+    emit(0, x, y, w, h, rgb, radius, 255, 0, 0, 0)
 }
 
 fn fill_a(x: int, y: int, w: int, h: int, rgb: int, radius: int, alpha: int) {
-    emit(1, x, y, w, h, rgb, radius, alpha, 0, "", 0)
+    emit(1, x, y, w, h, rgb, radius, alpha, 0, 0, 0)
 }
 
 fn fill_alpha(x: int, y: int, w: int, h: int, rgb: int, radius: int, alpha: int) {
@@ -192,7 +245,7 @@ fn fill_alpha(x: int, y: int, w: int, h: int, rgb: int, radius: int, alpha: int)
 /** *`radius`. `axis` rides in `font` and the second color in `value`, so the */
 /** *record keeps one shape for every primitive. */
 fn fill_g(x: int, y: int, w: int, h: int, c0: int, c1: int, axis: int, radius: int, alpha: int) {
-    emit(11, x, y, w, h, c0, radius, alpha, axis, "", c1)
+    emit(11, x, y, w, h, c0, radius, alpha, axis, 0, c1)
 }
 
 /** *Soft drop shadow under a rounded rect. `blur`, `dx`, and `dy` ride in */
@@ -211,12 +264,12 @@ fn shadow(
     dx: int,
     dy: int
 ) {
-    emit(12, x, y, w, h, rgb, radius, alpha, blur, "", (dy + 128) * 256 + (dx + 128))
+    emit(12, x, y, w, h, rgb, radius, alpha, blur, 0, (dy + 128) * 256 + (dx + 128))
 }
 
 /** *Anti-aliased ring stroke inside the rect. Stroke width rides in `font`. */
 fn stroke(x: int, y: int, w: int, h: int, rgb: int, radius: int, width: int, alpha: int) {
-    emit(13, x, y, w, h, rgb, radius, alpha, width, "", 0)
+    emit(13, x, y, w, h, rgb, radius, alpha, width, 0, 0)
 }
 
 /** *Per-corner radius fill, clockwise from the top-left. The four radii ride */
@@ -225,7 +278,7 @@ fn stroke(x: int, y: int, w: int, h: int, rgb: int, radius: int, width: int, alp
 /** *the smaller extent). `radius` carries the first pair and `value` the */
 /** *second; both are free for this kind. */
 fn fill4(x: int, y: int, w: int, h: int, rgb: int, alpha: int, tl: int, tr: int, br: int, bl: int) {
-    emit(14, x, y, w, h, rgb, tl | (tr << 16), alpha, 0, "", br | (bl << 16))
+    emit(14, x, y, w, h, rgb, tl | (tr << 16), alpha, 0, 0, br | (bl << 16))
 }
 
 /** *Translate, then scale and rotate about an origin. Paint-space only: this */
@@ -233,46 +286,46 @@ fn fill4(x: int, y: int, w: int, h: int, rgb: int, alpha: int, tl: int, tr: int,
 /** *change rather than a LAYOUT-dirty one. `dx` / `dy` are 1/16 dp and `scale` */
 /** *permille, so hosts draw the positions between whole dp a slow spring ends on. */
 fn xform(dx: int, dy: int, scale: int, rotation_degrees: int, ox: int, oy: int) {
-    emit(15, dx, dy, ox, oy, 0, scale, 255, rotation_degrees, "", 0)
+    emit(15, dx, dy, ox, oy, 0, scale, 255, rotation_degrees, 0, 0)
 }
 
-fn text(x: int, y: int, s: string, rgb: int, font: int, alpha: int) {
-    emit(2, x, y, 0, 0, rgb, 0, alpha, font, s, 0)
+fn text(x: int, y: int, s: &string, rgb: int, font: int, alpha: int) {
+    emit(2, x, y, 0, 0, rgb, 0, alpha, font, text_slot(s), 0)
 }
 
 /** *Rotated text: `deg` is clockwise on screen, pivoted around the top-left */
 /** *of the (unrotated) line box — the same anchor as `text`. */
-fn text_rot(x: int, y: int, s: string, rgb: int, font: int, deg: int, alpha: int) {
-    emit(9, x, y, deg, 0, rgb, 0, alpha, font, s, 0)
+fn text_rot(x: int, y: int, s: &string, rgb: int, font: int, deg: int, alpha: int) {
+    emit(9, x, y, deg, 0, rgb, 0, alpha, font, text_slot(s), 0)
 }
 
 fn text_int(x: int, y: int, v: int, rgb: int, font: int, alpha: int) {
-    emit(3, x, y, 0, 0, rgb, 0, alpha, font, "", v)
+    emit(3, x, y, 0, 0, rgb, 0, alpha, font, 0, v)
 }
 
-fn text_wrap(x: int, y: int, s: string, rgb: int, font: int, max_w: int, alpha: int) {
-    emit(4, x, y, max_w, 0, rgb, 0, alpha, font, s, 0)
+fn text_wrap(x: int, y: int, s: &string, rgb: int, font: int, max_w: int, alpha: int) {
+    emit(4, x, y, max_w, 0, rgb, 0, alpha, font, text_slot(s), 0)
 }
 
-fn svg(x: int, y: int, w: int, h: int, markup: string, rgb: int, alpha: int) {
-    emit(5, x, y, w, h, rgb, 0, alpha, 0, markup, 0)
+fn svg(x: int, y: int, w: int, h: int, markup: &string, rgb: int, alpha: int) {
+    emit(5, x, y, w, h, rgb, 0, alpha, 0, text_slot(markup), 0)
 }
 
-fn image(x: int, y: int, w: int, h: int, src: string, radius: int, alpha: int, fit: int) {
-    emit(10, x, y, w, h, 0, radius, alpha, 0, src, fit)
+fn image(x: int, y: int, w: int, h: int, src: &string, radius: int, alpha: int, fit: int) {
+    emit(10, x, y, w, h, 0, radius, alpha, 0, text_slot(src), fit)
 }
 
 fn save() {
-    emit(6, 0, 0, 0, 0, 0, 0, 0, 0, "", 0)
+    emit(6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 }
 
 /** *Clip to a rect, rounded when `radius` > 0. */
 fn clip(x: int, y: int, w: int, h: int, radius: int) {
-    emit(7, x, y, w, h, 0, radius, 0, 0, "", 0)
+    emit(7, x, y, w, h, 0, radius, 0, 0, 0, 0)
 }
 
 fn restore() {
-    emit(8, 0, 0, 0, 0, 0, 0, 0, 0, "", 0)
+    emit(8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 }
 
 /** *1 when this op needs a host alpha layer. Text has no alpha argument, so */
@@ -293,11 +346,10 @@ const FRAME_MAGIC: int = 0x5355455A
 const FRAME_VERSION: int = 1
 
 /** *The frame handed to the host: `FRAME_STRIDE` ints per op, the strings text / */
-/** *image ops point into, and the path stream path ops point into (`SP_*` */
+/** *image ops point into (`texts`), and the path stream path ops point into (`SP_*` */
 /** *command codes, then coordinates in 1/64 layout point). Reused across frames, */
 /** *so a steady frame allocates nothing. */
 let mut frame_ops: []int = []int {}
-let mut frame_strs: []string = []string {}
 let mut frame_path: []int = []int {}
 let mut frame_n: int = 0
 let mut frame_np: int = 0
@@ -355,7 +407,7 @@ fn lower_svg(d: Draw) {
     if d.w <= 0 || d.h <= 0 {
         return
     }
-    let k = svgpath.lookup(d.text)
+    let k = svgpath.lookup(texts[d.text])
     if svgpath.sp_cache[k].ok == 0 {
         return
     }
@@ -411,19 +463,30 @@ fn lower_svg(d: Draw) {
     }
 }
 
-/** *Put `s` in the frame's string table and return its index. */
+/** *Keep `s` for this frame alone, after the ops' own texts. */
 fn frame_str(s: string) -> int {
-    if frame_ns < frame_strs.len {
-        frame_strs[frame_ns] = s
+    if frame_ns < texts.len {
+        texts[frame_ns] = s
     } else {
-        push(frame_strs, s)
+        push(texts, s)
     }
     frame_ns = frame_ns + 1
     return frame_ns - 1
 }
 
-fn text_op(x: int, y: int, s: string, rgb: int, font: int) {
-    frame_op(OP_TEXT, x, y, 0, 0, rgb, 0, 255, font, 0, frame_str(s))
+/** *`frame_str` of bytes `from..to` of slot `t`: nothing to copy when the slot */
+/** *still holds them from the last frame. */
+fn frame_word(t: int, from: int, to: int) -> int {
+    if frame_ns < texts.len && texts[frame_ns].len == to - from &&
+        str.has_at(texts[t], texts[frame_ns], from) {
+        frame_ns = frame_ns + 1
+        return frame_ns - 1
+    }
+    return frame_str(str.slice(texts[t], from, to))
+}
+
+fn text_op(x: int, y: int, slot: int, rgb: int, font: int) {
+    frame_op(OP_TEXT, x, y, 0, 0, rgb, 0, 255, font, 0, slot)
 }
 
 /** *Wrapped text (kind 4) as one text op per word, broken at `max_w` exactly as */
@@ -432,7 +495,7 @@ fn text_op(x: int, y: int, s: string, rgb: int, font: int) {
 /** *widths come from the host's own face (`measure_host`, cached), so the words */
 /** *sit where the host's glyphs land. */
 fn lower_wrap(d: Draw) {
-    let s = d.text
+    let t = d.text
     let px = d.font
     let mut max_w = d.w
     if max_w < 1 {
@@ -450,8 +513,8 @@ fn lower_wrap(d: Draw) {
     let mut line_w = 0
     let mut y = d.y
     let mut i = 0
-    while i < s.len {
-        let c = s[i]
+    while i < texts[t].len {
+        let c = texts[t][i]
         if c == 10 {
             line_w = 0
             y = y + lh
@@ -462,20 +525,20 @@ fn lower_wrap(d: Draw) {
                     line_w = 0
                     y = y + lh
                 } else {
-                    text_op(d.x + line_w, y, " ", d.rgb, px)
+                    text_op(d.x + line_w, y, frame_word(t, i, i + 1), d.rgb, px)
                     line_w = line_w + sw
                 }
             }
             i = i + 1
         } else {
             let mut j = i
-            while j < s.len && s[j] != 32 && s[j] != 9 && s[j] != 10 {
+            while j < texts[t].len && texts[t][j] != 32 && texts[t][j] != 9 && texts[t][j] != 10 {
                 j = j + 1
             }
-            let word = metrics.sub_bytes(s, i, j)
+            let word = frame_word(t, i, j)
             let mut ww = 0
             let mut wh = 0
-            metrics.measure_host(word, px, &mut ww, &mut wh)
+            metrics.measure_host(texts[word], px, &mut ww, &mut wh)
             if line_w > 0 && line_w + ww > max_w {
                 line_w = 0
                 y = y + lh
@@ -504,7 +567,7 @@ fn present() {
     let n = draws.len
     frame_n = 0
     frame_np = 0
-    frame_ns = 0
+    frame_ns = texts_used
     for i in 0..n {
         let d = draws[i]
         let k = d.kind
@@ -519,16 +582,13 @@ fn present() {
         if k == 2 {
             text_op(d.x, d.y, d.text, d.rgb, d.font)
         } else if k == 3 {
-            text_op(d.x, d.y, metrics.decimal(d.value), d.rgb, d.font)
+            text_op(d.x, d.y, frame_str(metrics.decimal(d.value)), d.rgb, d.font)
         } else if k == 4 {
             lower_wrap(d)
         } else if k == 9 {
-            frame_op(9, d.x, d.y, d.w, 0, d.rgb, 0, 255, d.font, 0, frame_str(d.text))
+            frame_op(9, d.x, d.y, d.w, 0, d.rgb, 0, 255, d.font, 0, d.text)
         } else {
-            let mut si = -1
-            if d.text.len > 0 {
-                si = frame_str(d.text)
-            }
+            let si = if d.text != 0 { d.text } else { -1 }
             frame_op(k, d.x, d.y, d.w, d.h, d.rgb, d.radius, d.alpha, d.font, d.value, si)
         }
         if is_text && d.alpha < 255 {
@@ -541,7 +601,7 @@ fn present() {
     frame_head[3] = frame_n
     frame_head[4] = frame_ns
     frame_head[5] = frame_np
-    replay.present(frame_head, frame_ops, frame_strs, frame_path)
+    replay.present(frame_head, frame_ops, texts, frame_path)
 }
 
 
@@ -802,7 +862,7 @@ fn paint_input(id: int) {
     let tx = x + i32(nodes.lay[id].pad_l) + i32(nodes.lay[id].border_w)
     let ty = y + i32(nodes.lay[id].pad_t) + i32(nodes.lay[id].border_w)
     let fg = arena.fg_of(id)
-    let shown = arena.input_shown(id)
+    let shown_slot = arena.input_shown_slot(id)
     let inner = arena.inner_w(id)
     let slot = nodes.ui[id].edit_slot
     save()
@@ -830,6 +890,7 @@ fn paint_input(id: int) {
     if arena.input_is_placeholder(id) != 0 {
         ta = ta * 50 / 100
     }
+    let shown = if shown_slot >= 0 { &runtime.edit_shown_cache[shown_slot] } else { &nodes.look[id].text }
     if inner > 0 {
         text_wrap(tx, ty, shown, fg, i32(nodes.look[id].font), inner, ta)
     } else {
@@ -1792,6 +1853,7 @@ fn patch_frame() -> int {
             return 0
         }
     } else {
+        free_patched_texts()
         for i in 0..n {
             let dst = patch_dst[i]
             let src = patch_src[i]
@@ -1842,6 +1904,7 @@ fn splice_frame() -> int {
         end = patch_dst[i] + patch_len0[i]
     }
     splice_frames = splice_frames + 1
+    free_patched_texts()
     // `before[i]` = the shift every op at or after patch `i`'s start sees from
     // the patches ahead of it.
     let mut before = []int {}
@@ -1936,6 +1999,8 @@ fn record_frame() {
     for i in 0..n {
         pop(draws)
     }
+    texts_used = 1
+    texts_free = []int {}
     clear_spans()
     cull_on = 0
     arena.paint_skip_z = 1
@@ -1944,6 +2009,10 @@ fn record_frame() {
     }
     arena.paint_skip_z = 0
     paint_floaters_section(0)
+    // What the last record needed and this one did not.
+    while texts.len > texts_used {
+        pop(texts)
+    }
     arena.note_paint_spans()
 }
 
@@ -1969,7 +2038,9 @@ fn paint_floaters_section(truncate: int) {
             }
             fl_section_start = draws.len
             collect_floaters(arena.root_id)
-            paint_floaters_runs(old, old_base, truncate)
+            paint_floaters_runs(&mut old, old_base, truncate)
+            let n = old.len
+            free_texts(&mut old, 0, n)
             return
         }
     }
@@ -2001,7 +2072,7 @@ fn fl_clear() {
 
 /** *Paint the gathered floaters as the section's runs. `reuse` = 1 on a patched */
 /** *frame: `old` holds the previous section (which started at `old_base`). */
-fn paint_floaters_runs(old: &[]Draw, old_base: int, reuse: int) {
+fn paint_floaters_runs(old: &mut []Draw, old_base: int, reuse: int) {
     let n = arena.floater_id.len
     let mut ids = []int {}
     let mut starts = []int {}
@@ -2025,6 +2096,7 @@ fn paint_floaters_runs(old: &[]Draw, old_base: int, reuse: int) {
             if same != 0 && a >= 0 && a + fl_len[i] <= old.len {
                 for k in 0..fl_len[i] {
                     push(draws, old[a + k])
+                    old[a + k].text = 0
                 }
                 kept = 1
                 fl_reused = fl_reused + 1
