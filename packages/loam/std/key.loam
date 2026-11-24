@@ -4,8 +4,8 @@
 // `__value_key(x)` to one `[]u8` that these append to, piece by piece, and
 // turns it into the key string at the end without a copy: no piece string,
 // no concatenation. A string keys by its bytes, not the `loam_str` header
-// (two copies of the same text are one row); a string alone is its own key
-// (codegen retains it), since the rows of one `Each` share a type. Integers are `std:decimal`
+// (two copies of the same text are one row); a string alone is its own key, a
+// copy of it, since the rows of one `Each` share a type. Integers are `std:decimal`
 // after a literal prefix, floats the bit readers in `std:conv`, strings
 // `std:buf`. Constant pieces (`b1`, `R2{`, `i32s:`, `}`, `~` for a cycle)
 // codegen appends as literals itself.

@@ -74,14 +74,13 @@ fn cell_reserve(id: int) -> Cell {
 /** *'T'"). So the kind is named at the binding, which is exactly what the compiler */
 /** *used to do for `__sig_load` when it emitted the typed call itself. */
 /** */
-/** *`get_str` retains: a read hands out another reference to the cell's payload, */
-/** *exactly as `__sig_load` on a `string` did. */
+/** *`get_str` reads in place: the cell keeps its one string. */
 fn cell_get_int(c: Cell) -> int {
     return __sig_load(c.id)
 }
 
-fn cell_get_str(c: Cell) -> string {
-    return __sig_load(c.id)
+fn cell_get_str(c: Cell) -> &string {
+    return __sig_ref(c.id)
 }
 
 fn cell_get_bool(c: Cell) -> bool {
@@ -113,7 +112,7 @@ fn cell_same_int(id: int, value: int) -> int {
 }
 
 fn cell_same_str(id: int, value: &string) -> int {
-    let held: string = __sig_load(id)
+    let held: &string = __sig_ref(id)
     if held == value {
         return 1
     }

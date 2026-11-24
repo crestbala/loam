@@ -51,7 +51,7 @@ if [ ! -x "$seed_binary" ] || [ bootstrap/loamc.c -nt "$seed_binary" ]; then
   # packages/loam/compiler/loamc.loam); -w because the C is generated.
   # shellcheck disable=SC2086
   $c_compiler -std=gnu99 -O1 -fno-asynchronous-unwind-tables -fomit-frame-pointer -ffp-contract=off \
-    -w -DLOAM_STRING_OWNS bootstrap/loamc.c -o "$seed_binary" -lm
+    -w bootstrap/loamc.c -o "$seed_binary" -lm
 fi
 
 # The build modes of the environment (a headless or debug test run, a batch

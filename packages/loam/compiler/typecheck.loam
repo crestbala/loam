@@ -4564,8 +4564,6 @@ fn resolve_fn_value(n: int, f: int) -> int {
 }
 
 /** *The plain fields of node `i` the checker reads first, none owning. */
-/** *`ast.full` copies all of them, ten owning ones included (a retain and a */
-/** *release each), and the hottest checkers ran it once per expression. */
 struct NodeView {
     kind: int,
     loc: Loc,
@@ -6340,7 +6338,7 @@ fn c_number_buf(t: int) -> bool {
 }
 
 /** *`&[]T` / `&mut []T` of numbers or bools. The wrapper passes the element */
-/** *pointer and does not retain or drop: the caller keeps the buffer. */
+/** *pointer and does not drop: the caller keeps the buffer. */
 fn c_borrowed_buf(t: int) -> bool {
     return t != NO_TYPE && tk(t) == TK.Ptr && c_number_buf(types.TYPES[t].elem)
 }
@@ -6396,7 +6394,7 @@ fn c_param_type(t: int) -> bool {
         return true
     }
     // An owned buffer, or a borrow of one. Both hand C the element pointer.
-    // The borrow does not retain or drop: the caller keeps the buffer.
+    // A borrow is not dropped: the caller keeps the buffer.
     return c_number_buf(t) || c_borrowed_buf(t)
 }
 
