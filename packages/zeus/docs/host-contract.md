@@ -21,7 +21,7 @@ The `loam_zeus_engine_*` calls are the engine's Loam exports, called with no
 C layer in between. A `loam_str` argument is borrowed for the call, so a host
 may pass `(loam_str){ptr, len, 0}` over its own buffer (the engine copies what
 it keeps); a returned `loam_str` belongs to the host, which calls
-`loam_str_release` once it has read it.
+`loam_abi_str_release` once it has read it.
 
 `ZeusDraw` callbacks are optional one by one: the replay (`zeuscore/replay.loam`) falls back for any
 NULL entry (`fill_a` → `fill`, `fill4` → one radius, `stroke` → four edge

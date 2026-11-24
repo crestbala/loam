@@ -33,7 +33,7 @@ long write(int fd, const void *p, size_t n);
 /* Generated C defines the same two types and `LOAM_ABI_TYPES`. */
 #ifndef LOAM_ABI_TYPES
 #define LOAM_ABI_TYPES 1
-/* A string: `own` 1 when `ptr` is a refcounted heap buffer, 0 for static
+/* A string: `own` 1 when `ptr` is a heap buffer it frees, 0 for static
    storage. Hand Loam an owned one from `loam_abi_str_copy`. */
 typedef struct {
     const char *ptr;
