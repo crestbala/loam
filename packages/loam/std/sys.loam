@@ -655,7 +655,7 @@ fn write_bytes_os(path: &string, b: &[]u8) -> int {
 }
 
 /** *`fwrite` straight from libc over a byte buffer (the `string` twin above */
-/** *covers text). Borrowed: C only reads, and the wrapper does not retain. */
+/** *covers text). Borrowed: C only reads. */
 #[os("posix", "windows")]
 #[c("fwrite")]
 fn c_fwrite_buf(b: &[]u8, size: i64, n: i64, f: i64) -> i64 {}

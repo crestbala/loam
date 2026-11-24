@@ -2,7 +2,7 @@
 // of the C compiler's codegen_c.c, which it matched byte for byte.
 //
 // Layout of the generated file:
-//   1. the core (`rtcore.loam`), then the integer helpers, core ops (moves, retains, drops)
+//   1. the core (`rtcore.loam`), then the integer helpers, core ops (moves, drops)
 //      and vec pushes and pops the unit calls, the runtime verbs it calls,
 //      then (wasm32) the C library
 //   2. struct typedefs, then definitions in by-value dependency order
@@ -556,12 +556,6 @@ fn is_ptrish(t: int) -> bool {
     return k == TK.Ptr || k == TK.Box
 }
 
-/** *A Copy handle whose refcount the backend manages: an owned `string`. A */
-/** *`[]T` has one owner, so it has none. */
-fn is_refcounted(t: int) -> bool {
-    return types.string_owns && tkind(t) == TK.String
-}
-
 /** *`types.needs_drop`, memoized per type id. */
 let mut DROP_MEMO: []int = []int {}
 
@@ -615,7 +609,7 @@ fn struct_targs_concrete(t: int) -> bool {
 
 // --- element hooks ----------------------------------------------------------------------
 
-/** *One retain/release hook pair per element type that owns something; the */
+/** *One release hook per element type that owns something; the */
 /** *prototypes are emitted for every id up front, so the table is fixed. */
 const ELEM_HOOK_MAX: int = 256
 let mut ELEM_HOOK_TYPES: []int = []int {}
@@ -1366,25 +1360,11 @@ fn int_helper_defs() {
 // out-of-line `loam_vec_reserve` (the core); a pop shortens it.
 
 let mut VEC_PUSH: bool = false
-let mut VEC_PUSH_OWNED: bool = false
 let mut VEC_POP: bool = false
 
 fn vec_ops_reset() {
     VEC_PUSH = false
-    VEC_PUSH_OWNED = false
     VEC_POP = false
-}
-
-/** *The call of a push up to its arguments. `shares`: the element is Copy and */
-/** *owns references, so the slot takes its own (`loam_vec_push_owned`); */
-/** *otherwise the element moves in whole. */
-fn w_vec_push_name(shares: bool) {
-    VEC_PUSH = true
-    w("loam_vec_push")
-    if shares {
-        w("_owned")
-        VEC_PUSH_OWNED = true
-    }
 }
 
 fn vec_op_defs() {
@@ -1416,14 +1396,6 @@ fn vec_op_defs() {
         w("    v->len++;\n")
         w("}\n")
     }
-    if VEC_PUSH_OWNED {
-        w("/* A Copy element that owns references: the slot takes its own. */\n")
-        w("static inline void loam_vec_push_owned(loam_vec *v, const void *elem, size_t esz,\n")
-        w("                                       loam_elem_fn retain, const char *f, int l) {\n")
-        w("    retain((void *)elem);\n")
-        w("    loam_vec_push(v, elem, esz, f, l);\n")
-        w("}\n")
-    }
     if VEC_POP {
         w("/* The element moves to `out`: its slot is past `len` now. */\n")
         w("static inline void loam_vec_pop(loam_vec *v, void *out, size_t esz, const char *f, int l) {\n")
@@ -1438,9 +1410,8 @@ fn vec_op_defs() {
 //
 // Codegen notes each one as it writes a call (`core_op`) and defines only
 // those, after the core. They call only what stays there (`loam_vec_new`,
-// `loam_vec_reserve`, `loam_str_rc`, `loam_alloc_note`, `loam_panic`). A
-// `[]T` has one owner, so it has no retain. A fn value owns its env, which
-// `loam_fn_drop` in the core releases.
+// `loam_vec_reserve`, `loam_alloc_note`, `loam_panic`). A fn value owns its
+// env, which `loam_fn_drop` in the core releases.
 
 enum CoreOp {
     MovePtr = 0,
@@ -1448,9 +1419,8 @@ enum CoreOp {
     VecDropOwned = 2,
     VecOf = 3,
     Drop = 4,
-    StrRetain = 5,
 }
-const CORE_OPS: int = 6
+const CORE_OPS: int = 5
 
 /** *`CORE_OP_USED[op]`: a call to that op was written. */
 let mut CORE_OP_USED: []bool = []bool {}
@@ -1474,8 +1444,6 @@ fn core_op_name(op: int) -> string {
             return "loam_vec_of"
         case CoreOp.Drop:
             return "loam_drop"
-        case CoreOp.StrRetain:
-            return "loam_str_retain"
     }
     fatal("internal: no core op {{op}}")
     return ""
@@ -1546,22 +1514,6 @@ fn core_op_def(op: int) {
             w("        *p = NULL;\n")
             w("    }\n")
             w("}\n")
-            break
-        case CoreOp.StrRetain:
-            // gcc follows the literal path (`own == 0`) after inlining and
-            // warns; the `own` test makes it dead (see `loam_str_release`).
-            w("#if defined(__GNUC__) && !defined(__clang__)\n")
-            w("#pragma GCC diagnostic push\n")
-            w("#pragma GCC diagnostic ignored \"-Wstringop-overflow\"\n")
-            w("#endif\n")
-            w("/** Take another reference to `s` (no-op for a literal). */\n")
-            w("static inline void loam_str_retain(loam_str s) {\n")
-            w("    if (s.own && s.ptr)\n")
-            w("        __atomic_add_fetch(loam_str_rc(s.ptr), 1, __ATOMIC_RELAXED);\n")
-            w("}\n")
-            w("#if defined(__GNUC__) && !defined(__clang__)\n")
-            w("#pragma GCC diagnostic pop\n")
-            w("#endif\n")
             break
     }
 }
@@ -1901,8 +1853,6 @@ let RT_VERB_NAMES: []string = []string {
     "loam_ch_do_try_send",
     "loam_ch_do_recv",
     "loam_ch_do_pop",
-    "loam_ch_do_send_owned",
-    "loam_ch_do_try_send_owned",
     "loam_ch_do_ready",
     "loam_thread_spawn",
     "loam_thread_running",
@@ -1912,7 +1862,7 @@ let RT_VERB_NAMES: []string = []string {
 }
 
 /** *`RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`. */
-let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20 }
+let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20 }
 const RT_VERB_GROUPS: int = 21
 
 let mut RT_GROUP_USED: []bool = []bool {}
@@ -2028,11 +1978,18 @@ fn rt_verb_def(gi: int) {
             w("    return loam_str_owned(p, n);\n")
             w("}\n")
             w("\n")
-            w("/** `string_from_bytes` for a `[]u8` that was moved in: freed here. */\n")
+            w("/** `string_from_bytes` for a `[]u8` that was moved in: its buffer, cut to\n")
+            w(" *  size, is the string. */\n")
             w("static inline loam_str loam_string_adopt_u8(loam_vec b) {\n")
-            w("    loam_str s = loam_string_from_u8(b);\n")
-            w("    loam_vec_drop(&b);\n")
-            w("    return s;\n")
+            w("    char *p;\n")
+            w("    if (b.len <= 0) {\n")
+            w("        loam_vec_drop(&b);\n")
+            w("        return (loam_str){\"\", 0, 0};\n")
+            w("    }\n")
+            w("    p = (char *)realloc(b.ptr, (size_t)b.len + 1);\n")
+            w("    if (!p) loam_panic(\"string_from_bytes\", 0, \"out of memory\");\n")
+            w("    p[b.len] = 0;\n")
+            w("    return loam_str_owned(p, b.len);\n")
             w("}\n")
             break
         case 3: // buf
@@ -2524,46 +2481,6 @@ fn rt_verb_def(gi: int) {
             w("    return 1;\n")
             w("}\n")
             w("\n")
-            w("/* --- channels with owning payloads --------------------------------------\n")
-            w("   A queued slot aliases the payload bytes, so the channel takes a reference\n")
-            w("   when it enqueues one; `recv`/`pop` copy the slot out and with it the\n")
-            w("   reference (the head advances past the slot, so the channel never releases\n")
-            w("   it). A payload still queued when the channel dies is not released — bounded,\n")
-            w("   and only when a producer enqueues what no consumer drains. */\n")
-            w("static inline void loam_ch_do_send_owned(int64_t cookie, const void *val, size_t sz,\n")
-            w("                                         loam_elem_fn retain) {\n")
-            w("    loam_ch *c = loam_ch_from_cookie(cookie);\n")
-            w("    if (!c || !val) return;\n")
-            w("    pthread_mutex_lock(&c->mtx);\n")
-            w("    while (c->count == c->cap) pthread_cond_wait(&c->has_space, &c->mtx);\n")
-            w("    if (retain) retain((void *)val);\n")
-            w("    if (sz > c->esz) sz = c->esz;\n")
-            w("    if (sz)\n")
-            w("        memcpy(c->buf + (size_t)((c->head + c->count) % c->cap) * c->esz, val, sz);\n")
-            w("    c->count++;\n")
-            w("    pthread_cond_signal(&c->has_data);\n")
-            w("    pthread_mutex_unlock(&c->mtx);\n")
-            w("}\n")
-            w("\n")
-            w("static inline int64_t loam_ch_do_try_send_owned(int64_t cookie, const void *val, size_t sz,\n")
-            w("                                                loam_elem_fn retain) {\n")
-            w("    loam_ch *c = loam_ch_from_cookie(cookie);\n")
-            w("    if (!c || !val) return 0;\n")
-            w("    pthread_mutex_lock(&c->mtx);\n")
-            w("    if (c->count == c->cap) {\n")
-            w("        pthread_mutex_unlock(&c->mtx);\n")
-            w("        return 0;\n")
-            w("    }\n")
-            w("    if (retain) retain((void *)val);\n")
-            w("    if (sz > c->esz) sz = c->esz;\n")
-            w("    if (sz)\n")
-            w("        memcpy(c->buf + (size_t)((c->head + c->count) % c->cap) * c->esz, val, sz);\n")
-            w("    c->count++;\n")
-            w("    pthread_cond_signal(&c->has_data);\n")
-            w("    pthread_mutex_unlock(&c->mtx);\n")
-            w("    return 1;\n")
-            w("}\n")
-            w("\n")
             w("static inline int64_t loam_ch_do_ready(int64_t cookie) {\n")
             w("    loam_ch *c = loam_ch_from_cookie(cookie);\n")
             w("    int64_t r;\n")
@@ -2633,16 +2550,6 @@ fn rt_verb_def(gi: int) {
             w("    (void)val;\n")
             w("    (void)sz;\n")
             w("    return 0;\n")
-            w("}\n")
-            w("static inline void loam_ch_do_send_owned(int64_t cookie, const void *val, size_t sz,\n")
-            w("                                         loam_elem_fn retain) {\n")
-            w("    (void)retain;\n")
-            w("    loam_ch_do_send(cookie, val, sz);\n")
-            w("}\n")
-            w("static inline int64_t loam_ch_do_try_send_owned(int64_t cookie, const void *val, size_t sz,\n")
-            w("                                                loam_elem_fn retain) {\n")
-            w("    (void)retain;\n")
-            w("    return loam_ch_do_try_send(cookie, val, sz);\n")
             w("}\n")
             w("static inline void loam_ch_do_recv(int64_t cookie, void *out, size_t sz) {\n")
             w("    (void)cookie;\n")
@@ -3177,8 +3084,8 @@ fn place(p: int) {
 
 // --- ownership: steal, drop, keep, transfer ----------------------------------------------
 
-/** *Structs with out-of-line `loam_keep__T` / `loam_rel__T` / */
-/** *`loam_steal__T` helpers, by C name; at most 4095, as C's table. */
+/** *Structs with out-of-line `loam_rel__T` / `loam_steal__T` helpers, by C */
+/** *name; at most 4095, as C's table. */
 let mut OWN_HELPERS: Map<int> = map.new(0)
 let mut OWN_HELPER_COUNT: int = 0
 const OWN_HELPER_LIMIT: int = 4095
@@ -3244,9 +3151,6 @@ fn steal(pl: &string, t: int, ind: int) {
         return
     }
     if k == TK.String {
-        if !types.string_owns {
-            return
-        }
         indent(ind)
         w("{{pl}}.ptr = NULL; {{pl}}.len = 0; {{pl}}.own = 0;\n")
         return
@@ -3365,47 +3269,6 @@ fn drop_place(pl: &string, t: int, ind: int) {
     }
 }
 
-/** *Take a reference for every owning leaf of the Copy value `pl` that the */
-/** *callee or the new owner will drop. */
-fn nested_keeps(pl: &string, t: int, ind: int) {
-    if t == NO_TYPE || !needs_drop(t) {
-        return
-    }
-    if !types.is_copy(t) {
-        fatal("internal: a {{types.type_name(t)}} has one owner; nothing keeps a second reference to {{pl}}")
-    }
-    let cn = own_helper_for(t)
-    if cn.len > 0 {
-        indent(ind)
-        w("loam_keep__{{cn}}(&{{pl}});\n")
-        return
-    }
-    let k = types.TYPES[t].kind
-    if k == TK.String {
-        indent(ind)
-        w("{{core_op(CoreOp.StrRetain)}}({{pl}});\n")
-        return
-    }
-    if k == TK.Array {
-        let e = types.TYPES[t].elem
-        if e != NO_TYPE && needs_drop(e) {
-            indent(ind)
-            w("{ int64_t _ai; for (_ai = 0; _ai < {{types.TYPES[t].array_len}}; _ai++) {\n")
-            nested_keeps("{{pl}}[_ai]", e, ind + 1)
-            indent(ind)
-            w("} }\n")
-        }
-        return
-    }
-    if k == TK.Struct {
-        for i in 0..types.TYPES[t].field_types.len {
-            if needs_drop(types.TYPES[t].field_types[i]) {
-                nested_keeps("{{pl}}.{{cid(types.TYPES[t].field_names[i])}}", types.TYPES[t].field_types[i], ind)
-            }
-        }
-    }
-}
-
 /** *`pl` holds the bytes of a value someone else owns: give it its own strings */
 /** *and list buffers (`__copy_of`). */
 fn copy_leaves(pl: &string, t: int, ind: int) {
@@ -3500,20 +3363,6 @@ fn call_arg_type(x: &Inst, k: int) -> int {
     return at
 }
 
-/** *An argument the caller keeps a reference for across the call: a Copy value */
-/** *that owns strings. A plain string is borrowed; any other owner moves. */
-fn arg_kept(at: int) -> bool {
-    return at != NO_TYPE && needs_drop(at) && tkind(at) != TK.String && types.is_copy(at)
-}
-
-fn hook_suffix(h: int) {
-    if h > 0 {
-        w("), loam_elem_retain_{{h}}, ")
-    } else {
-        w("), ")
-    }
-}
-
 fn store(x: &Inst) {
     let op = x.binop
     let is_shift = op == Tok.ShlEq || op == Tok.ShrEq
@@ -3551,18 +3400,6 @@ fn store(x: &Inst) {
     if aop.len > 0 {
         place(x.place)
         w(" {{aop}} {{lv(x.a)}};\n")
-    } else if k == TK.String && types.string_owns && types.is_copy(x.ty) {
-        w("{\n        loam_str _repl = ")
-        place(x.place)
-        w(";\n        ")
-        place(x.place)
-        w(" = {{lv(x.a)}};\n        ")
-        indent(1)
-        w("{{core_op(CoreOp.StrRetain)}}(")
-        place(x.place)
-        w(");\n")
-        drop_place("_repl", x.ty, 1)
-        w("    }\n")
     } else if x.ty != NO_TYPE && needs_drop(x.ty) && k != TK.Array {
         w("{\n        {{ctype(x.ty)}} _repl = ")
         place(x.place)
@@ -3599,31 +3436,16 @@ fn move_inst(x: &Inst) {
         w("{{d}} = (")
         w_ctype(ty)
         w("){{core_op(CoreOp.MovePtr)}}((void **)&{{a}});\n")
-    } else if k == TK.Proc {
-        w("{{d}} = {{a}};\n")
-        steal_local(x.a, ty, 1)
     } else if k == TK.Vec {
         w("{{d}} = {{core_op(CoreOp.VecMove)}}(&{{a}});\n")
-    } else if k == TK.String {
-        w("{{d}} = {{a}};\n")
-        if types.string_owns && types.is_copy(ty) {
-            indent(1)
-            w("{{core_op(CoreOp.StrRetain)}}({{d}});\n")
-        } else {
-            steal_local(x.a, ty, 1)
-        }
     } else if k == TK.Array {
         w("memcpy({{d}}, {{a}}, {{array_size(ty)}});\n")
         steal_local(x.a, ty, 1)
-    } else if ty != NO_TYPE && needs_drop(ty) && k == TK.Struct {
-        w("{{d}} = {{a}};\n")
-        if types.is_copy(ty) {
-            nested_keeps(d, ty, 1)
-        } else {
-            steal_local(x.a, ty, 1)
-        }
     } else {
         w("{{d}} = {{a}};\n")
+        if needs_drop(ty) {
+            steal_local(x.a, ty, 1)
+        }
     }
 }
 
@@ -3664,7 +3486,8 @@ fn builtin_call(x: &Inst) -> bool {
         // still length-prefixes it so the pieces cannot run together).
         let vt = vk_resolve(x.ty)
         if vt != NO_TYPE && types.TYPES[vt].kind == TK.String {
-            w("{{lv(x.dst)}} = {{lv(arg_of(x, 0))}}; {{core_op(CoreOp.StrRetain)}}({{lv(x.dst)}});\n")
+            rt_note_name("loam_str_dup")
+            w("{{lv(x.dst)}} = loam_str_dup({{lv(arg_of(x, 0))}});\n")
             return true
         }
         w("{ loam_vec _vk = {0}; ")
@@ -3692,22 +3515,14 @@ fn builtin_call(x: &Inst) -> bool {
             w("{ loam_vec _sigv = {{a0}}; ")
             sig_bind_vec(vt, d, "_sigv")
             w(" }\n")
-        } else if is_refcounted(vt) {
+        } else if tkind(vt) == TK.String {
             w("{ loam_str _sigv = {{a0}}; ")
-            if types.is_copy(vt) {
-                w("{{core_op(CoreOp.StrRetain)}}(_sigv); ")
-            }
             sig_put(vt, d, "_sigv", SIG_KIND_STR, "0", 0)
             w(" }\n")
         } else if tkind(vt) == TK.Struct && needs_drop(vt) {
             w("{ ")
             w_ctype(vt)
             w(" _sigv = {{a0}};\n")
-            // A non-Copy value moved in (the IR dropped no local): nothing to
-            // keep. A Copy one shares its refcounted leaves.
-            if types.is_copy(vt) {
-                nested_keeps("_sigv", vt, 2)
-            }
             indent(2)
             sig_bind_owned(vt, d, "_sigv")
             w(" }\n")
@@ -3776,11 +3591,8 @@ fn builtin_call(x: &Inst) -> bool {
         let d = lv(x.dst)
         sig_get(x.ty, lv(arg_of(x, 0)), d)
         wc('\n')
-        if is_refcounted(x.ty) {
-            indent(1)
-            w("{{core_op(CoreOp.StrRetain)}}({{d}});\n")
-        } else if tkind(x.ty) == TK.Struct && needs_drop(x.ty) {
-            nested_keeps(d, x.ty, 1)
+        if needs_drop(x.ty) {
+            fatal("internal: a signal hands out a {{types.type_name(x.ty)}}, which has one owner")
         }
         return true
     }
@@ -3816,7 +3628,7 @@ fn builtin_call(x: &Inst) -> bool {
             drop_place(v, vt, 2)
             indent(1)
             w("}\n")
-        } else if is_refcounted(vt) {
+        } else if tkind(vt) == TK.String {
             w("if (")
             sig_changed(vt, s, v)
             w(") {\n")
@@ -3826,9 +3638,6 @@ fn builtin_call(x: &Inst) -> bool {
             wc('\n')
             indent(2)
             w("loam_str _new = {{v}}; ")
-            if types.is_copy(vt) {
-                w("{{core_op(CoreOp.StrRetain)}}(_new); ")
-            }
             sig_put(vt, s, "_new", SIG_KIND_STR, "0", 0)
             wc('\n')
             indent(2)
@@ -3836,13 +3645,10 @@ fn builtin_call(x: &Inst) -> bool {
             indent(1)
             w("}")
             // A string that moved in and equals the one held is dropped here.
-            if !types.is_copy(vt) {
-                w(" else {\n")
-                drop_place(v, vt, 2)
-                indent(1)
-                w("}")
-            }
-            wc('\n')
+            w(" else {\n")
+            drop_place(v, vt, 2)
+            indent(1)
+            w("}\n")
         } else if tkind(vt) == TK.Struct && needs_drop(vt) {
             w("if (")
             sig_changed(vt, s, v)
@@ -3855,10 +3661,6 @@ fn builtin_call(x: &Inst) -> bool {
             indent(2)
             w_ctype(vt)
             w(" _new = {{v}};\n")
-            let moved_in = !types.is_copy(vt)
-            if !moved_in {
-                nested_keeps("_new", vt, 2)
-            }
             indent(2)
             sig_bind_owned(vt, s, "_new")
             w("\n")
@@ -3869,13 +3671,10 @@ fn builtin_call(x: &Inst) -> bool {
             w("}")
             // A moved-in value the cell did not take (it equals what is held)
             // is the store's to drop.
-            if moved_in {
-                w(" else {\n")
-                drop_place(v, vt, 2)
-                indent(1)
-                w("}")
-            }
-            wc('\n')
+            w(" else {\n")
+            drop_place(v, vt, 2)
+            indent(1)
+            w("}\n")
         } else {
             w("if (")
             sig_changed(vt, s, v)
@@ -3896,10 +3695,6 @@ fn builtin_call(x: &Inst) -> bool {
         w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{lv(x.dst)}}), &{{a0}}, sizeof(")
         w_ctype(x.ty)
         w("));\n")
-        // The mailbox owns its value: one that is not Copy moved in.
-        if needs_drop(x.ty) && types.is_copy(x.ty) {
-            nested_keeps(a0, x.ty, 1)
-        }
         return true
     }
     if name == "loam_fut_load" && x.nargs >= 1 && has_dst {
@@ -3910,7 +3705,7 @@ fn builtin_call(x: &Inst) -> bool {
         w_ctype(x.ty)
         w(")); ")
         // A value that is not Copy moves out: the mailbox is left empty.
-        if needs_drop(x.ty) && !types.is_copy(x.ty) {
+        if needs_drop(x.ty) {
             w("memset((char *)loam_async_fut_data.ptr + loam_async_fut_off({{lv(arg_of(x, 0))}}), 0, sizeof(")
             w_ctype(x.ty)
             w(")); ")
@@ -3918,9 +3713,6 @@ fn builtin_call(x: &Inst) -> bool {
         w("} else { memset(&{{d}}, 0, sizeof(")
         w_ctype(x.ty)
         w(")); } }\n")
-        if needs_drop(x.ty) && types.is_copy(x.ty) {
-            nested_keeps(d, x.ty, 1)
-        }
         return true
     }
     if name == "loam_fut_store" && x.nargs >= 2 {
@@ -3942,21 +3734,14 @@ fn builtin_call(x: &Inst) -> bool {
         w("memcpy((char *)loam_async_fut_data.ptr + loam_async_fut_off({{s}}), &{{v}}, sizeof(")
         w_ctype(vt)
         w(")); loam_async_fut_mark_ready({{s}});")
-        // The mailbox owns its value: the new one is kept or moved in, and
+        // The mailbox owns its value: the new one moved in, and
         // what it held before is dropped.
         if owns {
             w("\n")
-            if types.is_copy(vt) {
-                nested_keeps(v, vt, 2)
-            }
             drop_place("_old", vt, 2)
-            w("    }")
-            if !types.is_copy(vt) {
-                w(" else {\n")
-                drop_place(v, vt, 2)
-                w("    }")
-            }
-            w(" }\n")
+            w("    } else {\n")
+            drop_place(v, vt, 2)
+            w("    } }\n")
         } else {
             w(" } }\n")
         }
@@ -3981,27 +3766,18 @@ fn builtin_call(x: &Inst) -> bool {
     if (name == "loam_ch_send" && x.nargs >= 2) || (name == "loam_ch_try_send" && x.nargs >= 2 && has_dst) {
         // S0 + cookie in Loam (`ch_begin` panics on a forged id, returns 0
         // on a dead one); the bytes move in one atomic C section.
-        // A Copy value is kept for the receiver; any other moves in.
-        let moved_in = needs_drop(x.ty) && !types.is_copy(x.ty)
-        let h = if moved_in { 0 } else { elem_hook(x.ty) }
         w("{ int64_t _ck = loam_thread_ch_begin({{lv(arg_of(x, 0))}}, {{handle_key(x.ty)}}); ")
         if name == "loam_ch_try_send" {
             w("{{lv(x.dst)}} = ")
         }
         w("loam_ch_do")
         w((if name == "loam_ch_try_send" { "_try_send" } else { "_send" }))
-        if h > 0 {
-            w("_owned")
-        }
         w("(_ck, &{{lv(arg_of(x, 1))}}, sizeof(")
         w_ctype(x.ty)
-        if h > 0 {
-            w("), loam_elem_retain_{{h}});\n")
-        } else {
-            w("));\n")
-        }
-        // A value no slot took (a full or dead channel) is dropped.
-        if moved_in {
+        w("));\n")
+        // A value that owns something moved in: one no slot took (a full or
+        // dead channel) is dropped.
+        if needs_drop(x.ty) {
             indent(1)
             w(if name == "loam_ch_try_send" { "if (!{{lv(x.dst)}}) {\n" } else { "if (!_ck) {\n" })
             drop_place(lv(arg_of(x, 1)), x.ty, 2)
@@ -4031,16 +3807,13 @@ fn builtin_call(x: &Inst) -> bool {
         let a0 = arg_of(x, 0)
         // The vec may arrive by value or by address (`let mut v`).
         let amp = if tkind(local_ty(a0)) == TK.Vec { "&" } else { "" }
-        let h = elem_hook(x.ty)
-        // A moved element's references go to the slot as they are.
-        let shares = h > 0 && (x.bits & ir.I_MOVED) == 0
-        if shares && !types.is_copy(x.ty) {
+        if needs_drop(x.ty) && (x.bits & ir.I_MOVED) == 0 {
             fatal("internal: a push copies a {{types.type_name(x.ty)}}, which has one owner")
         }
-        w_vec_push_name(shares)
-        w("({{amp}}{{lv(a0)}}, &{{lv(arg_of(x, 1))}}, sizeof(")
+        VEC_PUSH = true
+        w("loam_vec_push({{amp}}{{lv(a0)}}, &{{lv(arg_of(x, 1))}}, sizeof(")
         w_ctype(x.ty)
-        hook_suffix(if shares { h } else { 0 })
+        w("), ")
         ir_loc(x.file, x.line)
         w(");\n")
         return true
@@ -4070,25 +3843,6 @@ fn call_inst(x: &Inst) {
     }
     if builtin_call(x) {
         return
-    }
-    // Owning arguments share storage with the caller, but the callee drops its
-    // params on exit: keep them alive across the call.
-    let mut nkeep = 0
-    for k in 0..x.nargs {
-        if arg_kept(call_arg_type(x, k)) {
-            nkeep = nkeep + 1
-        }
-    }
-    if nkeep > 0 {
-        indent(1)
-        w("{\n")
-        for k in 0..x.nargs {
-            let at = call_arg_type(x, k)
-            if arg_kept(at) {
-                nested_keeps(lv(arg_of(x, k)), at, 2)
-            }
-        }
-        indent(1)
     }
     if x.dst >= 0 {
         w("{{lv(x.dst)}} = ")
@@ -4131,9 +3885,6 @@ fn call_inst(x: &Inst) {
             w(lv(arg_of(x, k)))
         }
         w(");\n")
-    }
-    if nkeep > 0 {
-        w("    }\n")
     }
 }
 
@@ -4189,24 +3940,6 @@ fn struct_lit(x: &Inst) {
             }
         }
     }
-    // A struct that owns a string retains every refcounted leaf of a Copy
-    // field it was given; a field that is not Copy moved in (IR cleared its
-    // source), so it keeps nothing.
-    if types.string_owns && is_struct && types.owns_string(t) {
-        if x.dflt == NONE && types.is_copy(t) {
-            nested_keeps(d, t, 1)
-        } else {
-            for k in 0..x.nargs {
-                if x.dflt != NONE && arg_of(x, k) < 0 {
-                    continue
-                }
-                let ft = types.TYPES[t].field_types[k]
-                if types.is_copy(ft) {
-                    nested_keeps("{{d}}.{{cid(types.TYPES[t].field_names[k])}}", ft, 1)
-                }
-            }
-        }
-    }
 }
 
 fn array_lit(x: &Inst) {
@@ -4232,16 +3965,13 @@ fn array_lit(x: &Inst) {
         w("}\n")
     } else if tkind(x.ty) == TK.Vec {
         let e = types.TYPES[x.ty].elem
-        // A Copy owning element keeps its source's reference and the slot
-        // takes its own; any other moves in whole.
-        let h = if types.is_copy(e) { elem_hook(e) } else { 0 }
+        VEC_PUSH = VEC_PUSH || x.nargs > 0
         w("{{d}} = loam_vec_new();\n")
         for k in 0..x.nargs {
             indent(1)
-            w_vec_push_name(h > 0)
-            w("(&{{d}}, &{{lv(arg_of(x, k))}}, sizeof(")
+            w("loam_vec_push(&{{d}}, &{{lv(arg_of(x, k))}}, sizeof(")
             w_ctype(e)
-            hook_suffix(h)
+            w("), ")
             ir_loc(x.file, x.line)
             w(");\n")
         }
@@ -4295,7 +4025,7 @@ fn clos_inst(x: &Inst) {
         } else {
             w("_ce->{{fnm}} = {{a}};\n")
         }
-        if types.has_one_owner(ct) {
+        if needs_drop(ct) {
             // A non-Copy owned capture is moved into the env.
             steal_local(aid, ct, 2)
         }
@@ -4360,17 +4090,12 @@ fn inst(i: int) {
                 }
                 break
             }
-            // A read of an owning value is an owned copy, unless it is only
-            // compared (borrowed). A move clears the place: one owner.
-            if x.ty != NO_TYPE && needs_drop(x.ty) && (x.bits & ir.I_BORROWED) == 0 {
-                if !types.is_copy(x.ty) && (x.bits & ir.I_MOVED) != 0 {
-                    indent(1)
-                    w("memset((void *)")
-                    place_addr(x.place)
-                    w(", 0, sizeof {{lv(x.dst)}});\n")
-                } else if types.is_copy(x.ty) {
-                    nested_keeps(lv(x.dst), x.ty, 1)
-                }
+            // A move clears the place: one owner.
+            if needs_drop(x.ty) && (x.bits & ir.I_MOVED) != 0 {
+                indent(1)
+                w("memset((void *)")
+                place_addr(x.place)
+                w(", 0, sizeof {{lv(x.dst)}});\n")
             }
             break
         case Op.Store:
@@ -4473,14 +4198,8 @@ fn inst(i: int) {
             if x.a >= 0 {
                 indent(1)
                 w("*{{lv(x.dst)}} = {{lv(x.a)}};\n")
-                // The box gets its own references, as a move does: kept for a
-                // Copy value, stolen from the source otherwise.
                 if needs_drop(et) {
-                    if types.is_copy(et) {
-                        nested_keeps("(*{{lv(x.dst)}})", et, 1)
-                    } else {
-                        steal_local(x.a, et, 1)
-                    }
+                    steal_local(x.a, et, 1)
                 }
             }
             break
@@ -4567,13 +4286,6 @@ fn term(b: int, is_main: bool) {
     switch bb.term {
         case Term.Ret:
             let v = bb.term_val
-            // Returning a borrowed string parameter hands the caller an owned
-            // reference.
-            if v >= 0 && v < LV.len && (ir.LOCALS[CF_LOCALS + v].flags & ir.L_PARAM) != 0 && types.string_owns &&
-                tkind(local_ty(v)) == TK.String && types.is_copy(local_ty(v)) {
-                w("{{core_op(CoreOp.StrRetain)}}({{lv(v)}});\n")
-                indent(1)
-            }
             if is_main && v < 0 {
                 w("return 0;\n")
             } else if v >= 0 {
@@ -5374,10 +5086,6 @@ fn own_helpers() {
             continue
         }
         let cn = &SE_NAMES[i]
-        // A value that is not Copy only moves: it has no keep.
-        if types.is_copy(SE_TYPES[i]) {
-            w("static void loam_keep__{{cn}}({{cn}} *p);\n")
-        }
         w("static void loam_rel__{{cn}}({{cn}} *p);\n")
         w("static void loam_steal__{{cn}}({{cn}} *p);\n")
     }
@@ -5387,9 +5095,8 @@ fn own_helpers() {
         }
         let t = SE_TYPES[i]
         let cn = &SE_NAMES[i]
-        let first = if types.is_copy(t) { 0 } else { 1 }
-        for k in first..3 {
-            let what = if k == 0 { "keep" } else if k == 1 { "rel" } else { "steal" }
+        for k in 0..2 {
+            let what = if k == 0 { "rel" } else { "steal" }
             w("__attribute__((unused)) static void loam_{{what}}__{{cn}}({{cn}} *p) {\n")
             for f in 0..types.TYPES[t].field_types.len {
                 if !needs_drop(types.TYPES[t].field_types[f]) {
@@ -5397,8 +5104,6 @@ fn own_helpers() {
                 }
                 let pl = "p->{{cid(types.TYPES[t].field_names[f])}}"
                 if k == 0 {
-                    nested_keeps(pl, types.TYPES[t].field_types[f], 1)
-                } else if k == 1 {
                     drop_place(pl, types.TYPES[t].field_types[f], 1)
                 } else {
                     steal(pl, types.TYPES[t].field_types[f], 1)
@@ -5791,7 +5496,7 @@ fn emit_c() {
     // A prototype per possible hook id: monomorphized bodies can register an
     // element type after this point.
     for i in 1..ELEM_HOOK_MAX + 1 {
-        w("{{unit_static()}}void loam_elem_retain_{{i}}(void *p);\n{{unit_static()}}void loam_elem_release_{{i}}(void *p);\n")
+        w("{{unit_static()}}void loam_elem_release_{{i}}(void *p);\n")
     }
     if sig_store_linked() {
         w("void loam_sigcells_payload_drop(int32_t kind, int32_t esz, int32_t hook, int32_t off);\n")
@@ -6009,7 +5714,7 @@ fn emit_c() {
         m = m - 1
     }
 
-    // Container element hooks: retain / release the owning leaves of one
+    // Container element hooks: release the owning leaves of one
     // element, for the buffer-scoped vec calls above.
     let mut h = 0
     while h < ELEM_HOOK_TYPES.len {
@@ -6017,13 +5722,6 @@ fn emit_c() {
         let hcn = ctype(ht)
         let id = h + 1
         shard_mark("loam_elem_{{id}}")
-        // A non-Copy element only moves, so nothing retains one.
-        if types.is_copy(ht) {
-            w("{{unit_static()}}void loam_elem_retain_{{id}}(void *p) {\n")
-            w("    {{hcn}} *_e = ({{hcn}} *)p;\n")
-            nested_keeps("(*_e)", ht, 1)
-            w("}\n")
-        }
         w("{{unit_static()}}void loam_elem_release_{{id}}(void *p) {\n")
         w("    {{hcn}} *_e = ({{hcn}} *)p;\n")
         drop_place("(*_e)", ht, 1)

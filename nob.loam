@@ -2676,7 +2676,7 @@ fn ig_selfhost_seed() {
     let stage2 = "{{d}}/loamc2"
     let compiler = "packages/loam/compiler/loamc.loam"
     // The flags nob.sh builds the seed with.
-    let seed_log = sys.exec("{{home}} cc -std=gnu99 -O1 -fno-asynchronous-unwind-tables -fomit-frame-pointer -ffp-contract=off -w -DLOAM_STRING_OWNS bootstrap/loamc.c -o {{shq(seed_bin)}} -lm 2>&1")
+    let seed_log = sys.exec("{{home}} cc -std=gnu99 -O1 -fno-asynchronous-unwind-tables -fomit-frame-pointer -ffp-contract=off -w bootstrap/loamc.c -o {{shq(seed_bin)}} -lm 2>&1")
     if sys.exec_status() != 0 {
         sys.exec("rm -rf {{shq(d)}}")
         bad("selfhost seed (cc bootstrap/loamc.c)", seed_log)

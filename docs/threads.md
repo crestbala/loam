@@ -24,8 +24,9 @@ moved into codegen's `thread` group):
   module global or call the C seam, except a pure allowlist (string
   plumbing, the clock, sleep, the channel ops). This is the proof that there
   are no data races: shared mutable state is unreachable from a worker.
-- String refcounts are atomic, which is why a `string` is Send. A `[]T` has one
-  owner and no refcount; it is not Send until a send moves the buffer (T2).
+- A `string` has one owner and no refcount. It is Send because it moves: a send
+  or a capture hands its buffer over. A `[]T` is not Send until a send moves its
+  buffer (T2).
 - On wasm, `spawn` does nothing and channels are inert. The program still
   runs, on one thread.
 
@@ -55,7 +56,7 @@ moved into codegen's `thread` group):
       `thread_chan`, `thread_busy`, `thread_spawn_mod` and
       `async_await_stress` with `-fsanitize=thread`, all at once, and fails
       on any report, a non-zero exit, or `thread_stress` output that
-      differs from its golden. The runtime's channel, mutex and refcount C
+      differs from its golden. The runtime's channel and mutex C
       is in each program's own C, so it is instrumented (the binaries call
       TSan's read and atomic hooks). A host that cannot run TSan at all (no
       runtime, or a Linux kernel layout TSan rejects) reports `skip`, not a
