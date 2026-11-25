@@ -1,0 +1,71 @@
+// T2: a `[]T` of Send crosses a thread boundary by move. The worker gets
+// the buffer whole (sum intact); the sender's copy is left empty; a struct
+// holding a vec round-trips; captures move the same way.
+import "std:async"
+import "std:fmt"
+import "std:sys"
+import "std:thread"
+
+struct Batch {
+    tag: int,
+    vals: []int,
+}
+
+fn must(ok: bool, what: &string) {
+    if !ok {
+        fmt.println("FAIL", what)
+        sys.exit(1)
+    }
+}
+
+fn main() {
+    // A vec round-trips through a channel: contents intact.
+    let ch = thread.chan(2, []int {})
+    thread.spawn(|| {
+        let got = ch.recv()
+        if got.len != 3 || got[0] != 1 || got[2] != 3 {
+            ch.send([]int {})
+            return
+        }
+        ch.send(got)
+    })
+    let mut xs = []int { 1, 2, 3 }
+    ch.send(take(xs))
+    must(xs.len == 0, "sender's copy left empty")
+    while thread.running() != 0 {
+        async.sleep(1)
+    }
+    must(ch.ready() == 1, "echo came back")
+    let back = ch.try_recv()
+    must(back.len == 3 && back[1] == 2, "echo intact")
+
+    // A struct holding a vec round-trips.
+    let bs = thread.chan(2, Batch { tag: 0, vals: []int {} })
+    thread.spawn(|| {
+        let b = bs.recv()
+        if b.tag != 7 || b.vals.len != 2 {
+            bs.send(Batch { tag: -1, vals: []int {} })
+            return
+        }
+        bs.send(b)
+    })
+    let mut b0 = Batch { tag: 7, vals: []int { 8, 9 } }
+    bs.send(take(b0))
+    must(b0.vals.len == 0, "struct vec left empty")
+    while thread.running() != 0 {
+        async.sleep(1)
+    }
+    let back2 = bs.try_recv()
+    must(back2.tag == 7 && back2.vals[1] == 9, "batch intact")
+
+    // A capture moves the buffer into the worker whole.
+    let cs = thread.chan(1, 0)
+    let owned = []int { 4, 5 }
+    thread.spawn(|| {
+        cs.send(owned[0] + owned[1])
+    })
+    while thread.running() != 0 {
+        async.sleep(1)
+    }
+    must(cs.try_recv() == 9, "captured vec summed")
+}

@@ -436,7 +436,10 @@ fn is_copy_except(t: int, linear: &[]string) -> bool {
     return false
 }
 
-/** *May cross an OS-thread boundary: plain data only. */
+/** *May cross an OS-thread boundary: plain data only. A `[]T` may cross when */
+/** *it is *moved*: the buffer goes over whole and the sender's copy is left */
+/** *empty (`send` consumes its payload, captures move by design), so no two */
+/** *threads ever share one buffer. The element must itself be Send. */
 fn is_send(t: int) -> bool {
     if t == NO_TYPE {
         return false
@@ -444,6 +447,9 @@ fn is_send(t: int) -> bool {
     let k = TYPES[t].kind
     if k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.String || k == TK.Void || k == TK.Param {
         return true
+    }
+    if k == TK.Vec {
+        return is_send(TYPES[t].elem)
     }
     if k == TK.Array {
         return is_send(TYPES[t].elem)
