@@ -1,0 +1,7 @@
+ok a b $HOME; *
+err 'sh' exited with 3
+err cannot start 'no-such-program-for-loam-tests'
+err no program to run
+220000 20000
+ok a b $HOME; *
+0

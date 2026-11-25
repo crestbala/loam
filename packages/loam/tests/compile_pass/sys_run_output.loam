@@ -1,0 +1,34 @@
+// `sys.run_output` runs a program without a shell and returns its stdout, whole
+// (past one pipe buffer too). What fails to start, exits with a code or is
+// killed is an error. A child already running does not hold the pipe open.
+import "std:fmt"
+import "std:result"
+import "std:str"
+import "std:sys"
+
+fn show(argv: &[]string) {
+    let r = sys.run_output(argv)
+    if r.is_ok() {
+        fmt.println("ok", str.trim(r.val))
+    } else {
+        fmt.println("err", r.err)
+    }
+}
+
+fn main() {
+    let echo = []string { "sh", "-c", "printf %s \"$1\"", "sh", "a b $HOME; *" }
+    show(&echo)
+    let three = []string { "sh", "-c", "echo lost; exit 3" }
+    show(&three)
+    let missing = []string { "no-such-program-for-loam-tests" }
+    show(&missing)
+    show(&[]string {})
+    let many = []string { "sh", "-c", "i=0; while [ $i -lt 20000 ]; do echo 0123456789; i=$((i+1)); done" }
+    let long = sys.run_output(&many).unwrap_or("")
+    fmt.println(long.len, str.count(long, "0123456789"))
+
+    let sleeper = []string { "sh", "-c", "sleep 0.2" }
+    let h = sys.spawn(&sleeper)
+    show(&echo)
+    fmt.println(sys.wait(h))
+}
