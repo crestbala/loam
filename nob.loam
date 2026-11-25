@@ -2630,6 +2630,33 @@ fn ig_fresh_cache() {
     ok("fresh cache: reuse and every rebuild case")
 }
 
+/** *A release binary is hardened (docs/security.md, S5), the C it links too. */
+fn ig_hardened() {
+    mark("hardened release")
+    let bin = tmpf("hardened")
+    let log = tmpf("hardened.log")
+    let clean = "env -u ZEUS_HEADLESS -u LOAM_HEADLESS -u MAYA_HEADLESS -u LOAM_DEV LOAM_NO_FRESH=1"
+    if !sh("{{clean}} {{shq(LOAMC)}} packages/loam/tests/hardened/app.loam -o {{shq(bin)}} > {{shq(log)}} 2>&1 && test \"$({{shq(bin)}})\" = 4") {
+        bad("hardened release (build and run)", log)
+        return
+    }
+    let mac = trim(sys.exec("uname -s")) == "Darwin"
+    let show = if mac { "nm -u {{shq(bin)}}; otool -hv {{shq(bin)}}" } else { "readelf -W -d -l --dyn-syms {{shq(bin)}}" }
+    sys.exec("{ {{show}}; } > {{shq(log)}} 2>&1")
+    let want = if mac {
+        []string { "__stack_chk_fail", "__strcpy_chk", "PIE" }
+    } else {
+        []string { "__stack_chk_fail", "__strcpy_chk", "DYN", "GNU_RELRO", "BIND_NOW|FLAGS_1.*NOW" }
+    }
+    for i in 0..want.len {
+        if !file_has(log, want[i]) {
+            bad("hardened release (no {{want[i]}})", log)
+            return
+        }
+    }
+    ok("hardened release (stack protector, fortify, PIE, and full RELRO where the linker has it)")
+}
+
 /** *Where the stage-0 seed lives: the Loam compiler's generated C, committed */
 /** *so a checkout builds `loamc` with only a C compiler (Windows does; see */
 /** *nob.sh). It must be the C the current compiler emits for itself, byte */
@@ -3256,6 +3283,8 @@ fn stanza_dispatch(name: &string) -> bool {
         ig_ownership_asan()
     } else if name == "selfhost_seed" {
         ig_selfhost_seed()
+    } else if name == "hardened" {
+        ig_hardened()
     } else if name == "fresh_cache" {
         ig_fresh_cache()
     } else if name == "suite_zeus" {
@@ -3307,6 +3336,7 @@ fn stanza_names() -> []string {
     push(v, "modules")
     push(v, "selfhost_seed")
     push(v, "fresh_cache")
+    push(v, "hardened")
     push(v, "android_project")
     push(v, "ownership_asan")
     push(v, "fuzz")
@@ -3376,7 +3406,7 @@ fn pool_stanzas(names: []string, limit_s: int) -> int {
 /** *app. The wasm module's entry points, the server/client split, and the */
 /** *language server all sit next to the compiler. */
 fn host_stanzas() -> []string {
-    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
+    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
 }
 
 /** *How long one stanza may run before its pool kills it. `selfhost_seed` */

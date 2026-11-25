@@ -111,10 +111,8 @@ the two hid each other. Both halves are fixed, and the
 7. **Hash flooding.** `std:map` hashes with unkeyed 32-bit FNV.
    A program that keys a map by untrusted input (headers, JSON object
    keys) can be pushed to quadratic time.
-8. **No hardening of the binary.** Native builds use `-O1` with no
-   `-fstack-protector-strong`, `-D_FORTIFY_SOURCE`, or full RELRO / PIE
-   flags. These are defence in depth for the trusted C and FFI code
-   (gaps 2–3), not for safe Loam.
+8. **Hardening of the binary.** Fixed with S5 for release builds. Dev and
+   headless builds leave the generated C as it was.
 9. **Supply chain of the seed.** The seed (`bootstrap/loamc.c`) is the
    compiler's generated C. Nobody reviews 4.4 MB of C by eye, so its trust
    must come from the fixed point: anyone can regenerate it from the Loam
@@ -193,12 +191,19 @@ the two hid each other. Both halves are fixed, and the
       `CC` through a shell. `exec` is documented as "runs a shell", and
       `nob trusted` (part of `nob test`) fails when the compiler, std or a
       package calls it.
-- [ ] **S5. Hardened native builds.** Release builds add
-      `-fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE -pie` and
-      `-Wl,-z,relro,-z,now` where the linker supports them (Linux; the macOS
-      and MinGW equivalents). Measure the
-      cost on the compiler building itself and a Zeus app first; dev builds
-      keep their flags.
+- [x] **S5. Hardened native builds.** A release build compiles its C with
+      `-fstack-protector-strong -D_FORTIFY_SOURCE=2` (and `-fPIE` off Apple)
+      and links with `-pie -Wl,-z,relro,-z,now`; Apple's linker does that part
+      on its own. The C it links (hosts, `#![c_source]`) is built so in every
+      mode, and a cached object is named by its flags, so none from before is
+      linked. Windows gets `--dynamicbase --nxcompat --high-entropy-va` and no
+      stack protector: some MinGW GCCs take it from a DLL the program would
+      then need. Cost against Apple's own default (median of 15): the compiler
+      building itself 0.1432 → 0.1444 s user (0.1427 with nothing), its
+      `__text` 1,141,728 → 1,153,744 bytes (+1%); `vec_bench` and five string
+      paths within 0.3%. `nob integration hardened` checks the binary. The
+      Linux flags were checked by cross-compiling (x86_64, aarch64) and reading
+      the ELF, not by running there.
 - [ ] **S6. Stack overflow with a message.** An alternate signal stack and a
       `SIGSEGV` handler that checks the fault address against the guard page
       and prints `panic: stack overflow` before aborting (the same on worker
