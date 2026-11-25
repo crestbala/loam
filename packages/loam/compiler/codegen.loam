@@ -1380,14 +1380,15 @@ fn vec_op_defs() {
         w("   to inline with its element size known. It takes and returns plain values\n")
         w("   (`{ptr, cap}` comes back in registers), so a vec's own address does not\n")
         w("   escape and its `len` / `cap` / `ptr` stay in registers in a loop. */\n")
-        w("typedef struct { void *ptr; int64_t cap; } loam_vec_buf;\n")
-        w("static LOAM_NOINLINE loam_vec_buf loam_vec_grow(void *ptr, int64_t cap, size_t esz, const char *f, int l) {\n")
+        w("typedef struct { void *ptr; int32_t cap; } loam_vec_buf;\n")
+        w("static LOAM_NOINLINE loam_vec_buf loam_vec_grow(void *ptr, int32_t cap, size_t esz, const char *f, int l) {\n")
         w("    loam_vec v = { ptr, cap, cap };\n")
-        w("    loam_vec_reserve(&v, cap + 1, esz, f, l);\n")
+        w("    loam_vec_reserve(&v, (int64_t)cap + 1, esz, f, l);\n")
         w("    return (loam_vec_buf){ v.ptr, v.cap };\n")
         w("}\n")
         w("static inline void loam_vec_push(loam_vec *v, const void *elem, size_t esz, const char *f, int l) {\n")
-        w("    if (!LOAM_LIKELY(v->len < v->cap)) {\n")
+        w("    /* Unsigned: the compare needs no sign extension. */\n")
+        w("    if (!LOAM_LIKELY((uint32_t)v->len < (uint32_t)v->cap)) {\n")
         w("        loam_vec_buf b = loam_vec_grow(v->ptr, v->cap, esz, f, l);\n")
         w("        v->ptr = b.ptr;\n")
         w("        v->cap = b.cap;\n")
@@ -1415,12 +1416,11 @@ fn vec_op_defs() {
 
 enum CoreOp {
     MovePtr = 0,
-    VecMove = 1,
-    VecDropOwned = 2,
-    VecOf = 3,
-    Drop = 4,
+    VecDropOwned = 1,
+    VecOf = 2,
+    Drop = 3,
 }
-const CORE_OPS: int = 5
+const CORE_OPS: int = 4
 
 /** *`CORE_OP_USED[op]`: a call to that op was written. */
 let mut CORE_OP_USED: []bool = []bool {}
@@ -1436,8 +1436,6 @@ fn core_op_name(op: int) -> string {
     switch op {
         case CoreOp.MovePtr:
             return "loam_move_ptr"
-        case CoreOp.VecMove:
-            return "loam_vec_move"
         case CoreOp.VecDropOwned:
             return "loam_vec_drop_owned"
         case CoreOp.VecOf:
@@ -1470,21 +1468,6 @@ fn core_op_def(op: int) {
             w("    void *p = src ? *src : NULL;\n")
             w("    if (src) *src = NULL;\n")
             w("    return p;\n")
-            w("}\n")
-            break
-        case CoreOp.VecMove:
-            w("static inline loam_vec loam_vec_move(loam_vec *src) {\n")
-            w("    loam_vec v;\n")
-            w("    v.ptr = NULL;\n")
-            w("    v.len = 0;\n")
-            w("    v.cap = 0;\n")
-            w("    if (src) {\n")
-            w("        v = *src;\n")
-            w("        src->ptr = NULL;\n")
-            w("        src->len = 0;\n")
-            w("        src->cap = 0;\n")
-            w("    }\n")
-            w("    return v;\n")
             w("}\n")
             break
         case CoreOp.VecDropOwned:
@@ -1998,7 +1981,7 @@ fn rt_verb_def(gi: int) {
             w("   cost O(total bytes), not the O(N^2) of re-concatenating strings. */\n")
             w("static inline void loam_buf_push_str(loam_vec *b, const loam_str *s) {\n")
             w("    if (!b || !s->ptr || s->len <= 0) return;\n")
-            w("    loam_vec_reserve(b, b->len + s->len, 1, \"buf.push_str\", 0);\n")
+            w("    loam_vec_reserve(b, (int64_t)b->len + s->len, 1, \"buf.push_str\", 0);\n")
             w("    memcpy((char *)b->ptr + b->len, s->ptr, (size_t)s->len);\n")
             w("    b->len += s->len;\n")
             w("}\n")
@@ -3437,7 +3420,10 @@ fn move_inst(x: &Inst) {
         w_ctype(ty)
         w("){{core_op(CoreOp.MovePtr)}}((void **)&{{a}});\n")
     } else if k == TK.Vec {
-        w("{{d}} = {{core_op(CoreOp.VecMove)}}(&{{a}});\n")
+        // Field by field: a 16-byte struct copied or returned whole keeps `len`
+        // and `cap` packed in one register, and each push unpacks them.
+        w("{{d}}.ptr = {{a}}.ptr; {{d}}.len = {{a}}.len; {{d}}.cap = {{a}}.cap;\n")
+        steal_local(x.a, ty, 1)
     } else if k == TK.Array {
         w("memcpy({{d}}, {{a}}, {{array_size(ty)}});\n")
         steal_local(x.a, ty, 1)
@@ -3966,7 +3952,7 @@ fn array_lit(x: &Inst) {
     } else if tkind(x.ty) == TK.Vec {
         let e = types.TYPES[x.ty].elem
         VEC_PUSH = VEC_PUSH || x.nargs > 0
-        w("{{d}} = loam_vec_new();\n")
+        steal(d, x.ty, 0)
         for k in 0..x.nargs {
             indent(1)
             w("loam_vec_push(&{{d}}, &{{lv(arg_of(x, k))}}, sizeof(")
