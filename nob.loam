@@ -3687,10 +3687,22 @@ fn trusted_emitted_lines() {
     fmt.println("  {{right_align(total + core_total, 7)}}  total emitted")
 }
 
-/** *`true`, after saying why, when the runtime C is over its budget or a */
-/** *tool uses `dicey`. */
+/** *The compiler, std and the packages start programs, never a shell; the zeli */
+/** *CLI and nob are scripts. `false`, after naming the file, when one does not. */
+fn shell_free() -> bool {
+    let listed = sys.exec("cd {{shq(ROOT)}} && git grep -nF -e 'sys.exec(' -e 'sys.exec_status(' -- 'packages/*.loam' ':!packages/zeus/cli' ':!packages/loam/tests'")
+    if sys.exec_status() != 1 {
+        fmt.println("nob: trusted: a shell command outside the scripts; use sys.run, sys.spawn or sys.run_output")
+        fmt.println(listed)
+        return false
+    }
+    return true
+}
+
+/** *`true`, after saying why, when the runtime C is over its budget, a tool */
+/** *uses `dicey`, or a package runs a shell. */
 fn trusted_over_budget() -> bool {
-    if trusted_dicey_lines(false) < 0 {
+    if trusted_dicey_lines(false) < 0 || !shell_free() {
         return true
     }
     let runtime_lines = trusted_runtime_lines(false)
