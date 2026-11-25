@@ -264,7 +264,7 @@ void zeus_paint(void *ctx, ZeusDraw draw) {
 }
 
 void zeus_boundary_preset_add(int32_t seq, const char *msg, size_t n) {
-    loam_runtime_preset_store(seq, &(loam_str){msg ? msg : "", (int64_t)(msg ? n : 0), 0});
+    loam_runtime_preset_store(seq, &(loam_str){msg ? msg : "", msg && n < INT32_MAX ? (int32_t)n : 0, 0});
 }
 
 /* Router host entry points. A build that never imports `std:router` has no
