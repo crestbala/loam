@@ -107,9 +107,9 @@ the two hid each other. Both halves are fixed, and the
 6. **Unbounded memory growth.** Fixed with S8. A capturing closure owns its
    environment and frees it when the closure is dropped. A closure with no
    captures allocates nothing.
-7. **Hash flooding.** `std:map` hashes with unkeyed 32-bit FNV.
-   A program that keys a map by untrusted input (headers, JSON object
-   keys) can be pushed to quadratic time.
+7. **Hash flooding.** Fixed with S7. `std:map` hashes under a per-process
+   key, so no input predicts collisions. Only a small map seeded before
+   the fix would still collide, and none ships in the tree.
 8. **Hardening of the binary.** Fixed with S5 for release builds. Dev and
    headless builds leave the generated C as it was.
 9. **Supply chain of the seed.** The seed (`bootstrap/loamc.c`) is the
@@ -222,9 +222,17 @@ the two hid each other. Both halves are fixed, and the
         noise of starting a process. Fixtures `stack_overflow` and
         `stack_overflow_thread` (macOS, also under ASan); the Linux and Windows
         C builds by cross-compiling, not run there.
-- [ ] **S7. Keyed map hash.** Seed `std:map`'s hash per process from the OS
-      random source, so an attacker cannot predict collisions. Emitted C
-      stays deterministic, because the compiler never iterates a map. Check the cost on the compiler building itself.
+- [x] **S7. Keyed map hash.** `std:map`'s hashes are keyed by two words the OS
+      picks per process (`getentropy`, the platform's equivalent, or the
+      page's host on wasm), drawn before `main`, so an attacker cannot
+      predict collisions. Strings hash with HalfSipHash-1-3 (checked against
+      the reference under a fixed key), ints with a keyed multiply-shift;
+      iteration stays insertion order, so nothing printed depends on the key.
+      The C is defined only in a program that has a map. Cost: the compiler's
+      own C is the same size to a byte over the corpus, and self-compile is
+      0.124s check + codegen as before (cc dominates both ways).
+      Fixture `compile_pass/map_keyed.loam` (reference vectors, 2000-key
+      round trip on main and in a worker, key differs across runs).
 - [x] **S8. Fix the closure env leak.** A closure with no captures is a bare
       fn pointer. A capturing closure owns its environment and frees it when
       the closure is dropped. No refcount. Zeus intern takes that ownership
