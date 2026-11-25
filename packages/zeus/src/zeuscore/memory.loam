@@ -1,7 +1,7 @@
 // memory — the byte store a signal cell lives in, in Loam.
 //
 // A signal holds a `T` whose layout only the compiler knows: 4 bytes for an
-// `int` (i32), 16 for a `string` or a `[]U`, a struct's size for a Copy struct.
+// `int` (i32), 16 for a `string`, 24 for a `[]U`, a struct's size for a Copy struct.
 
 import "runtime.loam"
 import "arena.loam"

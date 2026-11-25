@@ -183,7 +183,7 @@ int32_t zeus_focus_id(void) {
 
 __attribute__((export_name("zeus_open_url")))
 void zeus_open_url(const char *path) {
-    loam_router_engine_open_url(&(loam_str){path ? path : "", path ? (int64_t)strlen(path) : 0, 0});
+    loam_router_engine_open_url((loam_str[]){loam_abi_view(path)});
 }
 
 __attribute__((export_name("zeus_chunks_done")))
@@ -204,7 +204,7 @@ const char *zeus_state_snapshot(void) {
 
 __attribute__((export_name("zeus_state_restore")))
 int32_t zeus_state_restore(const char *s) {
-    return s && *s ? loam_zeus_engine_state_load(&(loam_str){s, (int64_t)strlen(s), 0}) : 0;
+    return s && *s ? loam_zeus_engine_state_load((loam_str[]){loam_abi_view(s)}) : 0;
 }
 #endif
 

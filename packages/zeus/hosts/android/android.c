@@ -381,7 +381,7 @@ JNIEXPORT void JNICALL Java_com_loam_zeus_ZeusView_nativePicked(JNIEnv *env, job
     (void)thiz;
     g_env = env;
     s = src ? (*env)->GetStringUTFChars(env, src, NULL) : NULL;
-    loam_zeus_engine_picked_image(&(loam_str){s ? s : "", s ? (int64_t)strlen(s) : 0, 0}, w, h);
+    loam_zeus_engine_picked_image((loam_str[]){loam_abi_view(s)}, w, h);
     if (s) (*env)->ReleaseStringUTFChars(env, src, s);
 }
 
