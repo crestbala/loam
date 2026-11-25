@@ -102,9 +102,8 @@ the two hid each other. Both halves are fixed, and the
    never call it (S4); `nob.loam`, the zeli CLI and some examples do, as
    scripts, and quote what they interpolate.
 5. **Every trap is a denial of service.** A `panic` aborts the process, so
-   one bad request kills a server. A stack overflow ends as a bare
-   `SIGSEGV` from the guard page. That is memory-safe, but it prints no Loam
-   message, and deep input (nested JSON, a deep expression) can trigger it.
+   one bad request kills a server (S9). A stack overflow is a panic message
+   and an abort (S6), still the end of the process.
 6. **Unbounded memory growth.** Fixed with S8. A capturing closure owns its
    environment and frees it when the closure is dropped. A closure with no
    captures allocates nothing.
@@ -204,11 +203,25 @@ the two hid each other. Both halves are fixed, and the
       paths within 0.3%. `nob integration hardened` checks the binary. The
       Linux flags were checked by cross-compiling (x86_64, aarch64) and reading
       the ELF, not by running there.
-- [ ] **S6. Stack overflow with a message.** An alternate signal stack and a
-      `SIGSEGV` handler that checks the fault address against the guard page
-      and prints `panic: stack overflow` before aborting (the same on worker
-      threads). On Windows, the `EXCEPTION_STACK_OVERFLOW` filter. Recursive
-      parsers in std (`std:json`) get a depth limit that returns an error.
+- [x] **S6. Stack overflow with a message.** `main` and each worker have an
+      alternate signal stack, in their own first frame (no allocation). A
+      `SIGSEGV` or `SIGBUS` within 1 MB of the stack pointer prints `panic:
+      stack overflow` and aborts; any other fault goes to whoever handled it
+      before. Windows: a vectored handler for `EXCEPTION_STACK_OVERFLOW` and
+      `SetThreadStackGuarantee`. It is not caught by `panic.guard`. stdout
+      still buffered is lost, as `fflush` may not run there. Not on iOS,
+      Android (its runtime owns `SIGSEGV`) or wasm.
+      - Found on the way: on Linux a frame larger than the guard page could
+        step over it into other memory, a hole reachable from safe Loam (a
+        large `[N]T` local). Every Linux and Android build now compiles with
+        `-fstack-clash-protection`; Apple and Windows always probed.
+      - Recursion over outside bytes in std, http and the rasterizer is
+        `std:json` and `svg` only, limited to 64 and 24 deep before this;
+        `sys.remove_path` recurses as deep as a path is long.
+      - Cost: 264 bytes of code and three system calls at start, within the
+        noise of starting a process. Fixtures `stack_overflow` and
+        `stack_overflow_thread` (macOS, also under ASan); the Linux and Windows
+        C builds by cross-compiling, not run there.
 - [ ] **S7. Keyed map hash.** Seed `std:map`'s hash per process from the OS
       random source, so an attacker cannot predict collisions. Emitted C
       stays deterministic, because the compiler never iterates a map. Check the cost on the compiler building itself.

@@ -1841,11 +1841,12 @@ let RT_VERB_NAMES: []string = []string {
     "loam_thread_running",
     "loam_panic_arm",
     "loam_panic_message",
-    "loam_sys_alloc_count"
+    "loam_sys_alloc_count",
+    "loam_stack_guard"
 }
 
 /** *`RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`. */
-let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20 }
+let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7 }
 const RT_VERB_GROUPS: int = 21
 
 let mut RT_GROUP_USED: []bool = []bool {}
@@ -2120,6 +2121,78 @@ fn rt_verb_def(gi: int) {
             w("        return (loam_str){\"\", 0};\n")
             w("    return (loam_str){loam_argv[i], (int64_t)strlen(loam_argv[i])};\n")
             w("}\n")
+            w("\n")
+            w("/* A stack overflow says so. The fault comes on an alternate stack, the only\n")
+            w("   room left; a fault beside the stack pointer is memory the stack ran into,\n")
+            w("   any other is left to whoever handled it before. */\n")
+            w("#if (defined(__APPLE__) || (defined(__linux__) && !defined(__ANDROID__))) && !defined(LOAM_IOS) && \\\n")
+            w("    (defined(__x86_64__) || defined(__aarch64__) || defined(__arm__))\n")
+            w("#include <signal.h>\n")
+            w("#define LOAM_ALT_STACK 32768\n")
+            w("static inline uintptr_t loam_stack_pointer(const ucontext_t *c) {\n")
+            w("#if defined(__APPLE__) && defined(__x86_64__)\n")
+            w("    return (uintptr_t)c->uc_mcontext->__ss.__rsp;\n")
+            w("#elif defined(__APPLE__)\n")
+            w("    return (uintptr_t)c->uc_mcontext->__ss.__sp;\n")
+            w("#elif defined(__x86_64__)\n")
+            w("    return (uintptr_t)c->uc_mcontext.gregs[15];\n")
+            w("#elif defined(__aarch64__)\n")
+            w("    return (uintptr_t)c->uc_mcontext.sp;\n")
+            w("#else\n")
+            w("    return (uintptr_t)c->uc_mcontext.arm_sp;\n")
+            w("#endif\n")
+            w("}\n")
+            w("LOAM_RT_STATE struct sigaction loam_stack_before[2];\n")
+            w("static inline void loam_stack_fault(int sig, siginfo_t *info, void *context) {\n")
+            w("    uintptr_t near = (uintptr_t)info->si_addr - loam_stack_pointer((const ucontext_t *)context) + 1048576;\n")
+            w("    if (near < 2 * 1048576) {\n")
+            w("        static const char text[] = \"panic: stack overflow\\n\";\n")
+            w("        if (write(2, text, sizeof text - 1) >= 0) abort();\n")
+            w("        abort();\n")
+            w("    }\n")
+            w("    sigaction(sig, &loam_stack_before[sig == SIGBUS], NULL);\n")
+            w("}\n")
+            w("/* The calling thread's alternate stack; the one it had, to put back. */\n")
+            w("static inline stack_t loam_stack_alt(stack_t alt) {\n")
+            w("    stack_t before;\n")
+            w("    sigaltstack(&alt, &before);\n")
+            w("    return before;\n")
+            w("}\n")
+            w("static inline void loam_stack_guard(void *room) {\n")
+            w("    struct sigaction on;\n")
+            w("    memset(&on, 0, sizeof on);\n")
+            w("    on.sa_sigaction = loam_stack_fault;\n")
+            w("    on.sa_flags = SA_SIGINFO | SA_ONSTACK;\n")
+            w("    sigaction(SIGSEGV, &on, &loam_stack_before[0]);\n")
+            w("    sigaction(SIGBUS, &on, &loam_stack_before[1]);\n")
+            w("    loam_stack_alt((stack_t){.ss_sp = room, .ss_size = LOAM_ALT_STACK});\n")
+            w("}\n")
+            w("#elif defined(_WIN32)\n")
+            w("#define LOAM_ALT_STACK 1\n")
+            w("__declspec(dllimport) void *__stdcall AddVectoredExceptionHandler(unsigned long, long(__stdcall *)(void **));\n")
+            w("__declspec(dllimport) int __stdcall SetThreadStackGuarantee(unsigned long *);\n")
+            w("static inline void loam_stack_room(void) {\n")
+            w("    unsigned long room = 32768;\n")
+            w("    SetThreadStackGuarantee(&room);\n")
+            w("}\n")
+            w("/* The record's first word is the code: EXCEPTION_STACK_OVERFLOW. */\n")
+            w("static inline long __stdcall loam_stack_fault(void **info) {\n")
+            w("    if (*(unsigned long *)info[0] == 0xC00000FDul) {\n")
+            w("        static const char text[] = \"panic: stack overflow\\n\";\n")
+            w("        if (_write(2, text, sizeof text - 1) >= 0) _exit(3);\n")
+            w("        _exit(3);\n")
+            w("    }\n")
+            w("    return 0;\n")
+            w("}\n")
+            w("static inline void loam_stack_guard(void *room) {\n")
+            w("    (void)room;\n")
+            w("    loam_stack_room();\n")
+            w("    AddVectoredExceptionHandler(1, loam_stack_fault);\n")
+            w("}\n")
+            w("#else\n")
+            w("#define LOAM_ALT_STACK 1\n")
+            w("static inline void loam_stack_guard(void *room) { (void)room; }\n")
+            w("#endif\n")
             w("#endif\n")
             break
         case 8: // wasm_exit
@@ -2482,8 +2555,17 @@ fn rt_verb_def(gi: int) {
             w("    loam_thread_arg *a = (loam_thread_arg *)p;\n")
             w("    loam_fn cb = a->cb;\n")
             w("    free(a);\n")
+            w("#if LOAM_ALT_STACK > 1\n")
+            w("    char alt_room[LOAM_ALT_STACK];\n")
+            w("    stack_t alt_before = loam_stack_alt((stack_t){.ss_sp = alt_room, .ss_size = LOAM_ALT_STACK});\n")
+            w("#elif defined(_WIN32)\n")
+            w("    loam_stack_room();\n")
+            w("#endif\n")
             w("    ((void (*)(void *))cb.fn)(cb.env);\n")
             w("    loam_fn_drop(&cb);\n")
+            w("#if LOAM_ALT_STACK > 1\n")
+            w("    loam_stack_alt(alt_before);\n")
+            w("#endif\n")
             w("    pthread_mutex_lock(&loam_thread_mtx);\n")
             w("    loam_thread_live--;\n")
             w("    pthread_mutex_unlock(&loam_thread_mtx);\n")
@@ -4342,6 +4424,7 @@ fn is_init_fn(f: int) -> bool {
 /** *runner calls them too. */
 fn test_runner() {
     w("\nint main(void) {\n")
+    stack_guard_call()
     init_calls()
     let nmods = typecheck.MODS.len
     for m in 0..nmods {
@@ -4523,6 +4606,15 @@ fn init_calls() {
     }
 }
 
+/** *First in `main`: from here a stack overflow is a panic message. */
+fn stack_guard_call() {
+    rt_note_name("loam_stack_guard")
+    w("#ifndef __wasm32__\n")
+    w("    char loam_alt_room[LOAM_ALT_STACK];\n")
+    w("    loam_stack_guard(loam_alt_room);\n")
+    w("#endif\n")
+}
+
 fn fn_body(f: int, is_main: bool) {
     CF = f
     let fx = &ir.FNS[f]
@@ -4536,6 +4628,7 @@ fn fn_body(f: int, is_main: bool) {
         w("#if !defined(LOAM_IOS) && !defined(LOAM_ANDROID) && !defined(__wasm32__)\n")
         rt_note_name("loam_argv_set")
         w("    loam_argv_set(argc, argv);\n")
+        stack_guard_call()
         w("#endif\n")
     }
     if fx.clos_id != 0 && fx.caps.len == 0 {

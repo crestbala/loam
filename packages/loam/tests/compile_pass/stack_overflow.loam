@@ -1,0 +1,19 @@
+// Recursion with no end: the stack runs out and the program says so.
+#![c_source("vendor/own_exceptions.c")]
+
+import "std:fmt"
+
+#[c("own_exceptions")]
+fn c_own_exceptions() {}
+
+fn depth(n: int) -> int {
+    if n == 0 {
+        return 0
+    }
+    return depth(n - 1) + wrapping_add(n, 1) % 2
+}
+
+fn main() {
+    c_own_exceptions()
+    fmt.println(depth(100000000))
+}
