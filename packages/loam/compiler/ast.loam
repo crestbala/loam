@@ -317,6 +317,27 @@ fn c_variadic_fixed(d: int) -> int {
     return (NODES[d].op >> FN_C_FIXED_SHIFT) - 1
 }
 
+/** *A fn with no body: `{}` holds no statement. */
+fn is_bodyless(d: int) -> bool {
+    let body = NODES[d].b
+    return body == NONE || (NODES[body].kind == Kind.Block && NODES[body].kids.len == 0)
+}
+
+/** *Declaration `d`, outside the language std, is C the compiler trusts: a */
+/** *`#![c_source]`, a `#![c_link]`, a `#[c]` binding or a bodyless C hook. */
+fn is_ffi(d: int) -> bool {
+    if NODES[d].kind == Kind.CDir {
+        return true
+    }
+    if NODES[d].kind != Kind.Fn {
+        return false
+    }
+    if EXTRA[ex(d)].has_text {
+        return true
+    }
+    return is_bodyless(d) && INFO[d].name != "main" && (NODES[d].op & FN_DICEY) == 0
+}
+
 /** *`#[os(...)]` bits (on a Fn's `numb`): which targets a variant is for. */
 const OS_MACOS: int = 1
 const OS_LINUX: int = 2

@@ -4,6 +4,18 @@ exit 1
 == packages/loam/tests/loader/app1/src/emptycolon.loam
 packages/loam/tests/loader/app1/src/emptycolon.loam:1:1: error: import spec ':x' needs a package and a module
 exit 1
+== packages/loam/tests/loader/app1/src/ffi_listed.loam
+loam: packages/loam/tests/loader/app1/src/ffi_listed.loam ok
+exit 0
+== packages/loam/tests/loader/app1/src/ffi_new.loam
+packages/loam/tests/loader/app1/vendor/ffi_new/inner.loam:1:1: error: package 'ffi_new' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)
+exit 1
+== packages/loam/tests/loader/app1/src/ffi_old.loam
+packages/loam/tests/loader/app1/vendor/ffi_old/ffi_old.loam:2:1: error: package 'ffi_old' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)
+exit 1
+== packages/loam/tests/loader/app1/src/ffi_outer.loam
+packages/loam/tests/loader/app1/vendor/ffi_outer/vendor/deep/deep.loam:1:2: error: package 'ffi_outer' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)
+exit 1
 == packages/loam/tests/loader/app1/src/missing.loam
 packages/loam/tests/loader/app1/src/missing.loam:1:1: error: cannot find package 'nothere' (add it to loam.toml and run `zeli pkg sync`)
 exit 1
@@ -28,6 +40,24 @@ exit 1
 == packages/loam/tests/loader/app1/vendor/bad/bad.loam
 loam: packages/loam/tests/loader/app1/vendor/bad/bad.loam ok
 exit 0
+== packages/loam/tests/loader/app1/vendor/ffi_listed/ffi_listed.loam
+loam: packages/loam/tests/loader/app1/vendor/ffi_listed/ffi_listed.loam ok
+exit 0
+== packages/loam/tests/loader/app1/vendor/ffi_new/ffi_new.loam
+packages/loam/tests/loader/app1/vendor/ffi_new/inner.loam:1:1: error: package 'ffi_new' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)
+exit 1
+== packages/loam/tests/loader/app1/vendor/ffi_new/inner.loam
+packages/loam/tests/loader/app1/vendor/ffi_new/inner.loam:1:1: error: package 'ffi_new' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)
+exit 1
+== packages/loam/tests/loader/app1/vendor/ffi_old/ffi_old.loam
+packages/loam/tests/loader/app1/vendor/ffi_old/ffi_old.loam:2:1: error: package 'ffi_old' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)
+exit 1
+== packages/loam/tests/loader/app1/vendor/ffi_outer/ffi_outer.loam
+packages/loam/tests/loader/app1/vendor/ffi_outer/vendor/deep/deep.loam:1:2: error: package 'ffi_outer' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)
+exit 1
+== packages/loam/tests/loader/app1/vendor/ffi_outer/vendor/deep/deep.loam
+packages/loam/tests/loader/app1/vendor/ffi_outer/vendor/deep/deep.loam:1:2: error: package 'ffi_outer' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)
+exit 1
 == packages/loam/tests/loader/app1/vendor/good/good.loam
 loam: packages/loam/tests/loader/app1/vendor/good/good.loam ok
 exit 0
