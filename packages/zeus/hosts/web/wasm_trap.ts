@@ -10,6 +10,7 @@ let mem: WebAssembly.Memory | null = null;
 const stub = (): number => 0;
 const special: Record<string, (...a: number[]) => unknown> = {
   now_ms: () => 0n,
+  random_word: () => 1n,
   view_w: () => 320,
   view_h: () => 240,
   fetch_rpc_async: () => -1,

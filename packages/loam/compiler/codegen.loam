@@ -1842,12 +1842,14 @@ let RT_VERB_NAMES: []string = []string {
     "loam_panic_arm",
     "loam_panic_message",
     "loam_sys_alloc_count",
-    "loam_stack_guard"
+    "loam_stack_guard",
+    "loam_map_seed_a",
+    "loam_map_seed_b"
 }
 
 /** *`RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`. */
-let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7 }
-const RT_VERB_GROUPS: int = 21
+let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7, 21, 21 }
+const RT_VERB_GROUPS: int = 22
 
 let mut RT_GROUP_USED: []bool = []bool {}
 /** *Per IR text id: 0 not looked up yet, 1 no verb, else the group + 2. */
@@ -2677,6 +2679,48 @@ fn rt_verb_def(gi: int) {
             w("static inline int64_t loam_sys_alloc_count(void) { return loam_alloc_count; }\n")
             w("#else\n")
             w("static inline int64_t loam_sys_alloc_count(void) { return 0; }\n")
+            w("#endif\n")
+            break
+        case 21: // map_seed
+            w("/* `std:map`'s key: 16 bytes from the OS, drawn before `main` (and so before\n")
+            w("   any thread), only in a program that has a map. No key is no program. */\n")
+            w("#ifndef __wasm32__\n")
+            w("LOAM_RT_STATE uint64_t loam_map_key[2];\n")
+            w("#ifdef LOAM_RT_DEFINE_JMP\n")
+            w("#ifdef _WIN32\n")
+            w("int __cdecl rand_s(unsigned int *);\n")
+            w("#elif defined(__APPLE__) && !defined(LOAM_IOS)\n")
+            w("#include <sys/random.h>\n")
+            w("#elif defined(__linux__)\n")
+            w("#include <unistd.h>\n")
+            w("#include <sys/random.h>\n")
+            w("#endif\n")
+            w("__attribute__((constructor)) static void loam_map_key_draw(void) {\n")
+            w("#ifdef _WIN32\n")
+            w("    if (rand_s((unsigned *)loam_map_key) || rand_s((unsigned *)loam_map_key + 1) ||\n")
+            w("        rand_s((unsigned *)loam_map_key + 2) || rand_s((unsigned *)loam_map_key + 3)) abort();\n")
+            w("#elif defined(LOAM_IOS) || defined(__ANDROID__)\n")
+            w("    arc4random_buf(loam_map_key, sizeof loam_map_key);\n")
+            w("#else\n")
+            w("    if (getentropy(loam_map_key, sizeof loam_map_key) != 0) abort();\n")
+            w("#endif\n")
+            w("}\n")
+            w("#endif\n")
+            w("static inline uint64_t loam_map_seed_a(void) { return loam_map_key[0]; }\n")
+            w("static inline uint64_t loam_map_seed_b(void) { return loam_map_key[1]; }\n")
+            w("#else\n")
+            w("__attribute__((import_module(\"zeus\"), import_name(\"random_word\")))\n")
+            w("int64_t zeus_js_random_word(void);\n")
+            w("LOAM_RT_STATE uint64_t loam_map_key[2];\n")
+            w("static inline uint64_t loam_map_seed(int i) {\n")
+            w("    if (!(loam_map_key[0] | loam_map_key[1])) {\n")
+            w("        loam_map_key[0] = (uint64_t)zeus_js_random_word();\n")
+            w("        loam_map_key[1] = (uint64_t)zeus_js_random_word();\n")
+            w("    }\n")
+            w("    return loam_map_key[i];\n")
+            w("}\n")
+            w("static inline uint64_t loam_map_seed_a(void) { return loam_map_seed(0); }\n")
+            w("static inline uint64_t loam_map_seed_b(void) { return loam_map_seed(1); }\n")
             w("#endif\n")
             break
     }
