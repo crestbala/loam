@@ -753,6 +753,50 @@ fn wait(handle: int) -> int {
     return wait_os(handle)
 }
 
+/** *1 when `handle`'s child has exited (reaped by a later `wait`), else 0. */
+/** *Never blocks: `waitpid(pid, WNOHANG)`. `-1` for a bad handle. T4's */
+/** *supervisor polls this from its serve loop; a trap is an exit like any */
+/** *other (a signal death reads as exited). Native only; wasm is `-1`. */
+fn child_exited(handle: int) -> int {
+    return child_exited_os(handle)
+}
+
+/** *Native `child_exited`: `waitpid` with `WNOHANG` (1 on Linux and macOS). */
+#[os("posix")]
+fn child_exited_os(handle: int) -> int {
+    let slot = handle - 1
+    if slot < 0 || slot >= spawned.len || spawned[slot] == i64(0) {
+        return -1
+    }
+    let mut st = []i32 { 0 }
+    let r = c_waitpid(i32(spawned[slot]), st, 1)
+    if r < 0 {
+        return -1
+    }
+    return if r == 0 { 0 } else { 1 }
+}
+
+/** *Windows: `WaitForSingleObject` with no wait (`WAIT_OBJECT_0` is 0). */
+#[os("windows")]
+fn child_exited_os(handle: int) -> int {
+    let slot = handle - 1
+    if slot < 0 || slot >= spawned.len || spawned[slot] == i64(0) {
+        return -1
+    }
+    return c_wait_zero(spawned[slot])
+}
+
+/** *No processes on wasm. */
+#[os("wasm")]
+fn child_exited_os(handle: int) -> int {
+    return -1
+}
+
+/** *`WaitForSingleObject(h, 0) == WAIT_OBJECT_0`: 1 when the child exited. */
+#[os("windows")]
+#[c("loam_sys_wait_zero")]
+fn c_wait_zero(h: i64) -> i32 {}
+
 /** *The spawn table: a child's pid (posix) or process handle (Windows) per */
 /** *slot, `0` for a free one. A handle is its slot plus one, so it is a */
 /** *small int on every platform. Filled to 256 slots on the first `spawn`. */

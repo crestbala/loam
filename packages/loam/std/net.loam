@@ -1412,6 +1412,70 @@ fn e_already() -> i32 {
     return 10037
 }
 
+/** *Bind 127.0.0.1:`port` and listen, with `SO_REUSEPORT` so sibling processes */
+/** *bind the same port and the kernel shares accepts between them (T4). */
+/** *`port == 0` picks an ephemeral port. Returns a fd, or `-1`. Windows has */
+/** *no shared-socket primitive, so this is `tcp_listen` there; wasm is `-1`. */
+fn tcp_listen_reuse(port: int) -> int {
+    return reuse_at(LOOPBACK, port)
+}
+
+/** *Bind `host` and listen with `SO_REUSEPORT` (T4). Windows is `tcp_listen_on`; */
+/** *wasm is `-1`. */
+fn tcp_listen_reuse_on(host: &string, port: int) -> int {
+    let addr = ipv4_of(host)
+    if addr < i64(0) {
+        return -1
+    }
+    return reuse_at(addr, port)
+}
+
+/** *A listening socket on `addr`:`port` with `SO_REUSEPORT`, or `-1`. */
+#[os("posix")]
+fn reuse_at(addr: i64, port: int) -> int {
+    let fd = new_socket()
+    if fd < 0 {
+        return -1
+    }
+    reuse_address(fd)
+    reuse_port(fd)
+    fill_sockaddr(addr, if port > 0 && port < 65536 { port } else { 0 })
+    if c_bind(fd, addr_cell, u32(16)) != 0 || c_listen(fd, 128) != 0 {
+        c_close(fd)
+        return -1
+    }
+    return int(fd)
+}
+
+#[os("windows")]
+fn reuse_at(addr: i64, port: int) -> int {
+    return listen_at(addr, port)
+}
+
+#[os("wasm")]
+fn reuse_at(addr: i64, port: int) -> int {
+    return -1
+}
+
+/** *`SO_REUSEPORT`: sibling processes bind one port; the kernel shares accepts. */
+/** *`(0x0200 on Apple, 15 on Linux/Android; ignored where absent). */
+#[os("posix")]
+fn reuse_port(fd: i32) {
+    set_int_option(fd, sol_socket(), so_reuseport(), 1)
+}
+
+/** *`SO_REUSEPORT` has no address on Linux: `SO_REUSEPORT = 15`. */
+#[os("linux", "android", "other")]
+fn so_reuseport() -> i32 {
+    return 15
+}
+
+/** *`SO_REUSEPORT = 0x0200` on Apple. */
+#[os("apple")]
+fn so_reuseport() -> i32 {
+    return 512
+}
+
 // --- the C below Loam ---------------------------------------------------------------------
 
 

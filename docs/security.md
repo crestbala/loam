@@ -101,9 +101,10 @@ the two hid each other. Both halves are fixed, and the
    into the command has a shell injection. The compiler, std and the packages
    never call it (S4); `nob.loam`, the zeli CLI and some examples do, as
    scripts, and quote what they interpolate.
-5. **Every trap is a denial of service.** A `panic` aborts the process, so
-   one bad request kills a server (S9). A stack overflow is a panic message
-   and an abort (S6), still the end of the process.
+5. **Every trap is a denial of service.** A `panic` aborts its process, so
+   one bad request kills one worker; the T4 supervisor restarts it (S9). A
+   stack overflow is a panic message and an abort (S6), still the end of the
+   faulting process.
 6. **Unbounded memory growth.** Fixed with S8. A capturing closure owns its
    environment and frees it when the closure is dropped. A closure with no
    captures allocates nothing.
@@ -238,11 +239,14 @@ the two hid each other. Both halves are fixed, and the
       the closure is dropped. No refcount. Zeus intern takes that ownership
       and drops the handler when the id is freed, the row is reused, or the
       table is reset. A per-request closure dies with the request.
-- [ ] **S9. Trap containment for servers**, with no unwinding (self-hosting
-      §2.5): the T4 process-per-worker model ([threads.md](threads.md))
-      already confines a trap to one worker, whose parent restarts it.
-      Document this as the answer to "a panic kills the server" instead of
-      adding recovery to the language.
+- [x] **S9. Trap containment for servers.** The T4 process-per-worker model
+      is the answer, with no unwinding: `http.listen_workers(app, port, n)`
+      serves one shared port from `n` single-threaded processes; a trap
+      aborts one worker and the supervisor restarts it, so one bad request
+      no longer kills the server. Proven by `nob integration http_workers`
+      (ping, trap a worker, ping again) and the `thread_tsan` stanza.
+      Gap 5 ("every trap is a denial of service") now reads: one request can
+      still take down one worker, which the supervisor restarts.
 - [x] **S10. Reproducible seed.** A `nob` check that regenerates the
       committed seed C from the Loam sources with the previous seed and
       fails on any byte difference (this is the fixed point, run against the

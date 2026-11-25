@@ -1,0 +1,84 @@
+// Probe for `nob integration http_workers`: ping, /die (traps one worker),
+// ping again. Exits 0 only when the port answers before AND after the trap.
+// Argv: the supervisor's port.
+import "http"
+import "std:async"
+import "std:conv"
+import "std:fmt"
+import "std:net"
+import "std:str"
+import "std:sys"
+
+fn dial(port: int) -> int {
+    let t0 = async.now_ms()
+    while async.now_ms() - t0 < 8000 {
+        let fd = net.tcp_connect("127.0.0.1", port)
+        if fd >= 0 {
+            return fd
+        }
+        async.sleep(50)
+    }
+    return -1
+}
+
+fn ask(port: int, path: &string) -> int {
+    let fd = dial(port)
+    if fd < 0 {
+        fmt.println("FAIL no connect for {{path}}")
+        return -1
+    }
+    let framed = http.frame_str("hi")
+    let req = http.client_post("127.0.0.1", port, path, framed)
+    if net.tcp_write(fd, req) < 0 {
+        fmt.println("FAIL no send for {{path}}")
+        net.tcp_close(fd)
+        return -1
+    }
+    let mut acc = ""
+    let t0 = async.now_ms()
+    while async.now_ms() - t0 < 8000 {
+        if net.tcp_poll(fd, 1, 200) != 0 {
+            let chunk = net.tcp_read(fd, 65536)
+            if chunk.len == 0 {
+                break
+            }
+            acc = "{{acc}}{{chunk}}"
+        }
+    }
+    net.tcp_close(fd)
+    if acc.len == 0 {
+        fmt.println("FAIL empty reply for {{path}}")
+        return -1
+    }
+    let out = http.unframe_str(http.http_payload(acc))
+    if http.eq(out, "hi") {
+        return 0
+    }
+    fmt.println("FAIL bad reply for {{path}}")
+    return -1
+}
+
+fn main() {
+    if sys.argc() < 2 {
+        fmt.println("FAIL usage: probe <port>")
+        sys.exit(1)
+    }
+    let port = conv.parse_int(sys.arg(1)).unwrap_or(-1)
+    if port <= 0 {
+        fmt.println("FAIL bad port")
+        sys.exit(1)
+    }
+    if ask(port, "/Echo/Ping") != 0 {
+        sys.exit(1)
+    }
+    // One worker traps here. The kernel hands the next accept to a live
+    // worker; the supervisor restarts the dead one. Any answer (even none,
+    // the connection dying with the worker) is fine: what matters is the
+    // ping after.
+    let _ = ask(port, "/die")
+    async.sleep(1500)
+    if ask(port, "/Echo/Ping") != 0 {
+        sys.exit(1)
+    }
+    fmt.println("workers ok")
+}
