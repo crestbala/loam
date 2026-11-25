@@ -164,12 +164,14 @@ the two hid each other. Both halves are fixed, and the
       cases and 4,000 planted violations; reading std for it found
       `Result<string>.unwrap()` and three more that no longer compiled. The
       rules are numbered below, each with its fixtures.
-- [ ] **S2. Fuzz the trusted C.** Small libFuzzer (or AFL) drivers for the
-      runtime entry points that take outside bytes: `std:conv` parsing,
-      `parse_f64` / `strtod`, `str` slicing, UTF-8 (`std:unicode`),
-      `std:json`, the HTTP/1 and HTTP/2 parsers, and `read_line` /
-      `read_stdin`. All under ASan + UBSan. The fuzzers are dev tools, not a
-      suite cost; the corpus found becomes regression fixtures.
+- [x] **S2. Fuzz what takes outside bytes.** The parsers (`std:conv`,
+      `std:json`, `std:str`, `std:unicode`, `std:date`, `std:font`, the image
+      decoders, HTTP/1, HTTP/2, WebSocket, `#[proto]`) and stdin are Loam, so a
+      hole there is a trap, a hang or a wrong answer, not corruption.
+      `tests/fuzz/bytes.loam` holds each to properties; `nob fuzz` runs it on
+      random inputs under ASan and UBSan (200 each in `nob test`), and
+      `nob fuzz-bytes` drives it with libFuzzer. An input that broke one is in
+      `tests/fuzz/corpus/<target>/` and replayed each time.
 - [ ] **S3. Mark the FFI boundary.** `loamc check --ffi` lists every `#[c]`
       binding (and whether callers must be dicey), every `dicey` fn, and
       every `dicey` block, with the file and line. `loam.lock` does not yet

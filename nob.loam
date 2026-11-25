@@ -21,8 +21,9 @@
 //     nob grammar-check    check the grammar against the compiler's parser
 //     nob install-editor   install the VS Code extension
 //     nob clean            remove build output
-//     nob fuzz [N]         random programs against the checker and codegen,
-//                          under ASan and UBSan
+//     nob fuzz [N]         random programs against the checker and codegen, and
+//                          random bytes against std and http, under ASan and UBSan
+//     nob fuzz-bytes [S]   libFuzzer over those bytes, S seconds a target
 //     nob help
 //
 // `-j N` (default: every core, or `NOB_JOBS` / `LOAM_JOBS`) bounds how many
@@ -4038,11 +4039,76 @@ fn fuzz_own(good: int, planted: int, first: int) -> int {
     return if failed > 0 { 1 } else { 0 }
 }
 
+// Bytes from outside (`tests/fuzz/bytes.loam`): every parser of std and http
+// takes `count` random inputs and the ones that once broke it
+// (`tests/fuzz/corpus/<target>/`), and stdin comes back whole. An input that
+// breaks a target is left as `input-<target>`.
+fn fuzz_bytes(seed: int, count: int) -> int {
+    let dir = tmpf("fuzz_bytes")
+    sys.exec("rm -rf {{shq(dir)}} && mkdir -p {{shq(dir)}}")
+    let src = "{{TESTS}}/fuzz/bytes.loam"
+    let corpus = "{{TESTS}}/fuzz/corpus"
+    if !sh("LOAM_NO_FRESH=1 LOAM_LINK_EXTRA='-O0 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined' {{shq(LOAMC)}} {{shq(src)}} -o {{shq(dir)}}/bytes > {{shq(dir)}}/build.log 2>&1") {
+        fmt.println("nob: fuzz — tests/fuzz/bytes.loam does not build")
+        catlog("{{dir}}/build.log")
+        return 1
+    }
+    let script = str.join([]string {
+        "t=$1",
+        "for f in {{shq(corpus)}}/$t/*; do [ -f \"$f\" ] || continue; ./bytes replay $t \"$f\" > $t.log 2>&1 || { echo \"REPLAY $f\"; exit; }; done",
+        "if ./bytes random $t {{seed}} {{count}} > $t.log 2>&1; then echo ok; else echo \"RANDOM $t (input-$t)\"; fi",
+    }, "\n")
+    sys.write_file("{{dir}}/case.sh", script)
+    fmt.println("nob: fuzz — {{count}} inputs to each parser, seed {{seed}}")
+    let res = sys.exec("cd {{shq(dir)}} && ./bytes targets | xargs -P {{JOBS}} -L 1 sh case.sh; for n in 1 8191 8192 8193 70000; do head -c $n ./bytes > in.bin; ./bytes lines in.bin < in.bin > lines.log 2>&1 && echo ok || echo \"STDIN $n bytes\"; done")
+    let lines = split_lines(res)
+    let mut fine = 0
+    let mut failed = 0
+    for i in 0..lines.len {
+        if lines[i] == "ok" {
+            fine += 1
+        } else if lines[i].len > 0 {
+            failed += 1
+            fmt.println("{{lines[i]}} (in {{dir}})")
+        }
+    }
+    fmt.println("bytes: fine {{fine}}, failed {{failed}}")
+    return if failed > 0 || fine == 0 { 1 } else { 0 }
+}
+
+/** *libFuzzer over each target in turn. What it finds goes into the corpus. */
+fn fuzz_bytes_guided(seconds: int) -> int {
+    let dir = tmpf("fuzz_guided")
+    let mut clang = sys.env("LOAM_FUZZ_CLANG")
+    if clang.len == 0 {
+        clang = if sys.exists("/opt/homebrew/opt/llvm/bin/clang") == 1 { "/opt/homebrew/opt/llvm/bin/clang" } else { "clang" }
+    }
+    let script = str.join([]string {
+        "set -e; mkdir -p {{shq(dir)}}; cd {{shq(dir)}}; cc={{shq(clang)}}; t={{shq(TESTS)}}/fuzz",
+        "{{shq(LOAMC)}} --emit-c $t/bytes.loam -o bytes.c > build.log 2>&1; cat $t/bytes_fuzzer.c >> bytes.c",
+        "{{shq(LOAMC)}} $t/bytes.loam -o bytes > build.log 2>&1",
+        // Homebrew's ASan hangs on macOS; `nob fuzz` replays the corpus under Apple's.
+        "san=fuzzer,undefined; libs=-lm",
+        "if [ \"$(uname)\" = Darwin ]; then d=$(dirname $(dirname $cc))/lib/c++; libs=\"-lm -L$d -Wl,-rpath,$d -framework Security -framework CoreFoundation\"; else san=$san,address; libs='-lm -lssl -lcrypto -lpthread'; fi",
+        "n=0; bad=0",
+        "for name in $(./bytes targets); do",
+        "  $cc -std=gnu99 -O1 -g -w -ffp-contract=off -fsanitize=$san -fno-sanitize-recover=undefined -DFUZZ_TARGET=$n -Dmain=loam_program bytes.c -o fuzz_$name $libs > build.log 2>&1 || { cat build.log; exit 1; }",
+        "  mkdir -p corpus_$name; extra=; [ -d $t/corpus/$name ] && extra=$t/corpus/$name",
+        "  if ./fuzz_$name -max_total_time={{seconds}} -timeout=10 -artifact_prefix=found_${name}_ corpus_$name $extra > $name.log 2>&1; then echo \"$name: $(grep DONE $name.log | cut -c1-60)\"; else bad=1; echo \"$name: $(grep -m1 -E 'panic|runtime error|ERROR' $name.log)\"; ls found_${name}_*; fi",
+        "  n=$((n + 1))",
+        "done",
+        "exit $bad",
+    }, "\n")
+    fmt.println("nob: fuzz-bytes — {{seconds}} s a target, in {{dir}}")
+    fmt.println(sys.exec(script))
+    return sys.exec_status()
+}
+
 /** *The same few seeds on every run. `nob fuzz` hunts with others. */
 fn ig_fuzz() {
     mark("fuzz")
-    if fuzz_own(4, 100, 1) == 0 {
-        ok("fuzz (80 modelled ownership cases under ASan and UBSan, no leaks; 100 planted violations refused)")
+    if fuzz_own(4, 100, 1) + fuzz_bytes(1, 200) == 0 {
+        ok("fuzz (80 modelled ownership cases, 200 inputs to each parser, under ASan and UBSan, no leaks; 100 planted violations refused)")
     } else {
         bad("fuzz (above)", "")
     }
@@ -4072,7 +4138,10 @@ fn usage() {
     fmt.println("          runtime grows past its budget (docs/runtime-in-loam.md)")
     fmt.println("  clean   remove every build/, .zeus/, *.o and test scratch; keeps bin/")
     fmt.println("  fuzz [N]  N random programs about borrows and N about ownership")
-    fmt.println("          (default 200), under ASan and UBSan; FUZZ_SEED picks the first")
+    fmt.println("          (default 200), and 20 N inputs to each parser of std and http,")
+    fmt.println("          under ASan and UBSan; FUZZ_SEED picks the first")
+    fmt.println("  fuzz-bytes [S]  libFuzzer over those parsers, S seconds each (default 60);")
+    fmt.println("          LOAM_FUZZ_CLANG names a clang that has it")
     fmt.println("")
     fmt.println("  -j N    cases in flight (default: every core; NOB_JOBS / LOAM_JOBS)")
 }
@@ -4158,7 +4227,7 @@ fn main() {
         only = "{{pos[1]}}"
     }
     if pos.len > 2 || (pos.len > 1 && cmd != "integration" && cmd != "selfhost" && cmd != "test" &&
-                       cmd != "fuzz") {
+                       cmd != "fuzz" && cmd != "fuzz-bytes") {
         fmt.println("nob: unexpected argument", only)
         sys.exit(2)
     }
@@ -4220,7 +4289,10 @@ fn main() {
         let borrow = fuzz_borrow(n)
         let seed = int_of(sys.env("FUZZ_SEED"))
         let own = fuzz_own(n / 8, n, if seed > 0 { seed } else { 1 })
-        sys.exit(if borrow + own > 0 { 1 } else { 0 })
+        let bytes = fuzz_bytes(if seed > 0 { seed } else { 1 }, n * 20)
+        sys.exit(if borrow + own + bytes > 0 { 1 } else { 0 })
+    } else if cmd == "fuzz-bytes" {
+        sys.exit(fuzz_bytes_guided(if int_of(only) > 0 { int_of(only) } else { 60 }))
     } else if cmd == "clean" {
         sys.exit(clean())
     } else if cmd == "trusted" {
