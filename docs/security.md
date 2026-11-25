@@ -90,7 +90,8 @@ the two hid each other. Both halves are fixed, and the
    (`compiler/rtcore.loam`, 387 lines, plus about 960 lines of templates it
    emits only when called) and the host C (about 6,250 lines under
    `packages/zeus/hosts`) carry every safety guarantee. The generated C
-   trusts them, and nothing fuzzes them. `nob trusted` counts both.
+   trusts them. `nob fuzz` runs the core under ASan and UBSan; nothing fuzzes
+   the host C. `nob trusted` counts both.
 3. **FFI is trusted code.** A `#[c]` binding or a `#![c_source]` file can
    break every guarantee. Since 2026-11-11 only its own module can call a
    binding, so the trust ends at that module's wrappers, but nothing yet
