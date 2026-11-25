@@ -256,7 +256,7 @@ An app built without zeli has no generated file: it calls
 searched upward from the entry file. `zeli pkg sync <appdir>` reads
 `<appdir>/loam.deps` — one `name source [rev]` per line, `#` comments —
 materializes each package under `<appdir>/vendor/<name>/`, and writes
-`<appdir>/loam.lock`. A `path:../dir` source is copied locally (no network);
+`<appdir>/loam.lock` (source, revision, checksum, `ffi` or `no-ffi`). A `path:../dir` source is copied locally (no network);
 anything else is a git URL, cloned and pinned to a SHA.
 
 For the devtools, two core dumps read the arena directly:

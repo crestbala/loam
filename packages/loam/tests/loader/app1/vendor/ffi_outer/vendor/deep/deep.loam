@@ -1,0 +1,5 @@
+#![c_link("-lm")]
+
+fn magnitude(n: int) -> int {
+    return n
+}

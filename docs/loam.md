@@ -183,8 +183,10 @@ manifests point at `src/<name>.loam`. Relative imports are for a module's own
 siblings (`packages/zeus/src/router.loam` → `"zeuscore/platform.loam"`).
 
 `zeli pkg sync` reads `loam.toml` `[dependencies]` when that section lists
-anything, otherwise `loam.deps`, and writes `vendor/` plus `loam.lock` with a
-checksum. There is no package registry and no package site. A dependency is a
+anything, otherwise `loam.deps`, and writes `vendor/` plus `loam.lock`: each
+package's source, revision, checksum, and `ffi` or `no-ffi`. A vendored module
+that uses C its lock does not record is a compile error, so a package cannot
+start using C without the lock's diff saying so. There is no package registry and no package site. A dependency is a
 path in the manifest or in `loam.deps`. A registry, `loam pkg publish`, and
 precompiled package caches wait until a site exists.
 
@@ -237,13 +239,16 @@ Useful flags:
 
 Bodyless fns are not just for std: any fn whose body is missing is an **extern
 C hook** (`loam_<module>_<name>`, no Loam body emitted).
-Std modules resolve theirs in `loam_rt` / the
-runtime headers; an app resolves its own by shipping one C file:
+Std modules resolve theirs in the C the compiler writes; an app or a package
+names its own:
 
-- `runtime/<app>_runtime.c` beside the entry program is compiled and linked
-  automatically for native targets (`driver.c`), and
+- `#![c_source("x.c", flags...)]` in a module compiles that file and links it,
+  and `#![c_link(flags...)]` links a library;
 - `LOAM_LINK_EXTRA="path.c …"` appends extra `.c`/`.o` inputs for entries
   that share a seam (CLI tools, smoke tests).
+
+`loamc --ffi <file.loam>` lists all of it for a program, with file and line;
+`loamc --ffi <dir>` does for every file of a package, unbuilt.
 
 GreenInfer is the working example (`examples/zeus/greeninfer/`): Loam owns
 all engine logic; the C file is only the NEON kernel and mmap trampolines.
