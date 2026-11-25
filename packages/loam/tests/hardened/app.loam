@@ -1,0 +1,12 @@
+// What a release build adds to the C it links (`nob integration hardened`): the
+// binary must carry the stack protector, the checked `strcpy`, and PIE.
+#![c_source("copy.c")]
+
+import "std:fmt"
+
+#[c("hardened_copy")]
+fn c_copy(s: &string) -> int {}
+
+fn main() {
+    fmt.println(c_copy("four"))
+}

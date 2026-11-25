@@ -278,6 +278,47 @@ fn src_newer(src: &string, dst: &string) -> bool {
     return d < i64(0) || s < i64(0) || s >= d
 }
 
+/** *What a release build adds when C is compiled: what a wrong byte in the */
+/** *trusted C then meets (docs/security.md, S5). A program built for speed of */
+/** *building (`want_headless`, `want_dev`) has none of it; the C it links does. */
+/** *Not on Windows, where the stack protector can bring a DLL with it. */
+fn harden_cflags() -> []string {
+    if sys.os() == "windows" {
+        return []string {}
+    }
+    let mut f = []string { "-fstack-protector-strong", "-U_FORTIFY_SOURCE", "-D_FORTIFY_SOURCE=2" }
+    if !on_mac() {
+        push(f, "-fPIE")
+    }
+    return f
+}
+
+/** *What a release link adds. Apple's linker makes a PIE with no writable */
+/** *GOT on its own. */
+fn harden_ldflags() -> []string {
+    if sys.os() == "windows" {
+        return []string { "-Wl,--dynamicbase", "-Wl,--nxcompat", "-Wl,--high-entropy-va" }
+    }
+    if on_mac() {
+        return []string {}
+    }
+    return []string { "-pie", "-Wl,-z,relro", "-Wl,-z,now" }
+}
+
+/** *The object file for `<name>` under these flags: two flag sets never share */
+/** *one. */
+fn obj_path(name: &string, src: &string, extra: &[]string) -> string {
+    let mut key = fnv(src, FNV_BASIS)
+    let hard = harden_cflags()
+    for i in 0..hard.len {
+        key = fnv(hard[i], fnv("\n", key))
+    }
+    for i in 0..extra.len {
+        key = fnv(extra[i], fnv("\n", key))
+    }
+    return "{{loader.obj_dir()}}/{{name}}_{{hex16(key)}}.o"
+}
+
 /** *Compile `src` to `obj` (with `extra` flags) when the object is missing or */
 /** *a dependency is newer. The object is written beside its name and renamed */
 /** *into place, so a concurrent build sees the old one or the new one. */
@@ -299,6 +340,7 @@ fn ensure_obj(src: &string, obj: &string, extra: &[]string, deps: &[]string) -> 
     }
     let tmp = "{{obj}}.{{BUILD_TAG}}.tmp"
     let mut args = []string { "-std=gnu99", "-O1" }
+    push_list(&mut args, harden_cflags())
     push_all(&mut args, extra)
     push(args, "{{src}}")
     push(args, "-c")
@@ -524,21 +566,6 @@ fn module_uses_c(m: int) -> bool {
     return false
 }
 
-/** *`arg` quoted for the shell, as the seed keys objects by it. */
-fn shell_quoted(arg: &string) -> string {
-    let mut b = []u8 {}
-    buf.push_str(&mut b, " '")
-    for i in 0..arg.len {
-        if arg[i] == '\'' {
-            buf.push_str(&mut b, "'\\''")
-        } else {
-            push(b, u8(arg[i]))
-        }
-    }
-    push(b, u8('\''))
-    return buf.to_string(&b)
-}
-
 /** *Relative, inside its directory, and nothing a shell would read. */
 fn c_source_path_ok(p: &string) -> bool {
     if p.len == 0 || p[0] == '/' || str.contains(p, "..") {
@@ -627,8 +654,8 @@ fn expand_c_arg(arg: string, cflags: bool, out: &mut []string) -> bool {
 }
 
 /** *Compile one `#![c_source]` if stale and add its object to `link`. The */
-/** *headers beside it are dependencies; the object's name hashes the path */
-/** *and flags, so two flag sets never share an object. */
+/** *headers beside it are dependencies. The object is named by the flags as */
+/** *expanded, so a library that moves (a new `pkg-config` answer) rebuilds it. */
 fn c_source_obj(loam_path: &string, d: int, link: &mut []string) -> bool {
     let args = &ast.EXTRA[ast.ex(d)].strs
     let line = ast.INFO[d].loc.line
@@ -644,23 +671,15 @@ fn c_source_obj(loam_path: &string, d: int, link: &mut []string) -> bool {
     let cut = str.last_index_of_byte(src, '/')
     let include = str.slice(src, 0, cut)
     let base = str.slice_from(src, cut + 1)
-    let mut flags = ""
     let mut extra = []string { "-I{{include}}" }
     for k in 1..args.len {
-        let before = extra.len
         if !expand_c_arg("{{args[k]}}", true, &mut extra) {
             return cdir_error(loam_path, line, "#![c_source] argument '{{args[k]}}' names no library pkg-config could look up")
         }
-        // The object's key is the flags as expanded, so a library that moves
-        // (a new `pkg-config` answer) rebuilds it.
-        for e in before..extra.len {
-            flags = "{{flags}}{{shell_quoted(extra[e])}}"
-        }
     }
-    let key = fnv(src, fnv(flags, FNV_BASIS))
     let dot = str.index_of_byte(base, '.')
     let stem = if dot >= 0 { str.slice(base, 0, dot) } else { base }
-    let obj = "{{loader.obj_dir()}}/c_{{stem}}_{{hex16(key)}}.o"
+    let obj = obj_path("c_{{stem}}", src, &extra)
     let mut deps = []string { "{{src}}" }
     let names = sys.list_dir(include)
     for i in 0..names.len {
@@ -785,14 +804,13 @@ fn uses_zeus() -> bool {
 /** *The Zeus host contract, and on a GUI build the desktop host, compiled if */
 /** *stale; their objects, or an empty list on failure (`ok` false). */
 fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
-    let od = loader.obj_dir()
     let zd = zeus_dir()
     let common = "{{zd}}/hosts/common"
     let host_h = "{{common}}/zeus_host.h"
     let abi_h = "{{common}}/loam_abi.h"
     let mut host_flags = []string { "-DLOAM_ALLOC_TRACE", "-I{{common}}" }
     let host_c = "{{common}}/zeus_host.c"
-    let host_o = "{{od}}/zeus_host.o"
+    let host_o = obj_path("zeus_host", host_c, &host_flags)
     let host_deps = []string { "{{host_c}}", "{{host_h}}", "{{abi_h}}" }
     if !ensure_obj("{{host_c}}", host_o, &host_flags, &host_deps) {
         fmt.eprintln("loam: failed to compile {{host_c}}")
@@ -809,10 +827,10 @@ fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
         let mac_m = "{{zd}}/hosts/desktop/mac.m"
         let draw_m = "{{zd}}/hosts/apple/apple_draw.m"
         let media_m = "{{zd}}/hosts/apple/apple_media.m"
-        let mac_o = "{{od}}/zeus_mac.o"
-        let draw_o = "{{od}}/zeus_apple_draw.o"
-        let media_o = "{{od}}/zeus_apple_media.o"
         let mac_flags = []string { "-x", "objective-c", "-I{{common}}", "-I{{zd}}/hosts/apple" }
+        let mac_o = obj_path("zeus_mac", mac_m, &mac_flags)
+        let draw_o = obj_path("zeus_apple_draw", draw_m, &mac_flags)
+        let media_o = obj_path("zeus_apple_media", media_m, &mac_flags)
         let mac_deps = []string { "{{mac_m}}", "{{host_h}}", "{{abi_h}}", "{{apple_h}}" }
         let draw_deps = []string { "{{draw_m}}", "{{host_h}}", "{{abi_h}}", "{{apple_h}}" }
         let media_deps = []string { "{{media_m}}", host_h, abi_h, apple_h }
@@ -829,7 +847,7 @@ fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
         return objs
     }
     let linux_c = "{{zd}}/hosts/desktop/linux.c"
-    let linux_o = "{{od}}/zeus_linux.o"
+    let linux_o = obj_path("zeus_linux", linux_c, &host_flags)
     let linux_deps = []string { "{{linux_c}}", host_h, abi_h }
     if !ensure_obj("{{linux_c}}", linux_o, &host_flags, &linux_deps) {
         fmt.eprintln("loam: failed to compile {{linux_c}} (need libx11)")
@@ -861,7 +879,7 @@ fn cocoa_frameworks() -> []string {
 
 /** *What the C compiler gets for a host build: the optimizer and string */
 /** *flags, then output and inputs. `false` when a host object failed. */
-fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: string, extra_link: &[]string, app_in: &[]string, args: &mut []string) -> bool {
+fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: &[]string, extra_link: &[]string, app_in: &[]string, args: &mut []string) -> bool {
     push_all(args, copt)
     if uses_zeus() {
         let headless = want_headless()
@@ -870,9 +888,7 @@ fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: string, extra
         if !ok {
             return false
         }
-        if on_mac() && !headless {
-            push(args, ld)
-        }
+        push_all(args, ld)
         push_list(args, []string { "-o", binpath })
         push_all(args, app_in)
         push_list(args, []string { "-x", "none" })
@@ -891,7 +907,7 @@ fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: string, extra
         return true
     }
     // The app's C: the file itself, or a shard build's cached objects.
-    push(args, ld)
+    push_all(args, ld)
     push_all(args, app_in)
     push_list(args, []string { "-o", binpath })
     push_all(args, extra_link)
@@ -910,6 +926,7 @@ fn copt_flags() -> []string {
         }
     } else {
         push_list(&mut f, []string { "-O1", "-fno-asynchronous-unwind-tables", "-fomit-frame-pointer", "-ffp-contract=off" })
+        push_list(&mut f, harden_cflags())
     }
     if env_on("LOAM_DEBUG") {
         push(f, "-g")
@@ -2267,7 +2284,11 @@ fn main() {
 
     let copt = copt_flags()
     let headless = want_headless() || want_dev()
-    let ld = if headless { "" } else if on_mac() { "-Wl,-dead_strip" } else { "-Wl,--gc-sections" }
+    let mut ld = []string {}
+    if !headless {
+        push(ld, if on_mac() { "-Wl,-dead_strip" } else { "-Wl,--gc-sections" })
+        push_list(&mut ld, harden_ldflags())
+    }
     let mut args = []string {}
     if str.ends_with(binpath, ".dylib") {
         // A loadable image for `zeli serve`: no host objects, symbols left for
@@ -2294,7 +2315,7 @@ fn main() {
     push_all(&mut unit_args, &copt)
     let no_extra = []string {}
     let app_in = app_input(shard_dir, "{{cpath}}", &unit_args, &no_extra)
-    if !link_args(cpath, "{{binpath}}", &copt, ld, &extra_link, &app_in, &mut args) {
+    if !link_args(cpath, "{{binpath}}", &copt, &ld, &extra_link, &app_in, &mut args) {
         sys.remove_path(cpath)
         sys.exit(1)
     }
