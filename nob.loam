@@ -21,7 +21,8 @@
 //     nob grammar-check    check the grammar against the compiler's parser
 //     nob install-editor   install the VS Code extension
 //     nob clean            remove build output
-//     nob fuzz-borrow [N]  hunt borrow-checker holes with ASan (phase 7)
+//     nob fuzz [N]         random programs against the checker and codegen,
+//                          under ASan and UBSan
 //     nob help
 //
 // `-j N` (default: every core, or `NOB_JOBS` / `LOAM_JOBS`) bounds how many
@@ -3190,6 +3191,8 @@ fn stanza_dispatch(name: &string) -> bool {
         ig_fmt()
     } else if name == "fmt_tree" {
         ig_fmt_tree()
+    } else if name == "fuzz" {
+        ig_fuzz()
     } else if name == "new" {
         ig_new()
     } else if name == "build_base" {
@@ -3298,6 +3301,7 @@ fn stanza_names() -> []string {
     push(v, "fresh_cache")
     push(v, "android_project")
     push(v, "ownership_asan")
+    push(v, "fuzz")
     push(v, "thread_tsan")
     push(v, "loader_cases")
     push(v, "wasm_float")
@@ -3364,7 +3368,7 @@ fn pool_stanzas(names: []string, limit_s: int) -> int {
 /** *app. The wasm module's entry points, the server/client split, and the */
 /** *language server all sit next to the compiler. */
 fn host_stanzas() -> []string {
-    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "android_project", "ownership_asan", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
+    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
 }
 
 /** *How long one stanza may run before its pool kills it. `selfhost_seed` */
@@ -3720,13 +3724,13 @@ fn clean() -> int {
     return status
 }
 
-// --- fuzz-borrow: look for borrow-checker holes with AddressSanitizer -------
+// --- fuzz: random programs under AddressSanitizer and UBSan ------------------
 //
 // Generates small programs that aim references at lists, boxes, and locals,
 // then grow, reassign, or drop what they point at, across branches, loops,
 // `if` expressions, calls returning references, and `&mut` out parameters.
-// Every program `loamc` accepts is built with ASan and run: an ASan report
-// means the checker let dicey code through. Kept out of `nob test`.
+// Every program `loamc` accepts is built with the sanitizers and run: a report
+// means the checker let dicey code through.
 // `LOAM_FUZZ_LOAMC` picks the compiler under test (default bin/loamc);
 // `FUZZ_SEED` the first seed.
 //
@@ -3929,9 +3933,10 @@ fn fuzz_borrow(count: int) -> int {
     }
     // One case: compile with ASan into a fresh binary, run it, classify.
     let borrow_msgs = "borrow|out of scope|live long enough|temporary|cannot assign to|cannot use|moved|stores its type parameter|cannot hold a reference"
-    let runner = "f=\"$1\"; b=\"${f%.loam}\"\nif ! LOAM_NO_FRESH=1 LOAM_LINK_EXTRA='-O0 -fno-inline -fsanitize=address -fsanitize-address-use-after-return=always -g' {{shq(loamc)}} \"$f\" -o \"$b\" > \"$b.build\" 2>&1; then\n  if grep -qE '{{borrow_msgs}}' \"$b.build\"; then echo \"REJECT $f\"; else echo \"OTHER $f\"; fi\n  exit 0\nfi\nASAN_OPTIONS=detect_stack_use_after_return=1:detect_leaks=0 \"./$b\" > \"$b.out\" 2>&1\nif grep -q AddressSanitizer \"$b.out\"; then echo \"HOLE $f\"; elif [ -s \"$b.out\" ]; then echo \"SAFE $f\"; else echo \"OTHER $f\"; fi\nrm -f \"$b\"\n"
+    // gcc has no such flag; the run-time option alone does it there.
+    let runner = "f=\"$1\"; b=\"${f%.loam}\"; uar=; cc --version | grep -q clang && uar=-fsanitize-address-use-after-return=always\nif ! LOAM_NO_FRESH=1 LOAM_LINK_EXTRA=\"-O0 -fno-inline -fsanitize=address,undefined -fno-sanitize-recover=undefined $uar -g\" {{shq(loamc)}} \"$f\" -o \"$b\" > \"$b.build\" 2>&1; then\n  if grep -qE '{{borrow_msgs}}' \"$b.build\"; then echo \"REJECT $f\"; else echo \"OTHER $f\"; fi\n  exit 0\nfi\nASAN_OPTIONS=detect_stack_use_after_return=1:detect_leaks=0 \"./$b\" > \"$b.out\" 2>&1\nif grep -qE 'AddressSanitizer|runtime error' \"$b.out\"; then echo \"HOLE $f\"; elif [ -s \"$b.out\" ]; then echo \"SAFE $f\"; else echo \"OTHER $f\"; fi\nrm -f \"$b\"\n"
     sys.write_file("{{dir}}/case.sh", runner)
-    fmt.println("nob: fuzz-borrow — {{count}} programs, seed {{first_seed}}, {{loamc}}")
+    fmt.println("nob: fuzz — {{count}} programs about borrows, seed {{first_seed}}, {{loamc}}")
     let res = sys.exec("cd {{shq(dir)}} && ls f*.loam | ZEUS_HEADLESS=1 MAYA_HEADLESS=1 xargs -P {{JOBS}} -n 1 sh case.sh")
     let lines = split_lines(res)
     let mut holes = 0
@@ -3958,11 +3963,89 @@ fn fuzz_borrow(count: int) -> int {
             }
         }
     }
-    fmt.println("accepted and ASan-clean {{safe}}, rejected {{rejected}}, holes {{holes}}, other {{other}}")
+    fmt.println("borrows: accepted and clean {{safe}}, rejected {{rejected}}, holes {{holes}}, other {{other}}")
     if holes > 0 || other > 0 {
         return 1
     }
     return 0
+}
+
+// Ownership (`tests/fuzz/own.loam`): moves, globals, closures, threads, list
+// growth, `Box`, fixed arrays. A good program is right by construction and
+// checks every value against the generator's model as it runs; it must build,
+// print no wrong value, and neither report nor leak. A bad one has a planted
+// violation past a marker line, and the checker must refuse it there.
+
+/** *Cases in one good program: most of a program's cost is its build. */
+const FUZZ_CASES: int = 20
+
+fn fuzz_own(good: int, planted: int, first: int) -> int {
+    let dir = tmpf("fuzz_own")
+    sys.exec("rm -rf {{shq(dir)}} && mkdir -p {{shq(dir)}}")
+    let src = "{{TESTS}}/fuzz/own.loam"
+    if !sh("{{shq(LOAMC)}} {{shq(src)}} -o {{shq(dir)}}/own > {{shq(dir)}}/gen.log 2>&1") {
+        fmt.println("nob: fuzz — tests/fuzz/own.loam does not compile")
+        catlog("{{dir}}/gen.log")
+        return 1
+    }
+    let sanitize = "-O0 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined"
+    let script = str.join([]string {
+        "m=$1; s=$2; f=$m$s",
+        "./own $m $s {{FUZZ_CASES}} > $f.loam || { echo \"GEN $f\"; exit; }",
+        "if [ $m = bad ]; then",
+        "  line=$(grep -n 'opaque(7) == 7' $f.loam | tail -1 | cut -d: -f1)",
+        "  if {{shq(LOAMC)}} check $f.loam > $f.log 2>&1; then echo \"ACCEPTED $f\"; exit; fi",
+        "  at=$(grep -m1 ': error' $f.log | cut -d: -f2)",
+        "  if [ \"$at\" -gt \"$line\" ]; then echo ok; rm -f $f.loam $f.log; else echo \"ELSEWHERE $f\"; fi",
+        "  exit",
+        "fi",
+        "if ! LOAM_NO_FRESH=1 LOAM_LINK_EXTRA='{{sanitize}}' {{shq(LOAMC)}} $f.loam -o $f.bin > $f.log 2>&1; then echo \"BUILD $f\"; exit; fi",
+        "if [ \"$(uname)\" = Linux ]; then export ASAN_OPTIONS=detect_leaks=1; fi",
+        "./$f.bin > $f.log 2>&1; rc=$?",
+        "if grep -qE 'Sanitizer|runtime error' $f.log; then echo \"REPORT $f\"",
+        "elif grep -q WRONG $f.log; then echo \"WRONG $f\"",
+        "elif [ $rc -ne 0 ] || ! grep -q '^ran' $f.log; then echo \"EXIT $f\"",
+        "elif [ \"$(uname)\" = Darwin ] && LOAM_NO_FRESH=1 {{shq(LOAMC)}} $f.loam -o $f.bin > $f.log 2>&1 && ! leaks --atExit -- ./$f.bin > $f.log 2>&1; then echo \"LEAK $f\"",
+        "else echo ok; rm -f $f.loam $f.log; fi",
+        "rm -rf $f.bin $f.bin.dSYM",
+    }, "\n")
+    sys.write_file("{{dir}}/case.sh", script)
+    fmt.println("nob: fuzz — {{good}} programs of {{FUZZ_CASES}} cases about ownership, {{planted}} planted violations, seed {{first}}")
+    let last_good = first + good - 1
+    let last_bad = first + planted - 1
+    let res = sys.exec("cd {{shq(dir)}} && (seq {{first}} {{last_good}} | sed 's/^/good /'; seq {{first}} {{last_bad}} | sed 's/^/bad /') | ZEUS_HEADLESS=1 MAYA_HEADLESS=1 xargs -P {{JOBS}} -L 1 sh case.sh")
+    let lines = split_lines(res)
+    let mut fine = 0
+    let mut failed = 0
+    for i in 0..lines.len {
+        let l = &lines[i]
+        if l == "ok" {
+            fine += 1
+        } else if l.len > 0 {
+            failed += 1
+            fmt.println("{{l}} (in {{dir}})")
+            if failed <= 3 {
+                let name = str.slice(l, str.index_of_byte(l, ' ') + 1, l.len)
+                catlog("{{dir}}/{{name}}.log")
+            }
+        }
+    }
+    if fine + failed != good + planted {
+        fmt.println("nob: fuzz — {{fine + failed}} of {{good + planted}} programs ran")
+        failed += 1
+    }
+    fmt.println("ownership: fine {{fine}}, failed {{failed}}")
+    return if failed > 0 { 1 } else { 0 }
+}
+
+/** *The same few seeds on every run. `nob fuzz` hunts with others. */
+fn ig_fuzz() {
+    mark("fuzz")
+    if fuzz_own(4, 100, 1) == 0 {
+        ok("fuzz (80 modelled ownership cases under ASan and UBSan, no leaks; 100 planted violations refused)")
+    } else {
+        bad("fuzz (above)", "")
+    }
 }
 
 fn usage() {
@@ -3988,8 +4071,8 @@ fn usage() {
     fmt.println("  trusted  lines of C per file (runtime, hosts, vendored); fails if the")
     fmt.println("          runtime grows past its budget (docs/runtime-in-loam.md)")
     fmt.println("  clean   remove every build/, .zeus/, *.o and test scratch; keeps bin/")
-    fmt.println("  fuzz-borrow [N]  N random programs (default 200): any the checker")
-    fmt.println("          accepts that ASan flags is a borrow-checker hole")
+    fmt.println("  fuzz [N]  N random programs about borrows and N about ownership")
+    fmt.println("          (default 200), under ASan and UBSan; FUZZ_SEED picks the first")
     fmt.println("")
     fmt.println("  -j N    cases in flight (default: every core; NOB_JOBS / LOAM_JOBS)")
 }
@@ -4075,7 +4158,7 @@ fn main() {
         only = "{{pos[1]}}"
     }
     if pos.len > 2 || (pos.len > 1 && cmd != "integration" && cmd != "selfhost" && cmd != "test" &&
-                       cmd != "fuzz-borrow") {
+                       cmd != "fuzz") {
         fmt.println("nob: unexpected argument", only)
         sys.exit(2)
     }
@@ -4132,12 +4215,12 @@ fn main() {
         sys.exit(grammar_check())
     } else if cmd == "install-editor" {
         sys.exit(rc("python3 packages/tooling/editors/vscode/install.py 1>&2"))
-    } else if cmd == "fuzz-borrow" {
-        let mut n = 200
-        if only != "" && int_of(only) > 0 {
-            n = int_of(only)
-        }
-        sys.exit(fuzz_borrow(n))
+    } else if cmd == "fuzz" {
+        let n = if int_of(only) > 0 { int_of(only) } else { 200 }
+        let borrow = fuzz_borrow(n)
+        let seed = int_of(sys.env("FUZZ_SEED"))
+        let own = fuzz_own(n / 8, n, if seed > 0 { seed } else { 1 })
+        sys.exit(if borrow + own > 0 { 1 } else { 0 })
     } else if cmd == "clean" {
         sys.exit(clean())
     } else if cmd == "trusted" {

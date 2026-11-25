@@ -55,6 +55,11 @@ jobs:
       - name: Test suite
         run: ./nob.sh test
 
+      # Random programs about borrows and ownership, other seeds on each run,
+      # under ASan, UBSan and LSan. A failure prints the program's seed.
+      - name: Fuzz
+        run: FUZZ_SEED=$((GITHUB_RUN_NUMBER * 1000)) ./nob.sh fuzz 100
+
       # The suite's https fixture passes with "skipped" when offline. Here the
       # TLS client must really work over OpenSSL: refuse bad certificates
       # (badssl.com) and complete a blocking and a non-blocking GET.
