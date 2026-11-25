@@ -1,12 +1,14 @@
 import "std:thread"
 import "std:fmt"
 
-// A []int is Copy (refcounted handle) but not Send: sharing the buffer with a
-// worker would race the non-atomic refcount. Must be rejected at spawn.
+// A []int is Send by move: the worker takes the buffer whole. But the move
+// consumes it: reading `xs` after the spawn that captured it is a use after
+// move and must be refused.
 
 fn main() {
     let xs = []int { 1, 2, 3 }
     thread.spawn(|| {
         fmt.println("sum", xs[0])
     })
+    fmt.println("len", xs.len)
 }

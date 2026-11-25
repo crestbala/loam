@@ -2905,7 +2905,7 @@ fn ig_thread_tsan() {
         skip("thread tsan (this C compiler or kernel cannot run ThreadSanitizer: {{trim(p)}})")
         return
     }
-    let names = []string { "thread_stress", "thread_chan", "thread_busy", "thread_spawn_mod", "async_await_stress" }
+    let names = []string { "thread_stress", "thread_chan", "thread_busy", "thread_spawn_mod", "thread_vec_move", "async_await_stress" }
     // One shell line per fixture, all in the background: build, run, keep
     // stdout, stderr and the exit code apart.
     let mut script = "cd {{shq(ROOT)}}; "

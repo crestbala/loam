@@ -294,7 +294,8 @@ Each rule and the `compile_fail` fixtures that hold it. A rule with none is a ga
 14. A closure takes what it captures, captures no reference, and moves no capture out.
     `closure_move_use_after`, `closure_capture_ref`, `closure_moves_capture`, `closure_grows_capture`, `closure_refills_capture`, `stale_capture`
 15. What crosses to a thread is Send, and a worker touches no module state.
-    `thread_spawn_cap_vec`, `thread_chan_vec`, `thread_spawn_signal`, `thread_spawn_global`, `thread_worker_seam`
+    `thread_spawn_cap_vec`, `thread_chan_vec`, `thread_chan_fn`, `thread_spawn_signal`,
+    `thread_spawn_global`, `thread_worker_seam`
 16. A generic is checked again at each type that is not Copy.
     `generic_copy_twice`, `generic_copy_through_ref`, `generic_copies_box`, `generic_returns_ref_list`
 17. `take` needs a writable place whose type has an empty value.

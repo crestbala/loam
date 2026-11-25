@@ -307,7 +307,7 @@ fn scan_spawn(call: int) {
         for i in 0..captures.len {
             let capture_type = if i < ast.EXTRA[ast.ex(callback)].cap_types.len { ast.EXTRA[ast.ex(callback)].cap_types[i] } else { types.NO_TYPE }
             if capture_type == types.NO_TYPE || !types.is_send(capture_type) {
-                report(ast.INFO[callback].loc, clip("thread.spawn callback captures '{{captures[i]}}' (type {{types.type_name(capture_type)}}), which is not Send: workers may carry only plain data (no []T, fn, Box, or borrows)", 256))
+                report(ast.INFO[callback].loc, clip("thread.spawn callback captures '{{captures[i]}}' (type {{types.type_name(capture_type)}}), which is not Send: workers may carry only plain data or a []T of Send moved whole (no fn, Box, or borrows)", 256))
             }
         }
         worker_walk(ast.NODES[callback].b)
