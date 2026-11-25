@@ -4249,12 +4249,14 @@ fn zero_ret(t: int) {
         case TK.String:
             w("((loam_str){0})")
             break
+        case TK.Vec:
+            w("((loam_vec){0})")
+            break
         case TK.Ptr, TK.Box:
             w("NULL")
             break
         case TK.Struct:
-            let nm = if types.TYPES[t].has_name { &types.TYPES[t].name } else { &"struct" }
-            w("({{nm}}){0}")
+            w("({{types.type_c_name(t)}}){0}")
             break
         case TK.Proc:
             w("((loam_fn){0})")

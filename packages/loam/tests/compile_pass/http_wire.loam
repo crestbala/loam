@@ -26,6 +26,11 @@ fn main() {
     let g = http.get_varint(d, 0)
     must(g.val == 300)
     must(g.next == 2)
+    // A negative int from another language is 10 bytes, sign bits and all.
+    let foreign = []int { 152, 248, 255, 255, 255, 255, 255, 255, 255, 1 }
+    must(http.get_varint(foreign, 0).val == -1000)
+    must(http.get_varint(foreign, 0).next == 10)
+    must(http.get_varint(http.put_varint(-1000), 0).val == -1000)
     let framed = http.frame(d)
     must(framed.len == 7)
     must(framed[0] == 0)
