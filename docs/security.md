@@ -84,8 +84,8 @@ the two hid each other. Both halves are fixed, and the
    - `&` of a temporary reached IR lowering;
    - a dropped temporary leaked when pushed.
 
-   There are likely more. `nob fuzz-borrow` exists (ASan over generated
-   programs) but is run by hand, and only on borrowck.
+   There are likely more. `nob fuzz` writes random programs about borrows and
+   about ownership (below), and runs them under ASan and UBSan.
 2. **Trusted C.** The C core codegen writes into every program
    (`compiler/rtcore.loam`, 387 lines, plus about 960 lines of templates it
    emits only when called) and the host C (about 6,250 lines under
@@ -153,14 +153,17 @@ the two hid each other. Both halves are fixed, and the
         `loam_ch_get`: a separate wrapper was not inlined at `-O1` and cost
         a second call per op. Codegen on dracula (240 keyed calls): Loam
         0.13 s, C 0.23 s, same C.
-- [ ] **S1. Soundness fuzzing in CI.** Grow `fuzz-borrow` into a generator
-      that also covers moves, globals, closures, threads and vec growth, and
-      run the generated programs under ASan + UBSan. Keep a fixed seed range
-      as a quick stanza, and a long run on a schedule. Every hole it finds
-      becomes a `compile_fail` or `compile_pass` fixture and is fixed in the
-      compiler. `Box` construction and drops belong in the generator (the `Box`
-      hole was found by accident). Write the borrow rules down as a numbered list, each with
-      its fixtures, so a missing case is visible.
+- [x] **S1. Soundness fuzzing in CI.** `nob fuzz [N]`: programs about borrows
+      (any the checker accepts must run clean), and programs about moves,
+      globals, closures, threads, list growth, fixed arrays and `Box`
+      (`tests/fuzz/own.loam`). Those are written beside a model of every value,
+      so a wrong value fails as a report or a leak does, and each planted
+      violation must be refused where it is planted. A fixed seed range is a
+      `nob test` stanza (5 s); the PR workflow runs other seeds. Checked by
+      planting 13 bugs in the compiler: all 13 are caught. It found none in 6,000
+      cases and 4,000 planted violations; reading std for it found
+      `Result<string>.unwrap()` and three more that no longer compiled. The
+      rules are numbered below, each with its fixtures.
 - [ ] **S2. Fuzz the trusted C.** Small libFuzzer (or AFL) drivers for the
       runtime entry points that take outside bytes: `std:conv` parsing,
       `parse_f64` / `strtod`, `str` slicing, UTF-8 (`std:unicode`),
@@ -212,3 +215,44 @@ the two hid each other. Both halves are fixed, and the
       aarch64 for every pull request into `master`. Fixed with it: `nob`'s
       failure lines printed a log only when given a file path, so every
       stanza that passed captured output printed no detail.
+
+### Ownership and borrow rules
+
+Each rule and the `compile_fail` fixtures that hold it. A rule with none is a gap.
+
+1. A value that owns memory has one owner; a moved one is not read.
+   `use_after_move`, `string_use_after_move`, `fn_use_after_move`, `array_owning_moves`, `array_lit_moves`
+2. A move on any path that reaches a use ends the value there.
+   `if_else_move_continues`, `if_then_move_continues`, `switch_move_then_use`, `switch_fallthrough_move`, `if_expr_arm_move`
+3. A loop body does not move what an earlier round moved.
+   `string_from_bytes_consumes_in_loop`, `liveness_loop_read_first`
+4. Nothing moves out of an element, through a reference, or through `*` of one.
+   `move_out_index`, `string_move_out_of_element`, `move_field_out_of_index`, `move_out_through_ref`, `move_out_deref`, `move_out_field_of_ref`
+5. Nothing moves out of a global that may change.
+   `move_out_of_global`, `string_move_out_of_global`
+6. A value whose part moved out is not used whole, nor that part again.
+   `partial_move_then_whole`, `partial_move_then_borrow`, `field_move`, `move_box_content_twice`
+7. A borrowed value is not moved, stored to, or grown while the borrow lives.
+   `move_field_while_borrowed`, `assign_while_borrowed`, `incdec_while_borrowed`, `ret_ref_then_push`, `ret_ref_then_reassign`
+8. One `&mut`, or any number of `&`.
+   `double_borrow`, `mut_ref_passed_twice`, `mut_arg_with_shared_borrow`
+9. A reference does not outlive what it points into.
+   `return_local_ref`, `return_value_param_ref`, `return_box_deref_ref`, `return_index_ref`, `borrow_escapes_scope`, `borrow_escapes_loop`, `borrow_dangles_next_iter`
+10. A returned reference keeps its arguments borrowed.
+    `ret_ref_through_param`, `borrow_escapes_via_call`, `copied_ref_keeps_loan`, `aim_keeps_loan`
+11. A reference is not stored: not in a field, a list, an array, a `Box`, a type argument.
+    `struct_ref_field`, `vec_of_refs`, `box_of_ref`, `struct_ref_generic_arg`, `generic_boxes_ref_transitive`
+12. A borrow of a global does not live across a call that may change it.
+    `global_borrow_across_call`, `global_borrow_cross_module`, `global_borrow_passed_to_writer`
+13. A reference into the signal store does not live across a call that may grow it.
+    `signal_ref_across_set`, `signal_ref_across_signal`, `signal_ref_arg_grows`
+14. A closure takes what it captures, captures no reference, and moves no capture out.
+    `closure_move_use_after`, `closure_capture_ref`, `closure_moves_capture`, `closure_grows_capture`, `closure_refills_capture`, `stale_capture`
+15. What crosses to a thread is Send, and a worker touches no module state.
+    `thread_spawn_cap_vec`, `thread_chan_vec`, `thread_spawn_signal`, `thread_spawn_global`, `thread_worker_seam`
+16. A generic is checked again at each type that is not Copy.
+    `generic_copy_twice`, `generic_copy_through_ref`, `generic_copies_box`, `generic_returns_ref_list`
+17. `take` needs a writable place whose type has an empty value.
+    `take_box`, `take_struct_with_box`, `take_temporary`, `take_through_shared_ref`
+18. A bare fixed array is not an element, a `Box` content, a type argument or a return value.
+    `array_of_arrays`, `list_of_arrays`, `generic_array_argument`, `fn_returns_array`

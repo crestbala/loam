@@ -1,0 +1,931 @@
+// own — random programs about ownership: moves, globals, closures, threads,
+// list growth, `Box`, fixed arrays (`nob fuzz`).
+//
+// Every value is modelled while the program is written, so each case checks
+// what it holds as it ends: a value lost, emptied or shared by mistake is a
+// wrong answer even where no sanitizer sees it. `bad` writes programs with one
+// planted violation, which the checker must refuse.
+//
+//     own good <seed> <cases>     one program, to stdout
+//     own bad <seed>              one program, to stdout
+import "std:fmt"
+import "std:str"
+import "std:sys"
+
+let mut SEED: i64 = i64(1)
+
+fn roll(n: int) -> int {
+    SEED = (SEED * i64(1103515245) + i64(12345)) % i64(2147483647)
+    return int(SEED / i64(65536)) % n
+}
+
+// --- the model -----------------------------------------------------------------------
+
+enum VK {
+    Str = 0,
+    // `Rec { name, n, tags }`: `items` is the name and the tags.
+    Rec = 1,
+    List = 2,
+    Pair = 3,
+    Boxed = 4,
+    Recs = 5,
+    // A closure over string `s`.
+    Call = 6,
+}
+const KINDS: int = 7
+
+struct Val {
+    kind: int,
+    s: string = "",
+    n: int = 0,
+    items: []Val,
+}
+
+/** *What an expression is written as, and what it yields. */
+struct Exp {
+    text: string,
+    val: Val,
+}
+
+struct Var {
+    name: string,
+    kind: int,
+    val: Val,
+    live: bool,
+    /** *A `Rec` whose name moved out: no whole use until a store refills it. */
+    partial: bool,
+}
+
+let mut VARS: []Var = []Var {}
+let mut GLOBAL: string = "g"
+let mut BAG: []string = []string {}
+let mut COUNT: int = 0
+/** *Variables a closure took, on any path written so far: the checker refuses */
+/** *a later store to one, which the closure would not see. */
+let mut CAPTURED: []string = []string {}
+
+fn copy_val(v: &Val) -> Val {
+    let mut items = []Val {}
+    for i in 0..v.items.len {
+        push(items, copy_val(&v.items[i]))
+    }
+    return Val { kind: v.kind, s: "{{v.s}}", n: v.n, items: items }
+}
+
+fn copy_var(v: &Var) -> Var {
+    return Var {
+        name: "{{v.name}}",
+        kind: v.kind,
+        val: copy_val(&v.val),
+        live: v.live,
+        partial: v.partial,
+    }
+}
+
+fn copy_vars(vars: &[]Var) -> []Var {
+    let mut out = []Var {}
+    for i in 0..vars.len {
+        push(out, copy_var(&vars[i]))
+    }
+    return out
+}
+
+fn copy_list(list: &[]string) -> []string {
+    let mut out = []string {}
+    for i in 0..list.len {
+        push(out, "{{list[i]}}")
+    }
+    return out
+}
+
+fn text_val(s: string) -> Val {
+    return Val { kind: VK.Str, s: s, items: []Val {} }
+}
+
+fn list_val(items: []Val) -> Val {
+    return Val { kind: VK.List, items: items }
+}
+
+fn rec_val(name: Val, n: int, tags: Val) -> Val {
+    let mut items = []Val {}
+    push(items, name)
+    push(items, tags)
+    return Val { kind: VK.Rec, n: n, items: items }
+}
+
+fn is_captured(name: &string) -> bool {
+    for i in 0..CAPTURED.len {
+        if CAPTURED[i] == name {
+            return true
+        }
+    }
+    return false
+}
+
+fn fresh(prefix: &string) -> string {
+    COUNT = COUNT + 1
+    return "{{prefix}}{{COUNT}}"
+}
+
+/** *A live whole variable of `kind`, at random, or -1. */
+fn pick(kind: int) -> int {
+    let mut found = -1
+    let mut seen = 0
+    for i in 0..VARS.len {
+        if VARS[i].kind == kind && VARS[i].live && !VARS[i].partial {
+            seen = seen + 1
+            if roll(seen) == 0 {
+                found = i
+            }
+        }
+    }
+    return found
+}
+
+/** *Variable `i`, moved whole. */
+fn move_var(i: int) -> Exp {
+    VARS[i].live = false
+    return Exp { text: "{{VARS[i].name}}", val: copy_val(&VARS[i].val) }
+}
+
+// --- expressions ---------------------------------------------------------------------
+
+/** *The source of `"{e}tail"` with `e` interpolated. */
+fn hole(e: &string, tail: &string) -> string {
+    return str.join([]string { "\"{", "{", "{{e}}", "}}{{tail}}\"" }, "")
+}
+
+fn literal() -> Exp {
+    let s = fresh("s")
+    return Exp { text: "\"{{s}}\"", val: text_val(s) }
+}
+
+fn str_exp(depth: int) -> Exp {
+    let k = roll(21)
+    if k == 0 {
+        let n = roll(90)
+        return Exp { text: "mk({{n}})", val: text_val("m{{n}}") }
+    }
+    if k == 1 || k == 2 {
+        let i = pick(VK.Str)
+        if i >= 0 {
+            return move_var(i)
+        }
+    }
+    if k == 3 {
+        let i = pick(VK.Str)
+        if i >= 0 {
+            let moved = move_var(i)
+            return Exp { text: "held({{moved.text}})", val: moved.val }
+        }
+    }
+    if k == 4 || k == 5 {
+        let i = pick(VK.Str)
+        if i >= 0 {
+            return Exp { text: hole(&VARS[i].name, "-"), val: text_val("{{VARS[i].val.s}}-") }
+        }
+    }
+    if k == 6 || k == 7 {
+        let i = pick(VK.Rec)
+        if i >= 0 && k == 6 {
+            let s = take(VARS[i].val.items[0].s)
+            return Exp { text: "take({{VARS[i].name}}.name)", val: text_val(s) }
+        }
+        if i >= 0 {
+            VARS[i].partial = true
+            return Exp {
+                text: "{{VARS[i].name}}.name",
+                val: text_val(take(VARS[i].val.items[0].s)),
+            }
+        }
+    }
+    if k == 8 || k == 9 || k == 10 {
+        let i = pick(VK.List)
+        if i >= 0 && VARS[i].val.items.len > 0 {
+            let at = roll(VARS[i].val.items.len)
+            let place = "{{VARS[i].name}}[opaque({{at}})]"
+            if k == 8 {
+                return Exp { text: hole(place, ""), val: copy_val(&VARS[i].val.items[at]) }
+            }
+            if k == 9 {
+                return Exp { text: "take({{place}})", val: text_val(take(VARS[i].val.items[at].s)) }
+            }
+            return Exp { text: "pop({{VARS[i].name}})", val: pop(VARS[i].val.items) }
+        }
+    }
+    if k == 11 {
+        let which = roll(3)
+        if which == 0 {
+            return Exp { text: "LIT", val: text_val("lit") }
+        }
+        if which == 1 {
+            return Exp { text: "take(G)", val: text_val(take(GLOBAL)) }
+        }
+        return Exp { text: hole("G", "!"), val: text_val("{{GLOBAL}}!") }
+    }
+    if k == 12 && depth < 2 {
+        return if_exp(depth)
+    }
+    if k == 13 {
+        let i = pick(VK.Call)
+        if i >= 0 {
+            return Exp { text: "{{VARS[i].name}}()", val: text_val("{{VARS[i].val.s}}#") }
+        }
+    }
+    if k == 14 && depth < 2 {
+        let inner = str_exp(depth + 1)
+        return Exp { text: "from_bytes({{inner.text}})", val: inner.val }
+    }
+    if k == 15 && depth < 2 {
+        let inner = str_exp(depth + 1)
+        return Exp { text: "result.some_or(result.some({{inner.text}}), \"none\")", val: inner.val }
+    }
+    if k == 16 {
+        let i = pick(VK.Boxed)
+        if i >= 0 {
+            return Exp {
+                text: "take({{VARS[i].name}}.name)",
+                val: text_val(take(VARS[i].val.items[0].items[0].s)),
+            }
+        }
+    }
+    if k == 17 {
+        // Around the sizes a buffer grows to.
+        let n = 6 + roll(4) * 8 + roll(5)
+        return Exp { text: "from_bytes(fill({{n}}))", val: text_val(str.repeat("x", n)) }
+    }
+    if k >= 18 && depth < 2 {
+        return helper_exp(k - 18, depth)
+    }
+    return literal()
+}
+
+/** *A call to a helper that moves its argument through an early return, a `?`, */
+/** *or a list of structs that hold closures. */
+fn helper_exp(which: int, depth: int) -> Exp {
+    let a = str_exp(depth + 1)
+    if which == 0 {
+        let b = str_exp(depth + 1)
+        let first = roll(2) == 0
+        let cond = if first { "true" } else { "false" }
+        return Exp {
+            text: "choose({{a.text}}, {{b.text}}, opaque(1) == 1 && {{cond}})",
+            val: if first { a.val } else { b.val },
+        }
+    }
+    if which == 1 {
+        let stop = roll(3)
+        let s = if stop == 2 { "{{a.val.s}}." } else { "failed{{stop}}" }
+        return Exp { text: "tried({{a.text}}, opaque({{stop}}))", val: text_val(s) }
+    }
+    return Exp { text: "tasks({{a.text}})", val: text_val("{{a.val.s}}1{{a.val.s}}2") }
+}
+
+/** *An `if` used as a value: each arm may move what it takes, so what either */
+/** *moved is gone. */
+fn if_exp(depth: int) -> Exp {
+    let first = roll(2) == 0
+    let before = copy_vars(&VARS)
+    let global = "{{GLOBAL}}"
+    let a = str_exp(depth + 1)
+    let after_a = take(VARS)
+    let global_a = take(GLOBAL)
+    VARS = before
+    GLOBAL = global
+    let b = str_exp(depth + 1)
+    let global_b = take(GLOBAL)
+    GLOBAL = if first { global_a } else { global_b }
+    merge(after_a, first)
+    let cond = if first { "opaque(1) == 1" } else { "opaque(1) == 0" }
+    return Exp {
+        text: "if {{cond}} { {{a.text}} } else { {{b.text}} }",
+        val: if first { a.val } else { b.val },
+    }
+}
+
+/** *Join two paths: `other` is the first, `VARS` the second; `first` ran. */
+fn merge(other: []Var, first: bool) {
+    let mut left = other
+    for i in 0..VARS.len {
+        let live = left[i].live && VARS[i].live
+        let partial = left[i].partial || VARS[i].partial
+        if first {
+            VARS[i].val = copy_val(&left[i].val)
+        }
+        VARS[i].live = live
+        VARS[i].partial = partial
+    }
+}
+
+fn list_exp(depth: int) -> Exp {
+    let k = roll(8)
+    if k >= 6 && depth < 2 {
+        let e = list_exp(depth + 1)
+        let mut items = []Val {}
+        if k == 6 {
+            // Kept: not the first, until an empty one.
+            for i in 0..e.val.items.len {
+                if i == 0 {
+                    continue
+                }
+                if e.val.items[i].s.len == 0 {
+                    break
+                }
+                push(items, copy_val(&e.val.items[i]))
+            }
+            return Exp { text: "kept({{e.text}})", val: list_val(items) }
+        }
+        for i in 0..e.val.items.len {
+            push(items, copy_val(&e.val.items[i]))
+        }
+        return Exp { text: "unlink(linked({{e.text}}))", val: list_val(items) }
+    }
+    if k == 0 || k == 1 {
+        let i = pick(VK.List)
+        if i >= 0 {
+            let moved = move_var(i)
+            if k == 0 {
+                return moved
+            }
+            let mut items = []Val {}
+            let n = moved.val.items.len
+            for j in 0..n {
+                push(items, copy_val(&moved.val.items[n - 1 - j]))
+            }
+            return Exp { text: "list.reversed({{moved.text}})", val: list_val(items) }
+        }
+    }
+    if k == 2 {
+        let i = pick(VK.Rec)
+        if i >= 0 {
+            return Exp {
+                text: "take({{VARS[i].name}}.tags)",
+                val: list_val(take(VARS[i].val.items[1].items)),
+            }
+        }
+    }
+    if k == 3 {
+        let mut items = []Val {}
+        for i in 0..BAG.len {
+            push(items, text_val("{{BAG[i]}}"))
+        }
+        BAG = []string {}
+        return Exp { text: "take(BAG)", val: list_val(items) }
+    }
+    let n = roll(4)
+    let mut items = []Val {}
+    let mut texts = []string {}
+    for i in 0..n {
+        let e = str_exp(depth + 1)
+        push(texts, e.text)
+        push(items, e.val)
+    }
+    return Exp { text: "[]string { {{str.join(texts, \", \")}} }", val: list_val(items) }
+}
+
+fn rec_exp(depth: int) -> Exp {
+    let k = roll(6)
+    if k == 0 || k == 1 {
+        let i = pick(VK.Rec)
+        if i >= 0 {
+            let moved = move_var(i)
+            return Exp {
+                text: if k == 0 { "{{moved.text}}" } else { "held({{moved.text}})" },
+                val: moved.val,
+            }
+        }
+    }
+    if k == 2 {
+        let i = pick(VK.Boxed)
+        if i >= 0 {
+            VARS[i].live = false
+            return Exp { text: "*{{VARS[i].name}}", val: copy_val(&VARS[i].val.items[0]) }
+        }
+    }
+    if k == 3 {
+        let i = pick(VK.Recs)
+        if i >= 0 && VARS[i].val.items.len > 0 {
+            let at = roll(VARS[i].val.items.len)
+            return Exp {
+                text: "list.remove_at(&mut {{VARS[i].name}}, opaque({{at}}))",
+                val: remove(&mut VARS[i].val.items, at),
+            }
+        }
+    }
+    let name = str_exp(depth + 1)
+    let tags = list_exp(depth + 1)
+    let n = roll(100)
+    return Exp {
+        text: "Rec { name: {{name.text}}, n: {{n}}, tags: {{tags.text}} }",
+        val: rec_val(name.val, n, tags.val),
+    }
+}
+
+fn remove(items: &mut []Val, at: int) -> Val {
+    let mut kept = []Val {}
+    let mut gone = text_val("")
+    let all = take(*items)
+    for i in 0..all.len {
+        if i == at {
+            gone = copy_val(&all[i])
+        } else {
+            push(kept, copy_val(&all[i]))
+        }
+    }
+    *items = kept
+    return gone
+}
+
+fn exp(kind: int, depth: int) -> Exp {
+    if kind == VK.Str {
+        return str_exp(depth)
+    }
+    if kind == VK.Rec {
+        return rec_exp(depth)
+    }
+    if kind == VK.List {
+        return list_exp(depth)
+    }
+    if kind == VK.Pair {
+        let i = pick(VK.Pair)
+        if i >= 0 && roll(3) == 0 {
+            return move_var(i)
+        }
+        let a = str_exp(depth + 1)
+        let b = str_exp(depth + 1)
+        return Exp { text: "[2]string { {{a.text}}, {{b.text}} }", val: pair_val(a.val, b.val) }
+    }
+    if kind == VK.Boxed {
+        let i = pick(VK.Boxed)
+        if i >= 0 && roll(3) == 0 {
+            return move_var(i)
+        }
+        let r = rec_exp(depth + 1)
+        let mut items = []Val {}
+        push(items, r.val)
+        return Exp { text: "Box::new({{r.text}})", val: Val { kind: VK.Boxed, items: items } }
+    }
+    if kind == VK.Recs {
+        let i = pick(VK.Recs)
+        if i >= 0 && roll(3) == 0 {
+            return move_var(i)
+        }
+        let mut items = []Val {}
+        let mut texts = []string {}
+        for k in 0..roll(3) {
+            let r = rec_exp(depth + 1)
+            push(texts, r.text)
+            push(items, r.val)
+        }
+        return Exp {
+            text: "[]Rec { {{str.join(texts, \", \")}} }",
+            val: Val { kind: VK.Recs, items: items },
+        }
+    }
+    let i = pick(VK.Call)
+    if i >= 0 && roll(3) == 0 {
+        return move_var(i)
+    }
+    let held = pick(VK.Str)
+    if held < 0 {
+        let s = fresh("s")
+        return Exp {
+            text: "fn() -> string { return \"{{s}}#\" }",
+            val: Val { kind: VK.Call, s: s, items: []Val {} },
+        }
+    }
+    VARS[held].live = false
+    push(CAPTURED, "{{VARS[held].name}}")
+    return Exp {
+        text: "fn() -> string { return {{hole(&VARS[held].name, \"#\")}} }",
+        val: Val { kind: VK.Call, s: "{{VARS[held].val.s}}", items: []Val {} },
+    }
+}
+
+fn pair_val(a: Val, b: Val) -> Val {
+    let mut items = []Val {}
+    push(items, a)
+    push(items, b)
+    return Val { kind: VK.Pair, items: items }
+}
+
+// --- statements ----------------------------------------------------------------------
+
+/** *`let` a new variable of `kind`. */
+fn declare(kind: int) -> string {
+    let e = exp(kind, 0)
+    let name = fresh("v")
+    let line = "let mut {{name}} = {{e.text}}"
+    push(VARS, Var { name: name, kind: kind, val: e.val, live: true, partial: false })
+    return line
+}
+
+/** *A statement that uses variable `i` in place: `i` is out of reach of the */
+/** *expression built meanwhile. */
+fn with_held(i: int, depth: int) -> Exp {
+    VARS[i].live = false
+    let e = str_exp(depth)
+    VARS[i].live = true
+    return e
+}
+
+fn block(depth: int, ind: &string) -> string {
+    let mut out = ""
+    for i in 0..1 + roll(3) {
+        out = "{{out}}{{ind}}{{stmt(depth, ind)}}\n"
+    }
+    return out
+}
+
+fn branches(depth: int, ind: &string) -> string {
+    let inner = "{{ind}}    "
+    let count = VARS.len
+    let first = roll(2) == 0
+    let before = copy_vars(&VARS)
+    let global = "{{GLOBAL}}"
+    let bag = copy_list(&BAG)
+    let a = block(depth + 1, inner)
+    let mut after_a = take(VARS)
+    let global_a = take(GLOBAL)
+    let bag_a = take(BAG)
+    VARS = before
+    GLOBAL = global
+    BAG = bag
+    let b = block(depth + 1, inner)
+    let global_b = take(GLOBAL)
+    let bag_b = take(BAG)
+    GLOBAL = if first { global_a } else { global_b }
+    BAG = if first { bag_a } else { bag_b }
+    // What a branch declared ends with it.
+    while after_a.len > count {
+        let gone = pop(after_a)
+    }
+    while VARS.len > count {
+        let gone = pop(VARS)
+    }
+    merge(after_a, first)
+    let n = roll(9)
+    if roll(3) == 0 {
+        let label = if first { n } else { n + 1 }
+        return "switch opaque({{n}}) {\n{{ind}}case {{label}}:\n{{a}}{{inner}}break\n{{ind}}default:\n{{b}}{{inner}}break\n{{ind}}}"
+    }
+    let cond = if first { "opaque({{n}}) == {{n}}" } else { "opaque({{n}}) > {{n}}" }
+    return "if {{cond}} {\n{{a}}{{ind}}} else {\n{{b}}{{ind}}}"
+}
+
+/** *A branch that never runs, moves what it likes and leaves: everything is */
+/** *still here after it. */
+fn leaves(ind: &string) -> string {
+    let before = copy_vars(&VARS)
+    let global = "{{GLOBAL}}"
+    let bag = copy_list(&BAG)
+    let body = block(2, "{{ind}}    ")
+    VARS = before
+    GLOBAL = global
+    BAG = bag
+    return "if opaque(2) == 3 {\n{{body}}{{ind}}    return\n{{ind}}}"
+}
+
+fn stmt(depth: int, ind: &string) -> string {
+    let k = roll(22)
+    if k <= 4 {
+        return declare(roll(KINDS))
+    }
+    if k == 5 {
+        let i = roll(VARS.len + 1)
+        if i < VARS.len && !is_captured(&VARS[i].name) {
+            let kind = VARS[i].kind
+            let e = exp(kind, 0)
+            VARS[i].val = e.val
+            VARS[i].live = true
+            VARS[i].partial = false
+            return "{{VARS[i].name}} = {{e.text}}"
+        }
+    }
+    if k == 6 || k == 7 {
+        for i in 0..VARS.len {
+            if VARS[i].kind == VK.Rec && VARS[i].live && (VARS[i].partial || k == 7) {
+                let e = with_held(i, 1)
+                VARS[i].val.items[0] = e.val
+                VARS[i].partial = false
+                return "{{VARS[i].name}}.name = {{e.text}}"
+            }
+        }
+    }
+    if k == 8 || k == 9 {
+        let i = pick(VK.List)
+        if i >= 0 {
+            let e = with_held(i, 1)
+            push(VARS[i].val.items, e.val)
+            if k == 8 {
+                return "push({{VARS[i].name}}, {{e.text}})"
+            }
+            return "grow(&mut {{VARS[i].name}}, {{e.text}})"
+        }
+    }
+    if k == 10 {
+        let i = pick(VK.List)
+        if i >= 0 && VARS[i].val.items.len > 0 {
+            let at = roll(VARS[i].val.items.len)
+            let e = with_held(i, 1)
+            VARS[i].val.items[at] = e.val
+            return "{{VARS[i].name}}[opaque({{at}})] = {{e.text}}"
+        }
+    }
+    if k == 11 {
+        let e = str_exp(0)
+        GLOBAL = "{{e.val.s}}"
+        return "G = {{e.text}}"
+    }
+    if k == 12 {
+        let e = str_exp(0)
+        push(BAG, "{{e.val.s}}")
+        return "push(BAG, {{e.text}})"
+    }
+    if k == 13 {
+        let i = pick(VK.Recs)
+        if i >= 0 {
+            VARS[i].live = false
+            let e = rec_exp(1)
+            VARS[i].live = true
+            push(VARS[i].val.items, e.val)
+            return "push({{VARS[i].name}}, {{e.text}})"
+        }
+    }
+    if k == 14 && depth < 2 {
+        return branches(depth, ind)
+    }
+    if k == 15 && depth < 2 {
+        return leaves(ind)
+    }
+    if k == 16 {
+        let i = pick(VK.List)
+        if i >= 0 {
+            let n = 1 + roll(40)
+            for j in 0..n {
+                push(VARS[i].val.items, text_val("i{{j}}"))
+            }
+            let name = &VARS[i].name
+            return "for j in 0..{{n}} { push({{name}}, {{hole_int()}}) }"
+        }
+    }
+    if k == 17 {
+        let i = pick(VK.List)
+        if i >= 0 {
+            for j in 0..VARS[i].val.items.len {
+                let s = take(VARS[i].val.items[j].s)
+                VARS[i].val.items[j].s = "{{s}}+"
+            }
+            let name = "{{VARS[i].name}}"
+            return "for j in 0..{{name}}.len {\n{{ind}}    let t = take({{name}}[j])\n{{ind}}    {{name}}[j] = {{hole(\"t\", \"+\")}}\n{{ind}}}"
+        }
+    }
+    if k == 18 {
+        let i = pick(VK.Pair)
+        if i >= 0 {
+            let e = with_held(i, 1)
+            let at = roll(2)
+            VARS[i].val.items[at] = e.val
+            return "{{VARS[i].name}}[{{at}}] = {{e.text}}"
+        }
+    }
+    if k == 19 {
+        let kind = roll(KINDS)
+        let i = pick(kind)
+        if i >= 0 {
+            let moved = move_var(i)
+            return if kind == VK.Pair { "eat_pair({{moved.text}})" } else { "eat({{moved.text}})" }
+        }
+    }
+    if k == 20 && depth < 2 {
+        let i = pick(VK.Str)
+        if i >= 0 {
+            let moved = move_var(i)
+            let name = fresh("v")
+            let line = "let mut {{name}} = through_worker({{moved.text}})"
+            push(VARS, Var {
+                name: name,
+                kind: VK.Str,
+                val: text_val("{{moved.val.s}}~"),
+                live: true,
+                partial: false,
+            })
+            return line
+        }
+    }
+    if k == 21 {
+        let i = pick(VK.List)
+        if i >= 0 && VARS[i].val.items.len > 1 {
+            let n = VARS[i].val.items.len
+            let a = roll(n)
+            let b = roll(n)
+            if a != b {
+                let t = take(VARS[i].val.items[a].s)
+                let u = take(VARS[i].val.items[b].s)
+                VARS[i].val.items[a].s = u
+                VARS[i].val.items[b].s = t
+                return "swap(&mut {{VARS[i].name}}, {{a}}, {{b}})"
+            }
+        }
+    }
+    return declare(VK.Str)
+}
+
+fn hole_int() -> string {
+    return str.join([]string { "\"i{", "{j}", "}\"" }, "")
+}
+
+// --- checks --------------------------------------------------------------------------
+
+/** *Lines that check every variable of `place` against the model. */
+fn check_val(id: int, place: &string, v: &Val, skip_name: bool) -> string {
+    if v.kind == VK.Str {
+        return "    want({{id}}, {{place}}, \"{{v.s}}\")\n"
+    }
+    if v.kind == VK.Call {
+        return "    want({{id}}, {{place}}(), \"{{v.s}}#\")\n"
+    }
+    if v.kind == VK.Boxed {
+        return check_val(id, place, &v.items[0], false)
+    }
+    if v.kind == VK.Rec {
+        let mut out = "    count({{id}}, {{place}}.n, {{v.n}})\n"
+        if !skip_name {
+            out = "{{out}}{{check_val(id, \"{{place}}.name\", &v.items[0], false)}}"
+        }
+        return "{{out}}{{check_val(id, \"{{place}}.tags\", &v.items[1], false)}}"
+    }
+    let mut out = "    count({{id}}, {{place}}.len, {{v.items.len}})\n"
+    for i in 0..v.items.len {
+        out = "{{out}}{{check_val(id, \"{{place}}[{{i}}]\", &v.items[i], false)}}"
+    }
+    return out
+}
+
+fn check_all(id: int) -> string {
+    let mut out = "    want({{id}}, G, \"{{GLOBAL}}\")\n    want({{id}}, LIT, \"lit\")\n    count({{id}}, BAG.len, {{BAG.len}})\n"
+    for i in 0..BAG.len {
+        out = "{{out}}    want({{id}}, BAG[{{i}}], \"{{BAG[i]}}\")\n"
+    }
+    for i in 0..VARS.len {
+        if VARS[i].live {
+            out = "{{out}}{{check_val(id, &VARS[i].name, &VARS[i].val, VARS[i].partial)}}"
+        }
+    }
+    return out
+}
+
+/** *The source of a string of two interpolated values. */
+fn twice(a: &string, b: &string) -> string {
+    return str.join([]string { "\"{", "{", "{{a}}", "}", "}{", "{", "{{b}}", "}", "}\"" }, "")
+}
+
+fn header() -> string {
+    let text = hole("s", "~")
+    let failed = str.join([]string { "\"failed{", "{stop}", "}\"" }, "")
+    let dotted = hole("b", ".")
+    let copied = hole("s", "")
+    let numbered = twice("mine", "i")
+    let joined = twice("out", "all[i].run()")
+    let linked_text = hole("at.val.s", "")
+    let longer = hole("s", "x")
+    let made = str.join([]string { "\"m{", "{n}", "}\"" }, "")
+    return str.join(
+        []string {
+            "import \"std:async\"\nimport \"std:fmt\"\nimport \"std:list\"\nimport \"std:result\"\nimport \"std:thread\"\n",
+            "struct Rec { name: string, n: int, tags: []string }\n",
+            "let LIT: string = \"lit\"\nlet mut G: string = \"g\"\nlet mut BAG: []string = []string {}\n",
+            "fn opaque(n: int) -> int { return n }\n",
+            "fn mk(n: int) -> string { return ", made, " }\n",
+            "fn fill(n: int) -> string {\n    let mut s = \"\"\n    for i in 0..n { s = ", longer,
+            " }\n    return s\n}\n",
+            "fn choose(a: string, b: string, first: bool) -> string {\n    if first { return a }\n    return b\n}\n",
+            "fn step(s: string, n: int, stop: int) -> Result<string> {\n    if n == stop { return result.res_err(",
+            failed, ", \"\") }\n    return result.res_ok(s)\n}\n",
+            "fn steps(s: string, stop: int) -> Result<string> {\n    let a = step(s, 0, stop)?\n    let b = step(a, 1, stop)?\n    return result.res_ok(",
+            dotted, ")\n}\n",
+            "fn tried(s: string, stop: int) -> string {\n    let r = steps(s, stop)\n    if result.is_err(&r) { return r.err }\n    return r.unwrap()\n}\n",
+            "struct Task { name: string, run: fn() -> string }\n",
+            "fn tasks(s: string) -> string {\n    let mut all = []Task {}\n    for i in 1..3 {\n        let mine = ",
+            "{{copied}}", "\n        push(all, Task { name: ", copied,
+            ", run: fn() -> string { return ", numbered, " } })\n    }\n",
+            "    let mut out = \"\"\n    for i in 0..all.len { out = ", joined,
+            " }\n    return out\n}\n",
+            "fn kept(list: []string) -> []string {\n    let mut from = list\n    let mut out = []string {}\n    for i in 0..from.len {\n        let s = take(from[i])\n",
+            "        if i == 0 { continue }\n        if s.len == 0 { break }\n        push(out, s)\n    }\n    return out\n}\n",
+            "struct Link { s: string, next: Option<Box<Link>> }\n",
+            "fn linked(list: []string) -> Option<Box<Link>> {\n    let mut from = list\n    let mut head = some(Box::new(Link { s: \"end\", next: none }))\n    while from.len > 0 {\n        let s = pop(from)\n        head = some(Box::new(Link { s: s, next: head }))\n    }\n    return head\n}\n",
+            "fn collect(at: &Option<Box<Link>>, out: &mut []string) {\n    if at.val.next.tag == OptionTag.Some {\n        push(out, ",
+            linked_text, ")\n        collect(&at.val.next, out)\n    }\n}\n",
+            "fn unlink(head: Option<Box<Link>>) -> []string {\n    let mut out = []string {}\n    collect(&head, &mut out)\n    return out\n}\n",
+            "fn held<T>(x: T) -> T { return x }\n",
+            "fn eat<T>(x: T) { return }\nfn eat_pair(x: [2]string) { return }\n",
+            "fn grow(v: &mut []string, s: string) { push(v, s) }\n",
+            "fn swap(v: &mut []string, a: int, b: int) {\n    let t = take(v[a])\n    v[a] = take(v[b])\n    v[b] = t\n}\n",
+            "fn from_bytes(s: string) -> string {\n    let mut b = []u8 {}\n    for i in 0..s.len { push(b, u8(s[i])) }\n    return string_from_bytes(b)\n}\n",
+            "fn through_worker(s: string) -> string {\n    let c = thread.chan(1, \"\")\n    thread.spawn(fn() { c.send({{text}}) })\n    return c.recv()\n}\n",
+            "fn want(id: int, got: &string, right: &string) {\n    if got != right { fmt.println(\"WRONG case\", id, got, \"not\", right) }\n}\n",
+            "fn count(id: int, got: int, right: int) {\n    if got != right { fmt.println(\"WRONG case\", id, got, \"not\", right) }\n}\n",
+        },
+        "",
+    )
+}
+
+fn reset() {
+    VARS = []Var {}
+    CAPTURED = []string {}
+    GLOBAL = "g"
+    BAG = []string {}
+}
+
+fn good(cases: int) -> string {
+    let mut out = header()
+    let mut calls = ""
+    for id in 0..cases {
+        reset()
+        let mut body = "    G = \"g\"\n    BAG = []string {}\n"
+        for i in 0..4 + roll(14) {
+            body = "{{body}}    {{stmt(0, \"    \")}}\n"
+        }
+        out = "{{out}}fn case{{id}}() {\n{{body}}{{check_all(id)}}}\n"
+        calls = "{{calls}}    case{{id}}()\n"
+    }
+    return "{{out}}fn main() {\n{{calls}}    // A worker frees its closure after its last send.\n    while thread.running() != 0 { async.sleep(1) }\n    fmt.println(\"ran {{cases}}\")\n}\n"
+}
+
+// --- planted violations --------------------------------------------------------------
+
+/** *A statement list the checker must refuse, after a valid start. */
+fn violation() -> string {
+    let h = hole("x", "")
+    let plants = []string {
+        "let x = mk(1)\neat(x)\nwant(0, x, \"\")",
+        "let x = mk(1)\nlet y = x\neat(x)",
+        "let x = mk(1)\nlet y = [2]string { x, x }",
+        "let mut v = []string {}\nlet x = mk(1)\npush(v, x)\npush(v, x)",
+        "let x = mk(1)\nfor i in 0..3 { eat(x) }",
+        "let x = mk(1)\nif opaque(1) == 1 { eat(x) }\nwant(0, x, \"\")",
+        "let x = mk(1)\nswitch opaque(1) {\ncase 1:\n    eat(x)\n    break\ndefault:\n    break\n}\neat(x)",
+        "let x = mk(1)\nlet f = fn() { eat(x) }",
+        "let x = mk(1)\nlet f = fn() -> string { return {{h}} }\nwant(0, x, \"\")",
+        "let f = fn() -> string { return \"a\" }\nlet s = mk(2)\nlet g = fn() -> string { return {{hole(\"s\", \"\")}} }\nlet h = g\nwant(0, g(), \"\")",
+        "let v = []string { mk(1) }\nlet x = v[0]",
+        "let v = []string { mk(1) }\nlet p = &v[0]\neat(v)\nwant(0, p, \"\")",
+        "let mut v = []string { mk(1) }\nlet p = &v[0]\npush(v, mk(2))\nwant(0, p, \"\")",
+        "let mut x = mk(1)\nlet p = &x\nx = mk(2)\nwant(0, p, \"\")",
+        "let r = Rec { name: mk(1), n: 1, tags: []string {} }\nlet s = r.name\neat(r)",
+        "let r = Rec { name: mk(1), n: 1, tags: []string {} }\nlet s = r.name\neat(r.name)",
+        "let b = Box::new(Rec { name: mk(1), n: 1, tags: []string {} })\nlet r = *b\neat(b)",
+        "let x = G",
+        "let x = BAG",
+        "let x = BAG[0]",
+        "let p = &G\nG = mk(3)\nwant(0, p, \"\")",
+        "let a = [2]string { mk(1), mk(2) }\nlet b = a\neat_pair(a)",
+        "let a = [2]string { mk(1), mk(2) }\nlet x = a[0]",
+        "let x = mk(1)\nlet p = &x\neat(*p)",
+        "let v = []string { mk(1) }\nthread.spawn(fn() { eat(v.len) })",
+        "let x = mk(1)\nlet p = &x\nthread.spawn(fn() { want(0, p, \"\") })",
+        "thread.spawn(fn() { G = mk(1) })",
+        "let x = mk(1)\nthread.spawn(fn() { want(0, x, \"\") })\nwant(0, x, \"\")",
+        "let x = mk(1)\nlet o = result.some(x)\nwant(0, x, \"\")\neat(o)",
+        "let x = mk(1)\nlet y = if opaque(1) == 1 { x } else { mk(2) }\neat(x)",
+    }
+    return "{{plants[roll(plants.len)]}}"
+}
+
+fn bad() -> string {
+    reset()
+    let mut body = ""
+    for i in 0..roll(8) {
+        body = "{{body}}    {{stmt(0, \"    \")}}\n"
+    }
+    let lines = str.lines(violation())
+    let mut plant = ""
+    for i in 0..lines.len {
+        plant = "{{plant}}        {{lines[i]}}\n"
+    }
+    return "{{header()}}fn main() {\n{{body}}    if opaque(7) == 7 {\n{{plant}}    }\n}\n"
+}
+
+fn main() {
+    let mode = sys.arg(1)
+    SEED = i64(int_of(sys.arg(2))) * i64(7919) + i64(1)
+    for i in 0..8 {
+        let skip = roll(2)
+    }
+    if mode == "bad" {
+        fmt.println(bad())
+        return
+    }
+    fmt.println(good(int_of(sys.arg(3))))
+}
+
+fn int_of(s: &string) -> int {
+    let mut n = 0
+    for i in 0..s.len {
+        if s[i] >= '0' && s[i] <= '9' {
+            n = n * 10 + s[i] - 48
+        }
+    }
+    return n
+}
