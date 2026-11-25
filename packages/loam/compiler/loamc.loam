@@ -224,10 +224,14 @@ fn cc() -> []string {
 /** *The C compiler is clang (a shard build's precompiled header is clang's */
 /** *`-include-pch`; gcc would fail every unit and fall back). One probe. */
 fn cc_is_clang() -> bool {
-    // `CC` came as space-separated words; joined back, it is that command.
-    let cmd = str.join(cc(), " ")
-    let v = sys.exec("{{cmd}} --version 2>/dev/null")
-    return str.index_of(v, "clang") >= 0
+    let mut argv = cc()
+    push(argv, "--version")
+    return str.contains(output_of(&argv), "clang")
+}
+
+/** *What a command printed to stdout, "" when it could not run or failed. */
+fn output_of(argv: &[]string) -> string {
+    return sys.run_output(argv).unwrap_or("")
 }
 
 /** *`cc()` then `args`, without the empty ones. */
@@ -566,7 +570,7 @@ fn pkg_config_name(arg: &string) -> string {
     return str.slice_from(arg, tag.len)
 }
 
-/** *A library name a shell may see: letters, digits, `_ + . -`. */
+/** *A library name: letters, digits, `_ + . -`. */
 fn pkg_name_ok(name: &string) -> bool {
     if name.len == 0 {
         return false
@@ -592,9 +596,10 @@ fn pkg_config_flags(name: &string, cflags: bool) -> []string {
         return if cflags { []string { "-I{{prefix}}/include" } } else { []string { "-L{{prefix}}/lib", "-l{{name}}" } }
     }
     let what = if cflags { "--cflags" } else { "--libs" }
-    let out = sys.exec("pkg-config {{what}} {{name}} 2>/dev/null")
-    if sys.exec_status() == 0 && str.trim(out).len > 0 {
-        return words(str.trim(out))
+    let argv = []string { "pkg-config", "--silence-errors", what, "{{name}}" }
+    let flags = words(str.trim(output_of(&argv)))
+    if flags.len > 0 {
+        return flags
     }
     let prefixes = []string { "/opt/homebrew/opt/{{name}}", "/usr/local/opt/{{name}}" }
     for i in 0..prefixes.len {
@@ -1215,21 +1220,10 @@ fn client_c_ok() -> bool {
     return ok
 }
 
-/** *`cc` can compile for wasm32. A probe compile, its output discarded (the */
-/** *one shell use here: `sys.spawn` cannot silence a child). */
+/** *`cc_path` is a clang built with the wasm32 backend. */
 fn wasm_cc_ok(cc_path: &string) -> bool {
-    if cc_path.len == 0 {
-        return false
-    }
-    let probe = "{{tmp_dir()}}/loam_wasm_probe_{{BUILD_TAG}}.c"
-    if sys.write_file(probe, "void loam_wasm_probe(void){}\n") != 0 {
-        return false
-    }
-    let null = if sys.os() == "windows" { "NUL" } else { "/dev/null" }
-    sys.exec("\"{{cc_path}}\" --target=wasm32 -c -x c \"{{probe}}\" -o {{null}} >{{null}} 2>&1")
-    let ok = sys.exec_status() == 0
-    sys.remove_path(probe)
-    return ok
+    let argv = []string { "{{cc_path}}", "--print-targets" }
+    return cc_path.len > 0 && str.contains(output_of(&argv), "wasm32")
 }
 
 /** *A clang with the wasm32 backend: `LOAM_WASM_CC`, then the usual places. */
@@ -1392,7 +1386,8 @@ fn sh_run(cmd: string) -> bool {
 
 /** *The iPhone Simulator SDK path, or `""` without Xcode. */
 fn ios_sdk_path() -> string {
-    let out = sys.exec("xcrun --sdk iphonesimulator --show-sdk-path 2>/dev/null")
+    let argv = []string { "xcrun", "--sdk", "iphonesimulator", "--show-sdk-path" }
+    let out = output_of(&argv)
     let nl = str.index_of_byte(out, '\n')
     let first = if nl >= 0 { str.slice(out, 0, nl) } else { out }
     return str.trim(first)

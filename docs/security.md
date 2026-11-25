@@ -37,7 +37,8 @@ Also in place:
   Safe code has no pointer type and no null. `dicey` is the C ABI only:
   a module that declares a `#[c]` binding, a
   private fn or a block, and `raw_addr` / `raw_read` / `raw_write`.
-- `sys.spawn` / `sys.run` take an argument list, with no shell.
+- `sys.spawn` / `sys.run` / `sys.run_output` take an argument list, with no
+  shell.
 - Vendored packages are pinned by checksum in `loam.lock`.
 
 Two holes reachable from safe Loam were found while writing this plan
@@ -97,8 +98,9 @@ the two hid each other. Both halves are fixed, and the
    binding, so the trust ends at that module's wrappers. `loamc --ffi` lists
    those modules, and `loam.lock` records the packages (S3).
 4. **`sys.exec` runs through the shell.** A caller that interpolates input
-   into the command has a shell injection. (The compiler's one call is a
-   constant `pkg-config` line.)
+   into the command has a shell injection. The compiler, std and the packages
+   never call it (S4); `nob.loam`, the zeli CLI and some examples do, as
+   scripts, and quote what they interpolate.
 5. **Every trap is a denial of service.** A `panic` aborts the process, so
    one bad request kills a server. A stack overflow ends as a bare
    `SIGSEGV` from the guard page. That is memory-safe, but it prints no Loam
@@ -182,10 +184,15 @@ the two hid each other. Both halves are fixed, and the
       not say `ffi` (a package vendored inside another answers to both locks).
       One rule decides: `ast.is_ffi`. A lock older than the field is refused
       only for a package that uses C. Cases in `tests/loader`.
-- [ ] **S4. Shell-free by default.** Deprecate `sys.exec` for new code in
-      favour of `sys.run` / `sys.spawn` with a stdout capture
-      (`sys.run_output(&argv) -> Result<string>`). Port the compiler's one
-      call. Keep `exec` for scripts, documented as "runs a shell".
+- [x] **S4. Shell-free by default.** `sys.run_output(&argv) ->
+      Result<string>` runs a program and returns its whole stdout; an error
+      when it did not start or did not exit 0 (a `#[must_check]` result, where
+      `exec_status` was easy to forget). It is a pipe and a `posix_spawn` file
+      action on posix, `_pipe` and `_dup2` on Windows, all bound from Loam. The
+      compiler's four calls are ported, and `cc --version` no longer passes
+      `CC` through a shell. `exec` is documented as "runs a shell", and
+      `nob trusted` (part of `nob test`) fails when the compiler, std or a
+      package calls it.
 - [ ] **S5. Hardened native builds.** Release builds add
       `-fstack-protector-strong -D_FORTIFY_SOURCE=2 -fPIE -pie` and
       `-Wl,-z,relro,-z,now` where the linker supports them (Linux; the macOS
