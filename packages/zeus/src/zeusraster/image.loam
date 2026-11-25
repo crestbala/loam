@@ -2771,8 +2771,14 @@ fn jpg_block(c: int, td: int, ta: int) {
     }
     let qbase = jpg_ctq[c] * 64
     let t = jpg_huff(td)
-    let diff = jpg_extend(jpg_bits(t), t)
-    jpg_cdc[c] = jpg_cdc[c] + diff
+    if t > 11 {
+        // A baseline DC difference has at most 11 bits.
+        jpg_bad = 1
+        return
+    }
+    let dc = jpg_cdc[c] + jpg_extend(jpg_bits(t), t)
+    // The table is 16 bits wide, so a level this far out would not multiply.
+    jpg_cdc[c] = if dc > 32767 { 32767 } else if dc < -32767 { -32767 } else { dc }
     jpg_coef[0] = float(jpg_cdc[c] * jpg_q[qbase])
     let mut k = 1
     while k < 64 {
@@ -2842,6 +2848,12 @@ fn jpg_idct() {
 }
 
 fn jpg_clamp(v: float) -> int {
+    if v >= 255.0 {
+        return 255
+    }
+    if v <= 0.0 {
+        return 0
+    }
     return raster.raster_clamp_byte(i32(raster.raster_round(v)))
 }
 

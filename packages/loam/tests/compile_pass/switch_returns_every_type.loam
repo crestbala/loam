@@ -1,0 +1,96 @@
+// A switch whose every arm returns leaves an unreachable end: it yields the
+// zero of whatever the fn returns.
+import "std:fmt"
+import "std:result"
+
+struct Rec {
+    name: string,
+}
+
+fn list(n: int) -> []string {
+    switch n {
+        case 0: return []string { "zero" }
+        default: return []string { "a", "b" }
+    }
+}
+
+fn rec(n: int) -> Rec {
+    switch n {
+        case 0: return Rec { name: "zero" }
+        default: return Rec { name: "more" }
+    }
+}
+
+fn option(n: int) -> Option<string> {
+    switch n {
+        case 0: return result.none("")
+        default: return result.some("some")
+    }
+}
+
+fn outcome(n: int) -> Result<[]int> {
+    switch n {
+        case 0: return result.res_err("bad", []int {})
+        default: return result.res_ok([]int { n })
+    }
+}
+
+fn boxed(n: int) -> Box<Rec> {
+    switch n {
+        case 0: return Box::new(Rec { name: "box" })
+        default: return Box::new(Rec { name: "boxes" })
+    }
+}
+
+fn call(n: int) -> fn() -> string {
+    switch n {
+        case 0: return fn() -> string { return "none" }
+        default: return fn() -> string { return "n{{n}}" }
+    }
+}
+
+fn wide(n: int) -> i64 {
+    switch n {
+        case 0: return i64(1)
+        default: return i64(2)
+    }
+}
+
+fn real(n: int) -> f64 {
+    switch n {
+        case 0: return 1.5
+        default: return 2.5
+    }
+}
+
+fn flag(n: int) -> bool {
+    switch n {
+        case 0: return false
+        default: return true
+    }
+}
+
+fn text(n: int) -> string {
+    switch n {
+        case 0: return "zero"
+        default: return "n{{n}}"
+    }
+}
+
+fn read(r: &Rec, n: int) -> &string {
+    switch n {
+        case 0: return &r.name
+        default: return &"none"
+    }
+}
+
+fn main() {
+    let f = call(3)
+    fmt.println(
+        list(1).len,
+        rec(0).name,
+        result.some_or(option(1), "x"),
+        result.unwrap(outcome(4))[0],
+    )
+    fmt.println(boxed(0).name, f(), wide(0), real(1), flag(1), text(2), read(&rec(1), 0))
+}

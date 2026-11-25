@@ -26,7 +26,7 @@ fn subtable(s: &string, fmt: int) -> int {
     let mut i = 0
     while i < n {
         let rec = c + 4 + i * 8
-        let off = c + font.read_u32_be(s, rec + 4)
+        let off = c + font.read_u32_be(s, rec + 4, s.len)
         if font.read_u16_be(s, off) == fmt {
             return off
         }

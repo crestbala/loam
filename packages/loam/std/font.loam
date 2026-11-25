@@ -35,9 +35,16 @@ fn read_i16_be(s: &string, o: int) -> int {
     return v
 }
 
-/** *32-bit big-endian, widened through `i64` so a high half cannot trap `i32`. */
-fn read_u32_be(s: &string, o: int) -> int {
-    return i32(i64(read_u16_be(s, o)) * 65536 + i64(read_u16_be(s, o + 2)))
+/** *32-bit big-endian; a value past `limit` is `limit`. A file's counts and */
+/** *offsets may be anything, and arithmetic on them must not overflow. */
+fn read_u32_be(s: &string, o: int, limit: int) -> int {
+    let v = i64(read_u16_be(s, o)) * 65536 + i64(read_u16_be(s, o + 2))
+    return if v > i64(limit) { limit } else { i32(v) }
+}
+
+/** *`n`, but no more than `limit`: a file does not hold more records than fit. */
+fn at_most(n: int, limit: int) -> int {
+    return if n > limit { limit } else { n }
 }
 
 /** *Absolute offset of the table tagged `tag` (a 4-character string), or -1. */
@@ -45,14 +52,14 @@ fn table_offset(s: &string, tag: &string) -> int {
     if tag.len != 4 {
         return -1
     }
-    let n = read_u16_be(s, 4)
+    let n = at_most(read_u16_be(s, 4), s.len / 16)
     let mut i = 0
     while i < n {
         let rec = 12 + i * 16
         if read_u8(s, rec) == tag[0] && read_u8(s, rec + 1) == tag[1] && read_u8(s, rec + 2) == tag[2] &&
         read_u8(s, rec + 3) == tag[3]
         {
-            return read_u32_be(s, rec + 8)
+            return read_u32_be(s, rec + 8, s.len)
         }
         i = i + 1
     }
@@ -141,7 +148,7 @@ fn cmap_best(s: &string) -> int {
     if c < 0 {
         return -1
     }
-    let n = read_u16_be(s, c + 2)
+    let n = at_most(read_u16_be(s, c + 2), s.len / 8)
     let mut best = -1
     let mut best_score = -1
     let mut i = 0
@@ -150,7 +157,7 @@ fn cmap_best(s: &string) -> int {
         let plat = read_u16_be(s, rec)
         let enc = read_u16_be(s, rec + 2)
         if plat == 0 || (plat == 3 && (enc == 1 || enc == 10)) {
-            let off = c + read_u32_be(s, rec + 4)
+            let off = c + read_u32_be(s, rec + 4, s.len)
             let fmt = read_u16_be(s, off)
             let mut score = 0
             if plat == 3 && enc == 10 {
@@ -180,7 +187,7 @@ fn cmap4(s: &string, sub: int, cp: int) -> int {
         return 0
     }
     let segx2 = read_u16_be(s, sub + 6)
-    let seg = segx2 / 2
+    let seg = at_most(segx2 / 2, s.len / 8)
     let end_base = sub + 14
     let start_base = end_base + segx2 + 2
     let delta_base = start_base + segx2
@@ -209,22 +216,26 @@ fn cmap4(s: &string, sub: int, cp: int) -> int {
     return 0
 }
 
+/** *The last code point, and the last glyph id a font can name. */
+const LAST_CP: int = 0x10FFFF
+const LAST_GLYPH: int = 0xFFFF
+
 fn cmap12(s: &string, sub: int, cp: int) -> int {
-    let ngroups = read_u32_be(s, sub + 12)
+    let ngroups = read_u32_be(s, sub + 12, s.len)
     let base = sub + 16
     let mut lo = 0
     let mut hi = ngroups - 1
     while lo <= hi {
         let mid = (lo + hi) / 2
         let g = base + mid * 12
-        let sc = read_u32_be(s, g)
-        let ec = read_u32_be(s, g + 4)
+        let sc = read_u32_be(s, g, LAST_CP)
+        let ec = read_u32_be(s, g + 4, LAST_CP)
         if cp < sc {
             hi = mid - 1
         } else if cp > ec {
             lo = mid + 1
         } else {
-            return read_u32_be(s, g + 8) + (cp - sc)
+            return read_u32_be(s, g + 8, LAST_GLYPH) + (cp - sc)
         }
     }
     return 0
@@ -435,7 +446,7 @@ fn glyph_start(s: &string, gid: int) -> int {
     if loca_format(s) == 0 {
         return g + 2 * read_u16_be(s, l + 2 * gid)
     }
-    return g + read_u32_be(s, l + 4 * gid)
+    return g + read_u32_be(s, l + 4 * gid, s.len)
 }
 
 /** *File offset just past glyph `gid`'s outline (== start for an empty glyph). */
@@ -448,7 +459,7 @@ fn glyph_end(s: &string, gid: int) -> int {
     if loca_format(s) == 0 {
         return g + 2 * read_u16_be(s, l + 2 * (gid + 1))
     }
-    return g + read_u32_be(s, l + 4 * (gid + 1))
+    return g + read_u32_be(s, l + 4 * (gid + 1), s.len)
 }
 
 fn outline_points(o: &GlyphOutline) -> int {
@@ -473,6 +484,11 @@ fn glyph_outline(s: &string, gid: int) -> GlyphOutline {
     let mut i = 0
     while i < nc {
         let endpt = read_u16_be(s, base + 2 * i)
+        // Contours end one after another, inside the glyph's own bytes.
+        if endpt < numpts || base + 2 * i >= e {
+            o.ends = []int {}
+            return o
+        }
         o.ends.push(endpt)
         numpts = endpt + 1
         i = i + 1
