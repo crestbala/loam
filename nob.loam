@@ -2198,6 +2198,52 @@ fn ig_wasm_trap() {
     }
 }
 
+/** *T4+S9: two workers share one port; a trap in one is answered after its */
+/** *restart. The fixture binary serves; a Loam probe beside it dials: ping, */
+/** *then /die (which traps one worker), then ping again. Skipped where the */
+/** *port does not bind. */
+fn ig_http_workers() {
+    mark("http workers")
+    let bin = tmpf("http_workers")
+    let bl = tmpf("http_workers_build.log")
+    if !sh("{{shq(LOAMC)}} packages/loam/tests/serve/http_workers.loam -o {{shq(bin)}} > {{shq(bl)}} 2>&1") {
+        bad("http workers (compile)", bl)
+        return
+    }
+    let probe = tmpf("http_workers_probe")
+    let pl = tmpf("http_workers_probe_build.log")
+    if !sh("{{shq(LOAMC)}} packages/loam/tests/serve/http_workers_probe.loam -o {{shq(probe)}} > {{shq(pl)}} 2>&1") {
+        bad("http workers (probe compile)", pl)
+        return
+    }
+    let port = 48113
+    let log = tmpf("http_workers.log")
+    rmrf(log)
+    // The pool runs stanzas with the headless vars set, and `listen` treats
+    // any of them as "self-test and exit". Clear them for the server, as a
+    // terminal serving run would.
+    let pid = spawn("env -u LOAM_HEADLESS -u ZEUS_HEADLESS -u MAYA_HEADLESS -u LOAM_HTTP_SELFTEST {{shq(bin)}} > {{shq(log)}} 2>&1")
+    // Wait for the listener: the supervisor prints one line per process.
+    let mut i = 0
+    while i < 200 && !file_has(log, "http listening on") && pid_alive(pid) {
+        sys.exec("sleep 0.1")
+        i += 1
+    }
+    if !file_has(log, "http listening on") {
+        bad("http workers (nothing came up)", log)
+        kill_pid(pid)
+        return
+    }
+    let plog = tmpf("http_workers_probe.log")
+    let ok_probe = sh("{{shq(probe)}} {{port}} > {{shq(plog)}} 2>&1")
+    kill_pid(pid)
+    if !ok_probe {
+        bad2("http workers (ping, trap, ping again)", plog, log)
+        return
+    }
+    ok("http workers (two workers share one port; a trap is answered after restart)")
+}
+
 fn ig_server_split() {
     mark("server split")
     let c = tmpf("server_split.c")
@@ -3248,6 +3294,8 @@ fn stanza_dispatch(name: &string) -> bool {
         ig_wasm_smoke()
     } else if name == "wasm_trap" {
         ig_wasm_trap()
+    } else if name == "http_workers" {
+        ig_http_workers()
     } else if name == "server_split" {
         ig_server_split()
         ig_c_client()
@@ -3325,6 +3373,7 @@ fn stanza_names() -> []string {
     push(v, "serve_boot")
     push(v, "wasm_smoke")
     push(v, "wasm_trap")
+    push(v, "http_workers")
     push(v, "server_split")
     push(v, "lsp")
     push(v, "cost")

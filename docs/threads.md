@@ -76,12 +76,18 @@ moved into codegen's `thread` group):
       its own lock. Then allow, hook by hook, the ones that touch no other
       shared state: `read`, `write_bytes`, `stamp`, `run`, `spawn` / `wait`.
       Each hook added to the allowlist gets a T1 stress case.
-- [ ] **T4. A multi-core HTTP server**, without new language surface: N
-      processes sharing one listening socket (`SO_REUSEPORT` on Linux and
-      macOS, a handed-over socket on Windows). Each process stays
-      single-threaded, so handlers keep their globals, and a crash takes down
-      one worker, not the server. Threads would need T3 plus moving
-      handler state off globals; do that only if processes measure worse.
+- [x] **T4. A multi-core HTTP server**, without new language surface: done.
+      `net.tcp_listen_reuse_on` binds with `SO_REUSEPORT` (Windows: the plain
+      listener; wasm: `-1`), and `http.listen_workers(app, port, n)` runs the
+      supervisor: itself plus `n - 1` spawned children, each serving its own
+      shared-socket listener, so handlers keep their globals and no state
+      moves. A child that exits is restarted from the supervisor's serve loop
+      (`sys.child_exited`, non-blocking `waitpid`/`WaitForSingleObject`).
+      Each process stays single-threaded. A crash takes down one worker, not
+      the server — this is S9's answer.
+      Fixtures: `compile_pass/http_workers.loam` (double bind, one worker's
+      round trip), `serve/http_workers.loam` + `http_workers_probe.loam`
+      (`nob integration http_workers`: ping, trap one worker, ping again).
 - [ ] **T5. Join, only if T3/T4 need it**: `spawn` returns a `#[no_send]`
       handle and `thread.join(h)` blocks until it is done. A channel does this
       today, so this item stays empty unless a real program needs more.
