@@ -1826,6 +1826,7 @@ let RT_VERB_NAMES: []string = []string {
     "loam_sys_argv_fill",
     "loam_sys_errno",
     "loam_sys_spawnp",
+    "loam_sys_wait_zero",
     "loam_sys_read_fd",
     "loam_async_wasm_now_ms",
     "loam_async_wasm_sleep",
@@ -1848,7 +1849,7 @@ let RT_VERB_NAMES: []string = []string {
 }
 
 /** *`RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`. */
-let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7, 21, 21 }
+let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7, 21, 21 }
 const RT_VERB_GROUPS: int = 22
 
 let mut RT_GROUP_USED: []bool = []bool {}
@@ -2366,6 +2367,17 @@ fn rt_verb_def(gi: int) {
             w("    int r = posix_spawnp(&p, file, (posix_spawn_file_actions_t *)actions, NULL, (char **)argv, environ);\n")
             w("    *pid = (int32_t)p;\n")
             w("    return r;\n")
+            w("}\n")
+            w("#endif\n")
+            w("#endif\n")
+            w("#ifdef _WIN32\n")
+            w("/* `WaitForSingleObject(h, 0)`: 1 when the child exited (`WAIT_OBJECT_0`), */\n")
+            w("/* else 0. T4's supervisor polls this from its serve loop. */\n")
+            w("#include <windows.h>\n")
+            w("int loam_sys_wait_zero(int64_t h);\n")
+            w("#ifdef LOAM_RT_DEFINE_JMP\n")
+            w("int loam_sys_wait_zero(int64_t h) {\n")
+            w("    return WaitForSingleObject((HANDLE)h, 0) == WAIT_OBJECT_0 ? 1 : 0;\n")
             w("}\n")
             w("#endif\n")
             w("#endif\n")
