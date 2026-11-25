@@ -293,6 +293,16 @@ fn harden_cflags() -> []string {
     return f
 }
 
+/** *What every build's C has on Linux: a frame larger than the guard page */
+/** *touches each page on its way down, so it cannot step over the guard into */
+/** *other memory. Apple's and Windows' compilers do that unasked. */
+fn probe_cflags() -> []string {
+    if sys.os() == "linux" && (sys.arch() == "x86_64" || sys.arch() == "aarch64") {
+        return []string { "-fstack-clash-protection" }
+    }
+    return []string {}
+}
+
 /** *What a release link adds. Apple's linker makes a PIE with no writable */
 /** *GOT on its own. */
 fn harden_ldflags() -> []string {
@@ -309,7 +319,8 @@ fn harden_ldflags() -> []string {
 /** *one. */
 fn obj_path(name: &string, src: &string, extra: &[]string) -> string {
     let mut key = fnv(src, FNV_BASIS)
-    let hard = harden_cflags()
+    let mut hard = probe_cflags()
+    push_list(&mut hard, harden_cflags())
     for i in 0..hard.len {
         key = fnv(hard[i], fnv("\n", key))
     }
@@ -340,6 +351,7 @@ fn ensure_obj(src: &string, obj: &string, extra: &[]string, deps: &[]string) -> 
     }
     let tmp = "{{obj}}.{{BUILD_TAG}}.tmp"
     let mut args = []string { "-std=gnu99", "-O1" }
+    push_list(&mut args, probe_cflags())
     push_list(&mut args, harden_cflags())
     push_all(&mut args, extra)
     push(args, "{{src}}")
@@ -917,6 +929,7 @@ fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: &[]string, ex
 /** *The optimizer and define flags every build of the program shares. */
 fn copt_flags() -> []string {
     let mut f = []string { "-std=gnu99" }
+    push_list(&mut f, probe_cflags())
     if want_headless() || want_dev() {
         push_list(&mut f, []string { "-O0", "-fno-asynchronous-unwind-tables", "-ffp-contract=off" })
         // clang's arm64 -O0 picks instructions with GlobalISel, a third slower
@@ -1624,7 +1637,7 @@ fn android_cmake() -> string {
     // A dev build leaves only the app's code unoptimized, as on the native
     // targets: it is what an edit recompiles.
     let dev = if want_dev() { "set_source_files_properties(app.c PROPERTIES COMPILE_OPTIONS -O0)\n" } else { "" }
-    return "cmake_minimum_required(VERSION 3.22.1)\nproject(zeus C)\nadd_library(zeus SHARED\n  app.c\n  \"{{zeus_dir()}}/hosts/android/android.c\"\n  \"{{zeus_dir()}}/hosts/common/zeus_host.c\"\n)\ntarget_include_directories(zeus PRIVATE \"{{zeus_dir()}}/hosts/common\")\ntarget_compile_definitions(zeus PRIVATE LOAM_ANDROID LOAM_ALLOC_TRACE)\ntarget_compile_options(zeus PRIVATE -std=gnu99 -O1 -ffp-contract=off -fno-asynchronous-unwind-tables)\n{{dev}}target_link_libraries(zeus android log)\n"
+    return "cmake_minimum_required(VERSION 3.22.1)\nproject(zeus C)\nadd_library(zeus SHARED\n  app.c\n  \"{{zeus_dir()}}/hosts/android/android.c\"\n  \"{{zeus_dir()}}/hosts/common/zeus_host.c\"\n)\ntarget_include_directories(zeus PRIVATE \"{{zeus_dir()}}/hosts/common\")\ntarget_compile_definitions(zeus PRIVATE LOAM_ANDROID LOAM_ALLOC_TRACE)\ntarget_compile_options(zeus PRIVATE -std=gnu99 -O1 -ffp-contract=off -fno-asynchronous-unwind-tables -fstack-clash-protection)\n{{dev}}target_link_libraries(zeus android log)\n"
 }
 
 fn android_app_gradle(app_id: &string) -> string {
