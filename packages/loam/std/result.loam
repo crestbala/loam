@@ -94,7 +94,7 @@ fn is_some<T>(o: &Option<T>) -> bool {
 
 /** *The value, or a trap naming the failure. Use when a failure is genuinely */
 /** *unrecoverable at this call site. */
-fn unwrap<T>(r: &Result<T>) -> T {
+fn unwrap<T>(r: Result<T>) -> T {
     if r.tag != ResultTag.Ok {
         panic(r.err)
     }
@@ -102,7 +102,7 @@ fn unwrap<T>(r: &Result<T>) -> T {
 }
 
 /** *The value, or `dflt` when the result is a failure. */
-fn unwrap_or<T>(r: &Result<T>, dflt: T) -> T {
+fn unwrap_or<T>(r: Result<T>, dflt: T) -> T {
     if r.tag == ResultTag.Ok {
         return r.val
     }
@@ -147,7 +147,7 @@ fn err<T>(e: string, dflt: T) -> Res<T> {
 
 /** *The value, or a trap when the operation failed. Use when a failure is */
 /** *genuinely unrecoverable at this call site. */
-fn or_trap<T>(r: &Res<T>) -> T {
+fn or_trap<T>(r: Res<T>) -> T {
     if !r.ok {
         panic(r.err)
     }
@@ -155,7 +155,7 @@ fn or_trap<T>(r: &Res<T>) -> T {
 }
 
 /** *The value, or `dflt` when the operation failed. */
-fn or<T>(r: &Res<T>, dflt: T) -> T {
+fn or<T>(r: Res<T>, dflt: T) -> T {
     if r.ok {
         return r.val
     }

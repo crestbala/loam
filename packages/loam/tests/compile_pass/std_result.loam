@@ -23,6 +23,10 @@ fn mk(v: int) -> Checked {
     return Checked { ok: v > 0, n: v }
 }
 
+fn e_len(n: int) -> int {
+    return n
+}
+
 fn main() {
     let r = result.ok(7)
     must(r.ok, "ok is true")
@@ -34,7 +38,16 @@ fn main() {
 
     must(result.or(r, -1) == 7, "or keeps value")
     must(result.or(e, -1) == -1, "or uses default")
-    must(result.or_trap(r) == 7, "or_trap keeps value")
+    must(result.or_trap(result.ok(7)) == 7, "or_trap keeps value")
+
+    // The value moves out of the result, so it may be a string.
+    let word = "w{{e_len(3)}}"
+    must(result.or(result.ok(word), "none") == "w3", "or takes a string")
+    must(result.or(result.err("bad", ""), "none") == "none", "or's string default")
+    must(result.or_trap(result.ok("held")) == "held", "or_trap takes a string")
+    must(result.unwrap(result.res_ok("a{{e_len(1)}}")) == "a1", "unwrap takes a string")
+    must(result.unwrap_or(result.res_err("bad", ""), "dflt") == "dflt", "unwrap_or's default")
+    must(result.unwrap_some(result.some("s")) == "s", "unwrap_some takes a string")
 
     // A locally declared #[must_check] type: reading a field satisfies it.
     let c = mk(3)
