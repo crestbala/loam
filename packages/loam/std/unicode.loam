@@ -59,7 +59,8 @@ fn codepoint(s: &string, i: int) -> int {
     }
     let a = (b0 & 0x07) << 18
     let b = ((s[i + 1] & 0x3F) << 12) | ((s[i + 2] & 0x3F) << 6) | (s[i + 3] & 0x3F)
-    return a | b
+    // Past the last code point: not text, so the byte stands for itself.
+    return if (a | b) > 0x10FFFF { b0 } else { a | b }
 }
 
 /** *Byte offset one code point after `i`. */

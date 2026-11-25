@@ -368,12 +368,12 @@ fn eq(a: &string, b: &string) -> bool {
     return same
 }
 
-/** *Logical `>> 7` on the i64 bit pattern (proto3 unsigned varint). */
+/** *Logical `>> 7` of the bit pattern (an unsigned varint). */
 fn u_shr7(v: int) -> int {
     return wrapping_shr(v, 7)
 }
 
-/** *`acc | ((chunk & 127) << shift)` on the i64 bit pattern. */
+/** *`acc | ((chunk & 127) << shift)` of the bit patterns; `shift` is under 32. */
 fn u_or7(acc: int, chunk: int, shift: int) -> int {
     return wrapping_or(acc, wrapping_shl(wrapping_and(chunk, 127), shift))
 }
@@ -438,6 +438,8 @@ fn json_from_int(key: &string, value: int) -> string {
     return string_of(b)
 }
 
+const INT_MAX: int = 2147483647
+
 /** *Read the int value out of a `json_from_int` body — the digits between the */
 /** *last `:` and the end of the string. */
 fn json_get_int(body: &string, key: &string) -> int {
@@ -450,17 +452,16 @@ fn json_get_int(body: &string, key: &string) -> int {
     if colon < 0 {
         return 0
     }
-    let mut n = 0
+    let mut n = i64(0)
     let start = colon + 1
     for i in start..body.len {
         let d = body[i] - 48
-        if d >= 0 {
-            if d <= 9 {
-                n = n * 10 + d
-            }
+        // Past what an int holds, the digits no longer count.
+        if d >= 0 && d <= 9 && n <= i64(INT_MAX) {
+            n = n * i64(10) + i64(d)
         }
     }
-    return n
+    return if n > i64(INT_MAX) { INT_MAX } else { int(n) }
 }
 
 /** *`{"key":"value"}` — the string counterpart to `json_from_int`. */
@@ -641,7 +642,10 @@ fn get_varint(buf: &[]int, i: int) -> Varint {
             if done == 0 {
                 let b = buf[pos]
                 pos += 1
-                acc = u_or7(acc, b, shift)
+                // An int is the low 32 bits; a 10-byte negative is sign bits.
+                if shift < 32 {
+                    acc = u_or7(acc, b, shift)
+                }
                 if b < 128 {
                     val = acc
                     done = 1
@@ -752,6 +756,15 @@ fn encode_int_elem(tag: int, v: int) -> []int {
     return out
 }
 
+/** *Where a length-delimited field ends: the length is off the wire, so one that */
+/** *claims more than arrived ends with the bytes. */
+fn span_end(b: &[]int, len: &Varint) -> int {
+    if len.val < 0 || len.val > b.len - len.next {
+        return b.len
+    }
+    return len.next + len.val
+}
+
 /** *One element of a `repeated string` field. */
 fn encode_string_elem(tag: int, s: &string) -> []int {
     let mut out = []int {}
@@ -768,10 +781,7 @@ fn encode_string_elem(tag: int, s: &string) -> []int {
 fn push_packed_ints(dst: &mut []int, b: &[]int, i: int) -> int {
     let sl = get_varint(b, i)
     let mut p = sl.next
-    let mut end = sl.next + sl.val
-    if end < p {
-        end = p
-    }
+    let end = span_end(b, &sl)
     while p < end {
         let e = get_varint(b, p)
         if e.next <= p {
@@ -791,11 +801,7 @@ fn skip_field(b: &[]int, i: int, wt: int) -> int {
     }
     if wt == 2 {
         let sl = get_varint(b, i)
-        let mut n = sl.next + sl.val
-        if n < sl.next {
-            n = sl.next
-        }
-        return n
+        return span_end(b, &sl)
     }
     if wt == 1 {
         return i + 8
@@ -809,19 +815,12 @@ fn skip_field(b: &[]int, i: int, wt: int) -> int {
 /** *Length-delimited string at `i`. */
 fn decode_string_at(b: &[]int, i: int) -> DecodedStr {
     let sl = get_varint(b, i)
+    let end = span_end(b, &sl)
     let mut bytes = []int {}
-    let mut p = sl.next
-    let mut left = sl.val
-    if left < 0 {
-        left = 0
+    for p in sl.next..end {
+        bytes.push(b[p])
     }
-    for k in 0..left {
-        if p < b.len {
-            bytes.push(b[p])
-            p += 1
-        }
-    }
-    DecodedStr { val: string_of(bytes), next: p }
+    DecodedStr { val: string_of(bytes), next: end }
 }
 
 fn intern_handler(h: fn(string) -> string) -> int {
