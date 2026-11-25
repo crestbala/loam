@@ -1,10 +1,11 @@
 import "std:thread"
 import "std:fmt"
 
-// Channel payloads must be Send. []int is Copy but its refcount is
-// single-threaded, so Chan<[]int> must be rejected at the chan<> call.
+// Channel payloads must be Send. A []T of Send may cross by move, but a
+// []fn may not: fn values own environments single-threaded bookkeeping
+// cannot share. Must be rejected at the chan<> call.
 
 fn main() {
-    let xs = thread.chan(4, []int {})
+    let xs = thread.chan(4, []fn() {})
     fmt.println("ok")
 }

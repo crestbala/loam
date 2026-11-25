@@ -150,6 +150,14 @@ One phase at a time. Commit it before starting the next. A box is checked only w
 - [x] **S6. Stack overflow prints `panic: stack overflow`.** On `main` and on workers, on an alternate stack in the thread's own first frame: no allocation, no per-thread bookkeeping (the fault is compared with the stack pointer). Windows through a vectored handler. Found on the way: a frame larger than the guard page could step over it on Linux; every Linux and Android build now has `-fstack-clash-protection`. `std:json` already stopped at 64 deep (an error, `json_codec`), and nothing else that reads outside bytes recurses without a limit. Filter: 264 bytes and three system calls at start, no cost per call. ASan clean on the fixtures; Linux (glibc, musl, arm) and Windows C cross-compiled, not run there.
 - [x] **S7. Keyed map hash.** `std:map` hashes under a two-word key the OS picks per process (HalfSipHash-1-3 for strings, keyed multiply-shift for ints; insertion order, so output is key-independent). Verified by fixture + selfhost fixed point; see `docs/security.md`.
 - [x] **T4+S9. A trap stays in one worker.** `http.listen_workers(app, port, n)` serves one shared port (`SO_REUSEPORT`) from `n` single-threaded processes; a trap aborts one worker and the supervisor restarts it. Proven by `compile_pass/http_workers.loam` + `nob integration http_workers`. No new language surface, no unwinding; see `docs/threads.md` and `docs/security.md`.
+- [x] **T2. Send a `[]T` by move.** A vec of Send elements is Send when it is
+      *moved* into a channel or a capture: the buffer goes over whole, and
+      the sender's copy is left empty. The move rides the existing ownership
+      rules (IR already dropped the sent slot; the channel memcpys the 16
+      bytes); `types.is_send` admits `[]T` of Send, the `thread_tsan`
+      stanza covers the new channel path. Fixture `thread_vec_move`
+      (round trip, struct holding a vec, capture move) plus `compile_fail`
+      for use-after-move and non-Send elements.
 
 ### Open
 

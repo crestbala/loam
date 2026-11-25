@@ -2996,7 +2996,7 @@ fn finish_proc_call(n: int, ft: int, named: int) -> int {
             }
             if (fcn == "loam_thread_chan" || fcn == "loam_thread_send" || fcn == "loam_thread_try_send" ||
                 fcn == "loam_thread_recv" || fcn == "loam_thread_try_recv") && !types.is_send(bound0) {
-                err(nloc, "Chan<{{types.type_name(bound0)}}> requires a Send type (plain data: no []T, fn, Box, or borrows)")
+                err(nloc, "Chan<{{types.type_name(bound0)}}> requires a Send type (plain data, or a []T of Send moved whole: no fn, Box, or borrows)")
             }
         }
     }
