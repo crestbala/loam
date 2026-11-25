@@ -811,7 +811,7 @@ fn interp(x: &Inst) {
             push(lens, "{{v}}.len")
         }
     }
-    w("int64_t _in = 0")
+    w("int64_t _in = (int64_t)0")
     for k in 0..n {
         w(" + {{lens[k]}}")
     }
