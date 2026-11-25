@@ -1,0 +1,114 @@
+// Every generic of std and zeus at a type that is not Copy: a string.
+import "std:async"
+import "std:fmt"
+import "std:list"
+import "std:map"
+import "std:result"
+import "std:thread"
+import "http"
+import "zeus"
+import "zeus:res"
+import "zui"
+
+let THEME: Context<string> = zeus.create_context("made19")
+
+fn made(n: int) -> string {
+    return "made{{n}}"
+}
+
+fn containers() {
+    let mut v = []string { made(1), made(2) }
+    list.append(&mut v, []string { made(3) })
+    let gone = list.remove_at(&mut v, 0)
+    let back = list.reversed(v)
+    fmt.println(gone, back[0], back.len)
+
+    let mut m = map.with_cap(4, "")
+    map.put(&mut m, "a", made(4))
+    map.put(&mut m, "a", made(5))
+    map.put_int(&mut m, 7, made(6))
+    fmt.println(
+        map.get(&m, "a"),
+        map.get_int(&m, 7),
+        map.at(&m, "a"),
+        map.has(&m, "b"),
+        map.has_int(&m, 7),
+    )
+    map.remove(&mut m, "a")
+    map.remove_int(&mut m, 7)
+    map.clear(&mut m)
+
+    fmt.println(
+        result.unwrap(result.res_ok(made(7))),
+        result.unwrap_or(result.res_err("e", ""), made(8)),
+    )
+    fmt.println(result.or(result.ok(made(9)), ""), result.or_trap(result.ok(made(10))))
+    fmt.println(
+        result.unwrap_some(result.some(made(11))),
+        result.some_or(result.none(""), made(12)),
+    )
+    fmt.println(http.ok(made(13)).val)
+}
+
+fn mailboxes() {
+    let f = async.future("")
+    async.resolve(f, made(14))
+    let c = thread.chan(2, "")
+    c.send(made(15))
+    fmt.println(c.try_send(made(16)), c.ready(), c.recv(), c.try_recv())
+}
+
+async fn waits() -> string {
+    let f = async.future("")
+    async.resolve(f, made(17))
+    return await f
+}
+
+fn key_of(s: &string) -> string {
+    return "{{s}}"
+}
+
+fn row(i: int, s: string) -> Node {
+    return zui.Text(s)
+}
+
+fn screen() -> Node {
+    let names = zeus.signal([]string { made(1), made(2), made(3) })
+    let one = zeus.signal(made(18))
+    let heights = zeus.signal([]int { 20, 30, 20 })
+    let cols = []TableCol { TableCol { title: "name", width: 0 } }
+    let twice = zeus.computed(fn() -> string { return "{{one.get()}}{{one.get()}}" })
+    let loaded = res.resource(made(20), fn(g, settle) { settle(g, "", made(21)) })
+    zeus.push_item(names, made(22))
+    zeus.insert_item(names, 0, made(23))
+    zeus.remove_item(names, 1)
+    zeus.pop_item(names)
+    zeus.update(one, fn(s) { *s = "{{s}}!" })
+    fmt.println(names.get().len, one.peek(), twice.get(), res.data(loaded), res.is_ready(loaded))
+    zeus.emit_with(&result.some(fn(s: string) { fmt.println("told", s) }), made(24))
+    zeus.provide(THEME, made(25), fn() { fmt.println(zeus.use_context(THEME)) })
+    return zui.Column(4) {
+        zui.Each(names, row)
+        zui.EachKeyed(names, key_of, fn(i: Signal<int>, s: Signal<string>) -> Node {
+            return zui.Text(s)
+        })
+        zui.VirtualList(names, 20, row)
+        zui.VirtualListKeyed(names, 20, key_of, row)
+        zui.VirtualListVar(names, heights, 20, row)
+        zui.VirtualTable(names, &cols, 20, row)
+        zui.Table(&cols, names, fn(s: &string) -> []string { return []string { "{{s}}" } })
+        zui.Match(one, fn(s: string) -> Node { return zui.Text(s) })
+        zui.MatchBy(one, key_of, fn(s: Signal<string>) -> Node { return zui.Text(s) })
+        zui.MatchKeep(one, key_of, fn(s: string) -> Node { return zui.Text(s) })
+    }
+}
+
+fn main() {
+    containers()
+    mailboxes()
+    fmt.println(waits())
+    zeus.window("generics", 300, 400)
+    zeus.root(screen())
+    zeus.engine_layout(300, 400)
+    fmt.println(zeus.engine_find_text("made23") != 0, zeus.engine_find_text("made18!") != 0)
+}
