@@ -1,0 +1,47 @@
+// `std:map` hashes under a key the OS picks for each process. The hash is
+// HalfSipHash-1-3 (checked against the reference, under a fixed key), a worker's
+// map uses the same key, and what a map holds never depends on it.
+import "std:fmt"
+import "std:map"
+import "std:str"
+import "std:sys"
+import "std:thread"
+
+fn words_found(n: int) -> int {
+    let mut m = map.new(0 - 1)
+    for i in 0..n {
+        map.put(&mut m, "word{{i}}", i)
+        map.put_int(&mut m, i * 65536, i)
+    }
+    let mut found = 0
+    for i in 0..n {
+        if map.get(m, "word{{i}}") == i && map.get_int(m, i * 65536) == i {
+            found += 1
+        }
+    }
+    return found
+}
+
+fn main() {
+    if sys.argc() > 1 && sys.arg(1) == "key" {
+        fmt.println(map.hash_str("key"), map.hash_int(1))
+        return
+    }
+    let text = str.repeat("abcdefghijklmnopqrstuvwxyz", 3)
+    let lens = []int { 0, 1, 3, 4, 7, 8, 15, 63 }
+    for i in 0..lens.len {
+        fmt.println(lens[i], map.half_sip(str.slice(text, 0, lens[i]), u32(50462976), u32(117835012)))
+    }
+    fmt.println(words_found(2000))
+    let done = thread.chan(1, 0)
+    thread.spawn(|| {
+        thread.send(done, words_found(2000))
+    })
+    fmt.println(thread.recv(done))
+    let hash = map.hash_str("key")
+    let same = hash == map.hash_str("key")
+    let self = []string { sys.arg(0), "key" }
+    let first = sys.run_output(&self).unwrap_or("first")
+    let second = sys.run_output(&self).unwrap_or("second")
+    fmt.println(same, first.len > 0 && first != second)
+}

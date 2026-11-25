@@ -1036,6 +1036,8 @@
       request_frame: () => schedule(0),
       /* Monotonic milliseconds (std:async `now_ms`). i64: return a BigInt. */
       now_ms: () => BigInt(Math.floor(performance.now())),
+      /* 64 random bits (the key of `std:map`'s hash). */
+      random_word: () => crypto.getRandomValues(new BigInt64Array(1))[0],
       /* Window title from the router's `Meta.title`. */
       set_title: (ptr, len) => {
         document.title = bytes(ptr, len);
