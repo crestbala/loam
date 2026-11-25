@@ -532,7 +532,7 @@ fn main() {
 `{ptr, len, cap}` over a plain heap buffer. It moves, and a read borrows. A push
 is a length check and one store, and only a full buffer calls out of line; a pop
 is a length check; a drop is one `free`. There is no refcount and no hidden copy.
-`packages/loam/tests/bench/vec_bench.sh` times it against a C twin (push 5 M,
+`packages/loam/tests/bench/twin_bench.sh vec_bench` times it against a C twin (push 5 M,
 index sum, pop, 2 M small vectors): Loam release (`-O1`) 0.248 s;
 overflow-checked C 0.456 s at `-O1`, 0.261 s at `-O2`; plain-add C 0.491 s and
 0.191 s (clang vectorizes the unchecked sum). Median of 9, Apple M-series,
@@ -730,7 +730,12 @@ LOAM_DEBUG=1 ./bin/loamc app.loam -o app
 `string` is bytes: `s[i]` is one byte and `s.len` is a byte count. A heap
 string is plain memory with one owner and no refcount, and a literal is static.
 `string_from_bytes` of a `[]u8` it takes keeps that buffer, so nothing is
-copied. A character literal is an untyped integer literal holding one byte, so it
+copied. Against a C twin with the same checks (`twin_bench.sh str_bench`, median
+of 9, Apple M-series, 2026-11-25): interpolation 0.156 s to C's 0.150, bytes into
+strings 0.338 to 0.357, slicing words 0.169 to 0.163, finding in a table 0.066 to
+0.070, reading bytes 0.468 to 0.468, swapping list elements 0.203 to 0.098 (a
+`string` is 24 bytes, C's pair 16, and `take` clears what it leaves). A character
+literal is an untyped integer literal holding one byte, so it
 compares with `s[i]` directly and takes `u8` in a `u8` context: `'a'`, `' '`,
 and the escapes `'\n'` `'\t'` `'\r'` `'\0'` `'\\'` `'\''` `'\"'` `'\xHH'`.
 A non-ASCII character is several bytes, so `'é'` is an error; use a string.
