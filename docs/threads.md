@@ -17,23 +17,25 @@ moved into codegen's `thread` group):
   `recv` and non-blocking `try_send` / `try_recv` / `ready`, guarded by a
   mutex and two condition variables in the runtime.
 - The Send discipline is checked at compile time (`threadcheck.loam`). A
-  spawned closure may capture only plain data: `int`, `float`, `bool`,
-  `string`, `Chan<T>`, and structs of those. `[]T`, `Box`, `fn` and borrows are
+  spawned closure may capture only Send data: `int`, `float`, `bool`,
+  `string`, a `[]T` of Send (moved whole — the sender's copy is left
+  empty), `Chan<T>`, and structs of those. `fn`, `Box` and borrows are
   refused, and `#[no_send]` UI handles (`Signal<T>`, `Node`, `Future<T>`) are
   refused. The spawned code and everything it calls may not read or write a
   module global or call the C seam, except a pure allowlist (string
   plumbing, the clock, sleep, the channel ops). This is the proof that there
   are no data races: shared mutable state is unreachable from a worker.
 - A `string` has one owner and no refcount. It is Send because it moves: a send
-  or a capture hands its buffer over. A `[]T` is not Send until a send moves its
-  buffer (T2).
+  or a capture hands its buffer over. A `[]T` of Send is Send the same way
+  (T2): the buffer goes over whole and the sender's copy is left empty.
 - On wasm, `spawn` does nothing and channels are inert. The program still
   runs, on one thread.
 
 ## Limits
 
-- Bulk data cannot cross threads. A `[]T` is not Send, so a worker gets its
-  input as scalars or strings and returns results one message at a time.
+- Bulk data crosses threads by move. A `[]T` of Send goes over whole: a worker
+  gets the buffer, and the sender's copy is left empty (rule 3 below holds it —
+  a use after the move is refused).
 - A worker cannot do I/O. Every `sys.*` call is off the allowlist (some of
   its hooks keep global state, such as `sys.io_error` and the spawn table),
   so a file read, a process run or a socket happens only on the main thread.
@@ -65,12 +67,14 @@ moved into codegen's `thread` group):
       removed are both reported (`data race ... loam_thread_recv__string`).
       Today's runtime: no reports. 1.0 s warm, 2.4 s cold; the suite stays
       at 9 s.
-- [ ] **T2. Send a `[]T` by move.** `send(c, v)` already consumes `v` in
-      borrowck, and a `[]T` has one owner. Make a vec of Send elements Send
-      when it is *moved* into a channel or a capture: the buffer goes over
-      whole, and the sender's copy is left empty. Test:
-      `compile_pass/thread_vec_move.loam` (round trip), plus `compile_fail`
-      cases for a use after the move and for a non-Send element.
+- [x] **T2. Send a `[]T` by move.** A vec of Send elements is Send when it is
+      *moved* into a channel or a capture: the buffer goes over whole, and
+      the sender's copy is left empty (IR already cleared the drop on
+      `needs_drop` send payloads; the channel memcpys 16 bytes field-wise).
+      The move is checked by the existing ownership rules, so no new checker.
+      Test: `compile_pass/thread_vec_move.loam` (channel round trip, struct
+      holding a vec, capture move), plus `compile_fail` cases for a use after
+      the move and for a non-Send element (`[]fn`).
 - [ ] **T3. I/O on workers.** Make the per-call state of the `sys` hooks
       thread-local (`sys.io_error`, `exec_status`) and give the spawn table
       its own lock. Then allow, hook by hook, the ones that touch no other
