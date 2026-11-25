@@ -94,8 +94,8 @@ the two hid each other. Both halves are fixed, and the
    the host C. `nob trusted` counts both.
 3. **FFI is trusted code.** A `#[c]` binding or a `#![c_source]` file can
    break every guarantee. Since 2026-11-11 only its own module can call a
-   binding, so the trust ends at that module's wrappers, but nothing yet
-   lists those modules for review (S3).
+   binding, so the trust ends at that module's wrappers. `loamc --ffi` lists
+   those modules, and `loam.lock` records the packages (S3).
 4. **`sys.exec` runs through the shell.** A caller that interpolates input
    into the command has a shell injection. (The compiler's one call is a
    constant `pkg-config` line.)
@@ -173,10 +173,15 @@ the two hid each other. Both halves are fixed, and the
       random inputs under ASan and UBSan (200 each in `nob test`), and
       `nob fuzz-bytes` drives it with libFuzzer. An input that broke one is in
       `tests/fuzz/corpus/<target>/` and replayed each time.
-- [ ] **S3. Mark the FFI boundary.** `loamc check --ffi` lists every `#[c]`
-      binding (and whether callers must be dicey), every `dicey` fn, and
-      every `dicey` block, with the file and line. `loam.lock` does not yet
-      record which packages use FFI.
+- [x] **S3. Mark the FFI boundary.** `loamc --ffi` lists every C source and
+      link flag, `#[c]` binding (and whether callers must be dicey), C hook (a
+      bodyless fn), `dicey` fn and `dicey` block, with the file and line; given
+      a directory, it lists them for every file there without building.
+      `zeli pkg sync` records `ffi` or `no-ffi` per package in `loam.lock`, and
+      the compiler refuses a vendored module that uses C where the lock does
+      not say `ffi` (a package vendored inside another answers to both locks).
+      One rule decides: `ast.is_ffi`. A lock older than the field is refused
+      only for a package that uses C. Cases in `tests/loader`.
 - [ ] **S4. Shell-free by default.** Deprecate `sys.exec` for new code in
       favour of `sys.run` / `sys.spawn` with a stdout capture
       (`sys.run_output(&argv) -> Result<string>`). Port the compiler's one

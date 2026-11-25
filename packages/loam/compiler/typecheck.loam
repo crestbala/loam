@@ -6581,8 +6581,7 @@ fn typecheck_modules() -> int {
                 check_c_fn(d)
             }
             if is_ffi_mod(MODS[m].name) || user_seam_mod(MODS[m].path) {
-                let body = ast.NODES[d].b
-                if body == NONE || (kind(body) == Kind.Block && ast.NODES[body].kids.len == 0) {
+                if ast.is_bodyless(d) {
                     // A body-less fn is a C hook, except a `dicey fn` that
                     // names no C symbol: that one is checked, and rejected
                     // for doing nothing dicey, instead of becoming `extern`.

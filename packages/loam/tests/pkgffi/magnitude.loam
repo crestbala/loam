@@ -1,0 +1,8 @@
+// A package that binds C: `zeli pkg sync` records it in `loam.lock`.
+
+#[c("abs")]
+fn c_abs(n: int) -> int {}
+
+fn of(n: int) -> int {
+    return c_abs(n)
+}

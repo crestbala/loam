@@ -1,0 +1,5 @@
+import "ffi_new"
+
+fn main() {
+    let x = ffi_new.magnitude(-2)
+}

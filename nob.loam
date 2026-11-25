@@ -1791,6 +1791,11 @@ fn ig_pkg_sync() {
         bad("zeli pkg sync (the vendored tree or the lock is not what is committed)", tmpf("pkg_diff.log"))
         return
     }
+    let lock = sys.read_file("{{ROOT}}/packages/loam/tests/pkg_app/loam.lock")
+    if !contains_str(lock, "\tno-ffi\n") || !contains_str(lock, "\tffi\n") {
+        bad("zeli pkg sync (the lock does not record which package uses FFI)", lock)
+        return
+    }
     let pkgbin = tmpf("pkg_app")
     let pclog = tmpf("pkg_app.log")
     let prlog = tmpf("pkg_run.log")
@@ -1802,7 +1807,7 @@ fn ig_pkg_sync() {
         bad("run pkg app", prlog)
         return
     }
-    ok("zeli pkg sync (vendors, locks, and the import resolves)")
+    ok("zeli pkg sync (vendors, locks with FFI recorded, and the import resolves)")
 }
 
 fn ig_fmt() {
@@ -2720,8 +2725,10 @@ fn ig_loader_cases() {
     mark("loader cases")
     let expected = "{{TESTS}}/loader/expected.txt"
     let actual = tmpf("loader_cases.out")
+    // A package's modules are named by absolute path.
+    let relative = "s|{{ROOT}}/||g"
     let count = trim(sys.exec(cat("cd {{shq(ROOT)}} && for f in $(find packages/loam/tests/loader -name '*.loam' | LC_ALL=C sort); do ",
-        "echo \"== $f\"; {{shq(LOAMC)}} check \"$f\" 2>&1; echo \"exit $?\"; done > {{shq(actual)}}; grep -c '^== ' {{shq(actual)}}")))
+        "echo \"== $f\"; {{shq(LOAMC)}} check \"$f\" 2>&1; echo \"exit $?\"; done | sed {{shq(relative)}} > {{shq(actual)}}; grep -c '^== ' {{shq(actual)}}")))
     if sys.env("NOB_UPDATE_EXPECTED") == "1" {
         cp(actual, expected)
     }

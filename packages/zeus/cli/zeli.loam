@@ -3849,6 +3849,18 @@ fn tree_checksum(root: &string) -> string {
     return dec_pos(h)
 }
 
+/** *What the lock records of a package's FFI: `ffi`, `no-ffi`, or "" when the */
+/** *compiler could not say. It owns the rule (`loamc --ffi <dir>`), and refuses */
+/** *a vendored module that uses C its lock does not record. */
+fn ffi_field(dir: &string) -> string {
+    let report = trim(run_loam("", cat("--ffi ", shell_quote(dir))))
+    if sys.exec_status() != 0 {
+        say(indent_lines(report, "  "))
+        return ""
+    }
+    return if report == "no FFI" { "no-ffi" } else { "ffi" }
+}
+
 fn first_quoted(s: &string) -> string {
     let mut k = 0
     while k < s.len && s[k] != 34 {
@@ -3963,7 +3975,8 @@ fn load_deps(appdir: &string) -> []Dep {
 /** */
 /** *Reads `[dependencies]` from `<appdir>/loam.toml` when that section lists */
 /** *anything, otherwise `<appdir>/loam.deps`. Materializes each package under */
-/** *`<appdir>/vendor/<name>/` and writes `<appdir>/loam.lock` with a checksum. */
+/** *`<appdir>/vendor/<name>/` and writes `<appdir>/loam.lock`: each package's */
+/** *source, revision, checksum, and whether it uses FFI. */
 /** */
 /** *A `path:../dir` source is copied locally, so a checkout with no network still */
 /** *syncs; anything else is a git URL, cloned from the repo root and pinned to its */
@@ -4001,8 +4014,10 @@ fn pkg_sync(appdir: &string) -> int {
             sys.remove_path(dest)
             copy_tree(src, dest)
             let sum = tree_checksum(dest)
-            push(lock, "{{d.name}}\t{{d.source}}\tlocal\t{{sum}}")
-            say("zeli: {{d.name}} <- {{rel_to(repo_root(), src)}} (local)")
+            let ffi = ffi_field(dest)
+            ok = ok && ffi != ""
+            push(lock, "{{d.name}}\t{{d.source}}\tlocal\t{{sum}}\t{{ffi}}")
+            say("zeli: {{d.name}} <- {{rel_to(repo_root(), src)}} (local, {{ffi}})")
         } else {
             sys.remove_path(dest)
             let mut clone = "clone --quiet "
@@ -4030,8 +4045,10 @@ fn pkg_sync(appdir: &string) -> int {
             head = cat(head, " rev-parse HEAD")
             let sha = trim(run_git(head))
             let sum = tree_checksum(dest)
-            push(lock, "{{d.name}}\t{{d.source}}\t{{sha}}\t{{sum}}")
-            say("zeli: {{d.name}} <- {{d.source}}@{{short_sha(sha)}}")
+            let ffi = ffi_field(dest)
+            ok = ok && ffi != ""
+            push(lock, "{{d.name}}\t{{d.source}}\t{{sha}}\t{{sum}}\t{{ffi}}")
+            say("zeli: {{d.name}} <- {{d.source}}@{{short_sha(sha)}} ({{ffi}})")
         }
     }
     sys.write_file(join(appdir, "loam.lock"), join_lines(lock))

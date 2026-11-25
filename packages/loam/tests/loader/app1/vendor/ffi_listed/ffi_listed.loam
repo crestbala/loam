@@ -1,0 +1,6 @@
+#[c("abs")]
+fn c_abs(n: int) -> int {}
+
+fn magnitude(n: int) -> int {
+    return c_abs(n)
+}
