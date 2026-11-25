@@ -45,15 +45,16 @@ typedef struct {
    owner. */
 typedef struct {
     void *ptr;
-    int64_t len;
-    int64_t cap;
+    int32_t len;
+    int32_t cap;
 } loam_vec;
 #endif
 
 _Static_assert(sizeof(loam_str) == sizeof(void *) + 8 && __builtin_offsetof(loam_str, len) == sizeof(void *) &&
                    __builtin_offsetof(loam_str, own) == sizeof(void *) + 4,
                "loam_str layout");
-_Static_assert(sizeof(loam_vec) == 24 && __builtin_offsetof(loam_vec, len) == 8 && __builtin_offsetof(loam_vec, cap) == 16,
+_Static_assert(sizeof(loam_vec) == sizeof(void *) + 8 && __builtin_offsetof(loam_vec, len) == sizeof(void *) &&
+                   __builtin_offsetof(loam_vec, cap) == sizeof(void *) + 4,
                "loam_vec layout");
 
 /* Why the last panic happened, NUL-terminated (wasm reads it after a trap). */
