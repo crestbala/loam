@@ -1,0 +1,66 @@
+// T4: two `SO_REUSEPORT` sockets bind one port, and one worker's listener
+// serves a request. Deterministic: no supervisor, no timing, no kill.
+import "http"
+import "std:fmt"
+import "std:net"
+import "std:sys"
+
+fn must(ok: bool, what: &string) {
+    if !ok {
+        fmt.println("FAIL", what)
+        sys.exit(1)
+    }
+}
+
+fn test_app() -> App {
+    let app = http.app()
+    app.rpc("Echo.Ping", |body| { body })
+    return app
+}
+
+fn dial(port: int) -> int {
+    let fd = net.tcp_connect("127.0.0.1", port)
+    must(fd >= 0, "connect")
+    return fd
+}
+
+fn main() {
+    // Both listeners take the same port: without REUSEPORT the second bind
+    // fails. (Windows has no shared-socket primitive: `reuse_at` is a plain
+    // listen there, so the second bind fails and the fixture stops here.)
+    let a = net.tcp_listen_reuse(0)
+    must(a >= 0, "first reuse bind")
+    let port = net.tcp_bound_port(a)
+    must(port > 0, "bound port")
+    let b = net.tcp_listen_reuse_on("127.0.0.1", port)
+    if sys.target() == "windows" {
+        must(b < 0, "windows has no shared socket")
+        net.tcp_close(a)
+        return
+    }
+    must(b >= 0, "second reuse bind on {{port}}")
+    let pb = net.tcp_bound_port(b)
+    must(pb == port, "same port on both sockets")
+
+    // One worker's listener serves a request end to end.
+    let l = net.tcp_listen_reuse(0)
+    must(l >= 0, "worker bind")
+    let p = net.tcp_bound_port(l)
+    let c = net.tcp_connect("127.0.0.1", p)
+    must(c >= 0, "worker connect")
+    let s = net.tcp_accept(l)
+    must(s >= 0, "worker accept")
+    let app = test_app()
+    let framed = http.frame_str("hi")
+    let req = http.client_post("127.0.0.1", p, "/Echo/Ping", framed)
+    must(net.tcp_write(c, req) >= 0, "worker request")
+    http.serve_conn(app, s)
+    net.tcp_close(s)
+    let out = http.h1_read_unary(c)
+    must(http.eq(out, "hi"), "worker echo")
+    must(http.last_rpc_status() == 0, "worker status")
+    net.tcp_close(c)
+    net.tcp_close(l)
+    net.tcp_close(a)
+    net.tcp_close(b)
+}

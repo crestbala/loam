@@ -3109,25 +3109,115 @@ fn listen(app: App, port: int, p: ListenProps = ListenProps {}) {
     if headless_selftest(app) != 0 {
         return
     }
-    let mut s = server_start(app, port, p)
-    if s.fd < 0 {
-        /* Exiting rather than returning: a server that asked to serve and
-           silently got nothing is indistinguishable, from the client's side,
-           from a request that never settles. */
+    serve_forever(app, port, p, 1)
+}
+
+/** *Serve on `workers` processes sharing one port (T4), restarting each that */
+/** *exits, so a trap takes down one worker, not the server (S9). `workers` */
+/** *below 2 is `listen`. The kernel shares accepts between the processes */
+/** *(`SO_REUSEPORT`), so handlers keep their globals and no state moves. */
+/** *Windows serves `workers` plain listeners (no shared socket there); wasm */
+/** *runs the self-test path, as `listen` does. */
+fn listen_workers(app: App, port: int, workers: int, p: ListenProps = ListenProps {}) {
+    if headless_selftest(app) != 0 {
+        return
+    }
+    if sys.target() == "wasm" {
+        return
+    }
+    serve_forever(app, port, p, if workers >= 2 { workers } else { 1 })
+}
+
+/** *The child flag: a supervisor child serves rather than supervises. */
+const WORKER_FLAG: string = "--loam-http-worker"
+
+/** *1 when this process was spawned as a worker child (carries the flag). */
+fn is_worker() -> int {
+    for i in 1..sys.argc() {
+        if sys.arg(i) == WORKER_FLAG {
+            return 1
+        }
+    }
+    return 0
+}
+
+/** *Spawn this binary as a worker child: its handle, or `-1`. Each call */
+/** *builds its own argv, since `arg(0)` is an owned string a loop may not */
+/** *move twice. `sys.spawn` inherits the environment, so no env plumbing. */
+fn spawn_worker() -> int {
+    let self = sys.arg(0)
+    return sys.spawn(&[]string { self, WORKER_FLAG })
+}
+
+/** *Serve on a `SO_REUSEPORT` socket until killed. `kids` above 0 means this */
+/** *process supervises: it serves too, and reaps and restarts children from */
+/** *its own serve loop (one process, one thread, one set of globals). A child */
+/** *carries the worker flag in argv and serves only (its `kids` is forced to */
+/** *1), so a child never spawns grandchildren. */
+fn serve_forever(app: App, port: int, p: ListenProps, kids: int) {
+    let supervising = if is_worker() != 0 { 0 } else { kids }
+    let mut young = []int {}
+    if supervising > 1 {
+        for i in 1..supervising {
+            let h = spawn_worker()
+            if h > 0 {
+                push(young, h)
+            }
+        }
+    }
+    let fd = net.tcp_listen_reuse_on(p.host, port)
+    if fd < 0 {
         fmt.writeln()
-        fmt.write("http: cannot bind {{s.p.host}}:")
+        fmt.write("http: cannot bind {{p.host}}:")
         fmt.write_int(port)
         fmt.writeln()
         fmt.write("http: is something else already listening on that port?")
         fmt.writeln()
         sys.exit(1)
     }
-    fmt.write("http listening on {{s.p.host}}:")
-    fmt.write_int(s.port)
+    let bound = net.tcp_bound_port(fd)
+    fmt.write("http listening on {{p.host}}:")
+    fmt.write_int(bound)
     fmt.writeln()
+    let mut s = server_start_on(app, fd, bound, p)
+    // Reap without blocking: the serve loop polls each known child once per
+    // turn (below), and a child that exited is started again. `sys.wait`
+    // blocks, so the check is `waitpid(pid, WNOHANG)`: 0 means still alive.
     while true {
-        server_step(&mut s, 1000)
+        server_step(&mut s, 20)
+        if young.len > 0 {
+            tend_kids(&mut young)
+        }
     }
+}
+
+/** *`server_start` around an already-bound `fd` (T4's shared socket). */
+fn server_start_on(app: App, fd: int, port: int, p: ListenProps) -> Server {
+    body_cap = p.max_body
+    request_cap = p.max_body + HEAD_ROOM
+    if fd >= 0 {
+        let _ = net.tcp_nonblock(fd)
+    }
+    return Server { app: app, fd: fd, port: port, p: p, conns: []Conn {}, lingering: []Linger {} }
+}
+
+/** *Poll each child once; restart each one that exited (S9). Only the */
+/** *supervisor calls this: workers pass no kids and never reach here. */
+fn tend_kids(young: &mut []int) {
+    for i in 0..young.len {
+        if sys.child_exited(young[i]) != 0 {
+            let _ = sys.wait(young[i])
+            young[i] = spawn_worker()
+        }
+    }
+    // Drop slots whose restart failed, so a dead child is not polled forever.
+    let mut keep = []int {}
+    for i in 0..young.len {
+        if young[i] > 0 {
+            push(keep, young[i])
+        }
+    }
+    *young = take(keep)
 }
 
 fn rt_call(addr: &string, name: &string, body: &string) -> string {

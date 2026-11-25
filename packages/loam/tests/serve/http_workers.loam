@@ -1,0 +1,26 @@
+// S9 live fixture: a 2-worker supervisor on a fixed port. `/ping` answers;
+// `/die` traps this worker (index out of bounds). The supervisor restarts
+// the dead worker, and the port serves again. Run under
+// `nob integration http_workers`: that stanza builds this, serves, kills,
+// and re-dials. Not under `nob test`: it binds a real port.
+import "http"
+import "std:fmt"
+import "std:sys"
+
+fn main() {
+    if sys.target() == "wasm" {
+        return
+    }
+    let app = http.app()
+    app.rpc("Echo.Ping", |body| { body })
+    app.json("/die", |body| {
+        panic("S9: worker trap")
+        return "unreachable"
+    })
+    let port = 48113
+    if sys.argc() > 1 && sys.arg(1) == "single" {
+        http.listen(app, port, ListenProps {})
+        return
+    }
+    http.listen_workers(app, port, 2, ListenProps {})
+}
