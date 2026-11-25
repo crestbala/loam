@@ -37,8 +37,8 @@ long write(int fd, const void *p, size_t n);
    storage. Hand Loam an owned one from `loam_abi_str_copy`. */
 typedef struct {
     const char *ptr;
-    int64_t len;
-    int64_t own;
+    int32_t len;
+    int32_t own;
 } loam_str;
 
 /* A `[]T`: `ptr` is a heap buffer of `len` elements (room for `cap`) with one
@@ -50,7 +50,8 @@ typedef struct {
 } loam_vec;
 #endif
 
-_Static_assert(sizeof(loam_str) == 24 && __builtin_offsetof(loam_str, len) == 8 && __builtin_offsetof(loam_str, own) == 16,
+_Static_assert(sizeof(loam_str) == sizeof(void *) + 8 && __builtin_offsetof(loam_str, len) == sizeof(void *) &&
+                   __builtin_offsetof(loam_str, own) == sizeof(void *) + 4,
                "loam_str layout");
 _Static_assert(sizeof(loam_vec) == 24 && __builtin_offsetof(loam_vec, len) == 8 && __builtin_offsetof(loam_vec, cap) == 16,
                "loam_vec layout");
@@ -61,7 +62,13 @@ extern char loam_jmp_msg[512];
 /* An owned copy of `n` bytes at `p` (empty for `n <= 0`). A Loam parameter is
    borrowed: release the copy after the call. */
 loam_str loam_abi_str_copy(const char *p, int64_t n);
-/* Drop one reference to a string Loam returned; the last one frees it. */
+/* A C string as a view a Loam call borrows (NULL is ""). `len` is an int: a
+   longer text is cut there. */
+static inline loam_str loam_abi_view(const char *s) {
+    size_t n = s ? strlen(s) : 0;
+    return (loam_str){s ? s : "", n < INT32_MAX ? (int32_t)n : INT32_MAX, 0};
+}
+/* Free a string Loam returned. */
 void loam_abi_str_release(loam_str *s);
 /* Free a vec Loam returned: the caller is its one owner. */
 void loam_abi_vec_drop(loam_vec *v);

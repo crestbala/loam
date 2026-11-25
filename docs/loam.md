@@ -733,8 +733,8 @@ string is plain memory with one owner and no refcount, and a literal is static.
 copied. Against a C twin with the same checks (`twin_bench.sh str_bench`, median
 of 9, Apple M-series, 2026-11-25): interpolation 0.156 s to C's 0.150, bytes into
 strings 0.338 to 0.357, slicing words 0.169 to 0.163, finding in a table 0.066 to
-0.070, reading bytes 0.468 to 0.468, swapping list elements 0.203 to 0.098 (a
-`string` is 24 bytes, C's pair 16, and `take` clears what it leaves). A character
+0.070, reading bytes 0.468 to 0.468, swapping list elements 0.181 to 0.098 (`take`
+clears what it leaves). A `string` is 16 bytes: `{ptr, len, own}`. A character
 literal is an untyped integer literal holding one byte, so it
 compares with `s[i]` directly and takes `u8` in a `u8` context: `'a'`, `' '`,
 and the escapes `'\n'` `'\t'` `'\r'` `'\0'` `'\\'` `'\''` `'\"'` `'\xHH'`.

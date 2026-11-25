@@ -32,7 +32,7 @@ typedef NSColor ZAColor;
 /* A C string as the `loam_str` the engine's entry points borrow (NULL is "").
    The engine copies what it keeps, so `s` need only live for the call. */
 static inline loam_str za_view(const char *s) {
-    return (loam_str){ s ? s : "", s ? (int64_t)strlen(s) : 0, 0 };
+    return loam_abi_view(s);
 }
 #define za_str(s) ((const loam_str[]){ za_view(s) })
 
