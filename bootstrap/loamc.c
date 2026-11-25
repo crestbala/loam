@@ -288,12 +288,11 @@ static inline loam_vec loam_vec_new(void) {
    table (a compiler's AST, a log) is copied about half as many times on its
    way up, and its spare room stays under 3/4 of what it holds. Any other
    request (a first buffer, an exact size, a small vec) doubles up to `n`. */
-#define LOAM_VEC_GROW4_BYTES ((int64_t)256 * 1024)
+#define LOAM_VEC_GROW4_BYTES ((uint64_t)256 * 1024)
 static inline int64_t loam_vec_grown_cap(int64_t cap, int64_t n, size_t esz, const char *f, int l) {
     /* Capacity stops at the limit too: a push into spare room skips this. */
     if (n > LOAM_LEN_MAX) loam_panic(f, l, "more elements than an int can index");
-    if (cap > 0 && n == cap + 1 && esz && cap >= LOAM_VEC_GROW4_BYTES / (int64_t)esz &&
-        cap <= INT64_MAX / 4)
+    if (n == cap + 1 && (uint64_t)cap * esz >= LOAM_VEC_GROW4_BYTES)
         cap = cap * 4;
     else {
         if (cap <= 0) cap = 8;
@@ -533,9 +532,7 @@ static inline void loam_fmt_ewrite(const loam_str *s) {
 
 static inline bool loam_fmt_eq(const loam_str *a, const loam_str *b) {
     if (a->len != b->len) return false;
-    if (a->len <= 0) return true;
-    if (!a->ptr || !b->ptr) return a->ptr == b->ptr;
-    return memcmp(a->ptr, b->ptr, (size_t)a->len) == 0;
+    return a->len <= 0 || memcmp(a->ptr, b->ptr, (size_t)a->len) == 0;
 }
 /** std:str `slice`: `s[a..b]`, bounds clamped to the string, in one copy. */
 static inline loam_str loam_str_slice(const loam_str *s, int32_t a, int32_t b) {
@@ -570,16 +567,18 @@ static inline loam_str loam_string_from_u8(loam_vec b) {
     return loam_str_owned(p, n);
 }
 
-/** `string_from_bytes` for a `[]u8` that was moved in: its buffer, cut to
- *  size, is the string. */
+/** `string_from_bytes` for a `[]u8` that was moved in: its buffer is the
+ *  string, cut to size when more than half of it is spare. */
 static inline loam_str loam_string_adopt_u8(loam_vec b) {
-    char *p;
+    char *p = (char *)b.ptr;
     if (b.len <= 0) {
         loam_vec_drop(&b);
         return (loam_str){"", 0, 0};
     }
-    p = (char *)realloc(b.ptr, (size_t)b.len + 1);
-    if (!p) loam_panic("string_from_bytes", 0, "out of memory");
+    if (b.cap <= b.len || b.cap / 2 > b.len) {
+        p = (char *)realloc(b.ptr, (size_t)b.len + 1);
+        if (!p) loam_panic("string_from_bytes", 0, "out of memory");
+    }
     p[b.len] = 0;
     return loam_str_owned(p, b.len);
 }
@@ -43588,149 +43587,149 @@ bb2:;
     { static const loam_str _t = {(const char *)"    if (a->len != b->len) return false;\n", 40}; _l83 = &_t; }
     loam_codegen_w(_l83);
 #line 1940
-    { static const loam_str _t = {(const char *)"    if (a->len <= 0) return true;\n", 34}; _l84 = &_t; }
+    { static const loam_str _t = {(const char *)"    return a->len <= 0 || memcmp(a->ptr, b->ptr, (size_t)a->len) == 0;\n", 71}; _l84 = &_t; }
     loam_codegen_w(_l84);
 #line 1941
-    { static const loam_str _t = {(const char *)"    if (!a->ptr || !b->ptr) return a->ptr == b->ptr;\n", 53}; _l85 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l85 = &_t; }
     loam_codegen_w(_l85);
-#line 1942
-    { static const loam_str _t = {(const char *)"    return memcmp(a->ptr, b->ptr, (size_t)a->len) == 0;\n", 56}; _l86 = &_t; }
-    loam_codegen_w(_l86);
-#line 1943
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l87 = &_t; }
-    loam_codegen_w(_l87);
     goto bb1;
 bb3:;
+#line 1944
+    { static const loam_str _t = {(const char *)"/** std:str `slice`: `s[a..b]`, bounds clamped to the string, in one copy. */\n", 78}; _l86 = &_t; }
+    loam_codegen_w(_l86);
+#line 1945
+    { static const loam_str _t = {(const char *)"static inline loam_str loam_str_slice(const loam_str *s, int32_t a, int32_t b) {\n", 81}; _l87 = &_t; }
+    loam_codegen_w(_l87);
 #line 1946
-    { static const loam_str _t = {(const char *)"/** std:str `slice`: `s[a..b]`, bounds clamped to the string, in one copy. */\n", 78}; _l88 = &_t; }
+    { static const loam_str _t = {(const char *)"    int64_t lo = a < 0 ? 0 : a;\n", 32}; _l88 = &_t; }
     loam_codegen_w(_l88);
 #line 1947
-    { static const loam_str _t = {(const char *)"static inline loam_str loam_str_slice(const loam_str *s, int32_t a, int32_t b) {\n", 81}; _l89 = &_t; }
+    { static const loam_str _t = {(const char *)"    int64_t hi = b > s->len ? s->len : b;\n", 42}; _l89 = &_t; }
     loam_codegen_w(_l89);
 #line 1948
-    { static const loam_str _t = {(const char *)"    int64_t lo = a < 0 ? 0 : a;\n", 32}; _l90 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (lo >= hi) return (loam_str){\"\", 0, 0};\n", 47}; _l90 = &_t; }
     loam_codegen_w(_l90);
 #line 1949
-    { static const loam_str _t = {(const char *)"    int64_t hi = b > s->len ? s->len : b;\n", 42}; _l91 = &_t; }
+    { static const loam_str _t = {(const char *)"    return loam_str_copy(s->ptr + lo, hi - lo);\n", 48}; _l91 = &_t; }
     loam_codegen_w(_l91);
 #line 1950
-    { static const loam_str _t = {(const char *)"    if (lo >= hi) return (loam_str){\"\", 0, 0};\n", 47}; _l92 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l92 = &_t; }
     loam_codegen_w(_l92);
 #line 1951
-    { static const loam_str _t = {(const char *)"    return loam_str_copy(s->ptr + lo, hi - lo);\n", 48}; _l93 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l93 = &_t; }
     loam_codegen_w(_l93);
 #line 1952
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l94 = &_t; }
+    { static const loam_str _t = {(const char *)"/** A lone interpolated string, copied. A literal is static, so it is itself. */\n", 81}; _l94 = &_t; }
     loam_codegen_w(_l94);
 #line 1953
-    { static const loam_str _t = {(const char *)"\n", 1}; _l95 = &_t; }
+    { static const loam_str _t = {(const char *)"__attribute__((noinline, unused)) static loam_str loam_str_dup(loam_str s) {\n", 77}; _l95 = &_t; }
     loam_codegen_w(_l95);
 #line 1954
-    { static const loam_str _t = {(const char *)"/** A lone interpolated string, copied. A literal is static, so it is itself. */\n", 81}; _l96 = &_t; }
+    { static const loam_str _t = {(const char *)"    return s.own ? loam_str_copy(s.ptr, s.len) : s;\n", 52}; _l96 = &_t; }
     loam_codegen_w(_l96);
 #line 1955
-    { static const loam_str _t = {(const char *)"__attribute__((noinline, unused)) static loam_str loam_str_dup(loam_str s) {\n", 77}; _l97 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l97 = &_t; }
     loam_codegen_w(_l97);
-#line 1956
-    { static const loam_str _t = {(const char *)"    return s.own ? loam_str_copy(s.ptr, s.len) : s;\n", 52}; _l98 = &_t; }
-    loam_codegen_w(_l98);
-#line 1957
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l99 = &_t; }
-    loam_codegen_w(_l99);
     goto bb1;
 bb4:;
+#line 1958
+    { static const loam_str _t = {(const char *)"/* Reads `b`; its owner still frees it. Trailing NUL for C hosts. */\n", 69}; _l98 = &_t; }
+    loam_codegen_w(_l98);
+#line 1959
+    { static const loam_str _t = {(const char *)"static inline loam_str loam_string_from_bytes(loam_vec b) {\n", 60}; _l99 = &_t; }
+    loam_codegen_w(_l99);
 #line 1960
-    { static const loam_str _t = {(const char *)"/* Reads `b`; its owner still frees it. Trailing NUL for C hosts. */\n", 69}; _l100 = &_t; }
+    { static const loam_str _t = {(const char *)"    int64_t n = b.len > 0 ? b.len : 0;\n", 39}; _l100 = &_t; }
     loam_codegen_w(_l100);
 #line 1961
-    { static const loam_str _t = {(const char *)"static inline loam_str loam_string_from_bytes(loam_vec b) {\n", 60}; _l101 = &_t; }
+    { static const loam_str _t = {(const char *)"    char *p = loam_str_bytes(n);\n", 33}; _l101 = &_t; }
     loam_codegen_w(_l101);
 #line 1962
-    { static const loam_str _t = {(const char *)"    int64_t n = b.len > 0 ? b.len : 0;\n", 39}; _l102 = &_t; }
+    { static const loam_str _t = {(const char *)"    int32_t *el = (int32_t *)b.ptr;\n", 36}; _l102 = &_t; }
     loam_codegen_w(_l102);
 #line 1963
-    { static const loam_str _t = {(const char *)"    char *p = loam_str_bytes(n);\n", 33}; _l103 = &_t; }
+    { static const loam_str _t = {(const char *)"    int64_t i;\n", 15}; _l103 = &_t; }
     loam_codegen_w(_l103);
 #line 1964
-    { static const loam_str _t = {(const char *)"    int32_t *el = (int32_t *)b.ptr;\n", 36}; _l104 = &_t; }
+    { static const loam_str _t = {(const char *)"    for (i = 0; i < n; i++)\n", 28}; _l104 = &_t; }
     loam_codegen_w(_l104);
 #line 1965
-    { static const loam_str _t = {(const char *)"    int64_t i;\n", 15}; _l105 = &_t; }
+    { static const loam_str _t = {(const char *)"        p[i] = (char)(el ? (el[i] & 255) : 0);\n", 47}; _l105 = &_t; }
     loam_codegen_w(_l105);
 #line 1966
-    { static const loam_str _t = {(const char *)"    for (i = 0; i < n; i++)\n", 28}; _l106 = &_t; }
+    { static const loam_str _t = {(const char *)"    p[n] = 0;\n", 14}; _l106 = &_t; }
     loam_codegen_w(_l106);
 #line 1967
-    { static const loam_str _t = {(const char *)"        p[i] = (char)(el ? (el[i] & 255) : 0);\n", 47}; _l107 = &_t; }
+    { static const loam_str _t = {(const char *)"    return loam_str_owned(p, n);\n", 33}; _l107 = &_t; }
     loam_codegen_w(_l107);
 #line 1968
-    { static const loam_str _t = {(const char *)"    p[n] = 0;\n", 14}; _l108 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l108 = &_t; }
     loam_codegen_w(_l108);
 #line 1969
-    { static const loam_str _t = {(const char *)"    return loam_str_owned(p, n);\n", 33}; _l109 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l109 = &_t; }
     loam_codegen_w(_l109);
 #line 1970
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l110 = &_t; }
+    { static const loam_str _t = {(const char *)"/** `string_from_bytes` for a `[]u8` that is only read: a copy. */\n", 67}; _l110 = &_t; }
     loam_codegen_w(_l110);
 #line 1971
-    { static const loam_str _t = {(const char *)"\n", 1}; _l111 = &_t; }
+    { static const loam_str _t = {(const char *)"static inline loam_str loam_string_from_u8(loam_vec b) {\n", 57}; _l111 = &_t; }
     loam_codegen_w(_l111);
 #line 1972
-    { static const loam_str _t = {(const char *)"/** `string_from_bytes` for a `[]u8` that is only read: a copy. */\n", 67}; _l112 = &_t; }
+    { static const loam_str _t = {(const char *)"    int64_t n = b.len > 0 ? b.len : 0;\n", 39}; _l112 = &_t; }
     loam_codegen_w(_l112);
 #line 1973
-    { static const loam_str _t = {(const char *)"static inline loam_str loam_string_from_u8(loam_vec b) {\n", 57}; _l113 = &_t; }
+    { static const loam_str _t = {(const char *)"    char *p = loam_str_bytes(n);\n", 33}; _l113 = &_t; }
     loam_codegen_w(_l113);
 #line 1974
-    { static const loam_str _t = {(const char *)"    int64_t n = b.len > 0 ? b.len : 0;\n", 39}; _l114 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (n) memcpy(p, b.ptr, (size_t)n);\n", 40}; _l114 = &_t; }
     loam_codegen_w(_l114);
 #line 1975
-    { static const loam_str _t = {(const char *)"    char *p = loam_str_bytes(n);\n", 33}; _l115 = &_t; }
+    { static const loam_str _t = {(const char *)"    p[n] = 0;\n", 14}; _l115 = &_t; }
     loam_codegen_w(_l115);
 #line 1976
-    { static const loam_str _t = {(const char *)"    if (n) memcpy(p, b.ptr, (size_t)n);\n", 40}; _l116 = &_t; }
+    { static const loam_str _t = {(const char *)"    return loam_str_owned(p, n);\n", 33}; _l116 = &_t; }
     loam_codegen_w(_l116);
 #line 1977
-    { static const loam_str _t = {(const char *)"    p[n] = 0;\n", 14}; _l117 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l117 = &_t; }
     loam_codegen_w(_l117);
 #line 1978
-    { static const loam_str _t = {(const char *)"    return loam_str_owned(p, n);\n", 33}; _l118 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l118 = &_t; }
     loam_codegen_w(_l118);
 #line 1979
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l119 = &_t; }
+    { static const loam_str _t = {(const char *)"/** `string_from_bytes` for a `[]u8` that was moved in: its buffer is the\n", 74}; _l119 = &_t; }
     loam_codegen_w(_l119);
 #line 1980
-    { static const loam_str _t = {(const char *)"\n", 1}; _l120 = &_t; }
+    { static const loam_str _t = {(const char *)" *  string, cut to size when more than half of it is spare. */\n", 63}; _l120 = &_t; }
     loam_codegen_w(_l120);
 #line 1981
-    { static const loam_str _t = {(const char *)"/** `string_from_bytes` for a `[]u8` that was moved in: its buffer, cut to\n", 75}; _l121 = &_t; }
+    { static const loam_str _t = {(const char *)"static inline loam_str loam_string_adopt_u8(loam_vec b) {\n", 58}; _l121 = &_t; }
     loam_codegen_w(_l121);
 #line 1982
-    { static const loam_str _t = {(const char *)" *  size, is the string. */\n", 28}; _l122 = &_t; }
+    { static const loam_str _t = {(const char *)"    char *p = (char *)b.ptr;\n", 29}; _l122 = &_t; }
     loam_codegen_w(_l122);
 #line 1983
-    { static const loam_str _t = {(const char *)"static inline loam_str loam_string_adopt_u8(loam_vec b) {\n", 58}; _l123 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (b.len <= 0) {\n", 22}; _l123 = &_t; }
     loam_codegen_w(_l123);
 #line 1984
-    { static const loam_str _t = {(const char *)"    char *p;\n", 13}; _l124 = &_t; }
+    { static const loam_str _t = {(const char *)"        loam_vec_drop(&b);\n", 27}; _l124 = &_t; }
     loam_codegen_w(_l124);
 #line 1985
-    { static const loam_str _t = {(const char *)"    if (b.len <= 0) {\n", 22}; _l125 = &_t; }
+    { static const loam_str _t = {(const char *)"        return (loam_str){\"\", 0, 0};\n", 37}; _l125 = &_t; }
     loam_codegen_w(_l125);
 #line 1986
-    { static const loam_str _t = {(const char *)"        loam_vec_drop(&b);\n", 27}; _l126 = &_t; }
+    { static const loam_str _t = {(const char *)"    }\n", 6}; _l126 = &_t; }
     loam_codegen_w(_l126);
 #line 1987
-    { static const loam_str _t = {(const char *)"        return (loam_str){\"\", 0, 0};\n", 37}; _l127 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (b.cap <= b.len || b.cap / 2 > b.len) {\n", 47}; _l127 = &_t; }
     loam_codegen_w(_l127);
 #line 1988
-    { static const loam_str _t = {(const char *)"    }\n", 6}; _l128 = &_t; }
+    { static const loam_str _t = {(const char *)"        p = (char *)realloc(b.ptr, (size_t)b.len + 1);\n", 55}; _l128 = &_t; }
     loam_codegen_w(_l128);
 #line 1989
-    { static const loam_str _t = {(const char *)"    p = (char *)realloc(b.ptr, (size_t)b.len + 1);\n", 51}; _l129 = &_t; }
+    { static const loam_str _t = {(const char *)"        if (!p) loam_panic(\"string_from_bytes\", 0, \"out of memory\");\n", 69}; _l129 = &_t; }
     loam_codegen_w(_l129);
 #line 1990
-    { static const loam_str _t = {(const char *)"    if (!p) loam_panic(\"string_from_bytes\", 0, \"out of memory\");\n", 65}; _l130 = &_t; }
+    { static const loam_str _t = {(const char *)"    }\n", 6}; _l130 = &_t; }
     loam_codegen_w(_l130);
 #line 1991
     { static const loam_str _t = {(const char *)"    p[b.len] = 0;\n", 18}; _l131 = &_t; }
@@ -116844,7 +116843,6 @@ void loam_rtcore_core_def(void) {
     const loam_str * _l361;
     const loam_str * _l362;
     const loam_str * _l363;
-    const loam_str * _l364;
 bb0:;
 #line 28
     { static const loam_str _t = {(const char *)"/* The core every unit starts with (codegen's `rtcore.loam`): panics,\n", 70}; _l1 = &_t; }
@@ -117708,7 +117706,7 @@ bb0:;
     { static const loam_str _t = {(const char *)"   request (a first buffer, an exact size, a small vec) doubles up to `n`. */\n", 78}; _l287 = &_t; }
     loam_rtcore_w(_l287);
 #line 315
-    { static const loam_str _t = {(const char *)"#define LOAM_VEC_GROW4_BYTES ((int64_t)256 * 1024)\n", 51}; _l288 = &_t; }
+    { static const loam_str _t = {(const char *)"#define LOAM_VEC_GROW4_BYTES ((uint64_t)256 * 1024)\n", 52}; _l288 = &_t; }
     loam_rtcore_w(_l288);
 #line 316
     { static const loam_str _t = {(const char *)"static inline int64_t loam_vec_grown_cap(int64_t cap, int64_t n, size_t esz, const char *f, int l) {\n", 101}; _l289 = &_t; }
@@ -117720,224 +117718,221 @@ bb0:;
     { static const loam_str _t = {(const char *)"    if (n > LOAM_LEN_MAX) loam_panic(f, l, \"more elements than an int can index\");\n", 83}; _l291 = &_t; }
     loam_rtcore_w(_l291);
 #line 319
-    { static const loam_str _t = {(const char *)"    if (cap > 0 && n == cap + 1 && esz && cap >= LOAM_VEC_GROW4_BYTES / (int64_t)esz &&\n", 88}; _l292 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (n == cap + 1 && (uint64_t)cap * esz >= LOAM_VEC_GROW4_BYTES)\n", 69}; _l292 = &_t; }
     loam_rtcore_w(_l292);
 #line 320
-    { static const loam_str _t = {(const char *)"        cap <= INT64_MAX / 4)\n", 30}; _l293 = &_t; }
+    { static const loam_str _t = {(const char *)"        cap = cap * 4;\n", 23}; _l293 = &_t; }
     loam_rtcore_w(_l293);
 #line 321
-    { static const loam_str _t = {(const char *)"        cap = cap * 4;\n", 23}; _l294 = &_t; }
+    { static const loam_str _t = {(const char *)"    else {\n", 11}; _l294 = &_t; }
     loam_rtcore_w(_l294);
 #line 322
-    { static const loam_str _t = {(const char *)"    else {\n", 11}; _l295 = &_t; }
+    { static const loam_str _t = {(const char *)"        if (cap <= 0) cap = 8;\n", 31}; _l295 = &_t; }
     loam_rtcore_w(_l295);
 #line 323
-    { static const loam_str _t = {(const char *)"        if (cap <= 0) cap = 8;\n", 31}; _l296 = &_t; }
+    { static const loam_str _t = {(const char *)"        while (cap < n) cap *= 2;\n", 34}; _l296 = &_t; }
     loam_rtcore_w(_l296);
 #line 324
-    { static const loam_str _t = {(const char *)"        while (cap < n) cap *= 2;\n", 34}; _l297 = &_t; }
+    { static const loam_str _t = {(const char *)"    }\n", 6}; _l297 = &_t; }
     loam_rtcore_w(_l297);
 #line 325
-    { static const loam_str _t = {(const char *)"    }\n", 6}; _l298 = &_t; }
+    { static const loam_str _t = {(const char *)"    return cap < LOAM_LEN_MAX ? cap : LOAM_LEN_MAX;\n", 52}; _l298 = &_t; }
     loam_rtcore_w(_l298);
 #line 326
-    { static const loam_str _t = {(const char *)"    return cap < LOAM_LEN_MAX ? cap : LOAM_LEN_MAX;\n", 52}; _l299 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l299 = &_t; }
     loam_rtcore_w(_l299);
 #line 327
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l300 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l300 = &_t; }
     loam_rtcore_w(_l300);
 #line 328
-    { static const loam_str _t = {(const char *)"\n", 1}; _l301 = &_t; }
+    { static const loam_str _t = {(const char *)"/* A `[]T` has one owner, so its buffer is plain heap memory. */\n", 65}; _l301 = &_t; }
     loam_rtcore_w(_l301);
 #line 329
-    { static const loam_str _t = {(const char *)"/* A `[]T` has one owner, so its buffer is plain heap memory. */\n", 65}; _l302 = &_t; }
+    { static const loam_str _t = {(const char *)"static inline void loam_vec_reserve(loam_vec *v, int64_t n, size_t esz, const char *f, int l) {\n", 96}; _l302 = &_t; }
     loam_rtcore_w(_l302);
 #line 330
-    { static const loam_str _t = {(const char *)"static inline void loam_vec_reserve(loam_vec *v, int64_t n, size_t esz, const char *f, int l) {\n", 96}; _l303 = &_t; }
+    { static const loam_str _t = {(const char *)"    int64_t cap;\n", 17}; _l303 = &_t; }
     loam_rtcore_w(_l303);
 #line 331
-    { static const loam_str _t = {(const char *)"    int64_t cap;\n", 17}; _l304 = &_t; }
+    { static const loam_str _t = {(const char *)"    void *raw;\n", 15}; _l304 = &_t; }
     loam_rtcore_w(_l304);
 #line 332
-    { static const loam_str _t = {(const char *)"    void *raw;\n", 15}; _l305 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (!v || n <= v->cap) return;\n", 35}; _l305 = &_t; }
     loam_rtcore_w(_l305);
 #line 333
-    { static const loam_str _t = {(const char *)"    if (!v || n <= v->cap) return;\n", 35}; _l306 = &_t; }
+    { static const loam_str _t = {(const char *)"    cap = loam_vec_grown_cap(v->cap, n, esz, f, l);\n", 52}; _l306 = &_t; }
     loam_rtcore_w(_l306);
 #line 334
-    { static const loam_str _t = {(const char *)"    cap = loam_vec_grown_cap(v->cap, n, esz, f, l);\n", 52}; _l307 = &_t; }
+    { static const loam_str _t = {(const char *)"    raw = realloc(v->ptr, esz ? (size_t)cap * esz : 1);\n", 56}; _l307 = &_t; }
     loam_rtcore_w(_l307);
 #line 335
-    { static const loam_str _t = {(const char *)"    raw = realloc(v->ptr, esz ? (size_t)cap * esz : 1);\n", 56}; _l308 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (!raw) loam_panic(f, l, \"out of memory\");\n", 49}; _l308 = &_t; }
     loam_rtcore_w(_l308);
 #line 336
-    { static const loam_str _t = {(const char *)"    if (!raw) loam_panic(f, l, \"out of memory\");\n", 49}; _l309 = &_t; }
+    { static const loam_str _t = {(const char *)"    loam_alloc_note((size_t)cap * esz);\n", 40}; _l309 = &_t; }
     loam_rtcore_w(_l309);
 #line 337
-    { static const loam_str _t = {(const char *)"    loam_alloc_note((size_t)cap * esz);\n", 40}; _l310 = &_t; }
+    { static const loam_str _t = {(const char *)"    v->ptr = raw;\n", 18}; _l310 = &_t; }
     loam_rtcore_w(_l310);
 #line 338
-    { static const loam_str _t = {(const char *)"    v->ptr = raw;\n", 18}; _l311 = &_t; }
+    { static const loam_str _t = {(const char *)"    v->cap = cap;\n", 18}; _l311 = &_t; }
     loam_rtcore_w(_l311);
 #line 339
-    { static const loam_str _t = {(const char *)"    v->cap = cap;\n", 18}; _l312 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l312 = &_t; }
     loam_rtcore_w(_l312);
 #line 340
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l313 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l313 = &_t; }
     loam_rtcore_w(_l313);
 #line 341
-    { static const loam_str _t = {(const char *)"\n", 1}; _l314 = &_t; }
+    { static const loam_str _t = {(const char *)"/* Vec push and pop (`loam_vec_push`, `loam_vec_pop`) and the moves and drops of\n", 81}; _l314 = &_t; }
     loam_rtcore_w(_l314);
 #line 342
-    { static const loam_str _t = {(const char *)"/* Vec push and pop (`loam_vec_push`, `loam_vec_pop`) and the moves and drops of\n", 81}; _l315 = &_t; }
+    { static const loam_str _t = {(const char *)"   owning values (`loam_vec_move`, `loam_vec_drop_owned`, `loam_vec_of`,\n", 73}; _l315 = &_t; }
     loam_rtcore_w(_l315);
 #line 343
-    { static const loam_str _t = {(const char *)"   owning values (`loam_vec_move`, `loam_vec_drop_owned`, `loam_vec_of`,\n", 73}; _l316 = &_t; }
+    { static const loam_str _t = {(const char *)"   `loam_move_ptr`, `loam_drop`) are not here: codegen defines each one a\n", 74}; _l316 = &_t; }
     loam_rtcore_w(_l316);
 #line 344
-    { static const loam_str _t = {(const char *)"   `loam_move_ptr`, `loam_drop`) are not here: codegen defines each one a\n", 74}; _l317 = &_t; }
+    { static const loam_str _t = {(const char *)"   program calls, right after this core (`vec_op_defs`, `core_op_defs`). */\n", 76}; _l317 = &_t; }
     loam_rtcore_w(_l317);
 #line 345
-    { static const loam_str _t = {(const char *)"   program calls, right after this core (`vec_op_defs`, `core_op_defs`). */\n", 76}; _l318 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l318 = &_t; }
     loam_rtcore_w(_l318);
 #line 346
-    { static const loam_str _t = {(const char *)"\n", 1}; _l319 = &_t; }
+    { static const loam_str _t = {(const char *)"/* --- container element lifetime -----------------------------------------\n", 76}; _l319 = &_t; }
     loam_rtcore_w(_l319);
 #line 347
-    { static const loam_str _t = {(const char *)"/* --- container element lifetime -----------------------------------------\n", 76}; _l320 = &_t; }
+    { static const loam_str _t = {(const char *)"   A `[]T` buffer owns what each element owns and releases it once, when the\n", 77}; _l320 = &_t; }
     loam_rtcore_w(_l320);
 #line 348
-    { static const loam_str _t = {(const char *)"   A `[]T` buffer owns what each element owns and releases it once, when the\n", 77}; _l321 = &_t; }
+    { static const loam_str _t = {(const char *)"   buffer is dropped, through the release hook the compiler emits for `T`. */\n", 78}; _l321 = &_t; }
     loam_rtcore_w(_l321);
 #line 349
-    { static const loam_str _t = {(const char *)"   buffer is dropped, through the release hook the compiler emits for `T`. */\n", 78}; _l322 = &_t; }
+    { static const loam_str _t = {(const char *)"typedef void (*loam_elem_fn)(void *elem);\n", 42}; _l322 = &_t; }
     loam_rtcore_w(_l322);
 #line 350
-    { static const loam_str _t = {(const char *)"typedef void (*loam_elem_fn)(void *elem);\n", 42}; _l323 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l323 = &_t; }
     loam_rtcore_w(_l323);
 #line 351
-    { static const loam_str _t = {(const char *)"\n", 1}; _l324 = &_t; }
+    { static const loam_str _t = {(const char *)"static inline void loam_vec_drop(loam_vec *v) {\n", 48}; _l324 = &_t; }
     loam_rtcore_w(_l324);
 #line 352
-    { static const loam_str _t = {(const char *)"static inline void loam_vec_drop(loam_vec *v) {\n", 48}; _l325 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (!v) return;\n", 20}; _l325 = &_t; }
     loam_rtcore_w(_l325);
 #line 353
-    { static const loam_str _t = {(const char *)"    if (!v) return;\n", 20}; _l326 = &_t; }
+    { static const loam_str _t = {(const char *)"    free(v->ptr);\n", 18}; _l326 = &_t; }
     loam_rtcore_w(_l326);
 #line 354
-    { static const loam_str _t = {(const char *)"    free(v->ptr);\n", 18}; _l327 = &_t; }
+    { static const loam_str _t = {(const char *)"    v->ptr = NULL;\n", 19}; _l327 = &_t; }
     loam_rtcore_w(_l327);
 #line 355
-    { static const loam_str _t = {(const char *)"    v->ptr = NULL;\n", 19}; _l328 = &_t; }
+    { static const loam_str _t = {(const char *)"    v->len = 0;\n", 16}; _l328 = &_t; }
     loam_rtcore_w(_l328);
 #line 356
-    { static const loam_str _t = {(const char *)"    v->len = 0;\n", 16}; _l329 = &_t; }
+    { static const loam_str _t = {(const char *)"    v->cap = 0;\n", 16}; _l329 = &_t; }
     loam_rtcore_w(_l329);
 #line 357
-    { static const loam_str _t = {(const char *)"    v->cap = 0;\n", 16}; _l330 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l330 = &_t; }
     loam_rtcore_w(_l330);
 #line 358
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l331 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l331 = &_t; }
     loam_rtcore_w(_l331);
 #line 359
-    { static const loam_str _t = {(const char *)"\n", 1}; _l332 = &_t; }
+    { static const loam_str _t = {(const char *)"/* Release a fn value's environment. A bare fn pointer has no `drop`. */\n", 73}; _l332 = &_t; }
     loam_rtcore_w(_l332);
 #line 360
-    { static const loam_str _t = {(const char *)"/* Release a fn value's environment. A bare fn pointer has no `drop`. */\n", 73}; _l333 = &_t; }
+    { static const loam_str _t = {(const char *)"static inline void loam_fn_drop(loam_fn *f) {\n", 46}; _l333 = &_t; }
     loam_rtcore_w(_l333);
 #line 361
-    { static const loam_str _t = {(const char *)"static inline void loam_fn_drop(loam_fn *f) {\n", 46}; _l334 = &_t; }
+    { static const loam_str _t = {(const char *)"    loam_env_drop d;\n", 21}; _l334 = &_t; }
     loam_rtcore_w(_l334);
 #line 362
-    { static const loam_str _t = {(const char *)"    loam_env_drop d;\n", 21}; _l335 = &_t; }
+    { static const loam_str _t = {(const char *)"    void *e;\n", 13}; _l335 = &_t; }
     loam_rtcore_w(_l335);
 #line 363
-    { static const loam_str _t = {(const char *)"    void *e;\n", 13}; _l336 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (!f) return;\n", 20}; _l336 = &_t; }
     loam_rtcore_w(_l336);
 #line 364
-    { static const loam_str _t = {(const char *)"    if (!f) return;\n", 20}; _l337 = &_t; }
+    { static const loam_str _t = {(const char *)"    d = f->drop;\n", 17}; _l337 = &_t; }
     loam_rtcore_w(_l337);
 #line 365
-    { static const loam_str _t = {(const char *)"    d = f->drop;\n", 17}; _l338 = &_t; }
+    { static const loam_str _t = {(const char *)"    e = f->env;\n", 16}; _l338 = &_t; }
     loam_rtcore_w(_l338);
 #line 366
-    { static const loam_str _t = {(const char *)"    e = f->env;\n", 16}; _l339 = &_t; }
+    { static const loam_str _t = {(const char *)"    f->drop = NULL;\n", 20}; _l339 = &_t; }
     loam_rtcore_w(_l339);
 #line 367
-    { static const loam_str _t = {(const char *)"    f->drop = NULL;\n", 20}; _l340 = &_t; }
+    { static const loam_str _t = {(const char *)"    f->env = NULL;\n", 19}; _l340 = &_t; }
     loam_rtcore_w(_l340);
 #line 368
-    { static const loam_str _t = {(const char *)"    f->env = NULL;\n", 19}; _l341 = &_t; }
+    { static const loam_str _t = {(const char *)"    f->fn = NULL;\n", 18}; _l341 = &_t; }
     loam_rtcore_w(_l341);
 #line 369
-    { static const loam_str _t = {(const char *)"    f->fn = NULL;\n", 18}; _l342 = &_t; }
+    { static const loam_str _t = {(const char *)"    if (d && e) d(e);\n", 22}; _l342 = &_t; }
     loam_rtcore_w(_l342);
 #line 370
-    { static const loam_str _t = {(const char *)"    if (d && e) d(e);\n", 22}; _l343 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l343 = &_t; }
     loam_rtcore_w(_l343);
 #line 371
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l344 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l344 = &_t; }
     loam_rtcore_w(_l344);
 #line 372
-    { static const loam_str _t = {(const char *)"\n", 1}; _l345 = &_t; }
+    { static const loam_str _t = {(const char *)"/* What `take` leaves in a fn place: calling it traps. */\n", 58}; _l345 = &_t; }
     loam_rtcore_w(_l345);
 #line 373
-    { static const loam_str _t = {(const char *)"/* What `take` leaves in a fn place: calling it traps. */\n", 58}; _l346 = &_t; }
+    { static const loam_str _t = {(const char *)"static LOAM_COLD void loam_fn_taken(void) {\n", 44}; _l346 = &_t; }
     loam_rtcore_w(_l346);
 #line 374
-    { static const loam_str _t = {(const char *)"static LOAM_COLD void loam_fn_taken(void) {\n", 44}; _l347 = &_t; }
+    { static const loam_str _t = {(const char *)"    loam_panic(\"(taken fn)\", 0, \"called a fn that take emptied\");\n", 66}; _l347 = &_t; }
     loam_rtcore_w(_l347);
 #line 375
-    { static const loam_str _t = {(const char *)"    loam_panic(\"(taken fn)\", 0, \"called a fn that take emptied\");\n", 66}; _l348 = &_t; }
+    { static const loam_str _t = {(const char *)"}\n", 2}; _l348 = &_t; }
     loam_rtcore_w(_l348);
 #line 376
-    { static const loam_str _t = {(const char *)"}\n", 2}; _l349 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l349 = &_t; }
     loam_rtcore_w(_l349);
 #line 377
     { static const loam_str _t = {(const char *)"\n", 1}; _l350 = &_t; }
     loam_rtcore_w(_l350);
 #line 378
-    { static const loam_str _t = {(const char *)"\n", 1}; _l351 = &_t; }
+    { static const loam_str _t = {(const char *)"#if !defined(__wasm32__) && !defined(_WIN32)\n", 45}; _l351 = &_t; }
     loam_rtcore_w(_l351);
 #line 379
-    { static const loam_str _t = {(const char *)"#if !defined(__wasm32__) && !defined(_WIN32)\n", 45}; _l352 = &_t; }
+    { static const loam_str _t = {(const char *)"#include <sys/wait.h>\n", 22}; _l352 = &_t; }
     loam_rtcore_w(_l352);
 #line 380
-    { static const loam_str _t = {(const char *)"#include <sys/wait.h>\n", 22}; _l353 = &_t; }
+    { static const loam_str _t = {(const char *)"#endif\n", 7}; _l353 = &_t; }
     loam_rtcore_w(_l353);
 #line 381
-    { static const loam_str _t = {(const char *)"#endif\n", 7}; _l354 = &_t; }
+    { static const loam_str _t = {(const char *)"#ifndef __wasm32__\n", 19}; _l354 = &_t; }
     loam_rtcore_w(_l354);
 #line 382
-    { static const loam_str _t = {(const char *)"#ifndef __wasm32__\n", 19}; _l355 = &_t; }
+    { static const loam_str _t = {(const char *)"#include <sys/stat.h>\n", 22}; _l355 = &_t; }
     loam_rtcore_w(_l355);
 #line 383
-    { static const loam_str _t = {(const char *)"#include <sys/stat.h>\n", 22}; _l356 = &_t; }
+    { static const loam_str _t = {(const char *)"#include <dirent.h>\n", 20}; _l356 = &_t; }
     loam_rtcore_w(_l356);
 #line 384
-    { static const loam_str _t = {(const char *)"#include <dirent.h>\n", 20}; _l357 = &_t; }
+    { static const loam_str _t = {(const char *)"#endif\n", 7}; _l357 = &_t; }
     loam_rtcore_w(_l357);
 #line 385
-    { static const loam_str _t = {(const char *)"#endif\n", 7}; _l358 = &_t; }
+    { static const loam_str _t = {(const char *)"\n", 1}; _l358 = &_t; }
     loam_rtcore_w(_l358);
 #line 386
-    { static const loam_str _t = {(const char *)"\n", 1}; _l359 = &_t; }
+    { static const loam_str _t = {(const char *)"/* The fmt writers, `str.slice`, `string_from_bytes`, the `buf` / `decimal` /\n", 78}; _l359 = &_t; }
     loam_rtcore_w(_l359);
 #line 387
-    { static const loam_str _t = {(const char *)"/* The fmt writers, `str.slice`, `string_from_bytes`, the `buf` / `decimal` /\n", 78}; _l360 = &_t; }
+    { static const loam_str _t = {(const char *)"   `conv` / `floattext` bridges, `sys`'s argv, read and C shims, the trap arm,\n", 79}; _l360 = &_t; }
     loam_rtcore_w(_l360);
 #line 388
-    { static const loam_str _t = {(const char *)"   `conv` / `floattext` bridges, `sys`'s argv, read and C shims, the trap arm,\n", 79}; _l361 = &_t; }
+    { static const loam_str _t = {(const char *)"   the allocation count, the wasm clock and async bridges, and threads and\n", 75}; _l361 = &_t; }
     loam_rtcore_w(_l361);
 #line 389
-    { static const loam_str _t = {(const char *)"   the allocation count, the wasm clock and async bridges, and threads and\n", 75}; _l362 = &_t; }
+    { static const loam_str _t = {(const char *)"   channels are not here: codegen defines each group a program calls, right\n", 76}; _l362 = &_t; }
     loam_rtcore_w(_l362);
 #line 390
-    { static const loam_str _t = {(const char *)"   channels are not here: codegen defines each group a program calls, right\n", 76}; _l363 = &_t; }
+    { static const loam_str _t = {(const char *)"   after this core (`rt_verb_defs`). */\n", 40}; _l363 = &_t; }
     loam_rtcore_w(_l363);
-#line 391
-    { static const loam_str _t = {(const char *)"   after this core (`rt_verb_defs`). */\n", 40}; _l364 = &_t; }
-    loam_rtcore_w(_l364);
     return;
 }
 
