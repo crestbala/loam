@@ -1,3 +1,7 @@
 # lock
 good	1.0	src	373797149
 bad	1.0	src	12345
+ffi_listed	1.0	src		ffi
+ffi_old	1.0	src	
+ffi_new	1.0	src		no-ffi
+ffi_outer	1.0	src		no-ffi

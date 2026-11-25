@@ -573,10 +573,13 @@ struct LockLine {
     found: bool,
     listed: bool,
     sum: string,
+    /** *The lock records that the package uses FFI. */
+    ffi: bool,
 }
 
-fn lock_sum(appdir: &string, name: &string) -> LockLine {
-    let mut r = LockLine { found: false, listed: false, sum: "" }
+/** *The line `<appdir>/loam.lock` has for a package. */
+fn lock_line(appdir: &string, name: &string) -> LockLine {
+    let mut r = LockLine { found: false, listed: false, sum: "", ffi: false }
     let path = "{{appdir}}/loam.lock"
     if sys.exists(path) == 0 {
         return r
@@ -594,6 +597,7 @@ fn lock_sum(appdir: &string, name: &string) -> LockLine {
             if fields.len >= 4 {
                 r.sum = "{{fields[3]}}"
             }
+            r.ffi = fields.len >= 5 && str.trim(fields[4]) == "ffi"
             break
         }
     }
@@ -696,7 +700,7 @@ fn add_vendor(appdir: &string) {
         if !is_dir(pkgdir) {
             continue
         }
-        let l = lock_sum(appdir, names[i])
+        let l = lock_line(appdir, names[i])
         if l.found && l.listed {
             add_dir(pkgdir, true, true, l.sum)
         }
@@ -782,7 +786,7 @@ fn vendor_check(pkgdir: &string) -> bool {
     let name = base_of(pkgdir)
     let s2 = str.last_index_of_byte(vendor, '/')
     let app = if s2 < 0 { "." } else if s2 == 0 { "/" } else { str.slice(vendor, 0, s2) }
-    let l = lock_sum(app, name)
+    let l = lock_line(app, name)
     if !l.found {
         PKG_ERR = "cannot find package '{{name}}' (vendor/{{name}} has no loam.lock; run `zeli pkg sync`)"
         return false
@@ -796,6 +800,38 @@ fn vendor_check(pkgdir: &string) -> bool {
     }
     PKG_ERR = "package '{{name}}' does not match loam.lock (run `zeli pkg sync`)"
     return false
+}
+
+/** *The vendored package holding `path` whose lock does not record FFI, "" when */
+/** *every lock above it does. A package vendored inside another answers to both. */
+fn unrecorded_ffi(path: &string) -> string {
+    let full = if sys.is_abs(path) { "{{path}}" } else { normalize_path("{{sys.cwd()}}/{{path}}") }
+    let mut at = str.index_of(full, "/vendor/")
+    while at >= 0 {
+        let name_at = at + "/vendor/".len
+        let end = str.index_from(full, "/", name_at)
+        if end < 0 {
+            break
+        }
+        let name = str.slice(full, name_at, end)
+        let l = lock_line(str.slice(full, 0, at), name)
+        if l.listed && !l.ffi {
+            return name
+        }
+        at = str.index_from(full, "/vendor/", end)
+    }
+    return ""
+}
+
+/** *The first declaration of a parsed module that is FFI, `NONE` for none. */
+fn first_ffi(root: int) -> int {
+    let decls = &ast.NODES[root].kids
+    for i in 0..decls.len {
+        if ast.is_ffi(decls[i]) {
+            return decls[i]
+        }
+    }
+    return NONE
 }
 
 /** *`dir/rel`, or (when `rel` has no `.`) `dir/rel` plus a source extension. */
@@ -1226,6 +1262,14 @@ fn load_module(path: &string, alias: &string) -> bool {
     if PARSER.had_error {
         return false
     }
+    let ffi = first_ffi(root)
+    if ffi != NONE {
+        let pkg = unrecorded_ffi(path)
+        if pkg.len > 0 {
+            error_at(ast.INFO[ffi].loc, "package '{{pkg}}' uses FFI, and loam.lock does not record it (run `zeli pkg sync`)")
+            return false
+        }
+    }
     ast.EXTRA[ast.ex_mut(root)].sname = unique
     ast.EXTRA[ast.ex_mut(root)].has_sname = true
     // Before `#[proto]` injects `import "http"`, so that import does not warn.
@@ -1313,6 +1357,29 @@ fn load_on_demand(path: &string, alias: &string, spec: string) -> bool {
     }
     typecheck.MODS[0].rank = typecheck.MODS.len - 1
     return true
+}
+
+/** *Parse every Loam file under `dir`, for `--ffi`: no import is followed and */
+/** *nothing is checked, so a vendored package is read before any build. A file */
+/** *that does not parse is left out; no build accepts it either. */
+fn parse_tree(dir: &string) {
+    typecheck.STD_DIR = std_dir()
+    let mut files = []string {}
+    collect_files(dir, "", &mut files)
+    sort_strings(&mut files)
+    for i in 0..files.len {
+        let path = normalize_path("{{dir}}/{{files[i]}}")
+        let stem = stem_of(path)
+        let idx = typecheck.MODS.len
+        if base_of(path) == stem {
+            continue
+        }
+        parser.parser_load(&mut PARSER, read_text(path), idx)
+        let root = parser.parse_program(&mut PARSER)
+        if !PARSER.had_error {
+            push(typecheck.MODS, Module { name: stem, path: path, rank: idx, root: root, is_std: false })
+        }
+    }
 }
 
 /** *Forget the last load, for a process that loads again (see `ast.reset`). */

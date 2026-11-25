@@ -1,0 +1,5 @@
+import "inner.loam"
+
+fn magnitude(n: int) -> int {
+    return inner.c_side(n)
+}
