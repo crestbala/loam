@@ -29,6 +29,7 @@ let WORKER_SEAM_OK: []string = []string {
     "loam_floattext_text_of", "loam_floattext_write_text",
     "loam_key_push_vec_tag", "loam_key_push_str", "loam_decimal_push_int",
     "loam_decimal_push_u64", "loam_key_push_f32", "loam_key_push_f64", "loam_key_push_addr",
+    "loam_map_seed_a", "loam_map_seed_b",
     "loam_async_now_ms_os", "loam_async_sleep_os",
     // R3.1 moved the clock/sleep into Loam over raw `#[c]` bindings; a worker
     // calling `async.now_ms` / `sleep` reaches them through the Loam wrappers

@@ -151,7 +151,7 @@ One phase at a time. Commit it before starting the next. A box is checked only w
 
 ### Open
 
-- [ ] **S7. Keyed map hash.** Seed `std:map` per process. Emitted C stays deterministic.
+- [x] **S7. Keyed map hash.** `std:map` hashes under a two-word key the OS picks per process (HalfSipHash-1-3 for strings, keyed multiply-shift for ints; insertion order, so output is key-independent). Verified by fixture + selfhost fixed point; see `docs/security.md`.
 - [ ] **S9. A trap stays in one worker.** The process-per-worker model is the answer. Do not add unwinding.
 - [ ] **Emit assembly.** The compiler emits C today. Emission becomes assembly or machine code. C remains only for optional external FFI.
 - [ ] **Zeus on Windows.** A Win64 host selected by `--target native` on Windows.

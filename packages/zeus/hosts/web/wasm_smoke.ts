@@ -163,6 +163,7 @@ const enc = new TextEncoder();
 
 const special: Record<string, (...a: number[]) => unknown> = {
   now_ms: () => 0n,
+  random_word: () => 1n,
   view_w: () => 400,
   view_h: () => 300,
   fetch_rpc_async: () => -1,
