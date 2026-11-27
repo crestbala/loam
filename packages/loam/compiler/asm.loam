@@ -144,6 +144,11 @@ fn asm_type_slots(t: int) -> int {
     if k == TK.Vec { return 3 }
     // A fn value is C's `loam_fn`: `{fn, env, drop}`, three words.
     if k == TK.Proc { return 3 }
+    // A fixed array of int/bool: one 8-byte word per element.
+    if k == TK.Array {
+        if !asm_array_ok(t) { return 0 }
+        return int(types.TYPES[t].array_len)
+    }
     if k == TK.Ptr { return 1 }
     if k == TK.Struct {
         let mut n = 0
@@ -153,6 +158,27 @@ fn asm_type_slots(t: int) -> int {
         return n
     }
     return 0
+}
+
+// A value that lives in several words and copies word by word: a fn value
+// or an array asm lays out. (A string or vec copies per its own rules.)
+fn asm_multiword_value(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    let k = types.TYPES[t].kind
+    if k == TK.Proc { return true }
+    return k == TK.Array && asm_array_ok(t)
+}
+
+// A fixed array asm lays out: int or bool elements, 1 to 512 of them. One
+// word per element, so element i is at base + 8i and the array is N words.
+fn asm_array_ok(t: int) -> bool {
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Array { return false }
+    let n = types.TYPES[t].array_len
+    if n < i64(1) || n > i64(512) { return false }
+    let et = types.TYPES[t].elem
+    if et == NO_TYPE { return false }
+    let ek = types.TYPES[et].kind
+    return ek == TK.Int || ek == TK.Bool
 }
 
 // Element size of a vec type (C's `sizeof(elem)`), or -1.
@@ -734,6 +760,7 @@ fn asm_place_index(p: int) -> int {
     if p < 0 || p >= ir.PLACES.len { return NONE }
     let x = &ir.PLACES[p]
     if x.kind != PlaceKind.Index { return NONE }
+    if asm_array_index(p) { return p }
     if x.base < 0 || x.base >= ir.PLACES.len { return NONE }
     let r = asm_place_root(x.base)
     if r == NONE { return NONE }
@@ -964,6 +991,7 @@ fn asm_index_addr(p: int) -> bool {
 }
 
 fn asm_index_load(p: int, is32: bool) -> bool {
+    if asm_array_index(p) { return asm_array_load(p, is32) }
     if !asm_index_addr(p) { return false }
     if ir.PLACES[p].base < 0 || ir.PLACES[p].base >= ir.PLACES.len { return false }
     let esz = asm_elem_size(ir.PLACES[ir.PLACES[p].base].ty)
@@ -982,6 +1010,7 @@ fn asm_index_load(p: int, is32: bool) -> bool {
 }
 
 fn asm_index_store(p: int, is32: bool) -> bool {
+    if asm_array_index(p) { return asm_array_store(p, is32) }
     // value is in w0/x0; move it aside while the address is computed.
     if p < 0 || p >= ir.PLACES.len { return false }
     if ir.PLACES[p].base < 0 || ir.PLACES[p].base >= ir.PLACES.len { return false }
@@ -1356,6 +1385,7 @@ fn asm_inst(f: int, i: int) -> bool {
         // malloc the buffer, store each element, keep the triple.
         // C order `{ptr, len, cap}` = base, base+8, base+16.
         let t = local_ty(x.dst)
+        if t != NO_TYPE && types.TYPES[t].kind == TK.Array { return asm_array_lit_fixed(x) }
         if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
         let esz = asm_elem_size(t)
         if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
@@ -1389,10 +1419,10 @@ fn asm_inst(f: int, i: int) -> bool {
         // Locals of vec type: their C value is `{ptr, len, cap}`, and the
         // frame keeps the same order.
         let t = local_ty(x.dst)
-        if t != NO_TYPE && types.TYPES[t].kind == TK.Proc {
-            // A fn value may come from a global, so both ends are addressed.
+        if asm_multiword_value(t) {
+            // A fn value or an array may come from a global, so both ends are addressed.
             if !asm_proc_base(10, x.a) || !asm_proc_base(11, x.dst) { return false }
-            asm_copy_words(10, 11, 3)
+            asm_copy_words(10, 11, asm_type_slots(t))
             return true
         }
         let ns = asm_type_slots(t)
@@ -1524,7 +1554,8 @@ fn asm_inst(f: int, i: int) -> bool {
             return true
         }
         let t = local_ty(x.dst)
-        if !is_int_kind(t) { return false }
+        // `!` on a bool is logical not: the `Bang` branch below serves both.
+        if !is_int_kind(t) && !(is_bool_kind(t) && x.binop == Tok.Bang) { return false }
         if (x.bits & ir.I_NO_TRAP) == 0 && (x.binop == Tok.Minus) { return false }
         load_to_r0(x.a)
         if x.binop == Tok.Minus {
@@ -1682,11 +1713,10 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Load {
-        if x.place >= 0 && x.place < ir.PLACES.len && ir.PLACES[x.place].ty != NO_TYPE &&
-            types.TYPES[ir.PLACES[x.place].ty].kind == TK.Proc {
-            // A fn value read from a place: its three words into the dst local.
+        if x.place >= 0 && x.place < ir.PLACES.len && asm_multiword_value(ir.PLACES[x.place].ty) {
+            // A fn value or array read from a place: its words into the dst local.
             if !asm_place_addr(x.place) || !asm_proc_base(11, x.dst) { return false }
-            asm_copy_words(0, 11, 3)
+            asm_copy_words(0, 11, asm_type_slots(ir.PLACES[x.place].ty))
             return true
         }
         // Scalar loads: locals, struct fields, globals, Deref, and vec
@@ -1742,10 +1772,10 @@ fn asm_inst(f: int, i: int) -> bool {
         if x.binop != Tok.Eq { return false }
         if x.place < 0 || x.place >= ir.PLACES.len { return false }
         let pt = ir.PLACES[x.place].ty
-        if pt != NO_TYPE && types.TYPES[pt].kind == TK.Proc {
-            // A fn value into a place: its three words from the source local.
+        if asm_multiword_value(pt) {
+            // A fn value or array into a place: its words from the source local.
             if !asm_proc_base(10, x.a) || !asm_place_addr(x.place) { return false }
-            asm_copy_words(10, 0, 3)
+            asm_copy_words(10, 0, asm_type_slots(pt))
             return true
         }
         if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
@@ -1779,8 +1809,8 @@ fn asm_term(f: int, b: int) -> bool {
     let blk = ir.BLOCKS[ir.FNS[f].blocks + b]
     if blk.term == Term.Ret {
         let v = blk.term_val
-        // A fn value is three words: returning one needs a multi-word path.
-        if v >= 0 && local_ty(v) != NO_TYPE && types.TYPES[local_ty(v)].kind == TK.Proc { return false }
+        // A value of more than one word (fn value, array, string, vec) needs a multi-word path.
+        if v >= 0 && asm_type_slots(local_ty(v)) > 1 { return false }
         if v >= 0 {
             load_to_r0(v)
         } else {
@@ -1895,8 +1925,8 @@ fn asm_declare_fn_named(f: int, symname: string) {
         }
         let lo = &ir.LOCALS[fx.locals + l]
         if (lo.flags & ir.L_PARAM) == 0 { continue }
-        // A fn value is three words; one register per param cannot carry it.
-        if lo.ty != NO_TYPE && types.TYPES[lo.ty].kind == TK.Proc {
+        // A value of more than one word needs more than one register, and one per param cannot carry it.
+        if asm_type_slots(lo.ty) > 1 {
             fatal("asm: fn value parameter of '{{name}}' outside the subset (see asm.loam header)")
         }
         if l >= LV_OFFSET.len {
@@ -1929,8 +1959,8 @@ fn asm_call(x: &Inst) -> bool {
     if x.nargs > 8 { return false }
     for k in 0..x.nargs {
         let a = ir.ARGS[x.args + k]
-        // A fn value is three words; one register per arg cannot pass it.
-        if local_ty(a) != NO_TYPE && types.TYPES[local_ty(a)].kind == TK.Proc { return false }
+        // A value of more than one word needs more than one register; one per arg cannot pass it.
+        if asm_type_slots(local_ty(a)) > 1 { return false }
         asm_load_arg(k, a, local_reg_is_w(a))
     }
     w("    bl {{target}}\n")
@@ -2058,6 +2088,81 @@ fn emit_adapters() {
         }
         w("    b {{sym}}\n")
     }
+}
+
+// --- fixed arrays -----------------------------------------------------------------
+// `[N]T` of int/bool: N words in the frame or in `.data`, element i at word i.
+// A literal writes straight into its destination (a local or a global), so
+// it needs no allocation. The bounds check is the IR's `Bound` op; the
+// range pass drops it where the index is proved in range.
+
+// A literal of N elements (or none, zeroed) into the dst local or global.
+fn asm_array_lit_fixed(x: &Inst) -> bool {
+    let t = local_ty(x.dst)
+    if !asm_array_ok(t) { return false }
+    let n = asm_type_slots(t)
+    if x.nargs != 0 && x.nargs != n { return false }
+    let et = types.TYPES[t].elem
+    if !asm_proc_base(10, x.dst) { return false }
+    if x.nargs == 0 {
+        for k in 0..n {
+            let off = k * 8
+            w("    str xzr, [x10, #{{off}}]\n")
+        }
+        return true
+    }
+    for k in 0..n {
+        let a = ir.ARGS[x.args + k]
+        if a < 0 || CF == NONE || CF_LOCALS + a >= ir.LOCALS.len { return false }
+        let at = local_ty(a)
+        if at == NO_TYPE || types.TYPES[at].kind != types.TYPES[et].kind { return false }
+        if asm_bits(at) != asm_bits(et) { return false }
+        let is_w = local_reg_is_w(a)
+        asm_load_arg(0, a, is_w)
+        let off = k * 8
+        w(if is_w { "    str w0, [x10, #{{off}}]\n" } else { "    str x0, [x10, #{{off}}]\n" })
+    }
+    return true
+}
+
+// An Index place over a fixed array local or global: base local + index.
+fn asm_array_index(p: int) -> bool {
+    if p < 0 || p >= ir.PLACES.len || CF == NONE { return false }
+    let x = &ir.PLACES[p]
+    if x.kind != PlaceKind.Index { return false }
+    if x.base < 0 || x.base >= ir.PLACES.len { return false }
+    let b = &ir.PLACES[x.base]
+    if b.kind != PlaceKind.Local || !asm_array_ok(b.ty) { return false }
+    let idx = x.index
+    if idx < 0 || CF_LOCALS + idx >= ir.LOCALS.len { return false }
+    return is_int_kind(local_ty(idx))
+}
+
+// x1 = address of element `index`: array base (local or global) + 8 * index.
+fn asm_array_addr(p: int) -> bool {
+    let x = &ir.PLACES[p]
+    let r = ir.PLACES[x.base].local
+    if !asm_proc_base(1, r) { return false }
+    let idx = x.index
+    asm_load_arg(2, idx, local_reg_is_w(idx))
+    w("    add x1, x1, x2, lsl #3\n")
+    return true
+}
+
+// Element load into w0/x0 by the element width.
+fn asm_array_load(p: int, is32: bool) -> bool {
+    if !asm_array_addr(p) { return false }
+    w(if is32 { "    ldr w0, [x1]\n" } else { "    ldr x0, [x1]\n" })
+    return true
+}
+
+// Element store from w0/x0. The value moves to x3 first: the address
+// computation uses x1 and x2 and may spill through x9.
+fn asm_array_store(p: int, is32: bool) -> bool {
+    w(if is32 { "    mov w3, w0\n" } else { "    mov x3, x0\n" })
+    if !asm_array_addr(p) { return false }
+    w(if is32 { "    str w3, [x1]\n" } else { "    str x3, [x1]\n" })
+    return true
 }
 
 // v7: `loam_vec_push(&v, &elem)` — the C shape, but with plain Loam
@@ -2316,7 +2421,7 @@ fn collect_globals(queue: &[]int) -> []int {
             let lo = &ir.LOCALS[fx.locals + l]
             if (lo.flags & ir.L_GLOBAL) == 0 || lo.gvar == NONE { continue }
             let k = types.TYPES[lo.ty].kind
-            if k != TK.Int && k != TK.Bool && k != TK.Proc { continue }
+            if k != TK.Int && k != TK.Bool && !asm_multiword_value(lo.ty) { continue }
             if map.get_int(seen, lo.gvar) < 0 {
                 map.put_int(&mut seen, lo.gvar, 1)
                 push(out, lo.gvar)
@@ -2337,9 +2442,9 @@ fn emit_data(globals: []int) {
         let g = globals[i]
         w("{{asm_global_sym(g)}}:\n")
         if !emit_static_init(typecheck.GVARS[g].var) {
-            // A fn value global is `{fn, env, drop}`: three zero words.
+            // A fn value or array global: its words, zeroed (`__init` or the static data sets them).
             let gt = ast.NODES[typecheck.GVARS[g].var].ty
-            let words = if gt != NO_TYPE && types.TYPES[gt].kind == TK.Proc { 3 } else { 1 }
+            let words = if asm_multiword_value(gt) { asm_type_slots(gt) } else { 1 }
             for k in 0..words {
                 w("    .quad 0\n")
             }
@@ -2355,7 +2460,12 @@ fn emit_static_init(gv: int) -> bool {
     if gv == NONE { return false }
     let init = ast.NODES[gv].b
     if !ir.static_data(init) { return false }
-    return emit_static_node(init)
+    // The IR sets no `__init` for plain data, so an initializer the words
+    // cannot express must stop the build: zeroing it would be silent.
+    if !emit_static_node(init) {
+        fatal("asm: static initializer of a global outside the subset (see asm.loam header)")
+    }
+    return true
 }
 
 // One node's plain data as `.quad` words. Structs recurse field by field.
@@ -2373,7 +2483,8 @@ fn emit_static_node(n: int) -> bool {
         }
         return true
     }
-    if k == Kind.StructLit {
+    if k == Kind.StructLit || k == Kind.ArrayLit {
+        // A struct's or an array's fields and elements, one word each, in order.
         let kids = &ast.NODES[n].kids
         for i in 0..kids.len {
             if !emit_static_node(kids[i]) { return false }
