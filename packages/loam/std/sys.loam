@@ -8,7 +8,9 @@ import "std:str"
 
 /** *Why the last `read_file` came back empty. Set by `read_file`, read by */
 /** *`io_error`: an empty file and a missing one read the same, and `sys.read` */
-/** *tells them apart. */
+/** *tells them apart. One copy per thread (`#[thread_local]`), so a worker's */
+/** *reads never disturb the main thread's error. */
+#[thread_local]
 let mut last_error: string = ""
 
 /** *Why the last `read_file` came back empty: `""` when it succeeded (the file */
@@ -293,6 +295,9 @@ fn c_fwrite(p: &string, size: i64, n: i64, f: i64) -> i64 {}
 fn c_fclose(f: i64) -> i32 {}
 
 /** *Exit code of the last `exec`; `1` until one runs, and when it could not. */
+/** *One copy per thread (`#[thread_local]`), so a worker's child never moves */
+/** *the main thread's status. */
+#[thread_local]
 let mut last_status: int = 1
 
 /** *Runs a shell. Everything in `cmd` is shell syntax, so a value put in it is */
@@ -764,12 +769,16 @@ fn child_exited(handle: int) -> int {
 /** *Native `child_exited`: `waitpid` with `WNOHANG` (1 on Linux and macOS). */
 #[os("posix")]
 fn child_exited_os(handle: int) -> int {
+    c_spawn_tab_lock()
     let slot = handle - 1
     if slot < 0 || slot >= spawned.len || spawned[slot] == i64(0) {
+        c_spawn_tab_unlock()
         return -1
     }
+    let id = spawned[slot]
+    c_spawn_tab_unlock()
     let mut st = []i32 { 0 }
-    let r = c_waitpid(i32(spawned[slot]), st, 1)
+    let r = c_waitpid(i32(id), st, 1)
     if r < 0 {
         return -1
     }
@@ -779,11 +788,15 @@ fn child_exited_os(handle: int) -> int {
 /** *Windows: `WaitForSingleObject` with no wait (`WAIT_OBJECT_0` is 0). */
 #[os("windows")]
 fn child_exited_os(handle: int) -> int {
+    c_spawn_tab_lock()
     let slot = handle - 1
     if slot < 0 || slot >= spawned.len || spawned[slot] == i64(0) {
+        c_spawn_tab_unlock()
         return -1
     }
-    return c_wait_zero(spawned[slot])
+    let id = spawned[slot]
+    c_spawn_tab_unlock()
+    return c_wait_zero(id)
 }
 
 /** *No processes on wasm. */
@@ -800,7 +813,35 @@ fn c_wait_zero(h: i64) -> i32 {}
 /** *The spawn table: a child's pid (posix) or process handle (Windows) per */
 /** *slot, `0` for a free one. A handle is its slot plus one, so it is a */
 /** *small int on every platform. Filled to 256 slots on the first `spawn`. */
+/** *The table lock orders workers against each other and the main thread */
+/** *(T3): held across every slot read and write, like `std:thread`'s table. */
 let mut spawned: []i64 = []i64 {}
+
+/** *The table lock, straight from pthread: held across every spawn-table */
+/** *read and write, so two workers starting children at once race nothing. */
+/** *The lock itself lives in C (`loam_spawn_tab_mtx`, beside the channel */
+/** *table's): a Loam list has one owner, so two threads cannot both hold one */
+/** *as the lock. Zero-arg `#[c]` fns, so no Loam value crosses. */
+#[os("posix", "windows")]
+#[c("loam_spawn_tab_lock")]
+fn c_spawn_tab_lock() -> i32 {}
+
+/** *Release the table lock. */
+#[os("posix", "windows")]
+#[c("loam_spawn_tab_unlock")]
+fn c_spawn_tab_unlock() -> i32 {}
+
+/** *No locks on wasm: single-threaded, so lock and unlock are no-ops. */
+#[os("wasm")]
+fn c_spawn_tab_lock() -> i32 {
+    return 0
+}
+
+/** *No locks on wasm. */
+#[os("wasm")]
+fn c_spawn_tab_unlock() -> i32 {
+    return 0
+}
 
 /** *The most children alive at once. */
 const SPAWN_MAX: int = 256
@@ -814,6 +855,7 @@ fn spawn_os(argv: &[]string) -> int {
     if n <= 0 {
         return -1
     }
+    c_spawn_tab_lock()
     if spawned.len == 0 {
         for i in 0..SPAWN_MAX {
             push(spawned, i64(0))
@@ -827,13 +869,16 @@ fn spawn_os(argv: &[]string) -> int {
         }
     }
     if slot < 0 {
+        c_spawn_tab_unlock()
         return -1
     }
     let id = start_argv(argv, &[]i64 {})
     if id == i64(0) {
+        c_spawn_tab_unlock()
         return -1
     }
     spawned[slot] = id
+    c_spawn_tab_unlock()
     return slot + 1
 }
 
@@ -871,12 +916,15 @@ fn spawn_os(argv: &[]string) -> int {
 /** *once, whatever the outcome. */
 #[os("posix", "windows")]
 fn wait_os(handle: int) -> int {
+    c_spawn_tab_lock()
     let slot = handle - 1
     if slot < 0 || slot >= spawned.len || spawned[slot] == i64(0) {
+        c_spawn_tab_unlock()
         return -1
     }
     let id = spawned[slot]
     spawned[slot] = i64(0)
+    c_spawn_tab_unlock()
     return wait_child(id)
 }
 

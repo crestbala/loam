@@ -2,10 +2,11 @@ import "std:thread"
 import "std:sys"
 import "std:fmt"
 
-// The C seam (sys, net, zeus platform, ...) touches shared process state.
-// Workers may only call the pure helpers (fmt writes, string conversion,
-// clock/sleep) and the channel ops. sys.exit must be rejected.
-
+// The C seam (net, zeus platform, the `sys` hooks that keep main-thread
+// state) touches shared process state. Workers may only call the pure
+// helpers (fmt writes, string conversion, clock/sleep), the file/process
+// `sys` hooks (`read`, `write_bytes`, `stamp`, `spawn` / `wait` / `run`)
+// and the channel ops. sys.exit must be rejected, as must `exec` and argv.
 fn worker() {
     sys.exit(0)
 }

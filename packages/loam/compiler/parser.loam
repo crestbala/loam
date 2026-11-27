@@ -2348,6 +2348,7 @@ fn parse_program(p: &mut Parser) -> int {
         let mut st_bits = 0
         let mut is_test = false
         let mut is_server = false
+        let mut is_tls = false
         let mut c_sym = ""
         let mut has_c_sym = false
         // A variadic binding's fixed parameter count, plus one; 0 if not.
@@ -2395,6 +2396,8 @@ fn parse_program(p: &mut Parser) -> int {
                 st_bits = ST_MUST_CHECK
             } else if attr == "no_send" {
                 st_bits = ST_NO_SEND
+            } else if attr == "thread_local" {
+                is_tls = true
             } else if attr == "c" {
                 consume(p, Tok.Lparen, "expected ( after #[c")
                 if !eat(p, Tok.String) {
@@ -2475,6 +2478,11 @@ fn parse_program(p: &mut Parser) -> int {
             }
             if st_bits == ST_NO_SEND && !check(p, Tok.Struct) {
                 error(p, "#[no_send] can only be applied to a struct")
+                attr_failed = true
+                break
+            }
+            if is_tls && !check(p, Tok.Let) {
+                error(p, "#[thread_local] can only be applied to a module-level `let`")
                 attr_failed = true
                 break
             }
@@ -2584,9 +2592,16 @@ fn parse_program(p: &mut Parser) -> int {
             break
         }
         if eat(p, Tok.Let) || eat(p, Tok.Const) {
+            if is_tls && p.prev.kind == Tok.Const {
+                error(p, "#[thread_local] can only be applied to a `let`, not a `const`")
+                break
+            }
             let v = parse_let(p)
             if !bad(p, v) {
                 set_doc(p, v, doc)
+                if is_tls {
+                    ast.INFO[v].marks = ast.INFO[v].marks | ast.M_THREAD_LOCAL
+                }
             }
             let before = kids.len
             push_stmt(p, &mut kids, v)

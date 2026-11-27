@@ -25,6 +25,14 @@ moved into codegen's `thread` group):
   module global or call the C seam, except a pure allowlist (string
   plumbing, the clock, sleep, the channel ops). This is the proof that there
   are no data races: shared mutable state is unreachable from a worker.
+- A worker can do file and process I/O (T3): `sys.read` / `write_bytes` /
+  `stamp`, `sys.spawn` / `wait` / `run` (`run_output` stays main-thread:
+  its pipe and fd-swap C is off the allowlist). Per-call state is
+  thread-local (`#[thread_local]` `sys.last_error`, `sys.last_status`), and
+  the spawn table has its own C lock (`loam_spawn_tab_mtx`, held across
+  every table read and write in `std/sys.loam`). `compile_pass/thread_io`
+  proves it: the worker reads, stamps, spawns a child and waits, while the
+  main thread's error stays empty.
 - A `string` has one owner and no refcount. It is Send because it moves: a send
   or a capture hands its buffer over. A `[]T` of Send is Send the same way
   (T2): the buffer goes over whole and the sender's copy is left empty.
@@ -36,10 +44,11 @@ moved into codegen's `thread` group):
 - Bulk data crosses threads by move. A `[]T` of Send goes over whole: a worker
   gets the buffer, and the sender's copy is left empty (rule 3 below holds it —
   a use after the move is refused).
-- A worker cannot do I/O. Every `sys.*` call is off the allowlist (some of
-  its hooks keep global state, such as `sys.io_error` and the spawn table),
-  so a file read, a process run or a socket happens only on the main thread.
-  The HTTP server is one thread.
+- A worker can do file and process I/O (T3): `read`, `write_bytes`,
+  `stamp`, `spawn` / `wait` / `run`. Still main-thread only: argv/env
+  (`sys.arg`, `sys.env`), the shell (`sys.exec`), `run_output` (pipe and
+  fd-swap C), stdin (`read_line`, `read_stdin`), `watch_*`, sockets, and the
+  HTTP server (one thread; multi-core is T4's process-per-worker).
 - There is no join and no thread handle. A caller learns a worker is done
   only from a message, or from `thread.running()` for all workers at once.
 - ThreadSanitizer checks the runtime's thread code on every `nob test`
@@ -75,11 +84,15 @@ moved into codegen's `thread` group):
       Test: `compile_pass/thread_vec_move.loam` (channel round trip, struct
       holding a vec, capture move), plus `compile_fail` cases for a use after
       the move and for a non-Send element (`[]fn`).
-- [ ] **T3. I/O on workers.** Make the per-call state of the `sys` hooks
-      thread-local (`sys.io_error`, `exec_status`) and give the spawn table
-      its own lock. Then allow, hook by hook, the ones that touch no other
-      shared state: `read`, `write_bytes`, `stamp`, `run`, `spawn` / `wait`.
-      Each hook added to the allowlist gets a T1 stress case.
+- [x] **T3. I/O on workers.** `#[thread_local]` per-call state
+      (`sys.last_error`, `sys.last_status`) and a locked spawn table
+      (`loam_spawn_tab_mtx`, every `spawned` read/write under it); then the
+      hooks that touch no other shared state, one by one: `read`,
+      `write_bytes`, `stamp`, `spawn` / `wait` / `run` (`run_output` stays
+      main-thread: its pipe/fd-swap C is not allowlisted). Proven by
+      `compile_pass/thread_io` (read, stamp, missing-file error isolation,
+      spawn + wait, bad-handle `-1`) plus `nob thread_tsan` covering the new
+      channel path; `sys.exec` / argv / env stay rejected from workers.
 - [x] **T4. A multi-core HTTP server**, without new language surface: done.
       `net.tcp_listen_reuse_on` binds with `SO_REUSEPORT` (Windows: the plain
       listener; wasm: `-1`), and `http.listen_workers(app, port, n)` runs the
