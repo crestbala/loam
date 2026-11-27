@@ -1,0 +1,70 @@
+// T3: a worker does file and process I/O. `read`/`write_bytes`/`stamp`
+// touch no shared state; `last_error` is per-thread (the worker's missing
+// file must not disturb the main thread's error); the spawn table has its
+// own lock. Each hook here is on the worker allowlist.
+import "std:async"
+import "std:buf"
+import "std:fmt"
+import "std:sys"
+import "std:thread"
+
+fn must(ok: bool, what: &string) {
+    if !ok {
+        fmt.println("FAIL", what)
+        sys.exit(1)
+    }
+}
+
+fn main() {
+    if sys.target() == "wasm" {
+        return
+    }
+    // A spawned child re-enters `main`: reply at once (the parent waits on
+    // the channel, not on the child); a bad handle waits like one that
+    // exited nonzero.
+    if sys.argc() > 1 && sys.arg(1) == "worker-child" {
+        return
+    }
+    if sys.argc() > 1 && sys.arg(1) == "bad-handle" {
+        sys.exit(if sys.wait(9999) == -1 { 0 } else { 1 })
+    }
+    let dir = sys.env("TMPDIR")
+    let base = if dir.len > 0 { dir } else { "/tmp" }
+    let path = "{{base}}/loam_t3_worker.txt"
+    let mut wb = []u8 {}
+    buf.push_str(&mut wb, "from main")
+    must(sys.write_bytes(path, wb) == 0, "main writes")
+
+    // The worker reads, writes, stamps, spawns, and reports back.
+    // Its missing-file read sets only ITS `last_error`. The program path is
+    // captured outside: workers must not read argv (main-thread state).
+    let out = thread.chan(4, "")
+    let self = sys.arg(0)
+    let self2 = "{{self}}"
+    thread.spawn(|| {
+        let body = sys.read(path).unwrap_or("NOREAD")
+        let st = sys.stamp(path)
+        let missing = sys.read("/no/such/loam_t3_file").unwrap_or("MISS:{{sys.io_error()}}")
+        let h = sys.spawn(&[]string { "{{self2}}", "worker-child" })
+        let code = if h > 0 { sys.wait(h) } else { 0 - 999 }
+        out.send(body)
+        out.send(if st.len > 0 { "stamped" } else { "nostamp" })
+        out.send(missing)
+        out.send("code={{code}}")
+    })
+    // Meanwhile the main thread's error stays empty: nothing failed here.
+    must(sys.io_error() == "", "main error untouched before join")
+    while thread.running() != 0 {
+        async.sleep(1)
+    }
+    must(out.ready() == 4, "four answers")
+    must(out.try_recv() == "from main", "worker read the file")
+    must(out.try_recv() == "stamped", "worker stamped it")
+    let miss = out.try_recv()
+    must(miss.len > 5, "worker saw its own error")
+    let code_line = out.try_recv()
+    must(code_line.len > 5, "worker waited: {{code_line}}")
+    must(sys.io_error() == "", "main error still untouched")
+    // A bad handle waits as `-1`, on the main thread too.
+    must(sys.run(&[]string { "{{self}}", "bad-handle" }) == 0, "bad handle waits -1")
+}

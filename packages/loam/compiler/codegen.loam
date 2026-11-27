@@ -1832,6 +1832,8 @@ let RT_VERB_NAMES: []string = []string {
     "loam_async_wasm_sleep",
     "loam_ch_tab_lock",
     "loam_ch_tab_unlock",
+    "loam_spawn_tab_lock",
+    "loam_spawn_tab_unlock",
     "loam_ch_block_alloc",
     "loam_ch_do_send",
     "loam_ch_do_try_send",
@@ -1849,7 +1851,7 @@ let RT_VERB_NAMES: []string = []string {
 }
 
 /** *`RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`. */
-let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7, 21, 21 }
+let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7, 21, 21 }
 const RT_VERB_GROUPS: int = 22
 
 let mut RT_GROUP_USED: []bool = []bool {}
@@ -2431,6 +2433,7 @@ fn rt_verb_def(gi: int) {
             w("LOAM_RT_STATE int64_t loam_thread_live;          /* detached workers still running */\n")
             w("LOAM_RT_STATE pthread_mutex_t loam_thread_mtx LOAM_RT_INIT(PTHREAD_MUTEX_INITIALIZER);\n")
             w("LOAM_RT_STATE pthread_mutex_t loam_ch_tab_mtx LOAM_RT_INIT(PTHREAD_MUTEX_INITIALIZER);\n")
+            w("LOAM_RT_STATE pthread_mutex_t loam_spawn_tab_mtx LOAM_RT_INIT(PTHREAD_MUTEX_INITIALIZER);\n")
             w("\n")
             w("/* The table lock for `std:thread`'s Loam id table: held across every table\n")
             w("   read and write there, so a worker fetching a cookie races nothing. Plain\n")
@@ -2444,6 +2447,20 @@ fn rt_verb_def(gi: int) {
             w("}\n")
             w("int loam_ch_tab_unlock(void) {\n")
             w("    return pthread_mutex_unlock(&loam_ch_tab_mtx);\n")
+            w("}\n")
+            w("#endif\n")
+            w("\n")
+            w("/* The table lock for `std:sys`'s spawn table (T3): held across every\n")
+            w("   slot read and write, so two workers starting children at once race\n")
+            w("   nothing. Plain C functions, like the channel table's. */\n")
+            w("int loam_spawn_tab_lock(void);\n")
+            w("int loam_spawn_tab_unlock(void);\n")
+            w("#ifdef LOAM_RT_DEFINE_JMP\n")
+            w("int loam_spawn_tab_lock(void) {\n")
+            w("    return pthread_mutex_lock(&loam_spawn_tab_mtx);\n")
+            w("}\n")
+            w("int loam_spawn_tab_unlock(void) {\n")
+            w("    return pthread_mutex_unlock(&loam_spawn_tab_mtx);\n")
             w("}\n")
             w("#endif\n")
             w("\n")
@@ -5651,12 +5668,19 @@ fn emit_c() {
         // folds it where it is read (a `const STRIDE: int = 11` stays 11 in
         // index math instead of a load and a checked multiply by a variable).
         let ro = if gvar_folds(gv) { "const " } else { "" }
+        let tls = if (ast.INFO[gv].marks & ast.M_THREAD_LOCAL) != 0 { 1 } else { 0 }
         if SHARD {
             w("extern {{ro}}")
+            if tls != 0 {
+                w("_Thread_local ")
+            }
             var_decl(ast.NODES[gv].ty, typecheck.GVARS[i].cname)
             w(";\n#ifdef LOAM_SHARD_DEFS\n")
         }
         w(ro)
+        if tls != 0 {
+            w("#ifdef _WIN32\n__declspec(thread)\n#else\n_Thread_local\n#endif\n")
+        }
         var_decl(ast.NODES[gv].ty, typecheck.GVARS[i].cname)
         if ir.static_data(init) {
             w(" = ")
