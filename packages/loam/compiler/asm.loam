@@ -1,0 +1,511 @@
+// asm — host assembly emission for the Loam IR (arm64 macOS first,
+// `loamc --emit-asm`). One function per kept Loam fn, each with a
+// frame-pointer prologue/epilogue and one 8-byte stack slot per local
+// (`[x29, #-off]`); params arrive in x0.. and are spilled to their slots.
+// The file assembles with the system cc (`cc a.s -o a`). The C runtime
+// core (panic, alloc, strings, vecs, integer helpers) is still C: an
+// assembly-only program links it the way a C unit does, in a later slice.
+// Instructions outside the subset fail with the fn name, never silent
+// wrong code.
+//
+// Layout of the generated file:
+//   1. `.text`, one label per fn (`main` stays `_main` so `cc` finds the
+//      entry; every other fn is `_loam_<cname>`)
+//   2. (later) `.data` for string literals referenced by name
+//
+// v1 subset (what `nob integration asm_v1` proves: emit, assemble, run):
+//   ConstInt, ConstBool, Move, Bin (unchecked int add/sub/and/or/xor/shl/shr
+//   and int/bool eq/ne), Un (neg/mvn; `!` as cmp+cset), Cast (plain int
+//   widening/narrowing), Ret, Jmp, Br on an int/bool.
+// Everything else (Load/Store places, Call/CallVal, Clos, Panic, Bound,
+// checked arithmetic, strings, vecs, structs/arrays, Switch, globals)
+import "std:buf"
+import "std:fmt"
+import "std:sys"
+import "ast.loam"
+import "types.loam"
+import "lexer.loam"
+import "typecheck.loam"
+import "dce.loam"
+import "ir.loam"
+
+const NONE: int = -1
+const NO_TYPE: int = -1
+
+let mut OUT: []u8 = []u8 {}
+let mut SINK: string = ""
+
+// ARM64: argument registers x0..x7, result x0, FP x29, LR x30.
+// Every local occupies one 8-byte stack slot; FRAME_SLOT_BYTES is 8.
+const FRAME_SLOT_BYTES: int = 8
+
+// --- output ------------------------------------------------------------------------
+
+let mut SHARD: bool = false
+let mut TEST_MODE: bool = false
+
+fn w(s: &string) {
+    buf.push_str(&mut OUT, s)
+}
+
+fn wc(c: int) {
+    push(OUT, u8(c))
+}
+
+fn wi(n: int) {
+    buf.push_int(&mut OUT, n)
+}
+
+fn wl(n: i64) {
+    buf.push_i64(&mut OUT, n)
+}
+
+fn flush() {
+    if SINK.len == 0 && OUT.len > 0 {
+        fmt.write(buf.to_string(&OUT))
+        OUT = []u8 {}
+    }
+}
+
+fn fatal(msg: &string) {
+    OUT = []u8 {}
+    fmt.eprintln("loam: {{msg}}")
+    sys.exit(1)
+}
+
+// --- labels and sections -----------------------------------------------------------
+
+let mut LABEL_N: int = 0
+
+fn fresh_label(prefix: &string) -> string {
+    LABEL_N = LABEL_N + 1
+    return "{{prefix}}_l{{LABEL_N}}"
+}
+
+fn text_section() {
+    w(".section __TEXT,__text,regular,pure_instructions\n")
+}
+
+fn data_section() {
+    w(".section __DATA,__data\n")
+}
+
+fn global_label(name: &string) {
+    w(".globl {{name}}\n")
+}
+
+// macOS symbols are prefixed with `_`.
+fn sym(name: &string) -> string {
+    return "_loam_{{name}}"
+}
+
+// --- types -------------------------------------------------------------------------
+
+fn asm_bits(t: int) -> int {
+    let b = types.TYPES[t].bits
+    return if b != 0 { b } else { 64 }
+}
+
+// A type fits in one 8-byte slot and needs no indirect handling.
+fn asm_one_slot(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    let k = types.TYPES[t].kind
+    return k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.Ptr ||
+        k == TK.Box || k == TK.Proc || k == TK.String || k == TK.Void
+}
+
+// --- the fn being emitted ----------------------------------------------------------
+// --- the fn being emitted ----------------------------------------------------------
+
+let mut CF: int = NONE
+let mut CF_LOCALS: int = 0
+let mut CF_NLOCALS: int = 0
+let mut LV_OFFSET: []int = []int {}  // local id -> stack offset from x29
+
+fn slot_of(id: int) -> int {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len {
+        return 0
+    }
+    return LV_OFFSET[id]
+}
+
+// Emit a reference to local `id` as `[x29, #off]`.
+fn asm_local(id: int) -> string {
+    return "[x29, #{{slot_of(id)}}]"
+}
+
+fn enter_fn(f: int) {
+    CF = f
+    let fx = &ir.FNS[f]
+    CF_LOCALS = fx.locals
+    CF_NLOCALS = fx.nlocals
+    LV_OFFSET = []int {}
+    // Each local gets one 8-byte slot below the frame pointer (negative offset).
+    let mut off = -8
+    for l in 0..fx.nlocals {
+        push(LV_OFFSET, off)
+        off = off - FRAME_SLOT_BYTES
+    }
+}
+
+fn leave_fn() {
+    CF = NONE
+    CF_LOCALS = 0
+    CF_NLOCALS = 0
+    LV_OFFSET = []int {}
+}
+
+// Emit the prologue: stp x29, x30; mov x29, sp; sub sp, sp, #FRAME.
+fn prologue(f: int) {
+    let fx = &ir.FNS[f]
+    let frame = 16 + fx.nlocals * FRAME_SLOT_BYTES
+    let aligned = (frame + 15) / 16 * 16
+    w("    stp x29, x30, [sp, #-16]!\n")
+    w("    mov x29, sp\n")
+    if aligned > 16 {
+        w("    sub sp, sp, #{{aligned - 16}}\n")
+    }
+}
+
+fn epilogue(f: int) {
+    let fx = &ir.FNS[f]
+    let frame = 16 + fx.nlocals * FRAME_SLOT_BYTES
+    let aligned = (frame + 15) / 16 * 16
+    // Every Ret restores sp before returning (each return is its own epilogue).
+    if aligned > 16 {
+        w("    mov sp, x29\n")
+    }
+    w("    ldp x29, x30, [sp], #16\n")
+    w("    ret\n")
+}
+
+// --- operands --------------------------------------------------------------------------
+
+fn is_int_kind(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    return types.TYPES[t].kind == TK.Int
+}
+
+fn is_bool_kind(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    return types.TYPES[t].kind == TK.Bool
+}
+
+// The local's value register width: w (32-bit) or x (64-bit).
+fn local_reg_is_w(id: int) -> bool {
+    if CF == NONE || id < 0 { return false }
+    let t = ir.LOCALS[CF_LOCALS + id].ty
+    if t == NO_TYPE { return false }
+    let k = types.TYPES[t].kind
+    if k == TK.Bool { return true }
+    if k == TK.Int { return asm_bits(t) <= 32 }
+    return false
+}
+
+fn local_ty(id: int) -> int {
+    if CF == NONE || id < 0 || CF_LOCALS + id >= ir.LOCALS.len { return NO_TYPE }
+    return ir.LOCALS[CF_LOCALS + id].ty
+}
+
+// movz/movk the 64-bit immediate into w0/x0.
+fn emit_imm64(v: i64, is32: bool) {
+    let u = v
+    let h0 = u & i64(65535)
+    let h1 = (u >> 16) & i64(65535)
+    let h2 = (u >> 32) & i64(65535)
+    let h3 = (u >> 48) & i64(65535)
+    if is32 {
+        w("    movz w0, #")
+        wl(h0 & i64(65535))
+        w("\n")
+        return
+    }
+    w("    movz x0, #")
+    wl(h0)
+    w("\n")
+    if h1 != i64(0) {
+        w("    movk x0, #")
+        wl(h1)
+        w(", lsl #16\n")
+    }
+    if h2 != i64(0) {
+        w("    movk x0, #")
+        wl(h2)
+        w(", lsl #32\n")
+    }
+    if h3 != i64(0) {
+        w("    movk x0, #")
+        wl(h3)
+        w(", lsl #48\n")
+    }
+}
+
+fn store_r0_to(id: int) {
+    if local_reg_is_w(id) {
+        w("    str w0, {{asm_local(id)}}\n")
+    } else {
+        w("    str x0, {{asm_local(id)}}\n")
+    }
+}
+
+fn load_to_r0(id: int) {
+    if local_reg_is_w(id) {
+        w("    ldr w0, {{asm_local(id)}}\n")
+    } else {
+        w("    ldr x0, {{asm_local(id)}}\n")
+    }
+}
+
+fn load_to_r1(id: int) {
+    if local_reg_is_w(id) {
+        w("    ldr w1, {{asm_local(id)}}\n")
+    } else {
+        w("    ldr x1, {{asm_local(id)}}\n")
+    }
+}
+
+// --- instructions ----------------------------------------------------------------------
+
+fn asm_binop(bop: int, is32: bool) -> string {
+    if bop == Tok.Plus { return if is32 { "add w0, w0, w1" } else { "add x0, x0, x1" } }
+    if bop == Tok.Minus { return if is32 { "sub w0, w0, w1" } else { "sub x0, x0, x1" } }
+    if bop == Tok.Amp { return if is32 { "and w0, w0, w1" } else { "and x0, x0, x1" } }
+    if bop == Tok.Pipe { return if is32 { "orr w0, w0, w1" } else { "orr x0, x0, x1" } }
+    if bop == Tok.Caret { return if is32 { "eor w0, w0, w1" } else { "eor x0, x0, x1" } }
+    if bop == Tok.Shl { return if is32 { "lsl w0, w0, w1" } else { "lsl x0, x0, x1" } }
+    if bop == Tok.Shr { return if is32 { "lsr w0, w0, w1" } else { "lsr x0, x0, x1" } }
+    return ""
+}
+
+// One IR instruction. Returns false when the op is outside the bounded subset.
+fn asm_inst(i: int) -> bool {
+    let x = &ir.INSTS[i]
+    let iop = x.op
+    if iop == Op.ConstInt {
+        emit_imm64(x.imm, local_reg_is_w(x.dst))
+        store_r0_to(x.dst)
+        return true
+    }
+    if iop == Op.ConstBool {
+        if local_reg_is_w(x.dst) {
+            w(if x.imm != i64(0) { "    mov w0, #1\n" } else { "    mov w0, #0\n" })
+        } else {
+            w(if x.imm != i64(0) { "    mov x0, #1\n" } else { "    mov x0, #0\n" })
+        }
+        store_r0_to(x.dst)
+        return true
+    }
+    if iop == Op.Move {
+        load_to_r0(x.a)
+        store_r0_to(x.dst)
+        return true
+    }
+    if iop == Op.Bin {
+        if (x.bits & ir.I_CHECKED) != 0 { return false }
+        let t = local_ty(x.dst)
+        if !(is_int_kind(t) || is_bool_kind(t)) { return false }
+        let is32 = if is_bool_kind(t) { true } else { asm_bits(t) <= 32 }
+        if x.binop == Tok.EqEq || x.binop == Tok.BangEq {
+            load_to_r0(x.a)
+            load_to_r1(x.b)
+            if is32 {
+                w("    cmp w0, w1\n")
+            } else {
+                w("    cmp x0, x1\n")
+            }
+            if x.binop == Tok.EqEq {
+                w("    cset w0, eq\n")
+            } else {
+                w("    cset w0, ne\n")
+            }
+            store_r0_to(x.dst)
+            return true
+        }
+        let line = asm_binop(x.binop, is32)
+        if line.len == 0 { return false }
+        load_to_r0(x.a)
+        load_to_r1(x.b)
+        w("    {{line}}\n")
+        store_r0_to(x.dst)
+        return true
+    }
+    if iop == Op.Un {
+        let t = local_ty(x.dst)
+        if !is_int_kind(t) { return false }
+        if (x.bits & ir.I_NO_TRAP) == 0 && (x.binop == Tok.Minus) { return false }
+        load_to_r0(x.a)
+        if x.binop == Tok.Minus {
+            w(if asm_bits(t) <= 32 { "    neg w0, w0\n" } else { "    neg x0, x0\n" })
+        } else if x.binop == Tok.Tilde {
+            w(if asm_bits(t) <= 32 { "    mvn w0, w0\n" } else { "    mvn x0, x0\n" })
+        } else if x.binop == Tok.Bang {
+            if local_reg_is_w(x.a) {
+                w("    cmp w0, #0\n")
+            } else {
+                w("    cmp x0, #0\n")
+            }
+            w("    cset w0, eq\n")
+        } else {
+            return false
+        }
+        store_r0_to(x.dst)
+        return true
+    }
+    if iop == Op.Cast {
+        if x.conv != 0 { return false }
+        let from = local_ty(x.a)
+        let to = local_ty(x.dst)
+        if !is_int_kind(from) || !is_int_kind(to) { return false }
+        load_to_r0(x.a)
+        let fb = asm_bits(from)
+        let tb = asm_bits(to)
+        if fb == tb {
+            // same width: value already in place
+        } else if fb < 32 && tb >= 32 {
+            w("    sxtw x0, w0\n")
+            if tb == 32 {
+                w("    mov w0, w0\n")
+            }
+        } else if fb == 32 && tb == 64 {
+            w("    sxtw x0, w0\n")
+        } else if fb == 64 && tb == 32 {
+            w("    mov w0, w0\n")
+        } else if fb < tb {
+            w("    sxtb x0, w0\n")
+        } else {
+            w("    mov w0, w0\n")
+        }
+        store_r0_to(x.dst)
+        return true
+    }
+    if iop == Op.Load || iop == Op.Store || iop == Op.Addr {
+        return false
+    }
+    if iop == Op.Call || iop == Op.CallVal || iop == Op.Panic || iop == Op.Bound || iop == Op.Alloc || iop == Op.Drop {
+        return false
+    }
+    return false
+}
+
+fn asm_block_label(f: int, b: int) -> string {
+    let fx = &ir.FNS[f]
+    return if fx.has_cname { "{{fx.cname}}_bb{{b}}" } else { "fn{{f}}_bb{{b}}" }
+}
+
+// One terminator. Br/Switch on anything but an int/bool local fails.
+fn asm_term(f: int, b: int) -> bool {
+    let blk = ir.BLOCKS[ir.FNS[f].blocks + b]
+    if blk.term == Term.Ret {
+        let v = blk.term_val
+        if v >= 0 {
+            load_to_r0(v)
+        } else {
+            w("    mov x0, #0\n")
+        }
+        epilogue(f)
+        return true
+    }
+    if blk.term == Term.Jmp {
+        w("    b {{asm_block_label(f, blk.succ0)}}\n")
+        return true
+    }
+    if blk.term == Term.Br {
+        let t = local_ty(blk.term_val)
+        if !(is_int_kind(t) || is_bool_kind(t)) { return false }
+        load_to_r0(blk.term_val)
+        let reg = if local_reg_is_w(blk.term_val) { "w0" } else { "x0" }
+        w("    cbz {{reg}}, {{asm_block_label(f, blk.succ1)}}\n")
+        w("    b {{asm_block_label(f, blk.succ0)}}\n")
+        return true
+    }
+    return false
+}
+
+fn asm_fn_name(f: int) -> string {
+    let fx = &ir.FNS[f]
+    if fx.has_cname { return "{{fx.cname}}" }
+    return "loam_fn{{f}}"
+}
+
+// The fn's body. False when an instruction or terminator is outside v1.
+fn asm_fn_body(f: int) -> bool {
+    let fx = &ir.FNS[f]
+    let b0 = fx.blocks
+    for b in 0..fx.nblocks {
+        w("{{asm_block_label(f, b)}}:\n")
+        let blk = ir.BLOCKS[b0 + b]
+        for k in 0..blk.count {
+            if !asm_inst(blk.first + k) { return false }
+        }
+        if !asm_term(f, b) { return false }
+    }
+    return true
+}
+
+fn asm_declare_fn(f: int) {
+    let name = asm_fn_name(f)
+    // Mach-O: private extern so helpers do not export; entry stays global.
+    if name == "main" {
+        w(".globl _main\n")
+        w("_main:\n")
+    } else {
+        w(".globl {{sym(name)}}\n")
+        w("{{sym(name)}}:\n")
+    }
+    prologue(f)
+    // Params arrive in x0..: spill them to their slots (params are the first locals).
+    let fx = &ir.FNS[f]
+    let nparams = fx.nparams
+    let spill = if nparams <= 8 { nparams } else { 8 }
+    for p in 0..spill {
+        let lo = &ir.LOCALS[fx.locals + p]
+        if (lo.flags & ir.L_PARAM) != 0 {
+            w("    str x{{p}}, {{asm_local(p)}}\n")
+        }
+    }
+    if !asm_fn_body(f) {
+        fatal("asm: '{{name}}' uses IR outside the v1 subset (see asm.loam header)")
+    }
+    leave_fn()
+}
+
+// --- entry ---------------------------------------------------------------------------
+
+fn is_trivial_main_candidate(f: int) -> bool {
+    let fx = &ir.FNS[f]
+    if !fx.lowered || !fx.is_main { return false }
+    if fx.nparams != 0 { return false }
+    return true
+}
+
+// Emit the whole program: one section, one symbol per fn.
+// Today only a trivial `fn main` (no params, int-only IR) assembles;
+// anything else fails with the fn name so the next slice knows what to add.
+fn emit_asm() {
+    if !dce.SKIP {
+        dce.run()
+    }
+    if !ir.LOWERED {
+        ir.lower_modules()
+    }
+    LABEL_N = 0
+    text_section()
+    w(".text\n")
+    let mut kept = 0
+    for f in 0..ir.FNS.len {
+        if !is_trivial_main_candidate(f) { continue }
+        kept = kept + 1
+        enter_fn(f)
+        asm_declare_fn(f)
+    }
+    if kept == 0 {
+        fatal("asm: v1 needs a trivial 'fn main' (no params, int-only IR)")
+    }
+    flush()
+    if SINK.len > 0 {
+        if sys.write_bytes(SINK, OUT) != 0 {
+            fatal("cannot write '{{SINK}}'")
+        }
+        OUT = []u8 {}
+    }
+}
