@@ -37,6 +37,7 @@ import "borrowck.loam"
 import "boundscheck.loam"
 import "ranges.loam"
 import "dce.loam"
+import "asm.loam"
 import "codegen.loam"
 import "loader.loam"
 import "dump.loam"
@@ -2014,7 +2015,7 @@ fn check(path: &string) -> bool {
 }
 
 fn usage() {
-    fmt.ewrite("usage: loam [build] [options] <file.loam>\n  build       compile (optional; same as omitting it)\n  test        compile a runner for every `#[test]` fn and run it\n  check       typecheck only: no codegen, no cc, no output file\n  -o PATH     output binary (or .c/.ir with --emit-c/--emit-ir)\n  --emit-c    emit C99 (gnu99) instead of a binary\n  --emit-ir   emit backend-neutral IR instead of a binary\n  --target native  desktop GUI: Cocoa on macOS, X11 on Linux (default)\n  --target wasm32  Canvas2D GUI .wasm (alias: wasm; needs clang wasm32).\n  --wasm-release  with wasm32: drop the file and line from panics\n  --wasm-split-input  with wasm32: keep symbol names, skip wasm-opt, and\n              write the C beside the output, for `zeli build` to split.\n                   This is the browser *canvas host*, not a CLI target:\n                   a future CLI/WASI build is a separate target.\n  --target ios     iOS Simulator .app (same Zeus paint as Cocoa; needs Xcode)\n  --target android Gradle + JNI Canvas host (needs Android SDK/NDK to build APK)\n  --run       compile and run (Simulator for --target=ios; gradle+adb for android)\n  --int64-compat  `int` = i64 and `float` = f64 (pre-Phase-10 behavior)\n  --ffi       list every C source, #[c] binding, C hook, dicey fn and dicey\n              block of a program, or of every file under a directory\n  --cost      print a cost report (fns, allocs, copies, traps, C bytes,\n              bytes per imported package) and stop\nDefault output: <source-dir>/build/<name> (.app on ios; Gradle tree on android)\n")
+    fmt.ewrite("usage: loam [build] [options] <file.loam>\n  build       compile (optional; same as omitting it)\n  test        compile a runner for every `#[test]` fn and run it\n  check       typecheck only: no codegen, no cc, no output file\n  -o PATH     output binary (or .c/.ir with --emit-c/--emit-ir)\n  --emit-c    emit C99 (gnu99) instead of a binary\n  --emit-ir   emit backend-neutral IR instead of a binary\n  --emit-asm  emit ARM64 assembly (macOS) instead of a binary (v1: trivial main)\n  --target native  desktop GUI: Cocoa on macOS, X11 on Linux (default)\n  --target wasm32  Canvas2D GUI .wasm (alias: wasm; needs clang wasm32).\n  --wasm-release  with wasm32: drop the file and line from panics\n  --wasm-split-input  with wasm32: keep symbol names, skip wasm-opt, and\n              write the C beside the output, for `zeli build` to split.\n                   This is the browser *canvas host*, not a CLI target:\n                   a future CLI/WASI build is a separate target.\n  --target ios     iOS Simulator .app (same Zeus paint as Cocoa; needs Xcode)\n  --target android Gradle + JNI Canvas host (needs Android SDK/NDK to build APK)\n  --run       compile and run (Simulator for --target=ios; gradle+adb for android)\n  --int64-compat  `int` = i64 and `float` = f64 (pre-Phase-10 behavior)\n  --ffi       list every C source, #[c] binding, C hook, dicey fn and dicey\n              block of a program, or of every file under a directory\n  --cost      print a cost report (fns, allocs, copies, traps, C bytes,\n              bytes per imported package) and stop\nDefault output: <source-dir>/build/<name> (.app on ios; Gradle tree on android)\n")
 }
 
 // --- main --------------------------------------------------------------------------
@@ -2028,6 +2029,7 @@ fn main() {
     let mut ffi_report = false
     let mut test_mode = false
     let mut emit_ir = false
+    let mut emit_asm = false
     let mut cost = false
     let mut target_wasm = false
     let mut target_ios = false
@@ -2070,6 +2072,8 @@ fn main() {
             run = true
         } else if a == "--emit-ir" {
             emit_ir = true
+        } else if a == "--emit-asm" {
+            emit_asm = true
         } else if a == "--wasm-release" {
             wasm_release = true
         } else if a == "--wasm-split-input" {
@@ -2104,7 +2108,7 @@ fn main() {
     // A build with `-o` whose inputs have not changed since the last one
     // reuses its output. `--emit-c` and `check` never use the cache.
     let mut key = ""
-    if out_path.len > 0 && !check_only && !cost && !emit_c && !target_ios && !target_android && !fresh_off() {
+    if out_path.len > 0 && !check_only && !cost && !emit_c && !emit_asm && !target_ios && !target_android && !fresh_off() {
         key = fresh_key(in_path)
         if fresh_match("{{out_path}}", key) {
             if show_time {
@@ -2185,6 +2189,31 @@ fn main() {
         }
         if bad {
             sys.exit(1)
+        }
+        return
+    }
+    // ARM64 assembly to `-o` or stdout (v1: trivial main only).
+    if emit_asm {
+        let astem = loader.stem_of(in_path)
+        let asrcdir = loader.parent_dir(in_path)
+        let apath = if out_path.len > 0 { "{{out_path}}" } else { "{{asrcdir}}/build/{{astem}}.s" }
+        if out_path.len == 0 {
+            asm.SINK = ""
+        } else {
+            if !ensure_parent_dir(out_path) {
+                fmt.eprintln("error: cannot create directory for output")
+                sys.exit(1)
+            }
+            asm.SINK = "{{apath}}"
+        }
+        dce.TEST_MODE = test_mode
+        asm.TEST_MODE = test_mode
+        asm.emit_asm()
+        if show_time {
+            fmt.eprintln("loam: codegen {{secs(async.now_ms() - t0)}}s")
+        }
+        if out_path.len > 0 {
+            fmt.println("loam: {{in_path}} -> {{out_path}}")
         }
         return
     }

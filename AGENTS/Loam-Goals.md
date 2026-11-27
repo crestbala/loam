@@ -171,5 +171,6 @@ One phase at a time. Commit it before starting the next. A box is checked only w
 ### Open
 
 - [ ] **Emit assembly.** The compiler emits C today. Emission becomes assembly or machine code. C remains only for optional external FFI.
+  v1 landed: `compiler/asm.loam` emits ARM64 macOS for a trivial `fn main` (`--emit-asm`, `nob integration asm_v1` assembles with `cc` and runs); everything outside the subset fails with the fn name. Next: calls, params/returns, locals of every scalar shape, then the runtime verbs.
 - [ ] **Zeus on Windows.** A Win64 host selected by `--target native` on Windows.
 - [ ] **Embedded.** A freestanding target: no libc, a static arena, panic as a trap hook, and a Cortex-M demo whose size is compared with C.
