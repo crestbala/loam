@@ -2258,8 +2258,8 @@ fn ig_server_split() {
     ok("server split (body excluded)")
 }
 
-/** *`--emit-asm` v2: a multi-fn program with a checked add lowers to ARM64 */
-/** *that `cc` assembles and runs (exit 42). A checked overflow traps. */
+/** *`--emit-asm` v3: multi-fn, struct fields, and switch lower to ARM64 */
+/** *that `cc` assembles and runs. A checked overflow traps. */
 fn ig_asm_v1() {
     mark("asm v1")
     if sys.os() != "macos" || sys.arch() != "aarch64" {
@@ -2315,7 +2315,28 @@ fn ig_asm_v1() {
         bad("asm v1 (run call: want exit 42, got {{sys.exec_status()}})", st)
         return
     }
-    ok("asm v1 (emit, assemble, run; call + checked add)")
+    let sprog = tmpf("asm_v3.loam")
+    let ss = tmpf("asm_v3.s")
+    let sbin = tmpf("asm_v3")
+    let slog = tmpf("asm_v3.log")
+    if sys.write_file(sprog, "struct Pair { a: int, b: int }\n\nfn pick(x: int) -> int {\n    switch x {\n        case 1:\n            return 10\n            break\n        case 2:\n            return 20\n            break\n        default:\n            return 30\n            break\n    }\n}\n\nfn main() -> int {\n    let mut p = Pair { a: 40, b: 2 }\n    p.a = p.a + p.b\n    return pick(2) + p.a\n}\n") != 0 {
+        bad("asm v1 (cannot stage struct/switch fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(sprog)}} -o {{shq(ss)}} >{{shq(slog)}} 2>&1") {
+        bad2("asm v1 (emit struct/switch)", slog, slog)
+        return
+    }
+    if !sh("cc {{shq(ss)}} -o {{shq(sbin)}} >{{shq(slog)}} 2>&1") {
+        bad2("asm v1 (cc assembles struct/switch)", slog, slog)
+        return
+    }
+    let sst = sys.exec("{{shq(sbin)}} >{{shq(slog)}} 2>&1")
+    if sys.exec_status() != 62 {
+        bad("asm v1 (run struct/switch: want exit 62, got {{sys.exec_status()}})", sst)
+        return
+    }
+    ok("asm v1 (emit, assemble, run; call + checked add + struct + switch)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
