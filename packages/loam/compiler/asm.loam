@@ -13,10 +13,12 @@
 //      entry; every other fn is `_<cname>`: IR cnames already carry `loam_`)
 //   2. (later) `.data` for string literals referenced by name
 //
-// v7 subset (what `nob integration asm_v1` proves: emit, assemble+link,
-// run): everything in v6, plus vec-typed locals (`{ptr, len, cap}` in
-// three slots), empty ArrayLit, Index load/store through the vec pointer,
-// `.len` loads, vec push/pop runtime calls, and vec Drop via free.
+// v9 subset (what `nob integration asm_v1` proves: emit, assemble+link,
+// run): everything in v8 (vecs, Index places, `.len`, push/pop, Drop,
+// ArrayLit incl. scalar-element literals, wide-frame x9 addressing),
+// plus integer Div/Mod (checked and proven-safe) and checked Mul via
+// smull/smulh + sign-extension compare, with C-exact trap semantics
+// (div-by-zero, MIN/-1, unsigned wraps).
 import "std:buf"
 import "std:conv"
 import "std:fmt"
@@ -184,6 +186,26 @@ fn frame_bytes(f: int) -> int {
     }
     let frame = 16 + n * FRAME_SLOT_BYTES
     return (frame + 15) / 16 * 16
+}
+
+fn asm_store_rx(reg: int, id: int, is32: bool) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len { return }
+    let off = slot_of(id)
+    if off >= -255 && off <= 255 {
+        if is32 {
+            w("    str w{{reg}}, {{asm_local(id)}}\n")
+        } else {
+            w("    str x{{reg}}, {{asm_local(id)}}\n")
+        }
+        return
+    }
+    emit_imm_to(9, i64(off), false)
+    w("    add x9, x29, x9\n")
+    if is32 {
+        w("    str w{{reg}}, [x9]\n")
+    } else {
+        w("    str x{{reg}}, [x9]\n")
+    }
 }
 
 // Slot store/load through x9 when the offset misses the ±255 unscaled
@@ -448,6 +470,11 @@ fn emit_imm_to(reg: int, v: i64, is32: bool) {
         w("    movz w{{reg}}, #")
         wl(h0 & i64(65535))
         w("\n")
+        if h1 != i64(0) {
+            w("    movk w{{reg}}, #")
+            wl(h1)
+            w(", lsl #16\n")
+        }
         return
     }
     w("    movz x{{reg}}, #")
@@ -961,20 +988,18 @@ fn asm_vec_drop(id: int) -> bool {
     if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
     if asm_elem_size(t) < 0 { return false }
     let base = slot_of(id)
+    // A fresh label: one local can be dropped on several paths in a fn.
+    let skip = fresh_label("vecdrop")
     w("    ldr x0, [x29, #{{base}}]\n")
-    w("    cbz x0, {{asm_drop_skip(id)}}\n")
+    w("    cbz x0, {{skip}}\n")
     asm_note_runtime("vec_drop")
     w("    bl _free\n")
-    w("{{asm_drop_skip(id)}}:\n")
+    w("{{skip}}:\n")
     w("    mov x0, #0\n")
     w("    str x0, [x29, #{{base}}]\n")
     w("    str x0, [x29, #{{base + 8}}]\n")
     w("    str x0, [x29, #{{base + 16}}]\n")
     return true
-}
-
-fn asm_drop_skip(id: int) -> string {
-    return "vecdrop{{id}}_skip"
 }
 
 // v7: the runtime prelude this file needs, as C. `loamc` compiles the
@@ -1052,6 +1077,106 @@ fn asm_binop(bop: int, is32: bool) -> string {
     if bop == Tok.Shl { return if is32 { "lsl w0, w0, w1" } else { "lsl x0, x0, x1" } }
     if bop == Tok.Shr { return if is32 { "lsr w0, w0, w1" } else { "lsr x0, x0, x1" } }
     return ""
+}
+
+// Unchecked signed division / remainder, operands already in w0/w1 (c32)
+// or x0/x1. Only emitted when ranges proved the divisor safe (divisor
+// nonzero, and not MIN / -1 for signed), so no checks here.
+fn asm_plain_divmod(op: int, c32: bool, uns: bool) -> string {
+    let is_div = op == Tok.Slash
+    if uns {
+        if c32 {
+            return if is_div { "udiv w0, w0, w1" } else { "udiv w2, w0, w1\n    msub w0, w2, w1, w0" }
+        }
+        return if is_div { "udiv x0, x0, x1" } else { "udiv x2, x0, x1\n    msub x0, x2, x1, x0" }
+    }
+    if c32 {
+        return if is_div { "sdiv w0, w0, w1" } else { "sdiv w2, w0, w1\n    msub w0, w2, w1, w0" }
+    }
+    return if is_div { "sdiv x0, x0, x1" } else { "sdiv x2, x0, x1\n    msub x0, x2, x1, x0" }
+}
+
+// Signed overflow-detecting multiply, operands already in w0/w1 (c32) or
+// x0/x1. Result lands in w0/x0; overflow branches to the fn trap pad.
+// Matches the C backend: only signed traps (unsigned wraps elsewhere).
+fn asm_checked_mul(f: int, c32: bool, uns: bool) -> bool {
+    if uns {
+        return false
+    }
+    if c32 {
+        // 32x32 -> 64 exact product in x2; trap unless the high word is
+        // the sign extension of the low word (i.e. high == low >> 31).
+        w("    smull x2, w0, w1\n")
+        w("    cmp w2, w0, asr #31\n")
+        w("    b.ne {{asm_trap_of(f)}}\n")
+        w("    mul w0, w0, w1\n")
+        return true
+    }
+    // 64x64 -> 128: high word in x2 via smulh. Overflow iff the high word
+    // is not the sign extension of the low word's top bit.
+    w("    smulh x2, x0, x1\n")
+    w("    mul x0, x0, x1\n")
+    w("    cmp x2, x0, asr #63\n")
+    w("    b.ne {{asm_trap_of(f)}}\n")
+    return true
+}
+
+// Checked division / remainder, operands already in w0/w1 (c32) or x0/x1.
+// Semantics match the C backend exactly:
+//   signed:   b == 0 -> trap; MIN / -1 -> trap for div, yields 0 for mod.
+//   unsigned: b == 0 -> trap, nothing else.
+// Emits straight-line code with two forward branches; result in w0/x0.
+fn asm_checked_divmod(f: int, op: int, c32: bool, uns: bool) -> bool {
+    let is_div = op == Tok.Slash
+    if uns {
+        if c32 {
+            w("    cbz w1, {{asm_trap_of(f)}}\n")
+            w(if is_div { "    udiv w0, w0, w1\n" } else { "    udiv w2, w0, w1\n    msub w0, w2, w1, w0\n" })
+        } else {
+            w("    cbz x1, {{asm_trap_of(f)}}\n")
+            w(if is_div { "    udiv x0, x0, x1\n" } else { "    udiv x2, x0, x1\n    msub x0, x2, x1, x0\n" })
+        }
+        return true
+    }
+    // Signed: check b == 0 first, then the MIN / -1 corner.
+    if c32 {
+        w("    cbz w1, {{asm_trap_of(f)}}\n")
+        // MIN is 0x80000000 (1 shifted left 31); compare without
+        // clobbering w0/w1: use w2.
+        w("    mov w2, #1\n")
+        w("    lsl w2, w2, #31\n")
+        w("    cmp w0, w2\n")
+        w("    b.ne 1f\n")
+        w("    cmn w1, #1\n")
+        if is_div {
+            w("    b.eq {{asm_trap_of(f)}}\n")
+        } else {
+            w("    b.ne 1f\n")
+            w("    mov w0, #0\n")
+            w("    b 2f\n")
+        }
+        w("1:\n")
+        w(if is_div { "    sdiv w0, w0, w1\n" } else { "    sdiv w2, w0, w1\n    msub w0, w2, w1, w0\n" })
+        w("2:\n")
+        return true
+    }
+    w("    cbz x1, {{asm_trap_of(f)}}\n")
+    w("    mov x2, #1\n")
+    w("    lsl x2, x2, #63\n")
+    w("    cmp x0, x2\n")
+    w("    b.ne 1f\n")
+    w("    cmn x1, #1\n")
+    if is_div {
+        w("    b.eq {{asm_trap_of(f)}}\n")
+    } else {
+        w("    b.ne 1f\n")
+        w("    mov x0, #0\n")
+        w("    b 2f\n")
+    }
+    w("1:\n")
+    w(if is_div { "    sdiv x0, x0, x1\n" } else { "    sdiv x2, x0, x1\n    msub x0, x2, x1, x0\n" })
+    w("2:\n")
+    return true
 }
 
 // String literal table: deduped bytes in `.data`, one label each.
@@ -1269,7 +1394,7 @@ fn asm_inst(f: int, i: int) -> bool {
             return true
         }
         let checked = (x.bits & ir.I_CHECKED) != 0
-        if checked && x.binop != Tok.Plus && x.binop != Tok.Minus { return false }
+        if checked && x.binop != Tok.Plus && x.binop != Tok.Minus && x.binop != Tok.Star && x.binop != Tok.Slash && x.binop != Tok.Percent { return false }
         let t = local_ty(x.dst)
         if !(is_int_kind(t) || is_bool_kind(t)) { return false }
         let is32 = if is_bool_kind(t) { true } else { asm_bits(t) <= 32 }
@@ -1301,19 +1426,52 @@ fn asm_inst(f: int, i: int) -> bool {
             let t2 = local_ty(x.dst)
             if !is_int_kind(t2) { return false }
             let c32 = asm_bits(t2) <= 32
+            let uns = types.TYPES[t2].is_unsigned != 0
+            if x.binop == Tok.Star && uns {
+                // Unsigned multiply wraps (C backend: only signed traps).
+                return false
+            }
             load_to_r0(x.a)
             load_to_r1(x.b)
             if x.binop == Tok.Plus {
                 w(if c32 { "    adds w0, w0, w1\n" } else { "    adds x0, x0, x1\n" })
-            } else {
+                w("    b.vs {{asm_trap_of(f)}}\n")
+                store_r0_to(x.dst)
+                return true
+            } else if x.binop == Tok.Minus {
                 w(if c32 { "    subs w0, w0, w1\n" } else { "    subs x0, x0, x1\n" })
+                w("    b.vs {{asm_trap_of(f)}}\n")
+                store_r0_to(x.dst)
+                return true
+            } else if x.binop == Tok.Star {
+                if !asm_checked_mul(f, c32, uns) { return false }
+                store_r0_to(x.dst)
+                return true
+            } else if x.binop == Tok.Slash || x.binop == Tok.Percent {
+                if !asm_checked_divmod(f, x.binop, c32, uns) { return false }
+                store_r0_to(x.dst)
+                return true
             }
-            w("    b.vs {{asm_trap_of(f)}}\n")
-            store_r0_to(x.dst)
-            return true
+            return false
         }
         let line = asm_binop(x.binop, is32)
-        if line.len == 0 { return false }
+        if line.len == 0 {
+            // Proven-safe div/mod (ranges cleared I_CHECKED): plain sdiv /
+            // msub with no checks. Unsigned always lands here (never traps).
+            if x.binop == Tok.Slash || x.binop == Tok.Percent {
+                let t3 = local_ty(x.dst)
+                if !is_int_kind(t3) { return false }
+                let u3 = types.TYPES[t3].is_unsigned != 0
+                let w3 = asm_bits(t3) <= 32
+                let ln = asm_plain_divmod(x.binop, w3, u3)
+                load_to_r0(x.a)
+                load_to_r1(x.b)
+                w("    {{ln}}\n")
+                store_r0_to(x.dst)
+                return true
+            }
+            return false
+        }
         load_to_r0(x.a)
         load_to_r1(x.b)
         w("    {{line}}\n")
@@ -1621,18 +1779,20 @@ fn asm_fn_body(f: int) -> bool {
     let b0 = fx.blocks
     for b in 0..fx.nblocks {
         if b0 + b < 0 || b0 + b >= ir.BLOCKS.len { return false }
-        // Debug aid: label which block fails while v7 is being built.
-        if !asm_block_ok(f, b) { fatal("asm: block {{b}} of main outside v7 (see asm.loam header)") }
+        // A fatal names the fn, so a coverage sweep can say what to build next.
+        let fname = asm_fn_name(f)
+        if !asm_block_ok(f, b) { fatal("asm: block {{b}} of '{{fname}}' outside the subset (see asm.loam header)") }
         w("{{asm_block_label(f, b)}}:\n")
         let blk = ir.BLOCKS[b0 + b]
         for k in 0..blk.count {
             if blk.first + k < 0 || blk.first + k >= ir.INSTS.len { return false }
             if !asm_inst(f, blk.first + k) {
-                fatal("asm: inst {{k}} of block {{b}} outside v7 (see asm.loam header)")
+                let op = ir.INSTS[blk.first + k].op
+                fatal("asm: inst {{k}} (op {{op}}) of block {{b}} in '{{fname}}' outside the subset (see asm.loam header)")
             }
         }
         if !asm_term(f, b) {
-            fatal("asm: term of block {{b}} outside v7 (see asm.loam header)")
+            fatal("asm: term of block {{b}} in '{{fname}}' outside the subset (see asm.loam header)")
         }
     }
     asm_trap_def(f)
@@ -1662,21 +1822,25 @@ fn asm_declare_fn_named(f: int, symname: string) {
     if ir.FNS[f].is_main {
         emit_main_init_calls(&MAIN_INITS)
     }
-    // Params arrive in x0..: spill them to their slots (params are the first locals).
-    // A string param is `{ptr,len}` in two slots (x{2p}, x{2p+1}).
-    // Locals whose type needs no slot (e.g. zero-size) are skipped.
-    // A fatal here reports the fn; a silent skip would miscompile.
+    // Params arrive in x0.. in binding order: _env first for closures,
+    // then the declared params. Globals are bound before params, so the
+    // k-th L_PARAM local (in local-id order) takes register xk — *not*
+    // local id k. A fatal here reports the fn; a silent skip would
+    // miscompile.
     let fx = &ir.FNS[f]
-    let nparams = fx.nparams
-    let spill = if nparams <= 8 { nparams } else { 8 }
-    for p in 0..spill {
-        if p < 0 || p >= LV_OFFSET.len || fx.locals + p >= ir.LOCALS.len {
-            fatal("asm: param {{p}} of '{{name}}' has no frame slot (see asm.loam header)")
+    let mut reg = 0
+    for l in 0..fx.nlocals {
+        if reg >= 8 { break }
+        if fx.locals + l >= ir.LOCALS.len {
+            fatal("asm: param of '{{name}}' has no frame slot (see asm.loam header)")
         }
-        let lo = &ir.LOCALS[fx.locals + p]
-        if (lo.flags & ir.L_PARAM) != 0 {
-            w("    str x{{p}}, {{asm_local(p)}}\n")
+        let lo = &ir.LOCALS[fx.locals + l]
+        if (lo.flags & ir.L_PARAM) == 0 { continue }
+        if l >= LV_OFFSET.len {
+            fatal("asm: param {{l}} of '{{name}}' has no frame slot (see asm.loam header)")
         }
+        asm_store_rx(reg, l, false)
+        reg = reg + 1
     }
     if !asm_fn_body(f) {
         fatal("asm: '{{name}}' uses IR outside the v7 subset (see asm.loam header)")
