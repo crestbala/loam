@@ -5958,6 +5958,9 @@ fn rt_prelude(uses: &string) -> string {
             VEC_POP = true
         } else if line == "vec_drop" {
             VEC_PUSH = true
+        } else if line == "fmt_write" || line == "fmt_ewrite" || line == "fmt_eq" {
+            // The writers and eq live in the fmt verb group (static inline in the prelude).
+            RT_GROUP_USED[0] = true
         }
     }
     let body = take(OUT)
@@ -5977,6 +5980,12 @@ fn rt_prelude(uses: &string) -> string {
             w("void loam_vec_push_ext(loam_vec *v, const void *elem, size_t esz, const char *f, int l) { loam_vec_push(v, elem, esz, f, l); }\n")
         } else if line == "vec_pop" {
             w("void loam_vec_pop_ext(loam_vec *v, void *out, size_t esz, const char *f, int l) { loam_vec_pop(v, out, esz, f, l); }\n")
+        } else if line == "fmt_write" {
+            w("void loam_fmt_write_ext(const loam_str *s) { loam_fmt_write(s); }\n")
+        } else if line == "fmt_ewrite" {
+            w("void loam_fmt_ewrite_ext(const loam_str *s) { loam_fmt_ewrite(s); }\n")
+        } else if line == "fmt_eq" {
+            w("bool loam_fmt_eq_ext(const loam_str *a, const loam_str *b) { return loam_fmt_eq(a, b); }\n")
         }
     }
     // Abort-only panic shims: vec grow/reserve panics through `loam_panic`,
