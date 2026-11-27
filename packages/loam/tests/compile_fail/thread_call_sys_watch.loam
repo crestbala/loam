@@ -1,0 +1,13 @@
+import "std:thread"
+import "std:sys"
+
+// `watch_*` keeps main-thread state (the kqueue slots and fd table), so it
+// stays off the worker allowlist: polling a watcher from a worker is
+// refused at the first seam call.
+
+fn main() {
+    let h = sys.watch_open()
+    thread.spawn(|| {
+        sys.watch_next(h, 0)
+    })
+}

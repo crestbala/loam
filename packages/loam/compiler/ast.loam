@@ -298,6 +298,9 @@ const M_EPRINTLN: int = 2048
 /** *On a module `let`: it is in typecheck's `GVARS` (static storage, never */
 /** *captured). A mark, so the test is one load, not a scan of every global. */
 const M_GLOBAL_VAR: int = 4096
+/** *On a module `let` (`#[thread_local]`): one copy per thread (`_Thread_local` */
+/** *in C). A worker may read and write it; the main thread's copy is untouched. */
+const M_THREAD_LOCAL: int = 8192
 /** *On a call rewritten from `recv.f(...)`: `kids[0]` is a call receiver the */
 /** *checker already typed. Checking it again would refill the default props */
 /** *of the receiver's own call, with no expected type left for their `none`s. */
