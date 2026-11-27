@@ -13,15 +13,10 @@
 //      entry; every other fn is `_<cname>`: IR cnames already carry `loam_`)
 //   2. (later) `.data` for string literals referenced by name
 //
-// v6 subset (what `nob integration asm_v1` proves: emit, assemble, run):
-//   ConstInt, ConstBool, ConstStr (deduped `.data` table), ConstFloat
-//   (`.double`/`.float` pool), Move, StructLit, Load/Store, Addr, Deref,
-//   int Bin (incl. lt/gt/le/ge) + checked add/sub (+ Panic/Bound; Bound is
-//   a real unsigned compare to the trap pad), float Bin/Un/Cast through
-//   s/d registers, scalar Drop as no-op, direct Loam-to-Loam Call plus
-//   `loam_*` runtime calls, Ret, Jmp, Br, Switch, globals + __init.
-// Everything else (CallVal, Clos, Alloc, owning Drop, vecs, strings at
-// runtime, Switch on non-int)
+// v7 subset (what `nob integration asm_v1` proves: emit, assemble+link,
+// run): everything in v6, plus vec-typed locals (`{ptr, len, cap}` in
+// three slots), empty ArrayLit, Index load/store through the vec pointer,
+// `.len` loads, vec push/pop runtime calls, and vec Drop via free.
 import "std:buf"
 import "std:conv"
 import "std:fmt"
@@ -137,13 +132,14 @@ fn slot_of(id: int) -> int {
     return LV_OFFSET[id]
 }
 
-// Frame bytes of a type: 8 per 8-byte slot (structs: one slot per int/bool
-// field; a string is `{ptr, len}` in two slots; anything else is outside v5).
+// Frame bytes of a type: 8 per 8-byte slot (structs recurse; a string is
+// `{ptr, len}`, a vec is `{ptr, len, cap}`; anything else is outside v7).
 fn asm_type_slots(t: int) -> int {
     if t == NO_TYPE { return 0 }
     let k = types.TYPES[t].kind
     if k == TK.Int || k == TK.Bool { return 1 }
     if k == TK.String { return 2 }
+    if k == TK.Vec { return 3 }
     if k == TK.Ptr { return 1 }
     if k == TK.Struct {
         let mut n = 0
@@ -153,6 +149,30 @@ fn asm_type_slots(t: int) -> int {
         return n
     }
     return 0
+}
+
+// Element size of a vec type (C's `sizeof(elem)`), or -1.
+fn asm_elem_size(t: int) -> int {
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return -1 }
+    return asm_scalar_size(types.TYPES[t].elem)
+}
+
+// Size of a scalar/stack type in bytes: 1/2/4/8 for ints, 1 for bool,
+// 4 for f32, 8 for f64 and pointers. -1 when not a plain scalar.
+fn asm_scalar_size(t: int) -> int {
+    if t == NO_TYPE { return -1 }
+    let k = types.TYPES[t].kind
+    if k == TK.Bool { return 1 }
+    if k == TK.Int {
+        let b = asm_bits(t)
+        if b <= 8 { return 1 }
+        if b <= 16 { return 2 }
+        if b <= 32 { return 4 }
+        return 8
+    }
+    if k == TK.Float { return if asm_bits(t) <= 32 { 4 } else { 8 } }
+    if k == TK.Ptr { return 8 }
+    return -1
 }
 
 fn frame_bytes(f: int) -> int {
@@ -172,21 +192,32 @@ fn asm_local(id: int) -> string {
 }
 
 fn enter_fn(f: int) {
+    if f < 0 || f >= ir.FNS.len {
+        CF = NONE
+        CF_LOCALS = 0
+        CF_NLOCALS = 0
+        LV_OFFSET = []int {}
+        LV_SIZE = []int {}
+        return
+    }
     CF = f
     let fx = &ir.FNS[f]
     CF_LOCALS = fx.locals
     CF_NLOCALS = fx.nlocals
     LV_OFFSET = []int {}
     LV_SIZE = []int {}
-    // One 8-byte slot per scalar; a struct of int/bool takes one slot per
-    // field in declaration order (matches the C layout for these).
+    // One 8-byte slot per scalar; multi-slot values (structs, strings,
+    // vecs) take one slot per word, laid out downward: the base slot is
+    // the *lowest* address (so base+k*8 hits C field k). A vec is
+    // `{ptr, len, cap}` at base, base+8, base+16.
     let mut off = -8
     for l in 0..fx.nlocals {
         let ns = asm_type_slots(ir.LOCALS[fx.locals + l].ty)
         let take = if ns > 0 { ns } else { 1 }
+        off = off - (take - 1) * FRAME_SLOT_BYTES
         push(LV_OFFSET, off)
         push(LV_SIZE, take * FRAME_SLOT_BYTES)
-        off = off - take * FRAME_SLOT_BYTES
+        off = off - FRAME_SLOT_BYTES
     }
 }
 
@@ -397,6 +428,9 @@ fn emit_imm_to(reg: int, v: i64, is32: bool) {
 }
 
 fn store_r0_to(id: int) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
+        return
+    }
     let g = global_of(id)
     if g != NONE {
         let t = ir.LOCALS[CF_LOCALS + id].ty
@@ -424,6 +458,9 @@ fn store_r0_to(id: int) {
 }
 
 fn load_to_r0(id: int) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
+        return
+    }
     let g = global_of(id)
     if g != NONE {
         if local_reg_is_w(id) {
@@ -445,6 +482,9 @@ fn load_to_r0(id: int) {
 }
 
 fn load_to_r1(id: int) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
+        return
+    }
     if local_reg_is_w(id) {
         w("    ldr w1, {{asm_local(id)}}\n")
     } else {
@@ -454,6 +494,9 @@ fn load_to_r1(id: int) {
 
 // Float in s0/d0 from a slot: f32 goes through s, f64 through d.
 fn fload_to_f0(id: int) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
+        return
+    }
     let t = local_ty(id)
     if is_f32(t) {
         w("    ldr s0, {{asm_local(id)}}\n")
@@ -463,6 +506,9 @@ fn fload_to_f0(id: int) {
 }
 
 fn fload_to_f1(id: int) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
+        return
+    }
     let t = local_ty(id)
     if is_f32(t) {
         w("    ldr s1, {{asm_local(id)}}\n")
@@ -472,6 +518,9 @@ fn fload_to_f1(id: int) {
 }
 
 fn fstore_f0_to(id: int) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
+        return
+    }
     let t = local_ty(id)
     if is_f32(t) {
         w("    str s0, {{asm_local(id)}}\n")
@@ -480,56 +529,104 @@ fn fstore_f0_to(id: int) {
     }
 }
 
-// Field byte offset of a struct place chain: only Local roots with int/bool
-// fields (one 8-byte slot each, declaration order). -1 when outside v3.
+// Field byte offset of a struct place chain, or of a vec's `.len`.
+// C layout is `{ptr, len, cap}` at increasing addresses; the frame
+// grows downward, so `.len` is 8 *above* the base slot.
+// Only Local roots; Index places are separate (`asm_place_index`).
 fn asm_place_offset(p: int) -> int {
-    if p == NONE { return -1 }
+    if p == NONE || p < 0 || p >= ir.PLACES.len { return -1 }
     let x = &ir.PLACES[p]
     if x.kind == PlaceKind.Local {
         return 0
     }
+    if x.kind == PlaceKind.Deref {
+        return 0
+    }
     if x.kind == PlaceKind.Field {
+        if x.base < 0 || x.base >= ir.PLACES.len { return -1 }
+        if x.field < 0 || x.field >= ir.TEXTS.len { return -1 }
         let base = asm_place_offset(x.base)
         if base < 0 || x.base == NONE { return -1 }
         let bt = ir.PLACES[x.base].ty
-        if bt == NO_TYPE || types.TYPES[bt].kind != TK.Struct { return -1 }
+        if bt == NO_TYPE { return -1 }
+        if types.TYPES[bt].kind == TK.Vec {
+            // `.len` only in v7 (`.ptr`/`.cap` are addresses, not scalars).
+            if ir.TEXTS[x.field] != "len" { return -1 }
+            return base + 8
+        }
+        if types.TYPES[bt].kind != TK.Struct { return -1 }
         let mut off = 0
         for i in 0..types.TYPES[bt].field_names.len {
             if i >= types.TYPES[bt].field_types.len { return -1 }
+            if x.field < 0 || x.field >= ir.TEXTS.len { return -1 }
             if types.TYPES[bt].field_names[i] == ir.TEXTS[x.field] {
                 let ft = types.TYPES[bt].field_types[i]
                 if asm_type_slots(ft) != 1 { return -1 }
                 return base + off
             }
             let fs = asm_type_slots(types.TYPES[bt].field_types[i])
-            if fs != 1 { return -1 }
-            off = off + 8
+            if fs < 1 { return -1 }
+            off = off + fs * 8
         }
         return -1
     }
     return -1
 }
 
+// An Index place over a vec: base local + index local + element size.
+// Only direct `v[i]` (Local base, int index) in v7.
+fn asm_place_index(p: int) -> int {
+    if p == NONE { return NONE }
+    if CF == NONE { return NONE }
+    if p < 0 || p >= ir.PLACES.len { return NONE }
+    let x = &ir.PLACES[p]
+    if x.kind != PlaceKind.Index { return NONE }
+    if x.base < 0 || x.base >= ir.PLACES.len { return NONE }
+    let r = asm_place_root(x.base)
+    if r == NONE { return NONE }
+    if r < 0 || CF_LOCALS + r >= ir.LOCALS.len { return NONE }
+    let rt = ir.LOCALS[CF_LOCALS + r].ty
+    if rt == NO_TYPE || types.TYPES[rt].kind != TK.Vec { return NONE }
+    let bt = ir.PLACES[x.base].ty
+    if bt == NO_TYPE || types.TYPES[bt].kind != TK.Vec { return NONE }
+    let esz = asm_elem_size(bt)
+    if esz < 0 { return NONE }
+    return p
+}
+
 // Root local of a place chain (the Local it bottoms out in), or NONE.
-// A Deref bottoms out in the pointer local it reads through.
+// A Deref bottoms out in the pointer local it reads through; an Index
+// over a vec bottoms out in the vec local its base names.
 fn asm_place_root(p: int) -> int {
+    if p < 0 || p >= ir.PLACES.len { return NONE }
     let mut q = p
-    while q != NONE && ir.PLACES[q].kind != PlaceKind.Local {
+    while q != NONE && q >= 0 && q < ir.PLACES.len && ir.PLACES[q].kind != PlaceKind.Local {
         if ir.PLACES[q].kind == PlaceKind.Deref {
             let b = ir.PLACES[q].base
-            if b == NONE || ir.PLACES[b].kind != PlaceKind.Local { return NONE }
+            if b == NONE || b < 0 || b >= ir.PLACES.len || ir.PLACES[b].kind != PlaceKind.Local { return NONE }
+            return ir.PLACES[b].local
+        }
+        if ir.PLACES[q].kind == PlaceKind.Index {
+            let b = ir.PLACES[q].base
+            if b == NONE || b < 0 || b >= ir.PLACES.len { return NONE }
+            if ir.PLACES[b].kind != PlaceKind.Local { return asm_place_root(b) }
             return ir.PLACES[b].local
         }
         q = ir.PLACES[q].base
     }
-    if q == NONE { return NONE }
+    if q == NONE || q < 0 || q >= ir.PLACES.len { return NONE }
     return ir.PLACES[q].local
 }
 
 // Load the place's scalar into w0/x0 (width by `is32`). Deref chains go
-// through the pointer held in the root slot. False outside v4.
+// through the pointer held in the root slot; Index places load the vec
+// base pointer then index by element size. False outside v7.
 fn asm_place_load(p: int, is32: bool) -> bool {
-    if p != NONE && ir.PLACES[p].kind == PlaceKind.Deref {
+    if p == NONE || p < 0 || p >= ir.PLACES.len { return false }
+    if ir.PLACES[p].kind == PlaceKind.Index {
+        return asm_index_load(p, is32)
+    }
+    if ir.PLACES[p].kind == PlaceKind.Deref {
         let r = asm_place_root(p)
         if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
         let roff = slot_of(r)
@@ -543,7 +640,8 @@ fn asm_place_load(p: int, is32: bool) -> bool {
     }
     let r = asm_place_root(p)
     let off = asm_place_offset(p)
-    if r == NONE || off < 0 || r < 0 || r >= LV_OFFSET.len { return false }
+    if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
+    if off != 0 && off != 8 { return false }
     let g = global_of(r)
     if g != NONE {
         if off != 0 { return false }
@@ -568,9 +666,13 @@ fn asm_place_load(p: int, is32: bool) -> bool {
 }
 
 // Store w0/x0 into the place. Deref chains go through the pointer in
-// the root slot. False outside v4.
+// the root slot; Index places store through the vec base pointer.
+// False outside v7.
 fn asm_place_store(p: int, is32: bool) -> bool {
-    if p != NONE && ir.PLACES[p].kind == PlaceKind.Deref {
+    if p != NONE && p >= 0 && p < ir.PLACES.len && ir.PLACES[p].kind == PlaceKind.Index {
+        return asm_index_store(p, is32)
+    }
+    if p != NONE && p >= 0 && p < ir.PLACES.len && ir.PLACES[p].kind == PlaceKind.Deref {
         let r = asm_place_root(p)
         if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
         let roff = slot_of(r)
@@ -585,7 +687,8 @@ fn asm_place_store(p: int, is32: bool) -> bool {
     }
     let r = asm_place_root(p)
     let off = asm_place_offset(p)
-    if r == NONE || off < 0 || r < 0 || r >= LV_OFFSET.len { return false }
+    if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
+    if off != 0 && off != 8 { return false }
     let g = global_of(r)
     if g != NONE {
         if off != 0 { return false }
@@ -608,6 +711,143 @@ fn asm_place_store(p: int, is32: bool) -> bool {
     }
     return true
 }
+
+// A vec local's slot offsets: `{ptr, len, cap}` in three slots. C layout
+// is `{ptr, len, cap}` at increasing addresses, so above the base.
+fn asm_vec_slots(r: int) -> bool {
+    if r < 0 || r >= LV_OFFSET.len { return false }
+    let t = local_ty(r)
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
+    return true
+}
+
+// `v[i]` address into x1: base ptr + scaled index. v7 only handles scalar
+// elements (1/2/4/8 bytes) with an int index local.
+fn asm_index_addr(p: int) -> bool {
+    if p < 0 || p >= ir.PLACES.len { return false }
+    let x = &ir.PLACES[p]
+    if CF == NONE { return false }
+    let r = asm_place_root(p)
+    if r == NONE { return false }
+    if r < 0 || CF_LOCALS + r >= ir.LOCALS.len { return false }
+    let rt = ir.LOCALS[CF_LOCALS + r].ty
+    if rt == NO_TYPE || types.TYPES[rt].kind != TK.Vec { return false }
+    if x.base < 0 || x.base >= ir.PLACES.len { return false }
+    let esz = asm_elem_size(ir.PLACES[x.base].ty)
+    if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+    let idx = ir.PLACES[p].index
+    if idx < 0 || CF == NONE || CF_LOCALS + idx >= ir.LOCALS.len { return false }
+    if !is_int_kind(local_ty(idx)) { return false }
+    // base ptr -> x1, index -> x0 (w for 32-bit, x for 64-bit).
+    let base = slot_of(r)
+    w("    ldr x1, [x29, #{{base}}]\n")
+    if local_reg_is_w(idx) {
+        w("    ldr w0, {{asm_local(idx)}}\n")
+    } else {
+        w("    ldr x0, {{asm_local(idx)}}\n")
+    }
+    if esz == 1 {
+        w("    add x1, x1, x0\n")
+    } else if esz == 2 {
+        w("    lsl x0, x0, #1\n")
+        w("    add x1, x1, x0\n")
+    } else if esz == 4 {
+        w("    lsl x0, x0, #2\n")
+        w("    add x1, x1, x0\n")
+    } else {
+        w("    lsl x0, x0, #3\n")
+        w("    add x1, x1, x0\n")
+    }
+    return true
+}
+
+fn asm_index_load(p: int, is32: bool) -> bool {
+    if !asm_index_addr(p) { return false }
+    if ir.PLACES[p].base < 0 || ir.PLACES[p].base >= ir.PLACES.len { return false }
+    let esz = asm_elem_size(ir.PLACES[ir.PLACES[p].base].ty)
+    if is32 {
+        if esz == 1 {
+            w("    ldrb w0, [x1]\n")
+        } else if esz == 2 {
+            w("    ldrh w0, [x1]\n")
+        } else {
+            w("    ldr w0, [x1]\n")
+        }
+    } else {
+        w("    ldr x0, [x1]\n")
+    }
+    return true
+}
+
+fn asm_index_store(p: int, is32: bool) -> bool {
+    // value is in w0/x0; move it aside while the address is computed.
+    if p < 0 || p >= ir.PLACES.len { return false }
+    if ir.PLACES[p].base < 0 || ir.PLACES[p].base >= ir.PLACES.len { return false }
+    if is32 {
+        w("    mov w2, w0\n")
+    } else {
+        w("    mov x2, x0\n")
+    }
+    if !asm_index_addr(p) { return false }
+    let esz = asm_elem_size(ir.PLACES[ir.PLACES[p].base].ty)
+    if is32 {
+        if esz == 1 {
+            w("    strb w2, [x1]\n")
+        } else if esz == 2 {
+            w("    strh w2, [x1]\n")
+        } else {
+            w("    str w2, [x1]\n")
+        }
+    } else {
+        w("    str x2, [x1]\n")
+    }
+    return true
+}
+
+// v7: drop a vec of plain scalars: `free(ptr)`, keep `{0,0,0}`.
+// Only scalar elements (no per-element release) reach here.
+fn asm_vec_drop(id: int) -> bool {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len { return false }
+    let t = local_ty(id)
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
+    if asm_elem_size(t) < 0 { return false }
+    let base = slot_of(id)
+    w("    ldr x0, [x29, #{{base}}]\n")
+    w("    cbz x0, {{asm_drop_skip(id)}}\n")
+    asm_note_runtime("vec_drop")
+    w("    bl _free\n")
+    w("{{asm_drop_skip(id)}}:\n")
+    w("    mov x0, #0\n")
+    w("    str x0, [x29, #{{base}}]\n")
+    w("    str x0, [x29, #{{base + 8}}]\n")
+    w("    str x0, [x29, #{{base + 16}}]\n")
+    return true
+}
+
+fn asm_drop_skip(id: int) -> string {
+    return "vecdrop{{id}}_skip"
+}
+
+// v7: the runtime prelude this file needs, as C. `loamc` compiles the
+// sibling `.c` and links both (see `asm_build` in loamc.loam), so the
+// assembly only proves the Loam logic: vec grow/push/pop/drop, strings,
+// the trap, and argc/argv.
+fn asm_runtime_uses() -> string {
+    let mut uses = ""
+    for i in 0..RT_CALLS.len {
+        uses = "{{uses}}{{RT_CALLS[i]}}\n"
+    }
+    return uses
+}
+
+fn asm_note_runtime(name: string) {
+    for i in 0..RT_CALLS.len {
+        if RT_CALLS[i] == name { return }
+    }
+    push(RT_CALLS, "{{name}}")
+}
+
+let mut RT_CALLS: []string = []string {}
 
 // --- addresses, deref, globals ---------------------------------------------------------
 // v4: `Addr` materializes a place's address into a pointer local (held in
@@ -769,7 +1009,7 @@ fn is_float_str(id: int) -> bool {
 }
 
 fn asm_str_lit(dst: int, text: int) -> bool {
-    if dst < 0 || dst >= LV_OFFSET.len { return false }
+    if CF == NONE || dst < 0 || dst >= LV_OFFSET.len || CF_LOCALS + dst >= ir.LOCALS.len { return false }
     let mut t = ""
     if text != NONE { t = "{{ir.TEXTS[text]}}" }
     let id = asm_str_id(&t)
@@ -787,6 +1027,8 @@ fn asm_str_lit(dst: int, text: int) -> bool {
 
 // One IR instruction. Returns false when the op is outside the bounded subset.
 fn asm_inst(f: int, i: int) -> bool {
+    if CF == NONE { return false }
+    if i < 0 || i >= ir.INSTS.len { return false }
     let x = &ir.INSTS[i]
     let iop = x.op
     if iop == Op.ConstInt {
@@ -807,6 +1049,19 @@ fn asm_inst(f: int, i: int) -> bool {
         if !asm_str_lit(x.dst, x.text) { return false }
         return true
     }
+    if iop == Op.ArrayLit {
+        // v7: only the empty literal (`array {}` = a zeroed vec).
+        // C order `{ptr, len, cap}` = base, base+8, base+16.
+        let t = local_ty(x.dst)
+        if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
+        if x.nargs != 0 || x.nints != 0 { return false }
+        let base = slot_of(x.dst)
+        w("    mov x0, #0\n")
+        w("    str x0, [x29, #{{base}}]\n")
+        w("    str x0, [x29, #{{base + 8}}]\n")
+        w("    str x0, [x29, #{{base + 16}}]\n")
+        return true
+    }
     if iop == Op.ConstFloat {
         // v6: float bits via a literal pool entry, loaded by address.
         if !is_float_kind(local_ty(x.dst)) { return false }
@@ -823,7 +1078,9 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Move {
-        // Scalar move, or a struct of int/bool copied slot by slot.
+        // Scalar move, or a multi-slot value copied slot by slot.
+        // Locals of vec type: their C value is `{ptr, len, cap}`, and the
+        // frame keeps the same order.
         let t = local_ty(x.dst)
         let ns = asm_type_slots(t)
         if ns <= 1 {
@@ -831,9 +1088,18 @@ fn asm_inst(f: int, i: int) -> bool {
             store_r0_to(x.dst)
             return true
         }
+        if x.a < 0 || x.dst < 0 || x.a >= LV_OFFSET.len || x.dst >= LV_OFFSET.len { return false }
+        if t != NO_TYPE && types.TYPES[t].kind == TK.Vec {
+            // C order `{ptr, len, cap}` = slots base, base+8, base+16.
+            for k in 0..ns {
+                let aoff = slot_of(x.a) + k * 8
+                let doff = slot_of(x.dst) + k * 8
+                w("    ldr x0, [x29, #{{aoff}}]\n")
+                w("    str x0, [x29, #{{doff}}]\n")
+            }
+            return true
+        }
         for k in 0..ns {
-            if x.a < 0 || x.dst < 0 { return false }
-            if x.a >= LV_OFFSET.len || x.dst >= LV_OFFSET.len { return false }
             let aoff = slot_of(x.a) + k * 8
             let doff = slot_of(x.dst) + k * 8
             w("    ldr x0, [x29, #{{aoff}}]\n")
@@ -970,13 +1236,18 @@ fn asm_inst(f: int, i: int) -> bool {
     }
     if iop == Op.Drop {
         // v5: strings are static views (no heap), so a string drop is a
-        // no-op, as is a scalar drop. Owning drops stay outside v5.
+        // no-op, as is a scalar drop. v7: a vec of plain scalars owns a
+        // heap buffer: free the pointer, keep `{0,0,0}` (C's `loam_vec_drop`
+        // without the element hooks, which only scalar vecs reach here).
         let t = local_ty(x.a)
         if t == NO_TYPE || !types.needs_drop(t) {
             return true
         }
         if types.TYPES[t].kind == TK.String {
             return true
+        }
+        if types.TYPES[t].kind == TK.Vec {
+            return asm_vec_drop(x.a)
         }
         return false
     }
@@ -988,9 +1259,13 @@ fn asm_inst(f: int, i: int) -> bool {
     if iop == Op.Bound {
         // v6: unsigned compare against the length; fail branches to the
         // fn's trap pad. Either operand may be an immediate length.
-        if x.a < 0 || x.b < 0 {
-            load_to_r0(x.a)
-            w("    cmp x0, #{{x.imm}}\n")
+        if x.a < 0 || x.a >= LV_OFFSET.len || x.b < 0 || x.b >= LV_OFFSET.len {
+            if x.a < 0 || x.b < 0 {
+                load_to_r0(x.a)
+                w("    cmp x0, #{{x.imm}}\n")
+            } else {
+                return false
+            }
         } else {
             load_to_r0(x.a)
             load_to_r1(x.b)
@@ -1049,7 +1324,47 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Load {
-        // Scalar loads: local or struct-field places of int/bool.
+        // Scalar loads: locals, struct fields, globals, Deref, and vec
+        // Index places (the loaded value itself is still int/bool).
+        // `.len` of a vec is a Field place: also scalar.
+        if x.place != NONE && x.place >= 0 && x.place < ir.PLACES.len {
+            let pk = ir.PLACES[x.place].kind
+            if pk == PlaceKind.Index {
+                let pt = ir.PLACES[x.place].ty
+                if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
+                let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+                if !asm_place_load(x.place, is32) {
+                    fatal("asm: index load failed (see asm.loam header)")
+                }
+                store_r0_to(x.dst)
+                return true
+            }
+            if pk == PlaceKind.Field {
+                let bx = ir.PLACES[x.place].base
+                if bx >= 0 && bx < ir.PLACES.len {
+                    let bt = ir.PLACES[bx].ty
+                    if bt != NO_TYPE && types.TYPES[bt].kind == TK.Vec {
+                        let pt = ir.PLACES[x.place].ty
+                        if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
+                        let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+                        if !asm_place_load(x.place, is32) {
+                            fatal("asm: len load failed (see asm.loam header)")
+                        }
+                        store_r0_to(x.dst)
+                        return true
+                    }
+                }
+            }
+        }
+        if asm_place_index(x.place) != NONE {
+            let pt = ir.PLACES[x.place].ty
+            if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
+            let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+            if !asm_place_load(x.place, is32) { return false }
+            store_r0_to(x.dst)
+            return true
+        }
+        if x.place < 0 || x.place >= ir.PLACES.len { return false }
         let pt = ir.PLACES[x.place].ty
         if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
         let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
@@ -1060,6 +1375,7 @@ fn asm_inst(f: int, i: int) -> bool {
     if iop == Op.Store {
         // Scalar stores (plain `=` only; `+=` etc. stay outside v3).
         if x.binop != Tok.Eq { return false }
+        if x.place < 0 || x.place >= ir.PLACES.len { return false }
         let pt = ir.PLACES[x.place].ty
         if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
         load_to_r0(x.a)
@@ -1080,12 +1396,16 @@ fn asm_inst(f: int, i: int) -> bool {
 }
 
 fn asm_block_label(f: int, b: int) -> string {
+    if f < 0 || f >= ir.FNS.len { return "badfn{{f}}_bb{{b}}" }
     let fx = &ir.FNS[f]
     return if fx.has_cname { "{{fx.cname}}_bb{{b}}" } else { "fn{{f}}_bb{{b}}" }
 }
 
 // One terminator. Br/Switch on anything but an int/bool local fails.
 fn asm_term(f: int, b: int) -> bool {
+    if CF == NONE { return false }
+    if f < 0 || f >= ir.FNS.len { return false }
+    if b < 0 || ir.FNS[f].blocks + b < 0 || ir.FNS[f].blocks + b >= ir.BLOCKS.len { return false }
     let blk = ir.BLOCKS[ir.FNS[f].blocks + b]
     if blk.term == Term.Ret {
         let v = blk.term_val
@@ -1141,17 +1461,33 @@ fn asm_fn_name(f: int) -> string {
 
 // The fn's body. False when an instruction or terminator is outside v3.
 fn asm_fn_body(f: int) -> bool {
+    if f < 0 || f >= ir.FNS.len { return false }
     let fx = &ir.FNS[f]
     let b0 = fx.blocks
     for b in 0..fx.nblocks {
+        if b0 + b < 0 || b0 + b >= ir.BLOCKS.len { return false }
+        // Debug aid: label which block fails while v7 is being built.
+        if !asm_block_ok(f, b) { fatal("asm: block {{b}} of main outside v7 (see asm.loam header)") }
         w("{{asm_block_label(f, b)}}:\n")
         let blk = ir.BLOCKS[b0 + b]
         for k in 0..blk.count {
-            if !asm_inst(f, blk.first + k) { return false }
+            if blk.first + k < 0 || blk.first + k >= ir.INSTS.len { return false }
+            if !asm_inst(f, blk.first + k) {
+                fatal("asm: inst {{k}} of block {{b}} outside v7 (see asm.loam header)")
+            }
         }
-        if !asm_term(f, b) { return false }
+        if !asm_term(f, b) {
+            fatal("asm: term of block {{b}} outside v7 (see asm.loam header)")
+        }
     }
     asm_trap_def(f)
+    return true
+}
+
+fn asm_block_ok(f: int, b: int) -> bool {
+    if f < 0 || f >= ir.FNS.len { return false }
+    let b0 = ir.FNS[f].blocks
+    if b0 + b < 0 || b0 + b >= ir.BLOCKS.len { return false }
     return true
 }
 
@@ -1173,17 +1509,22 @@ fn asm_declare_fn_named(f: int, symname: string) {
     }
     // Params arrive in x0..: spill them to their slots (params are the first locals).
     // A string param is `{ptr,len}` in two slots (x{2p}, x{2p+1}).
+    // Locals whose type needs no slot (e.g. zero-size) are skipped.
+    // A fatal here reports the fn; a silent skip would miscompile.
     let fx = &ir.FNS[f]
     let nparams = fx.nparams
     let spill = if nparams <= 8 { nparams } else { 8 }
     for p in 0..spill {
+        if p < 0 || p >= LV_OFFSET.len || fx.locals + p >= ir.LOCALS.len {
+            fatal("asm: param {{p}} of '{{name}}' has no frame slot (see asm.loam header)")
+        }
         let lo = &ir.LOCALS[fx.locals + p]
         if (lo.flags & ir.L_PARAM) != 0 {
             w("    str x{{p}}, {{asm_local(p)}}\n")
         }
     }
     if !asm_fn_body(f) {
-        fatal("asm: '{{name}}' uses IR outside the v6 subset (see asm.loam header)")
+        fatal("asm: '{{name}}' uses IR outside the v7 subset (see asm.loam header)")
     }
     leave_fn()
 }
@@ -1196,6 +1537,8 @@ fn asm_declare_fn_named(f: int, symname: string) {
 fn asm_call(x: &Inst) -> bool {
     if x.text == NONE { return false }
     let name = &ir.TEXTS[x.text]
+    if name == "loam_vec_push" { return asm_vec_push(x) }
+    if name == "loam_vec_pop" { return asm_vec_pop(x) }
     let mut target = asm_resolve_call(name)
     if target.len == 0 {
         if !asm_is_runtime_call(name) { return false }
@@ -1215,6 +1558,126 @@ fn asm_call(x: &Inst) -> bool {
         store_r0_to(x.dst)
     }
     return true
+}
+
+// v7: `loam_vec_push(&v, &elem)` — the C shape, but with plain Loam
+// metadata: file string + line of the push site. Only scalar elements.
+fn asm_vec_push(x: &Inst) -> bool {
+    if x.nargs < 2 { return false }
+    let a0 = ir.ARGS[x.args + 0]
+    let a1 = ir.ARGS[x.args + 1]
+    // The vec operand may be the vec local or its address; both resolve
+    // to the same vec local.
+    let mut vr = a0
+    if is_ptr_local(a0) {
+        vr = asm_addr_target(x, 0)
+        if vr == NONE { return false }
+    }
+    if local_ty(vr) == NO_TYPE || types.TYPES[local_ty(vr)].kind != TK.Vec { return false }
+    let esz = asm_elem_size(local_ty(vr))
+    if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+    // vec* in x0 (address of the triple), elem* in x1, size in x2.
+    // C layout is `{ptr, len, cap}` at increasing addresses; the frame
+    // grows downward, so slot base+8 holds `len`, base+16 holds `cap`.
+    // `asm_vec_ref` passes the triple base (the `ptr` word).
+    if !asm_vec_ref(x, 0, 0) { return false }
+    // elem address: address of the scalar local (globals stay outside v7).
+    if global_of(a1) != NONE { return false }
+    w("    add x1, x29, #{{slot_of(a1)}}\n")
+    if esz == 1 {
+        w("    mov x2, #1\n")
+    } else if esz == 2 {
+        w("    mov x2, #2\n")
+    } else if esz == 4 {
+        w("    mov x2, #4\n")
+    } else {
+        w("    mov x2, #8\n")
+    }
+    // file + line: a string-table entry for the file, the line as imm.
+    let fid = asm_str_id(&asm_file_of(x.file))
+    w("    adrp x3, {{asm_str_sym(fid)}}@PAGE\n")
+    w("    add x3, x3, {{asm_str_sym(fid)}}@PAGEOFF\n")
+    emit_imm_to(4, i64(x.line), true)
+    asm_note_runtime("vec_push")
+    w("    bl _loam_vec_push_ext\n")
+    return true
+}
+
+// v7: `loam_vec_pop(&v, &out)` — mirrors the C shape.
+fn asm_vec_pop(x: &Inst) -> bool {
+    if x.nargs < 1 || x.dst < 0 { return false }
+    let a0 = ir.ARGS[x.args + 0]
+    let mut vr = a0
+    if is_ptr_local(a0) {
+        vr = asm_addr_target(x, 0)
+        if vr == NONE { return false }
+    }
+    if local_ty(vr) == NO_TYPE || types.TYPES[local_ty(vr)].kind != TK.Vec { return false }
+    let esz = asm_elem_size(local_ty(vr))
+    if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+    if !asm_vec_ref(x, 0, 0) { return false }
+    let dst = x.dst
+    if global_of(dst) != NONE { return false }
+    w("    add x1, x29, #{{slot_of(dst)}}\n")
+    if esz == 1 {
+        w("    mov x2, #1\n")
+    } else if esz == 2 {
+        w("    mov x2, #2\n")
+    } else if esz == 4 {
+        w("    mov x2, #4\n")
+    } else {
+        w("    mov x2, #8\n")
+    }
+    let fid = asm_str_id(&asm_file_of(x.file))
+    w("    adrp x3, {{asm_str_sym(fid)}}@PAGE\n")
+    w("    add x3, x3, {{asm_str_sym(fid)}}@PAGEOFF\n")
+    emit_imm_to(4, i64(x.line), true)
+    asm_note_runtime("vec_pop")
+    w("    bl _loam_vec_pop_ext\n")
+    return true
+}
+
+// Address of a vec triple (slot base) into x{reg}: the arg may be the
+// vec local itself or a pointer to it (`addr mut v`).
+fn asm_vec_ref(call: &Inst, arg: int, reg: int) -> bool {
+    let a = ir.ARGS[call.args + arg]
+    if !is_ptr_local(a) {
+        if local_ty(a) == NO_TYPE || types.TYPES[local_ty(a)].kind != TK.Vec { return false }
+        w("    add x{{reg}}, x29, #{{slot_of(a)}}\n")
+        return true
+    }
+    // Pointer arg: it must be an Addr of the vec local in this same block.
+    let vr = asm_addr_target(call, arg)
+    if vr == NONE { return false }
+    w("    add x{{reg}}, x29, #{{slot_of(vr)}}\n")
+    return true
+}
+
+// The vec local an Addr arg points at: scan the current fn for the
+// `addr` that produced it. NONE when not found (cross-block stays v8).
+fn asm_addr_target(call: &Inst, arg: int) -> int {
+    let a = ir.ARGS[call.args + arg]
+    let nb = ir.FNS[CF].nblocks
+    for b in 0..nb {
+        let blk = ir.BLOCKS[ir.FNS[CF].blocks + b]
+        for k in 0..blk.count {
+            let ins = &ir.INSTS[blk.first + k]
+            if ins.op != Op.Addr || ins.dst != a { continue }
+            let r = asm_place_root(ins.place)
+            if r != NONE && local_ty(r) != NO_TYPE && types.TYPES[local_ty(r)].kind == TK.Vec {
+                return r
+            }
+        }
+    }
+    return NONE
+}
+
+// File path for runtime metadata: the module path, or "loam".
+fn asm_file_of(file: int) -> string {
+    if file < 0 || file >= typecheck.MODS.len { return "loam" }
+    let p = &typecheck.MODS[file].path
+    if p.len == 0 { return "loam" }
+    return "{{p}}"
 }
 
 // A runtime call: `loam_*` symbols the C core / helpers provide.
@@ -1237,9 +1700,9 @@ fn asm_trap_def(f: int) {
     w("    brk #1\n")
 }
 
-// The IR fn with C name `name` that v5 can emit (lowered, no globals in
-// slots — globals live in .data, int/bool/string/void locals, structs of
-// those, and pointer locals for Addr/Deref). NONE when it needs more.
+// The IR fn with C name `name` that v7 can emit (lowered, no globals in
+// slots — globals live in .data, scalar/string/vec/ptr locals, structs of
+// those). NONE when it needs more.
 fn asm_fn_index(name: &string) -> int {
     for f in 0..ir.FNS.len {
         let fx = &ir.FNS[f]
@@ -1398,7 +1861,7 @@ fn emit_asm() {
         }
     }
     if queue.len == 0 {
-        fatal("asm: v6 needs a 'fn main' the subset covers (see asm.loam header)")
+        fatal("asm: v7 needs a 'fn main' the subset covers (see asm.loam header)")
     }
     let mut qi = 0
     while qi < queue.len {
@@ -1425,6 +1888,10 @@ fn emit_asm() {
     // String literals are collected during emission; the table lands in
     // `.data` right after the globals.
     STR_TEXTS = []string {}
+    FLOAT_TEXTS = []string {}
+    FLOAT_STR_IDS = []int {}
+    FLOAT_IS_F32 = []bool {}
+    RT_CALLS = []string {}
     let mut globals = collect_globals(&queue)
     emit_data(globals)
     // `__init` fns run first inside `main` (rank order is the C link's;
