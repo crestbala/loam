@@ -2399,7 +2399,7 @@ fn ig_asm_v1() {
     // multiply needs operands the range pass cannot bound, i.e. params.
     let mprog = tmpf("asm_v9m.loam")
     let ms = tmpf("asm_v9m.s")
-    if sys.write_file(mprog, "fn mulc(a: int, b: int) -> int {\n    return a * b\n}\n\nfn main() -> int {\n    if mulc(100, 7) != 700 { return 1 }\n    return 0\n}\n") != 0 {
+    if sys.write_file(mprog, "fn mulc(a: int, b: int) -> int {\n    return a * b\n}\n\nfn main() -> int {\n    if mulc(100, 7) != 700 { return 1 }\n    if mulc(-6, 7) != -42 { return 2 }\n    return 0\n}\n") != 0 {
         bad("asm v1 (cannot stage checked mul fixture)", "")
         return
     }
@@ -2409,6 +2409,11 @@ fn ig_asm_v1() {
     }
     if !file_has(ms, "smull x2, w0, w1") {
         bad("asm v1 (missing checked smull)", sys.read_file(ms))
+        return
+    }
+    // The checked product must hold at run time, not only exist in the text.
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(mprog)}} -o {{shq(dbin)}} --run >{{shq(dlog)}} 2>&1") {
+        bad2("asm v1 (checked mul run)", dlog, dlog)
         return
     }
     if !sh("{{shq(LOAMC)}} --emit-asm {{shq(dprog)}} -o {{shq(dbin)}} --run >{{shq(dlog)}} 2>&1") {
@@ -2427,6 +2432,7 @@ fn ig_asm_v1() {
         "fn main() -> int {\n    let x: int = 1\n    let y: int = 0\n    return x % y\n}\n",
         "fn main() -> int {\n    let m: int = -2147483647 - 1\n    return m / -1\n}\n",
         "fn main() -> int {\n    let m: int = 1000000\n    return m * m * m\n}\n",
+        "fn mulc(a: int, b: int) -> int {\n    return a * b\n}\n\nfn main() -> int {\n    return mulc(1000000, 1000000)\n}\n",
     }
     for ti in 0..traps.len {
         if sys.write_file(tprog, traps[ti]) != 0 {
@@ -2452,6 +2458,20 @@ fn ig_asm_v1() {
         }
     }
     ok("asm v1 (emit, assemble, link, run; div/mod/mul values + traps)")
+    // v10: fn values. A fn in a local and in a global, a void and a 3-arg
+    // target, a call through each, a global read into a local. Self-checking.
+    let fprog = tmpf("asm_v10.loam")
+    let fbin = tmpf("asm_v10")
+    let flog = tmpf("asm_v10.log")
+    if sys.write_file(fprog, "let mut counter: int = 0\n\nfn bump() {\n    counter = counter + 1\n}\n\nfn add3(a: int, b: int, c: int) -> int {\n    return a + b + c\n}\n\nlet mut f_add: fn(int, int, int) -> int = add3\nlet mut f_bump: fn() = bump\n\nfn main() -> int {\n    f_bump()\n    f_bump()\n    if counter != 2 { return 1 }\n    let local = add3\n    if local(1, 2, 3) != 6 { return 2 }\n    let other = bump\n    other()\n    if counter != 3 { return 3 }\n    if f_add(10, 20, 30) != 60 { return 4 }\n    return 0\n}\n") != 0 {
+        bad("asm v1 (cannot stage fn value fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(fprog)}} -o {{shq(fbin)}} --run >{{shq(flog)}} 2>&1") {
+        bad2("asm v1 (fn values --run)", flog, flog)
+        return
+    }
+    ok("asm v1 (fn values: local and global, void and 3-arg, call through each)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
