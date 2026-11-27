@@ -13,14 +13,17 @@
 //      entry; every other fn is `_<cname>`: IR cnames already carry `loam_`)
 //   2. (later) `.data` for string literals referenced by name
 //
-// v5 subset (what `nob integration asm_v1` proves: emit, assemble, run):
-//   ConstInt, ConstBool, ConstStr (deduped `.data` table, `{ptr,len}`
-//   slots), Move, StructLit, Load/Store, Addr, Deref, checked add/sub
-//   (+ Panic/Bound as traps), scalar Drop as no-op, direct Loam-to-Loam
-//   Call plus `loam_*` runtime calls, Ret, Jmp, Br, Switch, globals +
-//   __init. Everything else (CallVal, Clos, Alloc, owning Drop, vecs,
-//   strings at runtime, Switch on non-int)
+// v6 subset (what `nob integration asm_v1` proves: emit, assemble, run):
+//   ConstInt, ConstBool, ConstStr (deduped `.data` table), ConstFloat
+//   (`.double`/`.float` pool), Move, StructLit, Load/Store, Addr, Deref,
+//   int Bin (incl. lt/gt/le/ge) + checked add/sub (+ Panic/Bound; Bound is
+//   a real unsigned compare to the trap pad), float Bin/Un/Cast through
+//   s/d registers, scalar Drop as no-op, direct Loam-to-Loam Call plus
+//   `loam_*` runtime calls, Ret, Jmp, Br, Switch, globals + __init.
+// Everything else (CallVal, Clos, Alloc, owning Drop, vecs, strings at
+// runtime, Switch on non-int)
 import "std:buf"
+import "std:conv"
 import "std:fmt"
 import "std:map"
 import "std:sys"
@@ -227,6 +230,118 @@ fn is_bool_kind(t: int) -> bool {
     return types.TYPES[t].kind == TK.Bool
 }
 
+fn is_float_kind(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    return types.TYPES[t].kind == TK.Float
+}
+
+fn is_f32(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    return types.TYPES[t].kind == TK.Float && asm_bits(t) <= 32
+}
+
+// v6: float Bin (fadd/fsub/fmul/fdiv + compares via fcmp/cset).
+// All three of dst/a/b must be the same float width.
+fn asm_fbin(f: int, x: &Inst) -> bool {
+    let t = local_ty(x.dst)
+    if !is_float_kind(t) { return false }
+    if !is_float_kind(local_ty(x.a)) || !is_float_kind(local_ty(x.b)) { return false }
+    if asm_bits(t) != asm_bits(local_ty(x.a)) { return false }
+    if asm_bits(t) != asm_bits(local_ty(x.b)) { return false }
+    let s32 = is_f32(t)
+    if x.binop == Tok.Plus || x.binop == Tok.Minus || x.binop == Tok.Star || x.binop == Tok.Slash {
+        fload_to_f0(x.a)
+        fload_to_f1(x.b)
+        if x.binop == Tok.Plus {
+            w(if s32 { "    fadd s0, s0, s1\n" } else { "    fadd d0, d0, d1\n" })
+        } else if x.binop == Tok.Minus {
+            w(if s32 { "    fsub s0, s0, s1\n" } else { "    fsub d0, d0, d1\n" })
+        } else if x.binop == Tok.Star {
+            w(if s32 { "    fmul s0, s0, s1\n" } else { "    fmul d0, d0, d1\n" })
+        } else {
+            w(if s32 { "    fdiv s0, s0, s1\n" } else { "    fdiv d0, d0, d1\n" })
+        }
+        fstore_f0_to(x.dst)
+        return true
+    }
+    if x.binop == Tok.EqEq || x.binop == Tok.BangEq || x.binop == Tok.Lt || x.binop == Tok.Gt || x.binop == Tok.LtEq || x.binop == Tok.GtEq {
+        fload_to_f0(x.a)
+        fload_to_f1(x.b)
+        w(if s32 { "    fcmp s0, s1\n" } else { "    fcmp d0, d1\n" })
+        if x.binop == Tok.EqEq {
+            w("    cset w0, eq\n")
+        } else if x.binop == Tok.BangEq {
+            w("    cset w0, ne\n")
+        } else if x.binop == Tok.Lt {
+            w("    cset w0, lt\n")
+        } else if x.binop == Tok.Gt {
+            w("    cset w0, gt\n")
+        } else if x.binop == Tok.LtEq {
+            w("    cset w0, le\n")
+        } else {
+            w("    cset w0, ge\n")
+        }
+        store_r0_to(x.dst)
+        return true
+    }
+    return false
+}
+
+// v6: float<->int and float<->float casts. scvtf/fcvtzs for the mixed
+// cases, fcvtn/fcvt for f32<->f64 (same as the C backend's conversions).
+fn asm_fcast(x: &Inst) -> bool {
+    let from = local_ty(x.a)
+    let to = local_ty(x.dst)
+    if !is_float_kind(from) && !is_float_kind(to) { return false }
+    if is_float_kind(from) && is_float_kind(to) {
+        fload_to_f0(x.a)
+        if is_f32(from) && !is_f32(to) {
+            w("    fcvt d0, s0\n")
+        } else if !is_f32(from) && is_f32(to) {
+            w("    fcvtn s0, d0\n")
+        }
+        fstore_f0_to(x.dst)
+        return true
+    }
+    if is_float_kind(from) && is_int_kind(to) {
+        fload_to_f0(x.a)
+        if asm_bits(to) <= 32 {
+            if is_f32(from) {
+                w("    fcvtzs w0, s0\n")
+            } else {
+                w("    fcvtzs w0, d0\n")
+            }
+        } else {
+            if is_f32(from) {
+                w("    fcvtzs x0, s0\n")
+            } else {
+                w("    fcvtzs x0, d0\n")
+            }
+        }
+        store_r0_to(x.dst)
+        return true
+    }
+    if is_int_kind(from) && is_float_kind(to) {
+        load_to_r0(x.a)
+        if asm_bits(from) <= 32 {
+            if is_f32(to) {
+                w("    scvtf s0, w0\n")
+            } else {
+                w("    scvtf d0, w0\n")
+            }
+        } else {
+            if is_f32(to) {
+                w("    scvtf s0, x0\n")
+            } else {
+                w("    scvtf d0, x0\n")
+            }
+        }
+        fstore_f0_to(x.dst)
+        return true
+    }
+    return false
+}
+
 // The local's value register width: w (32-bit) or x (64-bit).
 fn local_reg_is_w(id: int) -> bool {
     if CF == NONE || id < 0 { return false }
@@ -334,6 +449,34 @@ fn load_to_r1(id: int) {
         w("    ldr w1, {{asm_local(id)}}\n")
     } else {
         w("    ldr x1, {{asm_local(id)}}\n")
+    }
+}
+
+// Float in s0/d0 from a slot: f32 goes through s, f64 through d.
+fn fload_to_f0(id: int) {
+    let t = local_ty(id)
+    if is_f32(t) {
+        w("    ldr s0, {{asm_local(id)}}\n")
+    } else {
+        w("    ldr d0, {{asm_local(id)}}\n")
+    }
+}
+
+fn fload_to_f1(id: int) {
+    let t = local_ty(id)
+    if is_f32(t) {
+        w("    ldr s1, {{asm_local(id)}}\n")
+    } else {
+        w("    ldr d1, {{asm_local(id)}}\n")
+    }
+}
+
+fn fstore_f0_to(id: int) {
+    let t = local_ty(id)
+    if is_f32(t) {
+        w("    str s0, {{asm_local(id)}}\n")
+    } else {
+        w("    str d0, {{asm_local(id)}}\n")
     }
 }
 
@@ -526,6 +669,11 @@ fn asm_binop(bop: int, is32: bool) -> string {
 // v5: a string literal's bytes live in `.data` (NUL-terminated); the slot
 // holds `{ptr, len}` as two 8-byte words (ptr first).
 let mut STR_TEXTS: []string = []string {}
+// Float literal pool: decimal text per entry (`asm_float_id`), plus the
+// STR_TEXTS id and the f32 flag for `.float` vs `.double`.
+let mut FLOAT_TEXTS: []string = []string {}
+let mut FLOAT_STR_IDS: []int = []int {}
+let mut FLOAT_IS_F32: []bool = []bool {}
 
 fn asm_str_id(s: &string) -> int {
     for i in 0..STR_TEXTS.len {
@@ -537,6 +685,26 @@ fn asm_str_id(s: &string) -> int {
 
 fn asm_str_sym(id: int) -> string {
     return sym("str{{id}}")
+}
+
+// A float literal's pool entry (deduped by spelling). The pool holds the
+// decimal text and `.double`/`.float` turns it into bits, the same way
+// the C backend spells floats through `conv.f64_to_g17`.
+fn asm_float_id(v: f64, f32: bool) -> int {
+    let text = conv.f64_to_g17(v)
+    for i in 0..FLOAT_TEXTS.len {
+        if FLOAT_TEXTS[i] == text { return FLOAT_STR_IDS[i] }
+    }
+    push(STR_TEXTS, "__float{{STR_TEXTS.len}}")
+    let id = STR_TEXTS.len - 1
+    push(FLOAT_TEXTS, text)
+    push(FLOAT_STR_IDS, id)
+    push(FLOAT_IS_F32, f32)
+    return id
+}
+
+fn asm_float_sym(id: int) -> string {
+    return asm_str_sym(id)
 }
 
 // Bytes of a Loam string as `.ascii` + NUL, with C-style escapes.
@@ -566,18 +734,38 @@ fn emit_str_bytes(s: &string) {
     w("    .byte 0\n")
 }
 
-// The string table, after all fns: one NUL-terminated row per literal.
+// The string table, after all fns: one NUL-terminated row per literal,
+// plus one `.double`/`.float` row per float literal (skipped by the
+// string loop via the FLOAT_STR_IDS set).
 fn emit_strings() {
     if STR_TEXTS.len == 0 { return }
     data_section()
     w(".align 3\n")
     for id in 0..STR_TEXTS.len {
+        if is_float_str(id) { continue }
         let row = &STR_TEXTS[id]
         w("{{asm_str_sym(id)}}:\n")
         emit_str_bytes(row)
     }
+    for fi in 0..FLOAT_STR_IDS.len {
+        let id = FLOAT_STR_IDS[fi]
+        let ftext = &FLOAT_TEXTS[fi]
+        w("{{asm_float_sym(id)}}:\n")
+        if FLOAT_IS_F32[fi] {
+            w("    .float {{ftext}}\n")
+        } else {
+            w("    .double {{ftext}}\n")
+        }
+    }
     text_section()
     w(".text\n")
+}
+
+fn is_float_str(id: int) -> bool {
+    for i in 0..FLOAT_STR_IDS.len {
+        if FLOAT_STR_IDS[i] == id { return true }
+    }
+    return false
 }
 
 fn asm_str_lit(dst: int, text: int) -> bool {
@@ -619,6 +807,21 @@ fn asm_inst(f: int, i: int) -> bool {
         if !asm_str_lit(x.dst, x.text) { return false }
         return true
     }
+    if iop == Op.ConstFloat {
+        // v6: float bits via a literal pool entry, loaded by address.
+        if !is_float_kind(local_ty(x.dst)) { return false }
+        let id = asm_float_id(x.fimm, is_f32(local_ty(x.dst)))
+        w("    adrp x0, {{asm_float_sym(id)}}@PAGE\n")
+        w("    add x0, x0, {{asm_float_sym(id)}}@PAGEOFF\n")
+        if is_f32(local_ty(x.dst)) {
+            w("    ldr s0, [x0]\n")
+            w("    str s0, {{asm_local(x.dst)}}\n")
+        } else {
+            w("    ldr d0, [x0]\n")
+            w("    str d0, {{asm_local(x.dst)}}\n")
+        }
+        return true
+    }
     if iop == Op.Move {
         // Scalar move, or a struct of int/bool copied slot by slot.
         let t = local_ty(x.dst)
@@ -639,12 +842,17 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Bin {
+        // v6: float arithmetic and compares go through s/d registers.
+        if is_float_kind(local_ty(x.dst)) || is_float_kind(local_ty(x.a)) || is_float_kind(local_ty(x.b)) {
+            if !asm_fbin(f, x) { return false }
+            return true
+        }
         let checked = (x.bits & ir.I_CHECKED) != 0
         if checked && x.binop != Tok.Plus && x.binop != Tok.Minus { return false }
         let t = local_ty(x.dst)
         if !(is_int_kind(t) || is_bool_kind(t)) { return false }
         let is32 = if is_bool_kind(t) { true } else { asm_bits(t) <= 32 }
-        if x.binop == Tok.EqEq || x.binop == Tok.BangEq {
+        if x.binop == Tok.EqEq || x.binop == Tok.BangEq || x.binop == Tok.Lt || x.binop == Tok.Gt || x.binop == Tok.LtEq || x.binop == Tok.GtEq {
             load_to_r0(x.a)
             load_to_r1(x.b)
             if is32 {
@@ -654,8 +862,16 @@ fn asm_inst(f: int, i: int) -> bool {
             }
             if x.binop == Tok.EqEq {
                 w("    cset w0, eq\n")
-            } else {
+            } else if x.binop == Tok.BangEq {
                 w("    cset w0, ne\n")
+            } else if x.binop == Tok.Lt {
+                w("    cset w0, lt\n")
+            } else if x.binop == Tok.Gt {
+                w("    cset w0, gt\n")
+            } else if x.binop == Tok.LtEq {
+                w("    cset w0, le\n")
+            } else {
+                w("    cset w0, ge\n")
             }
             store_r0_to(x.dst)
             return true
@@ -684,6 +900,17 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Un {
+        if is_float_kind(local_ty(x.dst)) {
+            if x.binop != Tok.Minus { return false }
+            fload_to_f0(x.a)
+            if is_f32(local_ty(x.dst)) {
+                w("    fneg s0, s0\n")
+            } else {
+                w("    fneg d0, d0\n")
+            }
+            fstore_f0_to(x.dst)
+            return true
+        }
         let t = local_ty(x.dst)
         if !is_int_kind(t) { return false }
         if (x.bits & ir.I_NO_TRAP) == 0 && (x.binop == Tok.Minus) { return false }
@@ -706,7 +933,13 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Cast {
-        if x.conv != 0 { return false }
+        // v6: float<->int conversions (plain `conv` only, like the C path's
+        // f64/i64 helpers). Float<->float is a plain move-through.
+        if is_float_kind(local_ty(x.dst)) || is_float_kind(local_ty(x.a)) {
+            if x.conv != 0 { return false }
+            if !asm_fcast(x) { return false }
+            return true
+        }
         let from = local_ty(x.a)
         let to = local_ty(x.dst)
         if !is_int_kind(from) || !is_int_kind(to) { return false }
@@ -753,8 +986,28 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Bound {
-        // v5: a bounds check is a trap; the compared values stay in place.
-        w("    brk #1\n")
+        // v6: unsigned compare against the length; fail branches to the
+        // fn's trap pad. Either operand may be an immediate length.
+        if x.a < 0 || x.b < 0 {
+            load_to_r0(x.a)
+            w("    cmp x0, #{{x.imm}}\n")
+        } else {
+            load_to_r0(x.a)
+            load_to_r1(x.b)
+            if local_reg_is_w(x.a) && local_reg_is_w(x.b) {
+                w("    cmp w0, w1\n")
+            } else {
+                // Zero-extend both sides: lengths are never negative.
+                if local_reg_is_w(x.a) {
+                    w("    mov x0, x0\n")
+                }
+                if local_reg_is_w(x.b) {
+                    w("    mov x1, x1\n")
+                }
+                w("    cmp x0, x1\n")
+            }
+        }
+        w("    b.hs {{asm_trap_of(f)}}\n")
         return true
     }
     if iop == Op.StructLit {
@@ -930,7 +1183,7 @@ fn asm_declare_fn_named(f: int, symname: string) {
         }
     }
     if !asm_fn_body(f) {
-        fatal("asm: '{{name}}' uses IR outside the v5 subset (see asm.loam header)")
+        fatal("asm: '{{name}}' uses IR outside the v6 subset (see asm.loam header)")
     }
     leave_fn()
 }
@@ -1145,7 +1398,7 @@ fn emit_asm() {
         }
     }
     if queue.len == 0 {
-        fatal("asm: v5 needs a 'fn main' the subset covers (see asm.loam header)")
+        fatal("asm: v6 needs a 'fn main' the subset covers (see asm.loam header)")
     }
     let mut qi = 0
     while qi < queue.len {
