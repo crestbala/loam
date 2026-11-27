@@ -2258,6 +2258,36 @@ fn ig_server_split() {
     ok("server split (body excluded)")
 }
 
+/** *`--emit-asm` v1: a trivial main lowers to ARM64 that `cc` assembles and runs. */
+fn ig_asm_v1() {
+    mark("asm v1")
+    if sys.os() != "macos" || sys.arch() != "aarch64" {
+        skip("asm v1 (needs macOS arm64 to assemble and run)")
+        return
+    }
+    let s = tmpf("asm_v1.s")
+    let bin = tmpf("asm_v1")
+    let log = tmpf("asm_v1.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm examples/language/minimal.loam -o {{shq(s)}} >{{shq(log)}} 2>&1") {
+        bad2("asm v1 (emit)", log, log)
+        return
+    }
+    if !sh("cc {{shq(s)}} -o {{shq(bin)}} >{{shq(log)}} 2>&1") {
+        bad2("asm v1 (cc assembles)", log, log)
+        return
+    }
+    let want = ".globl _main"
+    if !file_has(s, want) {
+        bad("asm v1 (missing _main)", sys.read_file(s))
+        return
+    }
+    if !sh("{{shq(bin)}} >{{shq(log)}} 2>&1") {
+        bad2("asm v1 (run)", log, log)
+        return
+    }
+    ok("asm v1 (emit, assemble, run)")
+}
+
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
 /** *`#[server]` body calls leaves no C behind, not even from a closure. */
 fn ig_c_client() {
@@ -3296,6 +3326,8 @@ fn stanza_dispatch(name: &string) -> bool {
         ig_wasm_trap()
     } else if name == "http_workers" {
         ig_http_workers()
+    } else if name == "asm_v1" {
+        ig_asm_v1()
     } else if name == "server_split" {
         ig_server_split()
         ig_c_client()
@@ -3455,7 +3487,7 @@ fn pool_stanzas(names: []string, limit_s: int) -> int {
 /** *app. The wasm module's entry points, the server/client split, and the */
 /** *language server all sit next to the compiler. */
 fn host_stanzas() -> []string {
-    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
+    return []string { "wasm_smoke", "wasm_trap", "asm_v1", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
 }
 
 /** *How long one stanza may run before its pool kills it. `selfhost_seed` */
