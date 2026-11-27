@@ -2258,8 +2258,9 @@ fn ig_server_split() {
     ok("server split (body excluded)")
 }
 
-/** *`--emit-asm` v3: multi-fn, struct fields, and switch lower to ARM64 */
-/** *that `cc` assembles and runs. A checked overflow traps. */
+/** *`--emit-asm` v4: multi-fn, struct fields, switch, `&mut` refs, and */
+/** *globals lower to ARM64 that `cc` assembles and runs. Checked overflow */
+/** *traps. */
 fn ig_asm_v1() {
     mark("asm v1")
     if sys.os() != "macos" || sys.arch() != "aarch64" {
@@ -2336,7 +2337,32 @@ fn ig_asm_v1() {
         bad("asm v1 (run struct/switch: want exit 62, got {{sys.exec_status()}})", sst)
         return
     }
-    ok("asm v1 (emit, assemble, run; call + checked add + struct + switch)")
+    let gprog = tmpf("asm_v4.loam")
+    let gs = tmpf("asm_v4.s")
+    let gbin = tmpf("asm_v4")
+    let glog = tmpf("asm_v4.log")
+    if sys.write_file(gprog, "fn bump(p: &mut int) {\n    *p = *p + 1\n}\n\nlet mut n: int = 40\n\nfn main() -> int {\n    n = n + 1\n    bump(&mut n)\n    return n\n}\n") != 0 {
+        bad("asm v1 (cannot stage ref/global fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(gprog)}} -o {{shq(gs)}} >{{shq(glog)}} 2>&1") {
+        bad2("asm v1 (emit ref/global)", glog, glog)
+        return
+    }
+    if !file_has(gs, ".quad 40") {
+        bad("asm v1 (missing static global init)", sys.read_file(gs))
+        return
+    }
+    if !sh("cc {{shq(gs)}} -o {{shq(gbin)}} >{{shq(glog)}} 2>&1") {
+        bad2("asm v1 (cc assembles ref/global)", glog, glog)
+        return
+    }
+    let gst = sys.exec("{{shq(gbin)}} >{{shq(glog)}} 2>&1")
+    if sys.exec_status() != 42 {
+        bad("asm v1 (run ref/global: want exit 42, got {{sys.exec_status()}})", gst)
+        return
+    }
+    ok("asm v1 (emit, assemble, run; call + checked add + struct + switch + ref + global)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
