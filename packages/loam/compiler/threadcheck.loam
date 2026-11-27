@@ -30,6 +30,20 @@ let WORKER_SEAM_OK: []string = []string {
     "loam_key_push_vec_tag", "loam_key_push_str", "loam_decimal_push_int",
     "loam_decimal_push_u64", "loam_key_push_f32", "loam_key_push_f64", "loam_key_push_addr",
     "loam_map_seed_a", "loam_map_seed_b",
+    // T3: pure value plumbing the allowed `sys` wrappers reach on worker-local
+    // buffers (interpolation, `with_len` sizing, slices). Same class as the
+    // `str_dup` / `copy_of` entries above: no shared state.
+    "loam_buf_with_len", "loam_buf_push_str", "loam_buf_push_bytes", "loam_str_slice",
+    // T3: the `sys` file/process hooks a worker may call. Each touches no
+    // shared state beyond its own fd or child: `last_error` / `last_status`
+    // are `#[thread_local]`, and the spawn table has its own lock. Names are
+    // the threadcheck `sname`s (`loam_sys_` + the Loam fn name, e.g.
+    // `c_fopen` -> `loam_sys_c_fopen`), as threadcheck matches `sname`.
+    "loam_sys_c_fopen", "loam_sys_c_fclose", "loam_sys_c_fread", "loam_sys_c_fwrite",
+    "loam_sys_c_fwrite_buf", "loam_sys_c_fseek", "loam_sys_c_ftell", "loam_sys_c_ferror",
+    "loam_sys_c_strerror", "loam_sys_c_stat_raw", "loam_sys_c_errno", "loam_sys_c_argv_fill",
+    "loam_sys_c_spawnp", "loam_sys_c_spawnvp", "loam_sys_c_waitpid", "loam_sys_c_cwait", "loam_sys_c_wait_zero",
+    "loam_sys_c_spawn_tab_lock", "loam_sys_c_spawn_tab_unlock",
     "loam_async_now_ms_os", "loam_async_sleep_os",
     // R3.1 moved the clock/sleep into Loam over raw `#[c]` bindings; a worker
     // calling `async.now_ms` / `sleep` reaches them through the Loam wrappers
@@ -42,6 +56,11 @@ const NOT_STATICALLY_VISIBLE: string = "spawned fn calls a fn value whose code i
 
 /** *Program-level `let` nodes: the state a worker must not touch. */
 let mut MODULE_GLOBALS: Map<int> = map.new(0)
+/** *`sys.spawned`'s decl: the spawn table. Exempt from the module-state rule, */
+/** *not from locking: every access in `sys.loam` holds `loam_spawn_tab_mtx` */
+/** *(T3), and TSan verifies the discipline (`thread_tsan`). Found by */
+/** *(module, name) at scan time, since decl ids are not stable. */
+let mut SPAWN_TABLE: int = -1
 /** *Fn decls whose bodies were already checked in worker mode. */
 let mut WALKED: Map<int> = map.new(0)
 /** *The spawn site errors are attributed to: file path and line. */
@@ -78,6 +97,11 @@ fn in_worker_seam_ok(cname: &string) -> bool {
 
 fn is_module_global(decl: int) -> bool {
     return decl != ast.NONE && map.get_int(MODULE_GLOBALS, decl) != 0
+}
+
+/** *A `#[thread_local]` global: one copy per thread, so a worker may use it. */
+fn is_thread_local(decl: int) -> bool {
+    return decl != ast.NONE && (ast.INFO[decl].marks & ast.M_THREAD_LOCAL) != 0
 }
 
 /** *A bodyless fn of the std seam: its body is C. */
@@ -240,13 +264,13 @@ fn worker_walk(n: int) {
             worker_call(n)
             break
         case Kind.Ident:
-            if ast.NODES[n].res != ast.NONE && is_module_global(ast.NODES[n].res) {
+            if ast.NODES[n].res != ast.NONE && is_module_global(ast.NODES[n].res) && !is_thread_local(ast.NODES[n].res) && ast.NODES[n].res != SPAWN_TABLE {
                 let name = if ast.INFO[n].has_name { &ast.INFO[n].name } else { &"?" }
                 report(ast.INFO[n].loc, clip("spawned fn touches module state '{{name}}'; workers may only use their captures and channels", 160))
             }
             break
         case Kind.Field:
-            if ast.NODES[n].res != ast.NONE && is_module_global(ast.NODES[n].res) {
+            if ast.NODES[n].res != ast.NONE && is_module_global(ast.NODES[n].res) && !is_thread_local(ast.NODES[n].res) && ast.NODES[n].res != SPAWN_TABLE {
                 report(ast.INFO[n].loc, clip("spawned fn touches module state (a module-level `let`); workers may only use their captures and channels", 160))
             }
             worker_walk(ast.NODES[n].a)
@@ -402,6 +426,7 @@ fn threadcheck_modules(module_names: &[]string, roots: &[]int) -> int {
     MODULE_GLOBALS = map.new(0)
     WALKED = map.new(0)
     HAS_SPAWN = false
+    SPAWN_TABLE = -1
     for m in 0..roots.len {
         let root = roots[m]
         for i in 0..ast.NODES[root].kids.len {
@@ -410,6 +435,12 @@ fn threadcheck_modules(module_names: &[]string, roots: &[]int) -> int {
             // a string, a table) is no state: it is written into the binary.
             if ast.NODES[decl].kind == Kind.Var && (ast.NODES[decl].op != 0 || !ir.static_data(ast.NODES[decl].b)) {
                 map.put_int(&mut MODULE_GLOBALS, decl, 1)
+            }
+            // The spawn table: locked on every access, so workers may reach it
+            // through the `sys.spawn` / `sys.wait` wrappers (T3).
+            if module_names[m] == "sys" && ast.NODES[decl].kind == Kind.Var &&
+                ast.INFO[decl].has_name && ast.INFO[decl].name == "spawned" {
+                SPAWN_TABLE = decl
             }
         }
     }
@@ -438,4 +469,5 @@ fn reset() {
     SPAWN_FILE = ""
     HAS_SPAWN = false
     SPAWN_LINE = 0
+    SPAWN_TABLE = -1
 }
