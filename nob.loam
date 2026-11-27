@@ -2258,9 +2258,7 @@ fn ig_server_split() {
     ok("server split (body excluded)")
 }
 
-/** *`--emit-asm` v4: multi-fn, struct fields, switch, `&mut` refs, and */
-/** *globals lower to ARM64 that `cc` assembles and runs. Checked overflow */
-/** *traps. */
+/** *`--emit-asm` v8: vec push/pop, array literals, full `--run` link. */
 fn ig_asm_v1() {
     mark("asm v1")
     if sys.os() != "macos" || sys.arch() != "aarch64" {
@@ -2274,7 +2272,7 @@ fn ig_asm_v1() {
         bad2("asm v1 (emit)", log, log)
         return
     }
-    if !sh("cc {{shq(s)}} -o {{shq(bin)}} >{{shq(log)}} 2>&1") {
+    if !sh("cc -x assembler {{shq(s)}} -o {{shq(bin)}} >{{shq(log)}} 2>&1") {
         bad2("asm v1 (cc assembles)", log, log)
         return
     }
@@ -2307,7 +2305,7 @@ fn ig_asm_v1() {
         bad("asm v1 (missing checked add)", sys.read_file(s2))
         return
     }
-    if !sh("cc {{shq(s2)}} -o {{shq(bin2)}} >{{shq(log2)}} 2>&1") {
+    if !sh("cc -x assembler {{shq(s2)}} -o {{shq(bin2)}} >{{shq(log2)}} 2>&1") {
         bad2("asm v1 (cc assembles call)", log2, log2)
         return
     }
@@ -2328,7 +2326,7 @@ fn ig_asm_v1() {
         bad2("asm v1 (emit struct/switch)", slog, slog)
         return
     }
-    if !sh("cc {{shq(ss)}} -o {{shq(sbin)}} >{{shq(slog)}} 2>&1") {
+    if !sh("cc -x assembler {{shq(ss)}} -o {{shq(sbin)}} >{{shq(slog)}} 2>&1") {
         bad2("asm v1 (cc assembles struct/switch)", slog, slog)
         return
     }
@@ -2353,7 +2351,7 @@ fn ig_asm_v1() {
         bad("asm v1 (missing static global init)", sys.read_file(gs))
         return
     }
-    if !sh("cc {{shq(gs)}} -o {{shq(gbin)}} >{{shq(glog)}} 2>&1") {
+    if !sh("cc -x assembler {{shq(gs)}} -o {{shq(gbin)}} >{{shq(glog)}} 2>&1") {
         bad2("asm v1 (cc assembles ref/global)", glog, glog)
         return
     }
@@ -2362,7 +2360,19 @@ fn ig_asm_v1() {
         bad("asm v1 (run ref/global: want exit 42, got {{sys.exec_status()}})", gst)
         return
     }
-    ok("asm v1 (emit, assemble, run; call + checked add + struct + switch + ref + global)")
+    // v8: vec push/pop + array literal through the full `--run` link.
+    let vprog = tmpf("asm_v8.loam")
+    let vbin = tmpf("asm_v8")
+    let vlog = tmpf("asm_v8.log")
+    if sys.write_file(vprog, "fn main() -> int {\n    let mut v = []int {}\n    v.push(40)\n    v.push(2)\n    let a = v.pop()\n    let w = []int {10, 20, 32}\n    return a + w[0] + w[1] + w[2] + v[0]\n}\n") != 0 {
+        bad("asm v1 (cannot stage vec fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(vprog)}} -o {{shq(vbin)}} --run >{{shq(vlog)}} 2>&1") {
+        bad2("asm v1 (vec --run link)", vlog, vlog)
+        return
+    }
+    ok("asm v1 (emit, assemble, link, run; vec push/pop + array lit)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */

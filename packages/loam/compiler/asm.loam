@@ -186,7 +186,50 @@ fn frame_bytes(f: int) -> int {
     return (frame + 15) / 16 * 16
 }
 
-// Emit a reference to local `id` as `[x29, #off]`.
+// Slot store/load through x9 when the offset misses the ±255 unscaled
+// range. All wide-frame access goes through these two.
+fn asm_store_r0(id: int, is32: bool) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len { return }
+    let off = slot_of(id)
+    if off >= -255 && off <= 255 {
+        if is32 {
+            w("    str w0, {{asm_local(id)}}\n")
+        } else {
+            w("    str x0, {{asm_local(id)}}\n")
+        }
+        return
+    }
+    emit_imm_to(9, i64(off), false)
+    w("    add x9, x29, x9\n")
+    if is32 {
+        w("    str w0, [x9]\n")
+    } else {
+        w("    str x0, [x9]\n")
+    }
+}
+
+fn asm_load_r0(id: int, is32: bool) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len { return }
+    let off = slot_of(id)
+    if off >= -255 && off <= 255 {
+        if is32 {
+            w("    ldr w0, {{asm_local(id)}}\n")
+        } else {
+            w("    ldr x0, {{asm_local(id)}}\n")
+        }
+        return
+    }
+    emit_imm_to(9, i64(off), false)
+    w("    add x9, x29, x9\n")
+    if is32 {
+        w("    ldr w0, [x9]\n")
+    } else {
+        w("    ldr x0, [x9]\n")
+    }
+}
+
+// Emit a reference to local `id` as `[x29, #off]` (small frames) —
+// large frames go through `asm_slot_to` + `[x9]` instead.
 fn asm_local(id: int) -> string {
     return "[x29, #{{slot_of(id)}}]"
 }
@@ -451,9 +494,9 @@ fn store_r0_to(id: int) {
         return
     }
     if local_reg_is_w(id) {
-        w("    str w0, {{asm_local(id)}}\n")
+        asm_store_r0(id, true)
     } else {
-        w("    str x0, {{asm_local(id)}}\n")
+        asm_store_r0(id, false)
     }
 }
 
@@ -475,14 +518,25 @@ fn load_to_r0(id: int) {
         return
     }
     if local_reg_is_w(id) {
-        w("    ldr w0, {{asm_local(id)}}\n")
+        asm_load_r0(id, true)
     } else {
-        w("    ldr x0, {{asm_local(id)}}\n")
+        asm_load_r0(id, false)
     }
 }
 
 fn load_to_r1(id: int) {
     if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
+        return
+    }
+    let off = slot_of(id)
+    if off < -255 || off > 255 {
+        emit_imm_to(9, i64(off), false)
+        w("    add x9, x29, x9\n")
+        if local_reg_is_w(id) {
+            w("    ldr w1, [x9]\n")
+        } else {
+            w("    ldr x1, [x9]\n")
+        }
         return
     }
     if local_reg_is_w(id) {
@@ -493,15 +547,37 @@ fn load_to_r1(id: int) {
 }
 
 // Float in s0/d0 from a slot: f32 goes through s, f64 through d.
+// Float slot access through x9 when the offset misses ±255, like the
+// integer paths. v8's frames outgrow the unscaled range.
+fn asm_float_addr(id: int) {
+    if CF == NONE || id < 0 || id >= LV_OFFSET.len { return }
+    let off = slot_of(id)
+    if off >= -255 && off <= 255 { return }
+    emit_imm_to(9, i64(off), false)
+    w("    add x9, x29, x9\n")
+}
+
 fn fload_to_f0(id: int) {
     if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
         return
     }
     let t = local_ty(id)
+    let off = slot_of(id)
+    let wide = off < -255 || off > 255
     if is_f32(t) {
-        w("    ldr s0, {{asm_local(id)}}\n")
+        if wide {
+            asm_float_addr(id)
+            w("    ldr s0, [x9]\n")
+        } else {
+            w("    ldr s0, {{asm_local(id)}}\n")
+        }
     } else {
-        w("    ldr d0, {{asm_local(id)}}\n")
+        if wide {
+            asm_float_addr(id)
+            w("    ldr d0, [x9]\n")
+        } else {
+            w("    ldr d0, {{asm_local(id)}}\n")
+        }
     }
 }
 
@@ -510,10 +586,22 @@ fn fload_to_f1(id: int) {
         return
     }
     let t = local_ty(id)
+    let off = slot_of(id)
+    let wide = off < -255 || off > 255
     if is_f32(t) {
-        w("    ldr s1, {{asm_local(id)}}\n")
+        if wide {
+            asm_float_addr(id)
+            w("    ldr s1, [x9]\n")
+        } else {
+            w("    ldr s1, {{asm_local(id)}}\n")
+        }
     } else {
-        w("    ldr d1, {{asm_local(id)}}\n")
+        if wide {
+            asm_float_addr(id)
+            w("    ldr d1, [x9]\n")
+        } else {
+            w("    ldr d1, {{asm_local(id)}}\n")
+        }
     }
 }
 
@@ -522,10 +610,22 @@ fn fstore_f0_to(id: int) {
         return
     }
     let t = local_ty(id)
+    let off = slot_of(id)
+    let wide = off < -255 || off > 255
     if is_f32(t) {
-        w("    str s0, {{asm_local(id)}}\n")
+        if wide {
+            asm_float_addr(id)
+            w("    str s0, [x9]\n")
+        } else {
+            w("    str s0, {{asm_local(id)}}\n")
+        }
     } else {
-        w("    str d0, {{asm_local(id)}}\n")
+        if wide {
+            asm_float_addr(id)
+            w("    str d0, [x9]\n")
+        } else {
+            w("    str d0, {{asm_local(id)}}\n")
+        }
     }
 }
 
@@ -630,7 +730,13 @@ fn asm_place_load(p: int, is32: bool) -> bool {
         let r = asm_place_root(p)
         if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
         let roff = slot_of(r)
-        w("    ldr x1, [x29, #{{roff}}]\n")
+        if roff >= -255 && roff <= 255 {
+            w("    ldr x1, [x29, #{{roff}}]\n")
+        } else {
+            emit_imm_to(9, i64(roff), false)
+            w("    add x9, x29, x9\n")
+            w("    ldr x1, [x9]\n")
+        }
         if is32 {
             w("    ldr w0, [x1]\n")
         } else {
@@ -657,10 +763,20 @@ fn asm_place_load(p: int, is32: bool) -> bool {
         return true
     }
     let addr = slot_of(r) + off
-    if is32 {
-        w("    ldr w0, [x29, #{{addr}}]\n")
+    if addr >= -255 && addr <= 255 {
+        if is32 {
+            w("    ldr w0, [x29, #{{addr}}]\n")
+        } else {
+            w("    ldr x0, [x29, #{{addr}}]\n")
+        }
     } else {
-        w("    ldr x0, [x29, #{{addr}}]\n")
+        emit_imm_to(9, i64(addr), false)
+        w("    add x9, x29, x9\n")
+        if is32 {
+            w("    ldr w0, [x9]\n")
+        } else {
+            w("    ldr x0, [x9]\n")
+        }
     }
     return true
 }
@@ -676,11 +792,16 @@ fn asm_place_store(p: int, is32: bool) -> bool {
         let r = asm_place_root(p)
         if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
         let roff = slot_of(r)
-        if is32 {
+        if roff >= -255 && roff <= 255 {
             w("    ldr x1, [x29, #{{roff}}]\n")
+        } else {
+            emit_imm_to(9, i64(roff), false)
+            w("    add x9, x29, x9\n")
+            w("    ldr x1, [x9]\n")
+        }
+        if is32 {
             w("    str w0, [x1]\n")
         } else {
-            w("    ldr x1, [x29, #{{roff}}]\n")
             w("    str x0, [x1]\n")
         }
         return true
@@ -704,10 +825,20 @@ fn asm_place_store(p: int, is32: bool) -> bool {
         return true
     }
     let addr = slot_of(r) + off
-    if is32 {
-        w("    str w0, [x29, #{{addr}}]\n")
+    if addr >= -255 && addr <= 255 {
+        if is32 {
+            w("    str w0, [x29, #{{addr}}]\n")
+        } else {
+            w("    str x0, [x29, #{{addr}}]\n")
+        }
     } else {
-        w("    str x0, [x29, #{{addr}}]\n")
+        emit_imm_to(9, i64(addr), false)
+        w("    add x9, x29, x9\n")
+        if is32 {
+            w("    str w0, [x9]\n")
+        } else {
+            w("    str x0, [x9]\n")
+        }
     }
     return true
 }
@@ -729,7 +860,7 @@ fn asm_index_addr(p: int) -> bool {
     if CF == NONE { return false }
     let r = asm_place_root(p)
     if r == NONE { return false }
-    if r < 0 || CF_LOCALS + r >= ir.LOCALS.len { return false }
+    if r < 0 || r >= LV_OFFSET.len || CF_LOCALS + r >= ir.LOCALS.len { return false }
     let rt = ir.LOCALS[CF_LOCALS + r].ty
     if rt == NO_TYPE || types.TYPES[rt].kind != TK.Vec { return false }
     if x.base < 0 || x.base >= ir.PLACES.len { return false }
@@ -740,11 +871,29 @@ fn asm_index_addr(p: int) -> bool {
     if !is_int_kind(local_ty(idx)) { return false }
     // base ptr -> x1, index -> x0 (w for 32-bit, x for 64-bit).
     let base = slot_of(r)
-    w("    ldr x1, [x29, #{{base}}]\n")
-    if local_reg_is_w(idx) {
-        w("    ldr w0, {{asm_local(idx)}}\n")
+    if base >= -255 && base <= 255 {
+        w("    ldr x1, [x29, #{{base}}]\n")
     } else {
-        w("    ldr x0, {{asm_local(idx)}}\n")
+        emit_imm_to(9, i64(base), false)
+        w("    add x9, x29, x9\n")
+        w("    ldr x1, [x9]\n")
+    }
+    if idx < 0 || idx >= LV_OFFSET.len { return false }
+    let ioff = slot_of(idx)
+    if ioff >= -255 && ioff <= 255 {
+        if local_reg_is_w(idx) {
+            w("    ldr w0, {{asm_local(idx)}}\n")
+        } else {
+            w("    ldr x0, {{asm_local(idx)}}\n")
+        }
+    } else {
+        emit_imm_to(9, i64(ioff), false)
+        w("    add x9, x29, x9\n")
+        if local_reg_is_w(idx) {
+            w("    ldr w0, [x9]\n")
+        } else {
+            w("    ldr x0, [x9]\n")
+        }
     }
     if esz == 1 {
         w("    add x1, x1, x0\n")
@@ -1050,17 +1199,23 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.ArrayLit {
-        // v7: only the empty literal (`array {}` = a zeroed vec).
+        // v7: the empty literal (`array {}` = a zeroed vec).
+        // v8: scalar-element literals (int/bool/float/ptr, no nesting):
+        // malloc the buffer, store each element, keep the triple.
         // C order `{ptr, len, cap}` = base, base+8, base+16.
         let t = local_ty(x.dst)
         if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
-        if x.nargs != 0 || x.nints != 0 { return false }
-        let base = slot_of(x.dst)
-        w("    mov x0, #0\n")
-        w("    str x0, [x29, #{{base}}]\n")
-        w("    str x0, [x29, #{{base + 8}}]\n")
-        w("    str x0, [x29, #{{base + 16}}]\n")
-        return true
+        let esz = asm_elem_size(t)
+        if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+        if x.nargs == 0 && x.nints == 0 {
+            let base = slot_of(x.dst)
+            w("    mov x0, #0\n")
+            w("    str x0, [x29, #{{base}}]\n")
+            w("    str x0, [x29, #{{base + 8}}]\n")
+            w("    str x0, [x29, #{{base + 16}}]\n")
+            return true
+        }
+        return asm_array_lit(x)
     }
     if iop == Op.ConstFloat {
         // v6: float bits via a literal pool entry, loaded by address.
@@ -1678,6 +1833,63 @@ fn asm_file_of(file: int) -> string {
     let p = &typecheck.MODS[file].path
     if p.len == 0 { return "loam" }
     return "{{p}}"
+}
+
+// v8: a vec literal with scalar elements: malloc(n*esz), store each
+// arg in order, keep `{ptr, len=n, cap=n}`. Only int/bool/float/ptr
+// elements (no nested vecs/structs); argc/argv stay in x0..x7.
+fn asm_array_lit(x: &Inst) -> bool {
+    let t = local_ty(x.dst)
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
+    let esz = asm_elem_size(t)
+    if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+    let et = types.TYPES[t].elem
+    if et == NO_TYPE { return false }
+    let ek = types.TYPES[et].kind
+    if ek != TK.Int && ek != TK.Bool && ek != TK.Float && ek != TK.Ptr { return false }
+    if x.nargs <= 0 || x.nargs > 8 { return false }
+    for k in 0..x.nargs {
+        let a = ir.ARGS[x.args + k]
+        if a < 0 || CF == NONE || CF_LOCALS + a >= ir.LOCALS.len { return false }
+        let at = ir.LOCALS[CF_LOCALS + a].ty
+        if at == NO_TYPE || types.TYPES[at].kind != ek { return false }
+        if ek == TK.Int && asm_bits(at) != asm_bits(et) { return false }
+        if ek == TK.Float && asm_bits(at) != asm_bits(et) { return false }
+    }
+    let n = x.nargs
+    emit_imm_to(0, i64(n * esz), true)
+    asm_note_runtime("vec_lit_malloc")
+    w("    bl _malloc\n")
+    w("    mov x4, x0\n")
+    for k in 0..n {
+        let a = ir.ARGS[x.args + k]
+        if ek == TK.Float {
+            fload_to_f0(a)
+            if esz == 4 {
+                w("    str s0, [x4, #{{k * esz}}]\n")
+            } else {
+                w("    str d0, [x4, #{{k * esz}}]\n")
+            }
+        } else if local_reg_is_w(a) {
+            w("    ldr w0, {{asm_local(a)}}\n")
+            if esz == 1 {
+                w("    strb w0, [x4, #{{k * esz}}]\n")
+            } else if esz == 2 {
+                w("    strh w0, [x4, #{{k * esz}}]\n")
+            } else {
+                w("    str w0, [x4, #{{k * esz}}]\n")
+            }
+        } else {
+            w("    ldr x0, {{asm_local(a)}}\n")
+            w("    str x0, [x4, #{{k * esz}}]\n")
+        }
+    }
+    let base = slot_of(x.dst)
+    w("    str x4, [x29, #{{base}}]\n")
+    emit_imm_to(0, i64(n), true)
+    w("    str x0, [x29, #{{base + 8}}]\n")
+    w("    str x0, [x29, #{{base + 16}}]\n")
+    return true
 }
 
 // A runtime call: `loam_*` symbols the C core / helpers provide.
