@@ -13,12 +13,14 @@
 //      entry; every other fn is `_<cname>`: IR cnames already carry `loam_`)
 //   2. (later) `.data` for string literals referenced by name
 //
-// v2 subset (what `nob integration asm_v1` proves: emit, assemble, run):
-//   ConstInt, ConstBool, Move, Bin (int add/sub checked via adds/subs+b.vs,
-//   unchecked and/or/xor/shl/shr, int/bool eq/ne), Un, Cast (plain int),
-//   direct Loam-to-Loam Call (<=8 int/bool args), Ret, Jmp, Br.
-// Everything else (Load/Store places, CallVal, Clos, Panic, Bound,
-// other checked ops, strings, vecs, structs/arrays, Switch, globals)
+// v3 subset (what `nob integration asm_v1` proves: emit, assemble, run):
+//   ConstInt, ConstBool, Move (scalar + struct slot copy), StructLit
+//   (int/bool fields), Load/Store of scalar locals and struct fields,
+//   Bin (int add checked via adds/subs+b.vs + unchecked mul/and/or/xor/
+//   shl/shr, int/bool eq/ne), Un, Cast (plain int), direct Loam-to-Loam
+//   Call (<=8 int/bool args), Ret, Jmp, Br, Switch (compare chain).
+// Everything else (Addr, CallVal, Clos, Panic, Bound, other checked ops,
+// strings, vecs, arrays, Switch on non-int, globals)
 import "std:buf"
 import "std:fmt"
 import "std:map"
@@ -122,12 +124,40 @@ let mut CF: int = NONE
 let mut CF_LOCALS: int = 0
 let mut CF_NLOCALS: int = 0
 let mut LV_OFFSET: []int = []int {}  // local id -> stack offset from x29
+let mut LV_SIZE: []int = []int {}  // local id -> frame bytes (8 per slot)
 
 fn slot_of(id: int) -> int {
     if CF == NONE || id < 0 || id >= LV_OFFSET.len {
         return 0
     }
     return LV_OFFSET[id]
+}
+
+// Frame bytes of a type: 8 per 8-byte slot (structs: one slot per int/bool
+// field; anything else is outside v3).
+fn asm_type_slots(t: int) -> int {
+    if t == NO_TYPE { return 0 }
+    let k = types.TYPES[t].kind
+    if k == TK.Int || k == TK.Bool { return 1 }
+    if k == TK.Struct {
+        let mut n = 0
+        for i in 0..types.TYPES[t].field_types.len {
+            n = n + asm_type_slots(types.TYPES[t].field_types[i])
+        }
+        return n
+    }
+    return 0
+}
+
+fn frame_bytes(f: int) -> int {
+    let fx = &ir.FNS[f]
+    let mut n = 0
+    for l in 0..fx.nlocals {
+        let ns = asm_type_slots(ir.LOCALS[fx.locals + l].ty)
+        n = n + if ns > 0 { ns } else { 1 }
+    }
+    let frame = 16 + n * FRAME_SLOT_BYTES
+    return (frame + 15) / 16 * 16
 }
 
 // Emit a reference to local `id` as `[x29, #off]`.
@@ -141,11 +171,16 @@ fn enter_fn(f: int) {
     CF_LOCALS = fx.locals
     CF_NLOCALS = fx.nlocals
     LV_OFFSET = []int {}
-    // Each local gets one 8-byte slot below the frame pointer (negative offset).
+    LV_SIZE = []int {}
+    // One 8-byte slot per scalar; a struct of int/bool takes one slot per
+    // field in declaration order (matches the C layout for these).
     let mut off = -8
     for l in 0..fx.nlocals {
+        let ns = asm_type_slots(ir.LOCALS[fx.locals + l].ty)
+        let take = if ns > 0 { ns } else { 1 }
         push(LV_OFFSET, off)
-        off = off - FRAME_SLOT_BYTES
+        push(LV_SIZE, take * FRAME_SLOT_BYTES)
+        off = off - take * FRAME_SLOT_BYTES
     }
 }
 
@@ -154,13 +189,12 @@ fn leave_fn() {
     CF_LOCALS = 0
     CF_NLOCALS = 0
     LV_OFFSET = []int {}
+    LV_SIZE = []int {}
 }
 
 // Emit the prologue: stp x29, x30; mov x29, sp; sub sp, sp, #FRAME.
 fn prologue(f: int) {
-    let fx = &ir.FNS[f]
-    let frame = 16 + fx.nlocals * FRAME_SLOT_BYTES
-    let aligned = (frame + 15) / 16 * 16
+    let aligned = frame_bytes(f)
     w("    stp x29, x30, [sp, #-16]!\n")
     w("    mov x29, sp\n")
     if aligned > 16 {
@@ -169,9 +203,7 @@ fn prologue(f: int) {
 }
 
 fn epilogue(f: int) {
-    let fx = &ir.FNS[f]
-    let frame = 16 + fx.nlocals * FRAME_SLOT_BYTES
-    let aligned = (frame + 15) / 16 * 16
+    let aligned = frame_bytes(f)
     // Every Ret restores sp before returning (each return is its own epilogue).
     if aligned > 16 {
         w("    mov sp, x29\n")
@@ -208,34 +240,39 @@ fn local_ty(id: int) -> int {
     return ir.LOCALS[CF_LOCALS + id].ty
 }
 
-// movz/movk the 64-bit immediate into w0/x0.
+// movz/movk the 64-bit immediate into w0/x0 (result register).
 fn emit_imm64(v: i64, is32: bool) {
+    emit_imm_to(0, v, is32)
+}
+
+// movz/movk the 64-bit immediate into w{reg}/x{reg}.
+fn emit_imm_to(reg: int, v: i64, is32: bool) {
     let u = v
     let h0 = u & i64(65535)
     let h1 = (u >> 16) & i64(65535)
     let h2 = (u >> 32) & i64(65535)
     let h3 = (u >> 48) & i64(65535)
     if is32 {
-        w("    movz w0, #")
+        w("    movz w{{reg}}, #")
         wl(h0 & i64(65535))
         w("\n")
         return
     }
-    w("    movz x0, #")
+    w("    movz x{{reg}}, #")
     wl(h0)
     w("\n")
     if h1 != i64(0) {
-        w("    movk x0, #")
+        w("    movk x{{reg}}, #")
         wl(h1)
         w(", lsl #16\n")
     }
     if h2 != i64(0) {
-        w("    movk x0, #")
+        w("    movk x{{reg}}, #")
         wl(h2)
         w(", lsl #32\n")
     }
     if h3 != i64(0) {
-        w("    movk x0, #")
+        w("    movk x{{reg}}, #")
         wl(h3)
         w(", lsl #48\n")
     }
@@ -265,11 +302,80 @@ fn load_to_r1(id: int) {
     }
 }
 
+// Field byte offset of a struct place chain: only Local roots with int/bool
+// fields (one 8-byte slot each, declaration order). -1 when outside v3.
+fn asm_place_offset(p: int) -> int {
+    if p == NONE { return -1 }
+    let x = &ir.PLACES[p]
+    if x.kind == PlaceKind.Local {
+        return 0
+    }
+    if x.kind == PlaceKind.Field {
+        let base = asm_place_offset(x.base)
+        if base < 0 || x.base == NONE { return -1 }
+        let bt = ir.PLACES[x.base].ty
+        if bt == NO_TYPE || types.TYPES[bt].kind != TK.Struct { return -1 }
+        let mut off = 0
+        for i in 0..types.TYPES[bt].field_names.len {
+            if i >= types.TYPES[bt].field_types.len { return -1 }
+            if types.TYPES[bt].field_names[i] == ir.TEXTS[x.field] {
+                let ft = types.TYPES[bt].field_types[i]
+                if asm_type_slots(ft) != 1 { return -1 }
+                return base + off
+            }
+            let fs = asm_type_slots(types.TYPES[bt].field_types[i])
+            if fs != 1 { return -1 }
+            off = off + 8
+        }
+        return -1
+    }
+    return -1
+}
+
+// Root local of a place chain (the Local it bottoms out in), or NONE.
+fn asm_place_root(p: int) -> int {
+    let mut q = p
+    while q != NONE && ir.PLACES[q].kind != PlaceKind.Local {
+        q = ir.PLACES[q].base
+    }
+    if q == NONE { return NONE }
+    return ir.PLACES[q].local
+}
+
+// Load the place's scalar into w0/x0 (width by `is32`). False outside v3.
+fn asm_place_load(p: int, is32: bool) -> bool {
+    let r = asm_place_root(p)
+    let off = asm_place_offset(p)
+    if r == NONE || off < 0 || r < 0 || r >= LV_OFFSET.len { return false }
+    let addr = slot_of(r) + off
+    if is32 {
+        w("    ldr w0, [x29, #{{addr}}]\n")
+    } else {
+        w("    ldr x0, [x29, #{{addr}}]\n")
+    }
+    return true
+}
+
+// Store w0/x0 into the place. False outside v3.
+fn asm_place_store(p: int, is32: bool) -> bool {
+    let r = asm_place_root(p)
+    let off = asm_place_offset(p)
+    if r == NONE || off < 0 || r < 0 || r >= LV_OFFSET.len { return false }
+    let addr = slot_of(r) + off
+    if is32 {
+        w("    str w0, [x29, #{{addr}}]\n")
+    } else {
+        w("    str x0, [x29, #{{addr}}]\n")
+    }
+    return true
+}
+
 // --- instructions ----------------------------------------------------------------------
 
 fn asm_binop(bop: int, is32: bool) -> string {
     if bop == Tok.Plus { return if is32 { "add w0, w0, w1" } else { "add x0, x0, x1" } }
     if bop == Tok.Minus { return if is32 { "sub w0, w0, w1" } else { "sub x0, x0, x1" } }
+    if bop == Tok.Star { return if is32 { "mul w0, w0, w1" } else { "mul x0, x0, x1" } }
     if bop == Tok.Amp { return if is32 { "and w0, w0, w1" } else { "and x0, x0, x1" } }
     if bop == Tok.Pipe { return if is32 { "orr w0, w0, w1" } else { "orr x0, x0, x1" } }
     if bop == Tok.Caret { return if is32 { "eor w0, w0, w1" } else { "eor x0, x0, x1" } }
@@ -297,8 +403,22 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Move {
-        load_to_r0(x.a)
-        store_r0_to(x.dst)
+        // Scalar move, or a struct of int/bool copied slot by slot.
+        let t = local_ty(x.dst)
+        let ns = asm_type_slots(t)
+        if ns <= 1 {
+            load_to_r0(x.a)
+            store_r0_to(x.dst)
+            return true
+        }
+        for k in 0..ns {
+            if x.a < 0 || x.dst < 0 { return false }
+            if x.a >= LV_OFFSET.len || x.dst >= LV_OFFSET.len { return false }
+            let aoff = slot_of(x.a) + k * 8
+            let doff = slot_of(x.dst) + k * 8
+            w("    ldr x0, [x29, #{{aoff}}]\n")
+            w("    str x0, [x29, #{{doff}}]\n")
+        }
         return true
     }
     if iop == Op.Bin {
@@ -398,7 +518,64 @@ fn asm_inst(f: int, i: int) -> bool {
     if iop == Op.Call {
         return asm_call(x)
     }
-    if iop == Op.Load || iop == Op.Store || iop == Op.Addr {
+    if iop == Op.StructLit {
+        // Struct of int/bool fields from scalar args, in field order.
+        // Args are loaded into w1/w0 pairs first: a field may alias an
+        // arg slot (a struct built from its own fields' neighbours).
+        let t = x.ty
+        if t == NO_TYPE || types.TYPES[t].kind != TK.Struct { return false }
+        let nf = types.TYPES[t].field_types.len
+        if x.nargs != nf { return false }
+        if nf > 8 { return false }
+        for k in 0..nf {
+            let a = ir.ARGS[x.args + k]
+            if a == NONE { return false }
+            let ft = types.TYPES[t].field_types[k]
+            if asm_type_slots(ft) != 1 { return false }
+            if local_reg_is_w(a) {
+                w("    ldr w{{k}}, {{asm_local(a)}}\n")
+            } else {
+                w("    ldr x{{k}}, {{asm_local(a)}}\n")
+            }
+        }
+        for k in 0..nf {
+            let ft = types.TYPES[t].field_types[k]
+            let mut is32 = asm_bits(ft) <= 32
+            if ft != NO_TYPE && types.TYPES[ft].kind == TK.Bool {
+                is32 = true
+            }
+            // Field k lives k slots into the struct value.
+            let r = x.dst
+            if r < 0 || r >= LV_OFFSET.len { return false }
+            let addr = slot_of(r) + k * 8
+            if is32 {
+                w("    str w{{k}}, [x29, #{{addr}}]\n")
+            } else {
+                w("    str x{{k}}, [x29, #{{addr}}]\n")
+            }
+        }
+        return true
+    }
+    if iop == Op.Load {
+        // Scalar loads: local or struct-field places of int/bool.
+        let pt = ir.PLACES[x.place].ty
+        if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
+        let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+        if !asm_place_load(x.place, is32) { return false }
+        store_r0_to(x.dst)
+        return true
+    }
+    if iop == Op.Store {
+        // Scalar stores (plain `=` only; `+=` etc. stay outside v3).
+        if x.binop != Tok.Eq { return false }
+        let pt = ir.PLACES[x.place].ty
+        if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
+        load_to_r0(x.a)
+        let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+        if !asm_place_store(x.place, is32) { return false }
+        return true
+    }
+    if iop == Op.Addr {
         return false
     }
     if iop == Op.CallVal || iop == Op.Panic || iop == Op.Bound || iop == Op.Alloc || iop == Op.Drop {
@@ -438,6 +615,26 @@ fn asm_term(f: int, b: int) -> bool {
         w("    b {{asm_block_label(f, blk.succ0)}}\n")
         return true
     }
+    if blk.term == Term.Switch {
+        // Compare chain: one cbz per case (jump tables come later).
+        let t = local_ty(blk.term_val)
+        if !is_int_kind(t) { return false }
+        let wide = asm_bits(t) > 32
+        for c in 0..blk.sw_n {
+            let cv = ir.SW_VALS[blk.sw + c]
+            let tgt = ir.SW_BLOCKS[blk.sw + c]
+            load_to_r0(blk.term_val)
+            emit_imm_to(1, cv, !wide)
+            if wide {
+                w("    cmp x0, x1\n")
+            } else {
+                w("    cmp w0, w1\n")
+            }
+            w("    b.eq {{asm_block_label(f, tgt)}}\n")
+        }
+        w("    b {{asm_block_label(f, blk.succ0)}}\n")
+        return true
+    }
     return false
 }
 
@@ -447,7 +644,7 @@ fn asm_fn_name(f: int) -> string {
     return "loam_fn{{f}}"
 }
 
-// The fn's body. False when an instruction or terminator is outside v1.
+// The fn's body. False when an instruction or terminator is outside v3.
 fn asm_fn_body(f: int) -> bool {
     let fx = &ir.FNS[f]
     let b0 = fx.blocks
@@ -484,7 +681,7 @@ fn asm_declare_fn_named(f: int, symname: string) {
         }
     }
     if !asm_fn_body(f) {
-        fatal("asm: '{{name}}' uses IR outside the v2 subset (see asm.loam header)")
+        fatal("asm: '{{name}}' uses IR outside the v3 subset (see asm.loam header)")
     }
     leave_fn()
 }
@@ -522,8 +719,8 @@ fn asm_trap_def(f: int) {
     w("    brk #1\n")
 }
 
-// The IR fn with C name `name` that v2 can emit (lowered, no globals,
-// int/bool/void locals only). NONE when it needs something v2 lacks.
+// The IR fn with C name `name` that v3 can emit (lowered, no globals,
+// int/bool/void locals, or structs of those). NONE when it needs more.
 fn asm_fn_index(name: &string) -> int {
     for f in 0..ir.FNS.len {
         let fx = &ir.FNS[f]
@@ -533,8 +730,7 @@ fn asm_fn_index(name: &string) -> int {
         for l in 0..fx.nlocals {
             let lo = &ir.LOCALS[fx.locals + l]
             if (lo.flags & ir.L_GLOBAL) != 0 { bad = true }
-            let k = types.TYPES[lo.ty].kind
-            if k != TK.Int && k != TK.Bool && k != TK.Void { bad = true }
+            if asm_type_slots(lo.ty) < 1 { bad = true }
         }
         if bad { return NONE }
         return f
