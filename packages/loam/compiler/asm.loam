@@ -10,17 +10,18 @@
 //
 // Layout of the generated file:
 //   1. `.text`, one label per fn (`main` stays `_main` so `cc` finds the
-//      entry; every other fn is `_loam_<cname>`)
+//      entry; every other fn is `_<cname>`: IR cnames already carry `loam_`)
 //   2. (later) `.data` for string literals referenced by name
 //
-// v1 subset (what `nob integration asm_v1` proves: emit, assemble, run):
-//   ConstInt, ConstBool, Move, Bin (unchecked int add/sub/and/or/xor/shl/shr
-//   and int/bool eq/ne), Un (neg/mvn; `!` as cmp+cset), Cast (plain int
-//   widening/narrowing), Ret, Jmp, Br on an int/bool.
-// Everything else (Load/Store places, Call/CallVal, Clos, Panic, Bound,
-// checked arithmetic, strings, vecs, structs/arrays, Switch, globals)
+// v2 subset (what `nob integration asm_v1` proves: emit, assemble, run):
+//   ConstInt, ConstBool, Move, Bin (int add/sub checked via adds/subs+b.vs,
+//   unchecked and/or/xor/shl/shr, int/bool eq/ne), Un, Cast (plain int),
+//   direct Loam-to-Loam Call (<=8 int/bool args), Ret, Jmp, Br.
+// Everything else (Load/Store places, CallVal, Clos, Panic, Bound,
+// other checked ops, strings, vecs, structs/arrays, Switch, globals)
 import "std:buf"
 import "std:fmt"
+import "std:map"
 import "std:sys"
 import "ast.loam"
 import "types.loam"
@@ -94,9 +95,9 @@ fn global_label(name: &string) {
     w(".globl {{name}}\n")
 }
 
-// macOS symbols are prefixed with `_`.
+// macOS symbols are prefixed with `_`; IR cnames already carry `loam_`.
 fn sym(name: &string) -> string {
-    return "_loam_{{name}}"
+    return "_{{name}}"
 }
 
 // --- types -------------------------------------------------------------------------
@@ -278,7 +279,7 @@ fn asm_binop(bop: int, is32: bool) -> string {
 }
 
 // One IR instruction. Returns false when the op is outside the bounded subset.
-fn asm_inst(i: int) -> bool {
+fn asm_inst(f: int, i: int) -> bool {
     let x = &ir.INSTS[i]
     let iop = x.op
     if iop == Op.ConstInt {
@@ -301,7 +302,8 @@ fn asm_inst(i: int) -> bool {
         return true
     }
     if iop == Op.Bin {
-        if (x.bits & ir.I_CHECKED) != 0 { return false }
+        let checked = (x.bits & ir.I_CHECKED) != 0
+        if checked && x.binop != Tok.Plus && x.binop != Tok.Minus { return false }
         let t = local_ty(x.dst)
         if !(is_int_kind(t) || is_bool_kind(t)) { return false }
         let is32 = if is_bool_kind(t) { true } else { asm_bits(t) <= 32 }
@@ -318,6 +320,21 @@ fn asm_inst(i: int) -> bool {
             } else {
                 w("    cset w0, ne\n")
             }
+            store_r0_to(x.dst)
+            return true
+        }
+        if checked {
+            let t2 = local_ty(x.dst)
+            if !is_int_kind(t2) { return false }
+            let c32 = asm_bits(t2) <= 32
+            load_to_r0(x.a)
+            load_to_r1(x.b)
+            if x.binop == Tok.Plus {
+                w(if c32 { "    adds w0, w0, w1\n" } else { "    adds x0, x0, x1\n" })
+            } else {
+                w(if c32 { "    subs w0, w0, w1\n" } else { "    subs x0, x0, x1\n" })
+            }
+            w("    b.vs {{asm_trap_of(f)}}\n")
             store_r0_to(x.dst)
             return true
         }
@@ -378,10 +395,13 @@ fn asm_inst(i: int) -> bool {
         store_r0_to(x.dst)
         return true
     }
+    if iop == Op.Call {
+        return asm_call(x)
+    }
     if iop == Op.Load || iop == Op.Store || iop == Op.Addr {
         return false
     }
-    if iop == Op.Call || iop == Op.CallVal || iop == Op.Panic || iop == Op.Bound || iop == Op.Alloc || iop == Op.Drop {
+    if iop == Op.CallVal || iop == Op.Panic || iop == Op.Bound || iop == Op.Alloc || iop == Op.Drop {
         return false
     }
     return false
@@ -435,23 +455,23 @@ fn asm_fn_body(f: int) -> bool {
         w("{{asm_block_label(f, b)}}:\n")
         let blk = ir.BLOCKS[b0 + b]
         for k in 0..blk.count {
-            if !asm_inst(blk.first + k) { return false }
+            if !asm_inst(f, blk.first + k) { return false }
         }
         if !asm_term(f, b) { return false }
     }
+    asm_trap_def(f)
     return true
 }
 
 fn asm_declare_fn(f: int) {
+    asm_declare_fn_named(f, asm_fn_name(f))
+}
+
+fn asm_declare_fn_named(f: int, symname: string) {
     let name = asm_fn_name(f)
-    // Mach-O: private extern so helpers do not export; entry stays global.
-    if name == "main" {
-        w(".globl _main\n")
-        w("_main:\n")
-    } else {
-        w(".globl {{sym(name)}}\n")
-        w("{{sym(name)}}:\n")
-    }
+    // Mach-O: one .globl per symbol; the entry stays _main.
+    w(".globl {{symname}}\n")
+    w("{{symname}}:\n")
     prologue(f)
     // Params arrive in x0..: spill them to their slots (params are the first locals).
     let fx = &ir.FNS[f]
@@ -464,9 +484,76 @@ fn asm_declare_fn(f: int) {
         }
     }
     if !asm_fn_body(f) {
-        fatal("asm: '{{name}}' uses IR outside the v1 subset (see asm.loam header)")
+        fatal("asm: '{{name}}' uses IR outside the v2 subset (see asm.loam header)")
     }
     leave_fn()
+}
+
+// A direct call: args in x0..x7 from their slots, bl to the
+// callee's symbol, result x0 to dst. Only Loam fns in this unit;
+// runtime/#[c] symbols stay outside v2. More than 8 args fails.
+fn asm_call(x: &Inst) -> bool {
+    if x.text == NONE { return false }
+    let name = &ir.TEXTS[x.text]
+    let target = asm_resolve_call(name)
+    if target.len == 0 { return false }
+    if x.nargs > 8 { return false }
+    for k in 0..x.nargs {
+        let a = ir.ARGS[x.args + k]
+        if local_reg_is_w(a) {
+            w("    ldr w{{k}}, {{asm_local(a)}}\n")
+        } else {
+            w("    ldr x{{k}}, {{asm_local(a)}}\n")
+        }
+    }
+    w("    bl {{target}}\n")
+    if x.dst >= 0 {
+        store_r0_to(x.dst)
+    }
+    return true
+}
+
+fn asm_trap_of(f: int) -> string {
+    return "{{asm_block_label(f, 999999)}}_trap"
+}
+
+fn asm_trap_def(f: int) {
+    w("{{asm_trap_of(f)}}:\n")
+    w("    brk #1\n")
+}
+
+// The IR fn with C name `name` that v2 can emit (lowered, no globals,
+// int/bool/void locals only). NONE when it needs something v2 lacks.
+fn asm_fn_index(name: &string) -> int {
+    for f in 0..ir.FNS.len {
+        let fx = &ir.FNS[f]
+        if !fx.lowered || !fx.has_cname || fx.cname != name { continue }
+        if fx.clos_id != 0 { return NONE }
+        let mut bad = false
+        for l in 0..fx.nlocals {
+            let lo = &ir.LOCALS[fx.locals + l]
+            if (lo.flags & ir.L_GLOBAL) != 0 { bad = true }
+            let k = types.TYPES[lo.ty].kind
+            if k != TK.Int && k != TK.Bool && k != TK.Void { bad = true }
+        }
+        if bad { return NONE }
+        return f
+    }
+    return NONE
+}
+
+// Callee symbol for a direct call, or NONE (not a plain Loam fn v2 emits).
+fn asm_resolve_call(name: &string) -> string {
+    let f = asm_fn_index(name)
+    if f == NONE { return "" }
+    return asm_symbol_of(f)
+}
+
+fn asm_symbol_of(f: int) -> string {
+    let fx = &ir.FNS[f]
+    if fx.has_cname && fx.cname == "main" { return "_main" }
+    if fx.has_cname { return sym(fx.cname) }
+    return sym("loam_fn{{f}}")
 }
 
 // --- entry ---------------------------------------------------------------------------
@@ -491,15 +578,42 @@ fn emit_asm() {
     LABEL_N = 0
     text_section()
     w(".text\n")
-    let mut kept = 0
+    // main + every Loam fn it reaches through direct calls.
+    let mut queue = []int {}
+    let mut seen: Map<int> = map.new(-1)
     for f in 0..ir.FNS.len {
-        if !is_trivial_main_candidate(f) { continue }
-        kept = kept + 1
-        enter_fn(f)
-        asm_declare_fn(f)
+        if is_trivial_main_candidate(f) {
+            push(queue, f)
+            map.put_int(&mut seen, f, 1)
+        }
     }
-    if kept == 0 {
-        fatal("asm: v1 needs a trivial 'fn main' (no params, int-only IR)")
+    if queue.len == 0 {
+        fatal("asm: v2 needs a trivial 'fn main' (no params, int-only IR)")
+    }
+    let mut qi = 0
+    while qi < queue.len {
+        let f = queue[qi]
+        qi = qi + 1
+        let fx = &ir.FNS[f]
+        let b0 = fx.blocks
+        for b in 0..fx.nblocks {
+            let blk = ir.BLOCKS[b0 + b]
+            for k in 0..blk.count {
+                let ins = &ir.INSTS[blk.first + k]
+                if ins.op != Op.Call || ins.text == NONE { continue }
+                let callee = asm_fn_index(&ir.TEXTS[ins.text])
+                if callee == NONE { continue }
+                if map.get_int(seen, callee) < 0 {
+                    map.put_int(&mut seen, callee, 1)
+                    push(queue, callee)
+                }
+            }
+        }
+    }
+    for qi2 in 0..queue.len {
+        let f = queue[qi2]
+        enter_fn(f)
+        asm_declare_fn_named(f, asm_symbol_of(f))
     }
     flush()
     if SINK.len > 0 {
