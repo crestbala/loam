@@ -158,6 +158,15 @@ One phase at a time. Commit it before starting the next. A box is checked only w
       stanza covers the new channel path. Fixture `thread_vec_move`
       (round trip, struct holding a vec, capture move) plus `compile_fail`
       for use-after-move and non-Send elements.
+- [x] **T3. I/O on workers.** `#[thread_local]` per-call state
+      (`sys.last_error`, `sys.last_status`) and a locked spawn table
+      (`loam_spawn_tab_mtx`, every `spawned` read/write under it); then the
+      hooks that touch no other shared state, one by one: `read`,
+      `write_bytes`, `stamp`, `spawn` / `wait` / `run` (`run_output` stays
+      main-thread: its pipe/fd-swap C is not allowlisted). Proven by
+      `compile_pass/thread_io` (read, stamp, missing-file error isolation,
+      spawn + wait, bad-handle `-1`) plus `nob thread_tsan` covering the new
+      channel path; `sys.exec` / argv / env stay rejected from workers.
 
 ### Open
 
