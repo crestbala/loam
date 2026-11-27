@@ -113,7 +113,7 @@ fn asm_one_slot(t: int) -> bool {
     if t == NO_TYPE { return false }
     let k = types.TYPES[t].kind
     return k == TK.Int || k == TK.Float || k == TK.Bool || k == TK.Ptr ||
-        k == TK.Box || k == TK.Proc || k == TK.String || k == TK.Void
+        k == TK.Box || k == TK.String || k == TK.Void
 }
 
 // --- the fn being emitted ----------------------------------------------------------
@@ -142,6 +142,8 @@ fn asm_type_slots(t: int) -> int {
     if k == TK.Int || k == TK.Bool { return 1 }
     if k == TK.String { return 2 }
     if k == TK.Vec { return 3 }
+    // A fn value is C's `loam_fn`: `{fn, env, drop}`, three words.
+    if k == TK.Proc { return 3 }
     if k == TK.Ptr { return 1 }
     if k == TK.Struct {
         let mut n = 0
@@ -186,6 +188,30 @@ fn frame_bytes(f: int) -> int {
     }
     let frame = 16 + n * FRAME_SLOT_BYTES
     return (frame + 15) / 16 * 16
+}
+
+// Load local `id` into register `reg` (w or x), wide-frame safe: an offset
+// past the ±255 unscaled range is formed in x9 first.
+fn asm_load_rx(reg: int, id: int, is32: bool) {
+    let off = slot_of(id)
+    if off >= -255 && off <= 255 {
+        w(if is32 { "    ldr w{{reg}}, {{asm_local(id)}}\n" } else { "    ldr x{{reg}}, {{asm_local(id)}}\n" })
+        return
+    }
+    emit_imm_to(9, i64(off), false)
+    w("    add x9, x29, x9\n")
+    w(if is32 { "    ldr w{{reg}}, [x9]\n" } else { "    ldr x{{reg}}, [x9]\n" })
+}
+
+// A call argument into register `reg`: a local from its slot, a global from
+// its `.data` word (a global has no slot).
+fn asm_load_arg(reg: int, id: int, is32: bool) {
+    if global_of(id) != NONE {
+        asm_proc_base(9, id)
+        w(if is32 { "    ldr w{{reg}}, [x9]\n" } else { "    ldr x{{reg}}, [x9]\n" })
+        return
+    }
+    asm_load_rx(reg, id, is32)
 }
 
 fn asm_store_rx(reg: int, id: int, is32: bool) {
@@ -1104,12 +1130,13 @@ fn asm_checked_mul(f: int, c32: bool, uns: bool) -> bool {
         return false
     }
     if c32 {
-        // 32x32 -> 64 exact product in x2; trap unless the high word is
-        // the sign extension of the low word (i.e. high == low >> 31).
+        // 32x32 -> 64 exact product in x2; the 32-bit result is w0. No
+        // overflow iff the exact product is the sign extension of its low
+        // word: `cmp x2, w0, sxtw`.
         w("    smull x2, w0, w1\n")
-        w("    cmp w2, w0, asr #31\n")
-        w("    b.ne {{asm_trap_of(f)}}\n")
         w("    mul w0, w0, w1\n")
+        w("    cmp x2, w0, sxtw\n")
+        w("    b.ne {{asm_trap_of(f)}}\n")
         return true
     }
     // 64x64 -> 128: high word in x2 via smulh. Overflow iff the high word
@@ -1362,6 +1389,12 @@ fn asm_inst(f: int, i: int) -> bool {
         // Locals of vec type: their C value is `{ptr, len, cap}`, and the
         // frame keeps the same order.
         let t = local_ty(x.dst)
+        if t != NO_TYPE && types.TYPES[t].kind == TK.Proc {
+            // A fn value may come from a global, so both ends are addressed.
+            if !asm_proc_base(10, x.a) || !asm_proc_base(11, x.dst) { return false }
+            asm_copy_words(10, 11, 3)
+            return true
+        }
         let ns = asm_type_slots(t)
         if ns <= 1 {
             load_to_r0(x.a)
@@ -1556,6 +1589,18 @@ fn asm_inst(f: int, i: int) -> bool {
         if t == NO_TYPE || !types.needs_drop(t) {
             return true
         }
+        if types.TYPES[t].kind == TK.Proc {
+            // `drop` (word 2) releases the env (word 1) when set; a plain
+            // fn value has no drop, so this is a test and nothing more.
+            if !asm_proc_base(10, x.a) { return false }
+            let skip = fresh_label("procdrop")
+            w("    ldr x9, [x10, #16]\n")
+            w("    cbz x9, {{skip}}\n")
+            w("    ldr x0, [x10, #8]\n")
+            w("    blr x9\n")
+            w("{{skip}}:\n")
+            return true
+        }
         if types.TYPES[t].kind == TK.String {
             return true
         }
@@ -1637,6 +1682,13 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Load {
+        if x.place >= 0 && x.place < ir.PLACES.len && ir.PLACES[x.place].ty != NO_TYPE &&
+            types.TYPES[ir.PLACES[x.place].ty].kind == TK.Proc {
+            // A fn value read from a place: its three words into the dst local.
+            if !asm_place_addr(x.place) || !asm_proc_base(11, x.dst) { return false }
+            asm_copy_words(0, 11, 3)
+            return true
+        }
         // Scalar loads: locals, struct fields, globals, Deref, and vec
         // Index places (the loaded value itself is still int/bool).
         // `.len` of a vec is a Field place: also scalar.
@@ -1690,6 +1742,12 @@ fn asm_inst(f: int, i: int) -> bool {
         if x.binop != Tok.Eq { return false }
         if x.place < 0 || x.place >= ir.PLACES.len { return false }
         let pt = ir.PLACES[x.place].ty
+        if pt != NO_TYPE && types.TYPES[pt].kind == TK.Proc {
+            // A fn value into a place: its three words from the source local.
+            if !asm_proc_base(10, x.a) || !asm_place_addr(x.place) { return false }
+            asm_copy_words(10, 0, 3)
+            return true
+        }
         if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
         load_to_r0(x.a)
         let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
@@ -1702,9 +1760,8 @@ fn asm_inst(f: int, i: int) -> bool {
         store_r0_to(x.dst)
         return true
     }
-    if iop == Op.CallVal || iop == Op.Alloc {
-        return false
-    }
+    if iop == Op.CallVal { return asm_call_val(x) }
+    if iop == Op.FnVal { return asm_fn_val(x) }
     return false
 }
 
@@ -1722,6 +1779,8 @@ fn asm_term(f: int, b: int) -> bool {
     let blk = ir.BLOCKS[ir.FNS[f].blocks + b]
     if blk.term == Term.Ret {
         let v = blk.term_val
+        // A fn value is three words: returning one needs a multi-word path.
+        if v >= 0 && local_ty(v) != NO_TYPE && types.TYPES[local_ty(v)].kind == TK.Proc { return false }
         if v >= 0 {
             load_to_r0(v)
         } else {
@@ -1836,6 +1895,10 @@ fn asm_declare_fn_named(f: int, symname: string) {
         }
         let lo = &ir.LOCALS[fx.locals + l]
         if (lo.flags & ir.L_PARAM) == 0 { continue }
+        // A fn value is three words; one register per param cannot carry it.
+        if lo.ty != NO_TYPE && types.TYPES[lo.ty].kind == TK.Proc {
+            fatal("asm: fn value parameter of '{{name}}' outside the subset (see asm.loam header)")
+        }
         if l >= LV_OFFSET.len {
             fatal("asm: param {{l}} of '{{name}}' has no frame slot (see asm.loam header)")
         }
@@ -1866,17 +1929,135 @@ fn asm_call(x: &Inst) -> bool {
     if x.nargs > 8 { return false }
     for k in 0..x.nargs {
         let a = ir.ARGS[x.args + k]
-        if local_reg_is_w(a) {
-            w("    ldr w{{k}}, {{asm_local(a)}}\n")
-        } else {
-            w("    ldr x{{k}}, {{asm_local(a)}}\n")
-        }
+        // A fn value is three words; one register per arg cannot pass it.
+        if local_ty(a) != NO_TYPE && types.TYPES[local_ty(a)].kind == TK.Proc { return false }
+        asm_load_arg(k, a, local_reg_is_w(a))
     }
     w("    bl {{target}}\n")
     if x.dst >= 0 {
         store_r0_to(x.dst)
     }
     return true
+}
+
+// --- fn values ---------------------------------------------------------------------
+// A fn value is C's `loam_fn`: `{fn, env, drop}`, three 8-byte words at
+// increasing addresses. `fn` is the callee's `__as_fn` adapter, which takes
+// the env first and then the args (the C ABI), so a value made here is the
+// same shape C makes. The adapter shifts the arg registers down and tail-
+// jumps to the fn, so its return value passes through unchanged.
+
+let mut ADAPTERS: []int = []int {}
+
+// Address of local or global `id` into register `reg`. False when a local's
+// slot is not a plain forward offset from x29.
+fn asm_proc_base(reg: int, id: int) -> bool {
+    if CF == NONE || id < 0 { return false }
+    let g = global_of(id)
+    if g != NONE {
+        w("    adrp x{{reg}}, {{asm_global_sym(g)}}@PAGE\n")
+        w("    add x{{reg}}, x{{reg}}, {{asm_global_sym(g)}}@PAGEOFF\n")
+        return true
+    }
+    if id >= LV_OFFSET.len { return false }
+    // Slots sit below x29 (negative offsets), so a local's address is x29 minus.
+    let off = slot_of(id)
+    if off >= 0 && off <= 4095 {
+        w("    add x{{reg}}, x29, #{{off}}\n")
+    } else if off < 0 && off >= -4095 {
+        w("    sub x{{reg}}, x29, #{{0 - off}}\n")
+    } else {
+        emit_imm_to(reg, i64(off), false)
+        w("    add x{{reg}}, x29, x{{reg}}\n")
+    }
+    return true
+}
+
+// Copy `n` 8-byte words from the address in x`src` to the one in x`dst`.
+// Uses x9 as the scratch word.
+fn asm_copy_words(src: int, dst: int, n: int) {
+    for k in 0..n {
+        let off = k * 8
+        w("    ldr x9, [x{{src}}, #{{off}}]\n")
+        w("    str x9, [x{{dst}}, #{{off}}]\n")
+    }
+}
+
+// Parameter count of a Loam fn whose params are all one-register scalars.
+// -1 when a param is not a scalar or there are more than seven.
+fn asm_adapter_params(f: int) -> int {
+    let fx = &ir.FNS[f]
+    let mut np = 0
+    for l in 0..fx.nlocals {
+        if fx.locals + l >= ir.LOCALS.len { return -1 }
+        let lo = &ir.LOCALS[fx.locals + l]
+        if (lo.flags & ir.L_PARAM) == 0 { continue }
+        if asm_scalar_size(lo.ty) < 0 { return -1 }
+        np = np + 1
+    }
+    if np > 7 { return -1 }
+    return np
+}
+
+fn asm_note_adapter(f: int) {
+    for i in 0..ADAPTERS.len {
+        if ADAPTERS[i] == f { return }
+    }
+    push(ADAPTERS, f)
+}
+
+// `CallVal`: the env goes in x0, the args in x1.., then `blr` through the
+// fn word. The result is scalar (or void) in x0.
+fn asm_call_val(x: &Inst) -> bool {
+    let ct = local_ty(x.a)
+    if ct == NO_TYPE || types.TYPES[ct].kind != TK.Proc { return false }
+    if x.nargs > 7 { return false }
+    for k in 0..x.nargs {
+        let a = ir.ARGS[x.args + k]
+        if asm_scalar_size(local_ty(a)) < 0 { return false }
+        asm_load_arg(k + 1, a, local_reg_is_w(a))
+    }
+    if !asm_proc_base(10, x.a) { return false }
+    w("    ldr x9, [x10]\n")
+    w("    ldr x0, [x10, #8]\n")
+    w("    blr x9\n")
+    if x.dst >= 0 {
+        if asm_scalar_size(local_ty(x.dst)) < 0 { return false }
+        store_r0_to(x.dst)
+    }
+    return true
+}
+
+// `FnVal` of a plain Loam fn: `{adapter, NULL, NULL}` into the dst local.
+// A C fn pointer (`imm` 1) and anything not a scalar-param Loam fn stay out.
+fn asm_fn_val(x: &Inst) -> bool {
+    if x.imm != i64(0) || x.text == NONE { return false }
+    let f = asm_fn_index(&ir.TEXTS[x.text])
+    if f == NONE || asm_adapter_params(f) < 0 { return false }
+    asm_note_adapter(f)
+    let ad = "{{asm_symbol_of(f)}}__as_fn"
+    if !asm_proc_base(10, x.dst) { return false }
+    w("    adrp x9, {{ad}}@PAGE\n")
+    w("    add x9, x9, {{ad}}@PAGEOFF\n")
+    w("    str x9, [x10]\n")
+    w("    str xzr, [x10, #8]\n")
+    w("    str xzr, [x10, #16]\n")
+    return true
+}
+
+// One adapter per fn value target: shift the arg registers down past the
+// env, then tail-jump to the fn.
+fn emit_adapters() {
+    for i in 0..ADAPTERS.len {
+        let f = ADAPTERS[i]
+        let sym = asm_symbol_of(f)
+        let np = asm_adapter_params(f)
+        w("{{sym}}__as_fn:\n")
+        for k in 0..np {
+            w("    mov x{{k}}, x{{k + 1}}\n")
+        }
+        w("    b {{sym}}\n")
+    }
 }
 
 // v7: `loam_vec_push(&v, &elem)` — the C shape, but with plain Loam
@@ -2135,7 +2316,7 @@ fn collect_globals(queue: &[]int) -> []int {
             let lo = &ir.LOCALS[fx.locals + l]
             if (lo.flags & ir.L_GLOBAL) == 0 || lo.gvar == NONE { continue }
             let k = types.TYPES[lo.ty].kind
-            if k != TK.Int && k != TK.Bool { continue }
+            if k != TK.Int && k != TK.Bool && k != TK.Proc { continue }
             if map.get_int(seen, lo.gvar) < 0 {
                 map.put_int(&mut seen, lo.gvar, 1)
                 push(out, lo.gvar)
@@ -2156,7 +2337,12 @@ fn emit_data(globals: []int) {
         let g = globals[i]
         w("{{asm_global_sym(g)}}:\n")
         if !emit_static_init(typecheck.GVARS[g].var) {
-            w("    .quad 0\n")
+            // A fn value global is `{fn, env, drop}`: three zero words.
+            let gt = ast.NODES[typecheck.GVARS[g].var].ty
+            let words = if gt != NO_TYPE && types.TYPES[gt].kind == TK.Proc { 3 } else { 1 }
+            for k in 0..words {
+                w("    .quad 0\n")
+            }
         }
     }
     text_section()
@@ -2249,7 +2435,8 @@ fn emit_asm() {
             let blk = ir.BLOCKS[b0 + b]
             for k in 0..blk.count {
                 let ins = &ir.INSTS[blk.first + k]
-                if ins.op != Op.Call || ins.text == NONE { continue }
+                // A fn value's target is reached through its `FnVal`.
+                if (ins.op != Op.Call && ins.op != Op.FnVal) || ins.text == NONE { continue }
                 let callee = asm_fn_index(&ir.TEXTS[ins.text])
                 if callee == NONE { continue }
                 if map.get_int(seen, callee) < 0 {
@@ -2268,6 +2455,7 @@ fn emit_asm() {
     FLOAT_STR_IDS = []int {}
     FLOAT_IS_F32 = []bool {}
     RT_CALLS = []string {}
+    ADAPTERS = []int {}
     let mut globals = collect_globals(&queue)
     emit_data(globals)
     // `__init` fns run first inside `main` (rank order is the C link's;
@@ -2293,6 +2481,7 @@ fn emit_asm() {
         enter_fn(f)
         asm_declare_fn_named(f, asm_symbol_of(f))
     }
+    emit_adapters()
     emit_strings()
     flush()
     if SINK.len > 0 {
