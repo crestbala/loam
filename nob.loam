@@ -2258,7 +2258,8 @@ fn ig_server_split() {
     ok("server split (body excluded)")
 }
 
-/** *`--emit-asm` v1: a trivial main lowers to ARM64 that `cc` assembles and runs. */
+/** *`--emit-asm` v2: a multi-fn program with a checked add lowers to ARM64 */
+/** *that `cc` assembles and runs (exit 42). A checked overflow traps. */
 fn ig_asm_v1() {
     mark("asm v1")
     if sys.os() != "macos" || sys.arch() != "aarch64" {
@@ -2285,7 +2286,36 @@ fn ig_asm_v1() {
         bad2("asm v1 (run)", log, log)
         return
     }
-    ok("asm v1 (emit, assemble, run)")
+    let prog = tmpf("asm_v2.loam")
+    let s2 = tmpf("asm_v2.s")
+    let bin2 = tmpf("asm_v2")
+    let log2 = tmpf("asm_v2.log")
+    if sys.write_file(prog, "fn add(a: int, b: int) -> int {\n    return a + b\n}\n\nfn main() -> int {\n    let z = add(40, 2)\n    return z\n}\n") != 0 {
+        bad("asm v1 (cannot stage multi-fn fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(prog)}} -o {{shq(s2)}} >{{shq(log2)}} 2>&1") {
+        bad2("asm v1 (emit call)", log2, log2)
+        return
+    }
+    if !file_has(s2, "bl _loam_add") {
+        bad("asm v1 (missing direct call)", sys.read_file(s2))
+        return
+    }
+    if !file_has(s2, "adds w0, w0, w1") {
+        bad("asm v1 (missing checked add)", sys.read_file(s2))
+        return
+    }
+    if !sh("cc {{shq(s2)}} -o {{shq(bin2)}} >{{shq(log2)}} 2>&1") {
+        bad2("asm v1 (cc assembles call)", log2, log2)
+        return
+    }
+    let st = sys.exec("{{shq(bin2)}} >{{shq(log2)}} 2>&1")
+    if sys.exec_status() != 42 {
+        bad("asm v1 (run call: want exit 42, got {{sys.exec_status()}})", st)
+        return
+    }
+    ok("asm v1 (emit, assemble, run; call + checked add)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
