@@ -13,14 +13,16 @@
 //      entry; every other fn is `_<cname>`: IR cnames already carry `loam_`)
 //   2. (later) `.data` for string literals referenced by name
 //
-// v3 subset (what `nob integration asm_v1` proves: emit, assemble, run):
+// v4 subset (what `nob integration asm_v1` proves: emit, assemble, run):
 //   ConstInt, ConstBool, Move (scalar + struct slot copy), StructLit
-//   (int/bool fields), Load/Store of scalar locals and struct fields,
+//   (int/bool fields), Load/Store of scalar locals, struct fields, and
+//   globals; Addr of those places; Deref reads/writes through pointers;
 //   Bin (int add checked via adds/subs+b.vs + unchecked mul/and/or/xor/
 //   shl/shr, int/bool eq/ne), Un, Cast (plain int), direct Loam-to-Loam
-//   Call (<=8 int/bool args), Ret, Jmp, Br, Switch (compare chain).
-// Everything else (Addr, CallVal, Clos, Panic, Bound, other checked ops,
-// strings, vecs, arrays, Switch on non-int, globals)
+//   Call (<=8 args incl. pointers), Ret, Jmp, Br, Switch (compare chain),
+//   globals in .data (static init for plain data) + __init calls.
+// Everything else (CallVal, Clos, Panic, Bound, other checked ops,
+// strings, vecs, arrays, Switch on non-int)
 import "std:buf"
 import "std:fmt"
 import "std:map"
@@ -125,6 +127,8 @@ let mut CF_LOCALS: int = 0
 let mut CF_NLOCALS: int = 0
 let mut LV_OFFSET: []int = []int {}  // local id -> stack offset from x29
 let mut LV_SIZE: []int = []int {}  // local id -> frame bytes (8 per slot)
+// `__init` fns, in emit order; `main` calls them before its first block.
+let mut MAIN_INITS: []int = []int {}
 
 fn slot_of(id: int) -> int {
     if CF == NONE || id < 0 || id >= LV_OFFSET.len {
@@ -279,6 +283,25 @@ fn emit_imm_to(reg: int, v: i64, is32: bool) {
 }
 
 fn store_r0_to(id: int) {
+    let g = global_of(id)
+    if g != NONE {
+        let t = ir.LOCALS[CF_LOCALS + id].ty
+        let mut is32 = true
+        if t != NO_TYPE {
+            let k = types.TYPES[t].kind
+            is32 = if k == TK.Bool { true } else { asm_bits(t) <= 32 }
+        }
+        if is32 {
+            w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
+            w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
+            w("    str w0, [x1]\n")
+        } else {
+            w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
+            w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
+            w("    str x0, [x1]\n")
+        }
+        return
+    }
     if local_reg_is_w(id) {
         w("    str w0, {{asm_local(id)}}\n")
     } else {
@@ -287,6 +310,19 @@ fn store_r0_to(id: int) {
 }
 
 fn load_to_r0(id: int) {
+    let g = global_of(id)
+    if g != NONE {
+        if local_reg_is_w(id) {
+            w("    adrp x0, {{asm_global_sym(g)}}@PAGE\n")
+            w("    add x0, x0, {{asm_global_sym(g)}}@PAGEOFF\n")
+            w("    ldr w0, [x0]\n")
+        } else {
+            w("    adrp x0, {{asm_global_sym(g)}}@PAGE\n")
+            w("    add x0, x0, {{asm_global_sym(g)}}@PAGEOFF\n")
+            w("    ldr x0, [x0]\n")
+        }
+        return
+    }
     if local_reg_is_w(id) {
         w("    ldr w0, {{asm_local(id)}}\n")
     } else {
@@ -333,20 +369,53 @@ fn asm_place_offset(p: int) -> int {
 }
 
 // Root local of a place chain (the Local it bottoms out in), or NONE.
+// A Deref bottoms out in the pointer local it reads through.
 fn asm_place_root(p: int) -> int {
     let mut q = p
     while q != NONE && ir.PLACES[q].kind != PlaceKind.Local {
+        if ir.PLACES[q].kind == PlaceKind.Deref {
+            let b = ir.PLACES[q].base
+            if b == NONE || ir.PLACES[b].kind != PlaceKind.Local { return NONE }
+            return ir.PLACES[b].local
+        }
         q = ir.PLACES[q].base
     }
     if q == NONE { return NONE }
     return ir.PLACES[q].local
 }
 
-// Load the place's scalar into w0/x0 (width by `is32`). False outside v3.
+// Load the place's scalar into w0/x0 (width by `is32`). Deref chains go
+// through the pointer held in the root slot. False outside v4.
 fn asm_place_load(p: int, is32: bool) -> bool {
+    if p != NONE && ir.PLACES[p].kind == PlaceKind.Deref {
+        let r = asm_place_root(p)
+        if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
+        let roff = slot_of(r)
+        w("    ldr x1, [x29, #{{roff}}]\n")
+        if is32 {
+            w("    ldr w0, [x1]\n")
+        } else {
+            w("    ldr x0, [x1]\n")
+        }
+        return true
+    }
     let r = asm_place_root(p)
     let off = asm_place_offset(p)
     if r == NONE || off < 0 || r < 0 || r >= LV_OFFSET.len { return false }
+    let g = global_of(r)
+    if g != NONE {
+        if off != 0 { return false }
+        if is32 {
+            w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
+            w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
+            w("    ldr w0, [x1]\n")
+        } else {
+            w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
+            w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
+            w("    ldr x0, [x1]\n")
+        }
+        return true
+    }
     let addr = slot_of(r) + off
     if is32 {
         w("    ldr w0, [x29, #{{addr}}]\n")
@@ -356,11 +425,39 @@ fn asm_place_load(p: int, is32: bool) -> bool {
     return true
 }
 
-// Store w0/x0 into the place. False outside v3.
+// Store w0/x0 into the place. Deref chains go through the pointer in
+// the root slot. False outside v4.
 fn asm_place_store(p: int, is32: bool) -> bool {
+    if p != NONE && ir.PLACES[p].kind == PlaceKind.Deref {
+        let r = asm_place_root(p)
+        if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
+        let roff = slot_of(r)
+        if is32 {
+            w("    ldr x1, [x29, #{{roff}}]\n")
+            w("    str w0, [x1]\n")
+        } else {
+            w("    ldr x1, [x29, #{{roff}}]\n")
+            w("    str x0, [x1]\n")
+        }
+        return true
+    }
     let r = asm_place_root(p)
     let off = asm_place_offset(p)
     if r == NONE || off < 0 || r < 0 || r >= LV_OFFSET.len { return false }
+    let g = global_of(r)
+    if g != NONE {
+        if off != 0 { return false }
+        if is32 {
+            w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
+            w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
+            w("    str w0, [x1]\n")
+        } else {
+            w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
+            w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
+            w("    str x0, [x1]\n")
+        }
+        return true
+    }
     let addr = slot_of(r) + off
     if is32 {
         w("    str w0, [x29, #{{addr}}]\n")
@@ -370,7 +467,49 @@ fn asm_place_store(p: int, is32: bool) -> bool {
     return true
 }
 
-// --- instructions ----------------------------------------------------------------------
+// --- addresses, deref, globals ---------------------------------------------------------
+// v4: `Addr` materializes a place's address into a pointer local (held in
+// its slot as a 64-bit value); `Deref` places read/write through it.
+// Globals live in `.data` (one symbol each) instead of stack slots.
+
+// A pointer local holds an address. (All pointers are 8 bytes.)
+fn is_ptr_local(id: int) -> bool {
+    if CF == NONE || id < 0 { return false }
+    let t = ir.LOCALS[CF_LOCALS + id].ty
+    return t != NO_TYPE && types.TYPES[t].kind == TK.Ptr
+}
+
+// The global behind an L_GLOBAL local, or NONE.
+fn global_of(id: int) -> int {
+    if CF == NONE || id < 0 || CF_LOCALS + id >= ir.LOCALS.len { return NONE }
+    let lo = &ir.LOCALS[CF_LOCALS + id]
+    if (lo.flags & ir.L_GLOBAL) == 0 || lo.gvar == NONE { return NONE }
+    return lo.gvar
+}
+
+// The data symbol for global `g`.
+fn asm_global_sym(g: int) -> string {
+    return sym(typecheck.GVARS[g].cname)
+}
+
+// Address of place `p` into x0: fp-relative for locals, global symbol
+// otherwise. Only Local/Field chains of single-slot scalars (v3 places).
+fn asm_place_addr(p: int) -> bool {
+    let r = asm_place_root(p)
+    let off = asm_place_offset(p)
+    if r == NONE || off < 0 { return false }
+    let g = global_of(r)
+    if g != NONE {
+        if off != 0 { return false }
+        w("    adrp x0, {{asm_global_sym(g)}}@PAGE\n")
+        w("    add x0, x0, {{asm_global_sym(g)}}@PAGEOFF\n")
+        return true
+    }
+    if r < 0 || r >= LV_OFFSET.len { return false }
+    let addr = slot_of(r) + off
+    w("    add x0, x29, #{{addr}}\n")
+    return true
+}
 
 fn asm_binop(bop: int, is32: bool) -> string {
     if bop == Tok.Plus { return if is32 { "add w0, w0, w1" } else { "add x0, x0, x1" } }
@@ -576,7 +715,10 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Addr {
-        return false
+        // `&` / `&mut` of a v4 place: address into the pointer dst slot.
+        if !asm_place_addr(x.place) { return false }
+        store_r0_to(x.dst)
+        return true
     }
     if iop == Op.CallVal || iop == Op.Panic || iop == Op.Bound || iop == Op.Alloc || iop == Op.Drop {
         return false
@@ -667,9 +809,15 @@ fn asm_declare_fn(f: int) {
 fn asm_declare_fn_named(f: int, symname: string) {
     let name = asm_fn_name(f)
     // Mach-O: one .globl per symbol; the entry stays _main.
-    w(".globl {{symname}}\n")
+    // `__init` fns stay local (the C backend never exports them either).
+    if !is_init_fn(f) {
+        w(".globl {{symname}}\n")
+    }
     w("{{symname}}:\n")
     prologue(f)
+    if ir.FNS[f].is_main {
+        emit_main_init_calls(&MAIN_INITS)
+    }
     // Params arrive in x0..: spill them to their slots (params are the first locals).
     let fx = &ir.FNS[f]
     let nparams = fx.nparams
@@ -719,8 +867,9 @@ fn asm_trap_def(f: int) {
     w("    brk #1\n")
 }
 
-// The IR fn with C name `name` that v3 can emit (lowered, no globals,
-// int/bool/void locals, or structs of those). NONE when it needs more.
+// The IR fn with C name `name` that v4 can emit (lowered, no globals in
+// slots — globals live in .data, int/bool/void locals, structs of those,
+// and pointer locals for Addr/Deref). NONE when it needs more.
 fn asm_fn_index(name: &string) -> int {
     for f in 0..ir.FNS.len {
         let fx = &ir.FNS[f]
@@ -729,8 +878,12 @@ fn asm_fn_index(name: &string) -> int {
         let mut bad = false
         for l in 0..fx.nlocals {
             let lo = &ir.LOCALS[fx.locals + l]
-            if (lo.flags & ir.L_GLOBAL) != 0 { bad = true }
-            if asm_type_slots(lo.ty) < 1 { bad = true }
+            if (lo.flags & ir.L_GLOBAL) != 0 { continue }
+            let k = types.TYPES[lo.ty].kind
+            if k == TK.Void { continue }
+            if asm_type_slots(lo.ty) >= 1 { continue }
+            if k == TK.Ptr { continue }
+            bad = true
         }
         if bad { return NONE }
         return f
@@ -761,6 +914,97 @@ fn is_trivial_main_candidate(f: int) -> bool {
     return true
 }
 
+// Globals referenced by the queued fns (as L_GLOBAL locals), in first-use
+// order. Only int/bool scalars in v4.
+fn collect_globals(queue: &[]int) -> []int {
+    let mut out = []int {}
+    let mut seen: Map<int> = map.new(-1)
+    for qi in 0..queue.len {
+        let f = queue[qi]
+        let fx = &ir.FNS[f]
+        for l in 0..fx.nlocals {
+            let lo = &ir.LOCALS[fx.locals + l]
+            if (lo.flags & ir.L_GLOBAL) == 0 || lo.gvar == NONE { continue }
+            let k = types.TYPES[lo.ty].kind
+            if k != TK.Int && k != TK.Bool { continue }
+            if map.get_int(seen, lo.gvar) < 0 {
+                map.put_int(&mut seen, lo.gvar, 1)
+                push(out, lo.gvar)
+            }
+        }
+    }
+    return out
+}
+
+// The `.data` section: one 8-byte word per global. Plain-data globals
+// (numbers, bools, int/bool structs) initialize statically like the C
+// backend's; anything else zeroes here and is set by `__init`.
+fn emit_data(globals: []int) {
+    if globals.len == 0 { return }
+    data_section()
+    w(".align 3\n")
+    for i in 0..globals.len {
+        let g = globals[i]
+        w("{{asm_global_sym(g)}}:\n")
+        if !emit_static_init(typecheck.GVARS[g].var) {
+            w("    .quad 0\n")
+        }
+    }
+    text_section()
+    w(".text\n")
+}
+
+// Static initializer for global `gv`: a `.quad`/`.long` per scalar field.
+// False when the value is not plain data (`__init` then sets it).
+fn emit_static_init(gv: int) -> bool {
+    if gv == NONE { return false }
+    let init = ast.NODES[gv].b
+    if !ir.static_data(init) { return false }
+    return emit_static_node(init)
+}
+
+// One node's plain data as `.quad` words. Structs recurse field by field.
+fn emit_static_node(n: int) -> bool {
+    let k = ast.NODES[n].kind
+    if k == Kind.Number {
+        w("    .quad {{ast.INFO[n].num}}\n")
+        return true
+    }
+    if k == Kind.Bool {
+        if ast.NODES[n].op != 0 {
+            w("    .quad 1\n")
+        } else {
+            w("    .quad 0\n")
+        }
+        return true
+    }
+    if k == Kind.StructLit {
+        let kids = &ast.NODES[n].kids
+        for i in 0..kids.len {
+            if !emit_static_node(kids[i]) { return false }
+        }
+        return true
+    }
+    return false
+}
+
+// Call every `__init` in the queue (each sets the globals its module owns).
+// Emitted at the top of `main`, before its first block.
+fn emit_main_init_calls(queue: &[]int) {
+    for i in 0..queue.len {
+        let f = queue[i]
+        if !is_init_fn(f) { continue }
+        let fx = &ir.FNS[f]
+        if !fx.has_cname { continue }
+        w("    bl {{sym(fx.cname)}}\n")
+    }
+}
+
+// An `__init` fn: sets its module's globals, like the C backend's.
+fn is_init_fn(f: int) -> bool {
+    return ir.FNS[f].has_name && ir.FNS[f].name == "__init"
+}
+
 // Emit the whole program: one section, one symbol per fn.
 // Today only a trivial `fn main` (no params, int-only IR) assembles;
 // anything else fails with the fn name so the next slice knows what to add.
@@ -784,7 +1028,7 @@ fn emit_asm() {
         }
     }
     if queue.len == 0 {
-        fatal("asm: v2 needs a trivial 'fn main' (no params, int-only IR)")
+        fatal("asm: v4 needs a trivial 'fn main' (no params, int-only IR)")
     }
     let mut qi = 0
     while qi < queue.len {
@@ -806,8 +1050,30 @@ fn emit_asm() {
             }
         }
     }
+    // Globals this program keeps: one `.data` word each, zero-initialized
+    // here and set by `__init` at startup (mirrors the C `= {0}` + init).
+    let mut globals = collect_globals(&queue)
+    emit_data(globals)
+    // `__init` fns run first inside `main` (rank order is the C link's;
+    // v4 keeps program order, which matches the single-module case).
+    for f in 0..ir.FNS.len {
+        if ir.FNS[f].lowered && ir.FNS[f].has_cname && is_init_fn(f) {
+            push(queue, f)
+        }
+    }
+    // `__init` bodies need emitting too, but their `bl` targets must exist
+    // before `main` calls them: emit them first, then the rest.
+    MAIN_INITS = []int {}
+    for qi3 in 0..queue.len {
+        let f = queue[qi3]
+        if !is_init_fn(f) { continue }
+        push(MAIN_INITS, f)
+        enter_fn(f)
+        asm_declare_fn_named(f, asm_symbol_of(f))
+    }
     for qi2 in 0..queue.len {
         let f = queue[qi2]
+        if is_init_fn(f) { continue }
         enter_fn(f)
         asm_declare_fn_named(f, asm_symbol_of(f))
     }
