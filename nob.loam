@@ -2433,6 +2433,7 @@ fn ig_asm_v1() {
         "fn main() -> int {\n    let m: int = -2147483647 - 1\n    return m / -1\n}\n",
         "fn main() -> int {\n    let m: int = 1000000\n    return m * m * m\n}\n",
         "fn mulc(a: int, b: int) -> int {\n    return a * b\n}\n\nfn main() -> int {\n    return mulc(1000000, 1000000)\n}\n",
+        "fn pick(k: int) -> int {\n    let local: [3]int = [3]int { 7, 8, 9 }\n    return local[k]\n}\n\nfn main() -> int {\n    return pick(5)\n}\n",
     }
     for ti in 0..traps.len {
         if sys.write_file(tprog, traps[ti]) != 0 {
@@ -2472,6 +2473,21 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (fn values: local and global, void and 3-arg, call through each)")
+    // v11: fixed arrays. A global literal, then runtime writes and reads
+    // through a loop index, a bool array, a local literal indexed by a
+    // param. Self-checking; the out-of-range trap is in the probes above.
+    let aprog = tmpf("asm_v11.loam")
+    let abin = tmpf("asm_v11")
+    let alog = tmpf("asm_v11.log")
+    if sys.write_file(aprog, "let mut grid: [5]int = [5]int { 0, 0, 0, 0, 0 }\nlet mut flags: [4]bool = [4]bool { false, true, false, true }\n\nfn fill(n: int) -> int {\n    let mut total: int = 0\n    for i in 0..5 {\n        grid[i] = i * n\n    }\n    for i in 0..5 {\n        total = total + grid[i]\n    }\n    return total\n}\n\nfn pick(k: int) -> int {\n    let local: [3]int = [3]int { 7, 8, 9 }\n    return local[k]\n}\n\nfn main() -> int {\n    if fill(2) != 20 { return 1 }\n    if pick(2) != 9 { return 2 }\n    if pick(0) != 7 { return 3 }\n    if !flags[1] { return 4 }\n    if flags[2] { return 5 }\n    if fill(1) != 10 { return 6 }\n    return 0\n}\n") != 0 {
+        bad("asm v1 (cannot stage array fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(aprog)}} -o {{shq(abin)}} --run >{{shq(alog)}} 2>&1") {
+        bad2("asm v1 (fixed arrays --run)", alog, alog)
+        return
+    }
+    ok("asm v1 (fixed arrays: global literal, runtime index, bool elements, local literal)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
