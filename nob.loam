@@ -2633,6 +2633,16 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (moved string: the source is emptied, the caller's value survives)")
+    // v21: a string indexed by byte, a struct with a vec field and a string
+    // field (dropped at scope end), and a global vec's length.
+    let ofprog = "packages/loam/tests/asm_v1/owned_fields.loam"
+    let ofbin = tmpf("asm_v21")
+    let oflog = tmpf("asm_v21.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(ofprog)}} -o {{shq(ofbin)}} --run >{{shq(oflog)}} 2>&1") {
+        bad2("asm v1 (owned fields --run)", oflog, oflog)
+        return
+    }
+    ok("asm v1 (owned fields: string index, struct with vec and string fields, global vec len)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */

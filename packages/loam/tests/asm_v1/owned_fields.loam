@@ -1,0 +1,30 @@
+// asm v21: a string indexed by byte, a struct with a vec field and a string
+// field (dropped at scope end), and a global vec's length. Exit 0 when right.
+struct Bag {
+    words: []u8,
+    name: string,
+}
+
+let mut GLOBAL: []u8 = []u8 { 104, 105 }
+
+fn make() -> Bag {
+    return Bag { words: []u8 { 120, 121 }, name: "nm" }
+}
+
+fn main() -> int {
+    let b = make()
+    let s = "hey"
+    if s[1] != 'e' {
+        return 1
+    }
+    if b.words.len != 2 {
+        return 2
+    }
+    if GLOBAL.len != 2 {
+        return 3
+    }
+    if b.name.len != 2 {
+        return 4
+    }
+    return 0
+}
