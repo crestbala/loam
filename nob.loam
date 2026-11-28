@@ -2604,6 +2604,35 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (vec of structs: push, element fields read and written, element field address)")
+    // v19: interpolation builds an owned string (its parts: a string, signed and
+    // unsigned ints, a negative int, a bool); a loop of owned strings is freed
+    // at each drop. Output must match the C build.
+    let ipprog = "packages/loam/tests/asm_v1/interpolation.loam"
+    let ipbin = tmpf("asm_v19")
+    let iplog = tmpf("asm_v19.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(ipprog)}} -o {{shq(ipbin)}} --run >{{shq(iplog)}} 2>&1") {
+        bad2("asm v1 (interpolation --run)", iplog, iplog)
+        return
+    }
+    if !file_has(iplog, "x 42 y -7 4000000000 true\n25\n188890\n") {
+        bad("asm v1 (interpolation: output wrong)", sys.read_file(iplog))
+        return
+    }
+    ok("asm v1 (interpolation: owned strings from ints and bools, freed at drop)")
+    // v20: a moved-out owned string (`return r.val`) leaves its source empty, so
+    // the drop of the whole value at return frees nothing the caller holds.
+    let mvprog = "packages/loam/tests/asm_v1/result_move.loam"
+    let mvbin = tmpf("asm_v20")
+    let mvlog = tmpf("asm_v20.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(mvprog)}} -o {{shq(mvbin)}} --run >{{shq(mvlog)}} 2>&1") {
+        bad2("asm v1 (moved string --run)", mvlog, mvlog)
+        return
+    }
+    if !file_has(mvlog, "v w3 2\n") {
+        bad("asm v1 (moved string: value wrong)", sys.read_file(mvlog))
+        return
+    }
+    ok("asm v1 (moved string: the source is emptied, the caller's value survives)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */

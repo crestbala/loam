@@ -5920,6 +5920,68 @@ fn emit_c() {
     }
 }
 
+// The asm backend's owned-string helpers (plain C, called by symbol). A string
+// is `{ptr, len, own}`: word 1 holds `len` in its low 32 bits and `own` in its
+// high 32. `mask` bit k marks word k as a string's pointer.
+fn asm_helpers_c() {
+    w("/* asm backend: free the owned strings in `n` values of `esz` bytes at `buf`\n")
+    w("   (mask bit k = word k is a string pointer), then clear them. */\n")
+    w("void loam_asm_drop_elems(void *buf, int64_t n, int64_t esz, uint64_t mask) {\n")
+    w("    for (int64_t i = 0; i < n; i++) {\n")
+    w("        char *e = (char *)buf + i * esz;\n")
+    w("        for (int k = 0; k < 64; k++) {\n")
+    w("            if (!((mask >> k) & 1)) continue;\n")
+    w("            uint64_t *w = (uint64_t *)(e + 8 * k);\n")
+    w("            if (w[1] >> 32) free((void *)w[0]);\n")
+    w("            w[0] = 0;\n")
+    w("            w[1] = 0;\n")
+    w("        }\n")
+    w("    }\n")
+    w("}\n")
+    w("\n")
+    w("/* A closure env from asm: word 0 is the mask of owned captures (bit k = word k+1). */\n")
+    w("void loam_asm_env_free(void *env) {\n")
+    w("    if (!env) return;\n")
+    w("    loam_asm_drop_elems((char *)env + 8, 1, 0, ((uint64_t *)env)[0]);\n")
+    w("    free(env);\n")
+    w("}\n")
+    w("\n")
+    w("/* An interpolated string: `parts` is `n` triples (kind, a, b): kind 0 a string (a = ptr,\n")
+    w("   b = its two-word len), 1 a signed int (a), 2 an unsigned int, 3 a bool. Frees\n")
+    w("   `parts`; writes an owned string to `out`. */\n")
+    w("void loam_asm_interp(int64_t *parts, int64_t n, loam_str *out) {\n")
+    w("    int64_t cap = 1;\n")
+    w("    for (int64_t i = 0; i < n; i++) cap += parts[3 * i] == 0 ? (int64_t)(int32_t)parts[3 * i + 2] : 24;\n")
+    w("    char *p = (char *)malloc((size_t)cap);\n")
+    w("    int64_t len = 0;\n")
+    w("    for (int64_t i = 0; i < n; i++) {\n")
+    w("        int64_t kind = parts[3 * i], a = parts[3 * i + 1];\n")
+    w("        if (kind == 0) {\n")
+    w("            int64_t l = (int32_t)parts[3 * i + 2];\n")
+    w("            if (l > 0) memcpy(p + len, (const char *)a, (size_t)l);\n")
+    w("            len += l;\n")
+    w("        } else if (kind == 3) {\n")
+    w("            if (a) { memcpy(p + len, \"true\", 4); len += 4; }\n")
+    w("            else { memcpy(p + len, \"false\", 5); len += 5; }\n")
+    w("        } else {\n")
+    w("            uint64_t mag = (uint64_t)a;\n")
+    w("            int neg = 0;\n")
+    w("            if (kind == 1 && a < 0) { neg = 1; mag = (uint64_t)(-(a + 1)) + 1; }\n")
+    w("            char tmp[24];\n")
+    w("            int d = 0;\n")
+    w("            do { tmp[d++] = (char)('0' + mag % 10); mag /= 10; } while (mag);\n")
+    w("            if (neg) p[len++] = '-';\n")
+    w("            while (d) p[len++] = tmp[--d];\n")
+    w("        }\n")
+    w("    }\n")
+    w("    p[len] = 0;\n")
+    w("    out->ptr = p;\n")
+    w("    out->len = (int32_t)len;\n")
+    w("    out->own = 1;\n")
+    w("    free(parts);\n")
+    w("}\n")
+}
+
 /** *The runtime prelude for an `--emit-asm` link: the core plus exactly */
 /** *the helpers the asm names in `uses` (one name per line, */
 /** *`vec_push` / `vec_pop` / `vec_drop` from the asm backend). */
@@ -5991,6 +6053,8 @@ fn rt_prelude(uses: &string) -> string {
             w("bool loam_fmt_eq_ext(const loam_str *a, const loam_str *b) { return loam_fmt_eq(a, b); }\n")
         } else if line == "decimal_write" {
             w("void loam_decimal_write_digits_ext(const uint8_t *d, int32_t first, bool to_err) { loam_decimal_write_digits(d, first, to_err); }\n")
+        } else if line == "asm_helpers" {
+            asm_helpers_c()
         }
     }
     // Abort-only panic shims: vec grow/reserve panics through `loam_panic`,
