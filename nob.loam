@@ -2589,6 +2589,21 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (print: ints via the decimal writer, negative literal, unsigned compare)")
+    // v18: a vec of structs built by push, its element fields read and written
+    // (`v[i].f`, `v[i].name.len`), and the address of an element field. Exits 0
+    // only when every value is right.
+    let vsprog = tmpf("asm_v18.loam")
+    let vsbin = tmpf("asm_v18")
+    let vslog = tmpf("asm_v18.log")
+    if sys.write_file(vsprog, "struct Item {\n    id: int,\n    count: int,\n    name: string,\n}\n\nfn main() -> int {\n    let mut items: []Item = []Item {}\n    push(items, Item { id: 1, count: 2, name: \"a\" })\n    push(items, Item { id: 3, count: 4, name: \"bb\" })\n    if items[1].count != 4 {\n        return 1\n    }\n    items[0].count = 9\n    if items[0].count != 9 {\n        return 2\n    }\n    if items[1].name.len != 2 {\n        return 3\n    }\n    let p = &items[1].id\n    if *p != 3 {\n        return 4\n    }\n    return 0\n}\n") != 0 {
+        bad("asm v1 (cannot stage vec-of-struct fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(vsprog)}} -o {{shq(vsbin)}} --run >{{shq(vslog)}} 2>&1") {
+        bad2("asm v1 (vec of structs --run)", vslog, vslog)
+        return
+    }
+    ok("asm v1 (vec of structs: push, element fields read and written, element field address)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
