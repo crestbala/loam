@@ -144,10 +144,11 @@ fn asm_type_slots(t: int) -> int {
     if k == TK.Vec { return 3 }
     // A fn value is C's `loam_fn`: `{fn, env, drop}`, three words.
     if k == TK.Proc { return 3 }
-    // A fixed array of int/bool: one 8-byte word per element.
+    // A fixed array of int/bool: its elements at their own size, packed (as C
+    // lays them out), rounded up to whole words.
     if k == TK.Array {
         if !asm_array_ok(t) { return 0 }
-        return int(types.TYPES[t].array_len)
+        return int((types.TYPES[t].array_len * i64(asm_array_esz(t)) + i64(7)) / i64(8))
     }
     if k == TK.Ptr { return 1 }
     if k == TK.Struct {
@@ -177,8 +178,13 @@ fn asm_multiword_value(t: int) -> bool {
     return k == TK.Array && asm_array_ok(t)
 }
 
-// A fixed array asm lays out: int or bool elements, 1 to 512 of them. One
-// word per element, so element i is at base + 8i and the array is N words.
+// A fixed array asm lays out: int or bool elements, 1 to 512 of them, packed
+// at their own size (as C lays out `[N]T`): element i is at base + i * size.
+// `asm_array_esz` is the element size in bytes.
+fn asm_array_esz(t: int) -> int {
+    return asm_scalar_size(types.TYPES[t].elem)
+}
+
 fn asm_array_ok(t: int) -> bool {
     if t == NO_TYPE || types.TYPES[t].kind != TK.Array { return false }
     let n = types.TYPES[t].array_len
@@ -1663,6 +1669,35 @@ fn asm_is_int_or_ptr(t: int) -> bool {
     return types.TYPES[t].kind == TK.Int || types.TYPES[t].kind == TK.Ptr
 }
 
+// `place op= value` on an int place: load the place, apply the checked operator
+// with the value, and store back (the C backend's `place = cf(place, value)`).
+// Shifts and unchecked unsigned multiply stay outside the subset.
+fn asm_compound_store(f: int, x: &Inst) -> bool {
+    let pt = ir.PLACES[x.place].ty
+    if pt == NO_TYPE || !is_int_kind(pt) { return false }
+    let c32 = asm_bits(pt) <= 32
+    let uns = types.TYPES[pt].is_unsigned != 0
+    let op = if x.binop == Tok.PlusEq { Tok.Plus } else if x.binop == Tok.MinusEq { Tok.Minus } else if x.binop == Tok.StarEq { Tok.Star } else if x.binop == Tok.SlashEq { Tok.Slash } else if x.binop == Tok.PercentEq { Tok.Percent } else { Tok.Eq }
+    if op == Tok.Eq { return false }
+    if op == Tok.Star && uns { return false }
+    if !asm_place_load(x.place, c32) { return false }
+    w("    mov x2, x0\n")
+    load_to_r1(x.a)
+    w("    mov x0, x2\n")
+    if op == Tok.Plus {
+        w(if c32 { "    adds w0, w0, w1\n" } else { "    adds x0, x0, x1\n" })
+        w("    b.vs {{asm_trap_of(f)}}\n")
+    } else if op == Tok.Minus {
+        w(if c32 { "    subs w0, w0, w1\n" } else { "    subs x0, x0, x1\n" })
+        w("    b.vs {{asm_trap_of(f)}}\n")
+    } else if op == Tok.Star {
+        if !asm_checked_mul(f, c32, uns) { return false }
+    } else {
+        if !asm_checked_divmod(f, op, c32, uns) { return false }
+    }
+    return asm_place_store(x.place, c32)
+}
+
 fn asm_inst(f: int, i: int) -> bool {
     if CF == NONE { return false }
     if i < 0 || i >= ir.INSTS.len { return false }
@@ -1776,25 +1811,25 @@ fn asm_inst(f: int, i: int) -> bool {
         if !(is_int_kind(t) || is_bool_kind(t)) { return false }
         let is32 = if is_bool_kind(t) { true } else { asm_bits(t) <= 32 }
         if x.binop == Tok.EqEq || x.binop == Tok.BangEq || x.binop == Tok.Lt || x.binop == Tok.Gt || x.binop == Tok.LtEq || x.binop == Tok.GtEq {
+            // The compare's width and signedness are the operands' (the destination is a bool).
+            let ot = local_ty(x.a)
+            let cmp32 = if is_bool_kind(ot) { true } else { asm_bits(ot) <= 32 }
+            let uns = ot != NO_TYPE && types.TYPES[ot].is_unsigned != 0
             load_to_r0(x.a)
             load_to_r1(x.b)
-            if is32 {
-                w("    cmp w0, w1\n")
-            } else {
-                w("    cmp x0, x1\n")
-            }
+            w(if cmp32 { "    cmp w0, w1\n" } else { "    cmp x0, x1\n" })
             if x.binop == Tok.EqEq {
                 w("    cset w0, eq\n")
             } else if x.binop == Tok.BangEq {
                 w("    cset w0, ne\n")
             } else if x.binop == Tok.Lt {
-                w("    cset w0, lt\n")
+                w(if uns { "    cset w0, lo\n" } else { "    cset w0, lt\n" })
             } else if x.binop == Tok.Gt {
-                w("    cset w0, gt\n")
+                w(if uns { "    cset w0, hi\n" } else { "    cset w0, gt\n" })
             } else if x.binop == Tok.LtEq {
-                w("    cset w0, le\n")
+                w(if uns { "    cset w0, ls\n" } else { "    cset w0, le\n" })
             } else {
-                w("    cset w0, ge\n")
+                w(if uns { "    cset w0, hs\n" } else { "    cset w0, ge\n" })
             }
             store_r0_to(x.dst)
             return true
@@ -2059,9 +2094,9 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Store {
-        // Scalar stores (plain `=` only; `+=` etc. stay outside v3).
-        if x.binop != Tok.Eq { return false }
         if x.place < 0 || x.place >= ir.PLACES.len { return false }
+        // `place op= value` on an int: the checked operator on the place's value.
+        if x.binop != Tok.Eq { return asm_compound_store(f, x) }
         let pt = ir.PLACES[x.place].ty
         if asm_copy_value(pt) {
             // A fn value, array, string or struct into a place: its words from the source local.
@@ -2300,7 +2335,7 @@ fn asm_call_c(x: &Inst, d: int) -> bool {
     for k in 0..x.nargs {
         let a = ir.ARGS[x.args + k]
         if !asm_c_scalar(local_ty(a)) { return false }
-        asm_load_arg(k, a, local_reg_is_w(a))
+        asm_load_arg_call(k, a)
     }
     let csym = "{{ast.EXTRA[ast.ex(d)].text}}"
     w("    bl {{sym(csym)}}\n")
@@ -2309,6 +2344,19 @@ fn asm_call_c(x: &Inst, d: int) -> bool {
         store_r0_to(x.dst)
     }
     return true
+}
+
+// An argument for a call: a signed narrow int is sign-extended to 64 bits, so a
+// wider parameter gets its value (a `-7` typed i32 is -7 as an i64). A 32-bit
+// callee reads the low word either way.
+fn asm_load_arg_call(reg: int, id: int) {
+    let t = local_ty(id)
+    if t != NO_TYPE && types.TYPES[t].kind == TK.Int && types.TYPES[t].is_unsigned == 0 && asm_bits(t) <= 32 {
+        asm_load_arg(reg, id, true)
+        w("    sxtw x{{reg}}, w{{reg}}\n")
+        return
+    }
+    asm_load_arg(reg, id, local_reg_is_w(id))
 }
 
 // A direct call: args in x0..x7 from their slots, bl to the
@@ -2334,6 +2382,10 @@ fn asm_call(x: &Inst) -> bool {
         if asm_string_by_ref(name) {
             asm_note_runtime(asm_runtime_key(name))
             target = sym("{{name}}_ext")
+        } else if name == "loam_decimal_write_digits" {
+            // `static inline` in the prelude: call the external wrapper for its key.
+            asm_note_runtime("decimal_write")
+            target = sym("{{name}}_ext")
         } else {
             target = sym(name)
             asm_note_runtime("{{name}}")
@@ -2350,7 +2402,7 @@ fn asm_call(x: &Inst) -> bool {
             if !asm_proc_base(k, a) { return false }
             continue
         }
-        asm_load_arg(k, a, local_reg_is_w(a))
+        asm_load_arg_call(k, a)
     }
     if x.dst >= 0 && asm_type_slots(local_ty(x.dst)) > 2 {
         // A wide result: the callee writes it through x8 (asm callees only).
@@ -2585,14 +2637,15 @@ fn emit_adapters() {
 fn asm_array_lit_fixed(x: &Inst) -> bool {
     let t = local_ty(x.dst)
     if !asm_array_ok(t) { return false }
-    let n = asm_type_slots(t)
-    if x.nargs != 0 && x.nargs != n { return false }
+    let n = int(types.TYPES[t].array_len)
     let et = types.TYPES[t].elem
+    let esz = asm_array_esz(t)
+    if x.nargs != 0 && x.nargs != n { return false }
     if !asm_proc_base(10, x.dst) { return false }
     if x.nargs == 0 {
-        for k in 0..n {
-            let off = k * 8
-            w("    str xzr, [x10, #{{off}}]\n")
+        // Zeroed whole words: the array's padding is zero too.
+        for k in 0..asm_type_slots(t) {
+            w("    str xzr, [x10, #{{k * 8}}]\n")
         }
         return true
     }
@@ -2604,10 +2657,22 @@ fn asm_array_lit_fixed(x: &Inst) -> bool {
         if asm_bits(at) != asm_bits(et) { return false }
         let is_w = local_reg_is_w(a)
         asm_load_arg(0, a, is_w)
-        let off = k * 8
-        w(if is_w { "    str w0, [x10, #{{off}}]\n" } else { "    str x0, [x10, #{{off}}]\n" })
+        asm_store_elem_x0(esz, k * esz)
     }
     return true
+}
+
+// Store the element in w0/x0 at byte offset `off` of x10 (width by element size).
+fn asm_store_elem_x0(esz: int, off: int) {
+    if esz == 1 {
+        w("    strb w0, [x10, #{{off}}]\n")
+    } else if esz == 2 {
+        w("    strh w0, [x10, #{{off}}]\n")
+    } else if esz == 4 {
+        w("    str w0, [x10, #{{off}}]\n")
+    } else {
+        w("    str x0, [x10, #{{off}}]\n")
+    }
 }
 
 // An Index place over a fixed array local or global: base local + index.
@@ -2617,27 +2682,74 @@ fn asm_array_index(p: int) -> bool {
     if x.kind != PlaceKind.Index { return false }
     if x.base < 0 || x.base >= ir.PLACES.len { return false }
     let b = &ir.PLACES[x.base]
-    if b.kind != PlaceKind.Local || !asm_array_ok(b.ty) { return false }
     let idx = x.index
+    // A local array, or an array behind a reference (`&[N]T`): its address is
+    // the reference's value. The reference is a `Deref` of a local, or the
+    // pointer local itself.
+    if asm_array_ref_local(x.base) >= 0 {
+        return is_int_kind(local_ty(idx)) && idx >= 0 && CF_LOCALS + idx < ir.LOCALS.len
+    }
+    if b.kind != PlaceKind.Local || !asm_array_ok(b.ty) { return false }
     if idx < 0 || CF_LOCALS + idx >= ir.LOCALS.len { return false }
     return is_int_kind(local_ty(idx))
+}
+
+// The local holding the reference when place `base` is an array behind one
+// (a `Deref` of a local, or a local of pointer-to-array type), else -1.
+fn asm_array_ref_local(base: int) -> int {
+    if base < 0 || base >= ir.PLACES.len { return -1 }
+    let b = &ir.PLACES[base]
+    if b.kind == PlaceKind.Deref {
+        if b.base < 0 || b.base >= ir.PLACES.len || ir.PLACES[b.base].kind != PlaceKind.Local { return -1 }
+        return if asm_array_ok(b.ty) { ir.PLACES[b.base].local } else { -1 }
+    }
+    if b.kind != PlaceKind.Local { return -1 }
+    let t = b.ty
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Ptr { return -1 }
+    return if asm_array_ok(types.TYPES[t].elem) { b.local } else { -1 }
 }
 
 // x1 = address of element `index`: array base (local or global) + 8 * index.
 fn asm_array_addr(p: int) -> bool {
     let x = &ir.PLACES[p]
-    let r = ir.PLACES[x.base].local
-    if !asm_proc_base(1, r) { return false }
+    let b = &ir.PLACES[x.base]
+    let rl = asm_array_ref_local(x.base)
+    if rl >= 0 {
+        // The reference's value is the array's address.
+        asm_load_arg(1, rl, false)
+    } else if !asm_proc_base(1, b.local) {
+        return false
+    }
     let idx = x.index
     asm_load_arg(2, idx, local_reg_is_w(idx))
-    w("    add x1, x1, x2, lsl #3\n")
+    let esz = asm_array_esz(array_type_of(p))
+    if esz == 1 {
+        w("    add x1, x1, x2\n")
+    } else if esz == 2 {
+        w("    add x1, x1, x2, lsl #1\n")
+    } else if esz == 4 {
+        w("    add x1, x1, x2, lsl #2\n")
+    } else {
+        w("    add x1, x1, x2, lsl #3\n")
+    }
     return true
 }
 
 // Element load into w0/x0 by the element width.
 fn asm_array_load(p: int, is32: bool) -> bool {
     if !asm_array_addr(p) { return false }
-    w(if is32 { "    ldr w0, [x1]\n" } else { "    ldr x0, [x1]\n" })
+    let at = array_type_of(p)
+    let esz = asm_array_esz(at)
+    let signed = types.TYPES[types.TYPES[at].elem].is_unsigned == 0
+    if esz == 1 {
+        w(if signed && types.TYPES[types.TYPES[at].elem].kind == TK.Int { "    ldrsb w0, [x1]\n" } else { "    ldrb w0, [x1]\n" })
+    } else if esz == 2 {
+        w(if signed && types.TYPES[types.TYPES[at].elem].kind == TK.Int { "    ldrsh w0, [x1]\n" } else { "    ldrh w0, [x1]\n" })
+    } else if esz == 4 {
+        w("    ldr w0, [x1]\n")
+    } else {
+        w("    ldr x0, [x1]\n")
+    }
     return true
 }
 
@@ -2646,8 +2758,28 @@ fn asm_array_load(p: int, is32: bool) -> bool {
 fn asm_array_store(p: int, is32: bool) -> bool {
     w(if is32 { "    mov w3, w0\n" } else { "    mov x3, x0\n" })
     if !asm_array_addr(p) { return false }
-    w(if is32 { "    str w3, [x1]\n" } else { "    str x3, [x1]\n" })
+    let esz = asm_array_esz(array_type_of(p))
+    if esz == 1 {
+        w("    strb w3, [x1]\n")
+    } else if esz == 2 {
+        w("    strh w3, [x1]\n")
+    } else if esz == 4 {
+        w("    str w3, [x1]\n")
+    } else {
+        w("    str x3, [x1]\n")
+    }
     return true
+}
+
+// The array type an Index place over an array (local, global, or behind a reference) indexes.
+fn array_type_of(p: int) -> int {
+    let x = &ir.PLACES[p]
+    let b = &ir.PLACES[x.base]
+    let rl = asm_array_ref_local(x.base)
+    if rl >= 0 {
+        return if b.kind == PlaceKind.Deref { b.ty } else { types.TYPES[b.ty].elem }
+    }
+    return b.ty
 }
 
 // v7: `loam_vec_push(&v, &elem)` — the C shape, but with plain Loam
@@ -3056,6 +3188,25 @@ fn emit_static_node(n: int) -> bool {
             w("    .quad 1\n")
         } else {
             w("    .quad 0\n")
+        }
+        return true
+    }
+    if k == Kind.ArrayLit && ast.NODES[n].ty != NO_TYPE && types.TYPES[ast.NODES[n].ty].kind == TK.Array {
+        // An array of int/bool: its elements at their own size, then zero padding to whole words.
+        let at = ast.NODES[n].ty
+        if !asm_array_ok(at) { return false }
+        let esz = asm_array_esz(at)
+        let kids = &ast.NODES[n].kids
+        for i in 0..kids.len {
+            let e = kids[i]
+            if ast.NODES[e].kind != Kind.Number && ast.NODES[e].kind != Kind.Bool { return false }
+            let v: i64 = if ast.NODES[e].kind == Kind.Number { ast.INFO[e].num } else { if ast.NODES[e].op != 0 { i64(1) } else { i64(0) } }
+            let dir = if esz == 1 { ".byte" } else if esz == 2 { ".short" } else if esz == 4 { ".long" } else { ".quad" }
+            w("    {{dir}} {{v}}\n")
+        }
+        let pad = asm_type_slots(at) * 8 - kids.len * esz
+        if pad > 0 {
+            w("    .zero {{pad}}\n")
         }
         return true
     }
