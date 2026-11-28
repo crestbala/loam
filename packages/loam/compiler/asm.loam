@@ -201,7 +201,7 @@ fn asm_elem_size(t: int) -> int {
     let et = types.TYPES[t].elem
     // A string or a struct of values that own nothing is its words, in memory as in C.
     if et != NO_TYPE && (types.TYPES[et].kind == TK.String || types.TYPES[et].kind == TK.Struct) {
-        return if asm_no_drop(et) { asm_type_slots(et) * 8 } else { -1 }
+        return if asm_owned_mask(et) >= 0 { asm_type_slots(et) * 8 } else { -1 }
     }
     return asm_scalar_size(et)
 }
@@ -930,26 +930,43 @@ fn asm_place_root(p: int) -> int {
 // Load the place's scalar into w0/x0 (width by `is32`). Deref chains go
 // through the pointer held in the root slot; Index places load the vec
 // base pointer then index by element size. False outside v7.
-// A type whose values own nothing a drop would free. asm makes no owned
-// strings (literals are static, copies share them), so a string is one; a vec
-// or fn value owns memory and is not.
-fn asm_no_drop(t: int) -> bool {
-    if t == NO_TYPE { return false }
+// Which words of a value of type `t` hold an owned string's pointer: bit k is
+// word k. A string's own flag (the high half of word 1) says whether it is
+// owned at run time, so a string's bit is set whether or not it is owned. 0
+// when nothing in it can be freed; -1 when it holds a vec or a fn value, which
+// asm does not drop yet.
+fn asm_owned_mask(t: int) -> int {
+    if t == NO_TYPE { return 0 }
     let k = types.TYPES[t].kind
-    if k == TK.Int || k == TK.Bool || k == TK.Float || k == TK.Ptr || k == TK.String { return true }
+    if k == TK.Int || k == TK.Bool || k == TK.Float || k == TK.Ptr || k == TK.Array { return 0 }
+    if k == TK.String { return 1 }
     if k == TK.Struct {
+        let mut m = 0
+        let mut off = 0
         for i in 0..types.TYPES[t].field_types.len {
-            if !asm_no_drop(types.TYPES[t].field_types[i]) { return false }
+            let ft = types.TYPES[t].field_types[i]
+            let fm = asm_owned_mask(ft)
+            if fm < 0 { return -1 }
+            if fm != 0 {
+                if off + asm_type_slots(ft) > 63 { return -1 }
+                m = m | (fm << off)
+            }
+            off = off + asm_type_slots(ft)
         }
-        return true
+        return m
     }
-    return false
+    return -1
+}
+
+// A type whose values own nothing a drop would free.
+fn asm_no_drop(t: int) -> bool {
+    return asm_owned_mask(t) == 0
 }
 
 // Byte offset of capture `k` in the env: the captures' words in order, as
 // `asm_clos_lit` lays them out and the body reads them.
 fn asm_env_offset(k: int) -> int {
-    let mut off = 0
+    let mut off = 8
     for i in 0..k {
         off = off + asm_type_slots(ir.FNS[CF].cap_types[i]) * 8
     }
@@ -973,6 +990,17 @@ fn asm_env_field(p: int) -> int {
     return -1
 }
 
+// A `len` place of a string or a vec: a 32-bit field. A string's high half
+// is `own`; a vec's (`loam_vec` is `{ptr, int32 len, int32 cap}`) is `cap`.
+fn asm_is_string_len_place(p: int) -> bool {
+    if p < 0 || p >= ir.PLACES.len { return false }
+    let x = &ir.PLACES[p]
+    if x.kind != PlaceKind.Field || x.base < 0 || x.base >= ir.PLACES.len { return false }
+    if x.field < 0 || x.field >= ir.TEXTS.len || ir.TEXTS[x.field] != "len" { return false }
+    let sb = &ir.PLACES[x.base]
+    return sb.ty != NO_TYPE && (types.TYPES[sb.ty].kind == TK.String || types.TYPES[sb.ty].kind == TK.Vec)
+}
+
 // `len` of a string field of a vec element (`v[i].name.len`): the string
 // field's Field place (over the element), or -1.
 fn asm_vec_str_len_of(p: int) -> int {
@@ -989,9 +1017,9 @@ fn asm_vec_str_len_of(p: int) -> int {
 fn asm_place_load(p: int, is32: bool) -> bool {
     let sl = asm_vec_str_len_of(p)
     if sl >= 0 {
-        // A string's length is its second word (`{ptr, len}`).
+        // A string's length: the low 32 bits of its second word (the high half is `own`).
         if !asm_vec_field_addr(sl, 11) { return false }
-        w("    ldr x0, [x11, #8]\n")
+        w("    ldr w0, [x11, #8]\n")
         return true
     }
     if asm_vec_field_of(p) >= 0 {
@@ -1257,10 +1285,22 @@ fn asm_vec_drop(id: int) -> bool {
     let t = local_ty(id)
     if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
     if asm_elem_size(t) < 0 { return false }
+    let em = asm_owned_mask(types.TYPES[t].elem)
+    if em < 0 { return false }
     // A fresh label: one local can be dropped on several paths in a fn.
     let skip = fresh_label("vecdrop")
     asm_load_word(0, id, 0)
     w("    cbz x0, {{skip}}\n")
+    if em != 0 {
+        // The elements' owned strings: buf, count, element size, mask.
+        asm_load_word(1, id, 1)
+        w("    mov w1, w1\n")
+        emit_imm_to(2, i64(asm_elem_size(t)), false)
+        emit_imm_to(3, i64(em), false)
+        asm_note_runtime("asm_helpers")
+        w("    bl _loam_asm_drop_elems\n")
+        asm_load_word(0, id, 0)
+    }
     asm_note_runtime("vec_drop")
     w("    bl _free\n")
     w("{{skip}}:\n")
@@ -1789,6 +1829,103 @@ fn asm_compound_store(f: int, x: &Inst) -> bool {
     return asm_place_store(x.place, c32)
 }
 
+// A Load: the value of place `x.place` into `x.dst`.
+fn asm_load_value(x: &Inst) -> bool {
+    if x.place >= 0 && x.place < ir.PLACES.len {
+        // A multi-word capture (a string, or a struct of such): its words come out of the env.
+        let eo = asm_env_field(x.place)
+        let n = asm_type_slots(ir.PLACES[x.place].ty)
+        if eo >= 0 && n > 1 {
+            asm_load_word(1, ir.FNS[CF].env_local, 0)
+            for j in 0..n {
+                w("    ldr x10, [x1, #{{eo + j * 8}}]\n")
+                asm_store_word(10, x.dst, j)
+            }
+            return true
+        }
+    }
+    if x.place >= 0 && x.place < ir.PLACES.len && asm_copy_value(ir.PLACES[x.place].ty) {
+        // A fn value or array read from a place: its words into the dst local.
+        if !asm_place_addr(x.place) || !asm_proc_base(11, x.dst) { return false }
+        asm_copy_words(0, 11, asm_type_slots(ir.PLACES[x.place].ty))
+        return true
+    }
+    // Scalar loads: locals, struct fields, globals, Deref, and vec
+    // Index places (the loaded value itself is still int/bool).
+    // `.len` of a vec is a Field place: also scalar.
+    if x.place != NONE && x.place >= 0 && x.place < ir.PLACES.len {
+        let pk = ir.PLACES[x.place].kind
+        if pk == PlaceKind.Index {
+            let pt = ir.PLACES[x.place].ty
+            if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
+            let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+            if !asm_place_load(x.place, is32) {
+                fatal("asm: index load failed (see asm.loam header)")
+            }
+            store_r0_to(x.dst)
+            return true
+        }
+        if pk == PlaceKind.Field {
+            let bx = ir.PLACES[x.place].base
+            if bx >= 0 && bx < ir.PLACES.len {
+                let bt = ir.PLACES[bx].ty
+                if bt != NO_TYPE && types.TYPES[bt].kind == TK.Vec {
+                    let pt = ir.PLACES[x.place].ty
+                    if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
+                    let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+                    if !asm_place_load(x.place, is32) {
+                        fatal("asm: len load failed (see asm.loam header)")
+                    }
+                    store_r0_to(x.dst)
+                    return true
+                }
+            }
+        }
+    }
+    if asm_place_index(x.place) != NONE {
+        let pt = ir.PLACES[x.place].ty
+        if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
+        let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+        if !asm_place_load(x.place, is32) { return false }
+        store_r0_to(x.dst)
+        return true
+    }
+    if x.place < 0 || x.place >= ir.PLACES.len { return false }
+    let pt = ir.PLACES[x.place].ty
+    // A scalar, or a one-word value (a pointer, or a struct of one word such as a signal's id).
+    if !(is_int_kind(pt) || is_bool_kind(pt)) && asm_type_slots(pt) != 1 { return false }
+    let is32 = if is_bool_kind(pt) { true } else if is_int_kind(pt) { asm_bits(pt) <= 32 } else { false }
+    if !asm_place_load(x.place, is32 || asm_is_string_len_place(x.place)) { return false }
+    store_r0_to(x.dst)
+    return true
+}
+
+// Empty place `p` of type `t` after its value moved out: zero the words of
+// each owned string (its pointer and its len/own word), or the whole value of a
+// vec or fn value. A type asm cannot drop is refused.
+fn asm_steal_place(p: int, t: int) -> bool {
+    if t == NO_TYPE { return true }
+    let m = asm_owned_mask(t)
+    let k = types.TYPES[t].kind
+    if k == TK.Vec || k == TK.Proc {
+        if !asm_place_addr(p) { return false }
+        for j in 0..3 {
+            w("    str xzr, [x0, #{{j * 8}}]\n")
+        }
+        return true
+    }
+    if m < 0 { return false }
+    if m == 0 { return true }
+    if !asm_place_addr(p) { return false }
+    for j in 0..asm_type_slots(t) {
+        if ((m >> j) & 1) != 0 {
+            w("    str xzr, [x0, #{{j * 8}}]\n")
+            w("    str xzr, [x0, #{{j * 8 + 8}}]\n")
+        }
+    }
+    return true
+}
+
 fn asm_inst(f: int, i: int) -> bool {
     if CF == NONE { return false }
     if i < 0 || i >= ir.INSTS.len { return false }
@@ -2078,8 +2215,17 @@ fn asm_inst(f: int, i: int) -> bool {
         if types.TYPES[t].kind == TK.Vec {
             return asm_vec_drop(x.a)
         }
-        // A struct of values that own nothing: nothing to free.
-        return asm_no_drop(t)
+        // A string or struct: free each owned string it holds (none for a literal).
+        let m = asm_owned_mask(t)
+        if m < 0 { return false }
+        if m == 0 { return true }
+        asm_proc_base(0, x.a)
+        emit_imm_to(1, 1, false)
+        emit_imm_to(2, i64(asm_type_slots(t) * 8), false)
+        emit_imm_to(3, i64(m), false)
+        asm_note_runtime("asm_helpers")
+        w("    bl _loam_asm_drop_elems\n")
+        return true
     }
     if iop == Op.Panic {
         // v5: a panic is a trap (message and unwinding come later).
@@ -2117,72 +2263,10 @@ fn asm_inst(f: int, i: int) -> bool {
     }
     if iop == Op.StructLit { return asm_struct_lit(x) }
     if iop == Op.Load {
-        if x.place >= 0 && x.place < ir.PLACES.len {
-            // A multi-word capture (a string, or a struct of such): its words come out of the env.
-            let eo = asm_env_field(x.place)
-            let n = asm_type_slots(ir.PLACES[x.place].ty)
-            if eo >= 0 && n > 1 {
-                asm_load_word(1, ir.FNS[CF].env_local, 0)
-                for j in 0..n {
-                    w("    ldr x10, [x1, #{{eo + j * 8}}]\n")
-                    asm_store_word(10, x.dst, j)
-                }
-                return true
-            }
-        }
-        if x.place >= 0 && x.place < ir.PLACES.len && asm_copy_value(ir.PLACES[x.place].ty) {
-            // A fn value or array read from a place: its words into the dst local.
-            if !asm_place_addr(x.place) || !asm_proc_base(11, x.dst) { return false }
-            asm_copy_words(0, 11, asm_type_slots(ir.PLACES[x.place].ty))
-            return true
-        }
-        // Scalar loads: locals, struct fields, globals, Deref, and vec
-        // Index places (the loaded value itself is still int/bool).
-        // `.len` of a vec is a Field place: also scalar.
-        if x.place != NONE && x.place >= 0 && x.place < ir.PLACES.len {
-            let pk = ir.PLACES[x.place].kind
-            if pk == PlaceKind.Index {
-                let pt = ir.PLACES[x.place].ty
-                if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
-                let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
-                if !asm_place_load(x.place, is32) {
-                    fatal("asm: index load failed (see asm.loam header)")
-                }
-                store_r0_to(x.dst)
-                return true
-            }
-            if pk == PlaceKind.Field {
-                let bx = ir.PLACES[x.place].base
-                if bx >= 0 && bx < ir.PLACES.len {
-                    let bt = ir.PLACES[bx].ty
-                    if bt != NO_TYPE && types.TYPES[bt].kind == TK.Vec {
-                        let pt = ir.PLACES[x.place].ty
-                        if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
-                        let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
-                        if !asm_place_load(x.place, is32) {
-                            fatal("asm: len load failed (see asm.loam header)")
-                        }
-                        store_r0_to(x.dst)
-                        return true
-                    }
-                }
-            }
-        }
-        if asm_place_index(x.place) != NONE {
-            let pt = ir.PLACES[x.place].ty
-            if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
-            let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
-            if !asm_place_load(x.place, is32) { return false }
-            store_r0_to(x.dst)
-            return true
-        }
-        if x.place < 0 || x.place >= ir.PLACES.len { return false }
-        let pt = ir.PLACES[x.place].ty
-        // A scalar, or a one-word value (a pointer, or a struct of one word such as a signal's id).
-        if !(is_int_kind(pt) || is_bool_kind(pt)) && asm_type_slots(pt) != 1 { return false }
-        let is32 = if is_bool_kind(pt) { true } else if is_int_kind(pt) { asm_bits(pt) <= 32 } else { false }
-        if !asm_place_load(x.place, is32) { return false }
-        store_r0_to(x.dst)
+        if !asm_load_value(x) { return false }
+        // A move out of a place empties the place: its owned words are zeroed, so the
+        // drop of the place later frees nothing (the C backend's `steal`).
+        if (x.bits & ir.I_MOVED) != 0 { return asm_steal_place(x.place, x.ty) }
         return true
     }
     if iop == Op.Store {
@@ -2456,6 +2540,60 @@ fn asm_load_arg_call(reg: int, id: int) {
     asm_load_arg(reg, id, local_reg_is_w(id))
 }
 
+// `"a {{x}} b"`: the parts, in a malloc'd triple array (kind, a, b), go to the
+// C helper, which builds the owned string into dst's two words. Kind: 0 a
+// string (a = ptr, b = its len word), 1 a signed int, 2 an unsigned int, 3 a
+// bool. The helper frees the array.
+fn asm_interp(x: &Inst) -> bool {
+    if x.dst < 0 || !asm_is_string(local_ty(x.dst)) { return false }
+    let n = x.nargs
+    if n < 0 || n > 64 { return false }
+    emit_imm_to(0, i64(n * 24), false)
+    w("    bl _malloc\n")
+    w("    mov x4, x0\n")
+    for k in 0..n {
+        let a = ir.ARGS[x.args + k]
+        if a < 0 { return false }
+        let at = local_ty(a)
+        if at == NO_TYPE { return false }
+        let off = k * 24
+        if asm_is_string(at) {
+            emit_imm_to(0, 0, false)
+            w("    str x0, [x4, #{{off}}]\n")
+            asm_load_word_any(0, a, 0)
+            w("    str x0, [x4, #{{off + 8}}]\n")
+            asm_load_word_any(0, a, 1)
+            w("    str x0, [x4, #{{off + 16}}]\n")
+        } else if is_int_kind(at) {
+            emit_imm_to(0, if types.TYPES[at].is_unsigned != 0 { 2 } else { 1 }, false)
+            w("    str x0, [x4, #{{off}}]\n")
+            if types.TYPES[at].is_unsigned == 0 {
+                asm_load_arg_call(0, a)
+            } else {
+                asm_load_arg(0, a, local_reg_is_w(a))
+            }
+            w("    str x0, [x4, #{{off + 8}}]\n")
+            emit_imm_to(0, 0, false)
+            w("    str x0, [x4, #{{off + 16}}]\n")
+        } else if is_bool_kind(at) {
+            emit_imm_to(0, 3, false)
+            w("    str x0, [x4, #{{off}}]\n")
+            asm_load_arg(0, a, true)
+            w("    str x0, [x4, #{{off + 8}}]\n")
+            emit_imm_to(0, 0, false)
+            w("    str x0, [x4, #{{off + 16}}]\n")
+        } else {
+            return false
+        }
+    }
+    asm_note_runtime("asm_helpers")
+    w("    mov x0, x4\n")
+    emit_imm_to(1, i64(n), false)
+    if !asm_proc_base(2, x.dst) { return false }
+    w("    bl _loam_asm_interp\n")
+    return true
+}
+
 // A direct call: args in x0..x7 from their slots, bl to the
 // callee's symbol, result x0 to dst. Loam fns in this unit resolve
 // directly; anything else is a `loam_*` runtime symbol the link provides
@@ -2465,6 +2603,7 @@ fn asm_call(x: &Inst) -> bool {
     if x.text == NONE { return false }
     let name = &ir.TEXTS[x.text]
     if name == "loam_vec_push" { return asm_vec_push(x) }
+    if name == "loam_interp" { return asm_interp(x) }
     if name == "loam_vec_pop" { return asm_vec_pop(x) }
     // A `#[c("sym")]` binding has no Loam body: its call is the C symbol's.
     let binding = asm_c_binding(name)
@@ -2677,17 +2816,26 @@ fn asm_clos_lit(x: &Inst) -> bool {
         w("    str xzr, [x10, #16]\n")
         return true
     }
+    // The env: word 0 is the mask of owned captures (bit k = capture word k),
+    // then each capture's words in order. The release frees the owned strings.
     let mut words = 0
+    let mut mask = 0
     for k in 0..x.nargs {
         let ct = fx.cap_types[k]
-        if asm_type_slots(ct) < 1 || !asm_no_drop(ct) { return false }
+        let cm = asm_owned_mask(ct)
+        if asm_type_slots(ct) < 1 || cm < 0 { return false }
+        if cm != 0 {
+            if words + asm_type_slots(ct) > 63 { return false }
+            mask = mask | (cm << words)
+        }
         words = words + asm_type_slots(ct)
     }
-    // The env: malloc(words * 8), then each capture's word stored into it.
-    emit_imm_to(0, i64(words * 8), false)
+    emit_imm_to(0, i64((words + 1) * 8), false)
     w("    bl _malloc\n")
     w("    mov x4, x0\n")
-    let mut off = 0
+    emit_imm_to(0, i64(mask), false)
+    w("    str x0, [x4]\n")
+    let mut off = 8
     for k in 0..x.nargs {
         let a = ir.ARGS[x.args + k]
         if a < 0 { return false }
@@ -2703,8 +2851,9 @@ fn asm_clos_lit(x: &Inst) -> bool {
     w("    add x9, x9, {{fsym}}@PAGEOFF\n")
     w("    str x9, [x10]\n")
     w("    str x4, [x10, #8]\n")
-    w("    adrp x9, _free@GOTPAGE\n")
-    w("    ldr x9, [x9, _free@GOTPAGEOFF]\n")
+    asm_note_runtime("asm_helpers")
+    w("    adrp x9, _loam_asm_env_free@PAGE\n")
+    w("    add x9, x9, _loam_asm_env_free@PAGEOFF\n")
     w("    str x9, [x10, #16]\n")
     return true
 }
@@ -3210,7 +3359,7 @@ fn collect_globals(queue: &[]int) -> []int {
             let lo = &ir.LOCALS[fx.locals + l]
             if (lo.flags & ir.L_GLOBAL) == 0 || lo.gvar == NONE { continue }
             let k = types.TYPES[lo.ty].kind
-            if k != TK.Int && k != TK.Bool && !asm_multiword_value(lo.ty) { continue }
+            if k != TK.Int && k != TK.Bool && k != TK.String && k != TK.Struct && !asm_multiword_value(lo.ty) { continue }
             if map.get_int(seen, lo.gvar) < 0 {
                 map.put_int(&mut seen, lo.gvar, 1)
                 push(out, lo.gvar)
@@ -3262,6 +3411,14 @@ fn emit_static_node(n: int) -> bool {
     let k = ast.NODES[n].kind
     if k == Kind.Number {
         w("    .quad {{ast.INFO[n].num}}\n")
+        return true
+    }
+    if k == Kind.String {
+        // A literal: its bytes' address, then its length (own is 0, a literal is never freed).
+        let t = &ast.EXTRA[ast.ex(n)].text
+        let id = asm_str_id(t)
+        w("    .quad {{asm_str_sym(id)}}\n")
+        w("    .quad {{t.len}}\n")
         return true
     }
     if k == Kind.Bool {
