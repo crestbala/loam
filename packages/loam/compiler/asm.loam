@@ -139,7 +139,7 @@ fn slot_of(id: int) -> int {
 fn asm_type_slots(t: int) -> int {
     if t == NO_TYPE { return 0 }
     let k = types.TYPES[t].kind
-    if k == TK.Int || k == TK.Bool { return 1 }
+    if k == TK.Int || k == TK.Bool || k == TK.Float { return 1 }
     if k == TK.String { return 2 }
     if k == TK.Vec { return 3 }
     // A fn value is C's `loam_fn`: `{fn, env, drop}`, three words.
@@ -205,9 +205,20 @@ fn asm_scalar_size(t: int) -> int {
     return -1
 }
 
+// A fn whose result is wider than two words returns through a hidden pointer:
+// the caller passes its destination in x8, as the C ABI does for a large
+// struct. The callee keeps that pointer in the frame word at x29-8.
+fn fn_is_sret(f: int) -> bool {
+    if f < 0 || f >= ir.FNS.len { return false }
+    let sig = ir.FNS[f].sig
+    if sig == NO_TYPE || types.TYPES[sig].kind != TK.Proc { return false }
+    let r = types.TYPES[sig].ret
+    return r != NO_TYPE && asm_type_slots(r) > 2
+}
+
 fn frame_bytes(f: int) -> int {
     let fx = &ir.FNS[f]
-    let mut n = 0
+    let mut n = if fn_is_sret(f) { 1 } else { 0 }
     for l in 0..fx.nlocals {
         let ns = asm_type_slots(ir.LOCALS[fx.locals + l].ty)
         n = n + if ns > 0 { ns } else { 1 }
@@ -406,7 +417,8 @@ fn enter_fn(f: int) {
     // vecs) take one slot per word, laid out downward: the base slot is
     // the *lowest* address (so base+k*8 hits C field k). A vec is
     // `{ptr, len, cap}` at base, base+8, base+16.
-    let mut off = -8
+    // With a hidden result pointer, the word at x29-8 holds it and locals start below.
+    let mut off = if fn_is_sret(f) { -16 } else { -8 }
     for l in 0..fx.nlocals {
         let ns = asm_type_slots(ir.LOCALS[fx.locals + l].ty)
         let take = if ns > 0 { ns } else { 1 }
@@ -686,6 +698,14 @@ fn load_to_r1(id: int) {
     if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len {
         return
     }
+    // A global operand is in `.data`, not the frame (as `load_to_r0`).
+    let g = global_of(id)
+    if g != NONE {
+        w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
+        w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
+        w(if local_reg_is_w(id) { "    ldr w1, [x1]\n" } else { "    ldr x1, [x1]\n" })
+        return
+    }
     let off = slot_of(id)
     if off < -255 || off > 255 {
         emit_imm_to(9, i64(off), false)
@@ -912,18 +932,17 @@ fn asm_place_load(p: int, is32: bool) -> bool {
     let r = asm_place_root(p)
     let off = asm_place_offset(p)
     if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
-    if off != 0 && off != 8 { return false }
+    // A field's byte offset from the root's lowest word; any non-negative offset.
+    if off < 0 { return false }
     let g = global_of(r)
     if g != NONE {
-        if off != 0 { return false }
+        // The global's words run up from its symbol: word k at +8k (a vec's `.len` is word 1).
+        w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
+        w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
         if is32 {
-            w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
-            w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
-            w("    ldr w0, [x1]\n")
+            w("    ldr w0, [x1, #{{off}}]\n")
         } else {
-            w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
-            w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
-            w("    ldr x0, [x1]\n")
+            w("    ldr x0, [x1, #{{off}}]\n")
         }
         return true
     }
@@ -974,18 +993,18 @@ fn asm_place_store(p: int, is32: bool) -> bool {
     let r = asm_place_root(p)
     let off = asm_place_offset(p)
     if r == NONE || r < 0 || r >= LV_OFFSET.len { return false }
-    if off != 0 && off != 8 { return false }
+    // A field's byte offset from the root's lowest word; any non-negative offset.
+    if off < 0 { return false }
     let g = global_of(r)
     if g != NONE {
-        if off != 0 { return false }
         if is32 {
             w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
             w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
-            w("    str w0, [x1]\n")
+            w("    str w0, [x1, #{{off}}]\n")
         } else {
             w("    adrp x1, {{asm_global_sym(g)}}@PAGE\n")
             w("    add x1, x1, {{asm_global_sym(g)}}@PAGEOFF\n")
-            w("    str x0, [x1]\n")
+            w("    str x0, [x1, #{{off}}]\n")
         }
         return true
     }
@@ -1455,6 +1474,125 @@ fn asm_str_lit(dst: int, text: int) -> bool {
 }
 
 // One IR instruction. Returns false when the op is outside the bounded subset.
+// A struct literal: field k's words go to the dst's words at the field's
+// offset (fields in declaration order, as `asm_place_offset` reads them). A
+// supplied field copies its words; a defaulted one (`args` NONE) is filled
+// from its template node, as C's `loam_dflt_T` is.
+fn asm_struct_lit(x: &Inst) -> bool {
+    let t = x.ty
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Struct || CF == NONE || x.dst < 0 { return false }
+    let nf = types.TYPES[t].field_types.len
+    if x.nargs != nf { return false }
+    let mut off = 0
+    for k in 0..nf {
+        let ft = types.TYPES[t].field_types[k]
+        let fs = asm_type_slots(ft)
+        if fs < 1 { return false }
+        let a = ir.ARGS[x.args + k]
+        if a >= 0 {
+            // A supplied value is a temp; an arg that is the dst itself would be
+            // overwritten before it is read.
+            if a == x.dst { return false }
+            for j in 0..fs {
+                asm_load_word_any(0, a, j)
+                asm_store_word(0, x.dst, off + j)
+            }
+        } else {
+            if x.dflt == NONE { return false }
+            let d = ir.DFLT[x.dflt + k]
+            if d == NONE || !asm_const_fill(d, ft, x.dst, off) { return false }
+        }
+        off = off + fs
+    }
+    return true
+}
+
+// A constant default `e` of type `ft` into the words of dst at `off`, as C's
+// template: a struct zeroes its whole region, then stores the fields its
+// literal gives (so `none` is `{tag = 1}` over zeroed payload words). A fn
+// value, string, float or non-empty array default is not built here: refused.
+fn asm_const_fill(e: int, ft: int, dst: int, off: int) -> bool {
+    let fs = asm_type_slots(ft)
+    if fs < 1 { return false }
+    if ir.const_fn_val(e).len > 0 { return false }
+    if ir.const_empty_vec(e) || (ast.NODES[e].kind == Kind.StructLit && ast.NODES[e].kids.len == 0) {
+        asm_zero_words(dst, off, fs)
+        return true
+    }
+    let k = ast.NODES[e].kind
+    if k == Kind.Number {
+        if fs != 1 || !asm_is_int_or_ptr(ft) { return false }
+        emit_imm_to(0, ast.INFO[e].num, false)
+        asm_store_word(0, dst, off)
+        return true
+    }
+    if k == Kind.Bool {
+        if fs != 1 || !asm_is_bool(ft) { return false }
+        w(if ast.NODES[e].op != 0 { "    mov x0, #1\n" } else { "    mov x0, #0\n" })
+        asm_store_word(0, dst, off)
+        return true
+    }
+    if k == Kind.String {
+        if !asm_is_string(ft) { return false }
+        asm_str_at(dst, off, &ast.EXTRA[ast.ex(e)].text)
+        return true
+    }
+    if k == Kind.StructLit {
+        if types.TYPES[ft].kind != TK.Struct { return false }
+        asm_zero_words(dst, off, fs)
+        let kids = &ast.NODES[e].kids
+        for j in 0..kids.len {
+            let name = &ast.LIT_NAMES[ast.init_name(e, j)]
+            let mut foff = 0
+            let mut found = false
+            for i in 0..types.TYPES[ft].field_types.len {
+                let fti = types.TYPES[ft].field_types[i]
+                let fsi = asm_type_slots(fti)
+                if fsi < 1 { return false }
+                if types.TYPES[ft].field_names[i] == name {
+                    if !asm_const_fill(kids[j], fti, dst, off + foff) { return false }
+                    found = true
+                    break
+                }
+                foff = foff + fsi
+            }
+            if !found { return false }
+        }
+        return true
+    }
+    return false
+}
+
+// A string literal's two words at word `off` of local `dst`: the address of
+// its bytes, then its length (the same layout `asm_str_lit` writes).
+fn asm_str_at(dst: int, off: int, t: &string) {
+    let id = asm_str_id(t)
+    w("    adrp x0, {{asm_str_sym(id)}}@PAGE\n")
+    w("    add x0, x0, {{asm_str_sym(id)}}@PAGEOFF\n")
+    asm_store_word(0, dst, off)
+    w("    movz x0, #{{t.len & 65535}}\n")
+    if (t.len >> 16) != 0 {
+        w("    movk x0, #{{(t.len >> 16) & 65535}}, lsl #16\n")
+    }
+    asm_store_word(0, dst, off + 1)
+}
+
+fn asm_zero_words(dst: int, off: int, n: int) {
+    w("    mov x0, #0\n")
+    for j in 0..n {
+        asm_store_word(0, dst, off + j)
+    }
+}
+
+fn asm_is_bool(t: int) -> bool {
+    return t != NO_TYPE && types.TYPES[t].kind == TK.Bool
+}
+
+fn asm_is_int_or_ptr(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    return types.TYPES[t].kind == TK.Int || types.TYPES[t].kind == TK.Ptr
+}
+
 fn asm_inst(f: int, i: int) -> bool {
     if CF == NONE { return false }
     if i < 0 || i >= ir.INSTS.len { return false }
@@ -1780,41 +1918,7 @@ fn asm_inst(f: int, i: int) -> bool {
         w("    b.hs {{asm_trap_of(f)}}\n")
         return true
     }
-    if iop == Op.StructLit {
-        // Struct of int/bool fields from scalar args, in field order.
-        // Args are loaded into w1/w0 pairs first: a field may alias an
-        // arg slot (a struct built from its own fields' neighbours).
-        let t = x.ty
-        if t == NO_TYPE || types.TYPES[t].kind != TK.Struct { return false }
-        let nf = types.TYPES[t].field_types.len
-        if x.nargs != nf { return false }
-        if nf > 8 { return false }
-        for k in 0..nf {
-            let a = ir.ARGS[x.args + k]
-            if a == NONE { return false }
-            let ft = types.TYPES[t].field_types[k]
-            if asm_type_slots(ft) != 1 { return false }
-            // Global-aware: a global arg's word is in `.data`.
-            asm_load_arg(k, a, local_reg_is_w(a))
-        }
-        for k in 0..nf {
-            let ft = types.TYPES[t].field_types[k]
-            let mut is32 = asm_bits(ft) <= 32
-            if ft != NO_TYPE && types.TYPES[ft].kind == TK.Bool {
-                is32 = true
-            }
-            // Field k lives k slots into the struct value.
-            let r = x.dst
-            if r < 0 || r >= LV_OFFSET.len { return false }
-            let addr = slot_of(r) + k * 8
-            if is32 {
-                w("    str w{{k}}, [x29, #{{addr}}]\n")
-            } else {
-                w("    str x{{k}}, [x29, #{{addr}}]\n")
-            }
-        }
-        return true
-    }
+    if iop == Op.StructLit { return asm_struct_lit(x) }
     if iop == Op.Load {
         if x.place >= 0 && x.place < ir.PLACES.len && asm_multiword_value(ir.PLACES[x.place].ty) {
             // A fn value or array read from a place: its words into the dst local.
@@ -1913,9 +2017,20 @@ fn asm_term(f: int, b: int) -> bool {
     let blk = ir.BLOCKS[ir.FNS[f].blocks + b]
     if blk.term == Term.Ret {
         let v = blk.term_val
-        // A string returns in x0 (word 0) and x1 (word 1). Any other value of more
-        // than one word (fn value, array, vec) needs a multi-word path not built yet.
-        if v >= 0 && asm_is_string(local_ty(v)) {
+        // A two-word value (a string, or a struct of two words) returns in x0 and
+        // x1, as the C ABI returns a struct of up to 16 bytes. Wider values
+        // (fn value, array, vec) need a path not built yet.
+        if v >= 0 && asm_type_slots(local_ty(v)) > 2 {
+            if !fn_is_sret(f) { return false }
+            w("    ldr x10, [x29, #-8]\n")
+            for k in 0..asm_type_slots(local_ty(v)) {
+                asm_load_word_any(11, v, k)
+                w("    str x11, [x10, #{{k * 8}}]\n")
+            }
+            epilogue(f)
+            return true
+        }
+        if v >= 0 && asm_type_slots(local_ty(v)) == 2 {
             asm_load_word(0, v, 0)
             asm_load_word(1, v, 1)
             epilogue(f)
@@ -2019,6 +2134,9 @@ fn asm_declare_fn_named(f: int, symname: string) {
     }
     w("{{symname}}:\n")
     prologue(f)
+    if fn_is_sret(f) {
+        w("    str x8, [x29, #-8]\n")
+    }
     if ir.FNS[f].is_main {
         emit_main_init_calls(&MAIN_INITS)
     }
@@ -2039,20 +2157,17 @@ fn asm_declare_fn_named(f: int, symname: string) {
         if l >= LV_OFFSET.len {
             fatal("asm: param {{l}} of '{{name}}' has no frame slot (see asm.loam header)")
         }
-        if asm_is_string(lo.ty) {
-            // A string param arrives as the address of its two words: copy them
-            // into this frame (a string's drop is a no-op, so the copy owns nothing).
-            for k in 0..2 {
+        if asm_is_string(lo.ty) || asm_type_slots(lo.ty) > 1 {
+            // A multi-word param arrives as the address of its words: copy them
+            // into this frame. The caller moved the value, so this copy owns it.
+            let n = asm_type_slots(lo.ty)
+            for k in 0..n {
                 let off = k * 8
                 w("    ldr x10, [x{{reg}}, #{{off}}]\n")
                 asm_store_word(10, l, k)
             }
             reg = reg + 1
             continue
-        }
-        // Any other value of more than one word needs more than one register.
-        if asm_type_slots(lo.ty) > 1 {
-            fatal("asm: multi-word parameter of '{{name}}' outside the subset (see asm.loam header)")
         }
         asm_store_rx(reg, l, false)
         reg = reg + 1
@@ -2143,26 +2258,32 @@ fn asm_call(x: &Inst) -> bool {
     if x.nargs > 8 { return false }
     for k in 0..x.nargs {
         let a = ir.ARGS[x.args + k]
-        // A string goes by address: an asm callee copies it in its prologue;
-        // a runtime callee takes it only where its prototype is `const loam_str *`.
-        if asm_is_string(local_ty(a)) {
+        // A multi-word value goes by address: an asm callee copies its words in
+        // its prologue. A runtime callee takes one only where its prototype is a
+        // `const loam_str *` (the writers).
+        if asm_is_string(local_ty(a)) || asm_type_slots(local_ty(a)) > 1 {
             if !to_asm && !asm_string_by_ref(name) { return false }
-            if global_of(a) != NONE || !asm_proc_base(k, a) { return false }
+            if !asm_proc_base(k, a) { return false }
             continue
         }
-        // Any other value of more than one word needs more than one register.
-        if asm_type_slots(local_ty(a)) > 1 { return false }
         asm_load_arg(k, a, local_reg_is_w(a))
+    }
+    if x.dst >= 0 && asm_type_slots(local_ty(x.dst)) > 2 {
+        // A wide result: the callee writes it through x8 (asm callees only).
+        if !to_asm || !asm_proc_base(8, x.dst) { return false }
+        w("    bl {{target}}\n")
+        return true
     }
     w("    bl {{target}}\n")
     if x.dst >= 0 {
-        if asm_is_string(local_ty(x.dst)) {
-            // A string result comes back in x0 (word 0) and x1 (word 1): asm callees only.
+        let rs = asm_type_slots(local_ty(x.dst))
+        if rs == 2 {
+            // A two-word result comes back in x0 (word 0) and x1 (word 1): asm callees only.
             if !to_asm { return false }
             asm_store_word(0, x.dst, 0)
             asm_store_word(1, x.dst, 1)
         } else {
-            if asm_type_slots(local_ty(x.dst)) > 1 { return false }
+            if rs > 1 { return false }
             store_r0_to(x.dst)
         }
     }
@@ -2239,7 +2360,16 @@ fn asm_note_adapter(f: int) {
 // fn word. The result is scalar (or void) in x0.
 fn asm_call_val(x: &Inst) -> bool {
     let ct = local_ty(x.a)
-    if ct == NO_TYPE || types.TYPES[ct].kind != TK.Proc { return false }
+    if ct == NO_TYPE { return false }
+    // A fn value, or a reference to one (`&fn()`): the local then holds the
+    // address of the three-word value.
+    let by_ref = types.TYPES[ct].kind == TK.Ptr
+    if by_ref {
+        let et = types.TYPES[ct].elem
+        if et == NO_TYPE || types.TYPES[et].kind != TK.Proc { return false }
+    } else if types.TYPES[ct].kind != TK.Proc {
+        return false
+    }
     if x.nargs > 7 { return false }
     for k in 0..x.nargs {
         let a = ir.ARGS[x.args + k]
@@ -2248,20 +2378,29 @@ fn asm_call_val(x: &Inst) -> bool {
             if global_of(a) != NONE || !asm_proc_base(k + 1, a) { return false }
             continue
         }
-        if asm_scalar_size(local_ty(a)) < 0 { return false }
+        // A scalar, or a struct of one word (its field is the word).
+        if asm_scalar_size(local_ty(a)) < 0 && asm_type_slots(local_ty(a)) != 1 { return false }
         asm_load_arg(k + 1, a, local_reg_is_w(a))
     }
-    if !asm_proc_base(10, x.a) { return false }
+    if x.dst >= 0 && asm_type_slots(local_ty(x.dst)) > 2 {
+        if !asm_proc_base(8, x.dst) { return false }
+    }
+    if by_ref {
+        asm_load_arg(10, x.a, false)
+    } else if !asm_proc_base(10, x.a) {
+        return false
+    }
     w("    ldr x9, [x10]\n")
     w("    ldr x0, [x10, #8]\n")
     w("    blr x9\n")
     if x.dst >= 0 {
-        if asm_is_string(local_ty(x.dst)) {
+        if asm_type_slots(local_ty(x.dst)) > 2 { return true }
+        if asm_type_slots(local_ty(x.dst)) == 2 {
             asm_store_word(0, x.dst, 0)
             asm_store_word(1, x.dst, 1)
             return true
         }
-        if asm_scalar_size(local_ty(x.dst)) < 0 { return false }
+        if asm_scalar_size(local_ty(x.dst)) < 0 && asm_type_slots(local_ty(x.dst)) != 1 { return false }
         store_r0_to(x.dst)
     }
     return true
