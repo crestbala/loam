@@ -198,7 +198,12 @@ fn asm_array_ok(t: int) -> bool {
 // Element size of a vec type (C's `sizeof(elem)`), or -1.
 fn asm_elem_size(t: int) -> int {
     if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return -1 }
-    return asm_scalar_size(types.TYPES[t].elem)
+    let et = types.TYPES[t].elem
+    // A string or a struct of values that own nothing is its words, in memory as in C.
+    if et != NO_TYPE && (types.TYPES[et].kind == TK.String || types.TYPES[et].kind == TK.Struct) {
+        return if asm_no_drop(et) { asm_type_slots(et) * 8 } else { -1 }
+    }
+    return asm_scalar_size(et)
 }
 
 // Size of a scalar/stack type in bytes: 1/2/4/8 for ints, 1 for bool,
@@ -968,7 +973,32 @@ fn asm_env_field(p: int) -> int {
     return -1
 }
 
+// `len` of a string field of a vec element (`v[i].name.len`): the string
+// field's Field place (over the element), or -1.
+fn asm_vec_str_len_of(p: int) -> int {
+    if p < 0 || p >= ir.PLACES.len || CF == NONE { return -1 }
+    let x = &ir.PLACES[p]
+    if x.kind != PlaceKind.Field || x.base < 0 || x.base >= ir.PLACES.len { return -1 }
+    if x.field < 0 || x.field >= ir.TEXTS.len || ir.TEXTS[x.field] != "len" { return -1 }
+    let sb = &ir.PLACES[x.base]
+    if sb.ty == NO_TYPE || types.TYPES[sb.ty].kind != TK.String { return -1 }
+    if asm_vec_field_of(x.base) < 0 { return -1 }
+    return x.base
+}
+
 fn asm_place_load(p: int, is32: bool) -> bool {
+    let sl = asm_vec_str_len_of(p)
+    if sl >= 0 {
+        // A string's length is its second word (`{ptr, len}`).
+        if !asm_vec_field_addr(sl, 11) { return false }
+        w("    ldr x0, [x11, #8]\n")
+        return true
+    }
+    if asm_vec_field_of(p) >= 0 {
+        if !asm_vec_field_addr(p, 11) { return false }
+        w(if is32 { "    ldr w0, [x11]\n" } else { "    ldr x0, [x11]\n" })
+        return true
+    }
     let eo = asm_env_field(p)
     if eo >= 0 {
         // A capture: the env pointer is in the `_env` local; the word is at its offset.
@@ -1038,6 +1068,11 @@ fn asm_place_load(p: int, is32: bool) -> bool {
 // the root slot; Index places store through the vec base pointer.
 // False outside v7.
 fn asm_place_store(p: int, is32: bool) -> bool {
+    if asm_vec_field_of(p) >= 0 {
+        if !asm_vec_field_addr(p, 11) { return false }
+        w(if is32 { "    str w0, [x11]\n" } else { "    str x0, [x11]\n" })
+        return true
+    }
     let eo = asm_env_field(p)
     if eo >= 0 {
         // A capture: store the value in x0 through the env pointer.
@@ -1284,7 +1319,63 @@ fn asm_global_sym(g: int) -> string {
 
 // Address of place `p` into x0: fp-relative for locals, global symbol
 // otherwise. Only Local/Field chains of single-slot scalars (v3 places).
+// A Field place over an element of a vec of structs (`v[i].f`): the Index
+// place of the element, or -1. The vec is a local of a struct element type.
+fn asm_vec_field_of(p: int) -> int {
+    if p < 0 || p >= ir.PLACES.len || CF == NONE { return -1 }
+    let x = &ir.PLACES[p]
+    if x.kind != PlaceKind.Field || x.base < 0 || x.base >= ir.PLACES.len { return -1 }
+    let b = &ir.PLACES[x.base]
+    if b.kind != PlaceKind.Index || b.base < 0 || b.base >= ir.PLACES.len { return -1 }
+    let vb = &ir.PLACES[b.base]
+    if vb.kind != PlaceKind.Local || vb.ty == NO_TYPE || types.TYPES[vb.ty].kind != TK.Vec { return -1 }
+    let et = types.TYPES[vb.ty].elem
+    if et == NO_TYPE || types.TYPES[et].kind != TK.Struct { return -1 }
+    return x.base
+}
+
+// Byte offset of field `name` within struct type `st` (the words before it), or -1.
+fn asm_struct_field_off(st: int, name: &string) -> int {
+    let mut off = 0
+    for i in 0..types.TYPES[st].field_names.len {
+        if types.TYPES[st].field_names[i] == name { return off }
+        let fs = asm_type_slots(types.TYPES[st].field_types[i])
+        if fs < 1 { return -1 }
+        off = off + fs * 8
+    }
+    return -1
+}
+
+// The address of field `p` (see `asm_vec_field_of`) into register `reg`: the
+// vec's buffer, plus index times the element's size, plus the field's offset.
+// Uses x2 and x9; leaves x0 alone.
+fn asm_vec_field_addr(p: int, reg: int) -> bool {
+    let ip = asm_vec_field_of(p)
+    if ip < 0 { return false }
+    let x = &ir.PLACES[p]
+    let vl = ir.PLACES[ir.PLACES[ip].base].local
+    let et = types.TYPES[ir.PLACES[ir.PLACES[ip].base].ty].elem
+    let esz = asm_type_slots(et) * 8
+    let foff = asm_struct_field_off(et, &ir.TEXTS[x.field])
+    if esz <= 0 || foff < 0 { return false }
+    asm_load_word_any(reg, vl, 0)
+    let idx = ir.PLACES[ip].index
+    asm_load_arg(2, idx, local_reg_is_w(idx))
+    emit_imm_to(9, i64(esz), false)
+    w("    madd x{{reg}}, x2, x9, x{{reg}}\n")
+    if foff != 0 {
+        emit_imm_to(9, i64(foff), false)
+        w("    add x{{reg}}, x{{reg}}, x9\n")
+    }
+    return true
+}
+
 fn asm_place_addr(p: int) -> bool {
+    if asm_vec_field_of(p) >= 0 {
+        if !asm_vec_field_addr(p, 11) { return false }
+        w("    mov x0, x11\n")
+        return true
+    }
     let r = asm_place_root(p)
     let off = asm_place_offset(p)
     if r == NONE || off < 0 { return false }
@@ -2087,8 +2178,9 @@ fn asm_inst(f: int, i: int) -> bool {
         }
         if x.place < 0 || x.place >= ir.PLACES.len { return false }
         let pt = ir.PLACES[x.place].ty
-        if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
-        let is32 = if is_bool_kind(pt) { true } else { asm_bits(pt) <= 32 }
+        // A scalar, or a one-word value (a pointer, or a struct of one word such as a signal's id).
+        if !(is_int_kind(pt) || is_bool_kind(pt)) && asm_type_slots(pt) != 1 { return false }
+        let is32 = if is_bool_kind(pt) { true } else if is_int_kind(pt) { asm_bits(pt) <= 32 } else { false }
         if !asm_place_load(x.place, is32) { return false }
         store_r0_to(x.dst)
         return true
@@ -2222,6 +2314,11 @@ fn asm_fn_body(f: int) -> bool {
             if blk.first + k < 0 || blk.first + k >= ir.INSTS.len { return false }
             if !asm_inst(f, blk.first + k) {
                 let op = ir.INSTS[blk.first + k].op
+                // A call names its callee, so the refusal says which call it is.
+                let tx = ir.INSTS[blk.first + k].text
+                if (op == Op.Call || op == Op.CallVal) && tx != NONE {
+                    fatal("asm: inst {{k}} (op {{op}}, call '{{ir.TEXTS[tx]}}') of block {{b}} in '{{fname}}' outside the subset (see asm.loam header)")
+                }
                 fatal("asm: inst {{k}} (op {{op}}) of block {{b}} in '{{fname}}' outside the subset (see asm.loam header)")
             }
         }
@@ -2797,7 +2894,7 @@ fn asm_vec_push(x: &Inst) -> bool {
     }
     if local_ty(vr) == NO_TYPE || types.TYPES[local_ty(vr)].kind != TK.Vec { return false }
     let esz = asm_elem_size(local_ty(vr))
-    if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+    if esz <= 0 { return false }
     // vec* in x0 (address of the triple), elem* in x1, size in x2.
     // C layout is `{ptr, len, cap}` at increasing addresses; the frame
     // grows downward, so slot base+8 holds `len`, base+16 holds `cap`.
@@ -2806,15 +2903,7 @@ fn asm_vec_push(x: &Inst) -> bool {
     // elem address: address of the scalar local (globals stay outside v7).
     if global_of(a1) != NONE { return false }
     w("    add x1, x29, #{{slot_of(a1)}}\n")
-    if esz == 1 {
-        w("    mov x2, #1\n")
-    } else if esz == 2 {
-        w("    mov x2, #2\n")
-    } else if esz == 4 {
-        w("    mov x2, #4\n")
-    } else {
-        w("    mov x2, #8\n")
-    }
+    w("    mov x2, #{{esz}}\n")
     // file + line: a string-table entry for the file, the line as imm.
     let fid = asm_str_id(&asm_file_of(x.file))
     w("    adrp x3, {{asm_str_sym(fid)}}@PAGE\n")
@@ -2836,20 +2925,12 @@ fn asm_vec_pop(x: &Inst) -> bool {
     }
     if local_ty(vr) == NO_TYPE || types.TYPES[local_ty(vr)].kind != TK.Vec { return false }
     let esz = asm_elem_size(local_ty(vr))
-    if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+    if esz <= 0 { return false }
     if !asm_vec_ref(x, 0, 0) { return false }
     let dst = x.dst
     if global_of(dst) != NONE { return false }
     w("    add x1, x29, #{{slot_of(dst)}}\n")
-    if esz == 1 {
-        w("    mov x2, #1\n")
-    } else if esz == 2 {
-        w("    mov x2, #2\n")
-    } else if esz == 4 {
-        w("    mov x2, #4\n")
-    } else {
-        w("    mov x2, #8\n")
-    }
+    w("    mov x2, #{{esz}}\n")
     let fid = asm_str_id(&asm_file_of(x.file))
     w("    adrp x3, {{asm_str_sym(fid)}}@PAGE\n")
     w("    add x3, x3, {{asm_str_sym(fid)}}@PAGEOFF\n")
