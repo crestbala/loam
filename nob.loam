@@ -2510,6 +2510,20 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (strings: param and return in two words, writer by address, literal ref)")
+    // v13: a `#[c("sym")]` binding is a direct C call: no Loam body to emit,
+    // so `abs` links from libc. The program exits 0 only when abs(-7) == 7.
+    let cprog = tmpf("asm_v13.loam")
+    let cbin = tmpf("asm_v13")
+    let clog = tmpf("asm_v13.log")
+    if sys.write_file(cprog, "#[c(\"abs\")]\nfn c_abs(x: i32) -> i32 {}\n\nfn main() -> int {\n    if c_abs(-7) == 7 {\n        return 0\n    }\n    return 1\n}\n") != 0 {
+        bad("asm v1 (cannot stage c binding fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(cprog)}} -o {{shq(cbin)}} --run >{{shq(clog)}} 2>&1") {
+        bad2("asm v1 (c binding --run)", clog, clog)
+        return
+    }
+    ok("asm v1 (c binding: #[c(\"abs\")] called by its C symbol, links and runs)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
