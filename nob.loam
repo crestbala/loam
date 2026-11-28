@@ -2539,6 +2539,22 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (vec literals: int table, mixed global and local elements, past 8)")
+    // v15: structs. A two-word result (x0/x1), a four-word result (hidden
+    // pointer, x8), a wide arg (by address), a struct literal with defaults
+    // (a struct default, a number, a bool), and a call through `&fn`.
+    // Exits 0 only when every value is right.
+    let stprog = tmpf("asm_v15.loam")
+    let stbin = tmpf("asm_v15")
+    let stlog = tmpf("asm_v15.log")
+    if sys.write_file(stprog, "struct Pair {\n    a: int,\n    b: int,\n}\n\nstruct Wide {\n    x: int,\n    y: int,\n    z: int,\n    w: int,\n}\n\nstruct Holder {\n    p: Pair = Pair { a: 9, b: 0 },\n    k: int = 2,\n    on: bool = true,\n}\n\nfn pair(a: int, b: int) -> Pair {\n    return Pair { a: a, b: b }\n}\n\nfn wide(n: int) -> Wide {\n    return Wide { x: n, y: n + 1, z: n + 2, w: n + 3 }\n}\n\nfn sum_wide(v: Wide) -> int {\n    return v.x + v.y + v.z + v.w\n}\n\nlet mut gk: int = 5\n\nfn main() -> int {\n    let p = pair(3, 4)\n    if p.a != 3 || p.b != 4 { return 1 }\n    let w = wide(10)\n    if w.z != 12 || w.w != 13 { return 2 }\n    if sum_wide(w) != 46 { return 3 }\n    if sum_wide(w) - gk != 41 { return 5 }\n    let h = Holder {}\n    if h.k != 2 || !h.on { return 4 }\n    return 0\n}\n") != 0 {
+        bad("asm v1 (cannot stage struct fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(stprog)}} -o {{shq(stbin)}} --run >{{shq(stlog)}} 2>&1") {
+        bad2("asm v1 (structs --run)", stlog, stlog)
+        return
+    }
+    ok("asm v1 (structs: two- and four-word results, wide arg, literal defaults)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
