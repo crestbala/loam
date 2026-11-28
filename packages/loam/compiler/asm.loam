@@ -162,6 +162,14 @@ fn asm_type_slots(t: int) -> int {
 
 // A value that lives in several words and copies word by word: a fn value
 // or an array asm lays out. (A string or vec copies per its own rules.)
+// A value moved as its words (a string, or a struct of more than one word)
+// as well as the fn values and arrays `asm_multiword_value` covers.
+fn asm_copy_value(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    if asm_multiword_value(t) || asm_is_string(t) { return true }
+    return types.TYPES[t].kind == TK.Struct && asm_type_slots(t) > 1
+}
+
 fn asm_multiword_value(t: int) -> bool {
     if t == NO_TYPE { return false }
     let k = types.TYPES[t].kind
@@ -838,6 +846,11 @@ fn asm_place_offset(p: int) -> int {
             if ir.TEXTS[x.field] != "len" { return -1 }
             return base + 8
         }
+        // A string's length is its second word (`{ptr, len}`).
+        if types.TYPES[bt].kind == TK.String {
+            if ir.TEXTS[x.field] != "len" { return -1 }
+            return base + 8
+        }
         if types.TYPES[bt].kind != TK.Struct { return -1 }
         let mut off = 0
         for i in 0..types.TYPES[bt].field_names.len {
@@ -845,7 +858,7 @@ fn asm_place_offset(p: int) -> int {
             if x.field < 0 || x.field >= ir.TEXTS.len { return -1 }
             if types.TYPES[bt].field_names[i] == ir.TEXTS[x.field] {
                 let ft = types.TYPES[bt].field_types[i]
-                if asm_type_slots(ft) != 1 { return -1 }
+                if asm_type_slots(ft) < 1 { return -1 }
                 return base + off
             }
             let fs = asm_type_slots(types.TYPES[bt].field_types[i])
@@ -906,7 +919,57 @@ fn asm_place_root(p: int) -> int {
 // Load the place's scalar into w0/x0 (width by `is32`). Deref chains go
 // through the pointer held in the root slot; Index places load the vec
 // base pointer then index by element size. False outside v7.
+// A type whose values own nothing a drop would free. asm makes no owned
+// strings (literals are static, copies share them), so a string is one; a vec
+// or fn value owns memory and is not.
+fn asm_no_drop(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    let k = types.TYPES[t].kind
+    if k == TK.Int || k == TK.Bool || k == TK.Float || k == TK.Ptr || k == TK.String { return true }
+    if k == TK.Struct {
+        for i in 0..types.TYPES[t].field_types.len {
+            if !asm_no_drop(types.TYPES[t].field_types[i]) { return false }
+        }
+        return true
+    }
+    return false
+}
+
+// Byte offset of capture `k` in the env: the captures' words in order, as
+// `asm_clos_lit` lays them out and the body reads them.
+fn asm_env_offset(k: int) -> int {
+    let mut off = 0
+    for i in 0..k {
+        off = off + asm_type_slots(ir.FNS[CF].cap_types[i]) * 8
+    }
+    return off
+}
+
+// Byte offset of place `p` when it is a capture read through the closure
+// body's `_env` local (a pointer to the env), or -1 otherwise.
+fn asm_env_field(p: int) -> int {
+    if CF == NONE || p < 0 || p >= ir.PLACES.len { return -1 }
+    if ir.FNS[CF].clos_id == 0 || ir.FNS[CF].env_local < 0 { return -1 }
+    let x = &ir.PLACES[p]
+    if x.kind != PlaceKind.Field || x.base < 0 || x.base >= ir.PLACES.len { return -1 }
+    let b = &ir.PLACES[x.base]
+    if b.kind != PlaceKind.Local || b.local != ir.FNS[CF].env_local { return -1 }
+    if x.field < 0 || x.field >= ir.TEXTS.len { return -1 }
+    let caps = &ir.FNS[CF].caps
+    for k in 0..caps.len {
+        if caps[k] == ir.TEXTS[x.field] { return asm_env_offset(k) }
+    }
+    return -1
+}
+
 fn asm_place_load(p: int, is32: bool) -> bool {
+    let eo = asm_env_field(p)
+    if eo >= 0 {
+        // A capture: the env pointer is in the `_env` local; the word is at its offset.
+        asm_load_word(1, ir.FNS[CF].env_local, 0)
+        w(if is32 { "    ldr w0, [x1, #{{eo}}]\n" } else { "    ldr x0, [x1, #{{eo}}]\n" })
+        return true
+    }
     if p == NONE || p < 0 || p >= ir.PLACES.len { return false }
     if ir.PLACES[p].kind == PlaceKind.Index {
         return asm_index_load(p, is32)
@@ -969,6 +1032,13 @@ fn asm_place_load(p: int, is32: bool) -> bool {
 // the root slot; Index places store through the vec base pointer.
 // False outside v7.
 fn asm_place_store(p: int, is32: bool) -> bool {
+    let eo = asm_env_field(p)
+    if eo >= 0 {
+        // A capture: store the value in x0 through the env pointer.
+        asm_load_word(1, ir.FNS[CF].env_local, 0)
+        w(if is32 { "    str w0, [x1, #{{eo}}]\n" } else { "    str x0, [x1, #{{eo}}]\n" })
+        return true
+    }
     if p != NONE && p >= 0 && p < ir.PLACES.len && ir.PLACES[p].kind == PlaceKind.Index {
         return asm_index_store(p, is32)
     }
@@ -1882,7 +1952,8 @@ fn asm_inst(f: int, i: int) -> bool {
         if types.TYPES[t].kind == TK.Vec {
             return asm_vec_drop(x.a)
         }
-        return false
+        // A struct of values that own nothing: nothing to free.
+        return asm_no_drop(t)
     }
     if iop == Op.Panic {
         // v5: a panic is a trap (message and unwinding come later).
@@ -1920,7 +1991,20 @@ fn asm_inst(f: int, i: int) -> bool {
     }
     if iop == Op.StructLit { return asm_struct_lit(x) }
     if iop == Op.Load {
-        if x.place >= 0 && x.place < ir.PLACES.len && asm_multiword_value(ir.PLACES[x.place].ty) {
+        if x.place >= 0 && x.place < ir.PLACES.len {
+            // A multi-word capture (a string, or a struct of such): its words come out of the env.
+            let eo = asm_env_field(x.place)
+            let n = asm_type_slots(ir.PLACES[x.place].ty)
+            if eo >= 0 && n > 1 {
+                asm_load_word(1, ir.FNS[CF].env_local, 0)
+                for j in 0..n {
+                    w("    ldr x10, [x1, #{{eo + j * 8}}]\n")
+                    asm_store_word(10, x.dst, j)
+                }
+                return true
+            }
+        }
+        if x.place >= 0 && x.place < ir.PLACES.len && asm_copy_value(ir.PLACES[x.place].ty) {
             // A fn value or array read from a place: its words into the dst local.
             if !asm_place_addr(x.place) || !asm_proc_base(11, x.dst) { return false }
             asm_copy_words(0, 11, asm_type_slots(ir.PLACES[x.place].ty))
@@ -1979,8 +2063,8 @@ fn asm_inst(f: int, i: int) -> bool {
         if x.binop != Tok.Eq { return false }
         if x.place < 0 || x.place >= ir.PLACES.len { return false }
         let pt = ir.PLACES[x.place].ty
-        if asm_multiword_value(pt) {
-            // A fn value or array into a place: its words from the source local.
+        if asm_copy_value(pt) {
+            // A fn value, array, string or struct into a place: its words from the source local.
             if !asm_proc_base(10, x.a) || !asm_place_addr(x.place) { return false }
             asm_copy_words(10, 0, asm_type_slots(pt))
             return true
@@ -2423,19 +2507,56 @@ fn asm_fn_val(x: &Inst) -> bool {
     return true
 }
 
-// A capture-free closure: `{fn, NULL, NULL}` with the closure body as `fn`.
-// The body takes its env first (C's `loam_clos_N(void *_env, ...)`), which the
-// `loam_fn` caller passes in x0, so no adapter is needed. Captures are refused.
+// A closure value: `{body, env, release}` as C's `loam_fn`. A capture-free one
+// has no env (`{body, NULL, NULL}`; the body still takes its env first, unused).
+// With captures, the env is malloc'd: each capture's words at its `asm_env_offset`,
+// and `release` is `free`, which is what C uses for an env it does not own.
+// Captures that own memory (strings, vecs, fn values) are refused.
 fn asm_clos_lit(x: &Inst) -> bool {
-    if x.nargs != 0 || x.text == NONE { return false }
+    if x.text == NONE { return false }
     let f = asm_fn_index(&ir.TEXTS[x.text])
-    if f == NONE || !asm_proc_base(10, x.dst) { return false }
+    if f == NONE { return false }
+    let fx = &ir.FNS[f]
+    if x.nargs != fx.cap_types.len { return false }
     let fsym = asm_symbol_of(f)
+    if x.nargs == 0 {
+        if !asm_proc_base(10, x.dst) { return false }
+        w("    adrp x9, {{fsym}}@PAGE\n")
+        w("    add x9, x9, {{fsym}}@PAGEOFF\n")
+        w("    str x9, [x10]\n")
+        w("    str xzr, [x10, #8]\n")
+        w("    str xzr, [x10, #16]\n")
+        return true
+    }
+    let mut words = 0
+    for k in 0..x.nargs {
+        let ct = fx.cap_types[k]
+        if asm_type_slots(ct) < 1 || !asm_no_drop(ct) { return false }
+        words = words + asm_type_slots(ct)
+    }
+    // The env: malloc(words * 8), then each capture's word stored into it.
+    emit_imm_to(0, i64(words * 8), false)
+    w("    bl _malloc\n")
+    w("    mov x4, x0\n")
+    let mut off = 0
+    for k in 0..x.nargs {
+        let a = ir.ARGS[x.args + k]
+        if a < 0 { return false }
+        let n = asm_type_slots(fx.cap_types[k])
+        for j in 0..n {
+            asm_load_word_any(0, a, j)
+            w("    str x0, [x4, #{{off + j * 8}}]\n")
+        }
+        off = off + n * 8
+    }
+    if !asm_proc_base(10, x.dst) { return false }
     w("    adrp x9, {{fsym}}@PAGE\n")
     w("    add x9, x9, {{fsym}}@PAGEOFF\n")
     w("    str x9, [x10]\n")
-    w("    str xzr, [x10, #8]\n")
-    w("    str xzr, [x10, #16]\n")
+    w("    str x4, [x10, #8]\n")
+    w("    adrp x9, _free@GOTPAGE\n")
+    w("    ldr x9, [x9, _free@GOTPAGEOFF]\n")
+    w("    str x9, [x10, #16]\n")
     return true
 }
 
@@ -2825,9 +2946,6 @@ fn asm_fn_index(name: &string) -> int {
         let fx = &ir.FNS[f]
         if !fx.lowered || !fx.has_cname || fx.cname != name { continue }
         if !asm_variant_on_host(f) { continue }
-        // A closure body takes its env first; one with captures needs its env's
-        // fields, which asm does not read yet. A capture-free body is a plain fn.
-        if fx.clos_id != 0 && fx.caps.len > 0 { return NONE }
         let mut bad = false
         for l in 0..fx.nlocals {
             let lo = &ir.LOCALS[fx.locals + l]
