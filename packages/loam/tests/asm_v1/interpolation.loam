@@ -1,0 +1,17 @@
+import "std:fmt"
+
+fn main() {
+    let n = 42
+    let neg = -7
+    let big: u32 = 4000000000
+    let ok = true
+    let s = "x {{n}} y {{neg}} {{big}} {{ok}}"
+    fmt.println(s)
+    fmt.println(s.len)
+    let mut total = 0
+    for i in 0..20000 {
+        let t = "item {{i}}"
+        total += t.len
+    }
+    fmt.println(total)
+}

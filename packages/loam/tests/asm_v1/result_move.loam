@@ -1,0 +1,15 @@
+import "std:fmt"
+import "std:result"
+
+fn e_len(n: int) -> int {
+    return n
+}
+
+fn main() {
+    let word = "w{{e_len(3)}}"
+    fmt.println("word", word, word.len)
+    let r = result.ok(word)
+    fmt.println("r.val", r.val, r.val.len, r.ok)
+    let v = result.or(r, "none")
+    fmt.println("v", v, v.len)
+}
