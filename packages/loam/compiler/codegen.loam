@@ -5961,6 +5961,9 @@ fn rt_prelude(uses: &string) -> string {
         } else if line == "fmt_write" || line == "fmt_ewrite" || line == "fmt_eq" {
             // The writers and eq live in the fmt verb group (static inline in the prelude).
             RT_GROUP_USED[0] = true
+        } else if line == "decimal_write" {
+            // The digit writer lives in the decimal verb group (group 4).
+            RT_GROUP_USED[4] = true
         }
     }
     let body = take(OUT)
@@ -5986,6 +5989,8 @@ fn rt_prelude(uses: &string) -> string {
             w("void loam_fmt_ewrite_ext(const loam_str *s) { loam_fmt_ewrite(s); }\n")
         } else if line == "fmt_eq" {
             w("bool loam_fmt_eq_ext(const loam_str *a, const loam_str *b) { return loam_fmt_eq(a, b); }\n")
+        } else if line == "decimal_write" {
+            w("void loam_decimal_write_digits_ext(const uint8_t *d, int32_t first, bool to_err) { loam_decimal_write_digits(d, first, to_err); }\n")
         }
     }
     // Abort-only panic shims: vec grow/reserve panics through `loam_panic`,

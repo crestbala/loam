@@ -2570,6 +2570,25 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (closures: captured scalars read through the env, &fn call)")
+    // v17: int printing (`decimal.fill` writes a `[20]u8` through `&mut`, its
+    // bytes read by the C digit writer), a negative literal (sign-extended into
+    // an i64 parameter), and an unsigned compare past 32 bits.
+    let prprog = tmpf("asm_v17.loam")
+    let prbin = tmpf("asm_v17")
+    let prlog = tmpf("asm_v17.log")
+    if sys.write_file(prprog, "import \"std:fmt\"\n\nfn main() {\n    fmt.println(42)\n    fmt.println(-7)\n    let big = u64(4294967289)\n    if big > u64(5) {\n        fmt.println(\"ok\")\n    }\n}\n") != 0 {
+        bad("asm v1 (cannot stage print fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(prprog)}} -o {{shq(prbin)}} --run >{{shq(prlog)}} 2>&1") {
+        bad2("asm v1 (print --run)", prlog, prlog)
+        return
+    }
+    if !file_has(prlog, "42\n-7\nok\n") {
+        bad("asm v1 (print: output wrong)", sys.read_file(prlog))
+        return
+    }
+    ok("asm v1 (print: ints via the decimal writer, negative literal, unsigned compare)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
