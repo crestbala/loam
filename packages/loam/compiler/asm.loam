@@ -308,6 +308,17 @@ fn asm_load_word(reg: int, id: int, k: int) {
     w("    ldr x{{reg}}, [x9]\n")
 }
 
+// Word k of local or global `id` into `reg`. A global's words sit in `.data`,
+// reached through x9 (`asm_proc_base` builds its address).
+fn asm_load_word_any(reg: int, id: int, k: int) {
+    if global_of(id) == NONE {
+        asm_load_word(reg, id, k)
+        return
+    }
+    asm_proc_base(9, id)
+    w("    ldr x{{reg}}, [x9, #{{k * 8}}]\n")
+}
+
 fn asm_store_rx(reg: int, id: int, is32: bool) {
     if CF == NONE || id < 0 || id >= LV_OFFSET.len { return }
     let off = slot_of(id)
@@ -709,6 +720,12 @@ fn fload_to_f0(id: int) {
         return
     }
     let t = local_ty(id)
+    // A global float is in `.data`: its address comes from `asm_proc_base`.
+    if global_of(id) != NONE {
+        asm_proc_base(9, id)
+        w(if is_f32(t) { "    ldr s0, [x9]\n" } else { "    ldr d0, [x9]\n" })
+        return
+    }
     let off = slot_of(id)
     let wide = off < -255 || off > 255
     if is_f32(t) {
@@ -1469,8 +1486,8 @@ fn asm_inst(f: int, i: int) -> bool {
         let t = local_ty(x.dst)
         if t != NO_TYPE && types.TYPES[t].kind == TK.Array { return asm_array_lit_fixed(x) }
         if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
-        let esz = asm_elem_size(t)
-        if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+        // The empty vec is `{NULL, 0, 0}` whatever its element type, so it is
+        // zeroed before the element-size check (a string or struct element too).
         if x.nargs == 0 && x.nints == 0 {
             w("    mov x0, #0\n")
             asm_store_word(0, x.dst, 0)
@@ -1478,6 +1495,13 @@ fn asm_inst(f: int, i: int) -> bool {
             asm_store_word(0, x.dst, 2)
             return true
         }
+        let et = types.TYPES[t].elem
+        if et != NO_TYPE && (types.TYPES[et].kind == TK.Vec || types.TYPES[et].kind == TK.String) {
+            return asm_word_elem_lit(x)
+        }
+        let esz = asm_elem_size(t)
+        if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
+        if x.nints > 0 { return asm_int_table_lit(x) }
         return asm_array_lit(x)
     }
     if iop == Op.ConstFloat {
@@ -1770,11 +1794,8 @@ fn asm_inst(f: int, i: int) -> bool {
             if a == NONE { return false }
             let ft = types.TYPES[t].field_types[k]
             if asm_type_slots(ft) != 1 { return false }
-            if local_reg_is_w(a) {
-                w("    ldr w{{k}}, {{asm_local(a)}}\n")
-            } else {
-                w("    ldr x{{k}}, {{asm_local(a)}}\n")
-            }
+            // Global-aware: a global arg's word is in `.data`.
+            asm_load_arg(k, a, local_reg_is_w(a))
         }
         for k in 0..nf {
             let ft = types.TYPES[t].field_types[k]
@@ -1874,6 +1895,7 @@ fn asm_inst(f: int, i: int) -> bool {
     }
     if iop == Op.CallVal { return asm_call_val(x) }
     if iop == Op.FnVal { return asm_fn_val(x) }
+    if iop == Op.Clos { return asm_clos_lit(x) }
     return false
 }
 
@@ -2262,6 +2284,22 @@ fn asm_fn_val(x: &Inst) -> bool {
     return true
 }
 
+// A capture-free closure: `{fn, NULL, NULL}` with the closure body as `fn`.
+// The body takes its env first (C's `loam_clos_N(void *_env, ...)`), which the
+// `loam_fn` caller passes in x0, so no adapter is needed. Captures are refused.
+fn asm_clos_lit(x: &Inst) -> bool {
+    if x.nargs != 0 || x.text == NONE { return false }
+    let f = asm_fn_index(&ir.TEXTS[x.text])
+    if f == NONE || !asm_proc_base(10, x.dst) { return false }
+    let fsym = asm_symbol_of(f)
+    w("    adrp x9, {{fsym}}@PAGE\n")
+    w("    add x9, x9, {{fsym}}@PAGEOFF\n")
+    w("    str x9, [x10]\n")
+    w("    str xzr, [x10, #8]\n")
+    w("    str xzr, [x10, #16]\n")
+    return true
+}
+
 // One adapter per fn value target: shift the arg registers down past the
 // env, then tail-jump to the fn.
 fn emit_adapters() {
@@ -2484,7 +2522,7 @@ fn asm_array_lit(x: &Inst) -> bool {
     if et == NO_TYPE { return false }
     let ek = types.TYPES[et].kind
     if ek != TK.Int && ek != TK.Bool && ek != TK.Float && ek != TK.Ptr { return false }
-    if x.nargs <= 0 || x.nargs > 8 { return false }
+    if x.nargs <= 0 || x.nargs * esz > 32760 { return false }
     for k in 0..x.nargs {
         let a = ir.ARGS[x.args + k]
         if a < 0 || CF == NONE || CF_LOCALS + a >= ir.LOCALS.len { return false }
@@ -2508,7 +2546,8 @@ fn asm_array_lit(x: &Inst) -> bool {
                 w("    str d0, [x4, #{{k * esz}}]\n")
             }
         } else if local_reg_is_w(a) {
-            w("    ldr w0, {{asm_local(a)}}\n")
+            // Global-aware: a global element's word is in `.data`, not the frame.
+            asm_load_arg(0, a, true)
             if esz == 1 {
                 w("    strb w0, [x4, #{{k * esz}}]\n")
             } else if esz == 2 {
@@ -2517,8 +2556,80 @@ fn asm_array_lit(x: &Inst) -> bool {
                 w("    str w0, [x4, #{{k * esz}}]\n")
             }
         } else {
-            w("    ldr x0, {{asm_local(a)}}\n")
+            asm_load_arg(0, a, false)
             w("    str x0, [x4, #{{k * esz}}]\n")
+        }
+    }
+    asm_store_word(4, x.dst, 0)
+    emit_imm_to(0, i64(n), true)
+    asm_store_word(0, x.dst, 1)
+    asm_store_word(0, x.dst, 2)
+    return true
+}
+
+// A vec literal of int constants (`ir.INTS`, the C backend's static table):
+// malloc the buffer and store each constant at the element size, then keep
+// the `{ptr, len, cap}` triple. Offsets must fit the scaled store immediate.
+fn asm_int_table_lit(x: &Inst) -> bool {
+    let t = local_ty(x.dst)
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
+    let et = types.TYPES[t].elem
+    if et == NO_TYPE || types.TYPES[et].kind != TK.Int { return false }
+    let esz = asm_scalar_size(et)
+    let n = x.nints
+    if n <= 0 || n * esz > 32760 { return false }
+    emit_imm_to(0, i64(n * esz), true)
+    asm_note_runtime("vec_lit_malloc")
+    w("    bl _malloc\n")
+    w("    mov x4, x0\n")
+    for k in 0..n {
+        let off = k * esz
+        emit_imm_to(0, ir.INTS[x.ints + k], esz <= 4)
+        if esz == 1 {
+            w("    strb w0, [x4, #{{off}}]\n")
+        } else if esz == 2 {
+            w("    strh w0, [x4, #{{off}}]\n")
+        } else if esz == 4 {
+            w("    str w0, [x4, #{{off}}]\n")
+        } else {
+            w("    str x0, [x4, #{{off}}]\n")
+        }
+    }
+    asm_store_word(4, x.dst, 0)
+    emit_imm_to(0, i64(n), true)
+    asm_store_word(0, x.dst, 1)
+    asm_store_word(0, x.dst, 2)
+    return true
+}
+
+// A vec literal whose elements are words: vecs (`[][]T`, three words each:
+// ptr, len, cap) or strings (`[]string`, two words: ptr, len, which is C's
+// `loam_str` with `own` clear). Each element's words are copied into the
+// buffer, at a stride of the element's size. A dropped vec of these is refused
+// by `asm_vec_drop`, so an owned element is never leaked silently.
+fn asm_word_elem_lit(x: &Inst) -> bool {
+    let t = local_ty(x.dst)
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Vec || CF == NONE { return false }
+    let et = types.TYPES[t].elem
+    let words = if types.TYPES[et].kind == TK.Vec { 3 } else { 2 }
+    let n = x.nargs
+    let stride = words * 8
+    if n <= 0 || n * stride > 32760 { return false }
+    for k in 0..n {
+        let a = ir.ARGS[x.args + k]
+        if a < 0 { return false }
+        let at = local_ty(a)
+        if at == NO_TYPE || types.TYPES[at].kind != types.TYPES[et].kind { return false }
+    }
+    emit_imm_to(0, i64(n * stride), true)
+    asm_note_runtime("vec_lit_malloc")
+    w("    bl _malloc\n")
+    w("    mov x4, x0\n")
+    for k in 0..n {
+        let a = ir.ARGS[x.args + k]
+        for j in 0..words {
+            asm_load_word_any(0, a, j)
+            w("    str x0, [x4, #{{k * stride + j * 8}}]\n")
         }
     }
     asm_store_word(4, x.dst, 0)
@@ -2575,7 +2686,9 @@ fn asm_fn_index(name: &string) -> int {
         let fx = &ir.FNS[f]
         if !fx.lowered || !fx.has_cname || fx.cname != name { continue }
         if !asm_variant_on_host(f) { continue }
-        if fx.clos_id != 0 { return NONE }
+        // A closure body takes its env first; one with captures needs its env's
+        // fields, which asm does not read yet. A capture-free body is a plain fn.
+        if fx.clos_id != 0 && fx.caps.len > 0 { return NONE }
         let mut bad = false
         for l in 0..fx.nlocals {
             let lo = &ir.LOCALS[fx.locals + l]
@@ -2753,7 +2866,7 @@ fn emit_asm() {
             for k in 0..blk.count {
                 let ins = &ir.INSTS[blk.first + k]
                 // A fn value's target is reached through its `FnVal`.
-                if (ins.op != Op.Call && ins.op != Op.FnVal) || ins.text == NONE { continue }
+                if (ins.op != Op.Call && ins.op != Op.FnVal && ins.op != Op.Clos) || ins.text == NONE { continue }
                 let callee = asm_fn_index(&ir.TEXTS[ins.text])
                 if callee == NONE { continue }
                 if map.get_int(seen, callee) < 0 {
