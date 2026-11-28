@@ -271,8 +271,17 @@ fn asm_is_string(t: int) -> bool {
 
 // Callees whose C prototype takes a `const loam_str *`: a string argument
 // is passed as the address of its two words.
+// The runtime helpers whose prototype takes `const loam_str *`: the writers and
+// the string compare. Each is `static inline` in the prelude, so asm calls the
+// external `_ext` wrapper the prelude emits for its key (see `asm_runtime_key`).
 fn asm_string_by_ref(name: &string) -> bool {
-    return name == "loam_fmt_write" || name == "loam_fmt_ewrite"
+    return name == "loam_fmt_write" || name == "loam_fmt_ewrite" || name == "loam_fmt_eq"
+}
+
+fn asm_runtime_key(name: &string) -> string {
+    if name == "loam_fmt_write" { return "fmt_write" }
+    if name == "loam_fmt_ewrite" { return "fmt_ewrite" }
+    return "fmt_eq"
 }
 
 // Word k (8 bytes) of local `id` stored from / loaded into register `reg`.
@@ -2032,6 +2041,55 @@ fn asm_declare_fn_named(f: int, symname: string) {
     leave_fn()
 }
 
+// The `#[c("sym")]` declaration bound to C name `name` on this host, or NONE.
+// Its C symbol is `ast.EXTRA[..].text` (the same text codegen's `c_sym_of`
+// reads). Only the variant for this host counts, as with `asm_fn_index`.
+fn asm_c_binding(name: &string) -> int {
+    for m in 0..typecheck.MODS.len {
+        let root = typecheck.MODS[m].root
+        if root == NONE { continue }
+        for i in 0..ast.NODES[root].kids.len {
+            let d = ast.NODES[root].kids[i]
+            if ast.NODES[d].kind != Kind.Fn { continue }
+            let x = ast.ex(d)
+            if !ast.EXTRA[x].has_text || !ast.EXTRA[x].has_sname { continue }
+            if ast.EXTRA[x].sname != name || !asm_decl_on_host(d) { continue }
+            return d
+        }
+    }
+    return NONE
+}
+
+// A parameter or result the C ABI passes in one integer register: an int,
+// a bool or a plain pointer. Strings (two words), floats (the d registers)
+// and aggregates are not yet asm's to pass.
+fn asm_c_scalar(t: int) -> bool {
+    if t == NO_TYPE { return false }
+    let k = types.TYPES[t].kind
+    if k == TK.Int || k == TK.Bool { return true }
+    return k == TK.Ptr && !asm_is_string_ref(t)
+}
+
+// A call to a `#[c("sym")]` binding `d`: args in x0.. as the C ABI passes
+// them, `bl` to `sym`, result from x0. A variadic binding needs the Apple
+// stack layout for its extra args, which asm does not emit: refused.
+fn asm_call_c(x: &Inst, d: int) -> bool {
+    if ast.c_variadic_fixed(d) >= 0 { return false }
+    if x.nargs > 8 { return false }
+    for k in 0..x.nargs {
+        let a = ir.ARGS[x.args + k]
+        if !asm_c_scalar(local_ty(a)) { return false }
+        asm_load_arg(k, a, local_reg_is_w(a))
+    }
+    let csym = "{{ast.EXTRA[ast.ex(d)].text}}"
+    w("    bl {{sym(csym)}}\n")
+    if x.dst >= 0 {
+        if !asm_c_scalar(local_ty(x.dst)) { return false }
+        store_r0_to(x.dst)
+    }
+    return true
+}
+
 // A direct call: args in x0..x7 from their slots, bl to the
 // callee's symbol, result x0 to dst. Loam fns in this unit resolve
 // directly; anything else is a `loam_*` runtime symbol the link provides
@@ -2042,6 +2100,9 @@ fn asm_call(x: &Inst) -> bool {
     let name = &ir.TEXTS[x.text]
     if name == "loam_vec_push" { return asm_vec_push(x) }
     if name == "loam_vec_pop" { return asm_vec_pop(x) }
+    // A `#[c("sym")]` binding has no Loam body: its call is the C symbol's.
+    let binding = asm_c_binding(name)
+    if binding != NONE { return asm_call_c(x, binding) }
     let mut target = asm_resolve_call(name)
     let to_asm = target.len > 0
     if !to_asm {
@@ -2050,8 +2111,7 @@ fn asm_call(x: &Inst) -> bool {
         // writers are `static inline` there, so their calls go to the
         // external `_ext` wrapper the prelude emits for the same key.
         if asm_string_by_ref(name) {
-            let key = if name == "loam_fmt_write" { "fmt_write" } else { "fmt_ewrite" }
-            asm_note_runtime(key)
+            asm_note_runtime(asm_runtime_key(name))
             target = sym("{{name}}_ext")
         } else {
             target = sym(name)
@@ -2498,6 +2558,10 @@ fn asm_trap_def(f: int) {
 fn asm_variant_on_host(f: int) -> bool {
     let d = ir.FNS[f].decl
     if d == NONE { return true }
+    return asm_decl_on_host(d)
+}
+
+fn asm_decl_on_host(d: int) -> bool {
     let mask = typecheck.os_mask(d)
     let os = mask & ast.OS_ALL
     let arch = mask & ast.ARCH_ALL
