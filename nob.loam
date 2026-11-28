@@ -2524,6 +2524,21 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (c binding: #[c(\"abs\")] called by its C symbol, links and runs)")
+    // v14: vec literals past 8 elements: an int table (constants) and a mixed
+    // literal of a global and locals (`.data` read, not the frame). Index and
+    // len are checked; the program exits 0 only when every value is right.
+    let litprog = tmpf("asm_v14.loam")
+    let litbin = tmpf("asm_v14")
+    let litlog = tmpf("asm_v14.log")
+    if sys.write_file(litprog, "let mut gx: int = 7\n\nfn main() -> int {\n    let g: int = 2\n    let table: []int = []int { 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5 }\n    let vals: []int = []int { gx, g, gx + g, 0, 0, 0, 0, 0, 0, 1 }\n    if table.len != 11 || vals.len != 10 { return 1 }\n    if table[5] != 9 || table[10] != 5 { return 2 }\n    if vals[0] != 7 || vals[1] != 2 || vals[2] != 9 || vals[9] != 1 { return 3 }\n    return 0\n}\n") != 0 {
+        bad("asm v1 (cannot stage vec literal fixture)", "")
+        return
+    }
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(litprog)}} -o {{shq(litbin)}} --run >{{shq(litlog)}} 2>&1") {
+        bad2("asm v1 (vec literals --run)", litlog, litlog)
+        return
+    }
+    ok("asm v1 (vec literals: int table, mixed global and local elements, past 8)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
