@@ -301,6 +301,19 @@ fn asm_is_string(t: int) -> bool {
 
 // Callees whose C prototype takes a `const loam_str *`: a string argument
 // is passed as the address of its two words.
+// A runtime helper that returns a `loam_str` (two words, x0/x1) or takes a
+// `loam_str`/`loam_vec` by value: asm calls its external `_ext` wrapper, which
+// takes the value by pointer and returns the string the C ABI way. Its key.
+fn asm_ext_ret_key(name: &string) -> string {
+    if name == "loam_str_dup" { return "str_dup" }
+    if name == "loam_string_from_bytes" { return "string_from_bytes" }
+    if name == "loam_string_adopt_u8" { return "string_adopt_u8" }
+    if name == "loam_sys_arg" { return "sys_arg" }
+    if name == "loam_string_from_u8" { return "string_from_u8" }
+    if name == "loam_str_slice" { return "str_slice" }
+    return ""
+}
+
 // The runtime helpers whose prototype takes `const loam_str *`: the writers and
 // the string compare. Each is `static inline` in the prelude, so asm calls the
 // external `_ext` wrapper the prelude emits for its key (see `asm_runtime_key`).
@@ -317,6 +330,12 @@ fn asm_runtime_key(name: &string) -> string {
 // Word k (8 bytes) of local `id` stored from / loaded into register `reg`.
 // The offset is slot_of(id) + 8k; past the ±255 unscaled range it is formed in x9.
 fn asm_store_word(reg: int, id: int, k: int) {
+    // A global's words are in `.data`: its symbol plus the word's offset.
+    if global_of(id) != NONE {
+        asm_proc_base(9, id)
+        w("    str x{{reg}}, [x9, #{{k * 8}}]\n")
+        return
+    }
     let off = slot_of(id) + k * 8
     if off >= -255 && off <= 255 {
         w("    str x{{reg}}, [x29, #{{off}}]\n")
@@ -328,6 +347,11 @@ fn asm_store_word(reg: int, id: int, k: int) {
 }
 
 fn asm_load_word(reg: int, id: int, k: int) {
+    if global_of(id) != NONE {
+        asm_proc_base(9, id)
+        w("    ldr x{{reg}}, [x9, #{{k * 8}}]\n")
+        return
+    }
     let off = slot_of(id) + k * 8
     if off >= -255 && off <= 255 {
         w("    ldr x{{reg}}, [x29, #{{off}}]\n")
@@ -1185,6 +1209,15 @@ fn asm_index_addr(p: int) -> bool {
     if r == NONE { return false }
     if r < 0 || r >= LV_OFFSET.len || CF_LOCALS + r >= ir.LOCALS.len { return false }
     let rt = ir.LOCALS[CF_LOCALS + r].ty
+    if rt != NO_TYPE && types.TYPES[rt].kind == TK.String {
+        // A string's bytes: the index from its pointer (word 0); the bound is checked by the IR.
+        let idx = x.index
+        if idx < 0 || CF_LOCALS + idx >= ir.LOCALS.len || !is_int_kind(local_ty(idx)) { return false }
+        asm_load_word(1, r, 0)
+        asm_load_arg(2, idx, local_reg_is_w(idx))
+        w("    add x1, x1, x2\n")
+        return true
+    }
     if rt == NO_TYPE || types.TYPES[rt].kind != TK.Vec { return false }
     if x.base < 0 || x.base >= ir.PLACES.len { return false }
     let esz = asm_elem_size(ir.PLACES[x.base].ty)
@@ -1233,11 +1266,18 @@ fn asm_index_addr(p: int) -> bool {
     return true
 }
 
+// The element size of an Index place: a string indexes its bytes.
+fn asm_index_esz(p: int) -> int {
+    let bt = ir.PLACES[ir.PLACES[p].base].ty
+    if bt != NO_TYPE && types.TYPES[bt].kind == TK.String { return 1 }
+    return asm_elem_size(bt)
+}
+
 fn asm_index_load(p: int, is32: bool) -> bool {
     if asm_array_index(p) { return asm_array_load(p, is32) }
     if !asm_index_addr(p) { return false }
     if ir.PLACES[p].base < 0 || ir.PLACES[p].base >= ir.PLACES.len { return false }
-    let esz = asm_elem_size(ir.PLACES[ir.PLACES[p].base].ty)
+    let esz = asm_index_esz(p)
     if is32 {
         if esz == 1 {
             w("    ldrb w0, [x1]\n")
@@ -1263,7 +1303,7 @@ fn asm_index_store(p: int, is32: bool) -> bool {
         w("    mov x2, x0\n")
     }
     if !asm_index_addr(p) { return false }
-    let esz = asm_elem_size(ir.PLACES[ir.PLACES[p].base].ty)
+    let esz = asm_index_esz(p)
     if is32 {
         if esz == 1 {
             w("    strb w2, [x1]\n")
@@ -1280,6 +1320,89 @@ fn asm_index_store(p: int, is32: bool) -> bool {
 
 // v7: drop a vec of plain scalars: `free(ptr)`, keep `{0,0,0}`.
 // Only scalar elements (no per-element release) reach here.
+// The vec fields of a struct (or of a struct inside one), as word offsets from
+// the value's base and their vec types, in order. False for a field asm cannot
+// drop (a fn value, or a vec of elements it cannot drop).
+let mut VEC_FIELD_OFF: []int = []int {}
+let mut VEC_FIELD_TY: []int = []int {}
+
+fn asm_collect_vec_fields(t: int, base: int) -> bool {
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Struct { return true }
+    let mut off = base
+    for i in 0..types.TYPES[t].field_types.len {
+        let ft = types.TYPES[t].field_types[i]
+        let fs = asm_type_slots(ft)
+        if fs < 1 { return false }
+        let fk = types.TYPES[ft].kind
+        if fk == TK.Vec {
+            if asm_owned_mask(types.TYPES[ft].elem) < 0 { return false }
+            push(VEC_FIELD_OFF, off)
+            push(VEC_FIELD_TY, ft)
+        } else if fk == TK.Struct {
+            if !asm_collect_vec_fields(ft, off) { return false }
+        } else if fk == TK.Proc {
+            return false
+        }
+        off = off + fs
+    }
+    return true
+}
+
+// The owned strings of a value, ignoring its vec fields (their buffers are
+// freed separately): its string mask, or -1 for a fn value or an unknown.
+fn asm_string_mask(t: int) -> int {
+    if t == NO_TYPE { return 0 }
+    let k = types.TYPES[t].kind
+    if k == TK.Vec { return 0 }
+    if k == TK.Struct {
+        let mut m = 0
+        let mut off = 0
+        for i in 0..types.TYPES[t].field_types.len {
+            let ft = types.TYPES[t].field_types[i]
+            let fm = asm_string_mask(ft)
+            if fm < 0 { return -1 }
+            if fm != 0 {
+                if off + asm_type_slots(ft) > 63 { return -1 }
+                m = m | (fm << off)
+            }
+            off = off + asm_type_slots(ft)
+        }
+        return m
+    }
+    return asm_owned_mask(t)
+}
+
+// Free one vec field of the value at local `id`: its elements' owned strings,
+// then its buffer, and clear the field. The base address is taken again after
+// each call (a call clobbers the registers).
+fn asm_drop_vec_field(id: int, off: int, vt: int) -> bool {
+    let em = asm_owned_mask(types.TYPES[vt].elem)
+    let esz = asm_elem_size(vt)
+    if em < 0 || esz <= 0 { return false }
+    let skip = fresh_label("vfdrop")
+    asm_proc_base(10, id)
+    w("    ldr x0, [x10, #{{off * 8}}]\n")
+    w("    cbz x0, {{skip}}\n")
+    if em != 0 {
+        w("    ldr x1, [x10, #{{off * 8 + 8}}]\n")
+        w("    mov w1, w1\n")
+        emit_imm_to(2, i64(esz), false)
+        emit_imm_to(3, i64(em), false)
+        asm_note_runtime("asm_helpers")
+        w("    bl _loam_asm_drop_elems\n")
+        asm_proc_base(10, id)
+        w("    ldr x0, [x10, #{{off * 8}}]\n")
+    }
+    asm_note_runtime("vec_drop")
+    w("    bl _free\n")
+    w("{{skip}}:\n")
+    asm_proc_base(10, id)
+    w("    str xzr, [x10, #{{off * 8}}]\n")
+    w("    str xzr, [x10, #{{off * 8 + 8}}]\n")
+    w("    str xzr, [x10, #{{off * 8 + 16}}]\n")
+    return true
+}
+
 fn asm_vec_drop(id: int) -> bool {
     if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len { return false }
     let t = local_ty(id)
@@ -1844,7 +1967,8 @@ fn asm_load_value(x: &Inst) -> bool {
             return true
         }
     }
-    if x.place >= 0 && x.place < ir.PLACES.len && asm_copy_value(ir.PLACES[x.place].ty) {
+    // A read copies the words (a vec too: the copy is a borrow the IR gives no drop).
+    if x.place >= 0 && x.place < ir.PLACES.len && (asm_copy_value(ir.PLACES[x.place].ty) || (ir.PLACES[x.place].ty != NO_TYPE && types.TYPES[ir.PLACES[x.place].ty].kind == TK.Vec)) {
         // A fn value or array read from a place: its words into the dst local.
         if !asm_place_addr(x.place) || !asm_proc_base(11, x.dst) { return false }
         asm_copy_words(0, 11, asm_type_slots(ir.PLACES[x.place].ty))
@@ -2215,16 +2339,24 @@ fn asm_inst(f: int, i: int) -> bool {
         if types.TYPES[t].kind == TK.Vec {
             return asm_vec_drop(x.a)
         }
-        // A string or struct: free each owned string it holds (none for a literal).
-        let m = asm_owned_mask(t)
-        if m < 0 { return false }
-        if m == 0 { return true }
-        asm_proc_base(0, x.a)
-        emit_imm_to(1, 1, false)
-        emit_imm_to(2, i64(asm_type_slots(t) * 8), false)
-        emit_imm_to(3, i64(m), false)
-        asm_note_runtime("asm_helpers")
-        w("    bl _loam_asm_drop_elems\n")
+        // A string or struct: free each owned string it holds (none for a literal),
+        // and each vec field's buffer (after its elements' strings).
+        let sm = asm_string_mask(t)
+        if sm < 0 { return false }
+        VEC_FIELD_OFF = []int {}
+        VEC_FIELD_TY = []int {}
+        if !asm_collect_vec_fields(t, 0) { return false }
+        if sm != 0 {
+            asm_proc_base(0, x.a)
+            emit_imm_to(1, 1, false)
+            emit_imm_to(2, i64(asm_type_slots(t) * 8), false)
+            emit_imm_to(3, i64(sm), false)
+            asm_note_runtime("asm_helpers")
+            w("    bl _loam_asm_drop_elems\n")
+        }
+        for i in 0..VEC_FIELD_OFF.len {
+            if !asm_drop_vec_field(x.a, VEC_FIELD_OFF[i], VEC_FIELD_TY[i]) { return false }
+        }
         return true
     }
     if iop == Op.Panic {
@@ -2618,6 +2750,9 @@ fn asm_call(x: &Inst) -> bool {
         if asm_string_by_ref(name) {
             asm_note_runtime(asm_runtime_key(name))
             target = sym("{{name}}_ext")
+        } else if asm_ext_ret_key(name).len > 0 {
+            asm_note_runtime(asm_ext_ret_key(name))
+            target = sym("{{name}}_ext")
         } else if name == "loam_decimal_write_digits" {
             // `static inline` in the prelude: call the external wrapper for its key.
             asm_note_runtime("decimal_write")
@@ -2634,7 +2769,7 @@ fn asm_call(x: &Inst) -> bool {
         // its prologue. A runtime callee takes one only where its prototype is a
         // `const loam_str *` (the writers).
         if asm_is_string(local_ty(a)) || asm_type_slots(local_ty(a)) > 1 {
-            if !to_asm && !asm_string_by_ref(name) { return false }
+            if !to_asm && !asm_string_by_ref(name) && asm_ext_ret_key(name).len == 0 { return false }
             if !asm_proc_base(k, a) { return false }
             continue
         }
@@ -2650,8 +2785,9 @@ fn asm_call(x: &Inst) -> bool {
     if x.dst >= 0 {
         let rs = asm_type_slots(local_ty(x.dst))
         if rs == 2 {
-            // A two-word result comes back in x0 (word 0) and x1 (word 1): asm callees only.
-            if !to_asm { return false }
+            // A two-word result comes back in x0 (word 0) and x1 (word 1): asm callees,
+            // and the runtime helpers that return a `loam_str`.
+            if !to_asm && asm_ext_ret_key(name).len == 0 { return false }
             asm_store_word(0, x.dst, 0)
             asm_store_word(1, x.dst, 1)
         } else {
@@ -3359,7 +3495,7 @@ fn collect_globals(queue: &[]int) -> []int {
             let lo = &ir.LOCALS[fx.locals + l]
             if (lo.flags & ir.L_GLOBAL) == 0 || lo.gvar == NONE { continue }
             let k = types.TYPES[lo.ty].kind
-            if k != TK.Int && k != TK.Bool && k != TK.String && k != TK.Struct && !asm_multiword_value(lo.ty) { continue }
+            if k != TK.Int && k != TK.Bool && k != TK.String && k != TK.Struct && k != TK.Vec && !asm_multiword_value(lo.ty) { continue }
             if map.get_int(seen, lo.gvar) < 0 {
                 map.put_int(&mut seen, lo.gvar, 1)
                 push(out, lo.gvar)
@@ -3382,7 +3518,8 @@ fn emit_data(globals: []int) {
         if !emit_static_init(typecheck.GVARS[g].var) {
             // A fn value or array global: its words, zeroed (`__init` or the static data sets them).
             let gt = ast.NODES[typecheck.GVARS[g].var].ty
-            let words = if asm_multiword_value(gt) { asm_type_slots(gt) } else { 1 }
+            // Every word the value takes (a vec is three, a string two, a struct its fields).
+            let words = if asm_type_slots(gt) > 0 { asm_type_slots(gt) } else { 1 }
             for k in 0..words {
                 w("    .quad 0\n")
             }
