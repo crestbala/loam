@@ -1535,7 +1535,7 @@ fn asm_drop_vec_field(id: int, off: int, vt: int) -> bool {
         w("    mov w1, w1\n")
         emit_imm_to(2, i64(esz), false)
         emit_imm_to(3, i64(em), false)
-        asm_note_runtime("asm_helpers")
+        asm_note_runtime("asm_drop")
         w("    bl _loam_asm_drop_elems\n")
         asm_proc_base(10, id)
         w("    ldr x0, [x10, #{{off * 8}}]\n")
@@ -1576,7 +1576,7 @@ fn asm_vec_drop(id: int) -> bool {
         w("    mov w1, w1\n")
         emit_imm_to(2, i64(esz), false)
         emit_imm_to(3, i64(em), false)
-        asm_note_runtime("asm_helpers")
+        asm_note_runtime("asm_drop")
         w("    bl _loam_asm_drop_elems\n")
         asm_load_word(0, id, 0)
     }
@@ -1591,7 +1591,7 @@ fn asm_vec_drop(id: int) -> bool {
         emit_imm_to(3, i64(VEC_FIELD_OFF[i] * 8), false)
         emit_imm_to(4, i64(asm_elem_size(VEC_FIELD_TY[i])), false)
         emit_imm_to(5, i64(asm_string_mask(ct)), false)
-        asm_note_runtime("asm_helpers")
+        asm_note_runtime("asm_drop")
         w("    bl _loam_asm_drop_vec_field\n")
     }
     if VEC_FIELD_OFF.len > 0 {
@@ -1916,6 +1916,116 @@ fn emit_str_bytes(s: &string) {
     }
     w("\"\n")
     w("    .byte 0\n")
+}
+
+// The owned-string and vec-field drop loops, as assembly: a drop frees each owned
+// string of n values (mask bit k marks word k as a string's pointer, its own bit
+// in word 1) and each vec field's elements and buffer. Callee-saved registers hold
+// the loop state across the `free` calls. Emitted when a drop is used.
+fn asm_has_rt(name: &string) -> bool {
+    for i in 0..RT_CALLS.len {
+        if RT_CALLS[i] == name { return true }
+    }
+    return false
+}
+
+fn emit_asm_drop_helpers() {
+    if !asm_has_rt("asm_drop") { return }
+    text_section()
+    let lines = []string {
+        ".globl _loam_asm_drop_elems",
+        "_loam_asm_drop_elems:",
+        "    // x0 buf, x1 n, x2 esz, x3 mask",
+        "    stp x29, x30, [sp, #-80]!",
+        "    mov x29, sp",
+        "    stp x19, x20, [sp, #16]",
+        "    stp x21, x22, [sp, #32]",
+        "    stp x23, x24, [sp, #48]",
+        "    stp x25, x26, [sp, #64]",
+        "    mov x19, x0",
+        "    mov x20, x1",
+        "    mov x21, x2",
+        "    mov x22, x3",
+        "    mov x23, #0",
+        ".Lde_elem:",
+        "    cmp x23, x20",
+        "    b.ge .Lde_ret",
+        "    madd x24, x23, x21, x19",
+        "    mov x25, #0",
+        ".Lde_bit:",
+        "    cmp x25, #64",
+        "    b.ge .Lde_next",
+        "    lsr x9, x22, x25",
+        "    tbz x9, #0, .Lde_skip",
+        "    lsl x9, x25, #3",
+        "    add x26, x24, x9",
+        "    ldr x9, [x26, #8]",
+        "    lsr x9, x9, #32",
+        "    cbz x9, .Lde_clear",
+        "    ldr x0, [x26]",
+        "    bl _free",
+        ".Lde_clear:",
+        "    str xzr, [x26]",
+        "    str xzr, [x26, #8]",
+        ".Lde_skip:",
+        "    add x25, x25, #1",
+        "    b .Lde_bit",
+        ".Lde_next:",
+        "    add x23, x23, #1",
+        "    b .Lde_elem",
+        ".Lde_ret:",
+        "    ldp x19, x20, [sp, #16]",
+        "    ldp x21, x22, [sp, #32]",
+        "    ldp x23, x24, [sp, #48]",
+        "    ldp x25, x26, [sp, #64]",
+        "    ldp x29, x30, [sp], #80",
+        "    ret",
+        ".globl _loam_asm_drop_vec_field",
+        "_loam_asm_drop_vec_field:",
+        "    // x0 buf, x1 n, x2 esz, x3 off, x4 child_esz, x5 child_mask",
+        "    stp x29, x30, [sp, #-80]!",
+        "    mov x29, sp",
+        "    stp x19, x20, [sp, #16]",
+        "    stp x21, x22, [sp, #32]",
+        "    stp x23, x24, [sp, #48]",
+        "    stp x25, x26, [sp, #64]",
+        "    mov x19, x0",
+        "    mov x20, x1",
+        "    mov x21, x2",
+        "    mov x22, x3",
+        "    mov x23, x4",
+        "    mov x24, x5",
+        "    mov x25, #0",
+        ".Lvf_elem:",
+        "    cmp x25, x20",
+        "    b.ge .Lvf_ret",
+        "    madd x26, x25, x21, x19",
+        "    add x26, x26, x22",
+        "    ldr x0, [x26]",
+        "    ldr x1, [x26, #8]",
+        "    mov w1, w1",
+        "    mov x2, x23",
+        "    mov x3, x24",
+        "    bl _loam_asm_drop_elems",
+        "    ldr x0, [x26]",
+        "    bl _free",
+        "    str xzr, [x26]",
+        "    str xzr, [x26, #8]",
+        "    str xzr, [x26, #16]",
+        "    add x25, x25, #1",
+        "    b .Lvf_elem",
+        ".Lvf_ret:",
+        "    ldp x19, x20, [sp, #16]",
+        "    ldp x21, x22, [sp, #32]",
+        "    ldp x23, x24, [sp, #48]",
+        "    ldp x25, x26, [sp, #64]",
+        "    ldp x29, x30, [sp], #80",
+        "    ret"
+    }
+    for i in 0..lines.len {
+        w(lines[i])
+        w("\n")
+    }
 }
 
 // The string table, after all fns: one NUL-terminated row per literal,
@@ -2268,7 +2378,7 @@ fn asm_drop_place_old(p: int, t: int) -> bool {
         emit_imm_to(1, 1, false)
         emit_imm_to(2, i64(asm_type_slots(t) * 8), false)
         emit_imm_to(3, i64(m), false)
-        asm_note_runtime("asm_helpers")
+        asm_note_runtime("asm_drop")
         w("    bl _loam_asm_drop_elems\n")
     }
     return true
@@ -2577,7 +2687,7 @@ fn asm_inst(f: int, i: int) -> bool {
             emit_imm_to(1, 1, false)
             emit_imm_to(2, i64(asm_type_slots(t) * 8), false)
             emit_imm_to(3, i64(sm), false)
-            asm_note_runtime("asm_helpers")
+            asm_note_runtime("asm_drop")
             w("    bl _loam_asm_drop_elems\n")
         }
         for i in 0..VEC_FIELD_OFF.len {
@@ -4074,6 +4184,7 @@ fn emit_asm() {
         asm_declare_fn_named(f, asm_symbol_of(f))
     }
     emit_adapters()
+    emit_asm_drop_helpers()
     emit_strings()
     flush()
     if SINK.len > 0 {
