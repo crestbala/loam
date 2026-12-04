@@ -3283,9 +3283,8 @@ fn asm_vec_push(x: &Inst) -> bool {
     // grows downward, so slot base+8 holds `len`, base+16 holds `cap`.
     // `asm_vec_ref` passes the triple base (the `ptr` word).
     if !asm_vec_ref(x, 0, 0) { return false }
-    // elem address: address of the scalar local (globals stay outside v7).
-    if global_of(a1) != NONE { return false }
-    w("    add x1, x29, #{{slot_of(a1)}}\n")
+    // The element's address: a local's slot, or a global's storage.
+    if !asm_proc_base(1, a1) { return false }
     w("    mov x2, #{{esz}}\n")
     // file + line: a string-table entry for the file, the line as imm.
     let fid = asm_str_id(&asm_file_of(x.file))
@@ -3310,9 +3309,7 @@ fn asm_vec_pop(x: &Inst) -> bool {
     let esz = asm_elem_size(local_ty(vr))
     if esz <= 0 { return false }
     if !asm_vec_ref(x, 0, 0) { return false }
-    let dst = x.dst
-    if global_of(dst) != NONE { return false }
-    w("    add x1, x29, #{{slot_of(dst)}}\n")
+    if !asm_proc_base(1, x.dst) { return false }
     w("    mov x2, #{{esz}}\n")
     let fid = asm_str_id(&asm_file_of(x.file))
     w("    adrp x3, {{asm_str_sym(fid)}}@PAGE\n")
