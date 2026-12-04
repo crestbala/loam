@@ -2670,6 +2670,15 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (vec of structs that own a vec: push, pop, element fields, drop; a loop move)")
+    // v25: a push, a pop and a `.len` through a vec reference parameter.
+    let vpprog = "packages/loam/tests/asm_v1/vec_param.loam"
+    let vpbin = tmpf("asm_v25")
+    let vplog = tmpf("asm_v25.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(vpprog)}} -o {{shq(vpbin)}} --run >{{shq(vplog)}} 2>&1") {
+        bad2("asm v1 (vec_param --run)", vplog, vplog)
+        return
+    }
+    ok("asm v1 (a vec through a reference parameter: push, pop and len edit the caller's vec)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */

@@ -1,0 +1,36 @@
+// asm v25: a push, a pop and a `.len` through a `&mut []T` or `&[]T` parameter, and
+// a push into a global vec. The callee gets the caller's vec by address and edits
+// it in place. Exit 0 when right.
+let mut LOG: []int = []int {}
+
+fn add_pair(v: &mut []int, x: int) {
+    push(v, x)
+    push(v, x + 1)
+}
+
+fn take_last(v: &mut []int) -> int {
+    return pop(v)
+}
+
+fn count(v: &[]int) -> int {
+    return v.len
+}
+
+fn main() -> int {
+    let mut v = []int {}
+    add_pair(&mut v, 4)
+    if v.len != 2 {
+        return 1
+    }
+    if take_last(&mut v) != 5 {
+        return 2
+    }
+    if count(&v) != 1 {
+        return 3
+    }
+    push(LOG, 9)
+    if LOG.len != 1 {
+        return 4
+    }
+    return 0
+}

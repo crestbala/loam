@@ -3329,13 +3329,9 @@ fn asm_vec_push(x: &Inst) -> bool {
     let a1 = ir.ARGS[x.args + 1]
     // The vec operand may be the vec local or its address; both resolve
     // to the same vec local.
-    let mut vr = a0
-    if is_ptr_local(a0) {
-        vr = asm_addr_target(x, 0)
-        if vr == NONE { return false }
-    }
-    if local_ty(vr) == NO_TYPE || types.TYPES[local_ty(vr)].kind != TK.Vec { return false }
-    let esz = asm_elem_size(local_ty(vr))
+    let vt = asm_vec_operand_ty(x, 0)
+    if vt == NO_TYPE || types.TYPES[vt].kind != TK.Vec { return false }
+    let esz = asm_elem_size(vt)
     if esz <= 0 { return false }
     // vec* in x0 (address of the triple), elem* in x1, size in x2.
     // C layout is `{ptr, len, cap}` at increasing addresses; the frame
@@ -3359,13 +3355,9 @@ fn asm_vec_push(x: &Inst) -> bool {
 fn asm_vec_pop(x: &Inst) -> bool {
     if x.nargs < 1 || x.dst < 0 { return false }
     let a0 = ir.ARGS[x.args + 0]
-    let mut vr = a0
-    if is_ptr_local(a0) {
-        vr = asm_addr_target(x, 0)
-        if vr == NONE { return false }
-    }
-    if local_ty(vr) == NO_TYPE || types.TYPES[local_ty(vr)].kind != TK.Vec { return false }
-    let esz = asm_elem_size(local_ty(vr))
+    let vt = asm_vec_operand_ty(x, 0)
+    if vt == NO_TYPE || types.TYPES[vt].kind != TK.Vec { return false }
+    let esz = asm_elem_size(vt)
     if esz <= 0 { return false }
     if !asm_vec_ref(x, 0, 0) { return false }
     if !asm_proc_base(1, x.dst) { return false }
@@ -3385,14 +3377,39 @@ fn asm_vec_ref(call: &Inst, arg: int, reg: int) -> bool {
     let a = ir.ARGS[call.args + arg]
     if !is_ptr_local(a) {
         if local_ty(a) == NO_TYPE || types.TYPES[local_ty(a)].kind != TK.Vec { return false }
-        w("    add x{{reg}}, x29, #{{slot_of(a)}}\n")
+        // A local's slot, or a global's storage.
+        return asm_proc_base(reg, a)
+    }
+    // Pointer arg: an Addr of the vec local in this same block, else the
+    // pointer's own value (a `&mut []T` parameter holds the caller's vec address).
+    let vr = asm_addr_target(call, arg)
+    if vr == NONE {
+        if !asm_is_vec_ptr_local(a) { return false }
+        asm_load_word(reg, a, 0)
         return true
     }
-    // Pointer arg: it must be an Addr of the vec local in this same block.
-    let vr = asm_addr_target(call, arg)
-    if vr == NONE { return false }
     w("    add x{{reg}}, x29, #{{slot_of(vr)}}\n")
     return true
+}
+
+// A pointer local whose pointee is a vec (`&[]T`, `&mut []T`).
+fn asm_is_vec_ptr_local(a: int) -> bool {
+    if !is_ptr_local(a) { return false }
+    let et = types.TYPES[local_ty(a)].elem
+    return et != NO_TYPE && types.TYPES[et].kind == TK.Vec
+}
+
+// The vec type a push or pop operand names: the vec local itself, or the vec
+// an address arg points at. NO_TYPE when it is not a vec.
+fn asm_vec_operand_ty(call: &Inst, arg: int) -> int {
+    let a = ir.ARGS[call.args + arg]
+    if !is_ptr_local(a) {
+        return local_ty(a)
+    }
+    let vr = asm_addr_target(call, arg)
+    if vr != NONE { return local_ty(vr) }
+    if !asm_is_vec_ptr_local(a) { return NO_TYPE }
+    return types.TYPES[local_ty(a)].elem
 }
 
 // The vec local an Addr arg points at: scan the current fn for the
@@ -3405,8 +3422,10 @@ fn asm_addr_target(call: &Inst, arg: int) -> int {
         for k in 0..blk.count {
             let ins = &ir.INSTS[blk.first + k]
             if ins.op != Op.Addr || ins.dst != a { continue }
+            // Only the vec local itself: a field or element of one is another address.
+            if ins.place < 0 || ins.place >= ir.PLACES.len || ir.PLACES[ins.place].kind != PlaceKind.Local { continue }
             let r = asm_place_root(ins.place)
-            if r != NONE && local_ty(r) != NO_TYPE && types.TYPES[local_ty(r)].kind == TK.Vec {
+            if r != NONE && global_of(r) == NONE && local_ty(r) != NO_TYPE && types.TYPES[local_ty(r)].kind == TK.Vec {
                 return r
             }
         }
