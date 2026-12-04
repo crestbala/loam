@@ -1,0 +1,34 @@
+// asm v29: indexing a vec field of an element: `items[i].kids[j]` reads, stores,
+// and a loop over the field, and a push into the field. Exit 0 when right.
+struct Item {
+    name: string,
+    kids: []int,
+}
+
+fn main() -> int {
+    let mut items = []Item {}
+    push(items, Item { name: "a", kids: []int { 4, 5, 6 } })
+    push(items, Item { name: "b", kids: []int { 7, 8 } })
+    if items[0].kids[1] != 5 {
+        return 1
+    }
+    items[1].kids[0] = 70
+    if items[1].kids[0] != 70 {
+        return 2
+    }
+    let mut sum = 0
+    for j in 0..items[0].kids.len {
+        sum = sum + items[0].kids[j]
+    }
+    if sum != 15 {
+        return 3
+    }
+    push(items[0].kids, 9)
+    if items[0].kids[3] != 9 {
+        return 4
+    }
+    if items[0].kids.len != 4 {
+        return 5
+    }
+    return 0
+}
