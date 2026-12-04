@@ -310,6 +310,7 @@ fn asm_ext_ret_key(name: &string) -> string {
     if name == "loam_string_from_bytes" { return "string_from_bytes" }
     if name == "loam_string_adopt_u8" { return "string_adopt_u8" }
     if name == "loam_sys_arg" { return "sys_arg" }
+    if name == "loam_sys_argc" { return "sys_argc" }
     if name == "loam_string_from_u8" { return "string_from_u8" }
     if name == "loam_str_slice" { return "str_slice" }
     return ""
@@ -2827,9 +2828,12 @@ fn asm_declare_fn_named(f: int, symname: string) {
     }
     asm_zero_droppable_locals(f)
     if ir.FNS[f].is_main {
-        // The stack-overflow report, installed before any Loam code runs (as C's main does).
-        asm_note_runtime("stack_guard")
+        // The process's arguments (x0 = argc, x1 = argv, still as the process left them)
+        // and the stack-overflow report, both before any Loam code runs, as C's main does.
+        asm_note_runtime("argv_set")
         asm_note_runtime("asm_helpers")
+        w("    bl _loam_argv_set_ext\n")
+        asm_note_runtime("stack_guard")
         w("    bl _loam_asm_stack_guard\n")
         emit_main_init_calls(&MAIN_INITS)
     }

@@ -2264,7 +2264,7 @@ fn ig_asm_v1() {
     // prelude supplies both. The standalone links here take no-op ones (the trap and overflow
     // checks run the real ones).
     let pstub = tmpf("asm_panic_stub.c")
-    if sys.write_file(pstub, "void loam_asm_panic_ext(const void *f, int l, const void *m) { (void)f; (void)l; (void)m; }\nvoid loam_asm_stack_guard(void) {}\n") != 0 {
+    if sys.write_file(pstub, "void loam_asm_panic_ext(const void *f, int l, const void *m) { (void)f; (void)l; (void)m; }\nvoid loam_asm_stack_guard(void) {}\nvoid loam_argv_set_ext(int a, char **v) { (void)a; (void)v; }\n") != 0 {
         bad("asm v1 (cannot stage panic stub)", "")
         return
     }
@@ -2747,6 +2747,18 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (a stack overflow: `panic: stack overflow` on stderr, then abort (134), as C)")
+    // v32: the process's arguments reach the program (argc and argv are recorded at entry).
+    let avprog = "packages/loam/tests/asm_v1/argv.loam"
+    let avbin = tmpf("asm_v32")
+    let avlog = tmpf("asm_v32.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(avprog)}} -o {{shq(avbin)}} --run >{{shq(avlog)}} 2>&1") {
+        // With no arguments the program exits 1, so `--run` reports failure; the binary is built.
+    }
+    if !sh("{{shq(avbin)}} a b") {
+        bad2("asm v1 (argv: `a b` exits 0)", avlog, avlog)
+        return
+    }
+    ok("asm v1 (process arguments reach the program: argc and an argument read back)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
