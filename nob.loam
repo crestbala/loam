@@ -2679,6 +2679,33 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (a vec through a reference parameter: push, pop and len edit the caller's vec)")
+    // v26: indexing a vec through a `&[]T` / `&mut []T` parameter, reads and stores.
+    let virprog = "packages/loam/tests/asm_v1/vec_index_ref.loam"
+    let virbin = tmpf("asm_v26")
+    let virlog = tmpf("asm_v26.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(virprog)}} -o {{shq(virbin)}} --run >{{shq(virlog)}} 2>&1") {
+        bad2("asm v1 (vec_index_ref --run)", virlog, virlog)
+        return
+    }
+    ok("asm v1 (a vec indexed through a reference parameter: reads, stores and a loop over it)")
+    // v27: the wrapping integer intrinsics, inline, at each width.
+    let wrprog = "packages/loam/tests/asm_v1/wrapping_ops.loam"
+    let wrbin = tmpf("asm_v27")
+    let wrlog = tmpf("asm_v27.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(wrprog)}} -o {{shq(wrbin)}} --run >{{shq(wrlog)}} 2>&1") {
+        bad2("asm v1 (wrapping_ops --run)", wrlog, wrlog)
+        return
+    }
+    ok("asm v1 (wrapping integer intrinsics inline at each width: wrap, narrow, shifts past the width)")
+    // v28: owned strings freed once: a returned string, a field move, an overwrite, a move.
+    let osprog = "packages/loam/tests/asm_v1/owned_strings.loam"
+    let osbin = tmpf("asm_v28")
+    let oslog = tmpf("asm_v28.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(osprog)}} -o {{shq(osbin)}} --run >{{shq(oslog)}} 2>&1") {
+        bad2("asm v1 (owned_strings --run)", oslog, oslog)
+        return
+    }
+    ok("asm v1 (owned strings freed once: returned, moved between fields, overwritten, moved)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
