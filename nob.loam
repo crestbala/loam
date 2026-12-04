@@ -2706,6 +2706,15 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (owned strings freed once: returned, moved between fields, overwritten, moved)")
+    // v29: a vec field of an element indexed: reads, stores, a loop, and a push into it.
+    let ecprog = "packages/loam/tests/asm_v1/elem_vec_index.loam"
+    let ecbin = tmpf("asm_v29")
+    let eclog = tmpf("asm_v29.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(ecprog)}} -o {{shq(ecbin)}} --run >{{shq(eclog)}} 2>&1") {
+        bad2("asm v1 (elem_vec_index --run)", eclog, eclog)
+        return
+    }
+    ok("asm v1 (a vec field of an element indexed: reads, stores, a loop, a push into it)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
