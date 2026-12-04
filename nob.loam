@@ -2643,6 +2643,15 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (owned fields: string index, struct with vec and string fields, global vec len)")
+    // v22: fields and string bytes through references (`&string`, `&struct`).
+    let rfprog = "packages/loam/tests/asm_v1/references.loam"
+    let rfbin = tmpf("asm_v22")
+    let rflog = tmpf("asm_v22.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(rfprog)}} -o {{shq(rfbin)}} --run >{{shq(rflog)}} 2>&1") {
+        bad2("asm v1 (references --run)", rflog, rflog)
+        return
+    }
+    ok("asm v1 (references: a field and a string byte through a reference, a store through one)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
