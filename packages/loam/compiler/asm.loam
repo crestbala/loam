@@ -486,7 +486,13 @@ fn prologue(f: int) {
     w("    stp x29, x30, [sp, #-16]!\n")
     w("    mov x29, sp\n")
     if aligned > 16 {
-        w("    sub sp, sp, #{{aligned - 16}}\n")
+        // `sub` takes a 12-bit immediate; a bigger frame goes through x9.
+        if aligned - 16 <= 4095 {
+            w("    sub sp, sp, #{{aligned - 16}}\n")
+        } else {
+            emit_imm_to(9, i64(aligned - 16), false)
+            w("    sub sp, sp, x9\n")
+        }
     }
 }
 
@@ -1038,7 +1044,52 @@ fn asm_vec_str_len_of(p: int) -> int {
     return x.base
 }
 
+// The byte offset of field `p` of a reference local's pointee, or -1: a
+// string's or vec's `len` is word 1, a struct field is its word offset.
+fn asm_ref_field_off(p: int) -> int {
+    let x = &ir.PLACES[p]
+    let b = &ir.PLACES[x.base]
+    let rt = b.ty
+    if rt == NO_TYPE || types.TYPES[rt].kind != TK.Ptr { return asm_place_offset(p) }
+    let pt = types.TYPES[rt].elem
+    if pt == NO_TYPE || x.field < 0 || x.field >= ir.TEXTS.len { return -1 }
+    if types.TYPES[pt].kind == TK.String || types.TYPES[pt].kind == TK.Vec {
+        return if ir.TEXTS[x.field] == "len" { 8 } else { -1 }
+    }
+    if types.TYPES[pt].kind == TK.Struct {
+        return asm_struct_field_off(pt, &ir.TEXTS[x.field])
+    }
+    return -1
+}
+
+// A Field place through a reference (`r.f` with `r` a `&T` local): the local
+// holding the reference, or -1. The field is at its offset from the pointee.
+fn asm_field_through_ref(p: int) -> int {
+    if p < 0 || p >= ir.PLACES.len || CF == NONE { return -1 }
+    let x = &ir.PLACES[p]
+    if x.kind != PlaceKind.Field || x.base < 0 || x.base >= ir.PLACES.len { return -1 }
+    let d = &ir.PLACES[x.base]
+    // Through a `Deref` of a reference local, or a reference local itself (auto-deref).
+    if d.kind == PlaceKind.Local {
+        if d.ty == NO_TYPE || types.TYPES[d.ty].kind != TK.Ptr { return -1 }
+        // A closure body's `_env` is a pointer too, but its fields are the env's (asm_env_field).
+        if ir.FNS[CF].clos_id != 0 && d.local == ir.FNS[CF].env_local { return -1 }
+        return d.local
+    }
+    if d.kind != PlaceKind.Deref || d.base < 0 || d.base >= ir.PLACES.len { return -1 }
+    if ir.PLACES[d.base].kind != PlaceKind.Local { return -1 }
+    return ir.PLACES[d.base].local
+}
+
 fn asm_place_load(p: int, is32: bool) -> bool {
+    let rl = asm_field_through_ref(p)
+    if rl >= 0 {
+        let fo = asm_ref_field_off(p)
+        if fo < 0 { return false }
+        asm_load_word(1, rl, 0)
+        w(if is32 { "    ldr w0, [x1, #{{fo}}]\n" } else { "    ldr x0, [x1, #{{fo}}]\n" })
+        return true
+    }
     let sl = asm_vec_str_len_of(p)
     if sl >= 0 {
         // A string's length: the low 32 bits of its second word (the high half is `own`).
@@ -1120,6 +1171,14 @@ fn asm_place_load(p: int, is32: bool) -> bool {
 // the root slot; Index places store through the vec base pointer.
 // False outside v7.
 fn asm_place_store(p: int, is32: bool) -> bool {
+    let rl = asm_field_through_ref(p)
+    if rl >= 0 {
+        let fo = asm_ref_field_off(p)
+        if fo < 0 { return false }
+        asm_load_word(1, rl, 0)
+        w(if is32 { "    str w0, [x1, #{{fo}}]\n" } else { "    str x0, [x1, #{{fo}}]\n" })
+        return true
+    }
     if asm_vec_field_of(p) >= 0 {
         if !asm_vec_field_addr(p, 11) { return false }
         w(if is32 { "    str w0, [x11]\n" } else { "    str x0, [x11]\n" })
@@ -1209,11 +1268,27 @@ fn asm_index_addr(p: int) -> bool {
     if r == NONE { return false }
     if r < 0 || r >= LV_OFFSET.len || CF_LOCALS + r >= ir.LOCALS.len { return false }
     let rt = ir.LOCALS[CF_LOCALS + r].ty
-    if rt != NO_TYPE && types.TYPES[rt].kind == TK.String {
-        // A string's bytes: the index from its pointer (word 0); the bound is checked by the IR.
+    // A string's bytes, of the string itself or of a string behind a reference:
+    // the index from its pointer (word 0); the bound is checked by the IR.
+    let bty = ir.PLACES[x.base].ty
+    let bstr = bty != NO_TYPE && types.TYPES[bty].kind == TK.String
+    let bref = bty != NO_TYPE && types.TYPES[bty].kind == TK.Ptr && types.TYPES[bty].elem != NO_TYPE && types.TYPES[types.TYPES[bty].elem].kind == TK.String
+    if bstr || bref {
         let idx = x.index
         if idx < 0 || CF_LOCALS + idx >= ir.LOCALS.len || !is_int_kind(local_ty(idx)) { return false }
-        asm_load_word(1, r, 0)
+        let rl = asm_array_ref_local_string(x.base)
+        if rl >= 0 {
+            // The reference's value is the string's address: its word 0 is the pointer.
+            asm_load_word(1, rl, 0)
+            w("    ldr x1, [x1]\n")
+        } else if ir.PLACES[x.base].kind == PlaceKind.Local {
+            asm_load_word(1, r, 0)
+        } else {
+            // A string in a field (`s.f[i]`): its address, then its pointer word.
+            if !asm_place_addr(x.base) { return false }
+            w("    ldr x1, [x0]\n")
+            if bref { w("    ldr x1, [x1]\n") }
+        }
         asm_load_arg(2, idx, local_reg_is_w(idx))
         w("    add x1, x1, x2\n")
         return true
@@ -1266,10 +1341,25 @@ fn asm_index_addr(p: int) -> bool {
     return true
 }
 
+// The local holding a reference to a string, when Index base place `base` is
+// one (a `Deref` of a local, or a local of pointer-to-string type), else -1.
+fn asm_array_ref_local_string(base: int) -> int {
+    if base < 0 || base >= ir.PLACES.len { return -1 }
+    let b = &ir.PLACES[base]
+    if b.kind == PlaceKind.Deref {
+        if b.base < 0 || b.base >= ir.PLACES.len || ir.PLACES[b.base].kind != PlaceKind.Local { return -1 }
+        return ir.PLACES[b.base].local
+    }
+    if b.kind == PlaceKind.Local && b.ty != NO_TYPE && types.TYPES[b.ty].kind == TK.Ptr { return b.local }
+    return -1
+}
+
 // The element size of an Index place: a string indexes its bytes.
 fn asm_index_esz(p: int) -> int {
     let bt = ir.PLACES[ir.PLACES[p].base].ty
     if bt != NO_TYPE && types.TYPES[bt].kind == TK.String { return 1 }
+    // A string behind a reference (`&string`) indexes its bytes too.
+    if bt != NO_TYPE && types.TYPES[bt].kind == TK.Ptr && types.TYPES[bt].elem != NO_TYPE && types.TYPES[types.TYPES[bt].elem].kind == TK.String { return 1 }
     return asm_elem_size(bt)
 }
 
@@ -1534,6 +1624,14 @@ fn asm_vec_field_addr(p: int, reg: int) -> bool {
 }
 
 fn asm_place_addr(p: int) -> bool {
+    let rl = asm_field_through_ref(p)
+    if rl >= 0 {
+        let fo = asm_ref_field_off(p)
+        if fo < 0 { return false }
+        asm_load_word(0, rl, 0)
+        if fo != 0 { w("    add x0, x0, #{{fo}}\n") }
+        return true
+    }
     if asm_vec_field_of(p) >= 0 {
         if !asm_vec_field_addr(p, 11) { return false }
         w("    mov x0, x11\n")
@@ -3635,6 +3733,14 @@ fn emit_asm() {
             map.put_int(&mut seen, f, 1)
         }
     }
+    // Every `__init` runs at startup, so the fns its body reaches (a fn value
+    // stored in a global, say) are emitted too.
+    for f in 0..ir.FNS.len {
+        if ir.FNS[f].lowered && ir.FNS[f].has_cname && is_init_fn(f) {
+            push(queue, f)
+            map.put_int(&mut seen, f, 1)
+        }
+    }
     if queue.len == 0 {
         fatal("asm: v7 needs a 'fn main' the subset covers (see asm.loam header)")
     }
@@ -3669,15 +3775,11 @@ fn emit_asm() {
     FLOAT_IS_F32 = []bool {}
     RT_CALLS = []string {}
     ADAPTERS = []int {}
+    // `__init` fns run first inside `main` (rank order is the C link's;
+    // v4 keeps program order, which matches the single-module case). They are
+    // queued with `main`, so their globals get storage too.
     let mut globals = collect_globals(&queue)
     emit_data(globals)
-    // `__init` fns run first inside `main` (rank order is the C link's;
-    // v4 keeps program order, which matches the single-module case).
-    for f in 0..ir.FNS.len {
-        if ir.FNS[f].lowered && ir.FNS[f].has_cname && is_init_fn(f) {
-            push(queue, f)
-        }
-    }
     // `__init` bodies need emitting too, but their `bl` targets must exist
     // before `main` calls them: emit them first, then the rest.
     MAIN_INITS = []int {}
