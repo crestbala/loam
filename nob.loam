@@ -2652,6 +2652,15 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (references: a field and a string byte through a reference, a store through one)")
+    // v23: a vec push and pop whose element is a global.
+    let vgprog = "packages/loam/tests/asm_v1/vec_global.loam"
+    let vgbin = tmpf("asm_v23")
+    let vglog = tmpf("asm_v23.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(vgprog)}} -o {{shq(vgbin)}} --run >{{shq(vglog)}} 2>&1") {
+        bad2("asm v1 (vec_global --run)", vglog, vglog)
+        return
+    }
+    ok("asm v1 (vec of a global: a push reads it, a pop writes it)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
