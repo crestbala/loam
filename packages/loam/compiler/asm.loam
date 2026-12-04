@@ -1299,7 +1299,7 @@ fn asm_index_addr(p: int) -> bool {
     if bstr || bref {
         let idx = x.index
         if idx < 0 || CF_LOCALS + idx >= ir.LOCALS.len || !is_int_kind(local_ty(idx)) { return false }
-        let rl = asm_array_ref_local_string(x.base)
+        let rl = asm_ref_local(x.base)
         if rl >= 0 {
             // The reference's value is the string's address: its word 0 is the pointer.
             asm_load_word(1, rl, 0)
@@ -1316,21 +1316,33 @@ fn asm_index_addr(p: int) -> bool {
         w("    add x1, x1, x2\n")
         return true
     }
-    if rt == NO_TYPE || types.TYPES[rt].kind != TK.Vec { return false }
     if x.base < 0 || x.base >= ir.PLACES.len { return false }
-    let esz = asm_elem_size(ir.PLACES[x.base].ty)
+    let vt = asm_index_vec_ty(x.base)
+    if vt == NO_TYPE { return false }
+    let esz = asm_elem_size(vt)
     if esz != 1 && esz != 2 && esz != 4 && esz != 8 { return false }
     let idx = ir.PLACES[p].index
     if idx < 0 || CF == NONE || CF_LOCALS + idx >= ir.LOCALS.len { return false }
     if !is_int_kind(local_ty(idx)) { return false }
     // base ptr -> x1, index -> x0 (w for 32-bit, x for 64-bit).
-    let base = slot_of(r)
-    if base >= -255 && base <= 255 {
-        w("    ldr x1, [x29, #{{base}}]\n")
+    let rl = asm_ref_local(x.base)
+    if rl >= 0 {
+        // A vec behind a reference: the reference holds the vec's address, and the
+        // vec's buffer pointer is its word 0.
+        asm_load_word(1, rl, 0)
+        w("    ldr x1, [x1]\n")
+    } else if ir.PLACES[x.base].kind == PlaceKind.Local {
+        let base = slot_of(r)
+        if base >= -255 && base <= 255 {
+            w("    ldr x1, [x29, #{{base}}]\n")
+        } else {
+            emit_imm_to(9, i64(base), false)
+            w("    add x9, x29, x9\n")
+            w("    ldr x1, [x9]\n")
+        }
     } else {
-        emit_imm_to(9, i64(base), false)
-        w("    add x9, x29, x9\n")
-        w("    ldr x1, [x9]\n")
+        // A vec field of an element, or another place: not a vec local (asm refuses).
+        return false
     }
     if idx < 0 || idx >= LV_OFFSET.len { return false }
     let ioff = slot_of(idx)
@@ -1364,9 +1376,9 @@ fn asm_index_addr(p: int) -> bool {
     return true
 }
 
-// The local holding a reference to a string, when Index base place `base` is
-// one (a `Deref` of a local, or a local of pointer-to-string type), else -1.
-fn asm_array_ref_local_string(base: int) -> int {
+// The local holding a reference, when place `base` is one (a `Deref` of a local,
+// or a local of pointer type), else -1.
+fn asm_ref_local(base: int) -> int {
     if base < 0 || base >= ir.PLACES.len { return -1 }
     let b = &ir.PLACES[base]
     if b.kind == PlaceKind.Deref {
@@ -1377,12 +1389,28 @@ fn asm_array_ref_local_string(base: int) -> int {
     return -1
 }
 
+// The vec type an Index base place names: the vec itself, or the vec behind a
+// reference (`&[]T`, `&mut []T`). NO_TYPE for anything else.
+fn asm_index_vec_ty(base: int) -> int {
+    if base < 0 || base >= ir.PLACES.len { return NO_TYPE }
+    let bt = ir.PLACES[base].ty
+    if bt == NO_TYPE { return NO_TYPE }
+    if types.TYPES[bt].kind == TK.Vec { return bt }
+    if types.TYPES[bt].kind == TK.Ptr && asm_ref_local(base) >= 0 {
+        let et = types.TYPES[bt].elem
+        if et != NO_TYPE && types.TYPES[et].kind == TK.Vec { return et }
+    }
+    return NO_TYPE
+}
+
 // The element size of an Index place: a string indexes its bytes.
 fn asm_index_esz(p: int) -> int {
     let bt = ir.PLACES[ir.PLACES[p].base].ty
     if bt != NO_TYPE && types.TYPES[bt].kind == TK.String { return 1 }
     // A string behind a reference (`&string`) indexes its bytes too.
     if bt != NO_TYPE && types.TYPES[bt].kind == TK.Ptr && types.TYPES[bt].elem != NO_TYPE && types.TYPES[types.TYPES[bt].elem].kind == TK.String { return 1 }
+    let vt = asm_index_vec_ty(ir.PLACES[p].base)
+    if vt != NO_TYPE { return asm_elem_size(vt) }
     return asm_elem_size(bt)
 }
 
@@ -2208,6 +2236,38 @@ fn asm_steal_place(p: int, t: int) -> bool {
     return asm_place_addr(p) && asm_steal_words(t)
 }
 
+// Drop the value a store is about to overwrite at place `p` of type `t`: a fn
+// value's env, and the owned strings of a string or struct. A struct with vec
+// fields is refused, not dropped partly.
+fn asm_drop_place_old(p: int, t: int) -> bool {
+    if asm_no_drop(t) { return true }
+    if !asm_place_addr(p) { return false }
+    if types.TYPES[t].kind == TK.Proc {
+        let skip = fresh_label("storeproc")
+        w("    mov x10, x0\n")
+        w("    ldr x9, [x10, #16]\n")
+        w("    cbz x9, {{skip}}\n")
+        w("    ldr x0, [x10, #8]\n")
+        w("    blr x9\n")
+        w("{{skip}}:\n")
+        return true
+    }
+    let m = asm_string_mask(t)
+    if m < 0 { return false }
+    VEC_FIELD_OFF = []int {}
+    VEC_FIELD_TY = []int {}
+    if !asm_collect_vec_fields(t, 0) { return false }
+    if VEC_FIELD_OFF.len > 0 { return false }
+    if m != 0 {
+        emit_imm_to(1, 1, false)
+        emit_imm_to(2, i64(asm_type_slots(t) * 8), false)
+        emit_imm_to(3, i64(m), false)
+        asm_note_runtime("asm_helpers")
+        w("    bl _loam_asm_drop_elems\n")
+    }
+    return true
+}
+
 fn asm_inst(f: int, i: int) -> bool {
     if CF == NONE { return false }
     if i < 0 || i >= ir.INSTS.len { return false }
@@ -2418,6 +2478,11 @@ fn asm_inst(f: int, i: int) -> bool {
         load_to_r0(x.a)
         if x.binop == Tok.Minus {
             w(if asm_bits(t) <= 32 { "    neg w0, w0\n" } else { "    neg x0, x0\n" })
+            // An unchecked (wrapping) negation of a narrow int keeps its width.
+            let nb = asm_bits(t)
+            let nsigned = types.TYPES[t].is_unsigned == 0
+            if nb == 8 { w(if nsigned { "    sxtb w0, w0\n" } else { "    uxtb w0, w0\n" }) }
+            if nb == 16 { w(if nsigned { "    sxth w0, w0\n" } else { "    uxth w0, w0\n" }) }
         } else if x.binop == Tok.Tilde {
             w(if asm_bits(t) <= 32 { "    mvn w0, w0\n" } else { "    mvn x0, x0\n" })
         } else if x.binop == Tok.Bang {
@@ -2470,10 +2535,9 @@ fn asm_inst(f: int, i: int) -> bool {
         return asm_call(x)
     }
     if iop == Op.Drop {
-        // v5: strings are static views (no heap), so a string drop is a
-        // no-op, as is a scalar drop. v7: a vec of plain scalars owns a
-        // heap buffer: free the pointer, keep `{0,0,0}` (C's `loam_vec_drop`
-        // without the element hooks, which only scalar vecs reach here).
+        // A scalar drops nothing. A string frees its buffer when it owns one (a
+        // literal does not). A vec frees its buffer, keeping `{0,0,0}` (C's
+        // `loam_vec_drop` without the element hooks, which only scalar vecs reach).
         let t = local_ty(x.a)
         if t == NO_TYPE || !types.needs_drop(t) {
             return true
@@ -2488,9 +2552,6 @@ fn asm_inst(f: int, i: int) -> bool {
             w("    ldr x0, [x10, #8]\n")
             w("    blr x9\n")
             w("{{skip}}:\n")
-            return true
-        }
-        if types.TYPES[t].kind == TK.String {
             return true
         }
         if types.TYPES[t].kind == TK.Vec {
@@ -2564,9 +2625,15 @@ fn asm_inst(f: int, i: int) -> bool {
         if x.binop != Tok.Eq { return asm_compound_store(f, x) }
         let pt = ir.PLACES[x.place].ty
         if asm_copy_value(pt) {
-            // A fn value, array, string or struct into a place: its words from the source local.
+            // A fn value, array, string or struct into a place. The place's old value is
+            // dropped first, then the words move in and the source is emptied (the C
+            // backend's `_repl` and `steal_local`), so the source's drop frees nothing.
+            if !asm_drop_place_old(x.place, pt) { return false }
             if !asm_proc_base(10, x.a) || !asm_place_addr(x.place) { return false }
             asm_copy_words(10, 0, asm_type_slots(pt))
+            if global_of(x.a) == NONE && !asm_no_drop(pt) {
+                if !asm_proc_base(0, x.a) || !asm_steal_words(pt) { return false }
+            }
             return true
         }
         if !(is_int_kind(pt) || is_bool_kind(pt)) { return false }
@@ -2714,6 +2781,25 @@ fn asm_declare_fn(f: int) {
     asm_declare_fn_named(f, asm_fn_name(f))
 }
 
+// Zero each local that a drop can free, on entry, as the C backend's `= {0}`
+// does: a drop on a path that never assigned the local (a temporary the IR
+// still drops at a return) then frees nothing instead of a stale slot. Globals
+// are not frame locals. Parameters are spilled after this, so they are unaffected.
+fn asm_zero_droppable_locals(f: int) {
+    let fx = &ir.FNS[f]
+    for l in 0..fx.nlocals {
+        if fx.locals + l >= ir.LOCALS.len { return }
+        let t = ir.LOCALS[fx.locals + l].ty
+        if t == NO_TYPE || asm_no_drop(t) || global_of(l) != NONE { continue }
+        let n = asm_type_slots(t)
+        if n < 1 { continue }
+        asm_proc_base(9, l)
+        for k in 0..n {
+            w("    str xzr, [x9, #{{k * 8}}]\n")
+        }
+    }
+}
+
 fn asm_declare_fn_named(f: int, symname: string) {
     let name = asm_fn_name(f)
     // Mach-O: one .globl per symbol; the entry stays _main.
@@ -2726,6 +2812,7 @@ fn asm_declare_fn_named(f: int, symname: string) {
     if fn_is_sret(f) {
         w("    str x8, [x29, #-8]\n")
     }
+    asm_zero_droppable_locals(f)
     if ir.FNS[f].is_main {
         emit_main_init_calls(&MAIN_INITS)
     }
@@ -2888,9 +2975,75 @@ fn asm_interp(x: &Inst) -> bool {
 // directly; anything else is a `loam_*` runtime symbol the link provides
 // (v5: called with the same slot layout, result stored to dst).
 // More than 8 args fails.
+// The wrapping integer intrinsics (`wrapping_add(a, b)` and the rest), inline:
+// the operation in the width's own register size, then the result narrowed to
+// the width (sign-extended when signed), so a compare sees the value. A shift
+// at or past the width gives zero, as the C helper does.
+let WRAP_OPS: []string = []string { "add", "sub", "mul", "neg", "shl", "shr", "and", "or", "xor" }
+let WRAP_WIDTHS: []string = []string { "i8", "i16", "i32", "i64", "u8", "u16", "u32", "u64" }
+
+// op * 8 + width index of a `loam_wrapping_<op>_<width>` call, or -1.
+fn asm_wrap_code(name: &string) -> int {
+    for op in 0..WRAP_OPS.len {
+        for k in 0..WRAP_WIDTHS.len {
+            if name == "loam_wrapping_{{WRAP_OPS[op]}}_{{WRAP_WIDTHS[k]}}" { return op * 8 + k }
+        }
+    }
+    return -1
+}
+
+// Emit a wrapping intrinsic call. -1 when `name` is not one; 0 when it is one
+// asm cannot emit (the caller refuses); 1 when emitted.
+fn asm_wrap_call(x: &Inst, name: &string) -> int {
+    let code = asm_wrap_code(name)
+    if code < 0 { return -1 }
+    let op = code / 8
+    let k = code % 8
+    let bits = if k == 0 || k == 4 { 8 } else if k == 1 || k == 5 { 16 } else if k == 2 || k == 6 { 32 } else { 64 }
+    let signed = k < 4
+    let r = if bits == 64 { "x" } else { "w" }
+    let want = if op == 3 { 1 } else { 2 }
+    if x.nargs != want || x.dst < 0 { return 0 }
+    asm_load_arg_call(0, ir.ARGS[x.args + 0])
+    if want == 2 { asm_load_arg_call(1, ir.ARGS[x.args + 1]) }
+    if op == 0 { w("    add {{r}}0, {{r}}0, {{r}}1\n") }
+    if op == 1 { w("    sub {{r}}0, {{r}}0, {{r}}1\n") }
+    if op == 2 { w("    mul {{r}}0, {{r}}0, {{r}}1\n") }
+    if op == 3 { w("    neg {{r}}0, {{r}}0\n") }
+    if op == 6 { w("    and {{r}}0, {{r}}0, {{r}}1\n") }
+    if op == 7 { w("    orr {{r}}0, {{r}}0, {{r}}1\n") }
+    if op == 8 { w("    eor {{r}}0, {{r}}0, {{r}}1\n") }
+    if op == 4 || op == 5 {
+        // A shift amount at or past the width is zero, as the C helper gives.
+        let zero = fresh_label("wrapz")
+        let done = fresh_label("wrapd")
+        w("    cmp {{r}}1, #{{bits}}\n")
+        w("    b.hs {{zero}}\n")
+        if op == 5 {
+            // A right shift works on the width's unsigned bits.
+            if bits == 8 { w("    uxtb w0, w0\n") }
+            if bits == 16 { w("    uxth w0, w0\n") }
+            w("    lsr {{r}}0, {{r}}0, {{r}}1\n")
+        } else {
+            w("    lsl {{r}}0, {{r}}0, {{r}}1\n")
+        }
+        w("    b {{done}}\n")
+        w("{{zero}}:\n")
+        w("    mov {{r}}0, #0\n")
+        w("{{done}}:\n")
+    }
+    // Narrow the result to the width: sign-extend a signed one, zero-extend an unsigned one.
+    if bits == 8 { w(if signed { "    sxtb w0, w0\n" } else { "    uxtb w0, w0\n" }) }
+    if bits == 16 { w(if signed { "    sxth w0, w0\n" } else { "    uxth w0, w0\n" }) }
+    store_r0_to(x.dst)
+    return 1
+}
+
 fn asm_call(x: &Inst) -> bool {
     if x.text == NONE { return false }
     let name = &ir.TEXTS[x.text]
+    let wrap = asm_wrap_call(x, name)
+    if wrap >= 0 { return wrap == 1 }
     if name == "loam_vec_push" { return asm_vec_push(x) }
     if name == "loam_interp" { return asm_interp(x) }
     if name == "loam_vec_pop" { return asm_vec_pop(x) }
