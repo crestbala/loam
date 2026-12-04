@@ -2661,6 +2661,15 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (vec of a global: a push reads it, a pop writes it)")
+    // v24: a vec of structs that own a vec; a move empties its source.
+    let vnprog = "packages/loam/tests/asm_v1/vec_nested.loam"
+    let vnbin = tmpf("asm_v24")
+    let vnlog = tmpf("asm_v24.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(vnprog)}} -o {{shq(vnbin)}} --run >{{shq(vnlog)}} 2>&1") {
+        bad2("asm v1 (vec_nested --run)", vnlog, vnlog)
+        return
+    }
+    ok("asm v1 (vec of structs that own a vec: push, pop, element fields, drop; a loop move)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */

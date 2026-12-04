@@ -199,9 +199,9 @@ fn asm_array_ok(t: int) -> bool {
 fn asm_elem_size(t: int) -> int {
     if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return -1 }
     let et = types.TYPES[t].elem
-    // A string or a struct of values that own nothing is its words, in memory as in C.
+    // A string, or a struct whose owned parts a drop can free, is its words, in memory as in C.
     if et != NO_TYPE && (types.TYPES[et].kind == TK.String || types.TYPES[et].kind == TK.Struct) {
-        return if asm_owned_mask(et) >= 0 { asm_type_slots(et) * 8 } else { -1 }
+        return if asm_elem_ok(et) { asm_type_slots(et) * 8 } else { -1 }
     }
     return asm_scalar_size(et)
 }
@@ -993,6 +993,29 @@ fn asm_no_drop(t: int) -> bool {
     return asm_owned_mask(t) == 0
 }
 
+// A struct whose vec fields are one level deep: each vec holds elements that
+// own only strings (`[]Item` with `Item { kids: []int }`, not a `Node` that
+// holds `[]Node`). Its vecs' buffers are freed by `asm_vec_drop`.
+fn asm_vec_fields_ok(t: int) -> bool {
+    if t == NO_TYPE || types.TYPES[t].kind != TK.Struct { return true }
+    for i in 0..types.TYPES[t].field_types.len {
+        let ft = types.TYPES[t].field_types[i]
+        if ft == NO_TYPE { return false }
+        let fk = types.TYPES[ft].kind
+        if fk == TK.Vec {
+            if asm_owned_mask(types.TYPES[ft].elem) < 0 { return false }
+        } else if fk == TK.Struct {
+            if !asm_vec_fields_ok(ft) { return false }
+        }
+    }
+    return true
+}
+
+// A vec element a drop can free: its owned strings, and the buffers of its vec fields.
+fn asm_elem_ok(t: int) -> bool {
+    return asm_string_mask(t) >= 0 && asm_vec_fields_ok(t)
+}
+
 // Byte offset of capture `k` in the env: the captures' words in order, as
 // `asm_clos_lit` lays them out and the body reads them.
 fn asm_env_offset(k: int) -> int {
@@ -1031,15 +1054,15 @@ fn asm_is_string_len_place(p: int) -> bool {
     return sb.ty != NO_TYPE && (types.TYPES[sb.ty].kind == TK.String || types.TYPES[sb.ty].kind == TK.Vec)
 }
 
-// `len` of a string field of a vec element (`v[i].name.len`): the string
-// field's Field place (over the element), or -1.
-fn asm_vec_str_len_of(p: int) -> int {
+// `len` of a string or vec field of a vec element (`v[i].name.len`,
+// `v[i].kids.len`): the field's Field place (over the element), or -1.
+fn asm_elem_len_of(p: int) -> int {
     if p < 0 || p >= ir.PLACES.len || CF == NONE { return -1 }
     let x = &ir.PLACES[p]
     if x.kind != PlaceKind.Field || x.base < 0 || x.base >= ir.PLACES.len { return -1 }
     if x.field < 0 || x.field >= ir.TEXTS.len || ir.TEXTS[x.field] != "len" { return -1 }
     let sb = &ir.PLACES[x.base]
-    if sb.ty == NO_TYPE || types.TYPES[sb.ty].kind != TK.String { return -1 }
+    if sb.ty == NO_TYPE || (types.TYPES[sb.ty].kind != TK.String && types.TYPES[sb.ty].kind != TK.Vec) { return -1 }
     if asm_vec_field_of(x.base) < 0 { return -1 }
     return x.base
 }
@@ -1090,9 +1113,9 @@ fn asm_place_load(p: int, is32: bool) -> bool {
         w(if is32 { "    ldr w0, [x1, #{{fo}}]\n" } else { "    ldr x0, [x1, #{{fo}}]\n" })
         return true
     }
-    let sl = asm_vec_str_len_of(p)
+    let sl = asm_elem_len_of(p)
     if sl >= 0 {
-        // A string's length: the low 32 bits of its second word (the high half is `own`).
+        // A string's or vec's length: the low 32 bits of its second word (a string's high half is `own`).
         if !asm_vec_field_addr(sl, 11) { return false }
         w("    ldr w0, [x11, #8]\n")
         return true
@@ -1497,9 +1520,18 @@ fn asm_vec_drop(id: int) -> bool {
     if CF == NONE || id < 0 || id >= LV_OFFSET.len || CF_LOCALS + id >= ir.LOCALS.len { return false }
     let t = local_ty(id)
     if t == NO_TYPE || types.TYPES[t].kind != TK.Vec { return false }
-    if asm_elem_size(t) < 0 { return false }
-    let em = asm_owned_mask(types.TYPES[t].elem)
+    let esz = asm_elem_size(t)
+    if esz < 0 { return false }
+    let et = types.TYPES[t].elem
+    let em = asm_string_mask(et)
     if em < 0 { return false }
+    // The element's vec fields (absolute word offsets), each with its elements' type.
+    VEC_FIELD_OFF = []int {}
+    VEC_FIELD_TY = []int {}
+    if !asm_collect_vec_fields(et, 0) { return false }
+    for i in 0..VEC_FIELD_TY.len {
+        if asm_elem_size(VEC_FIELD_TY[i]) < 0 { return false }
+    }
     // A fresh label: one local can be dropped on several paths in a fn.
     let skip = fresh_label("vecdrop")
     asm_load_word(0, id, 0)
@@ -1508,10 +1540,27 @@ fn asm_vec_drop(id: int) -> bool {
         // The elements' owned strings: buf, count, element size, mask.
         asm_load_word(1, id, 1)
         w("    mov w1, w1\n")
-        emit_imm_to(2, i64(asm_elem_size(t)), false)
+        emit_imm_to(2, i64(esz), false)
         emit_imm_to(3, i64(em), false)
         asm_note_runtime("asm_helpers")
         w("    bl _loam_asm_drop_elems\n")
+        asm_load_word(0, id, 0)
+    }
+    // Each vec field: its elements' strings and buffers, for every element. The
+    // element's address and count are reloaded for each call (a call clobbers x0..x5).
+    for i in 0..VEC_FIELD_OFF.len {
+        let ct = types.TYPES[VEC_FIELD_TY[i]].elem
+        asm_load_word(0, id, 0)
+        asm_load_word(1, id, 1)
+        w("    mov w1, w1\n")
+        emit_imm_to(2, i64(esz), false)
+        emit_imm_to(3, i64(VEC_FIELD_OFF[i] * 8), false)
+        emit_imm_to(4, i64(asm_elem_size(VEC_FIELD_TY[i])), false)
+        emit_imm_to(5, i64(asm_string_mask(ct)), false)
+        asm_note_runtime("asm_helpers")
+        w("    bl _loam_asm_drop_vec_field\n")
+    }
+    if VEC_FIELD_OFF.len > 0 {
         asm_load_word(0, id, 0)
     }
     asm_note_runtime("vec_drop")
@@ -2122,30 +2171,41 @@ fn asm_load_value(x: &Inst) -> bool {
     return true
 }
 
-// Empty place `p` of type `t` after its value moved out: zero the words of
-// each owned string (its pointer and its len/own word), or the whole value of a
-// vec or fn value. A type asm cannot drop is refused.
-fn asm_steal_place(p: int, t: int) -> bool {
-    if t == NO_TYPE { return true }
-    let m = asm_owned_mask(t)
+// Empty the value at x0 (of type `t`) after it moved out: zero the words of
+// each owned string (its pointer and its len/own word), each vec field's words,
+// or the whole value of a vec or fn value. A type asm cannot drop is refused.
+fn asm_steal_words(t: int) -> bool {
     let k = types.TYPES[t].kind
     if k == TK.Vec || k == TK.Proc {
-        if !asm_place_addr(p) { return false }
         for j in 0..3 {
             w("    str xzr, [x0, #{{j * 8}}]\n")
         }
         return true
     }
+    let m = asm_string_mask(t)
     if m < 0 { return false }
-    if m == 0 { return true }
-    if !asm_place_addr(p) { return false }
+    // A struct's vec fields are emptied too: their buffers now belong to the copy.
+    VEC_FIELD_OFF = []int {}
+    VEC_FIELD_TY = []int {}
+    if !asm_collect_vec_fields(t, 0) { return false }
     for j in 0..asm_type_slots(t) {
         if ((m >> j) & 1) != 0 {
             w("    str xzr, [x0, #{{j * 8}}]\n")
             w("    str xzr, [x0, #{{j * 8 + 8}}]\n")
         }
     }
+    for i in 0..VEC_FIELD_OFF.len {
+        for j in 0..3 {
+            w("    str xzr, [x0, #{{VEC_FIELD_OFF[i] * 8 + j * 8}}]\n")
+        }
+    }
     return true
+}
+
+// Empty place `p` of type `t` after its value moved out (a Load marked as a move).
+fn asm_steal_place(p: int, t: int) -> bool {
+    if t == NO_TYPE || asm_no_drop(t) { return true }
+    return asm_place_addr(p) && asm_steal_words(t)
 }
 
 fn asm_inst(f: int, i: int) -> bool {
@@ -2230,17 +2290,16 @@ fn asm_inst(f: int, i: int) -> bool {
             return true
         }
         if x.a < 0 || x.dst < 0 || x.a >= LV_OFFSET.len || x.dst >= LV_OFFSET.len { return false }
-        if t != NO_TYPE && types.TYPES[t].kind == TK.Vec {
-            // C order `{ptr, len, cap}` = slots base, base+8, base+16.
-            for k in 0..ns {
-                asm_load_word(0, x.a, k)
-                asm_store_word(0, x.dst, k)
-            }
-            return true
-        }
+        // Words in C order: a vec is `{ptr, len, cap}` = slots base, base+8, base+16.
         for k in 0..ns {
             asm_load_word(0, x.a, k)
             asm_store_word(0, x.dst, k)
+        }
+        // The move empties its source, as the C backend's `steal_local` does: the drop
+        // the IR still emits for the source (a loop) then frees nothing. A global only
+        // reads, so it is not emptied; a value that owns nothing has nothing to empty.
+        if global_of(x.a) == NONE && !asm_no_drop(t) {
+            if !asm_proc_base(0, x.a) || !asm_steal_words(t) { return false }
         }
         return true
     }
