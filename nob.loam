@@ -2260,10 +2260,11 @@ fn ig_server_split() {
 
 /** *`--emit-asm` v8: vec push/pop, array literals, full `--run` link. */
 fn ig_asm_v1() {
-    // A checked trap's stub calls the panic wrapper, which the runtime prelude
-    // supplies. The standalone links here take a no-op one (trap_message checks the real trap).
+    // The asm's stub calls the panic wrapper, and `main` calls the stack guard; the runtime
+    // prelude supplies both. The standalone links here take no-op ones (the trap and overflow
+    // checks run the real ones).
     let pstub = tmpf("asm_panic_stub.c")
-    if sys.write_file(pstub, "void loam_asm_panic_ext(const void *f, int l, const void *m) { (void)f; (void)l; (void)m; }\n") != 0 {
+    if sys.write_file(pstub, "void loam_asm_panic_ext(const void *f, int l, const void *m) { (void)f; (void)l; (void)m; }\nvoid loam_asm_stack_guard(void) {}\n") != 0 {
         bad("asm v1 (cannot stage panic stub)", "")
         return
     }
@@ -2733,6 +2734,19 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (a checked trap: file, line and message on stderr, then abort (134), as C)")
+    // v31: a stack overflow reports `panic: stack overflow` and aborts (134), as C's main does.
+    let sooprog = "packages/loam/tests/compile_pass/stack_overflow.loam"
+    let soobin = tmpf("asm_v31")
+    let soolog = tmpf("asm_v31.log")
+    let sooerr = tmpf("asm_v31.err")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(sooprog)}} -o {{shq(soobin)}} --run >{{shq(soolog)}} 2>&1") {
+        // The program overflows, so `--run` reports failure; the binary is still built.
+    }
+    if !sh("{{shq(soobin)}} 2>{{shq(sooerr)}}; test $? -eq 134 && grep -q 'panic: stack overflow' {{shq(sooerr)}}") {
+        bad2("asm v1 (stack_overflow: stderr report and exit 134)", sooerr, soolog)
+        return
+    }
+    ok("asm v1 (a stack overflow: `panic: stack overflow` on stderr, then abort (134), as C)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */

@@ -2827,6 +2827,10 @@ fn asm_declare_fn_named(f: int, symname: string) {
     }
     asm_zero_droppable_locals(f)
     if ir.FNS[f].is_main {
+        // The stack-overflow report, installed before any Loam code runs (as C's main does).
+        asm_note_runtime("stack_guard")
+        asm_note_runtime("asm_helpers")
+        w("    bl _loam_asm_stack_guard\n")
         emit_main_init_calls(&MAIN_INITS)
     }
     // Params arrive in x0.. in binding order: _env first for closures,
