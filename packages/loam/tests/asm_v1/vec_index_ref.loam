@@ -1,0 +1,30 @@
+// asm v26: indexing a vec through a reference parameter: a read of a `&[]T`, a
+// store into a `&mut []T`, and a loop that reads and writes every element through
+// it, with `.len` from the same reference. Exit 0 when right.
+fn second(v: &[]int) -> int {
+    return v[1]
+}
+
+fn fill(v: &mut []int) {
+    for i in 0..v.len {
+        v[i] = v[i] * 10 + i
+    }
+}
+
+fn main() -> int {
+    let mut v = []int { 1, 2, 3 }
+    if second(&v) != 2 {
+        return 1
+    }
+    fill(&mut v)
+    if v[0] != 10 {
+        return 2
+    }
+    if v[1] != 21 {
+        return 3
+    }
+    if v[2] != 32 {
+        return 4
+    }
+    return 0
+}
