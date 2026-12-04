@@ -2260,6 +2260,13 @@ fn ig_server_split() {
 
 /** *`--emit-asm` v8: vec push/pop, array literals, full `--run` link. */
 fn ig_asm_v1() {
+    // A checked trap's stub calls the panic wrapper, which the runtime prelude
+    // supplies. The standalone links here take a no-op one (trap_message checks the real trap).
+    let pstub = tmpf("asm_panic_stub.c")
+    if sys.write_file(pstub, "void loam_asm_panic_ext(const void *f, int l, const void *m) { (void)f; (void)l; (void)m; }\n") != 0 {
+        bad("asm v1 (cannot stage panic stub)", "")
+        return
+    }
     mark("asm v1")
     if sys.os() != "macos" || sys.arch() != "aarch64" {
         skip("asm v1 (needs macOS arm64 to assemble and run)")
@@ -2272,7 +2279,7 @@ fn ig_asm_v1() {
         bad2("asm v1 (emit)", log, log)
         return
     }
-    if !sh("cc -x assembler {{shq(s)}} -o {{shq(bin)}} >{{shq(log)}} 2>&1") {
+    if !sh("cc -x assembler {{shq(s)}} -x c {{shq(pstub)}} -o {{shq(bin)}} >{{shq(log)}} 2>&1") {
         bad2("asm v1 (cc assembles)", log, log)
         return
     }
@@ -2305,7 +2312,7 @@ fn ig_asm_v1() {
         bad("asm v1 (missing checked add)", sys.read_file(s2))
         return
     }
-    if !sh("cc -x assembler {{shq(s2)}} -o {{shq(bin2)}} >{{shq(log2)}} 2>&1") {
+    if !sh("cc -x assembler {{shq(s2)}} -x c {{shq(pstub)}} -o {{shq(bin2)}} >{{shq(log2)}} 2>&1") {
         bad2("asm v1 (cc assembles call)", log2, log2)
         return
     }
@@ -2326,7 +2333,7 @@ fn ig_asm_v1() {
         bad2("asm v1 (emit struct/switch)", slog, slog)
         return
     }
-    if !sh("cc -x assembler {{shq(ss)}} -o {{shq(sbin)}} >{{shq(slog)}} 2>&1") {
+    if !sh("cc -x assembler {{shq(ss)}} -x c {{shq(pstub)}} -o {{shq(sbin)}} >{{shq(slog)}} 2>&1") {
         bad2("asm v1 (cc assembles struct/switch)", slog, slog)
         return
     }
@@ -2351,7 +2358,7 @@ fn ig_asm_v1() {
         bad("asm v1 (missing static global init)", sys.read_file(gs))
         return
     }
-    if !sh("cc -x assembler {{shq(gs)}} -o {{shq(gbin)}} >{{shq(glog)}} 2>&1") {
+    if !sh("cc -x assembler {{shq(gs)}} -x c {{shq(pstub)}} -o {{shq(gbin)}} >{{shq(glog)}} 2>&1") {
         bad2("asm v1 (cc assembles ref/global)", glog, glog)
         return
     }
@@ -2421,8 +2428,8 @@ fn ig_asm_v1() {
         return
     }
     // Four trap probes: div-by-zero, mod-by-zero, MIN/-1 div, mul overflow.
-    // Each must assemble with a trap branch to the brk pad and stop there
-    // under lldb batch (EXC_BREAKPOINT at the pad address).
+    // Each must assemble with a trap branch to a stub that calls the panic wrapper
+    // (the stub reports the site and aborts; trap_message checks the output).
     let tprog = tmpf("asm_v9t.loam")
     let tbin = tmpf("asm_v9t")
     let ts = tmpf("asm_v9t.s")
@@ -2444,18 +2451,16 @@ fn ig_asm_v1() {
             bad2("asm v1 (div trap {{ti}} emit)", tlog, tlog)
             return
         }
-        if !file_has(ts, "brk #1") {
-            bad("asm v1 (div trap {{ti}} missing brk pad)", sys.read_file(ts))
+        if !file_has(ts, "bl _loam_asm_panic_ext") {
+            bad("asm v1 (div trap {{ti}} missing panic stub)", sys.read_file(ts))
             return
         }
-        if !sh("cc -x assembler {{shq(ts)}} -o {{shq(tbin)}} >{{shq(tlog)}} 2>&1") {
+        if !sh("cc -x assembler {{shq(ts)}} -x c {{shq(pstub)}} -o {{shq(tbin)}} >{{shq(tlog)}} 2>&1") {
             bad2("asm v1 (div trap {{ti}} assemble)", tlog, tlog)
             return
         }
-        // The probe proves the pad is there and that the branch reaches it:
-        // `brk #1` is in the file, and the checked op branches to a trap label.
-        // Running it to a SIGTRAP is not asserted here: on this machine the
-        // process stops at the `brk` and does not exit (lldb hangs too).
+        // The probe proves the stub is there and that the checked op branches to it.
+        // Running it is trap_message's job.
         if !file_has(ts, "cbz") && !file_has(ts, "b.") {
             bad("asm v1 (div trap {{ti}} has no branch to its trap pad)", sys.read_file(ts))
             return
@@ -2715,6 +2720,19 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (a vec field of an element indexed: reads, stores, a loop, a push into it)")
+    // v30: a checked trap prints `file:line: panic: msg` on stderr and aborts (134), as C does.
+    let tmprog = "packages/loam/tests/asm_v1/trap_message.loam"
+    let trbin = tmpf("asm_v30")
+    let trlog = tmpf("asm_v30.log")
+    let trerr = tmpf("asm_v30.err")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(tmprog)}} -o {{shq(trbin)}} --run >{{shq(trlog)}} 2>&1") {
+        // The program traps, so `--run` reports failure; the binary is still built.
+    }
+    if !sh("{{shq(trbin)}} 2>{{shq(trerr)}}; test $? -eq 134 && grep -q 'panic: index out of bounds' {{shq(trerr)}}") {
+        bad2("asm v1 (trap_message: stderr panic line and exit 134)", trerr, trlog)
+        return
+    }
+    ok("asm v1 (a checked trap: file, line and message on stderr, then abort (134), as C)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */

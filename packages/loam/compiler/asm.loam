@@ -30,6 +30,7 @@ import "lexer.loam"
 import "typecheck.loam"
 import "dce.loam"
 import "ir.loam"
+import "codegen.loam"
 
 const NONE: int = -1
 const NO_TYPE: int = -1
@@ -1777,7 +1778,7 @@ fn asm_checked_mul(f: int, c32: bool, uns: bool) -> bool {
         w("    smull x2, w0, w1\n")
         w("    mul w0, w0, w1\n")
         w("    cmp x2, w0, sxtw\n")
-        w("    b.ne {{asm_trap_of(f)}}\n")
+        asm_trap_branch("b.ne ", "integer overflow")
         return true
     }
     // 64x64 -> 128: high word in x2 via smulh. Overflow iff the high word
@@ -1785,7 +1786,7 @@ fn asm_checked_mul(f: int, c32: bool, uns: bool) -> bool {
     w("    smulh x2, x0, x1\n")
     w("    mul x0, x0, x1\n")
     w("    cmp x2, x0, asr #63\n")
-    w("    b.ne {{asm_trap_of(f)}}\n")
+    asm_trap_branch("b.ne ", "integer overflow")
     return true
 }
 
@@ -1798,17 +1799,17 @@ fn asm_checked_divmod(f: int, op: int, c32: bool, uns: bool) -> bool {
     let is_div = op == Tok.Slash
     if uns {
         if c32 {
-            w("    cbz w1, {{asm_trap_of(f)}}\n")
+            asm_trap_branch("cbz w1, ", "division by zero")
             w(if is_div { "    udiv w0, w0, w1\n" } else { "    udiv w2, w0, w1\n    msub w0, w2, w1, w0\n" })
         } else {
-            w("    cbz x1, {{asm_trap_of(f)}}\n")
+            asm_trap_branch("cbz x1, ", "division by zero")
             w(if is_div { "    udiv x0, x0, x1\n" } else { "    udiv x2, x0, x1\n    msub x0, x2, x1, x0\n" })
         }
         return true
     }
     // Signed: check b == 0 first, then the MIN / -1 corner.
     if c32 {
-        w("    cbz w1, {{asm_trap_of(f)}}\n")
+        asm_trap_branch("cbz w1, ", "division by zero")
         // MIN is 0x80000000 (1 shifted left 31); compare without
         // clobbering w0/w1: use w2.
         w("    mov w2, #1\n")
@@ -1817,7 +1818,7 @@ fn asm_checked_divmod(f: int, op: int, c32: bool, uns: bool) -> bool {
         w("    b.ne 1f\n")
         w("    cmn w1, #1\n")
         if is_div {
-            w("    b.eq {{asm_trap_of(f)}}\n")
+            asm_trap_branch("b.eq ", "integer overflow")
         } else {
             w("    b.ne 1f\n")
             w("    mov w0, #0\n")
@@ -1828,14 +1829,14 @@ fn asm_checked_divmod(f: int, op: int, c32: bool, uns: bool) -> bool {
         w("2:\n")
         return true
     }
-    w("    cbz x1, {{asm_trap_of(f)}}\n")
+    asm_trap_branch("cbz x1, ", "division by zero")
     w("    mov x2, #1\n")
     w("    lsl x2, x2, #63\n")
     w("    cmp x0, x2\n")
     w("    b.ne 1f\n")
     w("    cmn x1, #1\n")
     if is_div {
-        w("    b.eq {{asm_trap_of(f)}}\n")
+        asm_trap_branch("b.eq ", "integer overflow")
     } else {
         w("    b.ne 1f\n")
         w("    mov x0, #0\n")
@@ -2119,10 +2120,10 @@ fn asm_compound_store(f: int, x: &Inst) -> bool {
     w("    mov x0, x2\n")
     if op == Tok.Plus {
         w(if c32 { "    adds w0, w0, w1\n" } else { "    adds x0, x0, x1\n" })
-        w("    b.vs {{asm_trap_of(f)}}\n")
+        asm_trap_branch("b.vs ", "integer overflow")
     } else if op == Tok.Minus {
         w(if c32 { "    subs w0, w0, w1\n" } else { "    subs x0, x0, x1\n" })
-        w("    b.vs {{asm_trap_of(f)}}\n")
+        asm_trap_branch("b.vs ", "integer overflow")
     } else if op == Tok.Star {
         if !asm_checked_mul(f, c32, uns) { return false }
     } else {
@@ -2277,6 +2278,8 @@ fn asm_inst(f: int, i: int) -> bool {
     if i < 0 || i >= ir.INSTS.len { return false }
     let x = &ir.INSTS[i]
     let iop = x.op
+    TRAP_FILE = x.file
+    TRAP_LINE = x.line
     if iop == Op.ConstInt {
         emit_imm64(x.imm, local_reg_is_w(x.dst))
         store_r0_to(x.dst)
@@ -2420,12 +2423,12 @@ fn asm_inst(f: int, i: int) -> bool {
             load_to_r1(x.b)
             if x.binop == Tok.Plus {
                 w(if c32 { "    adds w0, w0, w1\n" } else { "    adds x0, x0, x1\n" })
-                w("    b.vs {{asm_trap_of(f)}}\n")
+                asm_trap_branch("b.vs ", "integer overflow")
                 store_r0_to(x.dst)
                 return true
             } else if x.binop == Tok.Minus {
                 w(if c32 { "    subs w0, w0, w1\n" } else { "    subs x0, x0, x1\n" })
-                w("    b.vs {{asm_trap_of(f)}}\n")
+                asm_trap_branch("b.vs ", "integer overflow")
                 store_r0_to(x.dst)
                 return true
             } else if x.binop == Tok.Star {
@@ -2582,8 +2585,14 @@ fn asm_inst(f: int, i: int) -> bool {
         return true
     }
     if iop == Op.Panic {
-        // v5: a panic is a trap (message and unwinding come later).
-        w("    brk #1\n")
+        // A panic reports its message and location, then aborts, as C's loam_panic_str does.
+        let fid = asm_str_id(&asm_file_of(x.file))
+        if !asm_proc_base(2, x.a) { return false }
+        w("    adrp x0, {{asm_str_sym(fid)}}_ref@PAGE\n")
+        w("    add x0, x0, {{asm_str_sym(fid)}}_ref@PAGEOFF\n")
+        emit_imm_to(1, i64(x.line), true)
+        asm_note_runtime("asm_helpers")
+        w("    bl _loam_asm_panic_ext\n")
         return true
     }
     if iop == Op.Bound {
@@ -2612,7 +2621,7 @@ fn asm_inst(f: int, i: int) -> bool {
                 w("    cmp x0, x1\n")
             }
         }
-        w("    b.hs {{asm_trap_of(f)}}\n")
+        asm_trap_branch("b.hs ", "index out of bounds")
         return true
     }
     if iop == Op.StructLit { return asm_struct_lit(x) }
@@ -3592,10 +3601,9 @@ fn asm_addr_target(call: &Inst, arg: int) -> int {
 
 // File path for runtime metadata: the module path, or "loam".
 fn asm_file_of(file: int) -> string {
-    if file < 0 || file >= typecheck.MODS.len { return "loam" }
-    let p = &typecheck.MODS[file].path
-    if p.len == 0 { return "loam" }
-    return "{{p}}"
+    // The same display name the C backend writes into a location (`codegen.public_file`).
+    let p = codegen.path_of(file)
+    return codegen.public_file(&p)
 }
 
 // v8: a vec literal with scalar elements: malloc(n*esz), store each
@@ -3738,13 +3746,42 @@ fn asm_is_runtime_call(name: &string) -> bool {
     return true
 }
 
-fn asm_trap_of(f: int) -> string {
-    return "{{asm_block_label(f, 999999)}}_trap"
+// A checked trap is a branch to a stub at the end of its fn. The stub reports
+// the operation's file and line and the message, as the C backend's loam_panic
+// does, then aborts (exit 134). The site's location is the instruction being emitted.
+let mut TRAP_FILE: int = 0
+let mut TRAP_LINE: int = 0
+let mut TRAP_LABELS: []string = []string {}
+let mut TRAP_MSGS: []string = []string {}
+let mut TRAP_FILE_IDS: []int = []int {}
+let mut TRAP_LINES: []int = []int {}
+
+fn asm_trap_branch(prefix: &string, msg: &string) {
+    let label = fresh_label("trap")
+    push(TRAP_LABELS, "{{label}}")
+    push(TRAP_MSGS, "{{msg}}")
+    push(TRAP_FILE_IDS, asm_str_id(&asm_file_of(TRAP_FILE)))
+    push(TRAP_LINES, TRAP_LINE)
+    w("    {{prefix}}{{label}}\n")
 }
 
+// Emit the stubs of the fn just emitted, then forget them.
 fn asm_trap_def(f: int) {
-    w("{{asm_trap_of(f)}}:\n")
-    w("    brk #1\n")
+    if TRAP_LABELS.len > 0 { asm_note_runtime("asm_helpers") }
+    for i in 0..TRAP_LABELS.len {
+        w("{{TRAP_LABELS[i]}}:\n")
+        w("    adrp x0, {{asm_str_sym(TRAP_FILE_IDS[i])}}_ref@PAGE\n")
+        w("    add x0, x0, {{asm_str_sym(TRAP_FILE_IDS[i])}}_ref@PAGEOFF\n")
+        emit_imm_to(1, i64(TRAP_LINES[i]), true)
+        let mid = asm_str_id(&TRAP_MSGS[i])
+        w("    adrp x2, {{asm_str_sym(mid)}}_ref@PAGE\n")
+        w("    add x2, x2, {{asm_str_sym(mid)}}_ref@PAGEOFF\n")
+        w("    bl _loam_asm_panic_ext\n")
+    }
+    TRAP_LABELS = []string {}
+    TRAP_MSGS = []string {}
+    TRAP_FILE_IDS = []int {}
+    TRAP_LINES = []int {}
 }
 
 // The IR fn with C name `name` that v7 can emit (lowered, no globals in
