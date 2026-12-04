@@ -1340,8 +1340,11 @@ fn asm_index_addr(p: int) -> bool {
             w("    add x9, x29, x9\n")
             w("    ldr x1, [x9]\n")
         }
+    } else if ir.PLACES[x.base].kind == PlaceKind.Field && asm_vec_field_of(x.base) >= 0 {
+        // A vec field of an element (`v[i].kids`): its address is the vec's; the buffer is its word 0.
+        if !asm_place_addr(x.base) { return false }
+        w("    ldr x1, [x0]\n")
     } else {
-        // A vec field of an element, or another place: not a vec local (asm refuses).
         return false
     }
     if idx < 0 || idx >= LV_OFFSET.len { return false }
@@ -1435,26 +1438,27 @@ fn asm_index_load(p: int, is32: bool) -> bool {
 
 fn asm_index_store(p: int, is32: bool) -> bool {
     if asm_array_index(p) { return asm_array_store(p, is32) }
-    // value is in w0/x0; move it aside while the address is computed.
+    // The value is in w0/x0; x13 holds it while the address is computed (the address
+    // code uses x0..x2, x9, x11, never x13).
     if p < 0 || p >= ir.PLACES.len { return false }
     if ir.PLACES[p].base < 0 || ir.PLACES[p].base >= ir.PLACES.len { return false }
     if is32 {
-        w("    mov w2, w0\n")
+        w("    mov w13, w0\n")
     } else {
-        w("    mov x2, x0\n")
+        w("    mov x13, x0\n")
     }
     if !asm_index_addr(p) { return false }
     let esz = asm_index_esz(p)
     if is32 {
         if esz == 1 {
-            w("    strb w2, [x1]\n")
+            w("    strb w13, [x1]\n")
         } else if esz == 2 {
-            w("    strh w2, [x1]\n")
+            w("    strh w13, [x1]\n")
         } else {
-            w("    str w2, [x1]\n")
+            w("    str w13, [x1]\n")
         }
     } else {
-        w("    str x2, [x1]\n")
+        w("    str x13, [x1]\n")
     }
     return true
 }
