@@ -1,0 +1,24 @@
+// asm v27: the wrapping integer intrinsics, inline, at each width: an operation
+// wraps to its width, a narrow result is sign- or zero-extended, and a shift at or
+// past the width gives zero. Negative values come from subtraction, not literals,
+// which a checked negation would refuse. Exit 0 when right.
+fn main() -> int {
+    let i8_min = wrapping_add(i8(127), i8(1))
+    let i32_min = i32(0) - i32(2147483647) - i32(1)
+    let i64_min = i64(0) - i64(9223372036854775807) - i64(1)
+    if wrapping_add(i8(100), i8(100)) != i8(0) - i8(56) { return 1 }
+    if wrapping_sub(u8(3), u8(10)) != u8(249) { return 2 }
+    if wrapping_mul(i16(300), i16(300)) != i16(24464) { return 3 }
+    if wrapping_neg(i8_min) != i8_min { return 4 }
+    if wrapping_neg(i32(5)) != i32(0) - i32(5) { return 5 }
+    if wrapping_add(i64(9223372036854775807), i64(1)) != i64_min { return 6 }
+    if wrapping_and(i32(12), i32(10)) != i32(8) { return 7 }
+    if wrapping_or(u16(12), u16(10)) != u16(14) { return 8 }
+    if wrapping_xor(u32(12), u32(10)) != u32(6) { return 9 }
+    if wrapping_shl(i32(1), i32(31)) != i32_min { return 10 }
+    if wrapping_shr(u8(128), u8(7)) != u8(1) { return 11 }
+    if wrapping_shr(u8(128), u8(8)) != u8(0) { return 12 }
+    if wrapping_shl(u8(255), u8(4)) != u8(240) { return 13 }
+    if wrapping_shr(u64(1), u64(63)) != u64(0) { return 14 }
+    return 0
+}
