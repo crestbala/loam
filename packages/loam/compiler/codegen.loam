@@ -5926,6 +5926,12 @@ fn emit_c() {
 fn asm_helpers_c() {
     w("/* asm backend: free the owned strings in `n` values of `esz` bytes at `buf`\n")
     w("   (mask bit k = word k is a string pointer), then clear them. */\n")
+    w("/* asm backend: the stack-overflow report, installed by the asm `main` as C's main does. */\n")
+    w("void loam_asm_stack_guard(void) {\n")
+    w("    static char room[LOAM_ALT_STACK];\n")
+    w("    loam_stack_guard(room);\n")
+    w("}\n")
+    w("\n")
     w("/* asm backend: a checked trap or a panic: report it as C's loam_panic does, then abort. */\n")
     w("void loam_asm_panic_ext(const loam_str *file, int line, const loam_str *msg) {\n")
     w("    loam_panic_report(file, line, msg);\n")
@@ -6054,6 +6060,8 @@ fn rt_prelude(uses: &string) -> string {
             RT_GROUP_USED[1] = true
         } else if line == "sys_arg" {
             RT_GROUP_USED[7] = true
+        } else if line == "stack_guard" {
+            RT_GROUP_USED[rt_verb_group(&"loam_stack_guard")] = true
         }
     }
     let body = take(OUT)
