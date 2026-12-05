@@ -2047,6 +2047,100 @@ fn emit_asm_drop_helpers() {
     }
 }
 
+// The panic report, as assembly: `file:line: panic: msg` on stderr, then abort,
+// as C's loam_panic_report does. Every asm program carries it, since every panic
+// path (a checked trap, `panic`, the vec-growth panic through the C prelude) ends
+// here. Writes go to fd 2 and stop at the first error, as the C writer does for a
+// diagnostic.
+fn emit_asm_report_helpers() {
+    text_section()
+    let lines = []string {
+        ".globl _loam_asm_report",
+        "_loam_asm_report:",
+        "    // x0 file (loam_str *), w1 line, x2 msg (loam_str *); never returns",
+        "    stp x29, x30, [sp, #-96]!",
+        "    mov x29, sp",
+        "    stp x19, x20, [sp, #16]",
+        "    stp x21, x22, [sp, #32]",
+        "    stp x23, x24, [sp, #48]",
+        "    mov x19, x0",
+        "    sxtw x22, w1",
+        "    mov x21, x2",
+        "    ldr x0, [x19]",
+        "    ldr w1, [x19, #8]",
+        "    bl _loam_asm_write_err",
+        "    adr x0, .Lrep_colon",
+        "    mov x1, #1",
+        "    bl _loam_asm_write_err",
+        "    cmp x22, #0",
+        "    b.ge .Lrep_digits",
+        "    adr x0, .Lrep_minus",
+        "    mov x1, #1",
+        "    bl _loam_asm_write_err",
+        "    neg x22, x22",
+        ".Lrep_digits:",
+        "    add x23, x29, #80",
+        ".Lrep_digit:",
+        "    mov x9, #10",
+        "    udiv x10, x22, x9",
+        "    msub x11, x10, x9, x22",
+        "    mov x22, x10",
+        "    add x11, x11, #48",
+        "    sub x23, x23, #1",
+        "    strb w11, [x23]",
+        "    cbnz x22, .Lrep_digit",
+        "    add x9, x29, #80",
+        "    sub x1, x9, x23",
+        "    mov x0, x23",
+        "    bl _loam_asm_write_err",
+        "    adr x0, .Lrep_sep",
+        "    mov x1, #9",
+        "    bl _loam_asm_write_err",
+        "    ldr x0, [x21]",
+        "    ldr w1, [x21, #8]",
+        "    bl _loam_asm_write_err",
+        "    adr x0, .Lrep_nl",
+        "    mov x1, #1",
+        "    bl _loam_asm_write_err",
+        "    bl _abort",
+        ".Lrep_colon:",
+        "    .ascii \":\"",
+        ".Lrep_minus:",
+        "    .ascii \"-\"",
+        ".Lrep_sep:",
+        "    .ascii \": panic: \"",
+        ".Lrep_nl:",
+        "    .ascii \"\\n\"",
+        ".globl _loam_asm_write_err",
+        "_loam_asm_write_err:",
+        "    // x0 bytes, x1 length: write them all to fd 2, stopping at an error",
+        "    stp x29, x30, [sp, #-32]!",
+        "    mov x29, sp",
+        "    stp x19, x20, [sp, #16]",
+        "    mov x19, x0",
+        "    mov x20, x1",
+        ".Lwe_loop:",
+        "    cbz x20, .Lwe_done",
+        "    mov w0, #2",
+        "    mov x1, x19",
+        "    mov x2, x20",
+        "    bl _write",
+        "    cmp x0, #0",
+        "    b.le .Lwe_done",
+        "    add x19, x19, x0",
+        "    sub x20, x20, x0",
+        "    b .Lwe_loop",
+        ".Lwe_done:",
+        "    ldp x19, x20, [sp, #16]",
+        "    ldp x29, x30, [sp], #32",
+        "    ret"
+    }
+    for i in 0..lines.len {
+        w(lines[i])
+        w("\n")
+    }
+}
+
 // The string table, after all fns: one NUL-terminated row per literal,
 // plus one `.double`/`.float` row per float literal (skipped by the
 // string loop via the FLOAT_STR_IDS set).
@@ -2730,8 +2824,7 @@ fn asm_inst(f: int, i: int) -> bool {
         w("    adrp x0, {{asm_str_sym(fid)}}_ref@PAGE\n")
         w("    add x0, x0, {{asm_str_sym(fid)}}_ref@PAGEOFF\n")
         emit_imm_to(1, i64(x.line), true)
-        asm_note_runtime("asm_helpers")
-        w("    bl _loam_asm_panic_ext\n")
+        w("    bl _loam_asm_report\n")
         return true
     }
     if iop == Op.Bound {
@@ -3919,7 +4012,6 @@ fn asm_trap_branch(prefix: &string, msg: &string) {
 
 // Emit the stubs of the fn just emitted, then forget them.
 fn asm_trap_def(f: int) {
-    if TRAP_LABELS.len > 0 { asm_note_runtime("asm_helpers") }
     for i in 0..TRAP_LABELS.len {
         w("{{TRAP_LABELS[i]}}:\n")
         w("    adrp x0, {{asm_str_sym(TRAP_FILE_IDS[i])}}_ref@PAGE\n")
@@ -3928,7 +4020,7 @@ fn asm_trap_def(f: int) {
         let mid = asm_str_id(&TRAP_MSGS[i])
         w("    adrp x2, {{asm_str_sym(mid)}}_ref@PAGE\n")
         w("    add x2, x2, {{asm_str_sym(mid)}}_ref@PAGEOFF\n")
-        w("    bl _loam_asm_panic_ext\n")
+        w("    bl _loam_asm_report\n")
     }
     TRAP_LABELS = []string {}
     TRAP_MSGS = []string {}
@@ -4219,6 +4311,7 @@ fn emit_asm() {
     }
     emit_adapters()
     emit_asm_drop_helpers()
+    emit_asm_report_helpers()
     emit_strings()
     flush()
     if SINK.len > 0 {

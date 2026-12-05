@@ -5933,11 +5933,7 @@ fn asm_helpers_c() {
     w("}\n")
     w("\n")
     w("/* asm backend: a checked trap or a panic: report it as C's loam_panic does, then abort. */\n")
-    w("void loam_asm_panic_ext(const loam_str *file, int line, const loam_str *msg) {\n")
-    w("    loam_panic_report(file, line, msg);\n")
-    w("    abort();\n")
-    w("}\n")
-    w("\n")
+
     w("/* A closure env from asm: word 0 is the mask of owned captures (bit k = word k+1). */\n")
     w("/* An interpolated string: `parts` is `n` triples (kind, a, b): kind 0 a string (a = ptr,\n")
     w("   b = its two-word len), 1 a signed int (a), 2 an unsigned int, 3 a bool. Frees\n")
@@ -6076,34 +6072,11 @@ fn rt_prelude(uses: &string) -> string {
             asm_helpers_c()
         }
     }
-    // Abort-only panic shims: vec grow/reserve panics through `loam_panic`,
-    // whose Loam half (`panic.report`) an asm-only link has no room for.
-    // v7 keeps the C message contract (file:line + msg on stderr) and
-    // aborts, like an uncaught panic.
-    w("static void loam_asm_abort(const char *f, int l, const char *msg) {\n")
-    w("    char lb[32];\n")
-    w("    int ll = 0;\n")
-    w("    int lv = l < 0 ? -l : l;\n")
-    w("    do { lb[ll++] = (char)('0' + lv % 10); lv /= 10; } while (lv > 0 && ll < 30);\n")
-    w("    if (l < 0 && ll < 30) lb[ll++] = '-';\n")
-    w("    loam_ewrite_bytes(f, strlen(f));\n")
-    w("    loam_ewrite_bytes(\":\", 1);\n")
-    w("    for (int i = ll - 1; i >= 0; i--) loam_ewrite_bytes(&lb[i], 1);\n")
-    w("    loam_ewrite_bytes(\": panic: \", 9);\n")
-    w("    loam_ewrite_bytes(msg, strlen(msg));\n")
-    w("    loam_ewrite_bytes(\"\\n\", 1);\n")
-    w("    abort();\n")
-    w("}\n")
+    // The panic report is assembly (asm.loam's `_loam_asm_report`); vec grow and
+    // reserve panics reach it through `loam_panic`, as every trap does.
+    w("void loam_asm_report(const loam_str *file, int32_t line, const loam_str *msg);\n")
     w("void loam_panic_report(const loam_str *file, int32_t line, const loam_str *msg) {\n")
-    w("    char fb[512];\n")
-    w("    int64_t fl = file->len > 511 ? 511 : (file->len < 0 ? 0 : file->len);\n")
-    w("    if (fl > 0) memcpy(fb, file->ptr, (size_t)fl);\n")
-    w("    fb[fl] = 0;\n")
-    w("    char mb[1024];\n")
-    w("    int64_t ml = msg->len > 1023 ? 1023 : (msg->len < 0 ? 0 : msg->len);\n")
-    w("    if (ml > 0) memcpy(mb, msg->ptr, (size_t)ml);\n")
-    w("    mb[ml] = 0;\n")
-    w("    loam_asm_abort(fb, line, mb);\n")
+    w("    loam_asm_report(file, line, msg);\n")
     w("}\n")
     let prelude = buf.to_string(&OUT)
     OUT = []u8 {}

@@ -2260,11 +2260,11 @@ fn ig_server_split() {
 
 /** *`--emit-asm` v8: vec push/pop, array literals, full `--run` link. */
 fn ig_asm_v1() {
-    // The asm's stub calls the panic wrapper, and `main` calls the stack guard; the runtime
-    // prelude supplies both. The standalone links here take no-op ones (the trap and overflow
+    // `main` calls the stack guard and the argv setter, which the runtime prelude
+    // supplies. The standalone links here take no-op ones (the trap and overflow
     // checks run the real ones).
     let pstub = tmpf("asm_panic_stub.c")
-    if sys.write_file(pstub, "void loam_asm_panic_ext(const void *f, int l, const void *m) { (void)f; (void)l; (void)m; }\nvoid loam_asm_stack_guard(void) {}\nvoid loam_argv_set_ext(int a, char **v) { (void)a; (void)v; }\n") != 0 {
+    if sys.write_file(pstub, "void loam_asm_stack_guard(void) {}\nvoid loam_argv_set_ext(int a, char **v) { (void)a; (void)v; }\n") != 0 {
         bad("asm v1 (cannot stage panic stub)", "")
         return
     }
@@ -2452,8 +2452,8 @@ fn ig_asm_v1() {
             bad2("asm v1 (div trap {{ti}} emit)", tlog, tlog)
             return
         }
-        if !file_has(ts, "bl _loam_asm_panic_ext") {
-            bad("asm v1 (div trap {{ti}} missing panic stub)", sys.read_file(ts))
+        if !file_has(ts, "bl _loam_asm_report") {
+            bad("asm v1 (div trap {{ti}} missing report call)", sys.read_file(ts))
             return
         }
         if !sh("cc -x assembler {{shq(ts)}} -x c {{shq(pstub)}} -o {{shq(tbin)}} >{{shq(tlog)}} 2>&1") {
