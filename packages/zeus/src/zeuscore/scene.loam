@@ -14,6 +14,9 @@ import "nodes.loam"
 import "geometry.loam"
 import "platform.loam"
 
+/** *1 once a scroller root has painted its floaters inline, so the section is empty. */
+let mut root_floaters_inline: int = 0
+
 /** *Frames recorded, every one in full: the draw list is rebuilt from the */
 /** *tree whenever paint is dirty. */
 let mut full_frames: int = 0
@@ -153,7 +156,7 @@ fn paint_node_shaped(id: int) {
     let mut rotation_degrees = int(nodes.anim[id].an_rot)
     // A spinning progress bar (kind 6) sweeps instead of rotating: the
     // flag only keeps the frame loop alive for it.
-    if int(nodes.look[id].spin) != 0 && int(nodes.tree[id].kind) != 6 {
+    if int(nodes.look[id].spin) != 0 && int(nodes.look[id].sweep) == 0 {
         if anim.anim_reduced() == 0 {
             let per = int(nodes.look[id].spin_ms)
             if per > 0 {
@@ -219,7 +222,6 @@ fn paint_node_body_in(id: int) {
     if arena.want_paint(id) == 0 {
         return
     }
-    let k = int(nodes.tree[id].kind)
     let x = arena.draw_x(id)
     let y = arena.draw_y(id)
     let w = nodes.box[id].w
@@ -227,131 +229,60 @@ fn paint_node_body_in(id: int) {
     // Damage capture: the node's own rect, in the same window space the draw
     // list records, expanded for shadow / transform / AA.
     arena.damage_visit(id, x, y, w, h)
-    if k == 9 {
-        if nodes.look[id].bg >= 0 {
-            ops.fill_a(x, y, w, h, theme.paint_rgb(nodes.look[id].bg), 0, arena.paint_alpha(id))
-        }
-        let nk = nodes.tree[id].kids.len
-        for i in 0..nk {
-            paint_node(nodes.tree[id].kids[i])
-        }
+    // The element layer paints a widget's body (1), or a node and all its
+    // children (2: an overlay or a scroller), in which case nothing below
+    // applies to it. A plain box (0) gets the generic chrome.
+    let mut painted = 0
+    if int(nodes.look[id].own_paint) != 0 {
+        painted = widget_paint(id)
+    }
+    if painted == 2 {
         return
     }
-    if k == 11 {
-        if nodes.look[id].bg >= 0 {
-            ops.fill(x, y, w, h, theme.paint_rgb(nodes.look[id].bg), i32(nodes.look[id].radius))
+    if painted == 0 {
+        render.paint_fill_box(id, 1)
+        if int(nodes.anim[id].ind_kind) != 0 {
+            render.paint_indicator(id)
         }
+    }
+    let mut clip = 0
+    let c_on = cull_on
+    let c_x0 = cull_x0
+    let c_y0 = cull_y0
+    let c_x1 = cull_x1
+    let c_y1 = cull_y1
+    if nodes.lay[id].overflow == 1 {
+        clip = 1
         ops.save()
         ops.clip(x, y, w, h, 0)
-        let c_on = cull_on
-        let c_x0 = cull_x0
-        let c_y0 = cull_y0
-        let c_x1 = cull_x1
-        let c_y1 = cull_y1
         cull_enter(x, y, w, h)
-        let prev_y = arena.paint_sy
-        let prev_x = arena.paint_sx
-        arena.paint_sy = arena.paint_sy + nodes.scrl[id].scroll_y
-        arena.paint_sx = arena.paint_sx + nodes.scrl[id].scroll_x
-        let nk = nodes.tree[id].kids.len
-        for i in 0..nk {
-            let c = nodes.tree[id].kids[i]
-            if int(nodes.tree[c].kind) != 9 {
-                paint_node(c)
-            }
-        }
-        arena.paint_sy = prev_y
-        arena.paint_sx = prev_x
+    }
+    let nk = nodes.tree[id].kids.len
+    for i in 0..nk {
+        paint_node(nodes.tree[id].kids[i])
+    }
+    if int(nodes.look[id].bd_between) != 0 {
+        render.paint_between(id)
+    }
+    if clip != 0 {
         cull_on = c_on
         cull_x0 = c_x0
         cull_y0 = c_y0
         cull_x1 = c_x1
         cull_y1 = c_y1
         ops.restore()
-        render.paint_scrollbar(id)
-        let saved_skip = arena.paint_skip_z
-        arena.paint_sy = arena.paint_sy + nodes.scrl[id].scroll_y
-        arena.paint_sx = arena.paint_sx + nodes.scrl[id].scroll_x
-        arena.paint_skip_z = 0
-        paint_floaters(id)
-        arena.paint_skip_z = saved_skip
-        arena.paint_sy = prev_y
-        arena.paint_sx = prev_x
-        return
-    }
-    if int(nodes.look[id].own_paint) != 0 && widget_paint(id) != 0 {
-        // The element layer painted the body (`widgetpaint.paint_widget`).
-    } else {
-        render.paint_fill_box(id, 1)
-        if int(nodes.anim[id].ind_kind) != 0 {
-            render.paint_indicator(id)
-        }
-    }
-    if k == 3 {
-        render.paint_label(id)
-    }
-    if k != 9 {
-        if k != 11 {
-            let mut clip = 0
-            let c_on = cull_on
-            let c_x0 = cull_x0
-            let c_y0 = cull_y0
-            let c_x1 = cull_x1
-            let c_y1 = cull_y1
-            if nodes.lay[id].overflow == 1 {
-                clip = 1
-                ops.save()
-                ops.clip(x, y, w, h, 0)
-                cull_enter(x, y, w, h)
-            }
-            let nk = nodes.tree[id].kids.len
-            for i in 0..nk {
-                let c = nodes.tree[id].kids[i]
-                if clip == 0 {
-                    paint_node(c)
-                }
-                if clip != 0 {
-                    if int(nodes.tree[c].kind) != 9 {
-                        paint_node(c)
-                    }
-                }
-            }
-            if int(nodes.look[id].bd_between) != 0 {
-                render.paint_between(id)
-            }
-            if clip != 0 {
-                cull_on = c_on
-                cull_x0 = c_x0
-                cull_y0 = c_y0
-                cull_x1 = c_x1
-                cull_y1 = c_y1
-                ops.restore()
-            }
-        }
     }
     // Focus ring: a 2px outline on the keyboard-focused node (desktop
-    // convention — mouse clicks clear `kb_focus`). Text inputs carry their
-    // caret + native accent already; overlays/scrollers are not ring targets.
+    // convention — mouse clicks clear `kb_focus`). A node that carries its own
+    // caret or accent (`no_ring`, set on text inputs) is not a ring target.
     if arena.kb_focus != 0 {
-        if id == arena.focus_id {
-            let mut ring = 1
-            if k == 9 {
-                ring = 0
-            }
-            if k == 10 {
-                ring = 0
-            }
-            if k == 11 {
-                ring = 0
-            }
-            if ring != 0 {
-                let c = focus.focus_ring_rgb()
-                let a = arena.paint_alpha(id)
-                ops.fill_alpha(x - 2, y - 2, w + 4, 2, c, 0, a)
-                ops.fill_alpha(x - 2, y + h, w + 4, 2, c, 0, a)
-                ops.fill_alpha(x - 2, y, 2, h, c, 0, a)
-                ops.fill_alpha(x + w, y, 2, h, c, 0, a)
-            }
+        if id == arena.focus_id && int(nodes.look[id].no_ring) == 0 {
+            let c = focus.focus_ring_rgb()
+            let a = arena.paint_alpha(id)
+            ops.fill_alpha(x - 2, y - 2, w + 4, 2, c, 0, a)
+            ops.fill_alpha(x - 2, y + h, w + 4, 2, c, 0, a)
+            ops.fill_alpha(x - 2, y, 2, h, c, 0, a)
+            ops.fill_alpha(x + w, y, 2, h, c, 0, a)
         }
     }
 }
@@ -420,6 +351,7 @@ fn paint_floaters_paint() {
 /** *Record the whole draw list from the tree, in paint order. */
 fn record_frame() {
     full_frames = full_frames + 1
+    root_floaters_inline = 0
     let n = ops.draws.len
     for i in 0..n {
         pop(ops.draws)
@@ -441,11 +373,9 @@ fn record_frame() {
 /** *Gather the floaters and paint them as the frame's tail. A scroller root paints */
 /** *its floaters inline instead, so its section is empty. */
 fn paint_floaters_section() {
-    if arena.root_id > 0 {
-        if int(nodes.tree[arena.root_id].kind) != 11 {
-            collect_floaters(arena.root_id)
-            paint_floaters_paint()
-        }
+    if arena.root_id > 0 && root_floaters_inline == 0 {
+        collect_floaters(arena.root_id)
+        paint_floaters_paint()
     }
 }
 
@@ -488,26 +418,3 @@ fn paint() {
     arena.damage_frame_end()
 }
 
-fn step(delta_ms: int) -> int {
-    arena.ensure()
-    anim.now_ms = anim.now_ms + delta_ms
-    let mut live = anim.anim_tick(delta_ms)
-    if scroll.bar_expire() != 0 {
-        arena.mark_paint()
-    }
-    if scroll.bar_fading() != 0 {
-        // The fade is time-based (paint reads the two stamps), so it only needs
-        // a dirty frame per step, not a live track. `bar_next_ms` returns 16
-        // while it is in flight, so hosts still wake for it.
-        arena.mark_paint()
-    }
-    if anim.pulse_live() != 0 {
-        arena.mark_paint()
-        live = 1
-    }
-    if anim.spin_live() != 0 {
-        arena.mark_paint()
-        live = 1
-    }
-    return live
-}

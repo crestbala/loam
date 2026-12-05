@@ -705,6 +705,32 @@ fn engine_paint() {
     scene.paint()
 }
 
+/** *One frame of the engine clock: animations, scroll physics, pulses and spins. */
+/** *Returns 1 while anything still moves. */
+fn frame_step(delta_ms: int) -> int {
+    arena.ensure()
+    anim.now_ms = anim.now_ms + delta_ms
+    let mut live = anim.anim_tick(delta_ms)
+    if scroll.bar_expire() != 0 {
+        arena.mark_paint()
+    }
+    if scroll.bar_fading() != 0 {
+        // The fade is time-based (paint reads the two stamps), so it only needs
+        // a dirty frame per step, not a live track. `bar_next_ms` returns 16
+        // while it is in flight, so hosts still wake for it.
+        arena.mark_paint()
+    }
+    if anim.pulse_live() != 0 {
+        arena.mark_paint()
+        live = 1
+    }
+    if anim.spin_live() != 0 {
+        arena.mark_paint()
+        live = 1
+    }
+    return live
+}
+
 /** *One host frame with its own delta in ms, which each host passes here; */
 /** *the cap keeps a backgrounded app from jumping when it wakes. */
 /** *Tests and headless pumps call `engine_step()` (a nominal 16 ms). */
@@ -716,7 +742,7 @@ fn engine_step_dt(dt_ms: int) -> int {
     if delta_ms > 64 {
         delta_ms = 64
     }
-    let d = scene.step(delta_ms)
+    let d = frame_step(delta_ms)
     // A layout-driving `animate` reflows in this same frame so paint sees
     // the new box. Hover / press still skip layout: they never push a
     // layout-anim binding.
@@ -1168,8 +1194,8 @@ fn engine_a11y_item(
 fn link_of(id: int) -> string {
     let mut p = id
     while p > 0 {
-        if nodes.ui[p].href.len > 0 {
-            return "{{nodes.ui[p].href}}"
+        if nodes.tree[p].href.len > 0 {
+            return "{{nodes.tree[p].href}}"
         }
         p = nodes.tree[p].parent
     }
