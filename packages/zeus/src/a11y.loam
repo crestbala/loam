@@ -198,7 +198,7 @@ fn a11y_build() {
 
 let mut a11y_last_gen: int = -1
 
-let mut a11y_sync_buf: []u8 = []u8 {}
+let mut sync_buf: []u8 = []u8 {}
 
 /** *`A11Y_out` as a string (the bytes, without `fill_u8_from_ints`'s NUL). */
 fn a11y_text() -> string {

@@ -821,15 +821,15 @@ fn uses_zeus() -> bool {
 }
 
 /** *The platform seam (`zeus_host.c`) is linked for a Zeus program, and for a */
-/** *program that uses the Zeus core alone (`zeus/src`), which needs its platform */
-/** *functions and nothing from the engine. */
+/** *program that uses the Zeus core alone (`zeus/src/zeuscore`), which needs its */
+/** *platform functions and nothing from the engine. A raster module is not the core. */
 fn uses_zeuscore() -> bool {
     if uses_zeus() {
         return true
     }
-    let src = "{{zeus_dir()}}/src/"
+    let core = "{{zeus_dir()}}/src/zeuscore/"
     for i in 0..typecheck.MODS.len {
-        if str.contains(&typecheck.MODS[i].path, &src) {
+        if str.contains(&typecheck.MODS[i].path, &core) {
             return true
         }
     }

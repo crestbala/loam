@@ -2164,7 +2164,7 @@ let mut host_text_buf: []u8 = []u8 {}
 
 
 
-/** *Re-dump the semantic tree into `a11y_sync_buf` when a layout ran since the */
+/** *Re-dump the semantic tree into `a11y.sync_buf` when a layout ran since the */
 /** *last call or `force` is non-zero. Returns the bytes written, 0 when */
 /** *unchanged; the host reads the buffer in place. */
 fn engine_a11y_sync(force: int) -> int {
@@ -2173,8 +2173,8 @@ fn engine_a11y_sync(force: int) -> int {
     }
     a11y.a11y_last_gen = layout_gen
     a11y.a11y_build()
-    a11y.fill_u8_from_ints(&mut a11y.a11y_sync_buf, &a11y.A11Y_out)
-    return a11y.a11y_sync_buf.len
+    a11y.fill_u8_from_ints(&mut a11y.sync_buf, &a11y.A11Y_out)
+    return a11y.sync_buf.len
 }
 
 /** *Signal snapshot as NUL-terminated UTF-8 bytes in `state_snap_buf`, read */
