@@ -703,7 +703,10 @@ fn c_source_obj(loam_path: &string, d: int, link: &mut []string) -> bool {
         return cdir_error(loam_path, line, "failed to compile C source '{{src}}'")
     }
     push_all(&mut FRESH_DEPS, &deps)
-    push(link, obj)
+    // Several modules may name the same source (a batch of fixtures does): link it once.
+    if !list_has(link, &obj) {
+        push(link, obj)
+    }
     return true
 }
 
