@@ -64,7 +64,7 @@ fn main() {
     must(miss.len > 5, "worker saw its own error")
     let code_line = out.try_recv()
     must(code_line.len > 5, "worker waited: {{code_line}}")
-    must(sys.io_error() == "", "main error still untouched")
+    must(sys.io_error() == "", "main error still untouched: {{sys.io_error()}}")
     // A bad handle waits as `-1`, on the main thread too.
     must(sys.run(&[]string { "{{self}}", "bad-handle" }) == 0, "bad handle waits -1")
 }
