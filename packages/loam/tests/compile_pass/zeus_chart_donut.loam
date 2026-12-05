@@ -9,6 +9,7 @@ import "zeus"
 import "zui:spacing"
 import "zui"
 import "zeus:zeuscore/scene"
+import "zeus:zeuscore/frame"
 
 fn expect(ok: bool, what: string) {
     if ok {
@@ -61,10 +62,10 @@ fn main() {
     // host draws SVG through `path` ops, so a slice that parses to zero shapes
     // would leave a silent hole in the ring — the one failure a text assertion
     // above cannot catch.
-    scene.present()
+    frame.present()
     let mut fills = 0
-    for i in 0..scene.frame_n {
-        if scene.frame_ops[i * 11] == 16 {
+    for i in 0..frame.frame_n {
+        if frame.frame_ops[i * 11] == 16 {
             fills = fills + 1
         }
     }

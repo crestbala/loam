@@ -1,0 +1,296 @@
+// frame — the host frame buffer: the draw list lowered into the versioned
+// int stream a host decodes (`docs/frame-format.md`), with wrapped text, SVG and
+// number labels expanded. `present` hands it to the platform in one call.
+
+import "ops.loam"
+import "replay.loam"
+import "std:str"
+import "svgpath.loam"
+import "metrics.loam"
+
+/** *1 when this op needs a host alpha layer. Text has no alpha argument, so */
+/** *present() wraps it in `plat_alpha` / `plat_restore` — extra host calls, */
+/** *not extra draw-list ops (`draw_count` stays the open-panel count). */
+/** *Ints per op in the frame buffer: `kind x y w h rgb radius alpha font value` */
+/** *and the op's string index (-1 when it has none). The fields are the `Draw` */
+/** *record's; the kinds a host would have to compute (3, 4, 5) are lowered in */
+/** *`present` and never arrive. */
+const FRAME_STRIDE: int = 11
+
+const OP_TEXT: int = 2
+
+const OP_PATH_FILL: int = 16
+
+const OP_PATH_STROKE: int = 17
+
+const OP_ALPHA: int = 18
+
+/** *"ZEUS" read as a little-endian int32, then the format version. A host */
+/** *checks both before decoding. */
+const FRAME_MAGIC: int = 0x5355455A
+
+const FRAME_VERSION: int = 1
+
+/** *The frame handed to the host: `FRAME_STRIDE` ints per op, the strings text / */
+/** *image ops point into (`texts`), and the path stream path ops point into (`SP_*` */
+/** *command codes, then coordinates in 1/64 layout point). Reused across frames, */
+/** *so a steady frame allocates nothing. */
+let mut frame_ops: []int = []int {}
+
+let mut frame_path: []int = []int {}
+
+let mut frame_n: int = 0
+
+let mut frame_np: int = 0
+
+let mut frame_ns: int = 0
+
+/** *The frame header: magic, version, stride, op count, string count, path */
+/** *length (`docs/frame-format.md`). */
+let mut frame_head: []int = []int { 0, 0, 0, 0, 0, 0 }
+
+fn frame_put(i: int, v: int) {
+    if i < frame_ops.len {
+        frame_ops[i] = v
+    } else {
+        push(frame_ops, v)
+    }
+}
+
+fn path_put(v: int) {
+    if frame_np < frame_path.len {
+        frame_path[frame_np] = v
+    } else {
+        push(frame_path, v)
+    }
+    frame_np = frame_np + 1
+}
+
+fn frame_op(kind: int, x: int, y: int, w: int, h: int, rgb: int, radius: int, alpha: int,
+            font: int, value: int, si: int) {
+    let o = frame_n * FRAME_STRIDE
+    frame_put(o, kind)
+    frame_put(o + 1, x)
+    frame_put(o + 2, y)
+    frame_put(o + 3, w)
+    frame_put(o + 4, h)
+    frame_put(o + 5, rgb)
+    frame_put(o + 6, radius)
+    frame_put(o + 7, alpha)
+    frame_put(o + 8, font)
+    frame_put(o + 9, value)
+    frame_put(o + 10, si)
+    frame_n = frame_n + 1
+}
+
+/** *Layout points to the path stream's 1/64 fixed point, rounded half away */
+/** *from zero. */
+fn fix64(v: float) -> int {
+    if v >= 0.0 {
+        return i32(v * 64.0 + 0.5)
+    }
+    return 0 - i32(0.5 - v * 64.0)
+}
+
+/** *An `svg` op as path ops: the markup's cached shapes fitted into the op's */
+/** *box (uniform scale, centred), `currentColor` resolved to the op's colour. */
+fn lower_svg(d: Draw) {
+    if d.w <= 0 || d.h <= 0 {
+        return
+    }
+    let k = svgpath.lookup(ops.texts[d.text])
+    if svgpath.sp_cache[k].ok == 0 {
+        return
+    }
+    let e = &svgpath.sp_cache[k]
+    let mut scale = float(d.w) / e.vb_w
+    let sy = float(d.h) / e.vb_h
+    if sy < scale {
+        scale = sy
+    }
+    let ox = float(d.x) + (float(d.w) - e.vb_w * scale) * 0.5 - e.vb_x * scale
+    let oy = float(d.y) + (float(d.h) - e.vb_h * scale) * 0.5 - e.vb_y * scale
+    for si in 0..e.shapes.len {
+        let sh = e.shapes[si]
+        let start = frame_np
+        let mut c = sh.from
+        while c < sh.to {
+            let cmd = i32(e.cmds[c])
+            path_put(cmd)
+            c = c + 1
+            let mut pts = 0
+            if cmd == svgpath.SP_M || cmd == svgpath.SP_L {
+                pts = 1
+            } else if cmd == svgpath.SP_C {
+                pts = 3
+            }
+            while pts > 0 {
+                path_put(fix64(ox + e.cmds[c] * scale))
+                path_put(fix64(oy + e.cmds[c + 1] * scale))
+                c = c + 2
+                pts = pts - 1
+            }
+        }
+        let len = frame_np - start
+        if sh.fill != svgpath.SP_NONE {
+            let mut rgb = sh.fill
+            if rgb == svgpath.SP_CURRENT {
+                rgb = d.rgb
+            }
+            frame_op(OP_PATH_FILL, 0, 0, len, 0, rgb, 0, d.alpha, 0, start, -1)
+        }
+        if sh.stroke != svgpath.SP_NONE {
+            let mut rgb = sh.stroke
+            if rgb == svgpath.SP_CURRENT {
+                rgb = d.rgb
+            }
+            let mut sw = fix64(sh.sw * scale)
+            if sw < 1 {
+                sw = 1
+            }
+            frame_op(OP_PATH_STROKE, 0, 0, len, 0, rgb, sh.cap + sh.join * 4, d.alpha, sw,
+                     start, -1)
+        }
+    }
+}
+
+/** *Keep `s` for this frame alone, after the ops' own texts. */
+fn frame_str(s: string) -> int {
+    if frame_ns < ops.texts.len {
+        ops.texts[frame_ns] = s
+    } else {
+        push(ops.texts, s)
+    }
+    frame_ns = frame_ns + 1
+    return frame_ns - 1
+}
+
+/** *`frame_str` of bytes `from..to` of slot `t`: nothing to copy when the slot */
+/** *still holds them from the last frame. */
+fn frame_word(t: int, from: int, to: int) -> int {
+    if frame_ns < ops.texts.len && ops.texts[frame_ns].len == to - from &&
+        str.has_at(ops.texts[t], ops.texts[frame_ns], from) {
+        frame_ns = frame_ns + 1
+        return frame_ns - 1
+    }
+    return frame_str(str.slice(ops.texts[t], from, to))
+}
+
+fn text_op(x: int, y: int, slot: int, rgb: int, font: int) {
+    frame_op(OP_TEXT, x, y, 0, 0, rgb, 0, 255, font, 0, slot)
+}
+
+/** *Wrapped text (kind 4) as one text op per word, broken at `max_w` exactly as */
+/** *`measure_wrap` sized it: words split on space, tab and newline; a space is */
+/** *drawn only between words on the same line; a newline always breaks. Word */
+/** *widths come from the host's own face (`measure_host`, cached), so the words */
+/** *sit where the host's glyphs land. */
+fn lower_wrap(d: Draw) {
+    let t = d.text
+    let px = d.font
+    let mut max_w = d.w
+    if max_w < 1 {
+        max_w = 1
+    }
+    let mut lh = 0
+    let mut mh = 0
+    metrics.measure_host("Mg", px, &mut mh, &mut lh)
+    if lh < 1 {
+        lh = px + 4
+    }
+    let mut sw = 0
+    let mut sh = 0
+    metrics.measure_host(" ", px, &mut sw, &mut sh)
+    let mut line_w = 0
+    let mut y = d.y
+    let mut i = 0
+    while i < ops.texts[t].len {
+        let c = ops.texts[t][i]
+        if c == 10 {
+            line_w = 0
+            y = y + lh
+            i = i + 1
+        } else if c == 32 || c == 9 {
+            if line_w > 0 {
+                if line_w + sw > max_w {
+                    line_w = 0
+                    y = y + lh
+                } else {
+                    text_op(d.x + line_w, y, frame_word(t, i, i + 1), d.rgb, px)
+                    line_w = line_w + sw
+                }
+            }
+            i = i + 1
+        } else {
+            let mut j = i
+            while j < ops.texts[t].len && ops.texts[t][j] != 32 && ops.texts[t][j] != 9 && ops.texts[t][j] != 10 {
+                j = j + 1
+            }
+            let word = frame_word(t, i, j)
+            let mut ww = 0
+            let mut wh = 0
+            metrics.measure_host(ops.texts[word], px, &mut ww, &mut wh)
+            if line_w > 0 && line_w + ww > max_w {
+                line_w = 0
+                y = y + lh
+            }
+            text_op(d.x + line_w, y, word, d.rgb, px)
+            line_w = line_w + ww
+            i = j
+        }
+    }
+}
+
+/** *Hand the draw list to the host as one command buffer, in the versioned */
+/** *format of `docs/frame-format.md`. Everything a host would otherwise have to */
+/** *compute is lowered here first, so a host only draws primitives: */
+/** */
+/** *- `svg` (5) becomes path ops (16 / 17); */
+/** *- wrapped text (4) becomes one text op per word; */
+/** *- a number label (3) becomes a text op over its decimal string; */
+/** *- text drawn at partial alpha (2, 3, 4, 9) is bracketed by an `alpha` op */
+/** *(18) and a `restore` (8), so text ops themselves carry no alpha. */
+/** */
+/** *The runtime either replays the buffer into the host's `ZeusDraw` */
+/** *(`zeus_replay`) or hands it over whole (`zeus_bind_frame`), so this is the */
+/** *only paint call a frame makes across the seam. */
+fn present() {
+    let n = ops.draws.len
+    frame_n = 0
+    frame_np = 0
+    frame_ns = ops.texts_used
+    for i in 0..n {
+        let d = ops.draws[i]
+        let k = d.kind
+        if k == 5 {
+            lower_svg(d)
+            continue
+        }
+        let is_text = k == 2 || k == 3 || k == 4 || k == 9
+        if is_text && d.alpha < 255 {
+            frame_op(OP_ALPHA, 0, 0, 0, 0, 0, 0, d.alpha, 0, 0, -1)
+        }
+        if k == 2 {
+            text_op(d.x, d.y, d.text, d.rgb, d.font)
+        } else if k == 3 {
+            text_op(d.x, d.y, frame_str(metrics.decimal(d.value)), d.rgb, d.font)
+        } else if k == 4 {
+            lower_wrap(d)
+        } else if k == 9 {
+            frame_op(9, d.x, d.y, d.w, 0, d.rgb, 0, 255, d.font, 0, d.text)
+        } else {
+            let si = if d.text != 0 { d.text } else { -1 }
+            frame_op(k, d.x, d.y, d.w, d.h, d.rgb, d.radius, d.alpha, d.font, d.value, si)
+        }
+        if is_text && d.alpha < 255 {
+            frame_op(8, 0, 0, 0, 0, 0, 0, 0, 0, 0, -1)
+        }
+    }
+    frame_head[0] = FRAME_MAGIC
+    frame_head[1] = FRAME_VERSION
+    frame_head[2] = FRAME_STRIDE
+    frame_head[3] = frame_n
+    frame_head[4] = frame_ns
+    frame_head[5] = frame_np
+    replay.present(frame_head, frame_ops, ops.texts, frame_path)
+}

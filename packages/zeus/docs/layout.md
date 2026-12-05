@@ -175,8 +175,11 @@ The layout core has no host dependency beyond a text measurer:
 | `std/zeuscore/arena.loam` | signals, dirty bits, frame clock, pointer model |
 | `std/zeuscore/metrics.loam` | text measurement and its cache |
 | `std/zeuscore/layout.loam` | measure, flex / grid / absolute layout, targeted-frame box diff, floating placement |
-| `std/zeuscore/scene.loam` | the draw list (`Draw` records), culling, floaters, present |
-| `std/widgetpaint.loam` | the element layer's painters for button, progress, slider, toggle, check and input |
+| `std/zeuscore/scene.loam` | the paint walk: node order, culling, transforms, floaters |
+| `std/zeuscore/ops.loam` | the draw-op list (`Draw` records), its text table and the primitives that paint emits |
+| `std/zeuscore/render.loam` | box chrome and labels: shadow, fill, border, hover, press, pulse, indicator, scroll bar |
+| `std/zeuscore/frame.loam` | `present`: the draw list lowered into the host frame buffer |
+| `std/widgetpaint.loam` | the element layer's painters for button, progress, slider, toggle, check, input, svg and image |
 | `std/zeuscore/input.loam` | hit-testing, hover, wheel / drag routing |
 | `std/zeuscore/style.loam` | `Style`, `Float`, enums |
 | `std/zeuscore/platform.loam` | the seam: text metrics, insets, clipboard, timers |

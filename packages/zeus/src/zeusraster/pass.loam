@@ -1,12 +1,12 @@
 // pass — the software raster pass: the scene's draw list, rasterized in Loam
 // into the one framebuffer `raster.loam` owns, then handed to a host through
-// `plat_blit`. It reads `scene.draws` and nothing else of the engine, so the
+// `plat_blit`. It reads `ops.draws` and nothing else of the engine, so the
 // core never imports it: apps that replay the list through their host pay
 // nothing for it. Reached through `zeus:zeusraster`.
 
 import "../zeuscore/arena.loam"
 import "../zeuscore/platform.loam"
-import "../zeuscore/scene.loam"
+import "../zeuscore/ops.loam"
 import "atlas.loam"
 import "image.loam"
 import "raster.loam"
@@ -170,7 +170,7 @@ fn rs_text_dev(xd: int, yd: int, logical: int, alpha: int, text: &string, s: int
 }
 
 fn rs_text(d: Draw, s: int) {
-    rs_text_dev(d.x * s, d.y * s, d.font, d.alpha, scene.texts[d.text], s, d.kind)
+    rs_text_dev(d.x * s, d.y * s, d.font, d.alpha, ops.texts[d.text], s, d.kind)
 }
 
 fn rs_int_str(v: int) -> string {
@@ -246,7 +246,7 @@ fn rs_text_wrap(d: Draw, s: int) {
     }
     let px = logical * s
     let max_w = d.w * s
-    let text = &scene.texts[d.text]
+    let text = &ops.texts[d.text]
     while rw_start.len > 0 {
         pop(rw_start)
         pop(rw_end)
@@ -544,9 +544,9 @@ fn rasterize(scale: int, br: int, bg: int, bb: int) -> int {
     raster.raster_clear(br, bg, bb)
     rs_drawn = 0
     rs_rounded_clips = 0
-    let n = scene.draws.len
+    let n = ops.draws.len
     for i in 0..n {
-        let d = scene.draws[i]
+        let d = ops.draws[i]
         rs_split(d.rgb)
         if d.kind == 0 {
             raster.raster_round_rect(
@@ -577,7 +577,7 @@ fn rasterize(scale: int, br: int, bg: int, bb: int) -> int {
         } else if d.kind == 5 {
             // SVG: parsed and rasterized here, in Loam, from the markup the op
             // carries — no host SVG reader, no NSBezierPath, no CGPath.
-            let added = svg.svg_add(scene.texts[d.text], d.x * s, d.y * s, d.w * s, d.h * s, d.rgb, d.alpha)
+            let added = svg.svg_add(ops.texts[d.text], d.x * s, d.y * s, d.w * s, d.h * s, d.rgb, d.alpha)
             if added >= 0 {
                 rs_drawn = rs_drawn + 1
             } else {
@@ -672,7 +672,7 @@ fn rasterize(scale: int, br: int, bg: int, bb: int) -> int {
             rs_apply_clip()
             rs_drawn = rs_drawn + 1
         } else if d.kind == 10 {
-            let slot = rs_image_slot(scene.texts[d.text])
+            let slot = rs_image_slot(ops.texts[d.text])
             if slot >= 0 {
                 image.img_blit(slot, d.x * s, d.y * s, d.alpha)
                 rs_drawn = rs_drawn + 1
