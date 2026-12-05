@@ -1138,7 +1138,7 @@ fn href_under_pointer() -> int {
     let n = nodes.tree.len
     for i in 1..n {
         let id = n - i
-        if nodes.ui[id].href.len == 0 {
+        if nodes.tree[id].href.len == 0 {
             continue
         }
         if arena.ptr_in(id) == 0 {
@@ -1161,10 +1161,10 @@ fn note_href_hover() {
         href_hot = ""
         return
     }
-    if nodes.ui[id].href == href_hot {
+    if nodes.tree[id].href == href_hot {
         return
     }
-    let href = "{{nodes.ui[id].href}}"
+    let href = "{{nodes.tree[id].href}}"
     href_hot = "{{href}}"
     href_preload(href)
 }

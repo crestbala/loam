@@ -65,6 +65,8 @@ struct TreeRec {
     /** *Declarative `show` prop result (0 hidden / 1 visible); consulted when */
     /** *no `show_sig` is bound. Signal shows (`show` / `show_eq` / `If`) win. */
     show_on: u8,
+    /** *Where this node links to, for the markup a page shows before its wasm. */
+    href: string,
 }
 
 /** *Layout inputs: sizing, padding, border width, flow direction, alignment, */
@@ -233,6 +235,10 @@ struct LookRec {
     /** *1 when the element layer paints this node's body (`widget_paint`), so the */
     /** *core paint walk asks it only for those nodes. */
     own_paint: u8,
+    /** *1 when the node carries its own caret or accent, so no focus ring is drawn. */
+    no_ring: u8,
+    /** *1 for a spinning bar that sweeps a segment instead of rotating (progress). */
+    sweep: u8,
     /** *Elevation 0..4. `elev_c` holds the shadow color's role sentinel so the */
     /** *paint pass resolves it per appearance (like every other role). */
     elev: u8,
@@ -344,8 +350,6 @@ struct AnimRec {
 /** *interaction flags. */
 struct UiRec {
     a11y_label: string,
-    /** *Where this node links to, for the markup a page shows before its wasm. */
-    href: string,
     a11y_role: string,
     bind_sig: int,
     click_sig: int,
@@ -397,7 +401,7 @@ fn blank_tree() -> TreeRec {
         kids: []int {}, frag: []int {}, parent: 0, node_id: 0, kind: 0, frag_of: 0,
         dirty: 0, show_sig: 0, show_val: 0, show_mode: 0, show_on: 1, exiting: 0,
         bnd: 0, scheme: 0, dens_sid: 0, list_fn: 0, list_gen: 0, list_mode: 0,
-        list_lo: 0, list_hi: 0, list_n: 0, row_h: 0, fc_none: 0,
+        list_lo: 0, list_hi: 0, list_n: 0, row_h: 0, fc_none: 0, href: "",
     }
 }
 
@@ -434,7 +438,7 @@ fn blank_look() -> LookRec {
         bg: -1, bg2: -1, fg: -1, border_c: -1, radius: 0, rad_tl: 65535, rad_tr: 65535,
         rad_br: 65535, rad_bl: 65535, bd_t: 0, bd_r: 0, bd_b: 0, bd_l: 0,
         bd_between: 0, elev: 0, elev_c: -1, lift: 0, opacity: 100, text: "", font: 0,
-        text_rot: 0, t_align: 0, ellipsis: 0, pulse: 0, spin: 0, own_paint: 0, spin_ms: 900,
+        text_rot: 0, t_align: 0, ellipsis: 0, pulse: 0, spin: 0, own_paint: 0, no_ring: 0, sweep: 0, spin_ms: 900,
         cursor: "",
     }
 }
@@ -461,7 +465,7 @@ fn blank_ui() -> UiRec {
         click2_set: 0, click2_mode: 0, hover_sig: 0, key_ctx: 0, edit_slot: -1,
         edit_sig: 0, click_fn: 0, restyle_fn: 0, down_fn: 0, up_fn: 0, kdown_fn: 0,
         kup_fn: 0, kpress_fn: 0, bind_fn: 0, focusable: 0, capture_text: 0,
-        disabled: 0, loading: 0, invalid: 0, a11y_label: "", href: "", a11y_role: "",
+        disabled: 0, loading: 0, invalid: 0, a11y_label: "", a11y_role: "",
         a11y_state: 0, ptr_pass: 0, ui_size: 1, ui_look: 1,
     }
 }

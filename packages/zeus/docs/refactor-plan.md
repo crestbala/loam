@@ -416,6 +416,14 @@ them.
 **Exit:** the draw goldens match. The core paint walk is under ~400 lines. The
 patch and splice code is deleted, or kept only if benchmarks prove it.
 
+**Done (2026-12-05): Phase 3 exit.** The walk is 404 lines and has no kind
+tests. The overlay (kind 9), scroller (11) and label (3) painters moved to
+`widgetpaint.loam`, which returns 2 for a node it painted with its children. The
+focus ring reads `look.no_ring` (set on inputs), progress spin reads `look.sweep`,
+and the scroller root flag `root_floaters_inline` replaces the root kind test.
+The frame tick `step` moved to `zeus.loam` as `frame_step`. Goldens 59/59,
+`nob test zeus_` 454/454.
+
 **Done (2026-12-05): retained ops removed, by measurement.** Benchmark: a
 2,000-row `Each` with a button per row inside a `Scroll`, shipped `-O1` flags,
 no headless env, 300 frames per path, `std:async.now_ms`:
@@ -651,10 +659,10 @@ Next, each its own change:
 
 | Metric | Today | Target |
 |---|---|---|
-| Core engine lines (`zeuscore` minus extras) | ~16k | ≤ 6k |
-| Fields per node record | 176 in one struct | ≤ 30 per table, 6 tables |
+| Core engine lines (`zeuscore` minus extras) | ~16k | ≤ 6k (16.4k now; the extras are 6.1k) |
+| Fields per node record | 176 in one struct | ≤ 30 per table (8 tables; 30 max, checked by count) |
 | Paths that hit-test | 1 (done) | 1 |
-| Kind branches in core paint | ~10 | 0 |
+| Kind branches in core paint | ~10 | 0 (done) |
 | Draw ops for a 2000-row list frame | ~50 (done) | ≤ 60 |
 | Full layouts per scroll frame | 0 (done) | 0 |
 | Public API removed | — | none |

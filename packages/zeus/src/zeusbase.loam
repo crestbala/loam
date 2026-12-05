@@ -646,7 +646,7 @@ fn raw_box() -> Node {
     return node_handle(arena.alloc_node(1))
 }
 fn raw_label(text: string) -> Node {
-    let id = arena.alloc_node(3)
+    let id = own_painted(arena.alloc_node(3))
     nodes.look[id].text = text
     return node_handle(id)
 }
@@ -665,7 +665,9 @@ fn raw_spacer() -> Node {
     return node_handle(arena.alloc_node(5))
 }
 fn raw_progress() -> Node {
-    return node_handle(own_painted(arena.alloc_node(6)))
+    let id = own_painted(arena.alloc_node(6))
+    nodes.look[id].sweep = 1
+    return node_handle(id)
 }
 fn raw_slider() -> Node {
     return node_handle(own_painted(arena.alloc_node(13)))
@@ -679,7 +681,7 @@ fn raw_check(markup: string) -> Node {
     return node_handle(id)
 }
 fn raw_overlay() -> Node {
-    let id = arena.alloc_node(9)
+    let id = own_painted(arena.alloc_node(9))
     nodes.pin[id].pos = 1
     nodes.anim[id].enter_fade = 1
     arena.mark_chrome()
@@ -687,13 +689,14 @@ fn raw_overlay() -> Node {
 }
 fn raw_input(placeholder: string) -> Node {
     let id = own_painted(arena.alloc_node(10))
+    nodes.look[id].no_ring = 1
     nodes.look[id].text = placeholder
     nodes.ui[id].focusable = 1
     nodes.ui[id].capture_text = 1
     return node_handle(id)
 }
 fn raw_scroll() -> Node {
-    let id = arena.alloc_node(11)
+    let id = own_painted(arena.alloc_node(11))
     nodes.lay[id].dir = 1
     nodes.lay[id].overflow = 2
     return node_handle(id)
@@ -3256,7 +3259,7 @@ fn install_behaviour(
         node_effect(node, || { apply_str(node_id, SET.A11yLabel, l()) })
     }
     if href.len > 0 {
-        nodes.ui[node_id].href = href
+        nodes.tree[node_id].href = href
     }
     if on_hover.tag == OptionTag.Some {
         let h = on_hover.val
