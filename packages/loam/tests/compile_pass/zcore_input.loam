@@ -1,5 +1,6 @@
-// zcore: a press over a pressable box shows its press fill until the release;
-// a press off every box does nothing. No zeus import.
+// zcore: a press over a pressable box shows its press fill until the release; a
+// pointer over a hoverable box shows its hover fill; a press or a move off every
+// box does nothing. No zeus import.
 import "std:fmt"
 import "std:sys"
 import "zeus:zeuscore/zcore"
@@ -31,6 +32,7 @@ fn main() {
     let card = zcore.box(root, 1, 4, 10, 0xf5f5f5)
     zcore.text(card, "press me", 0x202020, 14)
     zcore.press_fill(card, 0xd6e9ff)
+    zcore.hover_fill(card, 0xeaeaea)
     zcore.frame()
     must(fill_count(0xf5f5f5) == 1, "the card rests on its fill")
 
@@ -43,7 +45,16 @@ fn main() {
 
     zcore.release()
     zcore.frame()
-    must(fill_count(0xf5f5f5) == 1, "the release restores the rest fill")
+    must(fill_count(0xeaeaea) == 1, "the release leaves the pointer over the card: its hover fill")
+    must(zcore.move(190, 90) == root, "a move off the card lands on the root, not the card")
+    zcore.frame()
+    must(fill_count(0xf5f5f5) == 1, "a move off the card restores the rest fill")
+    must(zcore.move(cx, cy) == card, "a move onto the card returns the card")
+    zcore.frame()
+    must(fill_count(0xeaeaea) == 1, "the card shows its hover fill")
+    must(zcore.move(190, 90) == root, "and leaving the card restores its rest fill")
+    zcore.frame()
+    must(fill_count(0xf5f5f5) == 1, "the rest fill is back after leaving")
     must(zcore.press(190, 90) == 0, "a press off the card does nothing")
     fmt.println("zcore input ok")
 }

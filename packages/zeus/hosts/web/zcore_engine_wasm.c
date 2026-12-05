@@ -8,6 +8,7 @@
 
 int32_t loam_zcore_engine_wasm_paint(void);
 int32_t loam_zcore_engine_press(int32_t x, int32_t y);
+int32_t loam_zcore_engine_move(int32_t x, int32_t y);
 void loam_zcore_engine_release(void);
 
 /* The shared buffers wasm.c reads through; empty, so each reads as no bytes. */
@@ -38,8 +39,8 @@ void loam_zeus_engine_marked_commit(int32_t n) { (void)n; }
 void loam_zeus_engine_mouseup(void) { loam_zcore_engine_release(); }
 void loam_zeus_engine_picked_commit(int32_t n, int32_t w, int32_t h) { (void)n; (void)w; (void)h; }
 int32_t loam_zeus_engine_pointer_move(int32_t x, int32_t y, int32_t dx, int32_t dy) {
-    (void)x; (void)y; (void)dx; (void)dy;
-    return 0;
+    (void)dx; (void)dy;
+    return loam_zcore_engine_move(x, y);
 }
 int32_t loam_zeus_engine_scroll(int32_t x, int32_t y, int32_t dx, int32_t dy) {
     (void)x; (void)y; (void)dx; (void)dy;
