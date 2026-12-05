@@ -484,6 +484,50 @@ Move each concern behind a small interface the core never calls:
 **Exit:** each extra is one file with a short header comment naming its hooks.
 Deleting an extra's import removes the feature and nothing else.
 
+**Status (2026-12-05): Phase 4 is partly done.** Checked items landed in this
+PR; unchecked items are open and say why.
+
+- [x] **One file per extra.** `arena.loam` is the core state. The extras are
+  `theme.loam`, `lists.loam` (keyed lists and virtual rows), `signals.loam`,
+  `anim.loam`, `scroll.loam`, `focus.loam` (keyboard focus and interaction
+  state), `edit.loam` (text input slots and style rows), `tree.loam` (the top
+  layer: teardown, boundaries, exit transitions, chrome sync) and `a11y.loam`
+  (the accessibility mirror, moved out of `zeus.loam`). `devtools.loam` already
+  existed.
+- [x] **Each extra's header names its hooks** (the first lines of each file).
+- [x] **Acyclic layers, checked by the compiler.** Order, bottom to top: core,
+  theme, lists, signals, anim, scroll, focus, edit, tree. `a11y` sits above
+  `nodes`, `arena` and `focus`. A call from a lower layer to a higher one is an
+  import cycle, which Loam rejects, so none exist.
+- [x] **Back-edges are hooks.** `tree.install_hooks` wires the lower layers once,
+  from a global initializer in `zeus.loam`: the `track` hooks (scope disposer,
+  trap guard, memo stale count), `lists.guarded_invoke`, and `anim_ensure`.
+  `arena.ensure` keeps only the start-up of the node pool and signal table.
+- [x] **Removed from the frozen surface, deliberately:** `zeus.a11y_build`,
+  `a11y_control`, `a11y_num`, `a11y_push`, `a11y_redundant`, `a11y_state_bits`.
+  They were internal helpers of the accessibility mirror that the freeze list
+  picked up by accident. Nothing outside `zeus.loam` called them. The hosts
+  still use `zeus.engine_a11y_*`, which stay.
+- [x] Goldens 59/59, `nob test zeus_` 454/454 after the split. `api_freeze`,
+  `arena_lint`, `design_lint` and `one_surface` are green.
+- [ ] **Deleting an extra's import removes the feature and nothing else: not
+  met.** The core files still reference the extras, at the call-site count shown
+  (counted with a script over the source):
+  - `input.loam` (pointer): scroll 83, tree 16, signals 14, focus 9, anim 5, edit 5
+  - `render.loam` (box chrome): theme 15, scroll 15, anim 4
+  - `scene.loam` (paint walk): anim 8, theme 4, scroll 2, focus 1
+  - `layout.loam`: edit 2, scroll 1
+  - `keymap.loam`: focus 2, signals 1; `memory.loam`: signals 1
+  Closing this means the pointer dispatches wheel, drag, focus and key events
+  to handlers the extras register, and the paint walk reads resolved colour and
+  motion fields the extras write, instead of calling them. That changes how
+  input is routed, so it is a separate change.
+- [ ] **devtools reads everything, writes nothing: not met.** The memory
+  counters (`mem_*`) are still in the core `arena` file, and `mem_sample` writes
+  peak values from layout.
+- [ ] **Text editing engine:** `edit.loam` holds the slots and style rows only.
+  The edit buffer is `runtime.loam`, which is outside the extras layer.
+
 ### Phase 5: portability
 
 - `zcore` builds on its own: a test program declares a tree and reads render

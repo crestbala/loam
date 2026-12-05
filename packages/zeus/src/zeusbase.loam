@@ -21,6 +21,14 @@ import "zeuscore/logs.loam"
 import "zeuscore/platform.loam"
 import "zeuscore/runtime.loam"
 import "zeuscore/arena.loam"
+import "zeuscore/anim.loam"
+import "zeuscore/edit.loam"
+import "zeuscore/focus.loam"
+import "zeuscore/lists.loam"
+import "zeuscore/scroll.loam"
+import "zeuscore/signals.loam"
+import "zeuscore/theme.loam"
+import "zeuscore/tree.loam"
 import "zeuscore/keymap.loam"
 import "zeuscore/nodes.loam"
 import "zeuscore/layout.loam"
@@ -59,7 +67,7 @@ fn signal<T>(value: T) -> Signal<T> {
     // The alloc hook filed this cell under the host rebuild scope; hand it to the
     // `scope` whose body is running if there is one, so a re-run frees it with
     // everything else the body created. One record, one owner, always.
-    arena.record_sig(arena.owner_now(), id)
+    signals.record_sig(signals.owner_now(), id)
     return Signal { id: id }
 }
 
@@ -69,9 +77,9 @@ fn signal<T>(value: T) -> Signal<T> {
 /** *freed with it, leaving the global pointing at a recycled cell. */
 fn global_signal<T>(value: T) -> Signal<T> {
     arena.ensure()
-    let previous = arena.scope_begin(0)
+    let previous = signals.scope_begin(0)
     let id = __sig_push(value)
-    arena.scope_end(previous)
+    signals.scope_end(previous)
     return Signal { id: id }
 }
 
@@ -169,25 +177,25 @@ fn untrack(body: fn()) {
 /** *so streaming lists do not leak handler envs. */
 fn intern_fn(h: fn()) -> int {
     let id = runtime.intern_fn(h)
-    arena.record_intern(id, arena.owner_now())
+    signals.record_intern(id, signals.owner_now())
     return id
 }
 
 fn intern_int(h: fn() -> int) -> int {
     let id = runtime.intern_int_fn(h)
-    arena.record_intern(id, arena.owner_now())
+    signals.record_intern(id, signals.owner_now())
     return id
 }
 
 fn intern_bool(h: fn() -> bool) -> int {
     let id = runtime.intern_bool_fn(h)
-    arena.record_intern(id, arena.owner_now())
+    signals.record_intern(id, signals.owner_now())
     return id
 }
 
 fn intern_str(h: fn() -> string) -> int {
     let id = runtime.intern_str_fn(h)
-    arena.record_intern(id, arena.owner_now())
+    signals.record_intern(id, signals.owner_now())
     return id
 }
 
@@ -334,9 +342,9 @@ let mut ui_hooks_set: int = 0
 
 fn ui_push(id: int) {
     if ui_hooks_set == 0 {
-        // The engine unwinds this stack after a trap it caught (`arena.invoke_on`).
+        // The engine unwinds this stack after a trap it caught (`tree.invoke_on`).
         ui_hooks_set = 1
-        arena.set_ui_hooks(fn() -> int { return ui_parents.len }, fn(d: int) { ui_trim(d) })
+        tree.set_ui_hooks(fn() -> int { return ui_parents.len }, fn(d: int) { ui_trim(d) })
     }
     push(ui_parents, id)
 }
@@ -491,7 +499,7 @@ fn effect_eid(body: fn()) -> int {
 fn batch(body: fn()) {
     track.batch_begin()
     body()
-    arena.batch_end()
+    signals.batch_end()
 }
 
 /** *Run `body` in a nested computation scope: it runs now and re-runs whenever a */
@@ -553,10 +561,10 @@ fn computed<T>(calc: fn() -> T) -> Signal<T> {
     arena.ensure()
     // The owner that will dispose this memo: the innermost live `scope`, else the
     // host rebuild scope, else 0 (process-lifetime).
-    let owner = arena.owner_now()
+    let owner = signals.owner_now()
     // The output is reserved unbound: `T` may be a struct or a list with no
     // nameable default, and the first pull is what binds it.
-    let out_id = arena.sig_alloc()
+    let out_id = signals.sig_alloc()
     // The interned thunk owns `calc` (its env holds it) and frees it with the
     // memo row. The cell builtins take a plain id, so no generic `signal` /
     // `get` is instantiated at a closure type.
@@ -566,8 +574,8 @@ fn computed<T>(calc: fn() -> T) -> Signal<T> {
     })
     // The runtime alloc hooks filed the cell under the host rebuild scope; hand
     // it to the scope that owns the memo row instead.
-    arena.record_sig(owner, out_id)
-    arena.record_intern(fn_id, owner)
+    signals.record_sig(owner, out_id)
+    signals.record_intern(fn_id, owner)
     let effect_id = track.alloc_memo(fn_id, effect_owner())
     track.set_rank(effect_id, 1 + track.current_rank())
     track.mark_memo(out_id, effect_id)
@@ -713,7 +721,7 @@ fn raw_hover(node: Node, sig: Signal<int>) -> Node {
 
 /** *Text currently in an input (typed buffer, else placeholder). */
 fn input_value(node: Node) -> string {
-    return arena.input_shown(node.id)
+    return edit.input_shown(node.id)
 }
 
 /** *Replace the typed buffer for `node`. No-op if it is not an input. */
@@ -849,7 +857,7 @@ fn parent_of(node: Node) -> Node {
 /** *`parent` for chaining. */
 fn insert_child(parent: Node, node: Node, index: int) -> Node {
     arena.ensure()
-    arena.child_insert(parent.id, node.id, index)
+    tree.child_insert(parent.id, node.id, index)
     return parent
 }
 
@@ -861,7 +869,7 @@ fn remove_child(parent: Node, node: Node) -> Node {
         if node.id > 0 {
             if node.id < nodes.tree.len {
                 if nodes.tree[node.id].parent == parent.id {
-                    arena.child_detach(node.id)
+                    tree.child_detach(node.id)
                 }
             }
         }
@@ -873,7 +881,7 @@ fn remove_child(parent: Node, node: Node) -> Node {
 /** *Reorder without rebuilding: ids, focus, and per-row state survive. */
 fn move_child(parent: Node, node: Node, index: int) -> Node {
     arena.ensure()
-    arena.child_move(parent.id, node.id, index)
+    tree.child_move(parent.id, node.id, index)
     return parent
 }
 
@@ -1333,11 +1341,11 @@ fn bind(label: Node, sig: Signal<int>) -> Node {
        (a switch's tween, a scroll offset) the bind is paint-only. */
     let k = int(nodes.tree[label.id].kind)
     if k == 3 || k == 4 || k == 10 {
-        arena.mark_sig_layout_node(sig.id, label.id)
+        signals.mark_sig_layout_node(sig.id, label.id)
     }
     // The chrome pass reads a bind (a switch's tween) with no effect in between,
     // so index it: a write marks the bound node, not the whole frame.
-    arena.bind_chrome(sig.id, label.id)
+    signals.bind_chrome(sig.id, label.id)
     arena.mark_chrome()
     return label
 }
@@ -1363,7 +1371,7 @@ fn on_click(node: Node, handler: fn()) -> Node {
 fn show(node: Node, sig: Signal<int>) -> Node {
     nodes.tree[node.id].show_sig = sig.id
     nodes.tree[node.id].show_mode = 0
-    arena.mark_sig_layout_node(sig.id, node.id)
+    signals.mark_sig_layout_node(sig.id, node.id)
     arena.mark_chrome()
     return node
 }
@@ -1371,7 +1379,7 @@ fn show_eq(node: Node, sig: Signal<int>, value: int) -> Node {
     nodes.tree[node.id].show_sig = sig.id
     nodes.tree[node.id].show_mode = 1
     nodes.tree[node.id].show_val = value
-    arena.mark_sig_layout_node(sig.id, node.id)
+    signals.mark_sig_layout_node(sig.id, node.id)
     arena.mark_chrome()
     return node
 }
@@ -1379,7 +1387,7 @@ fn show_ne(node: Node, sig: Signal<int>, value: int) -> Node {
     nodes.tree[node.id].show_sig = sig.id
     nodes.tree[node.id].show_mode = 2
     nodes.tree[node.id].show_val = value
-    arena.mark_sig_layout_node(sig.id, node.id)
+    signals.mark_sig_layout_node(sig.id, node.id)
     arena.mark_chrome()
     return node
 }
@@ -1556,7 +1564,7 @@ fn hover(node: Node, sig: Signal<int>) -> Node {
 }
 
 fn pulse(node: Node) -> Node {
-    arena.note_pulse(node.id)
+    anim.note_pulse(node.id)
     return node
 }
 
@@ -1602,19 +1610,19 @@ fn hover_off(node: Node) -> Node {
 /** *fades out over `ms` — pinned where it was, inert — before it is freed. Its */
 /** *siblings take its place at once. Put it on the row / arm root. */
 fn exit_fade(node: Node, ms: int = 100) -> Node {
-    arena.set_exit(node.id, 1, 0, ms)
+    tree.set_exit(node.id, 1, 0, ms)
     return node
 }
 
 /** *Exit transition: fade out while sliding `dy` dp (down when positive). */
 fn exit_slide(node: Node, dy: int = 8, ms: int = 120) -> Node {
-    arena.set_exit(node.id, 2, dy, ms)
+    tree.set_exit(node.id, 2, dy, ms)
     return node
 }
 
 /** *Exit transition: fade out while scaling to `to` percent. */
 fn exit_scale(node: Node, to: int = 95, ms: int = 100) -> Node {
-    arena.set_exit(node.id, 3, to, ms)
+    tree.set_exit(node.id, 3, to, ms)
     return node
 }
 
@@ -1674,9 +1682,9 @@ fn enter_reveal(node: Node) -> Node {
 /** *sets this; `disabled` is for plain nodes and reactive overrides.) */
 fn disabled(node: Node, on: bool) -> Node {
     if on {
-        arena.set_disabled(node.id, 1)
+        focus.set_disabled(node.id, 1)
     } else {
-        arena.set_disabled(node.id, 0)
+        focus.set_disabled(node.id, 0)
     }
     return node
 }
@@ -1684,9 +1692,9 @@ fn disabled(node: Node, on: bool) -> Node {
 /** *Loading: dimmed and non-interactive while work is in flight. */
 fn loading(node: Node, on: bool) -> Node {
     if on {
-        arena.set_loading(node.id, 1)
+        focus.set_loading(node.id, 1)
     } else {
-        arena.set_loading(node.id, 0)
+        focus.set_loading(node.id, 0)
     }
     return node
 }
@@ -1694,33 +1702,33 @@ fn loading(node: Node, on: bool) -> Node {
 /** *Invalid: validation failed (paint chrome reads the shared overlay). */
 fn invalid(node: Node, on: bool) -> Node {
     if on {
-        arena.set_invalid(node.id, 1)
+        focus.set_invalid(node.id, 1)
     } else {
-        arena.set_invalid(node.id, 0)
+        focus.set_invalid(node.id, 0)
     }
     return node
 }
 
 fn state_disabled(node: Node) -> bool {
-    return arena.state_disabled_of(node.id) != 0
+    return focus.state_disabled_of(node.id) != 0
 }
 fn state_loading(node: Node) -> bool {
-    return arena.state_loading_of(node.id) != 0
+    return focus.state_loading_of(node.id) != 0
 }
 fn state_invalid(node: Node) -> bool {
-    return arena.state_invalid_of(node.id) != 0
+    return focus.state_invalid_of(node.id) != 0
 }
 fn state_hovered(node: Node) -> bool {
-    return arena.state_hovered_of(node.id) != 0
+    return focus.state_hovered_of(node.id) != 0
 }
 fn state_pressed(node: Node) -> bool {
-    return arena.state_pressed_of(node.id) != 0
+    return focus.state_pressed_of(node.id) != 0
 }
 fn state_focus_visible(node: Node) -> bool {
-    return arena.state_focus_visible_of(node.id) != 0
+    return focus.state_focus_visible_of(node.id) != 0
 }
 fn state_selected(node: Node) -> bool {
-    return arena.state_selected_of(node.id) != 0
+    return focus.state_selected_of(node.id) != 0
 }
 
 // --- paint-only motion -----------------------------------------------------
@@ -1733,37 +1741,37 @@ fn state_selected(node: Node) -> bool {
 
 /** *Animate `node`'s scale to `to` percent (100 = identity) over `ms`. */
 fn animate_scale(node: Node, to: int, ms: int, ease: int = 1) -> Node {
-    arena.anim_scale(node.id, to, ms, ease)
+    anim.anim_scale(node.id, to, ms, ease)
     return node
 }
 
 /** *Animate a horizontal paint translation (dp). */
 fn animate_x(node: Node, to: int, ms: int, ease: int = 1) -> Node {
-    arena.anim_translate_x(node.id, to, ms, ease)
+    anim.anim_translate_x(node.id, to, ms, ease)
     return node
 }
 
 /** *Animate a vertical paint translation (dp). */
 fn animate_y(node: Node, to: int, ms: int, ease: int = 1) -> Node {
-    arena.anim_translate_y(node.id, to, ms, ease)
+    anim.anim_translate_y(node.id, to, ms, ease)
     return node
 }
 
 /** *Animate a clockwise rotation in degrees about the node's centre. */
 fn animate_rotate(node: Node, to: int, ms: int, ease: int = 1) -> Node {
-    arena.anim_rotate(node.id, to, ms, ease)
+    anim.anim_rotate(node.id, to, ms, ease)
     return node
 }
 
 /** *Animate node opacity 0..100. */
 fn animate_opacity(node: Node, to: int, ms: int, ease: int = 1) -> Node {
-    arena.anim_opacity(node.id, to, ms, ease)
+    anim.anim_opacity(node.id, to, ms, ease)
     return node
 }
 
 /** *Animate the corner radius in dp. */
 fn animate_radius(node: Node, to: int, ms: int) -> Node {
-    arena.anim_radius(node.id, to, ms)
+    anim.anim_radius(node.id, to, ms)
     return node
 }
 
@@ -1771,7 +1779,7 @@ fn animate_radius(node: Node, to: int, ms: int) -> Node {
 /** *it from the frame clock, so it keeps a frame live while visible and stays */
 /** *deterministic on the first frame. Reduced motion settles it static. */
 fn spin(node: Node, period: int) -> Node {
-    arena.note_spin(node.id, period)
+    anim.note_spin(node.id, period)
     return node
 }
 
@@ -1795,12 +1803,12 @@ fn motion_spin(node: Node) -> int {
     if per <= 0 {
         return 0
     }
-    return (arena.now_ms % per) * 360 / per
+    return (anim.now_ms % per) * 360 / per
 }
 /** *A slider thumb's offset along its track, in dp. */
 fn motion_thumb(node: Node) -> int {
     let id = node.id
-    return arena.slider_x(id, geometry.max2(nodes.box[id].w - arena.slider_knob(id), 0))
+    return anim.slider_x(id, geometry.max2(nodes.box[id].w - anim.slider_knob(id), 0))
 }
 fn motion_opacity(node: Node) -> int {
     return int(nodes.look[node.id].opacity)
@@ -1904,7 +1912,7 @@ fn theme(slot: int, light: int, dark: int) {
     if slot < 0 {
         return
     }
-    arena.theme_grow(slot)
+    theme.theme_grow(slot)
     if slot < arena.theme_l.len {
         arena.theme_l[slot] = light
         arena.theme_d[slot] = dark
@@ -2042,16 +2050,16 @@ fn apply_int_px(node_id: int, setter: int, v: int) {
 }
 
 fn apply_layout_anims() {
-    let n = arena.layout_anim_len()
+    let n = anim.layout_anim_len()
     let mut i = 0
     while i < n {
-        let a = arena.layout_anim_get(i)
+        let a = anim.layout_anim_get(i)
         if a.live != 0 {
             apply_int_px(a.node_id, a.setter, a.current_value)
         }
         i = i + 1
     }
-    arena.layout_anim_reap()
+    anim.layout_anim_reap()
     arena.mark_layout()
 }
 
@@ -2071,7 +2079,7 @@ fn touched(id: int, layout: int) {
     if track.current_eid() == 0 {
         return
     }
-    arena.note_prop_write(id, layout)
+    signals.note_prop_write(id, layout)
 }
 
 fn apply_int(node_id: int, setter: int, v: int) {
@@ -2085,11 +2093,11 @@ fn apply_int(node_id: int, setter: int, v: int) {
 /** *`style` prop writes through here, since an `Option` key already says */
 /** *whether it was set, so `marginLeft = -16` is a bleed, not a skip. */
 fn apply_int_value(node_id: int, setter: int, v: int) {
-    if arena.anim_bind_on() != 0 {
+    if anim.anim_bind_on() != 0 {
         if setter_tweens_layout(setter) {
             let from = layout_read(node_id, setter)
             let to = layout_target_px(setter, v)
-            if arena.layout_anim_push(node_id, setter, from, to) != 0 {
+            if anim.layout_anim_push(node_id, setter, from, to) != 0 {
                 return
             }
         }
@@ -2377,11 +2385,11 @@ fn apply_int_value(node_id: int, setter: int, v: int) {
     }
     apply_depth = apply_depth - 1
     // Report the write so the frame marks this node (a paint-only property) or
-    // layout, instead of the whole surface. See `arena.note_prop_write`.
+    // layout, instead of the whole surface. See `signals.note_prop_write`.
     if setter_is_paint_only(setter) {
-        arena.note_prop_write(node_id, 0)
+        signals.note_prop_write(node_id, 0)
     } else {
-        arena.note_prop_write(node_id, 1)
+        signals.note_prop_write(node_id, 1)
     }
 }
 
@@ -2439,18 +2447,18 @@ fn apply_str(node_id: int, setter: int, v: string) {
                 return
             }
             nodes.look[node_id].text = v
-            arena.note_prop_write(node_id, 1)
+            signals.note_prop_write(node_id, 1)
             break
             // The semantic tree is re-dumped when layout ran (`engine_layout_gen`),
             // so a label or role reports as a layout write: its boundary re-solves
             // and the mirror sees the change.
         case SET.A11yLabel:
             nodes.ui[node_id].a11y_label = v
-            arena.note_prop_write(node_id, 1)
+            signals.note_prop_write(node_id, 1)
             break
         case SET.A11yRole:
             nodes.ui[node_id].a11y_role = v
-            arena.note_prop_write(node_id, 1)
+            signals.note_prop_write(node_id, 1)
             break
             // Read under the pointer, never painted: nothing to mark.
         case SET.Cursor:
@@ -2848,16 +2856,16 @@ fn current_slot() -> int {
 /** *Open a `View` frame. Emitted by the compiler; not called by hand. */
 fn __view_begin() -> int {
     arena.ensure()
-    let token = arena.own_begin()
+    let token = signals.own_begin()
     push(vf_token, token)
-    push(vf_prev_owner, arena.get_scope_node())
+    push(vf_prev_owner, signals.get_scope_node())
     push(vf_parent, current_slot())
     push(vf_log, track.log_begin())
     push(vf_mount_at, mount_fns.len)
     push(vf_ref_at, ref_q_cell.len)
     push(vf_root, 0)
     push(vf_roots, 0)
-    arena.set_scope_node(token)
+    signals.set_scope_node(token)
     return vf_token.len - 1
 }
 
@@ -2901,8 +2909,8 @@ fn __view_end(frame: int) -> Node {
     while mount_fns.len > start {
         pop(mount_fns)
     }
-    arena.set_scope_node(vf_prev_owner[top])
-    arena.own_end(vf_token[top], root)
+    signals.set_scope_node(vf_prev_owner[top])
+    signals.own_end(vf_token[top], root)
     track.log_end(vf_log[top], vf_parent[top], root)
     let slot_id = vf_parent[top]
     pop(vf_token)
@@ -3053,7 +3061,7 @@ fn node_effect(node: Node, body: fn()) {
     let eid = track.alloc(fid, node.id)
     track.run(eid)
     if track.dep_count(eid) == 0 {
-        arena.forget_intern(fid)
+        signals.forget_intern(fid)
         track.dispose_eid(eid)
     }
 }
@@ -3065,7 +3073,7 @@ fn set_focusable(id: int, on: int) {
         return
     }
     nodes.ui[id].focusable = u8(on)
-    arena.note_prop_write(id, 1)
+    signals.note_prop_write(id, 1)
 }
 
 /** *The behaviour props of `BoxProps` (focus, hover, press, entrance). */
@@ -3116,10 +3124,10 @@ fn install_mounted(
         })
     }
     if on_drag.tag == OptionTag.Some {
-        arena.hook_set(node_id, arena.HOOK_DRAG, intern_fn(on_drag.val))
+        signals.hook_set(node_id, arena.HOOK_DRAG, intern_fn(on_drag.val))
     }
     if on_context_menu.tag == OptionTag.Some {
-        arena.hook_set(node_id, arena.HOOK_CONTEXT, intern_fn(on_context_menu.val))
+        signals.hook_set(node_id, arena.HOOK_CONTEXT, intern_fn(on_context_menu.val))
     }
     if anchor.tag != OptionTag.Some &&
         autofocus.tag != OptionTag.Some &&
@@ -3143,7 +3151,7 @@ fn install_mounted(
         let when = autofocus.val
         node_effect(node, || {
             if ref_id(me) > 0 && when() {
-                arena.claim_focus(node_id)
+                focus.claim_focus(node_id)
             }
         })
     }
@@ -3152,9 +3160,9 @@ fn install_mounted(
         node_effect(node, || {
             if ref_id(me) > 0 {
                 if when() {
-                    arena.claim_trap(node_id)
+                    focus.claim_trap(node_id)
                 } else {
-                    arena.release_trap(node_id)
+                    focus.release_trap(node_id)
                 }
             }
         })
@@ -3163,7 +3171,7 @@ fn install_mounted(
         let when = secure.val
         node_effect(node, || {
             if ref_id(me) > 0 {
-                arena.secure_set(node_id, when())
+                signals.secure_set(node_id, when())
             }
         })
     }
@@ -3205,9 +3213,9 @@ fn install_behaviour(
             if r() {
                 set_focusable(node_id, 1)
                 if grab {
-                    arena.claim_focus(node_id)
+                    focus.claim_focus(node_id)
                 } else {
-                    arena.claim_roving_focus(node_id)
+                    focus.claim_roving_focus(node_id)
                 }
             } else {
                 set_focusable(node_id, 0)
@@ -3221,7 +3229,7 @@ fn install_behaviour(
             if int(nodes.ui[node_id].a11y_state) != st {
                 nodes.ui[node_id].a11y_state = u8(st)
                 // The semantic tree follows layout (see `apply_str`).
-                arena.note_prop_write(node_id, 1)
+                signals.note_prop_write(node_id, 1)
             }
         })
     }
@@ -3331,9 +3339,9 @@ fn screen_rect(r: Ref) -> Rect {
     if id <= 0 {
         return Rect {}
     }
-    let sy = arena.screen_scroll_of(id)
+    let sy = scroll.screen_scroll_of(id)
     return Rect {
-        x: nodes.box[id].x - arena.scroll_sx, y: nodes.box[id].y - sy,
+        x: nodes.box[id].x - scroll.scroll_sx, y: nodes.box[id].y - sy,
         w: nodes.box[id].w, h: nodes.box[id].h
     }
 }
@@ -3388,7 +3396,7 @@ fn on_resize_id(id: int, body: fn()) {
     if id <= 0 {
         return
     }
-    arena.set_list_fn(
+    lists.set_list_fn(
         id,
         intern_fn(|| {
             // Both sides in one stamp: a height-only resize counts too.
@@ -3400,7 +3408,7 @@ fn on_resize_id(id: int, body: fn()) {
             body()
         }),
     )
-    arena.host_geo(id)
+    lists.host_geo(id)
 }
 
 /** *Run `body` on a secondary click (right button, ctrl-click) inside `r`; */
@@ -3411,7 +3419,7 @@ fn on_context_menu(r: Ref, body: fn()) {
     if id <= 0 {
         return
     }
-    arena.hook_set(id, arena.HOOK_CONTEXT, intern_fn(body))
+    signals.hook_set(id, arena.HOOK_CONTEXT, intern_fn(body))
 }
 
 /** *Run `body` when the pointer is pressed inside `r` and again on every move */
@@ -3422,14 +3430,14 @@ fn on_drag(r: Ref, body: fn()) {
     if id <= 0 {
         return
     }
-    arena.hook_set(id, arena.HOOK_DRAG, intern_fn(body))
+    signals.hook_set(id, arena.HOOK_DRAG, intern_fn(body))
 }
 
 /** *Mask the text input `r` (one bullet per character) while `on`. */
 fn set_secure(r: Ref, on: bool) {
     let id = ref_id(r)
     if id > 0 {
-        arena.secure_set(id, on)
+        signals.secure_set(id, on)
     }
 }
 
@@ -3506,12 +3514,12 @@ fn float_on(r: Ref, target: Ref) {
 
 /** *Jump `r`'s exit fade to its end, so a closing panel is gone this frame. */
 fn skip_exit(r: Ref) {
-    arena.snap_exit(ref_id(r))
+    anim.snap_exit(ref_id(r))
 }
 
 /** *`skip_exit` for a node handle passed in from outside a component. */
 fn skip_exit_node(n: Node) {
-    arena.snap_exit(n.id)
+    anim.snap_exit(n.id)
 }
 
 /** *Children of the slot being built whose a11y role is `role`, so far: how a */
@@ -3535,7 +3543,7 @@ fn slot_count_role(role: &string) -> int {
 fn focus(r: Ref) {
     let id = ref_id(r)
     if id > 0 {
-        arena.claim_focus(id)
+        focus.claim_focus(id)
     }
 }
 
@@ -3543,14 +3551,14 @@ fn focus(r: Ref) {
 fn trap_focus(r: Ref) {
     let id = ref_id(r)
     if id > 0 {
-        arena.claim_trap(id)
+        focus.claim_trap(id)
     }
 }
 
 fn release_focus_trap(r: Ref) {
     let id = ref_id(r)
     if id > 0 {
-        arena.release_trap(id)
+        focus.release_trap(id)
     }
 }
 
@@ -3570,15 +3578,15 @@ fn install_style(node: Node, style: fn() -> Style) {
     let eid = track.alloc(fid, node_id)
     track.run(eid)
     if track.dep_count(eid) == 0 {
-        arena.forget_intern(fid)
+        signals.forget_intern(fid)
         track.dispose_eid(eid)
-        arena.style_forget(node_id)
+        edit.style_forget(node_id)
     }
 }
 
 // --- state styles -------------------------------------------------------------
 // `hoverStyle` & co. are merged over the base style by the same effect, which
-// also reads the node's interaction mask (`arena.state_sync` writes it once a
+// also reads the node's interaction mask (`focus.state_sync` writes it once a
 // frame when hover / press / focus / disabled moved). A key only an overlay
 // sets is restored, when the overlay lets go, to the value the node had under
 // its base style: `rest`, read off the node once at install.
@@ -3660,10 +3668,10 @@ fn state_style_run(
     rest: PaintRest
 ) {
     let next = merge(base(), state_overlay(states, mask.get()))
-    let last = arena.style_take(node_id)
+    let last = edit.style_take(node_id)
     style_apply(node_id, &last, &next)
     state_restore(node_id, &last, &next, rest)
-    arena.style_keep(node_id, next)
+    edit.style_keep(node_id, next)
 }
 
 /** *A paint key that was set last run and is absent now goes back to `rest`. */
@@ -3691,9 +3699,9 @@ fn state_restore(id: int, a: &Style, b: &Style, rest: PaintRest) {
 /** *One run of a style effect: diff against the last written `Style`. */
 fn style_run(node_id: int, style: &fn() -> Style) {
     let next = style()
-    let last = arena.style_take(node_id)
+    let last = edit.style_take(node_id)
     style_apply(node_id, &last, &next)
-    arena.style_keep(node_id, next)
+    edit.style_keep(node_id, next)
 }
 
 /** *Write every key of `b` that is present and differs from `a`. An absent key */
@@ -3800,15 +3808,15 @@ fn st_motion(id: int, track: int, a: Option<int>, b: Option<int>, ms: int) {
     let time = if named { arena.FALL_MS } else { ms }
     let dur = if result.is_some(a) { time } else { 0 }
     if track == APROP_OPACITY {
-        arena.anim_opacity(id, b.val, dur, ease)
+        anim.anim_opacity(id, b.val, dur, ease)
     } else if track == APROP_ROTATE {
-        arena.anim_rotate(id, b.val, dur, ease)
+        anim.anim_rotate(id, b.val, dur, ease)
     } else if track == APROP_SHIFT_X {
-        arena.anim_translate_x(id, b.val, dur, ease)
+        anim.anim_translate_x(id, b.val, dur, ease)
     } else if track == APROP_SCALE {
-        arena.anim_scale(id, b.val, dur, ease)
+        anim.anim_scale(id, b.val, dur, ease)
     } else {
-        arena.anim_translate_y(id, b.val, dur, ease)
+        anim.anim_translate_y(id, b.val, dur, ease)
     }
 }
 
@@ -3880,7 +3888,7 @@ fn st_ratio(id: int, a: Option<Ratio>, b: Option<Ratio>) {
         return
     }
     aspect(node_handle(id), b.val.w, b.val.h)
-    arena.note_prop_write(id, 1)
+    signals.note_prop_write(id, 1)
 }
 
 fn opt_int_eq(a: Option<int>, b: Option<int>) -> bool {
@@ -4057,10 +4065,10 @@ fn Component(node: Node, p: BoxProps) -> Node {
     // recipe hand-dimming its colors (a style `opacity` still wins). The shared
     // state overlay records disabled once, so hover / press read one model.
     if p.enabled {
-        arena.set_disabled(node.id, 0)
+        focus.set_disabled(node.id, 0)
     } else {
         set_prop_int(node, SET.Opacity, 40)
-        arena.set_disabled(node.id, 1)
+        focus.set_disabled(node.id, 1)
     }
     if k == 10 {
         set_prop_int(node, SET.Wrap, if p.multiline { 1 } else { 0 })
@@ -4119,9 +4127,9 @@ fn Component(node: Node, p: BoxProps) -> Node {
                 // The field shows its own buffer, so the commit marks the field
                 // (its text can resize it) and is settled as targeted.
                 arena.invalidate(node_id, INV.Layout)
-                arena.edit_commit = arena.edit_commit + 1
-                set(sig, arena.input_committed(node_id))
-                arena.edit_commit = arena.edit_commit - 1
+                signals.edit_commit = signals.edit_commit + 1
+                set(sig, edit.input_committed(node_id))
+                signals.edit_commit = signals.edit_commit - 1
             })
             /* Seed the edit buffer from the bound signal. The signal is the
                field's text until the user edits it, and the C-side buffer is
@@ -4139,7 +4147,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
                holds what the signal holds, the two agree and there is nothing
                to adopt. */
             let seed = sig.get()
-            if !arena.input_holds(node_id, seed) {
+            if !edit.input_holds(node_id, seed) {
                 set_input(node, seed)
             }
             // Two-way: a value written from outside (a clear button, a picked
@@ -4147,7 +4155,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
             // buffer first, so the two already agree and nothing is reset.
             node_effect(node, || {
                 let v = sig.get()
-                if !arena.input_holds(node_id, v) {
+                if !edit.input_holds(node_id, v) {
                     set_input(node_handle(node_id), v)
                 }
             })
@@ -4157,7 +4165,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
         nodes.tree[node.id].row_h = p.rowHeight
     }
     if p.rebuild.tag == OptionTag.Some {
-        arena.set_list_fn(node.id, intern_fn(p.rebuild.val))
+        lists.set_list_fn(node.id, intern_fn(p.rebuild.val))
     }
     if k == 7 {
         set_background(node, role_color(ROLE.Rule))
@@ -4200,7 +4208,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
                 if nodes.scrl[node_id].scroll_y != y {
                     nodes.scrl[node_id].vel_y = 0
                     nodes.scrl[node_id].scroll_y = y
-                    arena.clamp_scroll(node_id)
+                    scroll.clamp_scroll(node_id)
                 }
             })
         }
@@ -4267,17 +4275,17 @@ fn progress_tween(n: Node, signal_id: int, v: int, sweep: bool) {
     let node_id = n.id
     let last = nodes.anim[node_id].tween
     if v < 0 || sweep {
-        arena.note_spin(node_id, 1400)
+        anim.note_spin(node_id, 1400)
     } else {
-        arena.clear_spin(node_id)
-        if last >= 0 && arena.anim_bind_on() == 0 {
-            arena.anim_paint_from(signal_id, last, Motion.Base)
+        anim.clear_spin(node_id)
+        if last >= 0 && anim.anim_bind_on() == 0 {
+            anim.anim_paint_from(signal_id, last, Motion.Base)
         }
     }
     if last != v {
         nodes.anim[node_id].tween = v
         // Called from the bar's effect: report the node it repaints.
-        arena.note_prop_write(node_id, 0)
+        signals.note_prop_write(node_id, 0)
     }
 }
 
@@ -4429,7 +4437,7 @@ enum Motion {
 }
 
 /** *Easing curves. Integer ids — the curve itself lives in the animation */
-/** *subsystem (`arena.anim_ease`), which evaluates a CSS cubic-bezier per */
+/** *subsystem (`anim.anim_ease`), which evaluates a CSS cubic-bezier per */
 /** *track without allocating. Control points are documented there. */
 enum EASE {
     // No shaping. Progress bars and crossfades of colour only.

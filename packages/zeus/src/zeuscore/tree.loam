@@ -1,0 +1,1173 @@
+// tree — the top layer, which ties the others together: node teardown
+// (`free_node`, `reset_tree`, `drop_children`), child attach and move, rebuild
+// scopes, error boundaries and traps (`boundary_*`, `trap_trim`, `invoke_on`), exit
+// transitions (`exit_*`), and chrome sync after a write (`sync_chrome_*`).
+// `install_hooks` wires the lower layers to it; zeus.loam calls it once from a
+// global initializer, before any program code runs.
+
+import "logs.loam"
+import "nodes.loam"
+import "runtime.loam"
+import "track.loam"
+import "anim.loam"
+import "arena.loam"
+import "edit.loam"
+import "focus.loam"
+import "lists.loam"
+import "scroll.loam"
+import "signals.loam"
+
+let mut chrome_sync_count: int = 0
+
+/** *Release record `slot`: free its signal or handler, then drop the record. */
+fn rec_release(slot: int) {
+    let k = arena.r_key[slot]
+    let kind = signals.r_kind[slot]
+    signals.rec_drop(slot)
+    if kind == 0 {
+        signals.sig_free_cell(k)
+        signals.forget_sig_meta(k)
+        track.drop_sig(k)
+        anim.anim_drop_sig(k)
+    } else {
+        runtime.intern_free(k)
+    }
+}
+
+/** *Release what a freed `View` root owns. */
+fn own_release(id: int) {
+    if id > 0 && id < signals.owns_records.len && signals.owns_records[id] == 1 {
+        signals.owns_records[id] = 0
+        release_owner(id)
+    }
+}
+
+/** *Free everything recorded under `owner`: the signals and interned handlers a */
+/** *live computation scope created. Complements `track.dispose_eid`, which frees */
+/** *the scope's effect rows; a negative owner is `-effect_id`. */
+fn release_owner(owner: int) {
+    if owner == 0 {
+        return
+    }
+    let mine = signals.rec_of(owner, -1)
+    for i in 0..mine.len {
+        if signals.r_kind[mine[i]] >= 0 && signals.r_owner[mine[i]] == owner {
+            rec_release(mine[i])
+        }
+    }
+}
+
+/** *Free every signal a node's rebuilds allocated. Records are per build */
+/** *scope, so an id has one owner: swap-remove matching owners in one pass — */
+/** *rebuilding the keep-list on every release was O(all records) per chart */
+/** *refit, which is what made window-resize frames crawl once the catalog */
+/** *accumulated records. */
+fn release_sigs(node_id: int) {
+    let mine = signals.rec_of(node_id, 0)
+    for i in 0..mine.len {
+        if signals.r_kind[mine[i]] == 0 && signals.r_owner[mine[i]] == node_id {
+            rec_release(mine[i])
+        }
+    }
+}
+
+/** *Free every interned handler a node's rebuilds created, in one pass. */
+fn release_fns(node_id: int) {
+    let mine = signals.rec_of(node_id, 1)
+    for i in 0..mine.len {
+        if signals.r_kind[mine[i]] == 1 && signals.r_owner[mine[i]] == node_id {
+            rec_release(mine[i])
+        }
+    }
+}
+
+fn free_node(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if int(nodes.tree[id].kind) == 0 {
+        return
+    }
+    // Its ops sit inside its parent's run: re-record that run (the paint pass
+    // splices it) rather than the frame. The freed id's own span is never read
+    // again — whatever reuses the id is attached under a parent that
+    // `mark_tree_at` marks, so its run is re-recorded with a fresh span.
+    let par = nodes.tree[id].parent
+    if par > 0 && par < nodes.tree.len && int(nodes.tree[par].kind) != 0 {
+        arena.mark_paint_id(par)
+    }
+    let n = nodes.tree[id].kids.len
+    for i in 0..n {
+        free_node(nodes.tree[id].kids[i])
+    }
+    if nodes.tree[id].list_fn > 0 {
+        release_sigs(id)
+        release_fns(id)
+        lists.key_clear(id)
+    }
+    if signals.hook_node.len > 0 {
+        signals.hook_forget(id)
+    }
+    if signals.secure_ids.len > 0 {
+        signals.secure_set(id, false)
+    }
+    edit.style_forget(id)
+    arena.state_unwatch(id)
+    own_release(id)
+    if arena.focus_id == id {
+        arena.focus_id = 0
+    }
+    if arena.down_id == id {
+        arena.down_id = 0
+    }
+    if scroll.drag_id == id {
+        scroll.drag_id = 0
+        scroll.drag_bar = 0
+    }
+    if int(nodes.tree[id].kind) == 10 {
+        if nodes.ui[id].edit_slot >= 0 {
+            runtime.edit_reset(nodes.ui[id].edit_slot)
+        }
+    }
+    if int(nodes.look[id].pulse) != 0 {
+        if anim.pulse_count > 0 {
+            anim.pulse_count = anim.pulse_count - 1
+        }
+    }
+    if int(nodes.look[id].spin) != 0 {
+        if anim.spin_count > 0 {
+            anim.spin_count = anim.spin_count - 1
+        }
+    }
+    lists.bind_forget(id)
+    lists.host_forget(id)
+    if nodes.tree[id].list_mode == 1 {
+        lists.poll_forget(id)
+    }
+    lists.geo_forget(id)
+    push(arena.drop_pool, id)
+    nodes.blank_at(id)
+    push(arena.free_nodes, id)
+}
+
+fn reset_tree() {
+    nodes.reset()
+    edit.style_rows = []Style {}
+    edit.style_free = []int {}
+    edit.style_row_of = []int {}
+    arena.state_sig_of = []int {}
+    arena.state_mask_of = []int {}
+    arena.state_ids = []int {}
+    signals.owns_records = []int {}
+    arena.dirty_layout_nodes = []int {}
+    arena.layout_full = 1
+    arena.invalidate_all()
+    arena.dirty_chrome_nodes = []int {}
+    arena.bind_sig = []int {}
+    lists.bind_node = []int {}
+    lists.poll_hosts = []int {}
+    lists.host_queue = []int {}
+    lists.geo_on = []int {}
+    lists.geo_force = []int {}
+    lists.geo_w = []int {}
+    lists.geo_h = []int {}
+    lists.geo_sx = []int {}
+    lists.geo_sy = []int {}
+    bnd_msg = []string {}
+    trap_trim(0)
+    arena.exit_nodes = []int {}
+    exit_until = []int {}
+    exit_hide = []int {}
+    exit_save = [][]int {}
+    scroll.physics_ms = anim.now_ms
+    arena.root_id = 0
+    arena.focus_id = 0
+    focus.trap_id = 0
+    focus.trap_restore = 0
+    arena.paint_sy = 0
+    arena.paint_sx = 0
+    // drag_id / drag_bar survive the rebuild on purpose: an active scrollbar
+    // or slider drag must keep working across per-frame tree resets (nodes
+    // are recreated with recycled ids in the same order, so the grabbed node
+    // keeps its id while the tree shape is stable). `input.drag` cancels the
+    // drag when the node was recycled into a different kind.
+    arena.scope_node = 0
+    signals.rec_reset()
+    arena.free_nodes = []int {}
+    arena.drop_pool = []int {}
+    lists.key_reset()
+    anim.anim_reset()
+    arena.mark_tree()
+}
+
+fn snapshot_scroll() {
+    arena.scroll_save = []int {}
+    arena.scroll_save_x = []int {}
+    let n = nodes.tree.len
+    for i in 0..n {
+        push(arena.scroll_save, nodes.scrl[i].scroll_y)
+        push(arena.scroll_save_x, nodes.scrl[i].scroll_x)
+    }
+}
+
+fn restore_scroll() {
+    let n = nodes.tree.len
+    let m = arena.scroll_save.len
+    let mx = arena.scroll_save_x.len
+    for i in 1..n {
+        if i < m {
+            nodes.scrl[i].scroll_y = arena.scroll_save[i]
+        }
+        if i < mx {
+            nodes.scrl[i].scroll_x = arena.scroll_save_x[i]
+        }
+    }
+}
+
+fn drop_children(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    let n = nodes.tree[id].kids.len
+    for i in 0..n {
+        free_node(nodes.tree[id].kids[i])
+    }
+    nodes.tree[id].kids = []int {}
+    flush_drops()
+    arena.mark_tree_at(id)
+}
+
+/** *One effect-table sweep for a whole batch of freed nodes, plus the animation */
+/** *tracks they owned. `free_node` appends to `drop_pool`; this drains it. */
+fn flush_drops() {
+    if arena.drop_pool.len == 0 {
+        return
+    }
+    let pool = take(arena.drop_pool)
+    track.free_nodes_effects(&pool)
+    anim.anim_free_pool(&pool)
+}
+
+/** *Free `id` and its whole subtree, releasing the signals and interned handlers */
+/** *each node in it *owns*. `free_node` recycles slots but leaves per-node */
+/** *ownership to the enclosing rebuild scope; an incremental list removal has no */
+/** *such scope, so this walks the subtree and releases as it goes. */
+fn free_subtree_walk(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if int(nodes.tree[id].kind) == 0 {
+        return
+    }
+    let n = nodes.tree[id].kids.len
+    for i in 0..n {
+        free_subtree_walk(nodes.tree[id].kids[i])
+    }
+    release_sigs(id)
+    release_fns(id)
+    lists.key_clear(id)
+    free_node(id)
+}
+
+fn free_subtree(id: int) {
+    free_subtree_walk(id)
+    if drop_defer == 0 {
+        flush_drops()
+    }
+}
+
+/* A list reconcile frees many rows in a row. Each flush sweeps the whole
+   effect table, so freeing rows one flush at a time was quadratic: between
+   `defer_drops_begin` and `defer_drops_end`, freed subtrees share one sweep.
+   Only loops that free and build nothing in between use it, so no effect can
+   run against a freed node before the sweep. */
+let mut drop_defer: int = 0
+
+fn defer_drops_begin() {
+    drop_defer = drop_defer + 1
+}
+
+fn defer_drops_end() {
+    if drop_defer > 0 {
+        drop_defer = drop_defer - 1
+    }
+    if drop_defer == 0 {
+        flush_drops()
+    }
+}
+
+/** *Release the signals and interned handlers every node in `id`'s subtree owns, */
+/** *without freeing the nodes. An incremental reconcile adopts records onto each */
+/** *row, so a host that later falls back to a full rebuild must hand those */
+/** *records back before the rebuild drops the rows. */
+fn release_subtree(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if int(nodes.tree[id].kind) == 0 {
+        return
+    }
+    let n = nodes.tree[id].kids.len
+    for i in 0..n {
+        release_subtree(nodes.tree[id].kids[i])
+    }
+    release_sigs(id)
+    release_fns(id)
+}
+
+fn release_children_ownership(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    let n = nodes.tree[id].kids.len
+    for i in 0..n {
+        release_subtree(nodes.tree[id].kids[i])
+    }
+}
+
+/** *Detach `child` from whatever parent holds it, preserving sibling order. */
+/** *Returns 1 when it was attached, 0 when it was already free. */
+fn child_detach(child: int) -> int {
+    if child <= 0 {
+        return 0
+    }
+    if child >= nodes.tree.len {
+        return 0
+    }
+    let parent = nodes.tree[child].parent
+    if parent <= 0 {
+        return 0
+    }
+    if parent >= nodes.tree.len {
+        nodes.tree[child].parent = 0
+        return 0
+    }
+    let kids = &nodes.tree[parent].kids
+    let n = kids.len
+    let mut found = 0
+    for i in 0..n {
+        if kids[i] == child {
+            found = 1
+        }
+    }
+    if found == 0 {
+        nodes.tree[child].parent = 0
+        return 0
+    }
+    let mut out = []int {}
+    for i in 0..n {
+        if kids[i] != child {
+            push(out, kids[i])
+        }
+    }
+    nodes.tree[parent].kids = out
+    nodes.tree[child].parent = 0
+    arena.mark_tree_at(parent)
+    return 1
+}
+
+/** *Insert `child` under `parent` at `at` (clamped to `0..kids.len`). A node has */
+/** *one parent, so any previous attachment is dropped first, which also makes */
+/** *this a move within the same host. Returns 1 on success, 0 on a bad handle. */
+fn child_insert(parent: int, child: int, at: int) -> int {
+    if parent <= 0 {
+        return 0
+    }
+    if child <= 0 {
+        return 0
+    }
+    if parent >= nodes.tree.len {
+        return 0
+    }
+    if child >= nodes.tree.len {
+        return 0
+    }
+    if parent == child {
+        return 0
+    }
+    child_detach(child)
+    let kids = &nodes.tree[parent].kids
+    let n = kids.len
+    let mut i = at
+    if i < 0 {
+        i = 0
+    }
+    if i > n {
+        i = n
+    }
+    let mut out = []int {}
+    let mut j = 0
+    while j < i {
+        push(out, kids[j])
+        j = j + 1
+    }
+    push(out, child)
+    while j < n {
+        push(out, kids[j])
+        j = j + 1
+    }
+    nodes.tree[parent].kids = out
+    nodes.tree[child].parent = parent
+    arena.mark_tree_at(parent)
+    return 1
+}
+
+/** *Move `child` to position `at` under its current parent. No-op unless */
+/** *`parent` already holds `child`, so a caller cannot silently reparent. */
+fn child_move(parent: int, child: int, at: int) -> int {
+    if parent <= 0 {
+        return 0
+    }
+    if child <= 0 {
+        return 0
+    }
+    if parent == child {
+        return 0
+    }
+    if child >= nodes.tree.len {
+        return 0
+    }
+    if nodes.tree[child].parent != parent {
+        return 0
+    }
+    return child_insert(parent, child, at)
+}
+
+/** *Start a host rebuild: free everything the host's previous build owned */
+/** *(signals, interned handlers, children) and open a build scope owned by */
+/** *`id`. Pair with `rebuild_end`. This is the only entry point that tears a */
+/** *subtree down, so callers outside the core never touch `drop_children`. */
+fn rebuild_begin(id: int) -> int {
+    let previous = signals.scope_begin(id)
+    release_sigs(id)
+    release_fns(id)
+    drop_children(id)
+    return previous
+}
+
+fn rebuild_end(previous: int) {
+    signals.scope_end(previous)
+}
+
+fn mark() -> ArenaMark {
+    return ArenaMark {
+        nodes: nodes.tree.len, sigs: arena.sigs.len, free: arena.free_nodes.len,
+        rec: signals.rec_seq,
+        keys: lists.key_serial,
+        scope: arena.scope_node, root: arena.root_id, focus: arena.focus_id,
+        down: arena.down_id, drag: scroll.drag_id, drag_bar: scroll.drag_bar,
+    }
+}
+
+/** *Roll the arena back to `m`: free handlers recorded since the mark, drop */
+/** *signals allocated since it, and trim every growable table. Nodes freed or */
+/** *mutated before the mark are left alone — this recovers the tree, it does not */
+/** *undo C-seam side effects. */
+fn release(m: ArenaMark) {
+    // Handlers recorded since the mark are freed; signal records since it are
+    // dropped here and their signals freed by the trim below.
+    for slot in 0..r_kind.len {
+        if signals.r_kind[slot] >= 0 && signals.r_seq[slot] > m.rec {
+            if signals.r_kind[slot] == 1 {
+                runtime.intern_free(arena.r_key[slot])
+            }
+            signals.rec_drop(slot)
+        }
+    }
+    let mut s = arena.sigs.len
+    while s > m.sigs {
+        s = s - 1
+        signals.sig_free_cell(s)
+        signals.forget_sig_meta(s)
+        track.drop_sig(s)
+        anim.anim_drop_sig(s)
+    }
+    lists.key_drop_after(m.keys)
+    while arena.sigs.len > m.sigs { pop(arena.sigs) }
+    while arena.free_nodes.len > m.free { pop(arena.free_nodes) }
+    while nodes.tree.len > m.nodes { nodes.pop_slot() }
+    anim.anim_drop_above(m.nodes)
+    arena.scope_node = m.scope
+    arena.root_id = m.root
+    arena.focus_id = m.focus
+    arena.down_id = m.down
+    scroll.drag_id = m.drag
+    scroll.drag_bar = m.drag_bar
+    arena.drop_pool = []int {}
+}
+
+/** *Discard a boundary host's partial subtree, then roll the arena back. */
+fn rollback(id: int, m: ArenaMark) {
+    drop_children(id)
+    release(m)
+}
+
+/** *1 once any boundary exists: until then `invoke_on` skips the parent walk. */
+let mut bnd_any: int = 0
+
+/** *Pending fallback message per boundary host id ("" = healthy). */
+let mut bnd_msg: []string = []string {}
+
+/** *Guarded work in flight, innermost last: a handler / effect / refresh hook */
+/** *under a boundary (`trap_build` 0), or a boundary's own build (1, with the */
+/** *arena mark it rolls back to). Native traps are caught in-process and never */
+/** *need this; on wasm a trap unwinds the whole stack to the host, which calls */
+/** *`recover_trap` to find the boundary that should take it. */
+let mut trap_host: []int = []int {}
+
+let mut trap_build: []int = []int {}
+
+let mut trap_marks: []ArenaMark = []ArenaMark {}
+
+/** *Build-order number of each frame's boundary (0 for a handler frame). */
+let mut trap_seqs: []int = []int {}
+
+/** *Boundaries are numbered in build order (`boundary_next_seq`). A wasm trap */
+/** *during startup cannot be recovered in place — the build that was cut short */
+/** *is the whole app — so the web loader re-instantiates the module and */
+/** *pre-seeds the failed boundary's number and message in the C seam (module */
+/** *globals are re-initialised when `main` starts); that boundary then builds */
+/** *its fallback without running `build` at all (`boundary_preset_msg`). */
+let mut bnd_seq: int = 0
+
+/** *The build-order number of the boundary the last `recover_trap` failed in */
+/** *its build (0 when the trap was in a handler / effect / refresh). */
+let mut last_trap_seq: int = 0
+
+fn boundary_next_seq() -> int {
+    bnd_seq = bnd_seq + 1
+    return bnd_seq
+}
+
+/** *The pre-seeded message for boundary `seq`, or "". */
+fn boundary_preset_msg(seq: int) -> string {
+    return runtime.boundary_preset(seq)
+}
+
+/** *Mark `id` as a boundary host. Its refresh hook (push-only) builds the */
+/** *fallback when a run-time trap is recorded against it. */
+fn boundary_open(id: int) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    nodes.tree[id].bnd = 1
+    bnd_any = 1
+    while bnd_msg.len <= id {
+        push(bnd_msg, "")
+    }
+    bnd_msg[id] = ""
+}
+
+/** *Record a run-time trap against boundary `host` and queue its refresh. The */
+/** *first message wins until the fallback is built. */
+fn boundary_fail(host: int, msg: &string) {
+    if host <= 0 || host >= nodes.tree.len {
+        return
+    }
+    if nodes.tree[host].bnd == 0 {
+        return
+    }
+    logs.failure("caught: {{msg}}")
+    while bnd_msg.len <= host {
+        push(bnd_msg, "")
+    }
+    if bnd_msg[host].len > 0 {
+        return
+    }
+    bnd_msg[host] = "{{msg}}"
+    if nodes.tree[host].list_mode == 2 {
+        nodes.tree[host].list_mode = 4
+        push(lists.host_queue, host)
+    }
+    arena.virtual_dirty = 1
+    arena.paint_dirty = 1
+}
+
+/** *Take (and clear) the pending fallback message of boundary `host`. */
+fn boundary_take(host: int) -> string {
+    if host <= 0 || host >= bnd_msg.len {
+        return ""
+    }
+    return take(bnd_msg[host])
+}
+
+/** *Invoke handler / effect body `fid` on behalf of `node`. Under a boundary it */
+/** *runs behind a trap arm; a trap fails the boundary and returns the message. */
+/** *Elsewhere it is a plain call, and a trap aborts as it always has. */
+fn invoke_on(fid: int, node: int) -> string {
+    if fid <= 0 {
+        return ""
+    }
+    if bnd_any == 0 {
+        runtime.invoke_fn(fid)
+        return ""
+    }
+    let b = nodes.boundary_of(node)
+    if b == 0 {
+        runtime.invoke_fn(fid)
+        return ""
+    }
+    let depth = trap_host.len
+    push(trap_host, b)
+    push(trap_build, 0)
+    push(trap_marks, mark())
+    push(trap_seqs, 0)
+    let scope0 = arena.scope_node
+    let ui0 = ui_depth_hook()
+    let tm = track.mark()
+    let msg = runtime.guard_fn(fid)
+    trap_trim(depth)
+    if msg.len > 0 {
+        // The trap skipped every pop the body would have done.
+        arena.scope_node = scope0
+        ui_trim_hook(ui0)
+        track.unwind(tm)
+        boundary_fail(b, msg)
+    }
+    return msg
+}
+
+/** *The component layer's build stack (`zeusbase.ui_parents`), which this module */
+/** *cannot name: its depth, and a trim back to a depth. Installed by zeusbase */
+/** *on its first `ui_push`. */
+let mut ui_depth_hook: fn() -> int = fn() -> int { return 0 }
+
+let mut ui_trim_hook: fn(int) = fn(d: int) {}
+
+fn set_ui_hooks(depth: fn() -> int, trim: fn(int)) {
+    ui_depth_hook = depth
+    ui_trim_hook = trim
+}
+
+/** *A handler call site: run `fid` for `node` through the guard. */
+fn invoke_handler(fid: int, node: int) {
+    invoke_on(fid, node)
+}
+
+fn trap_trim(depth: int) {
+    while trap_host.len > depth {
+        pop(trap_host)
+        pop(trap_build)
+        pop(trap_marks)
+        pop(trap_seqs)
+    }
+}
+
+/** *Boundary number `seq`'s build is starting (`m` is its rollback mark). Pair */
+/** *with `build_leave`. */
+fn build_enter(host: int, m: ArenaMark, seq: int) {
+    push(trap_host, host)
+    push(trap_build, 1)
+    push(trap_marks, m)
+    push(trap_seqs, seq)
+}
+
+fn build_leave() {
+    if trap_host.len > 0 {
+        trap_trim(trap_host.len - 1)
+    }
+}
+
+/** *A trap unwound the whole call stack to the host (wasm). Hand it to the */
+/** *innermost boundary that was at work — rolling back its partial build if the */
+/** *trap hit there — and reset the transient state every export starts from. */
+/** *Returns 1 when a boundary took it, 0 when nothing could (the app is in an */
+/** *unknown state and the host should stop). */
+fn recover_trap(msg: &string) -> int {
+    let mut ok = 0
+    let n = trap_host.len
+    last_trap_seq = 0
+    if n > 0 {
+        let host = trap_host[n - 1]
+        if trap_build[n - 1] != 0 {
+            last_trap_seq = trap_seqs[n - 1]
+            rollback(host, trap_marks[n - 1])
+        }
+        boundary_fail(host, msg)
+        ok = 1
+    }
+    trap_trim(0)
+    arena.scope_node = 0
+    ui_trim_hook(0)
+    track.unwind(track.mark_zero())
+    arena.mark_tree()
+    return ok
+}
+
+let mut exit_until: []int = []int {}
+
+// Parallel to `exit_nodes`: 1 for a hide-exit (`exit_or_hide`), and the state
+// it puts back when the transition ends.
+let mut exit_hide: []int = []int {}
+
+let mut exit_save: [][]int = [][]int {}
+
+/** *Declare `id`'s exit transition (see `anim.exit_fx`). */
+fn set_exit(id: int, fx: int, arg: int, ms: int) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    nodes.anim[id].exit_fx = fx
+    nodes.anim[id].exit_arg = arg
+    nodes.anim[id].exit_ms = ms
+}
+
+/** *A control-flow host is removing child `id`. With no exit transition (or */
+/** *under reduced motion, or before the first frame) it is freed now and this */
+/** *returns 0. Otherwise it starts exiting and returns 1: the caller keeps it */
+/** *among the host's children until `exit_tick` frees it. */
+fn exit_or_free(id: int) -> int {
+    if id <= 0 || id >= nodes.tree.len {
+        return 0
+    }
+    if nodes.tree[id].exiting != 0 {
+        // Already leaving. A hide-exit becomes a removal: freed at the end.
+        let n = arena.exit_nodes.len
+        for i in 0..n {
+            if arena.exit_nodes[i] == id {
+                exit_hide[i] = 0
+            }
+        }
+        return 1
+    }
+    let fx = nodes.anim[id].exit_fx
+    if fx == 0 || anim.anim_reduced() != 0 || anim.anim_booted == 0 || nodes.anim[id].exit_ms <= 0 {
+        free_subtree(id)
+        return 0
+    }
+    exit_start(id, 0, []int {})
+    return 1
+}
+
+/** *Start `id`'s exit: pin it where it laid out, make it inert, and run its */
+/** *exit track. `hide` 1 keeps it alive (its effects too): when the track ends */
+/** *it is hidden and `save` (from `exit_snapshot`) is put back. */
+fn exit_start(id: int, hide: int, save: []int) {
+    let fx = nodes.anim[id].exit_fx
+    let parent = nodes.tree[id].parent
+    if parent > 0 && parent < nodes.tree.len {
+        // Pin where it is: siblings take its slot at once.
+        let x = nodes.box[id].x - arena.content_x(parent)
+        let y = nodes.box[id].y - arena.content_y(parent)
+        nodes.pin[id].pos = u8(1)
+        nodes.pin[id].pin_l = x
+        nodes.pin[id].pin_t = y
+        nodes.pin[id].pin_r = -1
+        nodes.pin[id].pin_b = -1
+        nodes.lay[id].explicit_width = nodes.box[id].w
+        nodes.lay[id].explicit_height = nodes.box[id].h
+    }
+    nodes.tree[id].exiting = 1
+    if arena.focus_id > 0 && nodes.in_exiting(arena.focus_id) != 0 {
+        arena.focus_id = 0
+    }
+    if hide == 0 {
+        // Freeze: nothing inside may re-run against signals its host is about
+        // to free.
+        let mut ids = []int {}
+        nodes.subtree_ids(id, &mut ids)
+        track.free_nodes_effects(ids)
+    }
+    let ms = nodes.anim[id].exit_ms
+    anim.anim_opacity(id, 0, ms, anim.ease_exit())
+    if fx == 2 {
+        anim.anim_translate_y(id, nodes.anim[id].exit_arg, ms, anim.ease_exit())
+    } else if fx == 3 {
+        anim.anim_scale(id, nodes.anim[id].exit_arg, ms, anim.ease_exit())
+    }
+    push(arena.exit_nodes, id)
+    push(exit_until, anim.now_ms + ms)
+    push(exit_hide, hide)
+    push(exit_save, save)
+    if parent > 0 {
+        arena.mark_tree_at(parent)
+    }
+}
+
+/** *What an exit changes on `id`: position, pins, explicit size, and the */
+/** *paint tracks it animates. */
+fn exit_snapshot(id: int) -> []int {
+    return []int {
+        i32(nodes.pin[id].pos), nodes.pin[id].pin_l, nodes.pin[id].pin_t, nodes.pin[id].pin_r,
+        nodes.pin[id].pin_b,
+        nodes.lay[id].explicit_width, nodes.lay[id].explicit_height,
+        int(nodes.look[id].opacity), int(nodes.anim[id].an_scale) / anim.prop_unit(APROP.ScalePct),
+        int(nodes.anim[id].an_ty) / anim.prop_unit(APROP.XlateY),
+    }
+}
+
+/** *Put back what `exit_snapshot` saved; `id` stops exiting. */
+fn exit_restore(id: int, save: &[]int) {
+    nodes.tree[id].exiting = 0
+    if save.len < 10 {
+        return
+    }
+    nodes.pin[id].pos = u8(save[0])
+    nodes.pin[id].pin_l = save[1]
+    nodes.pin[id].pin_t = save[2]
+    nodes.pin[id].pin_r = save[3]
+    nodes.pin[id].pin_b = save[4]
+    nodes.lay[id].explicit_width = save[5]
+    nodes.lay[id].explicit_height = save[6]
+    anim.anim_schedule(id, APROP.OpacityAmt, save[7], 0, 0)
+    anim.anim_schedule(id, APROP.ScalePct, save[8], 0, 0)
+    anim.anim_schedule(id, APROP.XlateY, save[9], 0, 0)
+    let parent = nodes.tree[id].parent
+    if parent > 0 && parent < nodes.tree.len {
+        arena.mark_tree_at(parent)
+    }
+}
+
+/** *A host is hiding (not removing) child `id` — a `MatchKeep` arm moving */
+/** *out of view. With no exit transition (or under reduced motion, or before */
+/** *the first frame) this returns 0 and the caller hides it now. Otherwise it */
+/** *plays its exit pinned and inert, stays alive, and is hidden — its layout */
+/** *and paint state put back — when the transition ends; returns 1. */
+fn exit_or_hide(id: int) -> int {
+    if id <= 0 || id >= nodes.tree.len {
+        return 0
+    }
+    if nodes.tree[id].exiting != 0 {
+        return 1
+    }
+    if nodes.anim[id].exit_fx == 0 ||
+        anim.anim_reduced() != 0 ||
+        anim.anim_booted == 0 ||
+        nodes.anim[id].exit_ms <= 0 {
+        return 0
+    }
+    exit_start(id, 1, exit_snapshot(id))
+    return 1
+}
+
+/** *Stop a hide-exit started by `exit_or_hide` (the host shows `id` again */
+/** *before its exit ended): it snaps back, shown. 0 if `id` was not hiding. */
+fn exit_cancel(id: int) -> int {
+    let n = arena.exit_nodes.len
+    for i in 0..n {
+        if arena.exit_nodes[i] == id && exit_hide[i] != 0 {
+            let save = take(exit_save[i])
+            exit_drop_at(i)
+            exit_restore(id, &save)
+            return 1
+        }
+    }
+    return 0
+}
+
+/** *Remove entry `at` from the exit lists. */
+fn exit_drop_at(at: int) {
+    let mut kn = []int {}
+    let mut kt = []int {}
+    let mut kh = []int {}
+    let mut ks = [][]int {}
+    let n = arena.exit_nodes.len
+    for i in 0..n {
+        if i != at {
+            push(kn, arena.exit_nodes[i])
+            push(kt, exit_until[i])
+            push(kh, exit_hide[i])
+            push(ks, take(exit_save[i]))
+        }
+    }
+    arena.exit_nodes = kn
+    exit_until = kt
+    exit_hide = kh
+    exit_save = ks
+}
+
+/** *Free every node whose exit transition has run its course. Called once per */
+/** *frame, before layout. */
+fn exit_tick() {
+    if arena.exit_nodes.len == 0 {
+        return
+    }
+    let mut keep_n = []int {}
+    let mut keep_t = []int {}
+    let mut keep_h = []int {}
+    let mut keep_s = [][]int {}
+    let n = arena.exit_nodes.len
+    let mut done = []int {}
+    let mut hidden = []int {}
+    let mut hidden_s = [][]int {}
+    for i in 0..n {
+        let id = arena.exit_nodes[i]
+        if id > 0 && id < nodes.tree.len && nodes.tree[id].exiting != 0 {
+            // `exit_until` runs on the frame clock; the fade's own track can
+            // be behind it (`FIRST_STEP_MS`), so it has the last word.
+            if anim.now_ms < exit_until[i] || anim.anim_find(id, APROP.OpacityAmt) >= 0 {
+                push(keep_n, id)
+                push(keep_t, exit_until[i])
+                push(keep_h, exit_hide[i])
+                push(keep_s, take(exit_save[i]))
+            } else if exit_hide[i] != 0 {
+                push(hidden, id)
+                push(hidden_s, take(exit_save[i]))
+            } else {
+                push(done, id)
+            }
+        }
+    }
+    arena.exit_nodes = keep_n
+    exit_until = keep_t
+    exit_hide = keep_h
+    exit_save = keep_s
+    // A hide-exit ends hidden, with its layout and paint state put back for
+    // the next time it is shown.
+    let hn = hidden.len
+    for i in 0..hn {
+        let id = hidden[i]
+        nodes.tree[id].show_on = u8(0)
+        exit_restore(id, hidden_s[i])
+    }
+    if hn > 0 {
+        arena.floater_gen = arena.floater_gen + 1
+    }
+    let dn = done.len
+    for i in 0..dn {
+        let id = done[i]
+        // A parent freed in this same pass already took it.
+        if nodes.tree[id].exiting != 0 {
+            let parent = nodes.tree[id].parent
+            let host = nodes.tree[id].frag_of
+            if host > 0 && host < nodes.tree.len {
+                let fr = &nodes.tree[host].frag
+                let mut keep = []int {}
+                let fn2 = fr.len
+                for j in 0..fn2 {
+                    if fr[j] != id {
+                        push(keep, fr[j])
+                    }
+                }
+                nodes.tree[host].frag = keep
+            }
+            child_detach(id)
+            free_subtree(id)
+            if parent > 0 && parent < nodes.tree.len {
+                arena.mark_tree_at(parent)
+            }
+        }
+    }
+}
+
+/** *Exits still playing (the host keeps frames coming until they end). */
+fn exit_live() -> int {
+    return arena.exit_nodes.len
+}
+
+// Reused across passes so a full chrome pass writes into a buffer that keeps
+// its capacity instead of allocating an id vector every frame.
+let mut chrome_scan: []int = []int {}
+
+/** *Recompute one frame's chrome targets from discrete state and schedule the */
+/** *tracks. Event-driven (pointer, signal, show change), never the per-frame */
+/** *paint path. */
+/** *Full pass: pointer motion, a scroll, a layout change or a tree change can */
+/** *move every hot target, so every node is re-synced. */
+fn sync_chrome_all() {
+    arena.update_ptr_cover()
+    let n = nodes.tree.len
+    while chrome_scan.len > 0 {
+        pop(chrome_scan)
+    }
+    for i in 1..n {
+        push(chrome_scan, i)
+    }
+    sync_chrome_scan()
+}
+
+/** *Re-sync only the flagged nodes: `invalidate(id, INV.Chrome)` queues a node */
+/** *whose own state changed, and a write queues the nodes bound to its signal. */
+fn sync_chrome_targeted() {
+    while chrome_scan.len > 0 {
+        pop(chrome_scan)
+    }
+    let m = arena.dirty_chrome_nodes.len
+    for j in 0..m {
+        push(chrome_scan, arena.dirty_chrome_nodes[j])
+    }
+    arena.dirty_chrome_nodes = []int {}
+    sync_chrome_scan()
+}
+
+fn sync_chrome_scan() {
+    let n = chrome_scan.len
+    for j in 0..n {
+        let i = chrome_scan[j]
+        if i <= 0 {
+            continue
+        }
+        if i >= nodes.tree.len {
+            continue
+        }
+        if int(nodes.tree[i].kind) == 0 {
+            continue
+        }
+        chrome_sync_count = chrome_sync_count + 1
+        if arena.is_hot(i) != 0 {
+            let mut over = 0
+            if arena.ptr_in(i) != 0 {
+                over = 100
+            }
+            // Arrives at once, lingers on the way out: a surface warms under
+            // the pointer and cools after it.
+            anim.anim_schedule(
+                i,
+                APROP.HoverAmt,
+                over,
+                if over != 0 { anim.motion_fast() } else { anim.motion_slow() },
+                anim.ease_standard(),
+            )
+        }
+        if int(nodes.anim[i].press) != 0 {
+            let mut target_value = 0
+            if arena.down_id == i {
+                target_value = 100
+            }
+            anim.anim_schedule(
+                i,
+                APROP.PressAmt,
+                target_value,
+                if target_value != 0 { anim.motion_fast() } else { anim.motion_base() },
+                anim.ease_standard(),
+            )
+            if int(nodes.anim[i].press_scale) != 0 {
+                // Opt-in only. Feedback, not a flourish: down and back on one
+                // firm spring, with no rebound.
+                if arena.down_id == i {
+                    anim.anim_schedule(i, APROP.ScalePct, arena.PRESS_SCALE, anim.motion_fast(), anim.ease_snap())
+                } else {
+                    anim.anim_schedule(i, APROP.ScalePct, 100, anim.motion_fast(), anim.ease_snap())
+                }
+            }
+        }
+        let k = int(nodes.tree[i].kind)
+        if k == 7 {
+            let mut target_value = 0
+            if arena.bind_pct(i) > 0 {
+                target_value = 100
+            }
+            if nodes.anim[i].tween == arena.TWEEN_UNSET {
+                nodes.anim[i].tween = target_value
+            } else {
+                anim.anim_schedule(i, APROP.SwitchTween, target_value, anim.motion_base(), anim.ease_standard())
+            }
+        }
+        if k == 8 {
+            let mut target_value = 0
+            if arena.sig_val(nodes.ui[i].bind_sig) != 0 {
+                target_value = 100
+            }
+            if nodes.anim[i].tween < 0 {
+                nodes.anim[i].tween = target_value
+            } else {
+                anim.anim_schedule(i, APROP.SwitchTween, target_value, anim.motion_fast(), anim.ease_standard())
+            }
+        }
+        if int(nodes.anim[i].ind_kind) != 0 {
+            anim.indicator_sync(i)
+        }
+        if int(nodes.anim[i].enter_fade) != 0 {
+            // Shown means shown on screen: a Dialog panel is hidden by its
+            // scrim's signal, not its own, so the walk up is what makes it
+            // fade on every open (and out on every close), not just the first.
+            let w = arena.shown_in_tree(i)
+            if int(nodes.anim[i].enter_fade) == 1 {
+                // First observation after a build: settle. Cold boot writes the
+                // final value and nothing animates (audit §10).
+                if w != 0 {
+                    nodes.anim[i].show_amt = u8(100)
+                } else {
+                    nodes.anim[i].show_amt = u8(0)
+                }
+                nodes.anim[i].enter_fade = u8(2)
+            } else if w != 0 {
+                let scrim = int(nodes.tree[i].kind) == 9
+                if int(nodes.anim[i].show_amt) == 0 {
+                    anim.enter_motion_begin(i)
+                }
+                anim.enter_motion_settle(i)
+                anim.anim_schedule(
+                    i,
+                    APROP.EnterFade,
+                    100,
+                    if scrim { arena.SCRIM_FADE_MS } else { arena.ENTER_FADE_MS },
+                    anim.ease_standard(),
+                )
+            } else if nodes.is_floater(i) != 0 || arena.want_show(i) != 0 {
+                // Exit: fade out. Paint keeps the node while `show_amt` > 0
+                // (`want_paint`); the tree predicates already say hidden, so it
+                // is inert. An in-flow node hidden by its *own* signal snaps
+                // instead: layout collapsed it this frame, and a fade painted
+                // over the neighbour that moved into its rect would look wrong.
+                let scrim = int(nodes.tree[i].kind) == 9
+                anim.enter_motion_leave(i)
+                anim.anim_schedule(
+                    i,
+                    APROP.EnterFade,
+                    0,
+                    if scrim { arena.SCRIM_FADE_MS } else { arena.EXIT_FADE_MS },
+                    anim.ease_exit(),
+                )
+            } else {
+                nodes.anim[i].show_amt = u8(0)
+            }
+        }
+        if int(nodes.anim[i].reveal) != 0 {
+            // Same shape as the fade: settle on first sight, then reveal on
+            // show. Hidden snaps to 0 so the next open starts from the top;
+            // there is no reveal-out, because layout has already collapsed an
+            // in-flow node by the time paint could animate it.
+            let w = arena.shown_in_tree(i)
+            if int(nodes.anim[i].reveal) == 1 {
+                if w != 0 {
+                    nodes.anim[i].an_reveal = u8(100)
+                } else {
+                    nodes.anim[i].an_reveal = u8(0)
+                }
+                nodes.anim[i].reveal = u8(2)
+            } else if w != 0 {
+                anim.anim_schedule(i, APROP.RevealAmt, 100, anim.motion_fast(), anim.ease_glide())
+            } else {
+                nodes.anim[i].an_reveal = u8(0)
+            }
+        }
+    }
+}
+
+/** *Nodes the last chrome pass visited, then reset. A targeted pass after a */
+/** *signal write should visit only the affected nodes; the full pass visits all. */
+fn take_chrome_sync_count() -> int {
+    let c = chrome_sync_count
+    chrome_sync_count = 0
+    return c
+}
+
+/** *Wires the lower layers to this one: the track hooks (scope teardown, the */
+/** *trap guard, the memo stale count), the signal host hook, and the animation */
+/** *tracks. zeus.loam calls it from a global initializer, before any program code. */
+fn install_hooks() -> int {
+    track.set_scope_disposer(fn(eid: int) { release_owner(0 - eid) })
+    track.set_guard_hook(fn(fid: int, node: int) -> string { return invoke_on(fid, node) })
+    lists.guarded_invoke = fn(fid: int, node: int) -> string { return invoke_on(fid, node) }
+    track.set_memo_stale_hook(fn(sid: int) {
+        arena.memo_host_hits = arena.memo_host_hits + signals.hosts_for_signal(sid)
+    })
+    anim.anim_ensure()
+    return 1
+}

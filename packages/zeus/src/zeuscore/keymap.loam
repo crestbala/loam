@@ -9,6 +9,8 @@
 // behaviour is the same, including the order names are interned in.
 
 import "arena.loam"
+import "focus.loam"
+import "signals.loam"
 import "runtime.loam"
 import "std:str"
 
@@ -340,7 +342,7 @@ fn apply(signal_id: int, mode: int, value: int, lo: int, hi: int) {
     } else {
         next = next + 1
     }
-    arena.store_sig(signal_id, next)
+    signals.store_sig(signal_id, next)
 }
 
 // --- dispatch ----------------------------------------------------------------
@@ -351,7 +353,7 @@ let mut pending_mods: int = 0
 
 /** *The focus chain, innermost first, capped at `FOCUS_CHAIN_MAX`. */
 fn chain_depth() -> int {
-    arena.fill_focus_chain()
+    focus.fill_focus_chain()
     let mut depth = arena.chain_nodes.len
     if depth > FOCUS_CHAIN_MAX {
         depth = FOCUS_CHAIN_MAX
@@ -436,7 +438,7 @@ fn fire(action: int, depth: int) -> int {
 fn dispatch(key: int, mods: int) -> int {
     let typed = (key >= 32 && key < 127) || key == KEY_BACK || key == KEY_DEL || key == KEY_TAB ||
                 key == KEY_ENTER || key == 10
-    if typed && (mods | MOD_SHIFT) == MOD_SHIFT && arena.focus_captures_text() != 0 {
+    if typed && (mods | MOD_SHIFT) == MOD_SHIFT && focus.focus_captures_text() != 0 {
         return 0
     }
     let depth = chain_depth()

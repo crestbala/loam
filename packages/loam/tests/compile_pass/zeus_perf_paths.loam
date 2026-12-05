@@ -12,6 +12,7 @@ import "std:sys"
 import "zeus"
 import "zui"
 import "zeus:zeuscore/arena"
+import "zeus:zeuscore/signals"
 import "zeus:zeuscore/track"
 
 struct Item {
@@ -68,7 +69,7 @@ fn main() {
     must(kv <= nodes / 50, "typing lays out its path, not the tree ({{kv}} of {{nodes}})")
 
     // Replacing every row.
-    let r0 = arena.owned_records()
+    let r0 = signals.owned_records()
     let s0 = track.sweeps
     items.set(items_named("b"))
     zeus.pump_frame()
@@ -76,6 +77,6 @@ fn main() {
     must(sw <= 2, "one effect sweep frees all the replaced rows ({{sw}})")
     must(zeus.engine_find_text("b 199") > 0, "the new rows are mounted")
     must(zeus.engine_find_text("a 199") <= 0, "the old rows are gone")
-    must(arena.owned_records() == r0, "records stay flat across a replace ({{r0}} -> {{arena.owned_records()}})")
+    must(signals.owned_records() == r0, "records stay flat across a replace ({{r0}} -> {{signals.owned_records()}})")
     fmt.println("perf paths ok")
 }

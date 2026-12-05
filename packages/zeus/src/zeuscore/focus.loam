@@ -1,0 +1,406 @@
+// focus — the extra for keyboard focus and interaction state: the focus chain and
+// its claims (`claim_focus`, `claim_roving_focus`, `focus_step`), focus traps
+// (`claim_trap`, `release_trap`), the interaction-state setters (`set_disabled`,
+// `set_loading`, `set_invalid`, `set_interaction_state`) and the readers
+// (`state_*_of`), and the ring colour (`focus_ring_rgb`). Hooks in: the pointer
+// claims focus on press; the paint walk draws the ring with `focus_ring_rgb`.
+
+import "nodes.loam"
+import "arena.loam"
+import "signals.loam"
+import "theme.loam"
+
+/** *The node the last pointer press landed on (0 after a key). A roving item */
+/** *that was clicked becomes the pick only once its handler runs, after the */
+/** *click's own focus claim found it not yet focusable; this lets the pick */
+/** *claim focus for the press that made it. */
+let mut press_target: int = 0
+
+let mut focus_at: int = -1
+
+/** *Modal focus trap (`Dialog`). Tab / shift-tab cycle inside this subtree */
+/** *while it is shown; 0 = no trap. `trap_restore` is the focus to return */
+/** *to when the trap releases. */
+let mut trap_id: int = 0
+
+let mut trap_restore: int = 0
+
+fn set_interaction_state(id: int, s: int, on: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    let mut v = 0
+    if on != 0 {
+        v = 1
+    }
+    // Read the current value before writing: a prop that re-asserts the same
+    // state (every `Component` sets `disabled` on every build) is a no-op.
+    let mut cur = 0
+    if s == UISTATE.StDisabled {
+        cur = int(nodes.ui[id].disabled)
+    } else if s == UISTATE.StLoading {
+        cur = int(nodes.ui[id].loading)
+    } else if s == UISTATE.StInvalid {
+        cur = int(nodes.ui[id].invalid)
+    } else {
+        return
+    }
+    if cur == v {
+        return
+    }
+    if s == UISTATE.StDisabled {
+        nodes.ui[id].disabled = u8(v)
+    } else if s == UISTATE.StLoading {
+        nodes.ui[id].loading = u8(v)
+    } else {
+        nodes.ui[id].invalid = u8(v)
+    }
+    // The interaction overlay is node-scoped: only this node's paint and chrome
+    // change, so flag it on the one channel instead of walking every target.
+    arena.invalidate(id, INV.Paint)
+    arena.invalidate(id, INV.Chrome)
+}
+
+fn set_disabled(id: int, on: int) {
+    set_interaction_state(id, UISTATE.StDisabled, on)
+}
+
+fn set_loading(id: int, on: int) {
+    set_interaction_state(id, UISTATE.StLoading, on)
+}
+
+fn set_invalid(id: int, on: int) {
+    set_interaction_state(id, UISTATE.StInvalid, on)
+}
+
+/** *One shared-state predicate per bit, so a caller never needs the bit number. */
+fn state_disabled_of(id: int) -> int {
+    if arena.state_has(arena.interaction_state(id), UISTATE.StDisabled) {
+        return 1
+    }
+    return 0
+}
+
+fn state_loading_of(id: int) -> int {
+    if arena.state_has(arena.interaction_state(id), UISTATE.StLoading) {
+        return 1
+    }
+    return 0
+}
+
+fn state_invalid_of(id: int) -> int {
+    if arena.state_has(arena.interaction_state(id), UISTATE.StInvalid) {
+        return 1
+    }
+    return 0
+}
+
+fn state_hovered_of(id: int) -> int {
+    if arena.state_has(arena.interaction_state(id), UISTATE.StHovered) {
+        return 1
+    }
+    return 0
+}
+
+fn state_pressed_of(id: int) -> int {
+    if arena.state_has(arena.interaction_state(id), UISTATE.StPressed) {
+        return 1
+    }
+    return 0
+}
+
+fn state_focus_visible_of(id: int) -> int {
+    if arena.state_has(arena.interaction_state(id), UISTATE.StFocusVisible) {
+        return 1
+    }
+    return 0
+}
+
+fn state_selected_of(id: int) -> int {
+    if arena.state_has(arena.interaction_state(id), UISTATE.StSelected) {
+        return 1
+    }
+    return 0
+}
+
+/** *Paint-time ring color for the keyboard-focused node. Theme slot 36 is */
+/** *registered by the design system's `roles()` (foreground in both */
+/** *appearances); before that it falls back to paint_rgb(0) = black. */
+fn focus_ring_rgb() -> int {
+    return theme.paint_rgb(2130706432 + 36)
+}
+
+fn is_focusable(id: int) -> int {
+    if id <= 0 {
+        return 0
+    }
+    if id >= nodes.tree.len {
+        return 0
+    }
+    if int(nodes.ui[id].focusable) != 0 {
+        return 1
+    }
+    if int(nodes.tree[id].kind) == 10 {
+        return 1
+    }
+    return 0
+}
+
+/** *Subtree Tab walks while a modal is open: the trapped node if it is still */
+/** *shown in the tree, otherwise the window root. */
+fn focus_walk_root() -> int {
+    if trap_id > 0 {
+        if arena.shown_in_tree(trap_id) != 0 {
+            return trap_id
+        }
+    }
+    return arena.root_id
+}
+
+/** *Install a modal trap on `id`. Saves the current focus and moves into the */
+/** *first focusable descendant (or `id` itself). */
+fn claim_trap(id: int) {
+    if id <= 0 {
+        return
+    }
+    if trap_id != id {
+        trap_restore = arena.focus_id
+        trap_id = id
+    }
+    let keep = take(arena.focus_ring)
+    collect_focus(id)
+    let mut first = 0
+    let n = arena.focus_ring.len
+    let mut i = 0
+    while i < n {
+        if arena.focus_ring[i] != id {
+            first = arena.focus_ring[i]
+            break
+        }
+        i = i + 1
+    }
+    arena.focus_ring = keep
+    if first == 0 {
+        first = id
+    }
+    claim_focus(first)
+}
+
+/** *Release the trap if it is still `id`, and put focus back where it was. */
+fn release_trap(id: int) {
+    if trap_id != id {
+        return
+    }
+    trap_id = 0
+    let back = trap_restore
+    trap_restore = 0
+    if back > 0 {
+        claim_focus(back)
+    }
+}
+
+fn collect_focus(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if arena.want_show(id) == 0 {
+        return
+    }
+    if is_focusable(id) != 0 {
+        push(arena.focus_ring, id)
+    }
+    let nk = nodes.tree[id].kids.len
+    for i in 0..nk {
+        collect_focus(nodes.tree[id].kids[i])
+    }
+}
+
+fn snapshot_focus() {
+    arena.focus_ring = []int {}
+    collect_focus(focus_walk_root())
+    focus_at = -1
+    let n = arena.focus_ring.len
+    for i in 0..n {
+        if arena.focus_ring[i] == arena.focus_id {
+            focus_at = i
+        }
+    }
+}
+
+fn restore_focus() {
+    arena.focus_ring = []int {}
+    collect_focus(focus_walk_root())
+    if focus_at < 0 {
+        arena.focus_id = 0
+        return
+    }
+    if focus_at >= arena.focus_ring.len {
+        arena.focus_id = 0
+        return
+    }
+    arena.focus_id = arena.focus_ring[focus_at]
+}
+
+fn claim_focus(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if is_focusable(id) != 0 {
+        if arena.focus_id != id {
+            arena.mark_paint()
+        }
+        arena.focus_id = id
+        return
+    }
+    claim_focus(nodes.tree[id].parent)
+}
+
+/** *A roving group moved its pick to `id`: carry focus along only if focus is */
+/** *already in the group — on one of `id`'s siblings, or inside one — or the */
+/** *pointer just pressed `id`. A pick set from elsewhere (a button, a route, */
+/** *the group's own mount) must not pull focus away from where the user is. */
+fn claim_roving_focus(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    // The press that made this the pick: walk up from the pressed node.
+    let mut t = press_target
+    let mut tguard = 0
+    while t > 0 && t < nodes.tree.len && tguard < 64 {
+        if t == id {
+            claim_focus(id)
+            return
+        }
+        t = nodes.tree[t].parent
+        tguard = tguard + 1
+    }
+    let group = nodes.tree[id].parent
+    let mut f = arena.focus_id
+    let mut guard = 0
+    while f > 0 && f < nodes.tree.len && guard < 64 {
+        if nodes.tree[f].parent == group {
+            claim_focus(id)
+            return
+        }
+        f = nodes.tree[f].parent
+        guard = guard + 1
+    }
+}
+
+fn walk_focus_chain(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    push(arena.chain_nodes, id)
+    push(arena.chain_ctxs, nodes.ui[id].key_ctx)
+    walk_focus_chain(nodes.tree[id].parent)
+}
+
+fn fill_focus_chain() {
+    arena.chain_nodes = []int {}
+    arena.chain_ctxs = []int {}
+    walk_focus_chain(arena.focus_id)
+    let depth = arena.chain_nodes.len
+    if depth == 0 {
+        push(arena.chain_nodes, 0)
+        push(arena.chain_ctxs, 0)
+        return
+    }
+    if depth < 2 {
+        return
+    }
+    let n = depth - 1
+    for k in 0..n {
+        let i = depth - 2 - k
+        if arena.chain_ctxs[i] == 0 {
+            arena.chain_ctxs[i] = arena.chain_ctxs[i + 1]
+        }
+    }
+}
+
+fn focus_captures_text() -> int {
+    if arena.focus_id <= 0 {
+        return 0
+    }
+    if arena.focus_id >= nodes.tree.len {
+        return 0
+    }
+    if arena.want_show(arena.focus_id) == 0 {
+        return 0
+    }
+    if nodes.ui[arena.focus_id].capture_text != 0 {
+        return 1
+    }
+    if int(nodes.tree[arena.focus_id].kind) == 10 {
+        return 1
+    }
+    return 0
+}
+
+fn focus_step(back: int) -> int {
+    arena.focus_ring = []int {}
+    collect_focus(focus_walk_root())
+    let count = arena.focus_ring.len
+    if count == 0 {
+        return 0
+    }
+    let mut at = -1
+    for i in 0..count {
+        if arena.focus_ring[i] == arena.focus_id {
+            at = i
+        }
+    }
+    let mut next = 0
+    if at < 0 {
+        if back != 0 {
+            next = count - 1
+        } else {
+            next = 0
+        }
+    } else if back != 0 {
+        next = at - 1
+        if next < 0 {
+            next = count - 1
+        }
+    } else {
+        next = at + 1
+        if next >= count {
+            next = 0
+        }
+    }
+    if arena.focus_ring[next] == arena.focus_id {
+        return 0
+    }
+    arena.focus_id = arena.focus_ring[next]
+    arena.kb_focus = 1
+    arena.mark_paint()
+    return 1
+}
+
+/** *Once a frame: write each watched node's mask signal if its state moved. */
+fn state_sync() {
+    let n = arena.state_ids.len
+    for i in 0..n {
+        let id = arena.state_ids[i]
+        let m = arena.state_mask(id)
+        if m != arena.state_mask_of[id] {
+            arena.state_mask_of[id] = m
+            signals.store_sig(arena.state_sig_of[id], m)
+        }
+    }
+}
