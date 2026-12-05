@@ -112,6 +112,13 @@ fn engine_paint() {
     frame()
 }
 
+/** *Host entry (web): lay out and paint one frame. The browser calls it each */
+/** *animation frame. Returns 0: a tree that is not animated needs no more frames. */
+fn engine_wasm_paint() -> int {
+    frame()
+    return 0
+}
+
 /** *Host entry: the window size the frame is laid out in. */
 fn engine_window_w() -> int {
     return arena.win_w
