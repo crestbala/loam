@@ -642,8 +642,14 @@ fn raw_label(text: string) -> Node {
     nodes.look[id].text = text
     return node_handle(id)
 }
+/** *A widget node whose body the element layer paints (`widgetpaint`). */
+fn own_painted(id: int) -> int {
+    nodes.look[id].own_paint = 1
+    return id
+}
+
 fn raw_button(text: string) -> Node {
-    let id = arena.alloc_node(4)
+    let id = own_painted(arena.alloc_node(4))
     nodes.look[id].text = text
     return node_handle(id)
 }
@@ -651,16 +657,16 @@ fn raw_spacer() -> Node {
     return node_handle(arena.alloc_node(5))
 }
 fn raw_progress() -> Node {
-    return node_handle(arena.alloc_node(6))
+    return node_handle(own_painted(arena.alloc_node(6)))
 }
 fn raw_slider() -> Node {
-    return node_handle(arena.alloc_node(13))
+    return node_handle(own_painted(arena.alloc_node(13)))
 }
 fn raw_toggle() -> Node {
-    return node_handle(arena.alloc_node(7))
+    return node_handle(own_painted(arena.alloc_node(7)))
 }
 fn raw_check(markup: string) -> Node {
-    let id = arena.alloc_node(8)
+    let id = own_painted(arena.alloc_node(8))
     nodes.look[id].text = markup
     return node_handle(id)
 }
@@ -672,7 +678,7 @@ fn raw_overlay() -> Node {
     return node_handle(id)
 }
 fn raw_input(placeholder: string) -> Node {
-    let id = arena.alloc_node(10)
+    let id = own_painted(arena.alloc_node(10))
     nodes.look[id].text = placeholder
     nodes.ui[id].focusable = 1
     nodes.ui[id].capture_text = 1
