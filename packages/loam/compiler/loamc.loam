@@ -1382,11 +1382,13 @@ fn wasm_build(in_path: &string, cpath: &string, binpath: &string, shard_dir: &st
     let mut args = []string { "{{wcc}}" }
     push_all(&mut args, &maps)
     push_list(&mut args, []string { "--target=wasm32", "-nostdlib", "-ffreestanding", "-fno-stack-protector", "-mbulk-memory" })
-    if uses_zeus() {
+    if uses_zeuscore() {
         // The runtime and the web host never change between edits, so a
-        // shard build keeps them as objects too.
+        // shard build keeps them as objects too. A core-only program adds the
+        // zcore glue for the web ABI; a Zeus program's engine is its own C.
         let w_host = "{{zeus_dir()}}/hosts/web/wasm.c"
         let w_plat = "{{zeus_dir()}}/hosts/common/zeus_host.c"
+        let w_glue = if uses_zeus() { "" } else { "{{zeus_dir()}}/hosts/web/zcore_engine_wasm.c" }
         let mut wasm_in = []string { "-x", "c", "{{cpath}}" }
         if shard_dir.len > 0 {
             let mut unit_cc = []string { "{{wcc}}" }
@@ -1400,7 +1402,10 @@ fn wasm_build(in_path: &string, cpath: &string, binpath: &string, shard_dir: &st
                     push(unit_cc_set, "{{unit_cc[i]}}")
                 }
             }
-            let extra = []string { "{{w_host}}", "{{w_plat}}" }
+            let mut extra = []string { "{{w_host}}", "{{w_plat}}" }
+            if w_glue.len > 0 {
+                push(extra, "{{w_glue}}")
+            }
             wasm_in = app_input(shard_dir, "{{cpath}}", &unit_cc_set, &extra)
         }
         // clang runs wasm-opt after any link it sees -O for, which strips the
@@ -1422,7 +1427,7 @@ fn wasm_build(in_path: &string, cpath: &string, binpath: &string, shard_dir: &st
         push_list(&mut args, []string { "-Wl,--no-entry", "-Wl,--export-dynamic", "-Wl,--fatal-warnings", "-Wl,--export=__stack_pointer", "-Wl,-z,stack-size=4194304", "-Wl,--stack-first" })
         push_all(&mut args, &wasm_in)
         if !SHARD_LINKED {
-            push_list(&mut args, []string { "-x", "none", w_host, w_plat })
+            push_list(&mut args, []string { "-x", "none", w_host, w_plat, w_glue })
         }
     } else {
         push_list(&mut args, []string { "-Oz", "-ffp-contract=off" })

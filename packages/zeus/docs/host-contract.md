@@ -74,7 +74,14 @@ paint. Input, accessibility, timers and media answer "nothing" for now, so a
 core-only window does not respond to the pointer or keys yet. Canvas2D (web) has
 no core-only glue yet.
 
+On the web, `hosts/web/zcore_engine_wasm.c` maps the wasm host's calls onto
+`engine_wasm_paint`: the browser's animation frame lays out and paints the tree
+into the frame buffer the loader draws with Canvas2D. Input and state answer
+"nothing", as on macOS.
+
 `examples/zcore-hello` is the example: a card and two labels, no `zeus` import.
+It runs in a macOS window, in the macOS snapshot, and in the web host (the
+`zcore_web` stanza builds it and checks the frame under deno).
 
 ## The hosts in this repo
 
