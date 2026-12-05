@@ -1674,7 +1674,7 @@ fn scoped_density_sid() -> int {
     if theme.dens_scoped == 0 {
         return 0
     }
-    return theme.density_at(arena.effect_node_now(), current_slot())
+    return theme.density_at(signals.effect_node_now(), current_slot())
 }
 
 /** *Packed rgb a color handle paints as in the appearance now in effect. */

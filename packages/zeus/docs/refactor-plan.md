@@ -553,7 +553,9 @@ host makes onto zcore. The compiler picks the glue by program (`zeus_engine`,
 `zcore` keep its entries alive. Input for a core-only window: press, release, hover
 and wheel are done; keys are out of `zcore` by decision. Accessibility: each text
 label is one item (`zcore_a11y` fixture); the web glue still answers "nothing".
-Not done: the optional C header for the command list.
+The optional C header for the command list is the existing `zeus_bind_frame` /
+`ZeusFrame` interface in `hosts/common/zeus_host.h` (decided 2026-12-05; no new
+header).
 
 - `zcore` builds on its own: a test program declares a tree and reads render
   commands with no `zeus` import.
@@ -677,13 +679,13 @@ Next, each its own change:
 
 | Metric | Today | Target |
 |---|---|---|
-| Core engine lines (`zeuscore` minus extras) | ~16k | ≤ 6k (16.4k now; the extras are 6.1k) |
+| Core engine lines (tree, layout, paint, pointer and their shared state) | ~16k | ≤ 8k (decided 2026-12-05; 7,849 now). The old ≤ 6k counted the services the core needs (4,930 lines); see Zeus-Goals |
 | Fields per node record | 176 in one struct | ≤ 30 per table (8 tables; 30 max, checked by count) |
 | Paths that hit-test | 1 (done) | 1 |
 | Kind branches in core paint | ~10 | 0 (done) |
 | Draw ops for a 2000-row list frame | ~50 (done) | ≤ 60 |
 | Full layouts per scroll frame | 0 (done) | 0 |
-| Public API removed | — | none |
+| Public API removed | — | none, with four retired Phase 3 counters and six internal Phase 4 helpers (accepted 2026-12-05; listed in `api-freeze.md`) |
 
 ## Order and rough size
 
