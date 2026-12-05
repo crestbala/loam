@@ -284,7 +284,7 @@ fn asm_string_eq(x: &Inst) -> bool {
     if x.binop != Tok.EqEq && x.binop != Tok.BangEq { return false }
     if global_of(x.a) != NONE || global_of(x.b) != NONE { return false }
     if !asm_proc_base(0, x.a) || !asm_proc_base(1, x.b) { return false }
-    asm_note_runtime("fmt_eq")
+    asm_note_runtime("asm_writers")
     w("    bl _loam_fmt_eq_ext\n")
     if x.binop == Tok.BangEq {
         w("    eor w0, w0, #1\n")
@@ -323,11 +323,6 @@ fn asm_string_by_ref(name: &string) -> bool {
     return name == "loam_fmt_write" || name == "loam_fmt_ewrite" || name == "loam_fmt_eq"
 }
 
-fn asm_runtime_key(name: &string) -> string {
-    if name == "loam_fmt_write" { return "fmt_write" }
-    if name == "loam_fmt_ewrite" { return "fmt_ewrite" }
-    return "fmt_eq"
-}
 
 // Word k (8 bytes) of local `id` stored from / loaded into register `reg`.
 // The offset is slot_of(id) + 8k; past the ±255 unscaled range it is formed in x9.
@@ -2111,29 +2106,157 @@ fn emit_asm_report_helpers() {
         "    .ascii \": panic: \"",
         ".Lrep_nl:",
         "    .ascii \"\\n\"",
+        ".globl _loam_write_fd",
+        "_loam_write_fd:",
+        "    // w0 fd, x1 bytes, x2 length: write them all, retrying EINTR and stopping at an error",
+        "    stp x29, x30, [sp, #-48]!",
+        "    mov x29, sp",
+        "    stp x19, x20, [sp, #16]",
+        "    str x21, [sp, #32]",
+        "    mov w19, w0",
+        "    mov x20, x1",
+        "    mov x21, x2",
+        ".Lwf_loop:",
+        "    cbz x21, .Lwf_done",
+        "    mov w0, w19",
+        "    mov x1, x20",
+        "    mov x2, x21",
+        "    bl _write",
+        "    cmp x0, #0",
+        "    b.ge .Lwf_ok",
+        "    bl ___error",
+        "    ldr w9, [x0]",
+        "    cmp w9, #4",
+        "    b.eq .Lwf_loop",
+        "    b .Lwf_done",
+        ".Lwf_ok:",
+        "    b.eq .Lwf_done",
+        "    add x20, x20, x0",
+        "    sub x21, x21, x0",
+        "    b .Lwf_loop",
+        ".Lwf_done:",
+        "    ldp x19, x20, [sp, #16]",
+        "    ldr x21, [sp, #32]",
+        "    ldp x29, x30, [sp], #48",
+        "    ret",
         ".globl _loam_asm_write_err",
         "_loam_asm_write_err:",
-        "    // x0 bytes, x1 length: write them all to fd 2, stopping at an error",
+        "    // x0 bytes, x1 length: write them to stderr",
+        "    mov x2, x1",
+        "    mov x1, x0",
+        "    mov w0, #2",
+        "    b _loam_write_fd"
+    }
+    for i in 0..lines.len {
+        w(lines[i])
+        w("\n")
+    }
+}
+
+// The string and digit writers, as assembly: `fmt.write` / `fmt.ewrite` of a
+// string, string equality, and the decimal hook that writes digits 20-first..20
+// of a buffer. Emitted when a program uses one (the `asm_writers` key).
+fn emit_asm_writers() {
+    if !asm_has_rt("asm_writers") { return }
+    text_section()
+    let lines = []string {
+        ".globl _loam_fmt_write_ext",
+        "_loam_fmt_write_ext:",
+        "    // x0 (const loam_str *): write the string to stdout",
+        "    mov w3, #1",
+        "    b .Lfw_common",
+        ".globl _loam_fmt_ewrite_ext",
+        "_loam_fmt_ewrite_ext:",
+        "    // x0 (const loam_str *): write the string to stderr",
+        "    mov w3, #2",
+        ".Lfw_common:",
+        "    stp x29, x30, [sp, #-32]!",
+        "    mov x29, sp",
+        "    str x19, [sp, #16]",
+        "    mov w19, w3",
+        "    ldr x1, [x0]",
+        "    ldr w2, [x0, #8]",
+        "    cbz x1, .Lfw_ret",
+        "    cmp w2, #0",
+        "    b.le .Lfw_ret",
+        "    mov w0, w19",
+        "    bl _loam_write_fd",
+        ".Lfw_ret:",
+        "    ldr x19, [sp, #16]",
+        "    ldp x29, x30, [sp], #32",
+        "    ret",
+        ".globl _loam_fmt_eq_ext",
+        "_loam_fmt_eq_ext:",
+        "    // x0, x1 (const loam_str *): 1 when the two hold the same bytes",
+        "    ldr w2, [x0, #8]",
+        "    ldr w3, [x1, #8]",
+        "    cmp w2, w3",
+        "    b.ne .Lfe_false",
+        "    cmp w2, #0",
+        "    b.le .Lfe_true",
+        "    ldr x4, [x0]",
+        "    ldr x5, [x1]",
+        "    mov x6, #0",
+        ".Lfe_loop:",
+        "    cmp x6, x2",
+        "    b.ge .Lfe_true",
+        "    ldrb w7, [x4, x6]",
+        "    ldrb w8, [x5, x6]",
+        "    cmp w7, w8",
+        "    b.ne .Lfe_false",
+        "    add x6, x6, #1",
+        "    b .Lfe_loop",
+        ".Lfe_true:",
+        "    mov w0, #1",
+        "    ret",
+        ".Lfe_false:",
+        "    mov w0, #0",
+        "    ret",
+        ".globl _loam_decimal_write_digits_ext",
+        "_loam_decimal_write_digits_ext:",
+        "    // x0 digits, w1 first (0..20), w2 to_err: digits first..20 to stdout or stderr",
         "    stp x29, x30, [sp, #-32]!",
         "    mov x29, sp",
         "    stp x19, x20, [sp, #16]",
-        "    mov x19, x0",
-        "    mov x20, x1",
-        ".Lwe_loop:",
-        "    cbz x20, .Lwe_done",
+        "    mov w19, w2",
+        "    sxtw x3, w1",
+        "    cmp x3, #0",
+        "    b.lt .Ldd_panic",
+        "    cmp x3, #20",
+        "    b.gt .Ldd_panic",
+        "    mov x4, #20",
+        "    sub x2, x4, x3",
+        "    add x1, x0, x3",
+        "    mov w0, #1",
+        "    cbz w19, .Ldd_write",
         "    mov w0, #2",
-        "    mov x1, x19",
-        "    mov x2, x20",
-        "    bl _write",
-        "    cmp x0, #0",
-        "    b.le .Lwe_done",
-        "    add x19, x19, x0",
-        "    sub x20, x20, x0",
-        "    b .Lwe_loop",
-        ".Lwe_done:",
+        ".Ldd_write:",
+        "    bl _loam_write_fd",
         "    ldp x19, x20, [sp, #16]",
         "    ldp x29, x30, [sp], #32",
-        "    ret"
+        "    ret",
+        ".Ldd_panic:",
+        "    // decimal: digits out of range, as C's loam_decimal_digits_len panics",
+        "    adrp x0, .Ldd_file_desc@PAGE",
+        "    add x0, x0, .Ldd_file_desc@PAGEOFF",
+        "    mov w1, #0",
+        "    adrp x2, .Ldd_msg_desc@PAGE",
+        "    add x2, x2, .Ldd_msg_desc@PAGEOFF",
+        "    bl _loam_asm_report",
+        "    // The descriptors and their text are data: a text relocation is not allowed.",
+        "    .section __DATA,__data",
+        "    .p2align 3",
+        ".Ldd_file_desc:",
+        "    .quad .Ldd_file_text",
+        "    .quad 7",
+        ".Ldd_msg_desc:",
+        "    .quad .Ldd_msg_text",
+        "    .quad 23",
+        ".Ldd_file_text:",
+        "    .ascii \"decimal\"",
+        ".Ldd_msg_text:",
+        "    .ascii \"digits out of range\"",
+        "    .section __TEXT,__text,regular,pure_instructions"
     }
     for i in 0..lines.len {
         w(lines[i])
@@ -3310,14 +3433,14 @@ fn asm_call(x: &Inst) -> bool {
         // writers are `static inline` there, so their calls go to the
         // external `_ext` wrapper the prelude emits for the same key.
         if asm_string_by_ref(name) {
-            asm_note_runtime(asm_runtime_key(name))
+            asm_note_runtime("asm_writers")
             target = sym("{{name}}_ext")
         } else if asm_ext_ret_key(name).len > 0 {
             asm_note_runtime(asm_ext_ret_key(name))
             target = sym("{{name}}_ext")
         } else if name == "loam_decimal_write_digits" {
             // `static inline` in the prelude: call the external wrapper for its key.
-            asm_note_runtime("decimal_write")
+            asm_note_runtime("asm_writers")
             target = sym("{{name}}_ext")
         } else {
             target = sym(name)
@@ -4312,6 +4435,7 @@ fn emit_asm() {
     emit_adapters()
     emit_asm_drop_helpers()
     emit_asm_report_helpers()
+    emit_asm_writers()
     emit_strings()
     flush()
     if SINK.len > 0 {
