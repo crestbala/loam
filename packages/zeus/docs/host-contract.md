@@ -70,18 +70,23 @@ the clock. A core-only program opens a window with `zcore.run(title, w, h)`.
 On macOS its engine glue is `hosts/common/zcore_engine.c`, which maps the Cocoa
 host's calls onto the zcore entries (`engine_mac_frame`, `engine_paint`,
 `engine_window_w/h`). That covers frames, the snapshot (`ZEUS_SNAPSHOT`) and
-paint. Input, accessibility, timers and media answer "nothing" for now, so a
-core-only window does not respond to the pointer or keys yet. Canvas2D (web) has
-no core-only glue yet.
+paint.
+
+Pointer: a press and its release reach `zcore.press(x, y)` and `zcore.release()`.
+A box registered with `zcore.press_fill(id, rgb)` shows `rgb` while the pointer
+is pressed on it. Hover, wheel, keys, timers, media and accessibility answer
+"nothing" for now.
 
 On the web, `hosts/web/zcore_engine_wasm.c` maps the wasm host's calls onto
 `engine_wasm_paint`: the browser's animation frame lays out and paints the tree
-into the frame buffer the loader draws with Canvas2D. Input and state answer
-"nothing", as on macOS.
+into the frame buffer the loader draws with Canvas2D. The web glue routes `click`
+and `mouseup` to press and release, as on macOS.
 
 `examples/zcore-hello` is the example: a card and two labels, no `zeus` import.
-It runs in a macOS window, in the macOS snapshot, and in the web host (the
-`zcore_web` stanza builds it and checks the frame under deno).
+The card turns blue while pressed. It runs in a macOS window, in the macOS
+snapshot, and in the web host. The `zcore_web` stanza builds it, checks the
+frame under deno, and checks that a press and a release change the card's fill.
+The macOS press path is built and linked, but it has not been clicked from here.
 
 ## The hosts in this repo
 
