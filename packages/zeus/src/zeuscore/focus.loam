@@ -6,8 +6,11 @@
 // claims focus on press; the paint walk draws the ring with `focus_ring_rgb`.
 
 import "nodes.loam"
+
 import "arena.loam"
+
 import "signals.loam"
+
 import "theme.loam"
 
 /** *The node the last pointer press landed on (0 after a key). A roving item */
@@ -124,13 +127,6 @@ fn state_selected_of(id: int) -> int {
         return 1
     }
     return 0
-}
-
-/** *Paint-time ring color for the keyboard-focused node. Theme slot 36 is */
-/** *registered by the design system's `roles()` (foreground in both */
-/** *appearances); before that it falls back to paint_rgb(0) = black. */
-fn focus_ring_rgb() -> int {
-    return theme.paint_rgb(2130706432 + 36)
 }
 
 fn is_focusable(id: int) -> int {
