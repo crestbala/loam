@@ -499,7 +499,7 @@ fn engine_layout(width: int, height: int) {
             // A targeted frame already paint-marked every node it moved
             // (`layout.relayout`), so paint may reuse the retained ops
             // everywhere else.
-            arena.mark_paint_targeted()
+            arena.mark_paint()
         }
         layout_gen = layout_gen + 1
     }
@@ -551,7 +551,7 @@ fn engine_layout(width: int, height: int) {
                 last_whole = 1
                 full_layouts = full_layouts + 1
             } else {
-                arena.mark_paint_targeted()
+                arena.mark_paint()
             }
             arena.layout_dirty = 0
         }
@@ -1828,35 +1828,12 @@ fn view_rebuilds() -> int {
     return view_builds
 }
 
-/** *Frames whose paint re-recorded only the dirty subtrees and reused the rest of */
-/** *the retained draw list (diagnostics for tests). */
-fn paint_patch_frames() -> int {
-    return scene.paint_patch_frames()
-}
-
-/** *Frames whose paint re-recorded every op. */
+/** *Frames whose paint re-recorded the whole draw list (diagnostics for tests). */
 fn paint_full_frames() -> int {
     return scene.paint_full_frames()
 }
 
-/** *Patched frames where a run changed length and was spliced into the */
-/** *retained list instead of forcing a full record. */
-fn paint_splice_frames() -> int {
-    return scene.paint_splice_frames()
-}
-
-/** *Floater runs a patched frame reused from the previous floaters section. */
-fn paint_floaters_reused() -> int {
-    return scene.paint_floaters_reused()
-}
-
-/** *Op runs re-recorded rather than reused, over the whole session. */
-fn paint_patch_runs() -> int {
-    return scene.paint_patch_runs()
-}
-
-/** *Force the next paint to re-record every op, so a test can compare a patched */
-/** *frame against a full one. Test / diagnostics only. */
+/** *Make the next paint re-record the draw list. Test / diagnostics only. */
 fn paint_force_full() {
     arena.mark_paint()
 }
