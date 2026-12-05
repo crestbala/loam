@@ -66,9 +66,15 @@ It declares a tree and reads the render commands:
 | `zcore.command_count()`, `zcore.command(i)` | the render commands, in paint order (`Draw`: kind, x, y, w, h, rgb, text slot) |
 
 The seam supplies what the core asks of the platform: text measure, insets and
-the clock. It has no window, so a core-only program draws nothing to a screen.
-A window still needs a Zeus host (the sections above). A host that paints a
-core-only tree is future work, tracked in `refactor-plan.md` (Phase 5).
+the clock. A core-only program opens a window with `zcore.run(title, w, h)`.
+On macOS its engine glue is `hosts/common/zcore_engine.c`, which maps the Cocoa
+host's calls onto the zcore entries (`engine_mac_frame`, `engine_paint`,
+`engine_window_w/h`). That covers frames, the snapshot (`ZEUS_SNAPSHOT`) and
+paint. Input, accessibility, timers and media answer "nothing" for now, so a
+core-only window does not respond to the pointer or keys yet. Canvas2D (web) has
+no core-only glue yet.
+
+`examples/zcore-hello` is the example: a card and two labels, no `zeus` import.
 
 ## The hosts in this repo
 

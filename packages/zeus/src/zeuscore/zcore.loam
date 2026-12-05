@@ -19,6 +19,7 @@ import "nodes.loam"
 import "layout.loam"
 import "scene.loam"
 import "ops.loam"
+import "platform.loam"
 
 /** *Start the tree: a `width` by `height` window and its root box. Returns the root. */
 fn begin(width: int, height: int) -> int {
@@ -80,4 +81,42 @@ fn attach(parent: int, child: int) {
     nodes.tree[child].parent = parent
     push(nodes.tree[parent].kids, child)
     arena.mark_tree_at(parent)
+}
+
+/** *Open the window and run the host's event loop. Returns when the window closes. */
+/** *A headless run lays out and paints once. Call after the tree is built. */
+fn run(title: &string, width: int, height: int) {
+    arena.win_w = width
+    arena.win_h = height
+    platform.plat_set_window(title, width, height)
+    if platform.plat_headless() != 0 {
+        frame()
+        return
+    }
+    platform.plat_run()
+}
+
+/** *Host entry, per frame (macOS): size the frame, lay out and paint. */
+/** *Returns 1 while another frame is needed. A tree that is not animated needs none. */
+fn engine_mac_frame(vw: int, vh: int) -> int {
+    if vw != arena.win_w || vh != arena.win_h {
+        arena.win_w = vw
+        arena.win_h = vh
+    }
+    frame()
+    return 0
+}
+
+/** *Host entry: lay out and paint the tree into the host's bitmap (the snapshot). */
+fn engine_paint() {
+    frame()
+}
+
+/** *Host entry: the window size the frame is laid out in. */
+fn engine_window_w() -> int {
+    return arena.win_w
+}
+
+fn engine_window_h() -> int {
+    return arena.win_h
 }

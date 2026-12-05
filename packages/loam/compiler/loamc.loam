@@ -838,7 +838,7 @@ fn uses_zeuscore() -> bool {
 
 /** *The Zeus host contract, and on a GUI build the desktop host, compiled if */
 /** *stale; their objects, or an empty list on failure (`ok` false). */
-fn zeus_objects(headless: bool, engine: bool, ok: &mut bool) -> []string {
+fn zeus_objects(headless: bool, glue: string, ok: &mut bool) -> []string {
     let zd = zeus_dir()
     let common = "{{zd}}/hosts/common"
     let host_h = "{{common}}/zeus_host.h"
@@ -847,21 +847,23 @@ fn zeus_objects(headless: bool, engine: bool, ok: &mut bool) -> []string {
     let host_c = "{{common}}/zeus_host.c"
     let host_o = obj_path("zeus_host", host_c, &host_flags)
     let host_deps = []string { "{{host_c}}", "{{host_h}}", "{{abi_h}}" }
-    let engine_c = "{{common}}/zeus_engine.c"
-    let engine_o = obj_path("zeus_engine", engine_c, &host_flags)
-    let engine_deps = []string { "{{engine_c}}", "{{host_h}}", "{{abi_h}}" }
+    // The glue is the engine's side of the host ABI: `zeus_engine` for a Zeus
+    // program, `zcore_engine` for a core-only GUI program, and none (`""`) for a
+    // core-only headless one, which needs only the seam.
+    let glue_c = "{{common}}/{{glue}}.c"
+    let glue_o = obj_path(glue, glue_c, &host_flags)
+    let glue_deps = []string { "{{glue_c}}", "{{host_h}}", "{{abi_h}}" }
     if !ensure_obj("{{host_c}}", host_o, &host_flags, &host_deps) ||
-        (engine && !ensure_obj("{{engine_c}}", engine_o, &host_flags, &engine_deps)) {
+        (glue.len > 0 && !ensure_obj("{{glue_c}}", glue_o, &host_flags, &glue_deps)) {
         fmt.eprintln("loam: failed to compile {{host_c}}")
         *ok = false
         return []string {}
     }
     let mut objs = []string { host_o }
-    if !engine {
-        // A core-only program links the seam alone: no engine, no GUI host.
+    if glue.len == 0 {
         return objs
     }
-    push(objs, engine_o)
+    push(objs, glue_o)
     if headless {
         return objs
     }
@@ -941,7 +943,8 @@ fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: &[]string, ex
     if uses_zeuscore() {
         let headless = want_headless()
         let mut ok = true
-        let objs = zeus_objects(headless, uses_zeus(), &mut ok)
+        let glue = if uses_zeus() { "zeus_engine" } else if headless { "" } else { "zcore_engine" }
+        let objs = zeus_objects(headless, glue, &mut ok)
         if !ok {
             return false
         }
@@ -991,7 +994,7 @@ fn copt_flags() -> []string {
     if env_on("LOAM_DEBUG") {
         push(f, "-g")
     }
-    if uses_zeus() {
+    if uses_zeuscore() {
         push(f, "-DLOAM_ALLOC_TRACE")
     }
     return f
