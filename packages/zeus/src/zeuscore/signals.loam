@@ -1,0 +1,942 @@
+// signals — the extra for reactive state: signal allocation and its ownership
+// records (which owner holds which signal, handler or scope), effect scopes
+// (`scope_*`, `own_*`), `store_sig` / `note_write` / `settle_write`, interned
+// handlers (`hook_*`), the captured-state reads (`state_get`), layout readers of a
+// signal (`mark_sig_layout*`), and property-write bookkeeping (`note_prop_write`).
+// Hooks in: `track` calls back into `tree` through the hooks `tree.install_hooks`
+// sets (scope disposer, guard, memo stale count).
+
+import "nodes.loam"
+import "runtime.loam"
+import "sigcells.loam"
+import "track.loam"
+import "arena.loam"
+import "lists.loam"
+
+/** *Per-signal: 1 when a write can move geometry without an effect marking */
+/** *layout on its behalf (a node's `show` / `visible` predicate, or a number a */
+/** *bound label measures, reads the signal straight from layout). Grown lazily */
+/** *to `sigs.len`. */
+let mut affects_layout: []int = []int {}
+
+let mut r_kind: []int = []int {}
+
+let mut r_owner: []int = []int {}
+
+let mut r_seq: []int = []int {}
+
+let mut r_prev: []int = []int {}
+
+let mut r_next: []int = []int {}
+
+let mut r_free: []int = []int {}
+
+let mut rec_seq: int = 0
+
+let mut rec_live_sig: int = 0
+
+let mut rec_live_fn: int = 0
+
+/** *Freed signal ids, recycled by `sig_reserve` (R4.1a: the C free-list in */
+/** *`zeus_plat.c` moved here — a plain id stack, same shape as `free_nodes` */
+/** *and `lr_free` below. An id is freed only when nothing reachable from the */
+/** *live tree can reference it (subtree teardown), so recycling never aliases */
+/** *a live signal. */
+let mut free_sigs: []int = []int {}
+
+/** *File a freed signal id for reuse. No-op for ids already free (id 0 is */
+/** *the null signal and never recycles). */
+fn sig_release(id: int) {
+    if id <= 0 {
+        return
+    }
+    push(free_sigs, id)
+}
+
+/** *Reserve a signal id: recycle a freed one, else append a fresh slot (the */
+/** *caller zeroes the mirror). Returns -1 never — the stack grows. */
+fn sig_reserve() -> int {
+    // Before the first reserve, so id 0 (the null signal) is never handed
+    // out: a captured `let mut` may be the program's first signal.
+    arena.ensure()
+    if free_sigs.len > 0 {
+        let id = free_sigs[free_sigs.len - 1]
+        pop(free_sigs)
+        return id
+    }
+    push(arena.sigs, 0)
+    return arena.sigs.len - 1
+}
+
+/** *Make slot `id` usable: its cell exists, its int mirror is 0, and a */
+/** *signal made while a rebuild scope is open is filed under the scope node, */
+/** *so teardown frees it with the subtree (captured `let mut` state, zone */
+/** *strips, bar heights: a chart refit must not leak a slot per signal). */
+fn sig_slot_ensure(id: int) {
+    arena.ensure()
+    if id < 0 {
+        return
+    }
+    sigcells.grow(id)
+    while id >= arena.sigs.len {
+        push(arena.sigs, 0)
+    }
+    arena.sigs[id] = 0
+    if arena.scope_node > 0 {
+        record_sig(arena.scope_node, id)
+    }
+}
+
+/** *A reserved id with nothing bound yet (`__sig_push` of a non-`int`: the */
+/** *generated code binds the value next). */
+fn sig_new_zero(id: int) -> int {
+    sig_slot_ensure(id)
+    return id
+}
+
+/** *A reserved id bound to an `int`, mirror and cell both. */
+fn sig_new_int(id: int, value: int) -> int {
+    sig_slot_ensure(id)
+    if id >= 0 {
+        arena.sigs[id] = value
+        sigcells.bind_int(id, value)
+    }
+    return id
+}
+
+/** *Reserve + ensure a signal slot. The id recycles through `free_sigs`. */
+fn sig_alloc() -> int {
+    let id = sig_reserve()
+    sig_slot_ensure(id)
+    return id
+}
+
+/** *Free a signal slot: release its cell (and what its value owns), zero the */
+/** *mirror, then recycle the id. */
+fn sig_free_cell(id: int) {
+    if sigcells.free(id) != 0 && id < arena.sigs.len {
+        arena.sigs[id] = 0
+    }
+    sig_release(id)
+}
+
+/** *A captured `let mut int` read (`zeus_rt.h`'s `loam_zeus_get`): tracked, */
+/** *and S0-checked like any `int` load. */
+fn state_get(id: int) -> int {
+    arena.ensure()
+    track.note_read(id)
+    if id < 0 || id >= arena.sigs.len || sigcells.int_ok(id) == 0 {
+        return 0
+    }
+    return arena.sigs[id]
+}
+
+/** *1 = a signal setter fired inside the animation tick (a hard invariant */
+/** *violation). `store_sig` records it and, while `anim_assert != 0`, traps. */
+let mut anim_signal_writes: int = 0
+
+let mut anim_assert: int = 1
+
+/** *Enter a rebuild scope: allocations from now on are owned by `node_id`. */
+/** *Returns the previous scope so the caller can restore it after the build. */
+fn scope_begin(node_id: int) -> int {
+    let previous = arena.scope_node
+    arena.scope_node = node_id
+    return previous
+}
+
+fn scope_end(previous: int) {
+    arena.scope_node = previous
+}
+
+/** *An interned handler was created under a rebuild scope (or for `owner`): */
+/** *record it so teardown can release its captured env. A negative `owner` is a */
+/** *live-computation scope id, released by `release_owner`. */
+fn record_intern(id: int, owner: int) {
+    if id <= 0 {
+        return
+    }
+    if owner != 0 {
+        rec_add(1, id, owner)
+    }
+}
+
+fn slot_map_get(m: &[]int, k: int) -> int {
+    if k >= 0 && k < m.len {
+        return m[k]
+    }
+    return -1
+}
+
+fn own_head(owner: int) -> int {
+    if owner > 0 {
+        return slot_map_get(arena.own_node, owner)
+    }
+    if owner > arena.OWN_TOKEN_BASE {
+        return slot_map_get(arena.own_eff, 0 - owner)
+    }
+    return slot_map_get(arena.own_tok, arena.OWN_TOKEN_BASE - owner)
+}
+
+fn own_head_set(owner: int, slot: int) {
+    if owner > 0 {
+        while arena.own_node.len <= owner {
+            push(arena.own_node, -1)
+        }
+        arena.own_node[owner] = slot
+    } else if owner > arena.OWN_TOKEN_BASE {
+        let k = 0 - owner
+        while arena.own_eff.len <= k {
+            push(arena.own_eff, -1)
+        }
+        arena.own_eff[k] = slot
+    } else {
+        let k = arena.OWN_TOKEN_BASE - owner
+        while arena.own_tok.len <= k {
+            push(arena.own_tok, -1)
+        }
+        arena.own_tok[k] = slot
+    }
+}
+
+/** *Link `slot` at the front of `owner`'s list. */
+fn rec_link(slot: int, owner: int) {
+    let h = own_head(owner)
+    r_owner[slot] = owner
+    r_prev[slot] = -1
+    r_next[slot] = h
+    if h >= 0 {
+        r_prev[h] = slot
+    }
+    own_head_set(owner, slot)
+}
+
+fn rec_unlink(slot: int) {
+    let p = r_prev[slot]
+    let n = r_next[slot]
+    if p >= 0 {
+        r_next[p] = n
+    } else {
+        own_head_set(r_owner[slot], n)
+    }
+    if n >= 0 {
+        r_prev[n] = p
+    }
+    r_prev[slot] = -1
+    r_next[slot] = -1
+}
+
+fn rec_add(kind: int, key: int, owner: int) {
+    let mut slot = 0
+    if r_free.len > 0 {
+        slot = r_free[r_free.len - 1]
+        pop(r_free)
+    } else {
+        slot = arena.r_key.len
+        push(arena.r_key, 0)
+        push(r_kind, -1)
+        push(r_owner, 0)
+        push(r_seq, 0)
+        push(r_prev, -1)
+        push(r_next, -1)
+    }
+    rec_seq = rec_seq + 1
+    arena.r_key[slot] = key
+    r_kind[slot] = kind
+    r_seq[slot] = rec_seq
+    rec_link(slot, owner)
+    if kind == 0 {
+        while arena.sig_rec.len <= key {
+            push(arena.sig_rec, -1)
+        }
+        arena.sig_rec[key] = slot
+        rec_live_sig = rec_live_sig + 1
+    } else {
+        while arena.fn_rec.len <= key {
+            push(arena.fn_rec, -1)
+        }
+        arena.fn_rec[key] = slot
+        rec_live_fn = rec_live_fn + 1
+    }
+}
+
+/** *Drop record `slot` (unlink, clear its key map, recycle the slot). Frees */
+/** *nothing: the caller decides whether the id itself is released. */
+fn rec_drop(slot: int) {
+    rec_unlink(slot)
+    let k = arena.r_key[slot]
+    if r_kind[slot] == 0 {
+        if slot_map_get(arena.sig_rec, k) == slot {
+            arena.sig_rec[k] = -1
+        }
+        rec_live_sig = rec_live_sig - 1
+    } else {
+        if slot_map_get(arena.fn_rec, k) == slot {
+            arena.fn_rec[k] = -1
+        }
+        rec_live_fn = rec_live_fn - 1
+    }
+    r_kind[slot] = -1
+    push(r_free, slot)
+}
+
+/** *Slots of `owner`'s records of `kind` (-1 = both), collected before any is */
+/** *released, because releasing can file or drop records. */
+fn rec_of(owner: int, kind: int) -> []int {
+    let mut out = []int {}
+    let mut s = own_head(owner)
+    let mut guard = 0
+    while s >= 0 && guard < 100000000 {
+        if kind < 0 || r_kind[s] == kind {
+            push(out, s)
+        }
+        s = r_next[s]
+        guard = guard + 1
+    }
+    return out
+}
+
+/** *The current record sequence: records made after this are "since the mark". */
+fn rec_mark() -> int {
+    return rec_seq
+}
+
+fn rec_reset() {
+    arena.r_key = []int {}
+    r_kind = []int {}
+    r_owner = []int {}
+    r_seq = []int {}
+    r_prev = []int {}
+    r_next = []int {}
+    r_free = []int {}
+    rec_live_sig = 0
+    rec_live_fn = 0
+    arena.sig_rec = []int {}
+    arena.fn_rec = []int {}
+    arena.own_node = []int {}
+    arena.own_eff = []int {}
+    arena.own_tok = []int {}
+}
+
+/** *Re-attribute a signal to `owner`, replacing whatever the alloc hook recorded */
+/** *for it (an id has exactly one owner). `computed<T>` uses this to hand its */
+/** *output and body cells to the scope that will dispose its memo, so a re-running */
+/** *`scope` frees them with the memo row instead of leaking two slots per run. */
+/** *Drop the owner record of interned handler `id`: it was freed by its own */
+/** *effect (a static style disposed after one run), so releasing the owner must */
+/** *not free the id again once it has been handed to someone else. */
+fn forget_intern(id: int) {
+    let slot = slot_map_get(arena.fn_rec, id)
+    if slot >= 0 {
+        rec_drop(slot)
+    }
+}
+
+fn record_sig(owner: int, signal_id: int) {
+    if signal_id <= 0 {
+        return
+    }
+    if owner == 0 {
+        return
+    }
+    // An id has one owner: drop whatever the alloc hook recorded for it.
+    let slot = slot_map_get(arena.sig_rec, signal_id)
+    if slot >= 0 {
+        rec_drop(slot)
+    }
+    rec_add(0, signal_id, owner)
+}
+
+/** *Pending owners are below every scope eid (which are negative eids). */
+let mut own_next: int = -1000000000
+
+/** *`own_root_of[node_id]` = 1 when the node owns records moved by `own_end`. */
+let mut owns_records: []int = []int {}
+
+/** *Open a pending owner; returns the token. The previous owner is restored by */
+/** *`own_end`. */
+fn own_begin() -> int {
+    own_next = own_next - 1
+    return own_next
+}
+
+/** *Move every record `token` holds onto `root`, and restore `previous` as the */
+/** *build owner. */
+fn own_end(token: int, root: int) {
+    let moving = rec_of(token, -1)
+    let n = moving.len
+    for i in 0..n {
+        rec_unlink(moving[i])
+        rec_link(moving[i], root)
+    }
+    if n > 0 && root > 0 {
+        while owns_records.len <= root {
+            push(owns_records, 0)
+        }
+        owns_records[root] = 1
+    }
+}
+
+/** *Owned signal + handler records, for tests: churning `View` components must */
+/** *keep it flat. */
+fn owned_records() -> int {
+    return rec_live_sig + rec_live_fn
+}
+
+/** *The build owner: `scope_node` (a host node, or a `View` frame's pending */
+/** *token), replaced for the body of a `scope`. */
+fn set_scope_node(v: int) {
+    arena.scope_node = v
+}
+
+fn get_scope_node() -> int {
+    return arena.scope_node
+}
+
+fn owner_now() -> int {
+    let s = track.current_scope_eid()
+    if s > 0 {
+        return 0 - s
+    }
+    return arena.scope_node
+}
+
+/** *Re-attribute the allocations made since a mark from `host` to `row`. An */
+/** *incremental list reconcile sets the build scope to the host, builds one row, */
+/** *then hands that row its own signals and interned handlers so removing the row */
+/** *frees exactly them. Entries a nested scope already claimed (an `Each` inside the */
+/** *row) keep their owner and are left alone. */
+fn adopt_records(host: int, row: int, mark: int) {
+    if row <= 0 {
+        return
+    }
+    let mine = rec_of(host, -1)
+    for i in 0..mine.len {
+        if r_seq[mine[i]] > mark {
+            rec_unlink(mine[i])
+            rec_link(mine[i], row)
+        }
+    }
+}
+
+/** *Tear down a node: free its subtree (sigs, interned handlers, effects) and */
+/** *recycle the slot. Freed slots are blanked so global scans (hover, cursor, */
+/** *refresh lists) treat them as empty. Effect cleanup is batched by the */
+/** *enclosing drop_children, so this only recurses and recycles. */
+/** *Masked text inputs (`PasswordInput`), by node id. Slots are re-stamped */
+/** *across nodes, so the flag is pushed to the slot each time it is used */
+/** *(`edit_sync_secure`) rather than stored on it once. */
+let mut secure_ids: []int = []int {}
+
+fn secure_set(id: int, on: bool) {
+    let mut i = 0
+    while i < secure_ids.len {
+        if secure_ids[i] == id {
+            if !on {
+                secure_ids[i] = secure_ids[secure_ids.len - 1]
+                pop(secure_ids)
+                arena.mark_paint()
+            }
+            return
+        }
+        i = i + 1
+    }
+    if on {
+        push(secure_ids, id)
+        arena.mark_paint()
+    }
+}
+
+fn edit_sync_secure(id: int, slot: int) {
+    let mut on = 0
+    for i in 0..secure_ids.len {
+        if secure_ids[i] == id {
+            on = 1
+        }
+    }
+    runtime.edit_set_secure(slot, on)
+}
+
+let mut hook_node: []int = []int {}
+
+let mut hook_kind: []int = []int {}
+
+let mut hook_fn: []int = []int {}
+
+fn hook_set(id: int, kind: int, fn_id: int) {
+    for i in 0..hook_node.len {
+        if hook_node[i] == id && hook_kind[i] == kind {
+            hook_fn[i] = fn_id
+            return
+        }
+    }
+    push(hook_node, id)
+    push(hook_kind, kind)
+    push(hook_fn, fn_id)
+}
+
+/** *The `kind` hook on `id`, or 0. */
+fn hook_of(id: int, kind: int) -> int {
+    for i in 0..hook_node.len {
+        if hook_node[i] == id && hook_kind[i] == kind {
+            return hook_fn[i]
+        }
+    }
+    return 0
+}
+
+/** *The nearest node at or above `id` carrying a `kind` hook, or 0. */
+fn hook_owner(id: int, kind: int) -> int {
+    if hook_node.len == 0 {
+        return 0
+    }
+    let mut at = id
+    while at > 0 && at < nodes.tree.len {
+        if hook_of(at, kind) > 0 {
+            return at
+        }
+        at = nodes.tree[at].parent
+    }
+    return 0
+}
+
+/** *Drop `id`'s rows when the node is freed, so a recycled id never inherits them. */
+fn hook_forget(id: int) {
+    let mut i = 0
+    while i < hook_node.len {
+        if hook_node[i] == id {
+            let last = hook_node.len - 1
+            hook_node[i] = hook_node[last]
+            hook_kind[i] = hook_kind[last]
+            hook_fn[i] = hook_fn[last]
+            pop(hook_node)
+            pop(hook_kind)
+            pop(hook_fn)
+        } else {
+            i = i + 1
+        }
+    }
+}
+
+/* Direct layout readers: the nodes whose `show` predicate or bound number reads
+   a signal straight from layout. A write queues just those nodes
+   (`mark_sig_readers`) instead of the whole tree. Per signal, a list of slots
+   (`lr_head` -> `lr_node` / `lr_next`), pruned of nodes that no longer read it
+   whenever the list is walked. */
+let mut lr_head: []int = []int {}
+
+let mut lr_node: []int = []int {}
+
+let mut lr_next: []int = []int {}
+
+let mut lr_free: []int = []int {}
+
+/** *1 when `node` still reads `signal_id` directly from layout. */
+fn lr_reads(node: int, signal_id: int) -> int {
+    if node <= 0 || node >= nodes.tree.len {
+        return 0
+    }
+    if int(nodes.tree[node].kind) == 0 {
+        return 0
+    }
+    if nodes.tree[node].show_sig == signal_id || nodes.ui[node].bind_sig == signal_id {
+        return 1
+    }
+    return 0
+}
+
+/** *Record that `node` reads `signal_id` from layout (and flag the signal). */
+fn mark_sig_layout_node(signal_id: int, node: int) {
+    mark_sig_layout(signal_id)
+    if signal_id <= 0 || signal_id >= arena.sigs.len || node <= 0 {
+        return
+    }
+    while lr_head.len <= signal_id {
+        push(lr_head, -1)
+    }
+    let mut s = lr_head[signal_id]
+    while s >= 0 {
+        if lr_node[s] == node {
+            return
+        }
+        s = lr_next[s]
+    }
+    let mut slot = 0
+    if lr_free.len > 0 {
+        slot = lr_free[lr_free.len - 1]
+        pop(lr_free)
+    } else {
+        slot = lr_node.len
+        push(lr_node, 0)
+        push(lr_next, -1)
+    }
+    lr_node[slot] = node
+    lr_next[slot] = lr_head[signal_id]
+    lr_head[signal_id] = slot
+}
+
+/** *Queue every live direct reader of `signal_id` for layout, and its parent */
+/** *for paint (a node that appears or disappears changes its parent's run). */
+/** *Drops readers that are gone. Returns how many were queued; 0 means the */
+/** *readers are unknown and the caller falls back to a frame-wide layout. */
+fn mark_sig_readers(signal_id: int) -> int {
+    if signal_id <= 0 || signal_id >= lr_head.len {
+        return 0
+    }
+    let mut n = 0
+    let mut prev = -1
+    let mut s = lr_head[signal_id]
+    while s >= 0 {
+        let next = lr_next[s]
+        let node = lr_node[s]
+        if lr_reads(node, signal_id) != 0 {
+            arena.queue_layout(node, 0)
+            let p = nodes.tree[node].parent
+            if p > 0 {
+                arena.mark_paint_id(p)
+            }
+            n = n + 1
+            prev = s
+        } else {
+            if prev >= 0 {
+                lr_next[prev] = next
+            } else {
+                lr_head[signal_id] = next
+            }
+            push(lr_free, s)
+        }
+        s = next
+    }
+    return n
+}
+
+/** *Mark `signal_id` as layout-affecting: a later write re-runs the layout solve. */
+fn mark_sig_layout(signal_id: int) {
+    if signal_id <= 0 {
+        return
+    }
+    if signal_id >= arena.sigs.len {
+        return
+    }
+    while affects_layout.len <= signal_id {
+        push(affects_layout, 0)
+    }
+    affects_layout[signal_id] = 1
+}
+
+/** *Drop the flag when a signal slot is freed, so a recycled id does not carry */
+/** *a stale layout mark onto an unrelated value. */
+fn forget_sig_meta(signal_id: int) {
+    if signal_id <= 0 {
+        return
+    }
+    if signal_id < affects_layout.len {
+        affects_layout[signal_id] = 0
+    }
+    if signal_id < lr_head.len {
+        let mut s = lr_head[signal_id]
+        while s >= 0 {
+            push(lr_free, s)
+            s = lr_next[s]
+        }
+        lr_head[signal_id] = -1
+    }
+    lists.host_forget_sig(signal_id)
+}
+
+// --- targeted invalidation (Phase 4) ---------------------------------------
+//
+// A write used to mark the whole frame. Now the prop setters (`apply_int` /
+// `apply_str`) report the node they wrote and `store_sig` marks exactly those
+// nodes when every effect the write ran reported one, so the damage pass scopes
+// to them and a paint-only property skips layout entirely. Anything it cannot
+// attribute — an effect that mutated arena state directly, or a signal layout
+// reads with no effect in between — falls back to the frame-wide mark, so
+// under-marking is impossible.
+/** *Prop-setter writes since the last read, and how many of them can move the */
+/** *box model. `store_sig` compares the first with `track.runs`. */
+let mut prop_writes: int = 0
+
+let mut prop_layout: int = 0
+
+/** *Report that a prop write landed on `node_id`; `layout` is 1 when the property */
+/** *can move the box model. A paint-only write marks the node's PAINT bit so the */
+/** *damage pass scopes to it; a layout write still marks layout whole-tree */
+/** *(until phase 5). */
+fn note_prop_write(node_id: int, layout: int) {
+    prop_writes = prop_writes + 1
+    track.reports = track.reports + 1
+    if layout != 0 {
+        prop_layout = prop_layout + 1
+        arena.invalidate(node_id, INV.Layout)
+    } else {
+        arena.invalidate(node_id, INV.Paint)
+    }
+}
+
+fn chrome_ids_len() -> int {
+    return arena.dirty_chrome_nodes.len
+}
+
+fn clear_chrome_ids() {
+    arena.dirty_chrome_nodes = []int {}
+}
+
+/** *Record that `node_id` binds `sig_id`, so a write to `sig_id` can mark that */
+/** *node's chrome. A switch's tween is read by the chrome pass, not an effect, so */
+/** *without this a write would have to force a whole-frame chrome walk. */
+fn bind_chrome(sig_id: int, node_id: int) {
+    if sig_id <= 0 {
+        return
+    }
+    if node_id <= 0 {
+        return
+    }
+    push(arena.bind_sig, sig_id)
+    push(lists.bind_node, node_id)
+}
+
+let mut click_hook: fn(int) = fn(id: int) {}
+
+/** *Have `watch` told about each click on a control, by node id, before the */
+/** *control's handler runs (that handler may rebuild the node away). */
+fn set_click_hook(watch: fn(int)) {
+    click_hook = watch
+}
+
+fn note_click(id: int) {
+    click_hook(id)
+}
+
+/** *Mark the chrome (and paint) of every node bound to `sig_id`. Returns how many */
+/** *nodes were marked — 0 means the signal has no direct bound consumer. */
+fn chrome_for_signal(sig_id: int) -> int {
+    let mut hits = 0
+    let n = arena.bind_sig.len
+    for i in 0..n {
+        if arena.bind_sig[i] == sig_id {
+            let nd = lists.bind_node[i]
+            if nd > 0 {
+                if nd < nodes.tree.len {
+                    if nodes.ui[nd].bind_sig == sig_id {
+                        arena.mark_chrome_id(nd)
+                        arena.mark_paint_id(nd)
+                        hits = hits + 1
+                    }
+                }
+            }
+        }
+    }
+    return hits
+}
+
+fn store_sig(id: int, value: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= arena.sigs.len {
+        return
+    }
+    if arena.sigs[id] == value {
+        return
+    }
+    if in_anim_tick != 0 {
+        // Hard invariant: the animation tick writes paint values, never state.
+        anim_signal_writes = anim_signal_writes + 1
+        if anim_assert != 0 {
+            panic("zeus: signal set from the animation tick")
+        }
+    }
+    arena.sigs[id] = value
+    sigcells.bind_int(id, value)
+    note_write(id)
+}
+
+/** *The accounting every state write shares. `store_sig` reaches it after binding */
+/** *an int; a value the C seam bound (a string, a struct, a list — anything but */
+/** *`int`) reaches it from generated code, which calls this by name. Both therefore */
+/** *decide targeted-vs-frame-wide the same way: a non-int prop write is as */
+/** *surgical as an int one, instead of draining a whole-frame mark once per frame. */
+/** */
+/** *`notify` runs every dependent effect now, and a prop effect reports the node it */
+/** *wrote. Count what ran and what reported to decide targeted vs frame-wide. The */
+/** *shared chrome pass still runs: it retargets hover / press / tween / fade tracks */
+/** *(a switch's tween or a scrollbar, none of which move the box model). */
+/** *Signal writes `note_write` attributed to their own nodes, ever. A nested */
+/** *write that was attributed lets the outer write count as attributed too. */
+let mut targeted_writes: int = 0
+
+fn note_write(id: int) {
+    if track.batch_depth > 0 {
+        // `notify` only schedules inside a `batch`: settle once the deferred
+        // effects ran (`batch_end`).
+        track.notify(id)
+        let n = batch_sigs.len
+        for i in 0..n {
+            if batch_sigs[i] == id {
+                // One settle covers every write of `id`: drop this one's `wrote`.
+                track.consume_wrote()
+                return
+            }
+        }
+        push(batch_sigs, id)
+        return
+    }
+    let ran0 = track.runs
+    let pw0 = prop_writes
+    let tw0 = targeted_writes
+    let mh0 = arena.memo_host_hits
+    track.notify(id)
+    let ran = track.runs - ran0
+    // An effect that only forwarded the value to another signal whose own
+    // write was attributed (`flag_int`, `Show`) is as surgical as a prop
+    // write: count those writes with the prop writes.
+    let pw = prop_writes - pw0 + targeted_writes - tw0
+    settle_write(id, ran, pw, arena.memo_host_hits - mh0)
+}
+
+/** *Decide what a write that ran `ran` effects (`pw` of them reported a node) */
+/** *leaves dirty. Every node an effect touched marked itself as it wrote — a */
+/** *prop setter or a chaining setter run from an effect (`zeusbase.touched`), */
+/** *a scroll, a structural operator — so an effect run that reported nothing */
+/** *touched nothing: a pure side effect, a forward to a signal that did not */
+/** *move, a `style` whose keys all held. That costs no dirt (it used to cost */
+/** *a frame-wide paint, chrome and layout). What still falls back: */
+/** *- a signal layout reads *directly*, with no effect in between: frame-wide */
+/** *layout; */
+/** *- a write nothing consumed — no effect, bound node or host: frame-wide */
+/** *paint, and a `view` app rebuilds (its build may have read it untracked). */
+fn settle_write(id: int, ran: int, pw: int, memo_hits: int) {
+    // A prop write marked its own path (`note_prop_write` -> `mark_layout_path`),
+    // so its dirt is already recorded. Only a signal layout reads *directly* —
+    // with no effect in between — needs a frame-wide layout mark here.
+    let mut direct_layout = 0
+    if id < affects_layout.len {
+        if affects_layout[id] != 0 {
+            direct_layout = 1
+        }
+    }
+    // A bound node's tween / selection is read by the chrome pass, not an effect,
+    // so mark those nodes' chrome directly. A host (Match / Each) reads
+    // its signal from its refresh hook: ask the frame to run the hooks, and the
+    // host that rebuilds marks itself.
+    let bound = chrome_for_signal(id)
+    let hosts = lists.hosts_for_signal(id) + memo_hits
+    if pw < ran {
+        silent_runs = silent_runs + ran - pw
+    }
+    if track.view_read(id) {
+        arena.view_stale = 1
+    }
+    let mut targeted = 0
+    if direct_layout != 0 {
+        // Layout reads this signal itself: queue the nodes that read it, or
+        // the whole tree when they are unknown. A `view` build may also have
+        // read it, so it rebuilds as before.
+        if mark_sig_readers(id) > 0 {
+            targeted = 1
+            arena.mark_chrome()
+        } else {
+            arena.mark_layout()
+        }
+        arena.view_stale = 1
+    } else if ran > 0 {
+        targeted = 1
+    } else if edit_commit > 0 {
+        // A text field committing its buffer: the field marked itself, and a
+        // `view` build that read the signal untracked still rebuilds.
+        targeted = 1
+        arena.view_stale = 1
+    } else if bound > 0 || hosts > 0 {
+        // No effect consumed the write, but a bound node or a host did:
+        // targeted too.
+        targeted = 1
+    }
+    if targeted != 0 {
+        targeted_writes = targeted_writes + 1
+        // The node's own marks carry the dirt; drop this write's `wrote` so the
+        // frame neither forces a layout nor walks every chrome target.
+        track.consume_wrote()
+    } else {
+        frame_wide_writes = frame_wide_writes + 1
+        if direct_layout == 0 {
+            arena.mark_paint()
+        }
+        arena.mark_chrome()
+        // Nothing reported the write, so a `view` build may have read it.
+        arena.view_stale = 1
+    }
+}
+
+/** *> 0 while a text field commits its buffer into its bound signal. */
+let mut edit_commit: int = 0
+
+/** *Signals written inside the open `batch`, settled by `batch_end`. */
+let mut batch_sigs: []int = []int {}
+
+/** *Close a `batch`: the outermost one runs every deferred effect once, then */
+/** *settles each write it deferred. A batch runs its effects together, so a */
+/** *write counts as consumed when anything still reads it. */
+fn batch_end() {
+    if track.batch_depth != 1 {
+        track.batch_end()
+        return
+    }
+    let mh0 = arena.memo_host_hits
+    track.batch_end()
+    let ids = take(batch_sigs)
+    let n = ids.len
+    for i in 0..n {
+        let r = track.reader_count(ids[i])
+        // Diagnostics only: a batch cannot say which run reported what.
+        settle_write(ids[i], r, r, arena.memo_host_hits - mh0)
+    }
+}
+
+/** *Effect runs that reported no node (and so, now, left no dirt), and writes */
+/** *that still fell back to a frame-wide mark. Diagnostics: a patch test holds */
+/** *the second at zero. */
+let mut silent_runs: int = 0
+
+let mut frame_wide_writes: int = 0
+
+/** *A paint-only signal write: the value moved but nothing about the tree's */
+/** *geometry did (scroll offsets, drag positions). Effects still run — one that */
+/** *changes a layout prop marks layout itself, through `note_prop_write`. */
+fn store_sig_paint(id: int, value: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= arena.sigs.len {
+        return
+    }
+    if arena.sigs[id] == value {
+        return
+    }
+    arena.sigs[id] = value
+    sigcells.bind_int(id, value)
+    let ran0 = track.runs
+    let pw0 = prop_writes
+    let lay0 = prop_layout
+    track.notify_paint(id)
+    let ran = track.runs - ran0
+    let pw = prop_writes - pw0
+    let lay = prop_layout - lay0
+    // A bound node paints its own value, so it carries the dirt: a slider drag
+    // repaints the slider, not the window.
+    let bound = chrome_for_signal(id)
+    if track.view_read(id) {
+        arena.view_stale = 1
+    }
+    // A layout prop the effect wrote marked its own path; otherwise fall back to
+    // a frame-wide paint mark when the effect could not be attributed.
+    if bound == 0 && (ran == 0 || pw < ran) {
+        // Unattributed: a `view` build may have read it.
+        arena.view_stale = 1
+        if lay == 0 {
+            arena.mark_paint()
+        }
+    }
+}
+
+let mut in_anim_tick: int = 0

@@ -172,7 +172,16 @@ The layout core has no host dependency beyond a text measurer:
 | File | Role |
 |---|---|
 | `std/zeuscore/nodes.loam` | the node tables (eight per-concern tables indexed by node id: `tree`, `lay`, `pin`, `box`, `look`, `scrl`, `anim`, `ui`) and the queries that read only them; imports nothing |
-| `std/zeuscore/arena.loam` | signals, dirty bits, frame clock, pointer model |
+| `std/zeuscore/arena.loam` | the core state: node pool, dirty channels and marks, damage, signal value table, node geometry |
+| `std/zeuscore/theme.loam` | extra: palettes, schemes, density scopes, role colours |
+| `std/zeuscore/lists.loam` | extra: keyed lists (`Each`), stamps, virtual host refresh |
+| `std/zeuscore/signals.loam` | extra: signal ownership, scopes, writes, interned handlers |
+| `std/zeuscore/anim.loam` | extra: motion tracks, easings, springs, pulse, spin, enter and exit motion |
+| `std/zeuscore/scroll.loam` | extra: wheel and drag physics, scroll clamps, scrollbar |
+| `std/zeuscore/focus.loam` | extra: focus chain and traps, interaction state |
+| `std/zeuscore/edit.loam` | extra: text input slots and style rows |
+| `std/zeuscore/tree.loam` | extra, top layer: teardown, boundaries, exit transitions, chrome sync, `install_hooks` |
+| `std/a11y.loam` | extra: the accessibility mirror |
 | `std/zeuscore/metrics.loam` | text measurement and its cache |
 | `std/zeuscore/layout.loam` | measure, flex / grid / absolute layout, targeted-frame box diff, floating placement |
 | `std/zeuscore/scene.loam` | the paint walk: node order, culling, transforms, floaters |

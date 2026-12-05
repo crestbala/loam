@@ -3649,10 +3649,10 @@ fn builtin_call(x: &Inst) -> bool {
         if tkind(vt) == TK.Int && types.TYPES[vt].bits == 32 {
             // The id recycles through `arena.sig_reserve` (R4.1a); an
             // `int` binds its mirror and cell in Loam, and returns.
-            w("{{d}} = loam_arena_sig_new_int(loam_arena_sig_reserve(), {{a0}});\n")
+            w("{{d}} = loam_signals_sig_new_int(loam_signals_sig_reserve(), {{a0}});\n")
             return true
         }
-        w("{{d}} = loam_arena_sig_new_zero(loam_arena_sig_reserve());\n")
+        w("{{d}} = loam_signals_sig_new_zero(loam_signals_sig_reserve());\n")
         indent(1)
         if tkind(vt) == TK.Vec {
             // A linear list moves in: the cell is its one owner and frees it.
@@ -3749,7 +3749,7 @@ fn builtin_call(x: &Inst) -> bool {
         let s = lv(arg_of(x, 0))
         let v = lv(a1)
         if tkind(vt) == TK.Int && types.TYPES[vt].bits == 32 {
-            w("loam_arena_store_sig({{s}}, {{v}});\n")
+            w("loam_signals_store_sig({{s}}, {{v}});\n")
         } else if tkind(vt) == TK.Vec {
             // A linear list moves in and the cell drops the one it held. An
             // equal list is not taken, so the store drops it.
@@ -3766,7 +3766,7 @@ fn builtin_call(x: &Inst) -> bool {
             w("\n")
             drop_place("_old", vt, 2)
             indent(2)
-            w("loam_arena_note_write({{s}});\n")
+            w("loam_signals_note_write({{s}});\n")
             indent(1)
             w("} else {\n")
             drop_place(v, vt, 2)
@@ -3785,7 +3785,7 @@ fn builtin_call(x: &Inst) -> bool {
             sig_put(vt, s, "_new", SIG_KIND_STR, "0", 0)
             wc('\n')
             indent(2)
-            w("loam_str_release(&_old); loam_arena_note_write({{s}});\n")
+            w("loam_str_release(&_old); loam_signals_note_write({{s}});\n")
             indent(1)
             w("}")
             // A string that moved in and equals the one held is dropped here.
@@ -3810,7 +3810,7 @@ fn builtin_call(x: &Inst) -> bool {
             w("\n")
             drop_place("_old", vt, 2)
             indent(2)
-            w("loam_arena_note_write({{s}});\n")
+            w("loam_signals_note_write({{s}});\n")
             indent(1)
             w("}")
             // A moved-in value the cell did not take (it equals what is held)
@@ -3824,7 +3824,7 @@ fn builtin_call(x: &Inst) -> bool {
             sig_changed(vt, s, v)
             w(") { ")
             sig_put(vt, s, v, SIG_KIND_PLAIN, "0", 0)
-            w(" loam_arena_note_write({{s}}); }\n")
+            w(" loam_signals_note_write({{s}}); }\n")
         }
         return true
     }

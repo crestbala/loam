@@ -1,0 +1,817 @@
+// lists — the extra for keyed lists and virtual rows: the (host, key) -> node table
+// behind `Each` (`key_*`, `kt_*`), the stamps that mark one reconcile (`stamp_*`),
+// keyed fragments (`frag_set`, `kfor_in`), and the host refresh list a write queues
+// (`hosts_for_signal`, `refresh_hosts`, `host_*`). Hooks in: `guarded_invoke`, set
+// by `tree.install_hooks`, runs a host's refresh through the trap guard. Sits below
+// `signals`, so it calls nothing above it.
+
+import "nodes.loam"
+import "arena.loam"
+
+let mut bind_node: []int = []int {}
+
+/** *Host consumers of a signal (a `Match` on its tag, an `Each` on its */
+/** *items): the host's refresh hook, not an effect, reads the signal, so a write */
+/** *would otherwise be unattributable and mark the whole frame. Indexed like */
+/** *`bind_*`; `hosts_for_signal` asks the frame to run the host refresh pass. */
+let mut host_sig: []int = []int {}
+
+let mut host_node: []int = []int {}
+
+let mut kt_hash: []int = []int {}
+
+let mut kt_host: []int = []int {}
+
+let mut kt_node: []int = []int {}
+
+let mut kt_next: []int = []int {}
+
+let mut kt_prev: []int = []int {}
+
+/** *Insertion serial of each slot. `release` drops every entry newer than its */
+/** *mark, which is what the old append-only table got from truncation. */
+let mut kt_serial: []int = []int {}
+
+/** *Live entries, and live + tombstones (decides whether growing helps). */
+let mut kt_len: int = 0
+
+let mut kt_filled: int = 0
+
+let mut key_serial: int = 0
+
+let mut key_cnt: []int = []int {}
+
+/** *FNV-1a over the key's bytes, seeded with the host. Computed in `i64` and */
+/** *folded to 26 bits: `int` multiply is checked, so a full-width FNV step would */
+/** *trap (same reasoning as `std:map`'s `hash_str`). Never 0. */
+fn kt_hash_of(host: int, k: &string) -> int {
+    let mut h: i64 = (531216261 ^ i64(host)) & 67108863
+    let mut i = 0
+    while i < k.len {
+        let mut b = k[i]
+        if b < 0 {
+            b = 0 - b
+        }
+        h = h ^ i64(b)
+        h = (h * 16777619) & 67108863
+        i = i + 1
+    }
+    let out = i32(h)
+    if out == 0 {
+        return 1
+    }
+    return out
+}
+
+/** *Slot of `(host, k)`, or -1. */
+fn kt_find(host: int, k: &string) -> int {
+    let cap = arena.kt_used.len
+    if cap == 0 {
+        return -1
+    }
+    if host < 0 || host >= key_cnt.len {
+        return -1
+    }
+    if key_cnt[host] == 0 {
+        return -1
+    }
+    let h = kt_hash_of(host, k)
+    let mut i = 0
+    while i < cap {
+        let s = (h + i) & (cap - 1)
+        let u = arena.kt_used[s]
+        if u == 0 {
+            return -1
+        }
+        if u == 1 {
+            if kt_hash[s] == h {
+                if kt_host[s] == host {
+                    if arena.kt_key[s] == k {
+                        return s
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn key_host_ensure(host: int) {
+    while arena.key_head.len <= host {
+        push(arena.key_head, -1)
+        push(key_cnt, 0)
+    }
+}
+
+/** *Put `s` at the front of its host's chain. */
+fn kt_link(s: int) {
+    let host = kt_host[s]
+    key_host_ensure(host)
+    let head = arena.key_head[host]
+    kt_prev[s] = -1
+    kt_next[s] = head
+    if head >= 0 {
+        kt_prev[head] = s
+    }
+    arena.key_head[host] = s
+    key_cnt[host] = key_cnt[host] + 1
+}
+
+/** *Take live slot `s` off its host's chain and leave a tombstone, so probe */
+/** *chains through it stay intact. */
+fn kt_unlink(s: int) {
+    let host = kt_host[s]
+    let p = kt_prev[s]
+    let n = kt_next[s]
+    if p >= 0 {
+        kt_next[p] = n
+    } else {
+        arena.key_head[host] = n
+    }
+    if n >= 0 {
+        kt_prev[n] = p
+    }
+    key_cnt[host] = key_cnt[host] - 1
+    arena.kt_used[s] = 2
+    kt_hash[s] = 0
+    kt_host[s] = 0
+    arena.kt_key[s] = ""
+    kt_node[s] = 0
+    kt_next[s] = -1
+    kt_prev[s] = -1
+    kt_len = kt_len - 1
+}
+
+/** *Write a new entry into the first free slot on its probe; the caller has */
+/** *checked it is absent and that the table has room. */
+fn kt_place(host: int, k: string, node: int, serial: int) {
+    let cap = arena.kt_used.len
+    let h = kt_hash_of(host, k)
+    let mut i = 0
+    while i < cap {
+        let s = (h + i) & (cap - 1)
+        let u = arena.kt_used[s]
+        if u != 1 {
+            if u == 0 {
+                kt_filled = kt_filled + 1
+            }
+            arena.kt_used[s] = 1
+            kt_hash[s] = h
+            kt_host[s] = host
+            arena.kt_key[s] = k
+            kt_node[s] = node
+            kt_serial[s] = serial
+            kt_link(s)
+            kt_len = kt_len + 1
+            return
+        }
+        i = i + 1
+    }
+}
+
+/** *Resize to `cap` slots and re-insert every live entry (dropping */
+/** *tombstones). Chains are rebuilt from scratch. */
+fn kt_rehash(cap: int) {
+    let o_used = take(arena.kt_used)
+    let o_host = take(kt_host)
+    let mut o_key = take(arena.kt_key)
+    let o_node = take(kt_node)
+    let o_serial = take(kt_serial)
+    arena.kt_used = []int {}
+    kt_hash = []int {}
+    kt_host = []int {}
+    arena.kt_key = []string {}
+    kt_node = []int {}
+    kt_next = []int {}
+    kt_prev = []int {}
+    kt_serial = []int {}
+    let mut i = 0
+    while i < cap {
+        push(arena.kt_used, 0)
+        push(kt_hash, 0)
+        push(kt_host, 0)
+        push(arena.kt_key, "")
+        push(kt_node, 0)
+        push(kt_next, -1)
+        push(kt_prev, -1)
+        push(kt_serial, 0)
+        i = i + 1
+    }
+    let hn = arena.key_head.len
+    for j in 0..hn {
+        arena.key_head[j] = -1
+        key_cnt[j] = 0
+    }
+    kt_len = 0
+    kt_filled = 0
+    let on = o_used.len
+    for j in 0..on {
+        if o_used[j] == 1 {
+            kt_place(o_host[j], take(o_key[j]), o_node[j], o_serial[j])
+        }
+    }
+}
+
+/** *Make room for one more entry. A table that is mostly tombstones is rebuilt */
+/** *at the same capacity, so add / remove churn does not grow it without bound. */
+fn kt_reserve() {
+    let cap = arena.kt_used.len
+    if cap == 0 {
+        kt_rehash(16)
+        return
+    }
+    if (kt_filled + 1) * 4 < cap * 3 {
+        return
+    }
+    if kt_len * 4 < cap {
+        kt_rehash(cap)
+    } else {
+        kt_rehash(cap * 2)
+    }
+}
+
+fn key_node(host: int, k: &string) -> int {
+    let s = kt_find(host, k)
+    if s < 0 {
+        return 0
+    }
+    return kt_node[s]
+}
+
+fn key_set(host: int, k: &string, node: int) {
+    let s = kt_find(host, k)
+    if s >= 0 {
+        kt_node[s] = node
+        return
+    }
+    if host <= 0 {
+        return
+    }
+    kt_reserve()
+    key_serial = key_serial + 1
+    kt_place(host, "{{k}}", node, key_serial)
+}
+
+fn key_count(host: int) -> int {
+    if host < 0 || host >= key_cnt.len {
+        return 0
+    }
+    return key_cnt[host]
+}
+
+fn key_clear(host: int) {
+    if host < 0 || host >= arena.key_head.len {
+        return
+    }
+    while arena.key_head[host] >= 0 {
+        kt_unlink(arena.key_head[host])
+    }
+}
+
+/** *Drop one keyed entry. */
+fn key_forget(host: int, k: &string) {
+    let s = kt_find(host, k)
+    if s >= 0 {
+        kt_unlink(s)
+    }
+}
+
+/** *Every key of `host` names a mounted node. */
+fn key_rows_live(host: int) -> bool {
+    if host < 0 || host >= arena.key_head.len {
+        return true
+    }
+    let mut s = arena.key_head[host]
+    while s >= 0 {
+        if kt_node[s] <= 0 {
+            return false
+        }
+        s = kt_next[s]
+    }
+    return true
+}
+
+/** *Forget the keys of `host` whose node does not carry stamp `g`, and hand */
+/** *those nodes back: what an incremental reconcile removes. */
+fn key_take_unstamped(host: int, g: int) -> []int {
+    let mut out = []int {}
+    if host < 0 || host >= arena.key_head.len {
+        return out
+    }
+    let mut s = arena.key_head[host]
+    while s >= 0 {
+        let next = kt_next[s]
+        if !stamp_has(kt_node[s], g) {
+            push(out, kt_node[s])
+            kt_unlink(s)
+        }
+        s = next
+    }
+    return out
+}
+
+/** *Drop every entry inserted after serial `serial` (a `Boundary` rollback). */
+fn key_drop_after(serial: int) {
+    let cap = arena.kt_used.len
+    for s in 0..cap {
+        if arena.kt_used[s] == 1 {
+            if kt_serial[s] > serial {
+                kt_unlink(s)
+            }
+        }
+    }
+    key_serial = serial
+}
+
+fn key_reset() {
+    arena.kt_used = []int {}
+    kt_hash = []int {}
+    kt_host = []int {}
+    arena.kt_key = []string {}
+    kt_node = []int {}
+    kt_next = []int {}
+    kt_prev = []int {}
+    kt_serial = []int {}
+    kt_len = 0
+    kt_filled = 0
+    arena.key_head = []int {}
+    key_cnt = []int {}
+}
+
+/** *1 when `keys` holds no duplicate. One hash per key into a scratch table of */
+/** *indices, so O(n) where a pairwise scan is O(n^2). */
+fn keys_unique(keys: &[]string) -> int {
+    let n = keys.len
+    if n < 2 {
+        return 1
+    }
+    let mut cap = 8
+    while cap < n * 2 {
+        cap = cap * 2
+    }
+    let mut slot = []int {}
+    for i in 0..cap {
+        push(slot, 0)
+    }
+    let mut hs = []int {}
+    for i in 0..n {
+        let h = kt_hash_of(0, keys[i])
+        push(hs, h)
+        let mut j = 0
+        while j < cap {
+            let s = (h + j) & (cap - 1)
+            if slot[s] == 0 {
+                slot[s] = i + 1
+                break
+            }
+            let o = slot[s] - 1
+            if hs[o] == h {
+                if keys[o] == keys[i] {
+                    return 0
+                }
+            }
+            j = j + 1
+        }
+    }
+    return 1
+}
+
+/** *Make `order` (then any of the host's rows still playing an exit) the */
+/** *host's rows, laid into its parent directly before the marker. Nodes the */
+/** *host held before and no longer lists leave the parent's children; freed */
+/** *ids are dropped. */
+fn frag_set(host: int, order: []int) {
+    let parent = nodes.frag_parent(host)
+    // `frag` is rebuilt below; the old list is read, then dropped.
+    let old = take(nodes.tree[host].frag)
+    let g = stamp_begin()
+    let on = old.len
+    for i in 0..on {
+        let r = old[i]
+        if r > 0 && r < nodes.tree.len {
+            if nodes.tree[r].frag_of == host {
+                stamp_set(r, g)
+            }
+        }
+    }
+    let n = order.len
+    for i in 0..n {
+        stamp_set(order[i], g)
+    }
+    let mut rows = order
+    for i in 0..on {
+        let r = old[i]
+        if r > 0 && r < nodes.tree.len {
+            if nodes.tree[r].frag_of == host &&
+                nodes.tree[r].exiting != 0 &&
+                int(nodes.tree[r].kind) != 0 {
+                if kfor_in(&rows, r) == 0 {
+                    push(rows, r)
+                }
+            }
+        }
+    }
+    let rn = rows.len
+    for i in 0..rn {
+        nodes.tree[rows[i]].parent = parent
+        nodes.tree[rows[i]].frag_of = host
+    }
+    if parent == host {
+        // The host is its own parent: its children and its fragment are two
+        // lists with the same ids.
+        let mut kids = []int {}
+        for i in 0..rn {
+            push(kids, rows[i])
+        }
+        nodes.tree[host].kids = kids
+        nodes.tree[host].frag = rows
+        arena.mark_tree_at(host)
+        return
+    }
+    let cur = &nodes.tree[parent].kids
+    let cn = cur.len
+    let mut out = []int {}
+    let mut placed = 0
+    for i in 0..cn {
+        let k = cur[i]
+        if k == host {
+            for j in 0..rn {
+                push(out, rows[j])
+            }
+            push(out, host)
+            placed = 1
+        } else if k > 0 && k < nodes.tree.len {
+            if stamp_has(k, g) == false && int(nodes.tree[k].kind) != 0 {
+                push(out, k)
+            }
+        }
+    }
+    if placed == 0 {
+        for j in 0..rn {
+            push(out, rows[j])
+        }
+    }
+    nodes.tree[parent].kids = out
+    nodes.tree[host].frag = rows
+    arena.mark_tree_at(parent)
+}
+
+fn kfor_in(ids: &[]int, v: int) -> int {
+    let n = ids.len
+    for i in 0..n {
+        if ids[i] == v {
+            return 1
+        }
+    }
+    return 0
+}
+
+// --- id stamps ---
+// A membership test over node ids without a nested scan: `stamp_begin` opens a
+// fresh generation, `stamp_set` marks an id, `stamp_has` asks. O(1) each, and
+// opening a generation clears every earlier mark for free.
+let mut stamp_at: []int = []int {}
+
+let mut stamp_gen: int = 0
+
+fn stamp_begin() -> int {
+    stamp_gen = stamp_gen + 1
+    return stamp_gen
+}
+
+fn stamp_set(id: int, g: int) {
+    if id < 0 {
+        return
+    }
+    while stamp_at.len <= id {
+        push(stamp_at, 0)
+    }
+    stamp_at[id] = g
+}
+
+fn stamp_has(id: int, g: int) -> bool {
+    if id < 0 || id >= stamp_at.len {
+        return false
+    }
+    return stamp_at[id] == g
+}
+
+/** *Register `node_id` as a host that rebuilds from `sig_id`. A write to the */
+/** *signal is then attributed to the host: its refresh hook runs that frame and */
+/** *the rebuild marks the host for a scoped layout, instead of the write marking */
+/** *the frame whole because nothing the tracker knows about consumed it. */
+fn bind_host(sig_id: int, node_id: int) {
+    if sig_id <= 0 {
+        return
+    }
+    if node_id <= 0 {
+        return
+    }
+    let n = host_sig.len
+    for i in 0..n {
+        if host_sig[i] == sig_id {
+            if host_node[i] == node_id {
+                return
+            }
+        }
+    }
+    push(host_sig, sig_id)
+    push(host_node, node_id)
+}
+
+/** *A write to `sig_id` reached its bound hosts: request the host refresh pass, */
+/** *where each host's hook sees the new generation and rebuilds — marking */
+/** *itself, so the layout that follows is scoped to it. Returns how many hosts */
+/** *are bound — 0 means no host consumes the signal. Nothing is queued for */
+/** *layout here: the host has not changed yet, and queueing it would re-solve */
+/** *its subtree once before the hook and once after. */
+fn hosts_for_signal(sig_id: int) -> int {
+    let mut hits = 0
+    let n = host_sig.len
+    for i in 0..n {
+        if host_sig[i] == sig_id {
+            let nd = host_node[i]
+            if nd > 0 {
+                if nd < nodes.tree.len {
+                    if nodes.tree[nd].list_fn > 0 {
+                        hits = hits + 1
+                        if nodes.tree[nd].list_mode == 2 {
+                            nodes.tree[nd].list_mode = 4
+                            push(host_queue, nd)
+                        } else if nd < geo_force.len {
+                            // A polled geometry host reads it too: run it.
+                            geo_force[nd] = 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if hits > 0 {
+        arena.virtual_dirty = 1
+    }
+    return hits
+}
+
+// --- host refresh registry ---
+// A host refresh hook (`list_fn`) used to be found by walking every arena node
+// on every layout. Now each hook is reachable from one of two lists:
+//
+// * `poll_hosts` — hooks whose input is geometry (a refit's measured width, a
+//   windowed list's scroll window, `on_resize`). They still run after every
+//   layout / scroll, but the walk is O(those hosts), not O(nodes).
+// * `host_queue` — push-only hosts (`host_push`: `Each`,
+//   `Match`), whose only input is a bound signal. `hosts_for_signal` queues one
+//   when that signal is written; an unwritten list is never visited.
+let mut poll_hosts: []int = []int {}
+
+let mut host_queue: []int = []int {}
+
+/* Geometry hosts (`host_geo`): a polled hook whose only inputs are its own box,
+   its own scroll offset and the signals bound to it (`bind_host`). Its hook
+   runs only when one of those moved — the box / scroll last seen is kept per
+   node — or a bound signal was written (`geo_force`). Indexed by node id;
+   0 / -1 = not a geometry host / never seen. */
+let mut geo_on: []int = []int {}
+
+let mut geo_force: []int = []int {}
+
+let mut geo_w: []int = []int {}
+
+let mut geo_h: []int = []int {}
+
+let mut geo_sx: []int = []int {}
+
+let mut geo_sy: []int = []int {}
+
+/** *Polled hooks run, and geometry hooks skipped because nothing they read */
+/** *moved (diagnostics). */
+let mut poll_runs: int = 0
+
+let mut geo_skips: int = 0
+
+/** *Declare polled host `id` a geometry host (see `geo_on`): its hook reads */
+/** *only its own box and scroll, and its bound signals. Call after `set_list_fn`. */
+fn host_geo(id: int) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    while geo_on.len <= id {
+        push(geo_on, 0)
+        push(geo_force, 0)
+        push(geo_w, -1)
+        push(geo_h, -1)
+        push(geo_sx, -1)
+        push(geo_sy, -1)
+    }
+    if geo_on[id] != 0 {
+        return
+    }
+    geo_on[id] = 1
+    geo_force[id] = 1
+}
+
+fn geo_forget(id: int) {
+    if id > 0 && id < geo_on.len {
+        geo_on[id] = 0
+        geo_force[id] = 0
+        geo_w[id] = -1
+        geo_h[id] = -1
+        geo_sx[id] = -1
+        geo_sy[id] = -1
+    }
+}
+
+/** *1 when geometry host `id` must run its hook: forced, or its box or scroll */
+/** *moved since it last ran. Records what it saw. Non-geometry hosts always run. */
+fn geo_due(id: int) -> int {
+    if id >= geo_on.len {
+        return 1
+    }
+    if geo_on[id] == 0 {
+        return 1
+    }
+    let w = nodes.box[id].w
+    let h = nodes.box[id].h
+    let sx = nodes.scrl[id].scroll_x
+    let sy = nodes.scrl[id].scroll_y
+    if geo_force[id] == 0 &&
+        geo_w[id] == w &&
+        geo_h[id] == h &&
+        geo_sx[id] == sx &&
+        geo_sy[id] == sy {
+        geo_skips = geo_skips + 1
+        return 0
+    }
+    geo_force[id] = 0
+    geo_w[id] = w
+    geo_h[id] = h
+    geo_sx[id] = sx
+    geo_sy[id] = sy
+    return 1
+}
+
+/** *Install `fid` as `id`'s refresh hook. A host not marked push-only is */
+/** *registered for polling the first time it gets a hook. */
+fn set_list_fn(id: int, fid: int) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    nodes.tree[id].list_fn = fid
+    if nodes.tree[id].list_mode == 0 {
+        nodes.tree[id].list_mode = 1
+        push(poll_hosts, id)
+    }
+}
+
+/** *Mark `id` as a push-only host: its hook runs only when a signal bound with */
+/** *`bind_host` is written. Call before the hook is installed. The host must */
+/** *build its initial content itself — no pass runs it until the first write. */
+fn host_push(id: int) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    if nodes.tree[id].list_mode == 1 {
+        poll_forget(id)
+    }
+    nodes.tree[id].list_mode = 2
+}
+
+fn poll_forget(id: int) {
+    let mut i = 0
+    while i < poll_hosts.len {
+        if poll_hosts[i] == id {
+            poll_hosts[i] = poll_hosts[poll_hosts.len - 1]
+            pop(poll_hosts)
+        } else {
+            i = i + 1
+        }
+    }
+}
+
+/** *Run the refresh hooks this frame needs: every polled host, then every */
+/** *queued push host. A hook may write a signal that queues another host (or */
+/** *rebuild a subtree holding new hosts), so the queue drains until empty; the */
+/** *round cap only guards against two hosts writing each other's signal */
+/** *forever. */
+fn refresh_hosts() {
+    // Ids can go stale under a hook (a rebuild frees and recycles nodes), so
+    // each entry is re-checked at the moment it runs, and duplicates (a
+    // rolled-back id registered again) are skipped by flipping the mode while
+    // the pass is on it.
+    // Replaced by `live` below.
+    let polled = take(poll_hosts)
+    let mut live = []int {}
+    let n = polled.len
+    for i in 0..n {
+        let id = polled[i]
+        if id > 0 && id < nodes.tree.len {
+            if nodes.tree[id].list_mode == 1 {
+                nodes.tree[id].list_mode = 3
+                push(live, id)
+            }
+        }
+    }
+    // A hook may register or drop hosts, so the run walks its own list.
+    let ln = live.len
+    let mut run = []int {}
+    for i in 0..ln {
+        push(run, live[i])
+    }
+    poll_hosts = live
+    for i in 0..ln {
+        let id = run[i]
+        if id < nodes.tree.len {
+            if nodes.tree[id].list_mode == 3 {
+                nodes.tree[id].list_mode = 1
+                if nodes.tree[id].list_fn > 0 && geo_due(id) != 0 {
+                    poll_runs = poll_runs + 1
+                    invoke_hook(id)
+                }
+            }
+        }
+    }
+    let mut rounds = 0
+    while host_queue.len > 0 && rounds < 64 {
+        let q = take(host_queue)
+        let qn = q.len
+        for i in 0..qn {
+            let id = q[i]
+            if id > 0 && id < nodes.tree.len {
+                if nodes.tree[id].list_mode == 4 {
+                    nodes.tree[id].list_mode = 2
+                    if nodes.tree[id].list_fn > 0 {
+                        invoke_hook(id)
+                    }
+                }
+            }
+        }
+        rounds = rounds + 1
+    }
+}
+
+/** *Run host `id`'s refresh hook through the trap guard. A boundary host's own */
+/** *hook (which builds its fallback) is guarded by the boundary *above* it, so a */
+/** *trapping fallback fails the outer boundary instead of re-queuing itself. */
+/** *Hook: runs a handler through the trap guard (`tree.install_hooks` sets it). */
+let mut guarded_invoke: fn(int, int) -> string = fn(fid: int, node: int) -> string { return "" }
+
+fn invoke_hook(id: int) {
+    let mut owner = id
+    if nodes.tree[id].bnd != 0 {
+        owner = nodes.tree[id].parent
+    }
+    guarded_invoke(nodes.tree[id].list_fn, owner)
+}
+
+/** *Drop a freed node's host entries so a recycled id cannot be queued for an */
+/** *unrelated signal. */
+fn host_forget(node_id: int) {
+    let mut i = 0
+    while i < host_node.len {
+        if host_node[i] == node_id {
+            let last = host_node.len - 1
+            host_sig[i] = host_sig[last]
+            host_node[i] = host_node[last]
+            pop(host_sig)
+            pop(host_node)
+        } else {
+            i = i + 1
+        }
+    }
+}
+
+/** *Drop a freed signal's host entries so a recycled slot cannot queue a host */
+/** *for a value it never read. */
+fn host_forget_sig(sig_id: int) {
+    let mut i = 0
+    while i < host_sig.len {
+        if host_sig[i] == sig_id {
+            let last = host_sig.len - 1
+            host_sig[i] = host_sig[last]
+            host_node[i] = host_node[last]
+            pop(host_sig)
+            pop(host_node)
+        } else {
+            i = i + 1
+        }
+    }
+}
+
+/** *Drop a freed node's bind entry so a recycled id cannot be marked for an */
+/** *unrelated signal. */
+fn bind_forget(node_id: int) {
+    let mut i = 0
+    while i < bind_node.len {
+        if bind_node[i] == node_id {
+            let last = bind_node.len - 1
+            arena.bind_sig[i] = arena.bind_sig[last]
+            bind_node[i] = bind_node[last]
+            pop(arena.bind_sig)
+            pop(bind_node)
+        } else {
+            i = i + 1
+        }
+    }
+}
