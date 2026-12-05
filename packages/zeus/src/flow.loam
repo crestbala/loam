@@ -20,6 +20,12 @@ import "zeuscore/platform.loam"
 import "zeuscore/runtime.loam"
 import "zeuscore/sigcells.loam"
 import "zeuscore/arena.loam"
+import "zeuscore/anim.loam"
+import "zeuscore/lists.loam"
+import "zeuscore/scroll.loam"
+import "zeuscore/signals.loam"
+import "zeuscore/theme.loam"
+import "zeuscore/tree.loam"
 import "zeuscore/track.loam"
 import "zeuscore/nodes.loam"
 
@@ -108,18 +114,18 @@ struct ScopeProps {
 fn Scope(p: ScopeProps) -> Node {
     let host = raw_box()
     if p.dark >= 0 {
-        arena.set_scheme(host.id, if p.dark == 1 { 2 } else { 1 })
+        theme.set_scheme(host.id, if p.dark == 1 { 2 } else { 1 })
     }
     if p.density >= 0 {
         let d = signal(p.density)
-        arena.set_density_scope(host.id, d.id)
+        theme.set_density_scope(host.id, d.id)
     }
     let mut pal = p.palette
     if pal == 0 && p.accent >= 0 {
         pal = accent_palette_hook(p.accent)
     }
     if pal > 0 {
-        arena.set_palette(host.id, pal)
+        theme.set_palette(host.id, pal)
     }
     Component(host, style = merge(Style(direction = Direction.Column), style_of(p.style)))
     ui_push(host.id)
@@ -219,7 +225,7 @@ fn virtual_refresh<T>(node_id: int, items: Signal<[]T>, build: &fn(int, T) -> No
     // the next rebuild, so streaming data does not grow the arena. A
     // windowed list only (re)builds the visible rows — append / insert
     // outside the window is a spacer resize, not O(n) widgets.
-    let previous = arena.rebuild_begin(node_id)
+    let previous = tree.rebuild_begin(node_id)
     ui_push(node_id)
     if row_h > 0 {
         if first > 0 {
@@ -241,13 +247,13 @@ fn virtual_refresh<T>(node_id: int, items: Signal<[]T>, build: &fn(int, T) -> No
         }
     }
     ui_pop()
-    arena.rebuild_end(previous)
+    tree.rebuild_end(previous)
 }
 
 /** *A spacer row under `node_id` keyed by `k`, reused across shifts: only its */
 /** *height changes, so a scroll does not reallocate it. Returns the node id. */
 fn keyed_spacer(node_id: int, k: &string, px: int) -> int {
-    let id = arena.key_node(node_id, k)
+    let id = lists.key_node(node_id, k)
     if id > 0 {
         set_height(node_handle(id), px)
         return id
@@ -255,16 +261,16 @@ fn keyed_spacer(node_id: int, k: &string, px: int) -> int {
     let s = raw_spacer()
     set_height(s, px)
     nodes.tree[s.id].parent = node_id
-    arena.key_set(node_id, k, s.id)
+    lists.key_set(node_id, k, s.id)
     return s.id
 }
 
 /** *Free a spacer keyed `k` under `node_id` when the window reaches the end. */
 fn drop_keyed_spacer(node_id: int, k: &string) {
-    let id = arena.key_node(node_id, k)
+    let id = lists.key_node(node_id, k)
     if id > 0 {
-        arena.key_forget(node_id, k)
-        arena.free_subtree(id)
+        lists.key_forget(node_id, k)
+        tree.free_subtree(id)
     }
 }
 
@@ -323,7 +329,7 @@ fn virtual_refresh_keyed<T>(
     }
     // Existing keyed rows (from a previous keyed refresh) that are still visible
     // are kept in place; everything else is built or freed below.
-    if !arena.key_rows_live(node_id) {
+    if !lists.key_rows_live(node_id) {
         virtual_refresh(node_id, items, build, row_h)
         return
     }
@@ -334,45 +340,45 @@ fn virtual_refresh_keyed<T>(
     nodes.tree[node_id].row_h = row_h
     // Build the rows entering the window, under the host's build scope, so each
     // row owns only what it allocated.
-    let previous = arena.scope_begin(node_id)
+    let previous = signals.scope_begin(node_id)
     ui_push(node_id)
     i = first
     while i < last {
-        if arena.key_node(node_id, keys[i - first]) <= 0 {
+        if lists.key_node(node_id, keys[i - first]) <= 0 {
             let before = nodes.tree[node_id].kids.len
-            let s_mark = arena.rec_mark()
+            let s_mark = signals.rec_mark()
             build(i, __copy_of(&items.peek()[i]))
             let after = nodes.tree[node_id].kids.len
             if after == before + 1 {
                 let row = nodes.tree[node_id].kids[before]
-                arena.adopt_records(node_id, row, s_mark)
-                arena.key_set(node_id, keys[i - first], row)
+                signals.adopt_records(node_id, row, s_mark)
+                lists.key_set(node_id, keys[i - first], row)
             } else {
-                arena.key_set(node_id, keys[i - first], 0)
+                lists.key_set(node_id, keys[i - first], 0)
             }
         }
         i = i + 1
     }
     ui_pop()
-    arena.scope_end(previous)
+    signals.scope_end(previous)
     // Free the rows whose key left the window. The spacer keys are not rows;
     // they are kept and updated below.
-    let g = arena.stamp_begin()
-    arena.stamp_set(arena.key_node(node_id, "@top"), g)
-    arena.stamp_set(arena.key_node(node_id, "@bot"), g)
+    let g = lists.stamp_begin()
+    lists.stamp_set(lists.key_node(node_id, "@top"), g)
+    lists.stamp_set(lists.key_node(node_id, "@bot"), g)
     i = 0
     while i < keys.len {
-        arena.stamp_set(arena.key_node(node_id, keys[i]), g)
+        lists.stamp_set(lists.key_node(node_id, keys[i]), g)
         i = i + 1
     }
-    let gone = arena.key_take_unstamped(node_id, g)
-    arena.defer_drops_begin()
+    let gone = lists.key_take_unstamped(node_id, g)
+    tree.defer_drops_begin()
     for o in 0..gone.len {
         if gone[o] > 0 {
-            arena.free_subtree(gone[o])
+            tree.free_subtree(gone[o])
         }
     }
-    arena.defer_drops_end()
+    tree.defer_drops_end()
     // Order the children: top spacer (rows before the window), the visible
     // keyed rows in list order, then the bottom spacer (rows after the window).
     // A spacer is itself keyed (`@top` / `@bot`) and reused across shifts so a
@@ -388,7 +394,7 @@ fn virtual_refresh_keyed<T>(
     }
     i = 0
     while i < keys.len {
-        let row = arena.key_node(node_id, keys[i])
+        let row = lists.key_node(node_id, keys[i])
         if row > 0 {
             nodes.tree[row].parent = node_id
             push(order, row)
@@ -408,17 +414,17 @@ fn virtual_refresh_keyed<T>(
     // Replaced by `order` below.
     let cur = take(nodes.tree[node_id].kids)
     let mut c = 0
-    arena.defer_drops_begin()
+    tree.defer_drops_begin()
     while c < cur.len {
         let child = cur[c]
         if child > 0 {
             if kfor_has_id(order, child) == 0 {
-                arena.free_subtree(child)
+                tree.free_subtree(child)
             }
         }
         c = c + 1
     }
-    arena.defer_drops_end()
+    tree.defer_drops_end()
     nodes.tree[node_id].kids = order
     arena.mark_tree_at(node_id)
 }
@@ -532,7 +538,7 @@ fn virt_refresh_var<T>(
     nodes.tree[node_id].list_hi = last
     nodes.tree[node_id].list_n = m
     nodes.tree[node_id].row_h = fallback
-    let previous = arena.rebuild_begin(node_id)
+    let previous = tree.rebuild_begin(node_id)
     ui_push(node_id)
     if first > 0 {
         let top = raw_spacer()
@@ -550,7 +556,7 @@ fn virt_refresh_var<T>(
         Component(bot)
     }
     ui_pop()
-    arena.rebuild_end(previous)
+    tree.rebuild_end(previous)
 }
 
 fn kfor_has(keys: &[]string, k: &string) -> int {
@@ -608,8 +614,8 @@ fn Each<T>(items: Signal<[]T>, build: fn(int, T) -> Node) -> Node {
     let host = marker.id
     // -1 marks a list marker (a row root that is one must be wrapped).
     nodes.tree[host].frag_of = -1
-    arena.bind_host(items.id, host)
-    arena.host_push(host)
+    lists.bind_host(items.id, host)
+    lists.host_push(host)
     // The rebuild hook owns `build`. The first build runs that hook.
     Component(marker, rebuild = || { kfor_refresh(host, items, &build) })
     // The marker is bookkeeping only: hidden, it takes no space or gap slot.
@@ -646,8 +652,8 @@ fn EachKeyed<T>(
     let marker = raw_box()
     let host = marker.id
     nodes.tree[host].frag_of = -1
-    arena.bind_host(items.id, host)
-    arena.host_push(host)
+    lists.bind_host(items.id, host)
+    lists.host_push(host)
     let row = fn(i: int, item: T) -> Node {
         let cell = signal(item)
         let at = signal(i)
@@ -693,7 +699,7 @@ fn kby_refresh<T>(host: int, items: Signal<[]T>, key: &fn(&T) -> string, build: 
         kby_index_set(r, j)
         return 0
     }
-    if arena.keys_unique(nk) == 1 {
+    if lists.keys_unique(nk) == 1 {
         if kfor_reconcile(host, m, &nk, items, build, &patch) != 0 {
             return
         }
@@ -773,10 +779,10 @@ fn kfor_item_changed<T>(row: int, items: Signal<[]T>, j: int) -> int {
 /** *small `kfor_refresh` instance instead of a copy of all of it. */
 fn kfor_build_row<T>(host: int, i: int, k: &string, build: &fn(int, T) -> Node, items: Signal<[]T>) -> int {
     let parent = nodes.frag_parent(host)
-    let previous = arena.scope_begin(host)
+    let previous = signals.scope_begin(host)
     ui_push(parent)
     let before = nodes.tree[parent].kids.len
-    let s_mark = arena.rec_mark()
+    let s_mark = signals.rec_mark()
     build(i, __copy_of(&items.peek()[i]))
     let after = nodes.tree[parent].kids.len
     let mut r = 0
@@ -788,9 +794,9 @@ fn kfor_build_row<T>(host: int, i: int, k: &string, build: &fn(int, T) -> Node, 
         r = kfor_wrap(parent, before)
     }
     ui_pop()
-    arena.scope_end(previous)
-    arena.adopt_records(host, r, s_mark)
-    arena.key_set(host, k, r)
+    signals.scope_end(previous)
+    signals.adopt_records(host, r, s_mark)
+    lists.key_set(host, k, r)
     live_note(r)
     return r
 }
@@ -825,7 +831,7 @@ fn kfor_refresh<T>(host: int, items: Signal<[]T>, build: &fn(int, T) -> Node) {
     }
     // The key is the value, so a row that keeps its key keeps its item.
     let changed = fn(r: int, j: int) -> int { return 0 }
-    if arena.keys_unique(nk) == 1 {
+    if lists.keys_unique(nk) == 1 {
         if kfor_reconcile(host, m, &nk, items, build, &changed) != 0 {
             return
         }
@@ -848,14 +854,14 @@ fn kfor_reconcile<T>(
     build: &fn(int, T) -> Node,
     changed: &fn(int, int) -> int
 ) -> int {
-    if !arena.key_rows_live(host) {
+    if !lists.key_rows_live(host) {
         return 0
     }
     // Rows for new keys, and fresh rows for kept keys whose item changed. The
     // replaced rows are freed after every new row has built.
     let mut stale = []int {}
     for j in 0..m {
-        let r = arena.key_node(host, nk[j])
+        let r = lists.key_node(host, nk[j])
         if r <= 0 {
             kfor_build_row(host, j, nk[j], build, items)
         } else if changed(r, j) != 0 {
@@ -863,25 +869,25 @@ fn kfor_reconcile<T>(
             kfor_build_row(host, j, nk[j], build, items)
         }
     }
-    let g = arena.stamp_begin()
+    let g = lists.stamp_begin()
     let mut order = []int {}
     for j in 0..m {
-        let r = arena.key_node(host, nk[j])
-        arena.stamp_set(r, g)
+        let r = lists.key_node(host, nk[j])
+        lists.stamp_set(r, g)
         push(order, r)
     }
     // Vanished keys: free the row, or let it play its exit transition. Every
     // free from here to `frag_set` shares one effect sweep.
-    arena.defer_drops_begin()
-    let gone = arena.key_take_unstamped(host, g)
+    tree.defer_drops_begin()
+    let gone = lists.key_take_unstamped(host, g)
     for o in 0..gone.len {
         if gone[o] > 0 {
-            arena.exit_or_free(gone[o])
+            tree.exit_or_free(gone[o])
         }
     }
     let sn = stale.len
     for s in 0..sn {
-        arena.free_subtree(stale[s])
+        tree.free_subtree(stale[s])
     }
     // A row the key table no longer names (the earlier of two rows a duplicate
     // key mapped to) would be dropped from the tree but never freed: free every
@@ -892,14 +898,14 @@ fn kfor_reconcile<T>(
         let r = nodes.tree[host].frag[k]
         if r > 0 && r < nodes.tree.len {
             if nodes.tree[r].frag_of == host && int(nodes.tree[r].kind) != 0 {
-                if arena.stamp_has(r, g) == false && nodes.tree[r].exiting == 0 {
-                    arena.free_subtree(r)
+                if lists.stamp_has(r, g) == false && nodes.tree[r].exiting == 0 {
+                    tree.free_subtree(r)
                 }
             }
         }
     }
-    arena.defer_drops_end()
-    arena.frag_set(host, order)
+    tree.defer_drops_end()
+    lists.frag_set(host, order)
     return 1
 }
 
@@ -945,29 +951,29 @@ fn kfor_wrap(parent: int, before: int) -> int {
 fn kfor_rebuild<T>(host: int, m: int, nk: &[]string, items: Signal<[]T>, build: &fn(int, T) -> Node) {
     // Every row is freed and the list rebuilt.
     let olds = take(nodes.tree[host].frag)
-    arena.key_clear(host)
+    lists.key_clear(host)
     // Free what the host's earlier builds left it owning, then every row
     // (each releases what it adopted).
-    let previous = arena.rebuild_begin(host)
-    arena.rebuild_end(previous)
+    let previous = tree.rebuild_begin(host)
+    tree.rebuild_end(previous)
     let on = olds.len
-    arena.defer_drops_begin()
+    tree.defer_drops_begin()
     for o in 0..on {
         let r = olds[o]
         if r > 0 && r < nodes.tree.len {
             if nodes.tree[r].frag_of == host && int(nodes.tree[r].kind) != 0 {
-                arena.free_subtree(r)
+                tree.free_subtree(r)
             }
         }
     }
-    arena.defer_drops_end()
+    tree.defer_drops_end()
     let mut order = []int {}
     for j in 0..m {
         // A duplicate key maps to the last row built for it; every row is
         // still laid out, in item order.
         push(order, kfor_build_row(host, j, nk[j], build, items))
     }
-    arena.frag_set(host, order)
+    lists.frag_set(host, order)
 }
 
 /** *One arm mounted at a time. `on` is a live signal; `build(value)` rebuilds */
@@ -980,8 +986,8 @@ fn Match<T>(on: Signal<T>, build: fn(T) -> Node) -> Node {
     // reads `on`, not an effect, so bind it: the write is attributed to this
     // node — a scoped layout, and the frame runs the hooks — instead of being
     // paint-only (or, read by a paint effect elsewhere, consumed by that).
-    arena.bind_host(on.id, node_id)
-    arena.host_push(node_id)
+    lists.bind_host(on.id, node_id)
+    lists.host_push(node_id)
     match_build(node_id, on, &build)
     return Component(n, style = Style(direction = Direction.Column), rebuild = || {
         match_refresh(node_id, on, &build)
@@ -1005,7 +1011,7 @@ fn match_build<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
         if c > 0 &&
             c < nodes.tree.len &&
             (nodes.anim[c].exit_fx != 0 || nodes.tree[c].exiting != 0) {
-            if arena.exit_or_free(c) != 0 {
+            if tree.exit_or_free(c) != 0 {
                 push(leaving, c)
             }
         } else {
@@ -1013,11 +1019,11 @@ fn match_build<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
         }
     }
     nodes.tree[node_id].kids = kept
-    let previous = arena.rebuild_begin(node_id)
+    let previous = tree.rebuild_begin(node_id)
     ui_push(node_id)
     build(value)
     ui_pop()
-    arena.rebuild_end(previous)
+    tree.rebuild_end(previous)
     let ln = leaving.len
     for i in 0..ln {
         push(nodes.tree[node_id].kids, leaving[i])
@@ -1042,7 +1048,7 @@ fn match_rebuild(node_id: int, on_id: int, body: fn()) {
         if c > 0 &&
             c < nodes.tree.len &&
             (nodes.anim[c].exit_fx != 0 || nodes.tree[c].exiting != 0) {
-            if arena.exit_or_free(c) != 0 {
+            if tree.exit_or_free(c) != 0 {
                 push(leaving, c)
             }
         } else {
@@ -1050,11 +1056,11 @@ fn match_rebuild(node_id: int, on_id: int, body: fn()) {
         }
     }
     nodes.tree[node_id].kids = kept
-    let previous = arena.rebuild_begin(node_id)
+    let previous = tree.rebuild_begin(node_id)
     ui_push(node_id)
     body()
     ui_pop()
-    arena.rebuild_end(previous)
+    tree.rebuild_end(previous)
     let ln = leaving.len
     for i in 0..ln {
         push(nodes.tree[node_id].kids, leaving[i])
@@ -1097,8 +1103,8 @@ fn MatchBy<T>(on: Signal<T>, arm: fn(&T) -> string, build: fn(Signal<T>) -> Node
     let n = raw_box()
     let node_id = n.id
     mby_forget(node_id)
-    arena.bind_host(on.id, node_id)
-    arena.host_push(node_id)
+    lists.bind_host(on.id, node_id)
+    lists.host_push(node_id)
     match_by_refresh(node_id, on, &arm, &build)
     return Component(n, style = Style(direction = Direction.Column), rebuild = || {
         match_by_refresh(node_id, on, &arm, &build)
@@ -1161,7 +1167,7 @@ fn match_by_refresh<T>(
         if c > 0 &&
             c < nodes.tree.len &&
             (nodes.anim[c].exit_fx != 0 || nodes.tree[c].exiting != 0) {
-            if arena.exit_or_free(c) != 0 {
+            if tree.exit_or_free(c) != 0 {
                 push(leaving, c)
             }
         } else {
@@ -1169,14 +1175,14 @@ fn match_by_refresh<T>(
         }
     }
     nodes.tree[node_id].kids = kept
-    let previous = arena.rebuild_begin(node_id)
+    let previous = tree.rebuild_begin(node_id)
     ui_push(node_id)
     let cell = signal(v)
     mby_cell[node_id] = cell.id
     mby_arm[node_id] = k
     build(cell)
     ui_pop()
-    arena.rebuild_end(previous)
+    tree.rebuild_end(previous)
     let ln = leaving.len
     for i in 0..ln {
         push(nodes.tree[node_id].kids, leaving[i])
@@ -1201,8 +1207,8 @@ fn match_by_refresh<T>(
 fn MatchKeep<T>(on: Signal<T>, key: fn(&T) -> string, build: fn(T) -> Node) -> Node {
     let n = raw_box()
     let node_id = n.id
-    arena.bind_host(on.id, node_id)
-    arena.host_push(node_id)
+    lists.bind_host(on.id, node_id)
+    lists.host_push(node_id)
     match_keep_refresh(node_id, on, &key, &build)
     return Component(n, style = Style(direction = Direction.Column), rebuild = || {
         match_keep_refresh(node_id, on, &key, &build)
@@ -1222,27 +1228,27 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, bu
     let held: &T = on.get()
     let v = __copy_of(held)
     let k = key(&v)
-    let mut arm = arena.key_node(node_id, k)
+    let mut arm = lists.key_node(node_id, k)
     if arm <= 0 {
-        let previous = arena.scope_begin(node_id)
+        let previous = signals.scope_begin(node_id)
         ui_push(node_id)
-        let s_mark = arena.rec_mark()
+        let s_mark = signals.rec_mark()
         let a = raw_box()
         ui_push(a.id)
         build(v)
         ui_pop()
         Component(a, style = Style(direction = Direction.Column))
         ui_pop()
-        arena.scope_end(previous)
-        arena.adopt_records(node_id, a.id, s_mark)
+        signals.scope_end(previous)
+        signals.adopt_records(node_id, a.id, s_mark)
         arm = a.id
-        arena.key_set(node_id, k, arm)
+        lists.key_set(node_id, k, arm)
         // An exit transition on the arm's root plays when the arm is hidden:
         // the host toggles the arm column, so the column carries it.
         let ak = &nodes.tree[arm].kids
         if ak.len == 1 && nodes.anim[ak[0]].exit_fx != 0 {
             let r = ak[0]
-            arena.set_exit(
+            tree.set_exit(
                 arm,
                 nodes.anim[r].exit_fx,
                 nodes.anim[r].exit_arg,
@@ -1255,14 +1261,14 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, bu
     for i in 0..kn {
         let c = nodes.tree[node_id].kids[i]
         if c == arm {
-            arena.exit_cancel(c)
+            tree.exit_cancel(c)
             if i32(nodes.tree[c].show_on) != 1 {
                 set_prop_int(node_handle(c), SET.ShowOn, 1)
             }
         } else if i32(nodes.tree[c].show_on) != 0 && nodes.tree[c].exiting == 0 {
             // The arm leaving plays its exit (pinned, inert, still alive)
             // before it hides; without one it hides now.
-            if arena.exit_or_hide(c) == 0 {
+            if tree.exit_or_hide(c) == 0 {
                 set_prop_int(node_handle(c), SET.ShowOn, 0)
             }
         }
@@ -1288,31 +1294,31 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, bu
 fn Boundary(build: fn() -> Node, fallback: fn(string) -> Node) -> Node {
     let host = raw_box()
     let hid = host.id
-    arena.boundary_open(hid)
-    arena.host_push(hid)
+    tree.boundary_open(hid)
+    lists.host_push(hid)
     // Attach the host before building into it (the position among its
     // siblings is the same either way): if a wasm trap cuts the enclosing build
     // short, the host is still in the tree to show its fallback.
     Component(host, style = Style(direction = Direction.Column), rebuild = || {
         boundary_refresh(hid, &fallback)
     })
-    let seq = arena.boundary_next_seq()
-    let pre = arena.boundary_preset_msg(seq)
+    let seq = tree.boundary_next_seq()
+    let pre = tree.boundary_preset_msg(seq)
     if pre.len > 0 {
         // A previous instance trapped here during startup (wasm restart).
         // The hook owns `fallback`; the message is what it builds.
-        arena.boundary_fail(hid, pre)
+        tree.boundary_fail(hid, pre)
         runtime.invoke_fn(nodes.tree[hid].list_fn)
         return host
     }
-    let m = arena.mark()
-    let previous = arena.scope_begin(hid)
+    let m = tree.mark()
+    let previous = signals.scope_begin(hid)
     ui_push(hid)
     let stack0 = ui_parents.len
-    arena.build_enter(hid, m, seq)
+    tree.build_enter(hid, m, seq)
     let msg = runtime.boundary(|| { build() })
-    arena.build_leave()
-    arena.scope_end(previous)
+    tree.build_leave()
+    signals.scope_end(previous)
     if msg.len == 0 {
         ui_pop()
     } else {
@@ -1322,28 +1328,28 @@ fn Boundary(build: fn() -> Node, fallback: fn(string) -> Node) -> Node {
             pop(ui_parents)
         }
         ui_pop()
-        arena.rollback(hid, m)
-        arena.boundary_fail(hid, msg)
+        tree.rollback(hid, m)
+        tree.boundary_fail(hid, msg)
         runtime.invoke_fn(nodes.tree[hid].list_fn)
     }
     return host
 }
 
 /** *The boundary host's refresh hook: a run-time trap recorded against it */
-/** *(`arena.boundary_fail`) replaces the subtree with `fallback(message)`. */
+/** *(`tree.boundary_fail`) replaces the subtree with `fallback(message)`. */
 fn boundary_refresh(hid: int, fallback: &fn(string) -> Node) {
-    let msg = arena.boundary_take(hid)
+    let msg = tree.boundary_take(hid)
     if msg.len == 0 {
         return
     }
     // Rows may hold records adopted from the host; hand them back so the
     // rebuild frees them with the rest.
-    arena.release_children_ownership(hid)
-    let previous = arena.rebuild_begin(hid)
+    tree.release_children_ownership(hid)
+    let previous = tree.rebuild_begin(hid)
     ui_push(hid)
     fallback(msg)
     ui_pop()
-    arena.rebuild_end(previous)
+    tree.rebuild_end(previous)
 }
 
 /** *Jump `n` (a `Scroll` / `VirtualList`) to vertical offset `y`. Clears */
@@ -1351,9 +1357,9 @@ fn boundary_refresh(hid: int, fallback: &fn(string) -> Node) {
 fn scroll_to(n: Node, y: int) -> Node {
     nodes.scrl[n.id].vel_y = 0
     nodes.scrl[n.id].scroll_y = y
-    arena.clamp_scroll(n.id)
+    scroll.clamp_scroll(n.id)
     if nodes.ui[n.id].bind_sig > 0 {
-        arena.store_sig(nodes.ui[n.id].bind_sig, nodes.scrl[n.id].scroll_y)
+        signals.store_sig(nodes.ui[n.id].bind_sig, nodes.scrl[n.id].scroll_y)
     }
     return n
 }
@@ -1362,7 +1368,7 @@ fn scroll_to(n: Node, y: int) -> Node {
 fn scroll_to_x(n: Node, x: int) -> Node {
     nodes.scrl[n.id].vel_x = 0
     nodes.scrl[n.id].scroll_x = x
-    arena.clamp_scroll(n.id)
+    scroll.clamp_scroll(n.id)
     return n
 }
 
@@ -1411,11 +1417,11 @@ fn refit_refresh(node_id: int, build: &fn()) {
     // and holds `build`, so it leaves the host's records for the rebuild and
     // is filed under the host again after it.
     let hook = nodes.tree[node_id].list_fn
-    arena.forget_intern(hook)
-    let previous = arena.rebuild_begin(node_id)
+    signals.forget_intern(hook)
+    let previous = tree.rebuild_begin(node_id)
     slot(node_handle(node_id), build)
-    arena.rebuild_end(previous)
-    arena.record_intern(hook, node_id)
+    tree.rebuild_end(previous)
+    signals.record_intern(hook, node_id)
 }
 
 /** *The host's refresh hook, owned by the host itself: freed with the host. */
@@ -1424,16 +1430,16 @@ fn refit_hook(node_id: int, build: fn()) -> int {
     let id = runtime.intern_fn(|| {
         refit_refresh(node_id, build)
     })
-    arena.record_intern(id, node_id)
+    signals.record_intern(id, node_id)
     return id
 }
 
 fn refit(host: Node, build: fn()) -> Node {
     arena.ensure()
     let node_id = host.id
-    arena.set_list_fn(node_id, refit_hook(node_id, build))
+    lists.set_list_fn(node_id, refit_hook(node_id, build))
     // Its hook reads only its width: run it when the box moves, not per layout.
-    arena.host_geo(node_id)
+    lists.host_geo(node_id)
     return host
 }
 
@@ -1454,9 +1460,9 @@ fn width_signal(host: Node, estimate: int) -> Signal<int> {
             out.set(w)
         }
     })
-    arena.record_intern(id, node_id)
-    arena.set_list_fn(node_id, id)
-    arena.host_geo(node_id)
+    signals.record_intern(id, node_id)
+    lists.set_list_fn(node_id, id)
+    lists.host_geo(node_id)
     return out
 }
 
@@ -1486,13 +1492,13 @@ fn pick_image(dest: Signal<string>, dw: Signal<int>, dh: Signal<int>) {
 fn VirtualList<T>(items: Signal<[]T>, row_h: int, build: fn(int, T) -> Node) -> Node {
     let n = raw_scroll()
     let node_id = n.id
-    arena.bind_host(items.id, node_id)
+    lists.bind_host(items.id, node_id)
     virtual_refresh(node_id, items, &build, row_h)
     let c = Component(n, style = Style(grow = 1), role = "list", rowHeight = row_h, rebuild = || {
         virtual_refresh(node_id, items, &build, row_h)
     })
     // A windowed list reads its own box and scroll, and its bound signals.
-    arena.host_geo(node_id)
+    lists.host_geo(node_id)
     return c
 }
 
@@ -1511,13 +1517,13 @@ fn VirtualListKeyed<T>(
 ) -> Node {
     let n = raw_scroll()
     let node_id = n.id
-    arena.bind_host(items.id, node_id)
+    lists.bind_host(items.id, node_id)
     virtual_refresh_keyed(node_id, items, &key, &build, row_h)
     let c = Component(n, style = Style(grow = 1), role = "list", rowHeight = row_h, rebuild = || {
         virtual_refresh_keyed(node_id, items, &key, &build, row_h)
     })
     // A windowed list reads its own box and scroll, and its bound signals.
-    arena.host_geo(node_id)
+    lists.host_geo(node_id)
     return c
 }
 
@@ -1532,8 +1538,8 @@ fn VirtualListVar<T>(
 ) -> Node {
     let n = raw_scroll()
     let node_id = n.id
-    arena.bind_host(items.id, node_id)
-    arena.bind_host(heights.id, node_id)
+    lists.bind_host(items.id, node_id)
+    lists.bind_host(heights.id, node_id)
     virt_refresh_var(node_id, items, &build, fallback, heights)
     let c = Component(
         n,
@@ -1543,7 +1549,7 @@ fn VirtualListVar<T>(
         rebuild = || { virt_refresh_var(node_id, items, &build, fallback, heights) },
     )
     // A windowed list reads its own box and scroll, and its bound signals.
-    arena.host_geo(node_id)
+    lists.host_geo(node_id)
     return c
 }
 
@@ -1561,7 +1567,7 @@ fn VirtualListVar<T>(
 /** *reflowing each frame. Paint-only readers (`Progress`, `anim_paint`) still */
 /** *use the overlay. Hover / press never reflow. */
 fn animate(sig: Signal<int>, to: int, ms: int) {
-    arena.anim_signal(sig.id, to, ms)
+    anim.anim_signal(sig.id, to, ms)
 }
 
 struct VirtWin {
@@ -1647,13 +1653,13 @@ fn set_accent_palette_hook(f: fn(int) -> int) {
 
 /** *A new, empty role palette for `Scope(palette = ...)`. */
 fn palette_new() -> int {
-    return arena.palette_new()
+    return theme.palette_new()
 }
 
 /** *Palette `p` paints `role` (a `ROLE.*` slot) as `light` / `dark`, packed rgb */
 /** *(`parse_hex_color("#ff6308")`). Returns `p`, for chaining. */
 fn palette_role(p: int, role: int, light: int, dark: int) -> int {
-    arena.palette_set(p, role, light, dark)
+    theme.palette_set(p, role, light, dark)
     return p
 }
 
@@ -1665,13 +1671,13 @@ fn measured_height(n: Node) -> int {
 /** *The density signal a `Scope(density = ...)` sets for the node whose style */
 /** *is running (or the node being built), or 0 outside any scope. */
 fn scoped_density_sid() -> int {
-    if arena.dens_scoped == 0 {
+    if theme.dens_scoped == 0 {
         return 0
     }
-    return arena.density_at(arena.effect_node_now(), current_slot())
+    return theme.density_at(arena.effect_node_now(), current_slot())
 }
 
 /** *Packed rgb a color handle paints as in the appearance now in effect. */
 fn paint_rgb(color: int) -> int {
-    return arena.paint_rgb(color)
+    return theme.paint_rgb(color)
 }

@@ -1,0 +1,167 @@
+// edit — the extra for text input: the edit slots of fields (`input_*`, which read
+// the buffer `runtime` owns) and the style rows a styled node keeps (`style_*`).
+// Hooks in: the input painter reads `input_shown_slot` and `input_inner_w`; the
+// edit commit writes through `signals`.
+
+import "nodes.loam"
+import "runtime.loam"
+import "arena.loam"
+import "signals.loam"
+
+/** *Where the text input `id` shows is kept: the edit slot whose */
+/** *`runtime.edit_shown_cache` holds it, or -1 for the node's own text (its */
+/** *placeholder). */
+fn input_shown_slot(id: int) -> int {
+    let slot = nodes.ui[id].edit_slot
+    if slot < 0 {
+        return -1
+    }
+    signals.edit_sync_secure(id, slot)
+    runtime.edit_refresh_shown(slot)
+    return if runtime.edit_len(slot) > 0 || runtime.edit_shown_len(slot) > 0 { slot } else { -1 }
+}
+
+/** *A copy of the text input `id` shows. */
+fn input_shown(id: int) -> string {
+    let slot = input_shown_slot(id)
+    return if slot >= 0 { "{{runtime.edit_shown_cache[slot]}}" } else { "{{nodes.look[id].text}}" }
+}
+
+/** *1 while an input paints its placeholder: no editor text and no masked */
+/** *display string. `paint_input` dims it so it does not read as a value. */
+fn input_is_placeholder(id: int) -> int {
+    let slot = nodes.ui[id].edit_slot
+    if slot < 0 {
+        return 1
+    }
+    signals.edit_sync_secure(id, slot)
+    runtime.edit_refresh_shown(slot)
+    if runtime.edit_shown_len(slot) > 0 {
+        return 0
+    }
+    if runtime.edit_len(slot) > 0 {
+        return 0
+    }
+    return 1
+}
+
+/** *The text committed in input `id` is `text`. */
+fn input_holds(id: int, text: &string) -> bool {
+    let slot = nodes.ui[id].edit_slot
+    if !runtime.edit_ok(slot) {
+        return text.len == 0
+    }
+    return runtime.edit_texts[slot] == text
+}
+
+fn input_committed(id: int) -> string {
+    let slot = nodes.ui[id].edit_slot
+    if slot < 0 {
+        return ""
+    }
+    return runtime.edit_text(slot)
+}
+
+fn input_inner_w(id: int) -> int {
+    let w = arena.inner_w(id)
+    if w < 1 {
+        return 1
+    }
+    return w
+}
+
+fn edit_ready(id: int) -> int {
+    if id <= 0 {
+        return -1
+    }
+    if id >= nodes.tree.len {
+        return -1
+    }
+    if int(nodes.tree[id].kind) != 10 {
+        return -1
+    }
+    if nodes.ui[id].edit_slot < 0 {
+        arena.stamp_edits()
+    }
+    let slot = nodes.ui[id].edit_slot
+    if slot < 0 {
+        return -1
+    }
+    signals.edit_sync_secure(id, slot)
+    let mut font = i32(nodes.look[id].font)
+    if font < 8 {
+        font = 14
+    }
+    runtime.edit_metrics(slot, input_inner_w(id), font)
+    return slot
+}
+
+let mut style_rows: []Style = []Style {}
+
+let mut style_free: []int = []int {}
+
+/** *`style_row_of[node_id]` = its row in `style_rows`, 0 = none. Grown on */
+/** *demand, only when a reactive style is first kept. */
+let mut style_row_of: []int = []int {}
+
+/** *The row `id` holds, or 0. */
+fn style_row(id: int) -> int {
+    if id > 0 && id < style_row_of.len {
+        return style_row_of[id]
+    }
+    return 0
+}
+
+/** *Take out the last `Style` written to `id`, or an empty one (every key */
+/** *absent). `style_keep` writes the next. */
+fn style_take(id: int) -> Style {
+    let row = style_row(id)
+    if row > 0 {
+        return take(style_rows[row])
+    }
+    return Style {}
+}
+
+/** *Record `s` as the last `Style` written to `id`. */
+fn style_keep(id: int, s: Style) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    let mut row = style_row(id)
+    if row == 0 {
+        if style_rows.len == 0 {
+            push(style_rows, Style {})
+        }
+        if style_free.len > 0 {
+            row = style_free[style_free.len - 1]
+            pop(style_free)
+        } else {
+            push(style_rows, Style {})
+            row = style_rows.len - 1
+        }
+        while style_row_of.len <= id {
+            push(style_row_of, 0)
+        }
+        style_row_of[id] = row
+    }
+    style_rows[row] = s
+}
+
+/** *Return `id`'s row, if it holds one. */
+fn style_forget(id: int) {
+    let row = style_row(id)
+    if row > 0 {
+        style_rows[row] = Style {}
+        push(style_free, row)
+        style_row_of[id] = 0
+    }
+}
+
+/** *Live reactive-style rows, for tests: churning reactive elements must not */
+/** *grow it. */
+fn style_row_count() -> int {
+    if style_rows.len == 0 {
+        return 0
+    }
+    return style_rows.len - 1 - style_free.len
+}

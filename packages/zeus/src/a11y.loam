@@ -1,0 +1,218 @@
+// a11y — the accessibility mirror: the tree the platform reads for screen readers
+// (`engine_a11y_*` in zeus.loam are its entry points for the hosts). It reads roles,
+// labels, state and boxes from the node tables and writes nothing back into them.
+// Hooks: the hosts reach it through zeus.loam; nothing below it calls it.
+
+import "zeuscore/nodes.loam"
+import "zeuscore/arena.loam"
+import "zeuscore/focus.loam"
+import "std:fmt"
+import "std:buf"
+
+let mut A11Y_out: []int = []int {}
+
+fn a11y_push(s: &string) {
+    let mut i = 0
+    while i < s.len {
+        // Tabs and newlines are the line format's separators: a label that
+        // carries one must not split its line.
+        let c = s[i]
+        if c == 9 || c == 10 || c == 13 {
+            push(A11Y_out, 32)
+        } else {
+            push(A11Y_out, c)
+        }
+        i = i + 1
+    }
+}
+
+/** *Roles a user operates: their own label is what assistive tech announces, */
+/** *so the text drawn inside them is not listed again. */
+fn a11y_control(role: &string) -> bool {
+    return fmt.eq(role, "button") ||
+        fmt.eq(role, "checkbox") ||
+        fmt.eq(role, "radio") ||
+        fmt.eq(role, "switch") ||
+        fmt.eq(role, "tab") ||
+        fmt.eq(role, "option") ||
+        fmt.eq(role, "menuitem") ||
+        fmt.eq(role, "link") ||
+        fmt.eq(role, "combobox") ||
+        fmt.eq(role, "slider") ||
+        fmt.eq(role, "listitem")
+}
+
+/** *true when `i` is plain text inside a labelled control (within three */
+/** *levels): the control's label already says it. */
+fn a11y_redundant(i: int) -> bool {
+    let mut p = nodes.tree[i].parent
+    let mut up = 0
+    while p > 0 && up < 3 {
+        if nodes.ui[p].a11y_label.len > 0 && a11y_control(nodes.ui[p].a11y_role) {
+            return true
+        }
+        p = nodes.tree[p].parent
+        up = up + 1
+    }
+    return false
+}
+
+/** *The state column: 1 focusable, 2 has an on/off state, 4 on, 8 disabled, */
+/** *16 focused. On/off comes from the `checked` prop, else from a bound */
+/** *toggle (a switch's signal). */
+fn a11y_state_bits(i: int) -> int {
+    let mut b = 0
+    if focus.is_focusable(i) != 0 {
+        b = b | 1
+    }
+    let st = int(nodes.ui[i].a11y_state)
+    if st != 0 {
+        b = b | 2
+        if st == 2 {
+            b = b | 4
+        }
+    } else if nodes.ui[i].bind_sig > 0 && fmt.eq(nodes.ui[i].a11y_role, "switch") {
+        b = b | 2
+        if focus.state_selected_of(i) != 0 {
+            b = b | 4
+        }
+    }
+    if arena.is_inert(i) != 0 {
+        b = b | 8
+    }
+    if arena.focus_id == i {
+        b = b | 16
+    }
+    return b
+}
+
+fn a11y_num(v: int) {
+    let mut x = v
+    if x < 0 {
+        push(A11Y_out, 45)
+        x = 0 - x
+    }
+    if x == 0 {
+        push(A11Y_out, 48)
+        return
+    }
+    let mut digits = []int {}
+    while x > 0 {
+        push(digits, 48 + x % 10)
+        x = x / 10
+    }
+    let mut k = digits.len
+    while k > 0 {
+        k = k - 1
+        push(A11Y_out, digits[k])
+    }
+}
+
+fn a11y_keep(i: int) -> bool {
+    if arena.shown_in_tree(i) == 0 {
+        return false
+    }
+    let role = &nodes.ui[i].a11y_role
+    let label = &nodes.ui[i].a11y_label
+    let txt = &nodes.look[i].text
+    if role.len == 0 && label.len == 0 && txt.len == 0 {
+        return false
+    }
+    if fmt.eq(role, "presentation") {
+        return false
+    }
+    if role.len == 0 && label.len == 0 && a11y_redundant(i) {
+        return false
+    }
+    return true
+}
+
+fn a11y_role_id(role: &string) -> int {
+    if role == "button" {
+        return 1
+    }
+    if role == "textbox" {
+        return 2
+    }
+    if role == "slider" {
+        return 3
+    }
+    if role == "switch" || role == "checkbox" {
+        return 4
+    }
+    if role == "list" {
+        return 5
+    }
+    if role == "table" {
+        return 6
+    }
+    if role == "img" {
+        return 7
+    }
+    return 0
+}
+
+let mut a11y_ids: []int = []int {}
+
+fn a11y_build() {
+    while A11Y_out.len > 0 {
+        pop(A11Y_out)
+    }
+    let n = nodes.tree.len
+    let mut i = 1
+    while i < n {
+        if a11y_keep(i) {
+            let role = &nodes.ui[i].a11y_role
+            let label = &nodes.ui[i].a11y_label
+            let txt = &nodes.look[i].text
+            let r = if role.len > 0 { role } else { &"text" }
+            let l = if label.len > 0 { label } else { txt }
+            let mut d = 0
+            let mut p = nodes.tree[i].parent
+            while p > 0 {
+                d = d + 1
+                p = nodes.tree[p].parent
+            }
+            a11y_num(d)
+            push(A11Y_out, 9)
+            a11y_push(r)
+            push(A11Y_out, 9)
+            a11y_push(l)
+            push(A11Y_out, 9)
+            a11y_num(nodes.box[i].x)
+            push(A11Y_out, 9)
+            a11y_num(nodes.box[i].y)
+            push(A11Y_out, 9)
+            a11y_num(nodes.box[i].w)
+            push(A11Y_out, 9)
+            a11y_num(nodes.box[i].h)
+            push(A11Y_out, 9)
+            a11y_num(i)
+            push(A11Y_out, 9)
+            a11y_num(a11y_state_bits(i))
+            push(A11Y_out, 10)
+        }
+        i = i + 1
+    }
+}
+
+let mut a11y_last_gen: int = -1
+
+let mut a11y_sync_buf: []u8 = []u8 {}
+
+/** *`A11Y_out` as a string (the bytes, without `fill_u8_from_ints`'s NUL). */
+fn a11y_text() -> string {
+    let mut b = []u8 {}
+    fill_u8_from_ints(&mut b, &A11Y_out)
+    return buf.prefix_to_string(&b, b.len - 1)
+}
+
+fn fill_u8_from_ints(dst: &mut []u8, src: &[]int) {
+    while dst.len > 0 {
+        pop(*dst)
+    }
+    for i in 0..src.len {
+        push(*dst, u8(src[i] & 255))
+    }
+    push(*dst, u8(0))
+}

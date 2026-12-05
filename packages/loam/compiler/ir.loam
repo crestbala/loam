@@ -1019,11 +1019,11 @@ fn state_cell_id(sid: int, loc: Loc) -> int {
 }
 
 fn emit_state_get(sid: int, loc: Loc) -> int {
-    return emit_named_call("loam_arena_state_get", []int { state_cell_id(sid, loc) }, types.ty_int(), loc)
+    return emit_named_call("loam_signals_state_get", []int { state_cell_id(sid, loc) }, types.ty_int(), loc)
 }
 
 fn emit_state_set(sid: int, val: int, loc: Loc) {
-    emit_named_call("loam_arena_store_sig", []int { state_cell_id(sid, loc), val }, types.ty_void(), loc)
+    emit_named_call("loam_signals_store_sig", []int { state_cell_id(sid, loc), val }, types.ty_void(), loc)
 }
 
 fn assign_to_bin(op: int) -> int {
@@ -2814,8 +2814,8 @@ fn lower_var(n: int) {
         }
         // A captured `let mut int` is a signal cell. R4.1a: the id recycles
         // through Loam (`arena.sig_reserve`); the cell is `sigcells` (R4.1b).
-        let reserved = emit_named_call("loam_arena_sig_reserve", []int {}, types.ty_int(), loc)
-        let cell = emit_named_call("loam_arena_sig_new_int", []int { reserved, initv }, types.ty_int(), loc)
+        let reserved = emit_named_call("loam_signals_sig_reserve", []int {}, types.ty_int(), loc)
+        let cell = emit_named_call("loam_signals_sig_new_int", []int { reserved, initv }, types.ty_int(), loc)
         let id = temp(sig_ty)
         let lit = emit(Op.StructLit, loc)
         SCRATCH[lit].dst = id
