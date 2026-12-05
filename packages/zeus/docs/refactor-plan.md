@@ -452,6 +452,16 @@ is installed on the first `engine_paint`. Still in the core: the box chrome
 (`paint_fill_box`, which also paints label-kind chrome), labels, svg and image
 ops, and the focus ring's kind checks. Draw goldens 59/59, `nob test zeus_`
 454/454, `api_freeze` / `arena_lint` / `design_lint` / `one_surface` green.
+**Done (2026-12-05): scene split by concern.** `scene.loam` was 1,594 lines
+with the walk, the draw-op primitives, the box chrome and the frame encoding in
+one file. It is now `scene` (the walk), `ops` (the op list and text table),
+`render` (box chrome and labels) and `frame` (`present`). The walk is about
+480 lines with culling, floaters and transforms. That is above the ~400 target.
+What is left is the overlay and scroll branches, the focus ring's kind checks
+and the animation tick (`step`). Those are Phase 4 extras, and they move there.
+The svg and image bodies moved to `widgetpaint.loam` too. Goldens 59/59,
+`nob test zeus_` 454/454.
+
 Benchmark on this machine: a ±10% noise floor, and the widget move measures
 within it (label write 1,696 vs 1,726 µs, pointer 600 vs 596, scroll 450 vs 480,
 min of 5 interleaved runs). The idle path's figure was too noisy to resolve.
