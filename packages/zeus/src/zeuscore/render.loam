@@ -1,0 +1,402 @@
+// render — box chrome and labels: how one node paints its surface (shadow,
+// fill, border, hover wash, press, pulse), its label, selection indicator,
+// per-side borders, and scroll bar. Painting goes through `ops`; the walk that
+// calls these lives in `scene`.
+
+import "ops.loam"
+import "arena.loam"
+import "nodes.loam"
+import "geometry.loam"
+import "platform.loam"
+import "metrics.loam"
+
+fn paint_hover_wash(id: int) {
+    if platform.plat_overlay_scroll() != 0 {
+        return
+    }
+    let t = arena.hover_paint(id)
+    if t > 0 {
+        // xAI chrome hover: a low-alpha ink wash — a hair over the surface
+        // in dark, a hair under it in light. Not a highlight.
+        let mut a = t * 12 / 100
+        if arena.hover_rgb() == 0 {
+            a = t * 8 / 100
+        }
+        a = a * arena.paint_alpha(id) / 255
+        ops.fill_a(
+            arena.draw_x(id),
+            arena.draw_y(id),
+            nodes.box[id].w,
+            nodes.box[id].h,
+            arena.hover_rgb(),
+            i32(nodes.look[id].radius),
+            a,
+        )
+    }
+}
+
+/** *Skeleton shimmer: a highlight band (fill → plate → fill, two gradient */
+/** *halves) 40% of the box wide, sweeping left to right on the frame clock, */
+/** *clipped to the rounded box. Directional, unlike the old alpha sawtooth. */
+fn paint_shimmer(id: int, x: int, y: int, w: int, h: int, r: int, a: int) {
+    if w <= 0 {
+        return
+    }
+    let base = arena.paint_rgb(nodes.look[id].bg)
+    // Theme slot 2 is Plate (the card surface): a hair lighter than Bone in
+    // light, a hair lighter in dark too.
+    let hi = arena.paint_rgb(2130706432 + 2)
+    let band = w * 2 / 5
+    let half = band / 2
+    if half <= 0 {
+        return
+    }
+    let bx = x - band + (w + band) * arena.shimmer_phase(id) / 1000
+    ops.save()
+    ops.clip(x, y, w, h, r)
+    ops.fill_g(bx, y, half, h, base, hi, 1, 0, a)
+    ops.fill_g(bx + half, y, half, h, hi, base, 1, 0, a)
+    ops.restore()
+}
+
+/** *A shadow's alpha under a surface at alpha `a`. It goes faster than the */
+/** *surface: hosts leave the middle of a cached shadow undrawn, because an */
+/** *opaque surface covers it, and a shadow as strong as a half-faded surface */
+/** *shows that hole as a hard-edged frame. In 16 steps, because a host keeps a */
+/** *template per alpha and a fade must not build one a frame. */
+fn shadow_fade(alpha: int, a: int) -> int {
+    if a >= 255 {
+        return alpha
+    }
+    return alpha * ((a * a / 255 + 8) / 16 * 16) / 255
+}
+
+fn paint_fill_box(id: int, wash: int) {
+    let x = arena.draw_x(id)
+    let y = arena.draw_y(id)
+    let w = nodes.box[id].w
+    let h = nodes.box[id].h
+    let a = arena.paint_alpha(id)
+    // Per-corner radii. An untouched node resolves all four to its uniform
+    // `radius`, so `uniform` is true and every op below is the one it always
+    // was — the per-corner path only opens when a corner actually differs.
+    let tl = nodes.radius_at(id, 0)
+    let tr = nodes.radius_at(id, 1)
+    let br = nodes.radius_at(id, 2)
+    let bl = nodes.radius_at(id, 3)
+    let uniform = tl == tr && tr == br && br == bl
+    let r = i32(if uniform { tl } else { nodes.radius_max(id) })
+    // Elevation paints under the surface, so the fill and its border sit on it.
+    let elev = int(nodes.look[id].elev)
+    if elev > 0 || int(nodes.look[id].lift) > 0 {
+        let e = arena.elev_hover(id)
+        let sc = arena.paint_rgb(nodes.look[id].elev_c)
+        // Ambient first, so the tight key shadow sits on top of it.
+        let key_a = shadow_fade(e.alpha, a)
+        let amb_a = shadow_fade(e.amb_alpha, a)
+        if amb_a > 0 {
+            ops.shadow(x, y, w, h, r, sc, amb_a, e.amb_blur, 0, e.amb_dy)
+        }
+        if key_a > 0 {
+            ops.shadow(x, y, w, h, r, sc, key_a, e.blur, e.dx, e.dy)
+        }
+    }
+    let rgb = arena.paint_rgb(nodes.look[id].bg)
+    let has_border = nodes.lay[id].border_w > 0 && nodes.look[id].border_c >= 0
+    let mut ring_done = 0
+    if nodes.look[id].bg >= 0 {
+        if nodes.look[id].bg2 >= 0 {
+            // Gradients have no per-corner form, so a rounded gradient uses the
+            // largest corner; per-corner surfaces are flat fills.
+            let c1 = arena.paint_rgb(nodes.look[id].bg2)
+            ops.fill_g(x, y, w, h, rgb, c1, 0, r, a)
+        } else if !uniform {
+            // Per-corner surface. There is no per-corner stroke op, so a border
+            // is painted as an outer ring with the background inset by it —
+            // exact for the opaque surfaces that carry per-corner radii at all
+            // (a translucent per-corner bordered surface stays square-bordered
+            // under the uniform path, which keeps its anti-aliased ring).
+            if has_border {
+                let b = i32(nodes.lay[id].border_w)
+                ops.fill4(x, y, w, h, arena.paint_rgb(nodes.look[id].border_c), a, tl, tr, br, bl)
+                ops.fill4(
+                    x + b,
+                    y + b,
+                    w - b * 2,
+                    h - b * 2,
+                    rgb,
+                    a,
+                    geometry.max2(tl - b, 0),
+                    geometry.max2(tr - b, 0),
+                    geometry.max2(br - b, 0),
+                    geometry.max2(bl - b, 0),
+                )
+                ring_done = 1
+            } else {
+                ops.fill4(x, y, w, h, rgb, a, tl, tr, br, bl)
+            }
+        } else if a < 255 {
+            ops.fill_a(x, y, w, h, rgb, r, a)
+        } else {
+            ops.fill(x, y, w, h, rgb, r)
+        }
+    }
+    // Border: an anti-aliased ring inside the rect, not a full-bleed under-fill.
+    // This is what lets a bordered surface be translucent or carry a gradient.
+    // The per-corner branch above paints its own ring.
+    if has_border && ring_done == 0 {
+        ops.stroke(
+            x,
+            y,
+            w,
+            h,
+            arena.paint_rgb(nodes.look[id].border_c),
+            r,
+            i32(nodes.lay[id].border_w),
+            a,
+        )
+    }
+    paint_side_borders(id, x, y, w, h, a)
+    if int(nodes.look[id].pulse) != 0 {
+        paint_shimmer(id, x, y, w, h, r, a)
+    }
+    if wash != 0 && int(nodes.look[id].lift) == 0 {
+        paint_hover_wash(id)
+    }
+    if nodes.anim[id].press != 0 && arena.state_watched(id) == 0 {
+        let pa = int(nodes.anim[id].press_amt)
+        if pa > 0 {
+            ops.fill_a(x, y, w, h, 0, r, pa * 36 / 100 * a / 255)
+        }
+    }
+}
+
+/** *The selection indicator, under the children: a pill the size of the selected */
+/** *child, or a line along its foot. Before its first sync it sits on the child. */
+fn paint_indicator(id: int) {
+    let sel = arena.sig_val(nodes.anim[id].ind_sig)
+    let t = arena.ind_target(id, sel)
+    if t <= 0 {
+        return
+    }
+    let synced = nodes.anim[id].ind_at >= 0
+    let dx = if synced { nodes.anim[id].ind_x / 16 } else { nodes.box[t].x - nodes.box[id].x }
+    let x = arena.draw_x(id) + dx
+    let w = if synced { nodes.anim[id].ind_w / 16 } else { nodes.box[t].w }
+    let y = arena.draw_y(id) + nodes.box[t].y - nodes.box[id].y
+    let h = nodes.box[t].h
+    let a = arena.paint_alpha(id)
+    if int(nodes.anim[id].ind_kind) == 2 {
+        ops.fill_alpha(x, y + h - 2, w, 2, arena.fg_of(id), 0, a)
+    } else {
+        ops.fill_alpha(x, y, w, h, arena.fg_of(id), nodes.radius_at(t, 0), a)
+    }
+}
+
+/** *Side borders: per-side widths drawn inside the box (no layout space). */
+fn paint_side_borders(id: int, x: int, y: int, w: int, h: int, a: int) {
+    if nodes.look[id].border_c < 0 {
+        return
+    }
+    let t = int(nodes.look[id].bd_t)
+    let rr = int(nodes.look[id].bd_r)
+    let b = int(nodes.look[id].bd_b)
+    let l = int(nodes.look[id].bd_l)
+    if t + rr + b + l == 0 {
+        return
+    }
+    let c = arena.paint_rgb(nodes.look[id].border_c)
+    if t > 0 {
+        ops.fill_alpha(x, y, w, t, c, 0, a)
+    }
+    if b > 0 {
+        ops.fill_alpha(x, y + h - b, w, b, c, 0, a)
+    }
+    if l > 0 {
+        ops.fill_alpha(x, y + t, l, h - t - b, c, 0, a)
+    }
+    if rr > 0 {
+        ops.fill_alpha(x + w - rr, y + t, rr, h - t - b, c, 0, a)
+    }
+}
+
+/** *`Border.between`: a rule centred in the gap between consecutive flow */
+/** *children, across the content box. Painted over the children. */
+fn paint_between(id: int) {
+    let bw = int(nodes.look[id].bd_between)
+    if bw <= 0 || nodes.look[id].border_c < 0 {
+        return
+    }
+    let c = arena.paint_rgb(nodes.look[id].border_c)
+    let a = arena.paint_alpha(id)
+    let row = int(nodes.lay[id].dir) == 0
+    let cx = arena.draw_x(id) + i32(nodes.lay[id].pad_l) + i32(nodes.lay[id].border_w)
+    let cy = arena.draw_y(id) + i32(nodes.lay[id].pad_t) + i32(nodes.lay[id].border_w)
+    let iw = arena.inner_w(id)
+    let ih = arena.inner_h(id)
+    let mut prev = 0
+    let nk = nodes.tree[id].kids.len
+    for i in 0..nk {
+        let k = nodes.tree[id].kids[i]
+        if arena.skip_flow(k) != 0 {
+            continue
+        }
+        if prev > 0 {
+            if row {
+                let mid = (arena.draw_x(prev) + nodes.box[prev].w + arena.draw_x(k)) / 2
+                ops.fill_alpha(mid - bw / 2, cy, bw, ih, c, 0, a)
+            } else {
+                let mid = (arena.draw_y(prev) + nodes.box[prev].h + arena.draw_y(k)) / 2
+                ops.fill_alpha(cx, mid - bw / 2, iw, bw, c, 0, a)
+            }
+        }
+        prev = k
+    }
+}
+
+/** *`textAlign` shift for a single line `tw` wide in content width `inner`. */
+fn align_dx(id: int, inner: int, tw: int) -> int {
+    let al = int(nodes.look[id].t_align)
+    if al == 0 || inner <= tw {
+        return 0
+    }
+    if al == 1 {
+        return (inner - tw) / 2
+    }
+    return inner - tw
+}
+
+fn paint_label(id: int) {
+    let x = arena.draw_x(id) + i32(nodes.lay[id].pad_l) + i32(nodes.lay[id].border_w)
+    let fg = arena.fg_of(id)
+    let a = arena.paint_alpha(id)
+    let rotation_degrees = int(nodes.look[id].text_rot)
+    if rotation_degrees != 0 {
+        ops.text_rot(
+            x,
+            arena.draw_y(id) + i32(nodes.lay[id].pad_t) + i32(nodes.lay[id].border_w),
+            nodes.look[id].text,
+            fg,
+            i32(nodes.look[id].font),
+            rotation_degrees,
+            a,
+        )
+        return
+    }
+    if nodes.has_bound_num(id) != 0 {
+        let y = arena.draw_y(id) + i32(nodes.lay[id].pad_t) +
+            geometry.max2(
+                nodes.box[id].h - i32(nodes.lay[id].pad_t) - i32(nodes.lay[id].pad_b) -
+                    nodes.box[id].text_height,
+                0,
+            ) / 2
+        ops.text_int(x, y, arena.bound_num(id), fg, i32(nodes.look[id].font), a)
+        return
+    }
+    let inner = arena.inner_w(id)
+    if int(nodes.look[id].ellipsis) != 0 {
+        // Truncate rather than overflow: the longest prefix plus `…` that
+        // still fits the content box. `text_width` is the full measured width, so
+        // the measure is skipped when the label already fits.
+        if inner > 0 {
+            if inner < nodes.box[id].text_width {
+                let mut explicit_width = 0
+                let mut explicit_height = 0
+                let shown = metrics.ellipsize(
+                    nodes.look[id].text,
+                    i32(nodes.look[id].font),
+                    inner,
+                    nodes.box[id].text_width,
+                    &mut explicit_width,
+                    &mut explicit_height,
+                )
+                let ey = arena.draw_y(id) + i32(nodes.lay[id].pad_t) + i32(nodes.lay[id].border_w) +
+                    geometry.max2(
+                        nodes.box[id].h - i32(nodes.lay[id].pad_t) - i32(nodes.lay[id].pad_b) -
+                            nodes.box[id].text_height,
+                        0,
+                    ) / 2
+                ops.text(x, ey, shown, fg, i32(nodes.look[id].font), a)
+                return
+            }
+        }
+    }
+    if int(nodes.lay[id].wrap) != 0 {
+        if inner > 0 {
+            if inner < nodes.box[id].text_width {
+                ops.text_wrap(
+                    x,
+                    arena.draw_y(id) + i32(nodes.lay[id].pad_t) + i32(nodes.lay[id].border_w),
+                    nodes.look[id].text,
+                    fg,
+                    i32(nodes.look[id].font),
+                    inner,
+                    a,
+                )
+                return
+            }
+        }
+    }
+    let y = arena.draw_y(id) + i32(nodes.lay[id].pad_t) +
+        geometry.max2(
+            nodes.box[id].h - i32(nodes.lay[id].pad_t) - i32(nodes.lay[id].pad_b) -
+                nodes.box[id].text_height,
+            0,
+        ) / 2
+    ops.text(
+        x + align_dx(id, inner, nodes.box[id].text_width),
+        y,
+        nodes.look[id].text,
+        fg,
+        i32(nodes.look[id].font),
+        a,
+    )
+}
+
+fn paint_scrollbar(id: int) {
+    // Overlay hosts (iOS/Android) never paint a desktop thumb. On desktop the
+    // bar fades in while scrolling (wheel / pan / thumb drag) and fades out
+    // over the tail of `bar_hide` ms after the last one — a short linger then
+    // a quick fade, so a scroll that stops immediately clears fast.
+    if platform.plat_overlay_scroll() != 0 {
+        return
+    }
+    let a = arena.bar_alpha(id)
+    if a <= 0 {
+        return
+    }
+    let ox = arena.draw_x(id)
+    let oy = arena.draw_y(id)
+    let rgb = arena.hover_rgb()
+    // The track only shows while the bar is hot or dragged, on exactly the
+    // span the thumb travels.
+    let ta = arena.bar_track_alpha(id)
+    let bw = arena.bar_w_of(id)
+    if arena.bar_visible(id) != 0 {
+        let tx = arena.bar_x(id, ox)
+        if ta > 0 {
+            ops.fill_a(tx, arena.bar_y(id, oy), bw, arena.bar_track_h(id), rgb, bw / 2, ta)
+        }
+        ops.fill_a(tx, arena.bar_thumb_y(id, oy), bw, arena.bar_thumb_h(id), rgb, bw / 2, a)
+    }
+    if arena.bar_visible_x(id) != 0 {
+        let ty = arena.bar_hy(id, oy)
+        if ta > 0 {
+            ops.fill_a(arena.bar_hx(id, ox), ty, arena.bar_track_w(id), bw, rgb, bw / 2, ta)
+        }
+        ops.fill_a(arena.bar_thumb_x(id, ox), ty, arena.bar_thumb_w(id), bw, rgb, bw / 2, a)
+    }
+}
+
+/** *`a` moved `pct` percent of the way to `b`, per channel. */
+fn mix_rgb(a: int, b: int, pct: int) -> int {
+    let mut out = 0
+    let mut shift = 1
+    for i in 0..3 {
+        let ca = a / shift % 256
+        let cb = b / shift % 256
+        out = out + (ca + (cb - ca) * pct / 100) * shift
+        shift = shift * 256
+    }
+    return out
+}

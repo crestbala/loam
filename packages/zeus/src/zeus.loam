@@ -104,6 +104,7 @@ import "zeuscore/nodes.loam"
 import "zeuscore/layout.loam"
 import "zeuscore/metrics.loam"
 import "zeuscore/scene.loam"
+import "zeuscore/ops.loam"
 import "zeuscore/input.loam"
 import "zeuscore/track.loam"
 import "zeuscore/style.loam"
@@ -203,7 +204,7 @@ fn mem_stats_report() {
         return
     }
     arena.mem_report()
-    fmt.println("ZEUS_MEM draw_ops=", scene.draws.len, " draw_bytes=", draw_bytes())
+    fmt.println("ZEUS_MEM draw_ops=", ops.draws.len, " draw_bytes=", draw_bytes())
     fmt.println("ZEUS_MEM process_kb=", memory_kb())
 }
 
@@ -1644,7 +1645,7 @@ fn cursor(n: Node, s: string) -> Node {
 }
 
 fn draw_count() -> int {
-    return scene.draws.len
+    return ops.draws.len
 }
 
 /** *Clip-container children the paint pass skipped as wholly outside their */
@@ -1655,48 +1656,48 @@ fn culled_count() -> int {
 
 /** *Op kind of draw `i` (tests): 1 fill, 2 text, 7 clip, 11 gradient, 12 shadow. */
 fn draw_op(i: int) -> int {
-    return scene.draws[i].kind
+    return ops.draws[i].kind
 }
 /** *Left edge of draw `i` (tests). */
 fn draw_x(i: int) -> int {
-    return scene.draws[i].x
+    return ops.draws[i].x
 }
 /** *Top edge of draw `i` (tests). */
 fn draw_y(i: int) -> int {
-    return scene.draws[i].y
+    return ops.draws[i].y
 }
 /** *Width of draw `i` (tests). */
 fn draw_w(i: int) -> int {
-    return scene.draws[i].w
+    return ops.draws[i].w
 }
 /** *Height of draw `i` (tests). */
 fn draw_h(i: int) -> int {
-    return scene.draws[i].h
+    return ops.draws[i].h
 }
 /** *Colour of draw `i` (tests). */
 fn draw_rgb(i: int) -> int {
-    return scene.draws[i].rgb
+    return ops.draws[i].rgb
 }
 /** *Corner radius of draw `i` (tests). */
 fn draw_radius(i: int) -> int {
-    return scene.draws[i].radius
+    return ops.draws[i].radius
 }
 /** *Alpha of draw `i` (tests). */
 fn draw_alpha(i: int) -> int {
-    return scene.draws[i].alpha
+    return ops.draws[i].alpha
 }
 /** *The `font` field of draw `i`: pixel size for text, stroke width for a */
 /** *stroke, blur for a shadow, gradient axis for a gradient (tests). */
 fn draw_font(i: int) -> int {
-    return scene.draws[i].font
+    return ops.draws[i].font
 }
 /** *The `value` field of draw `i` (tests). */
 fn draw_value(i: int) -> int {
-    return scene.draws[i].value
+    return ops.draws[i].value
 }
 /** *The `text` field of draw `i` (tests). */
 fn draw_text(i: int) -> string {
-    return "{{scene.texts[scene.draws[i].text]}}"
+    return "{{ops.texts[ops.draws[i].text]}}"
 }
 
 /** *Layout results for tests: the box of the node that matched */
@@ -1929,37 +1930,37 @@ fn damage_h(i: int) -> int {
 /** *Byte size of one draw-list record (diagnostics for the Phase 11 layout */
 /** *steps). */
 fn draw_op_bytes() -> int {
-    if scene.draws.len == 0 {
+    if ops.draws.len == 0 {
         return 0
     }
-    return __sizeof(scene.draws[0])
+    return __sizeof(ops.draws[0])
 }
 
 /** *Total bytes held by the draw list at paint time. */
 fn draw_bytes() -> i64 {
-    if scene.draws.len == 0 {
+    if ops.draws.len == 0 {
         return 0
     }
-    return i64(scene.draws.len) * i64(__sizeof(scene.draws[0]))
+    return i64(ops.draws.len) * i64(__sizeof(ops.draws[0]))
 }
 
 /** *Print the current draw list. The DRAW goldens diff this text, which is */
 /** *why the format is stable and why paint order is deterministic. */
 fn dump_draw_list() {
-    let n = scene.draws.len
+    let n = ops.draws.len
     fmt.println("DRAW", n)
     for i in 0..n {
-        let d = scene.draws[i]
+        let d = ops.draws[i]
         if d.kind == 0 {
             fmt.println("fill", d.x, d.y, d.w, d.h, d.rgb, d.radius)
         } else if d.kind == 1 {
             fmt.println("fill_a", d.x, d.y, d.w, d.h, d.rgb, d.alpha)
         } else if d.kind == 2 {
-            fmt.println("text", d.x, d.y, d.rgb, d.font, scene.texts[d.text])
+            fmt.println("text", d.x, d.y, d.rgb, d.font, ops.texts[d.text])
         } else if d.kind == 3 {
             fmt.println("text_int", d.x, d.y, d.value, d.rgb, d.font)
         } else if d.kind == 4 {
-            fmt.println("text_wrap", d.x, d.y, d.w, scene.texts[d.text])
+            fmt.println("text_wrap", d.x, d.y, d.w, ops.texts[d.text])
         } else if d.kind == 5 {
             fmt.println("svg", d.x, d.y, d.w, d.h, d.rgb)
         } else if d.kind == 6 {
@@ -1969,7 +1970,7 @@ fn dump_draw_list() {
         } else if d.kind == 8 {
             fmt.println("restore")
         } else if d.kind == 9 {
-            fmt.println("text_rot", d.x, d.y, d.rgb, d.font, d.w, scene.texts[d.text])
+            fmt.println("text_rot", d.x, d.y, d.rgb, d.font, d.w, ops.texts[d.text])
         } else if d.kind == 10 {
             fmt.println("image", d.x, d.y, d.w, d.h, d.alpha, d.radius, d.value)
         } else if d.kind == 11 {
