@@ -76,8 +76,17 @@ Pointer: a move reaches `zcore.move(x, y)`, a press and its release reach
 `zcore.press(x, y)` and `zcore.release()`. A box registered with
 `zcore.press_fill(id, rgb)` shows `rgb` while the pointer is pressed on it, and
 one registered with `zcore.hover_fill(id, rgb)` shows `rgb` while the pointer is
-over it (not while a press is held). Wheel, keys, timers, media and accessibility
-answer "nothing" for now.
+over it (not while a press is held).
+
+Wheel: `zcore.wheel(x, y, dy)` moves the scroller under the pointer by `dy` dp,
+clamped to its content. Build one with `zcore.scroller(parent, gap, pad, fill,
+height)`. The core clips and offsets its children.
+
+Keys are not part of `zcore`. It has no focus model, and the element layer owns
+keys. Timers, media and accessibility answer "nothing" for now.
+
+The clock: a core-only web program imports `now_ms` (an i64, so a BigInt on the
+web). The loader provides it.
 
 On the web, `hosts/web/zcore_engine_wasm.c` maps the wasm host's calls onto
 `engine_wasm_paint`: the browser's animation frame lays out and paints the tree
@@ -85,9 +94,11 @@ into the frame buffer the loader draws with Canvas2D. The web glue routes `click
 and `mouseup` to press and release, as on macOS.
 
 `examples/zcore-hello` is the example: a card and two labels, no `zeus` import.
-The card turns blue while pressed and grey while hovered. It runs in a macOS window, in the macOS
+The card turns blue while pressed and grey while hovered, and the list in it
+scrolls with the wheel. It runs in a macOS window, in the macOS
 snapshot, and in the web host. The `zcore_web` stanza builds it, checks the
-frame under deno, and checks that a press and a release change the card's fill.
+frame under deno, and checks that a press, a release and a move change the card's
+fill, and that a wheel turn moves the list.
 The macOS press path is built and linked, but it has not been clicked from here.
 
 ## The hosts in this repo

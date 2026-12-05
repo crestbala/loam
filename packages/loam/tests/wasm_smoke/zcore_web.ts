@@ -7,8 +7,10 @@ let memory: WebAssembly.Memory | null = null;
 const u8 = () => new Uint8Array(memory!.buffer);
 const i32 = () => new Int32Array(memory!.buffer);
 const frames: number[][] = [];
-const zeus: Record<string, (...a: number[]) => number | void> = {
+const zeus: Record<string, (...a: never[]) => unknown> = {
   panic: () => 0,
+  // The clock is an i64 in the wasm ABI, so the loader returns a BigInt (loader.js).
+  now_ms: () => BigInt(Math.floor(performance.now())),
   write: () => 0,
   media_get: () => 0,
   request_frame: () => 0,
@@ -53,7 +55,8 @@ ex.zeus_start();
 let f = paint();
 const card = cardFill(f.rows);
 const hello = f.strs.includes("Hello from zcore");
-if (!card || card.rgb !== 0xf5f5f5 || f.rows.filter((r) => r.kind === 2).length !== 2 || !hello) {
+const itemRow = (rows: Row[], strs: string[], text: string) => rows.find((r) => r.kind === 2 && strs[r.text] === text);
+if (!card || card.rgb !== 0xf5f5f5 || !hello || !itemRow(f.rows, f.strs, "Item 0")) {
   console.log("FAIL the first frame", { card, strs: f.strs });
   Deno.exit(1);
 }
@@ -75,6 +78,16 @@ ex.zeus_pointer_move(190, 90);
 f = paint();
 if (cardFill(f.rows)?.rgb !== 0xf5f5f5) {
   console.log("FAIL a move off the card does not restore the rest fill", cardFill(f.rows));
+  Deno.exit(1);
+}
+// The list scrolls: a wheel turn over its first line moves that line up by the turn.
+const item = itemRow(f.rows, f.strs, "Item 0")!;
+const before = item.y;
+ex.zeus_scroll_step(item.x + 2, item.y + 2, 0, 10);
+f = paint();
+const after = itemRow(f.rows, f.strs, "Item 0");
+if (!after || after.y !== before - 10) {
+  console.log("FAIL the wheel does not move the list", { before, after: after?.y });
   Deno.exit(1);
 }
 console.log("zcore web ok");

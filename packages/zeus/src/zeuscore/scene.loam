@@ -226,13 +226,17 @@ fn paint_node_body_in(id: int) {
     arena.damage_visit(id, x, y, w, h)
     // `own_paint` 1: the element layer paints the body (1) or the node and all
     // its children (2), and a 2 result ends the node here. `own_paint` 2: a core
-    // text node. 0: a plain box, which gets the generic chrome.
+    // text node. `own_paint` 3: a core scroller, which paints its children itself.
+    // 0: a plain box, which gets the generic chrome.
     let mut painted = 0
     if int(nodes.look[id].own_paint) == 1 {
         painted = widget_paint(id)
     } else if int(nodes.look[id].own_paint) == 2 {
         render.paint_text_node(id)
         painted = 1
+    } else if int(nodes.look[id].own_paint) == 3 {
+        paint_scroll_body(id)
+        return
     }
     if painted == 2 {
         return
@@ -282,6 +286,54 @@ fn paint_node_body_in(id: int) {
             ops.fill_alpha(x - 2, y, 2, h, c, 0, a)
             ops.fill_alpha(x + w, y, 2, h, c, 0, a)
         }
+    }
+}
+
+/** *A scroller (`own_paint` 3): its fill, then its children clipped to the box and */
+/** *moved by the scroll offset, then its scroll bar, then the floaters it hosts. */
+fn paint_scroll_body(id: int) {
+    let x = arena.draw_x(id)
+    let y = arena.draw_y(id)
+    let w = nodes.box[id].w
+    let h = nodes.box[id].h
+    if nodes.look[id].bg >= 0 {
+        ops.fill(x, y, w, h, arena.paint_rgb(nodes.look[id].bg), i32(nodes.look[id].radius))
+    }
+    ops.save()
+    ops.clip(x, y, w, h, 0)
+    let c_on = cull_on
+    let c_x0 = cull_x0
+    let c_y0 = cull_y0
+    let c_x1 = cull_x1
+    let c_y1 = cull_y1
+    cull_enter(x, y, w, h)
+    let prev_y = arena.paint_sy
+    let prev_x = arena.paint_sx
+    arena.paint_sy = arena.paint_sy + nodes.scrl[id].scroll_y
+    arena.paint_sx = arena.paint_sx + nodes.scrl[id].scroll_x
+    let nk = nodes.tree[id].kids.len
+    for i in 0..nk {
+        paint_node(nodes.tree[id].kids[i])
+    }
+    arena.paint_sy = prev_y
+    arena.paint_sx = prev_x
+    cull_on = c_on
+    cull_x0 = c_x0
+    cull_y0 = c_y0
+    cull_x1 = c_x1
+    cull_y1 = c_y1
+    ops.restore()
+    render.paint_scrollbar(id)
+    let saved_skip = arena.paint_skip_z
+    arena.paint_sy = arena.paint_sy + nodes.scrl[id].scroll_y
+    arena.paint_sx = arena.paint_sx + nodes.scrl[id].scroll_x
+    arena.paint_skip_z = 0
+    paint_floaters(id)
+    arena.paint_skip_z = saved_skip
+    arena.paint_sy = prev_y
+    arena.paint_sx = prev_x
+    if id == arena.root_id {
+        root_floaters_inline = 1
     }
 }
 
