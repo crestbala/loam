@@ -1,11 +1,13 @@
-// zcore-hello: a card and a label, laid out and painted by the core alone. It
-// imports no `zeus` module. Run it to see the window; `ZEUS_SNAPSHOT=out.png`
-// writes one frame to a PNG and exits (the macOS host).
+// zcore-hello: a card and two labels, laid out and painted by the core alone. The
+// card turns blue while the pointer is pressed on it. It imports no `zeus` module.
+// Run it to see the window; `ZEUS_SNAPSHOT=out.png` writes one frame to a PNG and
+// exits (the macOS host).
 import "zeus:zeuscore/zcore"
 
 fn main() {
     let root = zcore.begin(320, 200)
     let card = zcore.box(root, 1, 8, 16, 0xf5f5f5)
+    zcore.press_fill(card, 0xd6e9ff)
     zcore.text(card, "Hello from zcore", 0x202020, 18)
     zcore.text(card, "No zeus import here.", 0x606060, 14)
     zcore.run("zcore hello", 320, 200)

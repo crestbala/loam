@@ -1,0 +1,49 @@
+// zcore: a press over a pressable box shows its press fill until the release;
+// a press off every box does nothing. No zeus import.
+import "std:fmt"
+import "std:sys"
+import "zeus:zeuscore/zcore"
+import "zeus:zeuscore/nodes"
+import "zeus:zeuscore/ops"
+
+fn must(ok: bool, what: string) {
+    if ok {
+        return
+    }
+    fmt.println("FAIL", what)
+    sys.exit(1)
+}
+
+// How many fills of `rgb` the last frame recorded.
+fn fill_count(rgb: int) -> int {
+    let mut n = 0
+    for i in 0..zcore.command_count() {
+        let d = zcore.command(i)
+        if d.kind == 0 && d.rgb == rgb {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn main() {
+    let root = zcore.begin(200, 100)
+    let card = zcore.box(root, 1, 4, 10, 0xf5f5f5)
+    zcore.text(card, "press me", 0x202020, 14)
+    zcore.press_fill(card, 0xd6e9ff)
+    zcore.frame()
+    must(fill_count(0xf5f5f5) == 1, "the card rests on its fill")
+
+    let cx = nodes.box[card].x + 4
+    let cy = nodes.box[card].y + 4
+    must(zcore.press(cx, cy) == card, "a press on the card returns the card")
+    zcore.frame()
+    must(fill_count(0xd6e9ff) == 1, "the pressed card shows its press fill")
+    must(fill_count(0xf5f5f5) == 0, "and not its rest fill")
+
+    zcore.release()
+    zcore.frame()
+    must(fill_count(0xf5f5f5) == 1, "the release restores the rest fill")
+    must(zcore.press(190, 90) == 0, "a press off the card does nothing")
+    fmt.println("zcore input ok")
+}

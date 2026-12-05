@@ -76,6 +76,68 @@ fn command(i: int) -> Draw {
     return ops.draws[i]
 }
 
+/** *Boxes that show a second fill while pressed: the node, its press fill, and */
+/** *the fill it rests on. `pressed` is the index of the box under the pointer. */
+let mut press_ids: []int = []int {}
+let mut press_fills: []int = []int {}
+let mut press_rest: []int = []int {}
+let mut pressed: int = -1
+
+/** *Make box `id` show `rgb` while it is pressed. */
+fn press_fill(id: int, rgb: int) {
+    push(press_ids, id)
+    push(press_fills, rgb)
+    push(press_rest, 0)
+}
+
+/** *The topmost node under (x, y), or 0. Searched front to back in paint order. */
+fn hit(x: int, y: int) -> int {
+    arena.ptr_x = x
+    arena.ptr_y = y
+    return hit_in(arena.root_id)
+}
+
+fn hit_in(id: int) -> int {
+    let nk = nodes.tree[id].kids.len
+    let mut i = nk
+    while i > 0 {
+        i = i - 1
+        let h = hit_in(nodes.tree[id].kids[i])
+        if h != 0 {
+            return h
+        }
+    }
+    if arena.ptr_in(id) != 0 {
+        return id
+    }
+    return 0
+}
+
+/** *A pointer press at (x, y): a pressable box under it shows its press fill. */
+/** *Returns the box, or 0 when none was pressed. */
+fn press(x: int, y: int) -> int {
+    let h = hit(x, y)
+    for i in 0..press_ids.len {
+        if press_ids[i] == h && h != 0 {
+            press_rest[i] = nodes.look[h].bg
+            nodes.look[h].bg = press_fills[i]
+            pressed = i
+            arena.mark_paint()
+            return h
+        }
+    }
+    return 0
+}
+
+/** *The pointer is released: a pressed box goes back to its rest fill. */
+fn release() {
+    if pressed >= 0 {
+        nodes.look[press_ids[pressed]].bg = press_rest[pressed]
+        pressed = -1
+        arena.mark_paint()
+    }
+}
+
 /** *Add `child` as the last child of `parent`, and mark the tree changed. */
 fn attach(parent: int, child: int) {
     nodes.tree[child].parent = parent
@@ -110,6 +172,15 @@ fn engine_mac_frame(vw: int, vh: int) -> int {
 /** *Host entry: lay out and paint the tree into the host's bitmap (the snapshot). */
 fn engine_paint() {
     frame()
+}
+
+/** *Host entry: a pointer press, and its release (the glue calls these). */
+fn engine_press(x: int, y: int) -> int {
+    return press(x, y)
+}
+
+fn engine_release() {
+    release()
 }
 
 /** *Host entry (web): lay out and paint one frame. The browser calls it each */
