@@ -13,7 +13,7 @@ int32_t loam_zcore_engine_wheel(int32_t x, int32_t y, int32_t dy);
 void loam_zcore_engine_release(void);
 
 /* The shared buffers wasm.c reads through; empty, so each reads as no bytes. */
-loam_vec loam_zeus_a11y_sync_buf = {0, 0, 0};
+loam_vec loam_a11y_sync_buf = {0, 0, 0};
 loam_vec loam_zeus_cursor_sync_buf = {0, 0, 0};
 loam_vec loam_zeus_state_snap_buf = {0, 0, 0};
 loam_vec loam_zeus_host_text_buf = {0, 0, 0};
