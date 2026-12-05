@@ -184,6 +184,54 @@ fn move(x: int, y: int) -> int {
     return h
 }
 
+/** *Boxes whose children scroll. The wheel moves them; the core clips and offsets */
+/** *what they show (`own_paint` 3). */
+let mut scroll_ids: []int = []int {}
+
+/** *A scroller under `parent`: a column `height` dp tall, with gap, padding and */
+/** *fill as for `box`. Its children past the bottom scroll into view. */
+fn scroller(parent: int, gap: int, pad: int, fill: int, height: int) -> int {
+    let id = arena.alloc_node(11)
+    nodes.look[id].own_paint = 3
+    nodes.lay[id].dir = 1
+    nodes.lay[id].overflow = 2
+    nodes.lay[id].explicit_height = height
+    nodes.lay[id].gap = u16(gap)
+    nodes.lay[id].pad_t = u16(pad)
+    nodes.lay[id].pad_r = u16(pad)
+    nodes.lay[id].pad_b = u16(pad)
+    nodes.lay[id].pad_l = u16(pad)
+    nodes.look[id].bg = fill
+    attach(parent, id)
+    push(scroll_ids, id)
+    return id
+}
+
+/** *A wheel turn of `dy` dp over (x, y): the scroller under the pointer moves by */
+/** *`dy`, clamped to its content. Returns the scroller, or 0 when none is under it. */
+fn wheel(x: int, y: int, dy: int) -> int {
+    let mut p = hit(x, y)
+    while p > 0 {
+        for i in 0..scroll_ids.len {
+            if scroll_ids[i] == p {
+                let most = arena.scroll_max(p)
+                let mut at = nodes.scrl[p].scroll_y + dy
+                if at < 0 {
+                    at = 0
+                }
+                if at > most {
+                    at = most
+                }
+                nodes.scrl[p].scroll_y = at
+                arena.mark_paint()
+                return p
+            }
+        }
+        p = nodes.tree[p].parent
+    }
+    return 0
+}
+
 /** *Add `child` as the last child of `parent`, and mark the tree changed. */
 fn attach(parent: int, child: int) {
     nodes.tree[child].parent = parent
@@ -218,6 +266,11 @@ fn engine_mac_frame(vw: int, vh: int) -> int {
 /** *Host entry: lay out and paint the tree into the host's bitmap (the snapshot). */
 fn engine_paint() {
     frame()
+}
+
+/** *Host entry: a wheel turn over (x, y). */
+fn engine_wheel(x: int, y: int, dy: int) -> int {
+    return wheel(x, y, dy)
 }
 
 /** *Host entry: a pointer move, a press and its release (the glue calls these). */

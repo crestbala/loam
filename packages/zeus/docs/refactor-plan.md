@@ -541,17 +541,18 @@ open measure is the core size, in the measures table.
 ### Phase 5: portability
 
 **Status (2026-12-05): the library, the macOS window and the Canvas2D web build of
-the example are done, with press, release and hover on registered boxes. Wheel,
-keys and accessibility are not.** Done: `zeuscore/zcore.loam` declares a tree, lays it out and
+the example are done, with press, release, hover and a wheel on registered boxes.
+Keys are decided out of `zcore` (no focus model; the element layer owns keys).
+Accessibility is not.** Done: `zeuscore/zcore.loam` declares a tree, lays it out and
 reads the render commands with no `zeus` import (fixture `compile_pass/zcore_tree`).
 `examples/zcore-hello` runs in a macOS window and in the snapshot. The engine
 call is split from the seam: `hosts/common/zeus_engine.c` holds `zeus_paint` for
 Zeus programs, and `hosts/common/zcore_engine.c` maps the 19 host calls the Cocoa
 host makes onto zcore. The compiler picks the glue by program (`zeus_engine`,
 `zcore_engine`, or none for a headless core-only program), and the DCE roots for
-`zcore` keep its entries alive. Not done: input and accessibility for a core-only
-window (wheel, keys and accessibility answer "nothing" on both hosts); the optional C
-header for the command list.
+`zcore` keep its entries alive. Input for a core-only window: press, release, hover
+and wheel are done; keys are out of `zcore` by decision; accessibility answers
+"nothing". Not done: the optional C header for the command list.
 
 - `zcore` builds on its own: a test program declares a tree and reads render
   commands with no `zeus` import.
