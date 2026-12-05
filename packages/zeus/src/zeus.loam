@@ -113,6 +113,7 @@ import "zeuscore/metrics.loam"
 import "zeuscore/scene.loam"
 import "zeuscore/ops.loam"
 import "zeuscore/input.loam"
+import "zeuscore/events.loam"
 import "zeuscore/track.loam"
 import "zeuscore/style.loam"
 import "std:async"
@@ -279,10 +280,10 @@ fn engine_window_drag_at(px: int, py: int) -> int {
     if arena.root_id <= 0 {
         return 0
     }
-    if input.hit_floaters(arena.root_id, px, py) > 0 {
+    if events.hit_floaters(arena.root_id, px, py) > 0 {
         return 0
     }
-    let h = input.hit_node(arena.root_id, px, py)
+    let h = events.hit_node(arena.root_id, px, py)
     // A scroll pane hit-tests as itself; the app's root is one.
     if h > 0 && int(nodes.tree[h].kind) != 11 {
         return 0
@@ -639,18 +640,18 @@ fn engine_focus_id() -> int {
 }
 
 fn engine_key(key: int) -> int {
-    return input.key(key)
+    return events.key(key)
 }
 
 /** *Insert UTF-8 into the focused input (IME commit, paste). Headless tests */
 /** *can call this instead of synthesizing one key per byte. */
 fn engine_insert(text: &string) -> int {
-    return input.insert_text(text)
+    return events.insert_text(text)
 }
 
 /** *IME composition overlay on the focused input. Empty clears the mark. */
 fn engine_marked(text: &string) -> int {
-    return input.mark_text(text)
+    return events.mark_text(text)
 }
 
 fn engine_set_mods(mods: int) {
@@ -686,7 +687,7 @@ fn engine_key_ev(key: int, mods: int) -> int {
 /** *`on_key_up`, then `on_key_press` — the down→up cycle. */
 fn engine_key_up(key: int, mods: int) -> int {
     arena.ensure()
-    return input.key_handlers(key, mods, 1)
+    return events.key_handlers(key, mods, 1)
 }
 
 // --- engine entry points ---
@@ -903,14 +904,14 @@ fn pump_frame() {
 }
 
 fn engine_click(px: int, py: int) -> int {
-    return input.click(px, py)
+    return events.click(px, py)
 }
 
 /** *What a finger at (`px`, `py`) grabs, without pressing it. The web host */
 /** *uses this so a pan can scroll and a tap can still click on release. */
 /** *1 = slider or scrollbar thumb, 2 = `on_drag`, 0 = anything else. */
 fn engine_grab(px: int, py: int) -> int {
-    return input.grab(px, py)
+    return events.grab(px, py)
 }
 
 /** *The node a press at (`px`, `py`) would land on, without pressing: floaters */
@@ -924,11 +925,11 @@ fn engine_hit(px: int, py: int) -> int {
     }
     arena.ptr_x = px
     arena.ptr_y = py
-    let h = input.hit_floaters(arena.root_id, px, py)
+    let h = events.hit_floaters(arena.root_id, px, py)
     if h > 0 {
         return h
     }
-    return input.hit_node(arena.root_id, px, py)
+    return events.hit_node(arena.root_id, px, py)
 }
 
 /** *1 while the pointer is over node `id`: inside its box and every clip above */
@@ -968,7 +969,7 @@ fn is_under(id: int, top: int) -> int {
 /** *Secondary click (right button / ctrl-click): runs the nearest */
 /** *`on_context_menu` handler. The hosts call it; tests drive it directly. */
 fn engine_context_click(px: int, py: int) -> int {
-    return input.context_click(px, py)
+    return events.context_click(px, py)
 }
 
 /** *Width in pixels of one line of `s` at font size `px`, as the host draws */
@@ -1009,7 +1010,7 @@ fn click_node(id: int) -> int {
     let o = layout.screen_origin(id)
     let x = o.x + nodes.box[id].w / 2
     let y = o.y + nodes.box[id].h / 2
-    return input.click(x, y)
+    return events.click(x, y)
 }
 
 /** *Node id whose `text` or `a11y_label` equals `label` (tests, headless */
@@ -1279,7 +1280,7 @@ fn engine_a11y_activate(id: int) -> int {
     if arena.focus_id != id {
         return 0
     }
-    return input.press_focused()
+    return events.press_focused()
 }
 
 /** *Assistive tech moved focus to node `id`: follow it, so keys and the */
@@ -1445,37 +1446,37 @@ fn engine_role_rgb_in(slot: int, dark: int) -> int {
 }
 
 fn engine_scroll(px: int, py: int, dx: int, dy: int) -> int {
-    return input.scroll(px, py, dx, dy)
+    return events.scroll(px, py, dx, dy)
 }
 
 /** *Discrete scroll step (mouse wheel notch / web line wheel): applies the */
 /** *delta with no momentum. Tests and hosts use this for input that must stop */
 /** *exactly where it lands. */
 fn engine_scroll_step(px: int, py: int, dx: int, dy: int) -> int {
-    return input.scroll_step(px, py, dx, dy)
+    return events.scroll_step(px, py, dx, dy)
 }
 
 /** *Hold the scrollers under (`px`, `py`) for a touch gesture, so its pan and */
 /** *fling stay on them as content slides by. A negative point lets go. */
 fn engine_scroll_latch(px: int, py: int) {
-    input.scroll_latch(px, py)
+    events.scroll_latch(px, py)
 }
 
 /** *Mouse-wheel notch: eases to the target over ~150 ms (browser feel). */
 fn engine_scroll_smooth(px: int, py: int, dx: int, dy: int) -> int {
-    return input.scroll_smooth(px, py, dx, dy)
+    return events.scroll_smooth(px, py, dx, dy)
 }
 
 fn engine_drag(px: int, py: int) -> int {
-    return input.drag(px, py)
+    return events.drag(px, py)
 }
 
 fn engine_mouseup() {
-    input.mouseup()
+    events.mouseup()
 }
 
 fn engine_hover(px: int, py: int) -> int {
-    return input.hover(px, py)
+    return events.hover(px, py)
 }
 
 /** *Last pointer position the host reported (hover, press or drag), in dp. */
