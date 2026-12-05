@@ -64,6 +64,10 @@ fn on_mac() -> bool {
     return sys.os() == "macos"
 }
 
+fn on_windows() -> bool {
+    return sys.os() == "windows"
+}
+
 fn zeus_dir() -> string {
     return "{{loader.home()}}/packages/zeus"
 }
@@ -861,6 +865,19 @@ fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
         push(objs, media_o)
         return objs
     }
+    if on_windows() {
+        // The Win32 host is windows.c: GDI paint and the Win32 message loop.
+        let win_c = "{{zd}}/hosts/desktop/windows.c"
+        let win_o = obj_path("zeus_windows", win_c, &host_flags)
+        let win_deps = []string { "{{win_c}}", host_h, abi_h }
+        if !ensure_obj("{{win_c}}", win_o, &host_flags, &win_deps) {
+            fmt.eprintln("loam: failed to compile {{win_c}}")
+            *ok = false
+            return []string {}
+        }
+        push(objs, win_o)
+        return objs
+    }
     let linux_c = "{{zd}}/hosts/desktop/linux.c"
     let linux_o = obj_path("zeus_linux", linux_c, &host_flags)
     let linux_deps = []string { "{{linux_c}}", host_h, abi_h }
@@ -914,6 +931,8 @@ fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: &[]string, ex
             push_all(args, &fws)
         } else if on_mac() {
             push(args, "-lm")
+        } else if on_windows() && !headless {
+            push_list(args, []string { "-lgdi32", "-luser32", "-lm" })
         } else if !headless {
             push_list(args, []string { "-lX11", "-lm" })
         } else {
