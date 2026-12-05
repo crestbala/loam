@@ -10,6 +10,8 @@ int32_t loam_zcore_engine_mac_frame(int32_t vw, int32_t vh);
 void loam_zcore_engine_paint(void);
 int32_t loam_zcore_engine_window_w(void);
 int32_t loam_zcore_engine_window_h(void);
+int32_t loam_zcore_engine_press(int32_t x, int32_t y);
+void loam_zcore_engine_release(void);
 
 void zeus_paint(void *ctx, ZeusDraw draw) {
     zeus_paint_begin(ctx, draw);
@@ -58,14 +60,14 @@ int32_t loam_zeus_engine_mac_key_up(int32_t code, int32_t raw_ch, int32_t mods) 
     return 0;
 }
 int32_t loam_zeus_engine_mac_mouse_down(int32_t x, int32_t y, int32_t ctrl) {
-    (void)x; (void)y; (void)ctrl;
-    return 0;
+    (void)ctrl;
+    return loam_zcore_engine_press(x, y);
 }
 int32_t loam_zeus_engine_marked(const loam_str *text) { (void)text; return 0; }
 void loam_zeus_engine_media_picked(const loam_str *name, const loam_str *src) {
     (void)name; (void)src;
 }
-void loam_zeus_engine_mouseup(void) {}
+void loam_zeus_engine_mouseup(void) { loam_zcore_engine_release(); }
 int32_t loam_zeus_engine_pointer_move(int32_t x, int32_t y, int32_t dx, int32_t dy) {
     (void)x; (void)y; (void)dx; (void)dy;
     return 0;

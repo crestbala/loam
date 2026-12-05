@@ -7,6 +7,8 @@
 #include "zeus_host.h"
 
 int32_t loam_zcore_engine_wasm_paint(void);
+int32_t loam_zcore_engine_press(int32_t x, int32_t y);
+void loam_zcore_engine_release(void);
 
 /* The shared buffers wasm.c reads through; empty, so each reads as no bytes. */
 loam_vec loam_zeus_a11y_sync_buf = {0, 0, 0};
@@ -27,13 +29,13 @@ void loam_zeus_engine_a11y_focus(int32_t id) { (void)id; }
 int32_t loam_zeus_engine_focus_id(void) { return 0; }
 int32_t loam_zeus_engine_cursor_sync(void) { return 0; }
 int32_t loam_zeus_engine_focus_captures_text(void) { return 0; }
-int32_t loam_zeus_engine_click(int32_t x, int32_t y) { (void)x; (void)y; return 0; }
+int32_t loam_zeus_engine_click(int32_t x, int32_t y) { return loam_zcore_engine_press(x, y); }
 int32_t loam_zeus_engine_context_click(int32_t x, int32_t y) { (void)x; (void)y; return 0; }
 int32_t loam_zeus_engine_grab(int32_t x, int32_t y) { (void)x; (void)y; return 0; }
 int32_t loam_zeus_engine_key_ev(int32_t key, int32_t mods) { (void)key; (void)mods; return 0; }
 int32_t loam_zeus_engine_key_up(int32_t key, int32_t mods) { (void)key; (void)mods; return 0; }
 void loam_zeus_engine_marked_commit(int32_t n) { (void)n; }
-void loam_zeus_engine_mouseup(void) {}
+void loam_zeus_engine_mouseup(void) { loam_zcore_engine_release(); }
 void loam_zeus_engine_picked_commit(int32_t n, int32_t w, int32_t h) { (void)n; (void)w; (void)h; }
 int32_t loam_zeus_engine_pointer_move(int32_t x, int32_t y, int32_t dx, int32_t dy) {
     (void)x; (void)y; (void)dx; (void)dy;
