@@ -691,12 +691,12 @@ fn raw_scroll() -> Node {
     return node_handle(id)
 }
 fn raw_svg(markup: string) -> Node {
-    let id = arena.alloc_node(12)
+    let id = own_painted(arena.alloc_node(12))
     nodes.look[id].text = markup
     return node_handle(id)
 }
 fn raw_image(src: string) -> Node {
-    let id = arena.alloc_node(14)
+    let id = own_painted(arena.alloc_node(14))
     nodes.look[id].text = src
     return node_handle(id)
 }
