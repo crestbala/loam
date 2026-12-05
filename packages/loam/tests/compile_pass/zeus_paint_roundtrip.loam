@@ -1,9 +1,7 @@
-// Reactivity gaps §6: a patched paint frame whose re-recorded run changed
-// length used to fall back to a full record. Now the run is spliced into the
-// retained list — the ops after it shift, every span is remapped — and the
-// result must still be byte-for-byte a full record of the same state, on that
-// frame and on the patched frames after it (which land on remapped spans).
-// The floaters section reuses the run of a floater that did not change.
+// A paint write that adds ops (a shadow appears) and a write that takes them
+// away again leave the draw list exactly as it was: the list is rebuilt from
+// the tree on every dirty frame, so a state and its reverse give the same ops.
+// The floater is painted after the page, and its writes round-trip the same way.
 
 import "std:fmt"
 import "std:sys"
@@ -37,21 +35,13 @@ fn draw_sum() -> int {
     return s
 }
 
-/** *Paint the current state patched, then force a full record of the same */
-/** *state; the two op lists must agree. */
-fn check(what: string) {
+fn paint_now() {
     zeus.engine_layout(300, 240)
     zeus.engine_paint()
-    let patched = draw_sum()
-    let n = zeus.draw_count()
-    zeus.paint_force_full()
-    zeus.engine_paint()
-    must(zeus.draw_count() == n, "{{what}}: same op count as a full record")
-    must(draw_sum() == patched, "{{what}}: same ops as a full record")
 }
 
 fn main() {
-    zeus.window("splice", 300, 240)
+    zeus.window("roundtrip", 300, 240)
     let elev = zeus.signal(0)
     let top_op = zeus.signal(100)
     let foot_op = zeus.signal(100)
@@ -63,7 +53,7 @@ fn main() {
         zeus.styled(head, || { zeus.set_prop_int(head, zeus.SET.Opacity, top_op.get()) })
         zeus.Box(style = Style(height = px(60), direction = Direction.Column, gap = 2)) {
             zeus.Text("body")
-            // Elevation 0 paints no shadow; 2 does: the run changes length.
+            // Elevation 0 paints no shadow; 2 does: the op list grows.
             let card = zeus.Box(style = Style(width = px(90), height = px(24), background = "#ff0000"))
             zeus.styled(card, || { zeus.set_prop_int(card, zeus.SET.Elevation, elev.get()) })
         }
@@ -80,50 +70,43 @@ fn main() {
         zeus.styled(fl, || { zeus.set_prop_int(fl, zeus.SET.Opacity, fl_op.get()) })
     })
     zeus.pump_frame()
-    zeus.engine_layout(300, 240)
-    zeus.engine_paint()
-    zeus.engine_layout(300, 240)
-    zeus.engine_paint()
-
-    // Grow a run: spliced, not a full record.
+    paint_now()
+    let base = draw_sum()
+    let base_n = zeus.draw_count()
     let lay0 = zeus.full_layouts_count()
-    let full0 = zeus.paint_full_frames()
-    let sp0 = zeus.paint_splice_frames()
-    let n0 = zeus.draw_count()
+
     elev.set(2)
-    zeus.engine_layout(300, 240)
-    zeus.engine_paint()
-    must(zeus.draw_count() > n0, "the shadow added ops")
-    must(zeus.paint_splice_frames() == sp0 + 1, "the longer run was spliced")
-    must(zeus.paint_full_frames() == full0, "without a full record")
-    zeus.paint_force_full()
-    let patched = draw_sum()
-    zeus.engine_paint()
-    must(draw_sum() == patched, "the spliced list equals a full record")
-
-    // Patches after the splice land on remapped spans: one after the grown
-    // run, one before it.
-    foot_op.set(50)
-    check("a patch after the spliced run")
-    top_op.set(60)
-    check("a patch before the spliced run")
-
-    // Shrink it again, then patch around it.
+    paint_now()
+    must(zeus.draw_count() > base_n, "the shadow added ops")
+    let grown = draw_sum()
     elev.set(0)
-    check("a shrunk run")
-    foot_op.set(70)
-    check("a patch after the shrunk run")
+    paint_now()
+    must(zeus.draw_count() == base_n, "the shadow's ops are gone again")
+    must(draw_sum() == base, "the list returns to its first state")
 
-    // A patch outside the floater reuses its run from the last section; a
-    // patch on it re-records it.
-    let r0 = zeus.paint_floaters_reused()
-    foot_op.set(80)
-    check("a patch beside an unchanged floater")
-    must(zeus.paint_floaters_reused() > r0, "the unchanged floater's run was reused")
+    foot_op.set(50)
+    paint_now()
+    must(draw_sum() != base, "a footer opacity write changes the list")
+    foot_op.set(100)
+    paint_now()
+    must(draw_sum() == base, "and the reverse write restores it")
+
+    top_op.set(60)
+    paint_now()
+    top_op.set(100)
+    paint_now()
+    must(draw_sum() == base, "a header write round-trips")
+
     fl_op.set(40)
-    check("a patch on the floater")
+    paint_now()
+    fl_op.set(100)
+    paint_now()
+    must(draw_sum() == base, "a floater write round-trips")
 
+    elev.set(2)
+    paint_now()
+    must(draw_sum() == grown, "the grown list is the same again")
     must(zeus.full_layouts_count() == lay0, "no write here needed a whole-tree layout")
 
-    fmt.println("paint splice ok")
+    fmt.println("paint roundtrip ok")
 }

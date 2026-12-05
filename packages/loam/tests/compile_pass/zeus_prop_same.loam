@@ -37,14 +37,12 @@ fn main() {
     // Only `note` moves: both effects re-run, neither writes.
     let gen0 = zeus.engine_layout_gen()
     let full0 = zeus.paint_full_frames()
-    let patch0 = zeus.paint_patch_frames()
     let fw0 = zeus.frame_wide_writes()
     row.set(Row { title: "milk", shade: 40, note: 1 })
     zeus.engine_layout(300, 200)
     zeus.engine_paint()
     must(zeus.engine_layout_gen() == gen0, "an unchanged text runs no layout")
     must(zeus.paint_full_frames() == full0, "and no full paint")
-    must(zeus.paint_patch_frames() == patch0, "and re-records nothing")
     must(zeus.frame_wide_writes() == fw0, "and is not a frame-wide write")
 
     // A field it shows still lands.
