@@ -416,6 +416,32 @@ them.
 **Exit:** the draw goldens match. The core paint walk is under ~400 lines. The
 patch and splice code is deleted, or kept only if benchmarks prove it.
 
+**Done (2026-12-05): retained ops removed, by measurement.** Benchmark: a
+2,000-row `Each` with a button per row inside a `Scroll`, shipped `-O1` flags,
+no headless env, 300 frames per path, `std:async.now_ms`:
+
+| Path | patched (before) | full record every dirty frame | 
+|---|---|---|
+| label write (targeted layout) | 1,410 us | 1,386 us |
+| pointer move over rows | 526 us | 523 us |
+| wheel scroll | 403 us | 393 us |
+| idle (re-present) | 353 us | 346 us |
+
+Layout dominates these frames, so the patch path bought nothing. The
+retained-op machinery is deleted: spans, `patch_frame`, `splice_frame`, the
+floater-section reuse and the text free list (about 630 lines of `scene.loam`).
+Every dirty frame re-records the whole draw list. Damage needs no diff: damage
+rects are captured only inside dirty subtrees (`damage_cap`), which a full
+record visits the same way. `arena.paint_all` / `paint_spans_ok` and
+`mark_paint_targeted` went with it (`mark_paint` is the one mark).
+
+Removed from the frozen surface, deliberately: `zeus.paint_patch_frames`,
+`paint_splice_frames`, `paint_floaters_reused`, `paint_patch_runs`. The
+counters they reported no longer exist. `zeus.paint_full_frames` now counts
+every dirty frame. The six fixtures that asserted patching were rewritten to
+check the draw list (`zeus_paint_splice` became `zeus_paint_roundtrip`).
+Draw goldens: 59/59. `nob test zeus_`: 454/454.
+
 ### Phase 4: extras as modules
 
 Move each concern behind a small interface the core never calls:

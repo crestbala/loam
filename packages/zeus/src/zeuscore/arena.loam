@@ -234,15 +234,6 @@ let mut paint_dirty: int = 1
 let mut layout_dirty: int = 1
 let mut tree_dirty: int = 1
 let mut chrome_dirty: int = 1
-/* 1 when this frame's paint dirt is frame-wide rather than attributable to
-   marked nodes (`mark_paint`, a structural change, a whole-tree re-solve). Paint
-   then re-records every op; with it clear, only the marked subtrees are
-   re-recorded and the rest of the retained draw list is reused. */
-let mut paint_all: int = 0
-/* 1 while the per-node draw-op spans of the retained list are trustworthy.
-   Cleared whenever the tree or a node changes hands (`mark_tree`, node alloc /
-   free), because a span is keyed by node id. */
-let mut paint_spans_ok: int = 0
 /* 1 when a `view` app's last build may be out of date: a write no effect, bound
    node or host consumed (the view read the signal while it built, untracked), or
    a frame-wide structural mark. Targeted layout / paint / host dirt leaves it
@@ -1400,8 +1391,6 @@ fn reset_tree() {
     dirty_layout_nodes = []int {}
     layout_full = 1
     invalidate_all()
-    paint_all = 1
-    paint_spans_ok = 0
     dirty_chrome_nodes = []int {}
     bind_sig = []int {}
     bind_node = []int {}
@@ -4701,37 +4690,9 @@ fn spin_live() -> int {
     return 0
 }
 
-/** *A frame-wide paint mark: the caller cannot attribute the change to nodes, so */
-/** *the pass re-records every op (and the retained spans are not reused). */
+/** *Paint is dirty: the next frame re-records the draw list. */
 fn mark_paint() {
     paint_dirty = 1
-    paint_all = 1
-}
-
-/** *A paint mark that *is* attributable: the nodes carry the dirt, so a frame */
-/** *whose only dirt came through `mark_paint_id` / `invalidate` may re-record just */
-/** *the marked subtrees and reuse the rest of the retained draw list. */
-fn mark_paint_targeted() {
-    paint_dirty = 1
-}
-
-/** *Can this frame's paint reuse the retained draw ops outside the marked */
-/** *subtrees? Needs a targeted mark (not a frame-wide one) and spans that still */
-/** *describe the retained list. */
-fn paint_can_patch() -> int {
-    if paint_all != 0 {
-        return 0
-    }
-    if paint_spans_ok == 0 {
-        return 0
-    }
-    return 1
-}
-
-/** *The paint pass records spans over the list it just built; from then on they */
-/** *describe the retained list. */
-fn note_paint_spans() {
-    paint_spans_ok = 1
 }
 
 /** *Invalidate every cached measure. Called by the coarse layout events (a */
@@ -4846,8 +4807,6 @@ fn mark_layout() {
     layout_dirty = 1
     floater_gen = floater_gen + 1
     paint_dirty = 1
-    // A whole-tree re-solve can move any node, so paint cannot reuse anything.
-    paint_all = 1
     invalidate_all()
     layout_full = 1
 }
@@ -4861,8 +4820,6 @@ fn mark_tree() {
     chrome_dirty = 1
     invalidate_all()
     layout_full = 1
-    paint_all = 1
-    paint_spans_ok = 0
 }
 
 /** *1 when this frame's layout must re-solve the whole tree. Read and cleared by */
@@ -4920,7 +4877,6 @@ fn clear_dirty() {
         pop(dirty_desc)
     }
     paint_dirty = 0
-    paint_all = 0
     tree_dirty = 0
 }
 
