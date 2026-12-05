@@ -33,7 +33,7 @@ fn main() {
     let port = net.tcp_bound_port(a)
     must(port > 0, "bound port")
     let b = net.tcp_listen_reuse_on("127.0.0.1", port)
-    if sys.target() == "windows" {
+    if sys.os() == "windows" {
         must(b < 0, "windows has no shared socket")
         net.tcp_close(a)
         return
