@@ -2759,6 +2759,15 @@ fn ig_asm_v1() {
         return
     }
     ok("asm v1 (process arguments reach the program: argc and an argument read back)")
+    // v34: closures that own a captured string, made and dropped in a loop.
+    let cokprog = "packages/loam/tests/asm_v1/closure_owned.loam"
+    let cokbin = tmpf("asm_v34")
+    let coklog = tmpf("asm_v34.log")
+    if !sh("{{shq(LOAMC)}} --emit-asm {{shq(cokprog)}} -o {{shq(cokbin)}} --run >{{shq(coklog)}} 2>&1") {
+        bad2("asm v1 (closure_owned --run)", coklog, coklog)
+        return
+    }
+    ok("asm v1 (closures owning a captured string, made and dropped in a loop: freed once)")
 }
 
 /** *`#[c]` on a client build: a reachable binding is refused, and one only a */
