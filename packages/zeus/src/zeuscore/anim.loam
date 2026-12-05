@@ -7,21 +7,18 @@
 // teardown, `anim_ensure` once at start-up (from `tree.install_hooks`).
 
 import "geometry.loam"
-import "nodes.loam"
-import "arena.loam"
-import "signals.loam"
 
-/** *Monotonic frame clock in ms, advanced by the host-supplied delta. */
-let mut now_ms: int = 0
+import "nodes.loam"
+
+import "arena.loam"
+
+import "signals.loam"
 
 /** *Tracks with `pulse` (skeleton shimmer) currently alive. */
 let mut pulse_count: int = 0
 
 /** *Nodes with an indeterminate spin (`Spinner`) currently alive. */
 let mut spin_count: int = 0
-
-/** *1 = reduced motion from the host. Animations jump to their final value. */
-let mut reduced: int = 0
 
 /** *Thumb size of slider `id`. */
 fn slider_knob(id: int) -> int {
@@ -56,7 +53,6 @@ let TRACK_CAP = 512
 
 let mut anim_active: int = 0
 
-let mut anim_booted: int = 0
 
 let mut live_layout_anims: int = 0
 
@@ -479,10 +475,6 @@ fn sig_paint_fit() {
     }
 }
 
-fn anim_reduced() -> int {
-    return reduced
-}
-
 /** *Retarget or start a track toward `to`. Retargeting keeps the current value */
 /** *as the new `from`, so an interrupted transition never pops or restarts. */
 /** *Before the first frame, and under reduced motion, the final value is written */
@@ -503,13 +495,13 @@ fn anim_schedule(node: int, prop: int, to_units: int, dur: int, easing: int) {
     // Jump instead of animating before the first frame completes (cold boot),
     // for a zero duration, or under reduced motion.
     let mut jump = 0
-    if anim_booted == 0 {
+    if arena.anim_booted == 0 {
         jump = 1
     }
     if dur <= 0 {
         jump = 1
     }
-    if anim_reduced() != 0 {
+    if arena.anim_reduced() != 0 {
         jump = 1
     }
     if jump != 0 {
@@ -738,13 +730,13 @@ fn anim_signal(signal_id: int, to: int, ms: int) {
     }
     let from = arena.sig_val(signal_id)
     let mut jump = 0
-    if anim_booted == 0 {
+    if arena.anim_booted == 0 {
         jump = 1
     }
     if ms <= 0 {
         jump = 1
     }
-    if anim_reduced() != 0 {
+    if arena.anim_reduced() != 0 {
         jump = 1
     }
     if jump == 0 {
@@ -992,31 +984,11 @@ fn anim_reset() {
     signals.in_anim_tick = 0
 }
 
-/** *The child of `id` a selection of `index` lands on, or 0. An `Each` puts its */
-/** *rows here too, after its hidden marker, so the marker does not count. */
-fn ind_target(id: int, index: int) -> int {
-    if index < 0 {
-        return 0
-    }
-    let mut at = 0
-    let n = nodes.tree[id].kids.len
-    for i in 0..n {
-        let c = nodes.tree[id].kids[i]
-        if nodes.tree[c].frag_of != -1 && nodes.tree[c].exiting == 0 {
-            if at == index {
-                return c
-            }
-            at = at + 1
-        }
-    }
-    return 0
-}
-
 /** *Point the indicator at the selected child. A new selection travels on a */
 /** *spring; a resize or a reflow follows at once, because nothing was chosen. */
 fn indicator_sync(id: int) {
     let sel = arena.sig_val(nodes.anim[id].ind_sig)
-    let t = ind_target(id, sel)
+    let t = arena.ind_target(id, sel)
     if t <= 0 || nodes.box[t].w <= 0 {
         return
     }
@@ -1034,7 +1006,7 @@ fn indicator_sync(id: int) {
 /** *where it starts. Jumped, because it is not on screen yet. */
 fn enter_motion_begin(id: int) {
     let fx = int(nodes.anim[id].enter_fx)
-    if fx == 0 || anim_reduced() != 0 {
+    if fx == 0 || arena.anim_reduced() != 0 {
         return
     }
     if (fx & arena.ENTER_POP) != 0 {
@@ -1098,15 +1070,8 @@ fn note_pulse(id: int) {
     arena.mark_paint()
 }
 
-fn shimmer_phase(id: int) -> int {
-    if reduced != 0 {
-        return 333
-    }
-    return ((now_ms + nodes.tree[id].node_id * 120) % arena.SHIMMER_MS) * 1000 / arena.SHIMMER_MS
-}
-
 fn pulse_live() -> int {
-    if reduced != 0 {
+    if arena.reduced != 0 {
         return 0
     }
     if pulse_count == 0 {
@@ -1175,13 +1140,13 @@ fn anim_paint_from(signal_id: int, from: int, ms: int) {
     }
     let to = arena.sigs[signal_id]
     let mut jump = 0
-    if anim_booted == 0 {
+    if arena.anim_booted == 0 {
         jump = 1
     }
     if ms <= 0 {
         jump = 1
     }
-    if anim_reduced() != 0 {
+    if arena.anim_reduced() != 0 {
         jump = 1
     }
     if jump != 0 {
@@ -1204,7 +1169,7 @@ fn anim_paint_from(signal_id: int, from: int, ms: int) {
 }
 
 fn spin_live() -> int {
-    if reduced != 0 {
+    if arena.reduced != 0 {
         return 0
     }
     if spin_count == 0 {
@@ -1220,30 +1185,6 @@ fn spin_live() -> int {
         }
     }
     return 0
-}
-
-/** *Shadow for a node right now: its resting level, blended toward `lift` */
-/** *by the eased hover amount. */
-fn elev_hover(id: int) -> Elev {
-    let base = arena.elev_now(int(nodes.look[id].elev))
-    let lift = int(nodes.look[id].lift)
-    if lift <= int(nodes.look[id].elev) {
-        return base
-    }
-    let t = hover_paint(id)
-    if t <= 0 {
-        return base
-    }
-    let top = arena.elev_now(lift)
-    return Elev(
-        alpha = base.alpha + (top.alpha - base.alpha) * t / 100,
-        amb_alpha = base.amb_alpha + (top.amb_alpha - base.amb_alpha) * t / 100,
-        amb_blur = base.amb_blur + (top.amb_blur - base.amb_blur) * t / 100,
-        amb_dy = base.amb_dy + (top.amb_dy - base.amb_dy) * t / 100,
-        blur = base.blur + (top.blur - base.blur) * t / 100,
-        dx = base.dx + (top.dx - base.dx) * t / 100,
-        dy = base.dy + (top.dy - base.dy) * t / 100,
-    )
 }
 
 /** *Jump this node's exit fade — and every other enter_fade node that shares */
@@ -1287,22 +1228,4 @@ fn snap_exit(id: int) {
             }
         }
     }
-}
-
-fn ease_out(t: int) -> int {
-    if t <= 0 {
-        return 0
-    }
-    if t >= 100 {
-        return 100
-    }
-    let u = 100 - t
-    return 100 - u * u / 100
-}
-
-fn hover_paint(id: int) -> int {
-    if arena.state_watched(id) != 0 {
-        return 0
-    }
-    return ease_out(int(nodes.anim[id].hover_amt))
 }

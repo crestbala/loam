@@ -6,8 +6,6 @@
 // can move. Page containers use vertical-only so they never grow an H bar.
 
 import "arena.loam"
-import "edit.loam"
-import "scroll.loam"
 import "nodes.loam"
 import "geometry.loam"
 import "platform.loam"
@@ -109,7 +107,7 @@ fn apply_input_wrap(id: int) {
     }
     let mut ww = 0
     let mut hh = 0
-    let slot = edit.input_shown_slot(id)
+    let slot = arena.input_shown_slot(id)
     let shown = if slot >= 0 { &runtime.edit_shown_cache[slot] } else { &nodes.look[id].text }
     metrics.measure_wrap(shown, i32(nodes.look[id].font), inner, &mut ww, &mut hh)
     let need = hh + nodes.box_pad_y(id)
@@ -208,7 +206,7 @@ fn measure_text(id: int) {
             &mut text_height,
         )
     } else if int(nodes.tree[id].kind) == 10 {
-        let slot = edit.input_shown_slot(id)
+        let slot = arena.input_shown_slot(id)
         metrics.measure(
             if slot >= 0 { &runtime.edit_shown_cache[slot] } else { &nodes.look[id].text },
             i32(nodes.look[id].font),
@@ -1015,7 +1013,7 @@ fn layout_flex_col(id: int) {
                 nodes.box[id].ext_w = nodes.box[id].w
                 nodes.scrl[id].scroll_x = 0
             }
-            scroll.clamp_scroll(id)
+            arena.clamp_scroll(id)
         } else if content > nodes.box[id].h {
             nodes.box[id].h = content
         }

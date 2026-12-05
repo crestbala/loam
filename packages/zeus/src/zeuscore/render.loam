@@ -5,9 +5,6 @@
 
 import "ops.loam"
 import "arena.loam"
-import "anim.loam"
-import "scroll.loam"
-import "theme.loam"
 import "nodes.loam"
 import "geometry.loam"
 import "platform.loam"
@@ -17,12 +14,12 @@ fn paint_hover_wash(id: int) {
     if platform.plat_overlay_scroll() != 0 {
         return
     }
-    let t = anim.hover_paint(id)
+    let t = arena.hover_paint(id)
     if t > 0 {
         // xAI chrome hover: a low-alpha ink wash — a hair over the surface
         // in dark, a hair under it in light. Not a highlight.
         let mut a = t * 12 / 100
-        if theme.hover_rgb() == 0 {
+        if arena.hover_rgb() == 0 {
             a = t * 8 / 100
         }
         a = a * arena.paint_alpha(id) / 255
@@ -31,7 +28,7 @@ fn paint_hover_wash(id: int) {
             arena.draw_y(id),
             nodes.box[id].w,
             nodes.box[id].h,
-            theme.hover_rgb(),
+            arena.hover_rgb(),
             i32(nodes.look[id].radius),
             a,
         )
@@ -45,16 +42,16 @@ fn paint_shimmer(id: int, x: int, y: int, w: int, h: int, r: int, a: int) {
     if w <= 0 {
         return
     }
-    let base = theme.paint_rgb(nodes.look[id].bg)
+    let base = arena.paint_rgb(nodes.look[id].bg)
     // Theme slot 2 is Plate (the card surface): a hair lighter than Bone in
     // light, a hair lighter in dark too.
-    let hi = theme.paint_rgb(2130706432 + 2)
+    let hi = arena.paint_rgb(2130706432 + 2)
     let band = w * 2 / 5
     let half = band / 2
     if half <= 0 {
         return
     }
-    let bx = x - band + (w + band) * anim.shimmer_phase(id) / 1000
+    let bx = x - band + (w + band) * arena.shimmer_phase(id) / 1000
     ops.save()
     ops.clip(x, y, w, h, r)
     ops.fill_g(bx, y, half, h, base, hi, 1, 0, a)
@@ -92,8 +89,8 @@ fn paint_fill_box(id: int, wash: int) {
     // Elevation paints under the surface, so the fill and its border sit on it.
     let elev = int(nodes.look[id].elev)
     if elev > 0 || int(nodes.look[id].lift) > 0 {
-        let e = anim.elev_hover(id)
-        let sc = theme.paint_rgb(nodes.look[id].elev_c)
+        let e = arena.elev_hover(id)
+        let sc = arena.paint_rgb(nodes.look[id].elev_c)
         // Ambient first, so the tight key shadow sits on top of it.
         let key_a = shadow_fade(e.alpha, a)
         let amb_a = shadow_fade(e.amb_alpha, a)
@@ -104,14 +101,14 @@ fn paint_fill_box(id: int, wash: int) {
             ops.shadow(x, y, w, h, r, sc, key_a, e.blur, e.dx, e.dy)
         }
     }
-    let rgb = theme.paint_rgb(nodes.look[id].bg)
+    let rgb = arena.paint_rgb(nodes.look[id].bg)
     let has_border = nodes.lay[id].border_w > 0 && nodes.look[id].border_c >= 0
     let mut ring_done = 0
     if nodes.look[id].bg >= 0 {
         if nodes.look[id].bg2 >= 0 {
             // Gradients have no per-corner form, so a rounded gradient uses the
             // largest corner; per-corner surfaces are flat fills.
-            let c1 = theme.paint_rgb(nodes.look[id].bg2)
+            let c1 = arena.paint_rgb(nodes.look[id].bg2)
             ops.fill_g(x, y, w, h, rgb, c1, 0, r, a)
         } else if !uniform {
             // Per-corner surface. There is no per-corner stroke op, so a border
@@ -121,7 +118,7 @@ fn paint_fill_box(id: int, wash: int) {
             // under the uniform path, which keeps its anti-aliased ring).
             if has_border {
                 let b = i32(nodes.lay[id].border_w)
-                ops.fill4(x, y, w, h, theme.paint_rgb(nodes.look[id].border_c), a, tl, tr, br, bl)
+                ops.fill4(x, y, w, h, arena.paint_rgb(nodes.look[id].border_c), a, tl, tr, br, bl)
                 ops.fill4(
                     x + b,
                     y + b,
@@ -153,7 +150,7 @@ fn paint_fill_box(id: int, wash: int) {
             y,
             w,
             h,
-            theme.paint_rgb(nodes.look[id].border_c),
+            arena.paint_rgb(nodes.look[id].border_c),
             r,
             i32(nodes.lay[id].border_w),
             a,
@@ -178,7 +175,7 @@ fn paint_fill_box(id: int, wash: int) {
 /** *child, or a line along its foot. Before its first sync it sits on the child. */
 fn paint_indicator(id: int) {
     let sel = arena.sig_val(nodes.anim[id].ind_sig)
-    let t = anim.ind_target(id, sel)
+    let t = arena.ind_target(id, sel)
     if t <= 0 {
         return
     }
@@ -190,9 +187,9 @@ fn paint_indicator(id: int) {
     let h = nodes.box[t].h
     let a = arena.paint_alpha(id)
     if int(nodes.anim[id].ind_kind) == 2 {
-        ops.fill_alpha(x, y + h - 2, w, 2, theme.fg_of(id), 0, a)
+        ops.fill_alpha(x, y + h - 2, w, 2, arena.fg_of(id), 0, a)
     } else {
-        ops.fill_alpha(x, y, w, h, theme.fg_of(id), nodes.radius_at(t, 0), a)
+        ops.fill_alpha(x, y, w, h, arena.fg_of(id), nodes.radius_at(t, 0), a)
     }
 }
 
@@ -208,7 +205,7 @@ fn paint_side_borders(id: int, x: int, y: int, w: int, h: int, a: int) {
     if t + rr + b + l == 0 {
         return
     }
-    let c = theme.paint_rgb(nodes.look[id].border_c)
+    let c = arena.paint_rgb(nodes.look[id].border_c)
     if t > 0 {
         ops.fill_alpha(x, y, w, t, c, 0, a)
     }
@@ -230,7 +227,7 @@ fn paint_between(id: int) {
     if bw <= 0 || nodes.look[id].border_c < 0 {
         return
     }
-    let c = theme.paint_rgb(nodes.look[id].border_c)
+    let c = arena.paint_rgb(nodes.look[id].border_c)
     let a = arena.paint_alpha(id)
     let row = int(nodes.lay[id].dir) == 0
     let cx = arena.draw_x(id) + i32(nodes.lay[id].pad_l) + i32(nodes.lay[id].border_w)
@@ -271,7 +268,7 @@ fn align_dx(id: int, inner: int, tw: int) -> int {
 
 fn paint_label(id: int) {
     let x = arena.draw_x(id) + i32(nodes.lay[id].pad_l) + i32(nodes.lay[id].border_w)
-    let fg = theme.fg_of(id)
+    let fg = arena.fg_of(id)
     let a = arena.paint_alpha(id)
     let rotation_degrees = int(nodes.look[id].text_rot)
     if rotation_degrees != 0 {
@@ -364,30 +361,30 @@ fn paint_scrollbar(id: int) {
     if platform.plat_overlay_scroll() != 0 {
         return
     }
-    let a = scroll.bar_alpha(id)
+    let a = arena.bar_alpha(id)
     if a <= 0 {
         return
     }
     let ox = arena.draw_x(id)
     let oy = arena.draw_y(id)
-    let rgb = theme.hover_rgb()
+    let rgb = arena.hover_rgb()
     // The track only shows while the bar is hot or dragged, on exactly the
     // span the thumb travels.
-    let ta = scroll.bar_track_alpha(id)
-    let bw = scroll.bar_w_of(id)
-    if scroll.bar_visible(id) != 0 {
-        let tx = scroll.bar_x(id, ox)
+    let ta = arena.bar_track_alpha(id)
+    let bw = arena.bar_w_of(id)
+    if arena.bar_visible(id) != 0 {
+        let tx = arena.bar_x(id, ox)
         if ta > 0 {
-            ops.fill_a(tx, scroll.bar_y(id, oy), bw, scroll.bar_track_h(id), rgb, bw / 2, ta)
+            ops.fill_a(tx, arena.bar_y(id, oy), bw, arena.bar_track_h(id), rgb, bw / 2, ta)
         }
-        ops.fill_a(tx, scroll.bar_thumb_y(id, oy), bw, scroll.bar_thumb_h(id), rgb, bw / 2, a)
+        ops.fill_a(tx, arena.bar_thumb_y(id, oy), bw, arena.bar_thumb_h(id), rgb, bw / 2, a)
     }
-    if scroll.bar_visible_x(id) != 0 {
-        let ty = scroll.bar_hy(id, oy)
+    if arena.bar_visible_x(id) != 0 {
+        let ty = arena.bar_hy(id, oy)
         if ta > 0 {
-            ops.fill_a(scroll.bar_hx(id, ox), ty, scroll.bar_track_w(id), bw, rgb, bw / 2, ta)
+            ops.fill_a(arena.bar_hx(id, ox), ty, arena.bar_track_w(id), bw, rgb, bw / 2, ta)
         }
-        ops.fill_a(scroll.bar_thumb_x(id, ox), ty, scroll.bar_thumb_w(id), bw, rgb, bw / 2, a)
+        ops.fill_a(arena.bar_thumb_x(id, ox), ty, arena.bar_thumb_w(id), bw, rgb, bw / 2, a)
     }
 }
 

@@ -7,10 +7,15 @@
 // sets (scope disposer, guard, memo stale count).
 
 import "nodes.loam"
+
 import "runtime.loam"
+
 import "sigcells.loam"
+
 import "track.loam"
+
 import "arena.loam"
+
 import "lists.loam"
 
 /** *Per-signal: 1 when a write can move geometry without an effect marking */
@@ -419,22 +424,13 @@ fn adopt_records(host: int, row: int, mark: int) {
     }
 }
 
-/** *Tear down a node: free its subtree (sigs, interned handlers, effects) and */
-/** *recycle the slot. Freed slots are blanked so global scans (hover, cursor, */
-/** *refresh lists) treat them as empty. Effect cleanup is batched by the */
-/** *enclosing drop_children, so this only recurses and recycles. */
-/** *Masked text inputs (`PasswordInput`), by node id. Slots are re-stamped */
-/** *across nodes, so the flag is pushed to the slot each time it is used */
-/** *(`edit_sync_secure`) rather than stored on it once. */
-let mut secure_ids: []int = []int {}
-
 fn secure_set(id: int, on: bool) {
     let mut i = 0
-    while i < secure_ids.len {
-        if secure_ids[i] == id {
+    while i < arena.secure_ids.len {
+        if arena.secure_ids[i] == id {
             if !on {
-                secure_ids[i] = secure_ids[secure_ids.len - 1]
-                pop(secure_ids)
+                arena.secure_ids[i] = arena.secure_ids[arena.secure_ids.len - 1]
+                pop(arena.secure_ids)
                 arena.mark_paint()
             }
             return
@@ -442,19 +438,9 @@ fn secure_set(id: int, on: bool) {
         i = i + 1
     }
     if on {
-        push(secure_ids, id)
+        push(arena.secure_ids, id)
         arena.mark_paint()
     }
-}
-
-fn edit_sync_secure(id: int, slot: int) {
-    let mut on = 0
-    for i in 0..secure_ids.len {
-        if secure_ids[i] == id {
-            on = 1
-        }
-    }
-    runtime.edit_set_secure(slot, on)
 }
 
 let mut hook_node: []int = []int {}

@@ -125,16 +125,14 @@ Source: `packages/zeus/docs/refactor-plan.md`. Branch `feat/zeus-rules-changes`,
 - **Phase 1, node record:** split into eight tables of at most 30 fields; the tables live in `nodes.loam`, out of the arena.
 - **Phase 2, layout:** text-measure cache; subtree re-solve deleted; frame-cost work. The five-pass rewrite was dropped by decision.
 - **Phase 3, render:** retained draw-op machinery removed by measurement; widget kinds painted by `widgetpaint.loam`; `scene.loam` split into `scene`, `ops`, `render` and `frame`. Exit met: the core paint walk is 404 lines with no kind tests.
-- **Phase 4, extras (exit not fully met):** `arena.loam` is the core state; `theme`, `lists`, `signals`, `anim`, `scroll`, `focus`, `edit`, `tree` and `a11y` are one file each, with layers checked by the compiler.
+- **Phase 4, extras (exit met):** `arena.loam` is the core state; `theme`, `lists`, `signals`, `anim`, `scroll`, `focus`, `edit`, `tree`, `a11y`, `events` (pointer and key handlers) and `memstat` (memory accounting) are one file each. The core imports no extra through any import chain, checked by the `core_extra_free` stanza. Text editing stays in `runtime` by decision.
 - **Platform seam, steps 1–4:** runtime out of the seam; one frame buffer; host contract in `docs/host-contract.md`; Apple hosts share `hosts/apple/`.
 - **Measures met:** 2,000-row list frame at 57 draw ops (target ≤ 60); 0 full layouts per scroll frame; one hit-test path; every node table within 30 fields (`UiRec` was 31 and `href` moved to `TreeRec`); no kind branches in the core paint.
 
 ### Pending
-- **Phase 4 exit:** deleting an extra's import does not remove only its feature. About 200 core call sites still reach the extras, mostly `input.loam` (scroll 83, tree 16, signals 14), `render.loam` (theme 15, scroll 15) and `scene.loam` (anim 8). Closing it means input dispatches to handlers the extras register.
-- **Phase 4:** the devtools memory counters (`mem_*`) are still in the core `arena`. The text edit engine is in `runtime.loam`; `edit.loam` holds only the slots.
 - **Phase 5, portability (not started):** `zcore` builds without any `zeus` import, with a test program that reads render commands; a one-page `zcore` host contract (text measure, safe-area insets, clock, command list); an optional C header for the command list; `examples/zcore-hello` through the Canvas2D and macOS hosts. `examples/zcore-hello` and `packages/zeus/src/zcore` do not exist yet.
 - **Platform seam:** `loader.js` is still one file (1,921 lines); splitting it needs a build step first.
-- **Measures not met:** core engine lines (`zeuscore` minus extras) are about 16.4k against a target of ≤ 6k. "Public API removed: none" is not met; the exceptions are four retained-op counters (Phase 3) and six `a11y_*` helpers (Phase 4), both stated in the plan.
+- **Measures not met:** core engine lines (`zeuscore` minus extras, events and memstat) are about 15.5k against a target of ≤ 6k. "Public API removed: none" is not met; the exceptions are four retained-op counters (Phase 3) and six `a11y_*` helpers (Phase 4), both stated in the plan.
 - **Rule 4, Windows first-class:** the Win32 host cross-compiles and links in CI. No window has been opened or painted on a Windows machine yet (`docs/loam_zeus_v2.md` §1.10).
 - **Rule 6, Proven:** no public comparison against the field frameworks (React, Electron, Tauri, Flutter, Qt, SwiftUI, egui, Slint) exists in the repo. The frame numbers in the plan are internal and cover this machine only.
 

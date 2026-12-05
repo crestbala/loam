@@ -1357,7 +1357,7 @@ fn boundary_refresh(hid: int, fallback: &fn(string) -> Node) {
 fn scroll_to(n: Node, y: int) -> Node {
     nodes.scrl[n.id].vel_y = 0
     nodes.scrl[n.id].scroll_y = y
-    scroll.clamp_scroll(n.id)
+    arena.clamp_scroll(n.id)
     if nodes.ui[n.id].bind_sig > 0 {
         signals.store_sig(nodes.ui[n.id].bind_sig, nodes.scrl[n.id].scroll_y)
     }
@@ -1368,7 +1368,7 @@ fn scroll_to(n: Node, y: int) -> Node {
 fn scroll_to_x(n: Node, x: int) -> Node {
     nodes.scrl[n.id].vel_x = 0
     nodes.scrl[n.id].scroll_x = x
-    scroll.clamp_scroll(n.id)
+    arena.clamp_scroll(n.id)
     return n
 }
 
@@ -1679,5 +1679,5 @@ fn scoped_density_sid() -> int {
 
 /** *Packed rgb a color handle paints as in the appearance now in effect. */
 fn paint_rgb(color: int) -> int {
-    return theme.paint_rgb(color)
+    return arena.paint_rgb(color)
 }

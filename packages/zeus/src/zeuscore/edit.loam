@@ -4,26 +4,16 @@
 // edit commit writes through `signals`.
 
 import "nodes.loam"
-import "runtime.loam"
-import "arena.loam"
-import "signals.loam"
 
-/** *Where the text input `id` shows is kept: the edit slot whose */
-/** *`runtime.edit_shown_cache` holds it, or -1 for the node's own text (its */
-/** *placeholder). */
-fn input_shown_slot(id: int) -> int {
-    let slot = nodes.ui[id].edit_slot
-    if slot < 0 {
-        return -1
-    }
-    signals.edit_sync_secure(id, slot)
-    runtime.edit_refresh_shown(slot)
-    return if runtime.edit_len(slot) > 0 || runtime.edit_shown_len(slot) > 0 { slot } else { -1 }
-}
+import "runtime.loam"
+
+import "arena.loam"
+
+import "signals.loam"
 
 /** *A copy of the text input `id` shows. */
 fn input_shown(id: int) -> string {
-    let slot = input_shown_slot(id)
+    let slot = arena.input_shown_slot(id)
     return if slot >= 0 { "{{runtime.edit_shown_cache[slot]}}" } else { "{{nodes.look[id].text}}" }
 }
 
@@ -34,7 +24,7 @@ fn input_is_placeholder(id: int) -> int {
     if slot < 0 {
         return 1
     }
-    signals.edit_sync_secure(id, slot)
+    arena.edit_sync_secure(id, slot)
     runtime.edit_refresh_shown(slot)
     if runtime.edit_shown_len(slot) > 0 {
         return 0
@@ -87,7 +77,7 @@ fn edit_ready(id: int) -> int {
     if slot < 0 {
         return -1
     }
-    signals.edit_sync_secure(id, slot)
+    arena.edit_sync_secure(id, slot)
     let mut font = i32(nodes.look[id].font)
     if font < 8 {
         font = 14

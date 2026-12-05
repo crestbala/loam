@@ -6,15 +6,25 @@
 // global initializer, before any program code runs.
 
 import "logs.loam"
+
 import "nodes.loam"
+
 import "runtime.loam"
+
 import "track.loam"
+
 import "anim.loam"
+
 import "arena.loam"
+
 import "edit.loam"
+
 import "focus.loam"
+
 import "lists.loam"
+
 import "scroll.loam"
+
 import "signals.loam"
 
 let mut chrome_sync_count: int = 0
@@ -111,7 +121,7 @@ fn free_node(id: int) {
     if signals.hook_node.len > 0 {
         signals.hook_forget(id)
     }
-    if signals.secure_ids.len > 0 {
+    if arena.secure_ids.len > 0 {
         signals.secure_set(id, false)
     }
     edit.style_forget(id)
@@ -123,9 +133,9 @@ fn free_node(id: int) {
     if arena.down_id == id {
         arena.down_id = 0
     }
-    if scroll.drag_id == id {
-        scroll.drag_id = 0
-        scroll.drag_bar = 0
+    if arena.drag_id == id {
+        arena.drag_id = 0
+        arena.drag_bar = 0
     }
     if int(nodes.tree[id].kind) == 10 {
         if nodes.ui[id].edit_slot >= 0 {
@@ -182,7 +192,7 @@ fn reset_tree() {
     exit_until = []int {}
     exit_hide = []int {}
     exit_save = [][]int {}
-    scroll.physics_ms = anim.now_ms
+    scroll.physics_ms = arena.now_ms
     arena.root_id = 0
     arena.focus_id = 0
     focus.trap_id = 0
@@ -470,7 +480,7 @@ fn mark() -> ArenaMark {
         rec: signals.rec_seq,
         keys: lists.key_serial,
         scope: arena.scope_node, root: arena.root_id, focus: arena.focus_id,
-        down: arena.down_id, drag: scroll.drag_id, drag_bar: scroll.drag_bar,
+        down: arena.down_id, drag: arena.drag_id, drag_bar: arena.drag_bar,
     }
 }
 
@@ -506,8 +516,8 @@ fn release(m: ArenaMark) {
     arena.root_id = m.root
     arena.focus_id = m.focus
     arena.down_id = m.down
-    scroll.drag_id = m.drag
-    scroll.drag_bar = m.drag_bar
+    arena.drag_id = m.drag
+    arena.drag_bar = m.drag_bar
     arena.drop_pool = []int {}
 }
 
@@ -746,7 +756,7 @@ fn exit_or_free(id: int) -> int {
         return 1
     }
     let fx = nodes.anim[id].exit_fx
-    if fx == 0 || anim.anim_reduced() != 0 || anim.anim_booted == 0 || nodes.anim[id].exit_ms <= 0 {
+    if fx == 0 || arena.anim_reduced() != 0 || arena.anim_booted == 0 || nodes.anim[id].exit_ms <= 0 {
         free_subtree(id)
         return 0
     }
@@ -791,7 +801,7 @@ fn exit_start(id: int, hide: int, save: []int) {
         anim.anim_scale(id, nodes.anim[id].exit_arg, ms, anim.ease_exit())
     }
     push(arena.exit_nodes, id)
-    push(exit_until, anim.now_ms + ms)
+    push(exit_until, arena.now_ms + ms)
     push(exit_hide, hide)
     push(exit_save, save)
     if parent > 0 {
@@ -846,8 +856,8 @@ fn exit_or_hide(id: int) -> int {
         return 1
     }
     if nodes.anim[id].exit_fx == 0 ||
-        anim.anim_reduced() != 0 ||
-        anim.anim_booted == 0 ||
+        arena.anim_reduced() != 0 ||
+        arena.anim_booted == 0 ||
         nodes.anim[id].exit_ms <= 0 {
         return 0
     }
@@ -910,7 +920,7 @@ fn exit_tick() {
         if id > 0 && id < nodes.tree.len && nodes.tree[id].exiting != 0 {
             // `exit_until` runs on the frame clock; the fade's own track can
             // be behind it (`FIRST_STEP_MS`), so it has the last word.
-            if anim.now_ms < exit_until[i] || anim.anim_find(id, APROP.OpacityAmt) >= 0 {
+            if arena.now_ms < exit_until[i] || anim.anim_find(id, APROP.OpacityAmt) >= 0 {
                 push(keep_n, id)
                 push(keep_t, exit_until[i])
                 push(keep_h, exit_hide[i])
