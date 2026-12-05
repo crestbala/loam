@@ -189,9 +189,14 @@ rather than discovering later:
 
 ### 1.10 Platform reach
 
-Native GUI is macOS plus an X11 Linux host. No Windows. iOS device signing is out
-of scope. That's fine for now; it should be written down as a scope decision, not
-discovered by a contributor.
+Native GUI is macOS (Cocoa), an X11 Linux host, and a Win32 Windows host. Each
+desktop host paints fills and text only, with no native widgets. Media playback is
+wired on macOS and iOS only; the Linux and Windows hosts leave the media hooks unset.
+The Windows host cross-compiles for x86_64 Windows, and CI builds and links a Zeus
+GUI app there. No window has been opened or painted on a Windows machine yet, so its
+window, paint and input paths are not yet exercised. iOS device signing is out of
+scope. That's a scope decision, written down here so a contributor doesn't have to
+discover it.
 
 ---
 
