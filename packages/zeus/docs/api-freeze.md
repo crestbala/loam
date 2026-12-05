@@ -1217,3 +1217,13 @@ were `zeus.*` before.
 - `Float.clip`
 - `Float.passthrough`
 
+## Removed (accepted 2026-12-05)
+
+These names were removed from the surface, with no wrapper kept. Four were
+Phase 3 counters for the retained draw-op path, which no longer exists:
+`zeus.paint_patch_frames`, `zeus.paint_splice_frames`,
+`zeus.paint_floaters_reused` and `zeus.paint_patch_runs`. Six were internal
+helpers of the accessibility mirror that the list picked up by accident:
+`zeus.a11y_build`, `zeus.a11y_control`, `zeus.a11y_num`, `zeus.a11y_push`,
+`zeus.a11y_redundant` and `zeus.a11y_state_bits`. `zeus.paint_full_frames` now
+counts every dirty frame. The hosts still use `zeus.engine_a11y_*`.

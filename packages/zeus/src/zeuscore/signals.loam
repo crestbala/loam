@@ -926,3 +926,8 @@ fn store_sig_paint(id: int, value: int) {
 }
 
 let mut in_anim_tick: int = 0
+
+/** *The node whose effect is running now (0 outside any effect). */
+fn effect_node_now() -> int {
+    return track.current_node()
+}
