@@ -24,7 +24,7 @@ void zeus_js_frame(const int32_t *head);
    writes it in place through this pointer (NULL when empty). Nothing is
    handed over, so nothing is dropped here. */
 extern loam_vec loam_metrics_font_buf;
-extern loam_vec loam_zeus_a11y_sync_buf;
+extern loam_vec loam_a11y_sync_buf;
 extern loam_vec loam_zeus_cursor_sync_buf;
 extern loam_vec loam_zeus_state_snap_buf;
 extern loam_vec loam_zeus_host_text_buf;
@@ -163,7 +163,7 @@ const char *zeus_cursor_sync(void) {
 
 __attribute__((export_name("zeus_a11y_sync")))
 const char *zeus_a11y_sync(int32_t force) {
-    return buf_ptr(loam_zeus_engine_a11y_sync(force), &loam_zeus_a11y_sync_buf);
+    return buf_ptr(loam_zeus_engine_a11y_sync(force), &loam_a11y_sync_buf);
 }
 
 __attribute__((export_name("zeus_a11y_activate")))
