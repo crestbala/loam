@@ -5675,14 +5675,14 @@ fn emit_c() {
         if SHARD {
             w("extern {{ro}}")
             if tls != 0 {
-                w("\n#ifdef _WIN32\n__declspec(thread) \n#else\n_Thread_local \n#endif\n")
+                w("\n#ifdef _WIN32\n__thread \n#else\n_Thread_local \n#endif\n")
             }
             var_decl(ast.NODES[gv].ty, typecheck.GVARS[i].cname)
             w(";\n#ifdef LOAM_SHARD_DEFS\n")
         }
         w(ro)
         if tls != 0 {
-            w("#ifdef _WIN32\n__declspec(thread)\n#else\n_Thread_local\n#endif\n")
+            w("#ifdef _WIN32\n__thread\n#else\n_Thread_local\n#endif\n")
         }
         var_decl(ast.NODES[gv].ty, typecheck.GVARS[i].cname)
         if ir.static_data(init) {
