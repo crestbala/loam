@@ -50,6 +50,26 @@ The web host also implements `zeus:analytics` (`track_start`, `track_send`,
 `track_opt_out`, `track_opted_out`). Other hosts need nothing: those calls do
 nothing there.
 
+## The core alone (zcore)
+
+A program that imports only `zeus:zeuscore/zcore` (or the core modules under
+`zeuscore/`) and not `zeus` links the platform seam, `hosts/common/zeus_host.c`,
+and nothing from the engine (`zeus_engine.c` is linked only for a Zeus program).
+It declares a tree and reads the render commands:
+
+| Call | What it does |
+|---|---|
+| `zcore.begin(w, h)` | the window size and the root box (once per program) |
+| `zcore.box(parent, dir, gap, pad, fill)` | a box: 0 row or 1 column, gap, padding, fill (0xRRGGBB) |
+| `zcore.text(parent, s, rgb, size)` | a text node |
+| `zcore.frame()` | lays the tree out and paints it into the command list |
+| `zcore.command_count()`, `zcore.command(i)` | the render commands, in paint order (`Draw`: kind, x, y, w, h, rgb, text slot) |
+
+The seam supplies what the core asks of the platform: text measure, insets and
+the clock. It has no window, so a core-only program draws nothing to a screen.
+A window still needs a Zeus host (the sections above). A host that paints a
+core-only tree is future work, tracked in `refactor-plan.md` (Phase 5).
+
 ## The hosts in this repo
 
 | Host | Files |

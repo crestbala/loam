@@ -1,0 +1,83 @@
+// zcore — the layout and paint core as a library, with no zeus import. A program
+// declares a tree of boxes and labels, lays it out, and reads the render commands:
+//
+//   let root = zcore.begin(320, 200)
+//   let card = zcore.box(root, 1, 8, 12, 0xf5f5f5)
+//   zcore.text(card, "hello", 0x202020, 14)
+//   zcore.frame()
+//   let n = zcore.command_count()
+//
+// Hooks: the host supplies text measure, safe-area insets and the clock through
+// the platform seam (`platform.loam`). Nothing above the core is imported: no
+// extra, no event layer, no widget kinds.
+//
+// One tree per program: call `begin` once. Colours are 0xRRGGBB. `dir` is 0 for
+// a row and 1 for a column. `gap` and `pad` are in dp.
+
+import "arena.loam"
+import "nodes.loam"
+import "layout.loam"
+import "scene.loam"
+import "ops.loam"
+
+/** *Start the tree: a `width` by `height` window and its root box. Returns the root. */
+fn begin(width: int, height: int) -> int {
+    arena.ensure()
+    arena.win_w = width
+    arena.win_h = height
+    let root = arena.alloc_node(1)
+    arena.root_id = root
+    arena.mark_tree()
+    return root
+}
+
+/** *A box under `parent`: its direction, the gap between its children, its padding */
+/** *on every side, and its fill (0xRRGGBB). Returns the new node. */
+fn box(parent: int, dir: int, gap: int, pad: int, fill: int) -> int {
+    let id = arena.alloc_node(1)
+    nodes.lay[id].dir = u8(dir)
+    nodes.lay[id].gap = u16(gap)
+    nodes.lay[id].pad_t = u16(pad)
+    nodes.lay[id].pad_r = u16(pad)
+    nodes.lay[id].pad_b = u16(pad)
+    nodes.lay[id].pad_l = u16(pad)
+    nodes.look[id].bg = fill
+    attach(parent, id)
+    return id
+}
+
+/** *A label under `parent`: its text, its colour (0xRRGGBB) and its font size. */
+fn text(parent: int, s: string, rgb: int, size: int) -> int {
+    let id = arena.alloc_node(3)
+    nodes.look[id].own_paint = 2
+    nodes.look[id].text = s
+    nodes.look[id].fg = rgb
+    nodes.look[id].font = u16(size)
+    attach(parent, id)
+    return id
+}
+
+/** *Lay the tree out in the window and paint it. The render commands are then in */
+/** *`command_count` / `command`. */
+fn frame() {
+    arena.mark_layout()
+    layout.layout(arena.win_w, arena.win_h)
+    scene.paint()
+}
+
+/** *The number of render commands the last `frame` recorded. */
+fn command_count() -> int {
+    return ops.draws.len
+}
+
+/** *Render command `i`, in paint order: a fill, a border, a text, an image. */
+fn command(i: int) -> Draw {
+    return ops.draws[i]
+}
+
+/** *Add `child` as the last child of `parent`, and mark the tree changed. */
+fn attach(parent: int, child: int) {
+    nodes.tree[child].parent = parent
+    push(nodes.tree[parent].kids, child)
+    arena.mark_tree_at(parent)
+}

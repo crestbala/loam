@@ -1,0 +1,44 @@
+// zcore: a tree declared and painted without importing zeus. The render commands
+// read back carry the boxes that layout computed: the card's fill sits where its
+// node box is, and the label's text is in the text table.
+import "std:fmt"
+import "std:sys"
+import "zeus:zeuscore/zcore"
+import "zeus:zeuscore/nodes"
+import "zeus:zeuscore/ops"
+
+fn must(ok: bool, what: string) {
+    if ok {
+        return
+    }
+    fmt.println("FAIL", what)
+    sys.exit(1)
+}
+
+fn main() {
+    let root = zcore.begin(200, 100)
+    let card = zcore.box(root, 1, 4, 10, 0xffffff)
+    zcore.text(card, "hi", 0x000000, 14)
+    zcore.frame()
+
+    let n = zcore.command_count()
+    must(n >= 2, "the card and its label paint ({{n}} commands)")
+    let mut card_fills = 0
+    let mut hi_text = 0
+    for i in 0..n {
+        let d = zcore.command(i)
+        if d.kind == 0 && d.rgb == 0xffffff {
+            card_fills = card_fills + 1
+            must(d.x == nodes.box[card].x && d.y == nodes.box[card].y, "the card fills its box origin")
+            must(d.w == nodes.box[card].w && d.h == nodes.box[card].h, "the card fills its box size")
+        }
+        if d.kind == 2 && ops.texts[d.text] == "hi" {
+            hi_text = hi_text + 1
+            must(d.y >= nodes.box[card].y, "the label sits inside the card")
+        }
+    }
+    must(card_fills == 1, "one card fill ({{card_fills}})")
+    must(hi_text == 1, "one label 'hi' ({{hi_text}})")
+    must(nodes.box[card].w > 0, "layout gave the card a width")
+    fmt.println("zcore ok")
+}
