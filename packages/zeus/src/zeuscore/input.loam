@@ -2,8 +2,6 @@ import "arena.loam"
 import "nodes.loam"
 import "logs.loam"
 import "platform.loam"
-import "runtime.loam"
-import "std:unicode"
 
 struct Click {
     signal_id: int,
@@ -265,52 +263,4 @@ fn cursor_node() -> int {
         }
     }
     return -1
-}
-
-/** *Move the caret one extended grapheme cluster. `dir` < 0 = left, > 0 = */
-/** *right. Boundaries come from `std:unicode`, so a Tamil akshara or an emoji */
-/** *ZWJ sequence moves as one unit instead of one code point (`docs/loam_zeus_v2.md` */
-/** *§1.4, Phase 13). */
-fn edit_move_grapheme(slot: int, dir: int, extend: int) -> int {
-    if !runtime.edit_ok(slot) {
-        return 1
-    }
-    let caret = runtime.edit_caret(slot)
-    let mut pos = caret
-    if dir < 0 {
-        pos = unicode.prev_grapheme(runtime.edit_texts[slot], caret)
-    } else {
-        pos = unicode.next_grapheme(runtime.edit_texts[slot], caret)
-    }
-    runtime.edit_set_caret(slot, pos)
-    if extend == 0 {
-        runtime.edit_set_anchor(slot, pos)
-    }
-    return 1
-}
-
-/** *Backspace one grapheme cluster, or the current selection. */
-fn edit_back_grapheme(slot: int) -> int {
-    let caret = runtime.edit_caret(slot)
-    if runtime.edit_anchor(slot) != caret {
-        return runtime.edit_back(slot)
-    }
-    if caret <= 0 || !runtime.edit_ok(slot) {
-        return 0
-    }
-    runtime.edit_set_anchor(slot, unicode.prev_grapheme(runtime.edit_texts[slot], caret))
-    return runtime.edit_back(slot)
-}
-
-/** *Delete forward one grapheme cluster, or the current selection. */
-fn edit_del_grapheme(slot: int) -> int {
-    let caret = runtime.edit_caret(slot)
-    if runtime.edit_anchor(slot) != caret {
-        return runtime.edit_del(slot)
-    }
-    if !runtime.edit_ok(slot) || caret >= runtime.edit_texts[slot].len {
-        return 0
-    }
-    runtime.edit_set_anchor(slot, unicode.next_grapheme(runtime.edit_texts[slot], caret))
-    return runtime.edit_del(slot)
 }

@@ -17,7 +17,6 @@ import "platform.loam"
 
 import "runtime.loam"
 
-import "track.loam"
 
 import "std:fmt"
 
@@ -924,11 +923,6 @@ fn node_cap_get() -> int {
 
 fn node_overflow_get() -> int {
     return node_overflow
-}
-
-/** *The node whose effect is running now (0 outside any effect). */
-fn effect_node_now() -> int {
-    return track.current_node()
 }
 
 // --- elevation --------------------------------------------------------------
