@@ -2183,6 +2183,23 @@ fn ig_wasm_smoke() {
     }
 }
 
+/** *A core-only program (`zeuscore`, no `zeus` import) builds for the web and */
+/** *paints one frame: the card fill and both labels reach the frame buffer. */
+fn ig_zcore_web() {
+    mark("zcore web")
+    let cache = tmpf("shard_zcore_web")
+    let denodir = tmpf("deno_zcore_web")
+    let wasm = tmpf("zcore_hello.wasm")
+    let bl = tmpf("zcore_web_build.log")
+    let rl = tmpf("zcore_web.log")
+    let good = sh("LOAM_DEV=1 LOAM_SHARD={{shq(cache)}} {{shq(LOAMC)}} --target=wasm32 examples/zcore-hello/app.loam -o {{shq(wasm)}} > {{shq(bl)}} 2>&1") && sh("DENO_DIR={{shq(denodir)}} deno run -A packages/loam/tests/wasm_smoke/zcore_web.ts {{shq(wasm)}} > {{shq(rl)}} 2>&1") && sh("grep -q 'zcore web ok' {{shq(rl)}}")
+    if good {
+        ok("zcore web (a core-only program paints its frame in the web host)")
+    } else {
+        bad2("zcore web", rl, bl)
+    }
+}
+
 fn ig_wasm_trap() {
     mark("wasm trap")
     let cache = tmpf("shard_wasm_trap")
@@ -3332,6 +3349,8 @@ fn stanza_dispatch(name: &string) -> bool {
         ig_one_surface()
     } else if name == "core_extra_free" {
         ig_core_extra_free()
+    } else if name == "zcore_web" {
+        ig_zcore_web()
     } else if name == "arena_lint" {
         ig_arena_lint()
     } else if name == "design_lint" {
@@ -3405,6 +3424,7 @@ fn stanza_names() -> []string {
     push(v, "one_surface")
     push(v, "arena_lint")
     push(v, "core_extra_free")
+    push(v, "zcore_web")
     push(v, "design_lint")
     push(v, "api_freeze")
     push(v, "host_contract")
@@ -3481,7 +3501,7 @@ fn pool_stanzas(names: []string, limit_s: int) -> int {
 /** *app. The wasm module's entry points, the server/client split, and the */
 /** *language server all sit next to the compiler. */
 fn host_stanzas() -> []string {
-    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "core_extra_free", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
+    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "core_extra_free", "zcore_web", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
 }
 
 /** *How long one stanza may run before its pool kills it. `selfhost_seed` */
