@@ -107,7 +107,7 @@ fn CountCard(count: Signal<int>, open: Signal<bool>) -> Node {
                 "-1",
                 look = zeus.Look.Ghost,
                 size = zeus.Size.Md,
-                on_click = fn() => count.set(count.get() - 1),
+                on_click = fn() -> count.set(count.get() - 1),
             )
             // Fixed-width slot: digits may change, but the buttons beside the
             // value never slide left or right.
@@ -122,7 +122,7 @@ fn CountCard(count: Signal<int>, open: Signal<bool>) -> Node {
                 "+1",
                 look = zeus.Look.Solid,
                 size = zeus.Size.Md,
-                on_click = fn() => count.set(count.get() + 1),
+                on_click = fn() -> count.set(count.get() + 1),
             )
         }
         Bar(count)
@@ -131,7 +131,7 @@ fn CountCard(count: Signal<int>, open: Signal<bool>) -> Node {
             "Open Dialog",
             look = zeus.Look.Solid,
             size = zeus.Size.Md,
-            on_click = fn() => open.set(true),
+            on_click = fn() -> open.set(true),
         )
     }
 }
@@ -151,13 +151,13 @@ fn Load(load: Signal<int>) -> Node {
             "+10",
             look = zeus.Look.Soft,
             size = zeus.Size.Md,
-            on_click = fn() => load.set(clamp(load.get() + 10)),
+            on_click = fn() -> load.set(clamp(load.get() + 10)),
         )
         zui.Button(
             "-10",
             look = zeus.Look.Soft,
             size = zeus.Size.Md,
-            on_click = fn() => load.set(clamp(load.get() - 10)),
+            on_click = fn() -> load.set(clamp(load.get() - 10)),
         )
     }
 }
@@ -201,10 +201,10 @@ fn FeedCard(feed: Signal<[]string>) -> Node {
     let list_id = zeus.signal(0)
     return zui.Card() {
         zui.Title("Feed")
-        zui.Note("{{feed.get().len}} windowed rows. Only the visible window is mounted.")
+        zui.Note("{{feed.get().length}} windowed rows. Only the visible window is mounted.")
         zui.Row(Space.Sm) {
             zui.Button("Append", look = zeus.Look.Soft, size = zeus.Size.Md, on_click = fn() {
-                let n = feed.get().len
+                let n = feed.get().length
                 zui.push_item(feed, "msg {{n}}  appended")
             })
             zui.Button("Insert", look = zeus.Look.Soft, size = zeus.Size.Md, on_click = fn() {
@@ -257,7 +257,7 @@ fn Dialog(open: Signal<bool>) -> Node {
         } else {
             Display.None
         }),
-        on_click = fn() => open.set(false),
+        on_click = fn() -> open.set(false),
     ) {
         zeus.Box(
             style = Style(
@@ -279,21 +279,21 @@ fn Dialog(open: Signal<bool>) -> Node {
                     "Close",
                     look = zeus.Look.Ghost,
                     size = zeus.Size.Md,
-                    on_click = fn() => open.set(false),
+                    on_click = fn() -> open.set(false),
                 )
                 zui.Button(
                     "Save",
                     look = zeus.Look.Solid,
                     size = zeus.Size.Md,
-                    on_click = fn() => open.set(false),
+                    on_click = fn() -> open.set(false),
                 )
             }
         }
     }
 }
 
-/** *Page built once from RPC results. `chip` is the host label */
-/** *(Canvas2D / iOS / macOS / Android). Call from `zeus.App`. */
+// Page built once from RPC results. `chip` is the host label
+// (Canvas2D / iOS / macOS / Android). Call from `zeus.App`.
 fn Screen(
     title: &string,
     chip: &string,

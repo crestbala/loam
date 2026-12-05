@@ -34,36 +34,36 @@ let mut sig_head: []int = []int {}
 let mut sig_tail: []int = []int {}
 let mut eff_head: []int = []int {}
 let mut eff_tail: []int = []int {}
-/** *Live edges (diagnostics). */
+// Live edges (diagnostics).
 let mut edge_count: int = 0
 
 fn sig_lists(signal_id: int) {
-    while sig_head.len <= signal_id {
+    while sig_head.length <= signal_id {
         push(sig_head, -1)
         push(sig_tail, -1)
     }
 }
 
 fn eff_lists(effect_id: int) {
-    while eff_head.len <= effect_id {
+    while eff_head.length <= effect_id {
         push(eff_head, -1)
         push(eff_tail, -1)
     }
 }
 
-/** *Record edge `signal_id -> effect_id` at the tail of both lists. */
+// Record edge `signal_id -> effect_id` at the tail of both lists.
 fn edge_add(signal_id: int, effect_id: int, gen: int) {
     sig_lists(signal_id)
     eff_lists(effect_id)
     let mut e = 0
-    if e_free.len > 0 {
-        e = e_free[e_free.len - 1]
+    if e_free.length > 0 {
+        e = e_free[e_free.length - 1]
         pop(e_free)
         e_sig[e] = signal_id
         e_eff[e] = effect_id
         e_gen[e] = gen
     } else {
-        e = e_sig.len
+        e = e_sig.length
         push(e_sig, signal_id)
         push(e_eff, effect_id)
         push(e_gen, gen)
@@ -91,7 +91,7 @@ fn edge_add(signal_id: int, effect_id: int, gen: int) {
     edge_count = edge_count + 1
 }
 
-/** *Unlink edge `e` from both lists and free it. */
+// Unlink edge `e` from both lists and free it.
 fn edge_drop(e: int) {
     let sg = e_sig[e]
     let ef = e_eff[e]
@@ -121,11 +121,11 @@ fn edge_drop(e: int) {
     edge_count = edge_count - 1
 }
 
-/** *The effects that read `signal_id`, in edge order (each once: a read is */
-/** *deduped per effect when it is recorded). */
+// The effects that read `signal_id`, in edge order (each once: a read is
+// deduped per effect when it is recorded).
 fn readers_of(signal_id: int) -> []int {
     let mut out = []int {}
-    if signal_id <= 0 || signal_id >= sig_head.len {
+    if signal_id <= 0 || signal_id >= sig_head.length {
         return out
     }
     let mut e = sig_head[signal_id]
@@ -144,14 +144,14 @@ fn view_read_add(signal_id: int) {
     if signal_id <= 0 {
         return
     }
-    while view_reads.len <= signal_id {
+    while view_reads.length <= signal_id {
         push(view_reads, 0)
     }
     view_reads[signal_id] = 1
 }
 
 fn view_read(signal_id: int) -> bool {
-    return signal_id > 0 && signal_id < view_reads.len && view_reads[signal_id] != 0
+    return signal_id > 0 && signal_id < view_reads.length && view_reads[signal_id] != 0
 }
 
 let mut ready: int = 0
@@ -184,9 +184,9 @@ let mut pending: []int = []int {}
 /* Per-effect cleanup handler (an interned fn id, 0 = none), run before the
    effect re-runs and when its dependency edges are dropped. */
 let mut cleanup_fn: []int = []int {}
-/** *The computation whose body allocated this effect (0 at the top level). A */
-/** *`scope` re-run disposes its children first, so a nested computation never */
-/** *outlives the run that created it. */
+// The computation whose body allocated this effect (0 at the top level). A
+// `scope` re-run disposes its children first, so a nested computation never
+// outlives the run that created it.
 let mut parent_eid: []int = []int {}
 /* `kids_n[e]` = rows whose `parent_eid` is `e`, so `dispose_children` skips
    the table scan for a computation that created none (nearly all of them). */
@@ -196,32 +196,32 @@ fn kid_add(p: int) {
     if p <= 0 {
         return
     }
-    while kids_n.len <= p {
+    while kids_n.length <= p {
         push(kids_n, 0)
     }
     kids_n[p] = kids_n[p] + 1
 }
 
 fn kid_sub(p: int) {
-    if p > 0 && p < kids_n.len && kids_n[p] > 0 {
+    if p > 0 && p < kids_n.length && kids_n[p] > 0 {
         kids_n[p] = kids_n[p] - 1
     }
 }
 
-/** *Rebuild `kids_n` from `parent_eid` (after a compaction moved rows). */
+// Rebuild `kids_n` from `parent_eid` (after a compaction moved rows).
 fn kids_recount() {
-    for i in 0..kids_n.len {
+    for i in 0..kids_n.length {
         kids_n[i] = 0
     }
-    let n = parent_eid.len
+    let n = parent_eid.length
     for i in 1..n {
         kid_add(parent_eid[i])
     }
 }
-/** *1 for an effect created by `scope`: re-running it disposes its children. */
+// 1 for an effect created by `scope`: re-running it disposes its children.
 let mut is_scope: []int = []int {}
-/** *Rows disposed by a scope re-run, reused by `alloc`, so a scope that re-runs on */
-/** *every change does not grow the effect table. */
+// Rows disposed by a scope re-run, reused by `alloc`, so a scope that re-runs on
+// every change does not grow the effect table.
 let mut eid_free: []int = []int {}
 /* Node reports (`arena.note_prop_write`) so far. `run` compares it across a
    body to find effect runs that reported nothing: `silent_of[e]` counts them
@@ -241,19 +241,19 @@ let mut memo_state: []int = []int {}
    recompute's `set`) appends instead of recursing. */
 let mut flushing: int = 0
 
-/** *Set by the arena: called when a `scope` re-runs, so the arena can free the */
-/** *signals and interned handlers that scope's body created. A hook rather than a */
-/** *call, because the arena depends on `track` and not the other way round. */
+// Set by the arena: called when a `scope` re-runs, so the arena can free the
+// signals and interned handlers that scope's body created. A hook rather than a
+// call, because the arena depends on `track` and not the other way round.
 let mut scope_disposer: fn(int) = fn(eid: int) {}
 
 fn set_scope_disposer(f: fn(int)) {
     scope_disposer = f
 }
 
-/** *How an effect body is invoked: `(fn id, owner node) -> panic message`. The */
-/** *default just calls it; `arena` installs one that runs bodies owned by a node */
-/** *under a `Boundary` behind a trap arm, so a trapping effect swaps that */
-/** *boundary to its fallback instead of aborting. */
+// How an effect body is invoked: `(fn id, owner node) -> panic message`. The
+// default just calls it; `arena` installs one that runs bodies owned by a node
+// under a `Boundary` behind a trap arm, so a trapping effect swaps that
+// boundary to its fallback instead of aborting.
 let mut guard_hook: fn(int, int) -> string = fn(fid: int, node: int) -> string {
     runtime.invoke_fn(fid)
     return ""
@@ -263,16 +263,16 @@ fn set_guard_hook(f: fn(int, int) -> string) {
     guard_hook = f
 }
 
-/** *Called with a memo's output signal when the memo goes stale. `arena` queues */
-/** *the push hosts bound to it (an `Each` over a `computed`), which pull it. */
+// Called with a memo's output signal when the memo goes stale. `arena` queues
+// the push hosts bound to it (an `Each` over a `computed`), which pull it.
 let mut memo_stale_hook: fn(int) = fn(sid: int) {}
 
 fn set_memo_stale_hook(f: fn(int)) {
     memo_stale_hook = f
 }
 
-/** *The tracker's own stacks, as a trap must find them again: a trap unwinds */
-/** *past whatever nested runs, `untrack`s and batches the body had opened. */
+// The tracker's own stacks, as a trap must find them again: a trap unwinds
+// past whatever nested runs, `untrack`s and batches the body had opened.
 struct TrackMark {
     stack: int,
     mute: int,
@@ -281,16 +281,16 @@ struct TrackMark {
 }
 
 fn mark() -> TrackMark {
-    return TrackMark { stack: stack.len, mute: mute, batch: batch_depth, flushing: flushing }
+    return TrackMark { stack: stack.length, mute: mute, batch: batch_depth, flushing: flushing }
 }
 
-/** *The state every host entry point starts from: nothing running. */
+// The state every host entry point starts from: nothing running.
 fn mark_zero() -> TrackMark {
     return TrackMark { stack: 0, mute: 0, batch: 0, flushing: 0 }
 }
 
 fn unwind(m: TrackMark) {
-    while stack.len > m.stack {
+    while stack.length > m.stack {
         pop(stack)
     }
     mute = m.mute
@@ -298,8 +298,8 @@ fn unwind(m: TrackMark) {
     flushing = m.flushing
 }
 
-/** *Invoke effect `effect_id`'s body through the guard (`guard_hook` restores */
-/** *the tracker itself when the body traps). */
+// Invoke effect `effect_id`'s body through the guard (`guard_hook` restores
+// the tracker itself when the body traps).
 fn invoke_body(effect_id: int) {
     guard_hook(fn_ids[effect_id], node_ids[effect_id])
 }
@@ -362,24 +362,24 @@ fn reset() {
 let mut alloc_log: []int = []int {}
 let mut log_on: int = 0
 
-/** *Start logging allocations; returns the log position to read from. */
+// Start logging allocations; returns the log position to read from.
 fn log_begin() -> int {
     log_on = log_on + 1
-    return alloc_log.len
+    return alloc_log.length
 }
 
-/** *Stop the frame that began at `start`: rebind every effect it allocated */
-/** *that is bound to `from` onto `to`, then drop its part of the log. */
+// Stop the frame that began at `start`: rebind every effect it allocated
+// that is bound to `from` onto `to`, then drop its part of the log.
 fn log_end(start: int, from: int, to: int) {
     let mut i = start
-    while i < alloc_log.len {
+    while i < alloc_log.length {
         let e = alloc_log[i]
-        if e > 0 && e < node_ids.len && fn_ids[e] != 0 && node_ids[e] == from {
+        if e > 0 && e < node_ids.length && fn_ids[e] != 0 && node_ids[e] == from {
             node_ids[e] = to
         }
         i = i + 1
     }
-    while alloc_log.len > start {
+    while alloc_log.length > start {
         pop(alloc_log)
     }
     if log_on > 0 {
@@ -390,9 +390,9 @@ fn log_end(start: int, from: int, to: int) {
 fn alloc(fn_id: int, node_id: int) -> int {
     boot()
     let mut idx = 0
-    if eid_free.len > 0 {
+    if eid_free.length > 0 {
         // Reuse a row a scope re-run disposed.
-        idx = eid_free[eid_free.len - 1]
+        idx = eid_free[eid_free.length - 1]
         pop(eid_free)
         fn_ids[idx] = fn_id
         node_ids[idx] = node_id
@@ -412,7 +412,7 @@ fn alloc(fn_id: int, node_id: int) -> int {
         push(memo_out, 0)
         push(memo_state, 0)
         push(silent_of, 0)
-        idx = fn_ids.len - 1
+        idx = fn_ids.length - 1
     }
     // Parent is the computation whose body is running, if any.
     kid_sub(parent_eid[idx])
@@ -424,7 +424,7 @@ fn alloc(fn_id: int, node_id: int) -> int {
     return idx
 }
 
-/** *`alloc` for a scope: re-running it disposes the computations it created. */
+// `alloc` for a scope: re-running it disposes the computations it created.
 fn alloc_scope(fn_id: int, node_id: int) -> int {
     let idx = alloc(fn_id, node_id)
     if idx > 0 {
@@ -433,21 +433,21 @@ fn alloc_scope(fn_id: int, node_id: int) -> int {
     return idx
 }
 
-/** *`alloc` for a memo (`computed<T>`): an effect whose body computes a value */
-/** *into an output signal. A memo is never run by a notify — it is marked dirty */
-/** *and its readers pull it. `mark_memo` binds it to the signal it feeds. */
+// `alloc` for a memo (`computed<T>`): an effect whose body computes a value
+// into an output signal. A memo is never run by a notify — it is marked dirty
+// and its readers pull it. `mark_memo` binds it to the signal it feeds.
 fn alloc_memo(fn_id: int, node_id: int) -> int {
     return alloc(fn_id, node_id)
 }
 
-/** *Declare `effect_id` the producer of `signal_id` and mark it a memo. `pull` */
-/** *uses `produced_by` to find the memo behind a signal; `step` uses `memo_out` */
-/** *to walk from a stale memo to its readers. */
+// Declare `effect_id` the producer of `signal_id` and mark it a memo. `pull`
+// uses `produced_by` to find the memo behind a signal; `step` uses `memo_out`
+// to walk from a stale memo to its readers.
 fn mark_memo(signal_id: int, effect_id: int) {
     if effect_id <= 0 {
         return
     }
-    if effect_id >= memo_out.len {
+    if effect_id >= memo_out.length {
         return
     }
     mark_produced(signal_id, effect_id)
@@ -456,16 +456,16 @@ fn mark_memo(signal_id: int, effect_id: int) {
 }
 
 fn current_eid() -> int {
-    if stack.len == 0 {
+    if stack.length == 0 {
         return 0
     }
-    return stack[stack.len - 1]
+    return stack[stack.length - 1]
 }
 
-/** *The node that owns the running effect (0 outside any effect). */
+// The node that owns the running effect (0 outside any effect).
 fn current_node() -> int {
     let e = current_eid()
-    if e <= 0 || e >= node_ids.len {
+    if e <= 0 || e >= node_ids.length {
         return 0
     }
     return node_ids[e]
@@ -476,29 +476,29 @@ fn current_rank() -> int {
     if effect_id <= 0 {
         return 0
     }
-    if effect_id >= rank.len {
+    if effect_id >= rank.length {
         return 0
     }
     return rank[effect_id]
 }
 
-/** *The innermost `scope` whose body is running (0 when none). Walks the parent */
-/** *chain, because a `scope` disposes its descendants transitively: a memo created */
-/** *inside a plain `effect` inside a `scope` is still torn down by the scope. Used */
-/** *to give a `computed<T>`'s arena cells the same owner as its memo row. */
+// The innermost `scope` whose body is running (0 when none). Walks the parent
+// chain, because a `scope` disposes its descendants transitively: a memo created
+// inside a plain `effect` inside a `scope` is still torn down by the scope. Used
+// to give a `computed<T>`'s arena cells the same owner as its memo row.
 fn current_scope_eid() -> int {
     let mut e = current_eid()
     let mut guard = 0
     while e > 0 && guard < 64 {
-        if e < is_scope.len {
+        if e < is_scope.length {
             if is_scope[e] != 0 {
                 return e
             }
         }
-        if e >= parent_eid.len {
+        if e >= parent_eid.length {
             return 0
         }
-        if e >= fn_ids.len {
+        if e >= fn_ids.length {
             return 0
         }
         if fn_ids[e] == 0 {
@@ -514,7 +514,7 @@ fn set_rank(effect_id: int, r: int) {
     if effect_id <= 0 {
         return
     }
-    if effect_id >= rank.len {
+    if effect_id >= rank.length {
         return
     }
     rank[effect_id] = r
@@ -524,19 +524,19 @@ fn rank_of(effect_id: int) -> int {
     if effect_id < 0 {
         return 0
     }
-    if effect_id >= rank.len {
+    if effect_id >= rank.length {
         return 0
     }
     return rank[effect_id]
 }
 
-/** *Record that effect `effect_id` writes signal `signal_id`, so a reader of `signal_id` is */
-/** *ranked above it (see `note_read`). */
+// Record that effect `effect_id` writes signal `signal_id`, so a reader of `signal_id` is
+// ranked above it (see `note_read`).
 fn mark_produced(signal_id: int, effect_id: int) {
     if signal_id <= 0 {
         return
     }
-    while produced_by.len <= signal_id {
+    while produced_by.length <= signal_id {
         push(produced_by, 0)
     }
     produced_by[signal_id] = effect_id
@@ -553,21 +553,21 @@ fn mute_end() {
 }
 
 fn note_read(signal_id: int) {
-    if view_logging != 0 && stack.len == 0 {
+    if view_logging != 0 && stack.length == 0 {
         view_read_add(signal_id)
     }
     if mute != 0 {
         return
     }
-    if stack.len == 0 {
+    if stack.length == 0 {
         return
     }
     if signal_id <= 0 {
         return
     }
-    let effect_id = stack[stack.len - 1]
+    let effect_id = stack[stack.length - 1]
     // Dedupe against this effect's own inputs, not the whole graph.
-    if effect_id < eff_head.len {
+    if effect_id < eff_head.length {
         let mut e = eff_head[effect_id]
         while e >= 0 {
             if e_sig[e] == signal_id {
@@ -579,7 +579,7 @@ fn note_read(signal_id: int) {
     edge_add(signal_id, effect_id, sigcells.gen(signal_id))
     /* A new edge onto a signal an effect writes: read the derived value only
        after the producer has recomputed it. */
-    if signal_id < produced_by.len {
+    if signal_id < produced_by.length {
         let p = produced_by[signal_id]
         if p > 0 {
             let want = rank_of(p) + 1
@@ -590,14 +590,14 @@ fn note_read(signal_id: int) {
     }
 }
 
-/** *Run and clear `effect_id`'s cleanup handler (`on_cleanup`). Called before the */
-/** *effect re-runs and when its edges are dropped, so a subscription it opened */
-/** *is closed before the body runs again. */
+// Run and clear `effect_id`'s cleanup handler (`on_cleanup`). Called before the
+// effect re-runs and when its edges are dropped, so a subscription it opened
+// is closed before the body runs again.
 fn run_cleanup(effect_id: int) {
     if effect_id <= 0 {
         return
     }
-    if effect_id >= cleanup_fn.len {
+    if effect_id >= cleanup_fn.length {
         return
     }
     let fn_id = cleanup_fn[effect_id]
@@ -611,18 +611,18 @@ fn set_cleanup(effect_id: int, fn_id: int) {
     if effect_id <= 0 {
         return
     }
-    if effect_id >= cleanup_fn.len {
+    if effect_id >= cleanup_fn.length {
         return
     }
     cleanup_fn[effect_id] = fn_id
 }
 
-/** *Dependency edges `effect_id` recorded on its last run. 0 means it read no */
-/** *signal, so nothing can ever re-run it. */
-/** *Effects that read `signal_id`. */
+// Dependency edges `effect_id` recorded on its last run. 0 means it read no
+// signal, so nothing can ever re-run it.
+// Effects that read `signal_id`.
 fn reader_count(signal_id: int) -> int {
     let mut n = 0
-    if signal_id <= 0 || signal_id >= sig_head.len {
+    if signal_id <= 0 || signal_id >= sig_head.length {
         return 0
     }
     let mut e = sig_head[signal_id]
@@ -635,7 +635,7 @@ fn reader_count(signal_id: int) -> int {
 
 fn dep_count(effect_id: int) -> int {
     let mut n = 0
-    if effect_id <= 0 || effect_id >= eff_head.len {
+    if effect_id <= 0 || effect_id >= eff_head.length {
         return 0
     }
     let mut e = eff_head[effect_id]
@@ -646,9 +646,9 @@ fn dep_count(effect_id: int) -> int {
     return n
 }
 
-/** *Drop every input edge of `effect_id`. */
+// Drop every input edge of `effect_id`.
 fn drop_eff_edges(effect_id: int) {
-    if effect_id <= 0 || effect_id >= eff_head.len {
+    if effect_id <= 0 || effect_id >= eff_head.length {
         return
     }
     while eff_head[effect_id] >= 0 {
@@ -661,17 +661,17 @@ fn drop_eid_deps(effect_id: int) {
     drop_eff_edges(effect_id)
 }
 
-/** *Drop every dependency edge on a freed signal. A live effect must never */
-/** *re-run from a signal id that was recycled onto another value. The signal's */
-/** *producer mapping goes with it, so a recycled id cannot pull a dead memo. */
+// Drop every dependency edge on a freed signal. A live effect must never
+// re-run from a signal id that was recycled onto another value. The signal's
+// producer mapping goes with it, so a recycled id cannot pull a dead memo.
 fn drop_sig(signal_id: int) {
     if signal_id <= 0 {
         return
     }
-    if signal_id < produced_by.len {
+    if signal_id < produced_by.length {
         produced_by[signal_id] = 0
     }
-    if signal_id >= sig_head.len {
+    if signal_id >= sig_head.length {
         return
     }
     while sig_head[signal_id] >= 0 {
@@ -679,14 +679,14 @@ fn drop_sig(signal_id: int) {
     }
 }
 
-/** *Remove the effects of every torn-down node in `ids` (one batched sweep — */
-/** *per-node sweeps made refit subtree drops ~25 ms). The interned handlers */
-/** *behind the effects were recorded on the rebuild scope that created the */
-/** *node and are freed there; this only drops the dependency edges and */
-/** *compacts the tables. Effect ids are table positions, so surviving edges */
-/** *are remapped. */
+// Remove the effects of every torn-down node in `ids` (one batched sweep —
+// per-node sweeps made refit subtree drops ~25 ms). The interned handlers
+// behind the effects were recorded on the rebuild scope that created the
+// node and are freed there; this only drops the dependency edges and
+// compacts the tables. Effect ids are table positions, so surviving edges
+// are remapped.
 fn member(v: int, ids: &[]int) -> int {
-    let n = ids.len
+    let n = ids.length
     for i in 0..n {
         if ids[i] == v {
             return 1
@@ -695,10 +695,10 @@ fn member(v: int, ids: &[]int) -> int {
     return 0
 }
 
-/** *Forget effect row `last`'s list heads (its edges are gone or moved). */
+// Forget effect row `last`'s list heads (its edges are gone or moved).
 fn pop_eff_lists(last: int) {
     eff_lists(last)
-    while eff_head.len > last {
+    while eff_head.length > last {
         pop(eff_head)
         pop(eff_tail)
     }
@@ -709,17 +709,17 @@ fn pop_eff_lists(last: int) {
    batch per row. */
 let mut dead_stamp: []int = []int {}
 let mut dead_gen: int = 0
-/** *Effect-table sweeps run (`free_nodes_effects` calls that did work). A list */
-/** *reconcile shares one sweep across all its freed rows (diagnostics). */
+// Effect-table sweeps run (`free_nodes_effects` calls that did work). A list
+// reconcile shares one sweep across all its freed rows (diagnostics).
 let mut sweeps: int = 0
 
 fn free_nodes_effects(ids: &[]int) {
     boot()
-    let k = ids.len
+    let k = ids.length
     if k == 0 {
         return
     }
-    let n = node_ids.len
+    let n = node_ids.length
     if n <= 1 {
         return
     }
@@ -728,7 +728,7 @@ fn free_nodes_effects(ids: &[]int) {
     for j in 0..k {
         let v = ids[j]
         if v >= 0 {
-            while dead_stamp.len <= v {
+            while dead_stamp.length <= v {
                 push(dead_stamp, 0)
             }
             dead_stamp[v] = dead_gen
@@ -746,13 +746,13 @@ fn free_nodes_effects(ids: &[]int) {
        the tail row that filled the hole are rewritten — no per-drop table
        copies (those were ~200-260 KB per chart refit). */
     let mut i = 1
-    while i < node_ids.len {
+    while i < node_ids.length {
         // A disposed row (`fn_ids == 0`, waiting in `eid_free`) is compacted
         // too: the free list is cleared below, so a hole left behind would
         // never be reused.
         let nd = node_ids[i]
-        if (nd >= 0 && nd < dead_stamp.len && dead_stamp[nd] == dead_gen) || fn_ids[i] == 0 {
-            let last = node_ids.len - 1
+        if (nd >= 0 && nd < dead_stamp.length && dead_stamp[nd] == dead_gen) || fn_ids[i] == 0 {
+            let last = node_ids.length - 1
             if i == last {
                 // Tail row is dead: pop it after dropping its edges.
                 drop_eff_edges(i)
@@ -809,13 +809,13 @@ fn free_nodes_effects(ids: &[]int) {
         }
     }
     // Resolve every reference through the recorded moves.
-    for q in 0..parent_eid.len {
+    for q in 0..parent_eid.length {
         let v = parent_eid[q]
         if v > 0 && v < n {
             parent_eid[q] = uf_val[uf_find(uf_at[v])]
         }
     }
-    for q in 0..produced_by.len {
+    for q in 0..produced_by.length {
         let v = produced_by[q]
         if v > 0 && v < n {
             let c = uf_find(uf_at[v])
@@ -828,7 +828,7 @@ fn free_nodes_effects(ids: &[]int) {
     }
     kids_recount()
     // Compaction moved rows, so any recycled index no longer names a row.
-    while eid_free.len > 0 {
+    while eid_free.length > 0 {
         pop(eid_free)
     }
 }
@@ -843,7 +843,7 @@ let mut uf_pop: []int = []int {}
 let mut uf_at: []int = []int {}
 
 fn uf_init(n: int) {
-    while uf_par.len < n {
+    while uf_par.length < n {
         push(uf_par, 0)
         push(uf_val, 0)
         push(uf_pop, 0)
@@ -871,8 +871,8 @@ fn uf_find(c: int) -> int {
     return r
 }
 
-/** *The row in slot `from` moved to slot `to`: references naming `from` now */
-/** *name `to`, alongside those already naming `to`. */
+// The row in slot `from` moved to slot `to`: references naming `from` now
+// name `to`, alongside those already naming `to`.
 fn uf_move(from: int, to: int) {
     let cf = uf_find(uf_at[from])
     let ct = uf_find(uf_at[to])
@@ -882,14 +882,14 @@ fn uf_move(from: int, to: int) {
     uf_val[ct] = to
 }
 
-/** *Dispose `e`'s nested computations (recursively), then `e` itself: free the */
-/** *row so `alloc` can reuse it. The caller owns the removal of `e` from any */
-/** *pending list; rows are guarded by `fn_ids[e] == 0` in `run`. */
+// Dispose `e`'s nested computations (recursively), then `e` itself: free the
+// row so `alloc` can reuse it. The caller owns the removal of `e` from any
+// pending list; rows are guarded by `fn_ids[e] == 0` in `run`.
 fn dispose_eid(e: int) {
     if e <= 0 {
         return
     }
-    if e >= fn_ids.len {
+    if e >= fn_ids.length {
         return
     }
     if fn_ids[e] == 0 {
@@ -915,27 +915,27 @@ fn dispose_eid(e: int) {
     push(eid_free, e)
 }
 
-/** *High-water size of the effect table. A scope that re-runs must reuse the rows */
-/** *it disposed, so this stays flat; exposed for tests. */
+// High-water size of the effect table. A scope that re-runs must reuse the rows
+// it disposed, so this stays flat; exposed for tests.
 fn effect_rows() -> int {
     boot()
-    return fn_ids.len
+    return fn_ids.length
 }
 
-/** *Dispose every computation whose body `e` allocated. Collected first, because */
-/** *disposing rewrites the tables the scan reads. */
+// Dispose every computation whose body `e` allocated. Collected first, because
+// disposing rewrites the tables the scan reads.
 fn dispose_children(e: int) {
-    if e <= 0 || e >= kids_n.len || kids_n[e] == 0 {
+    if e <= 0 || e >= kids_n.length || kids_n[e] == 0 {
         return
     }
     let mut kids = []int {}
-    let n = parent_eid.len
+    let n = parent_eid.length
     for i in 1..n {
         if parent_eid[i] == e {
             push(kids, i)
         }
     }
-    let m = kids.len
+    let m = kids.length
     for k in 0..m {
         dispose_eid(kids[k])
     }
@@ -946,7 +946,7 @@ fn run(effect_id: int) {
     if effect_id <= 0 {
         return
     }
-    if effect_id >= fn_ids.len {
+    if effect_id >= fn_ids.length {
         return
     }
     if fn_ids[effect_id] == 0 {
@@ -972,46 +972,46 @@ fn run(effect_id: int) {
     push(stack, effect_id)
     let r0 = reports
     invoke_body(effect_id)
-    if reports == r0 && effect_id < silent_of.len {
+    if reports == r0 && effect_id < silent_of.length {
         silent_of[effect_id] = silent_of[effect_id] + 1
     }
-    if stack.len > 0 {
+    if stack.length > 0 {
         pop(stack)
     }
 }
 
 // --- lazy memos ------------------------------------------------------------
 
-/** *Invoke a memo's body: drop the edges it recorded last time (so this run */
-/** *re-discovers its inputs and their generations) and run it with itself as the */
-/** *tracking scope. */
+// Invoke a memo's body: drop the edges it recorded last time (so this run
+// re-discovers its inputs and their generations) and run it with itself as the
+// tracking scope.
 fn memo_body(effect_id: int) {
     runs = runs + 1
     drop_eid_deps(effect_id)
     push(stack, effect_id)
     invoke_body(effect_id)
-    if stack.len > 0 {
+    if stack.length > 0 {
         pop(stack)
     }
 }
 
-/** *1 when any input a scope read has moved since it read it. Values are compared */
-/** *by generation, not by identity — the runtime bumps a cell's generation only */
-/** *when its value actually changed, so this is the change gate the eager */
-/** *`computed` got for free from `set`. Inputs still being computed count as */
-/** *changed, so a cycle settles instead of silently reading a half-built value. */
+// 1 when any input a scope read has moved since it read it. Values are compared
+// by generation, not by identity — the runtime bumps a cell's generation only
+// when its value actually changed, so this is the change gate the eager
+// `computed` got for free from `set`. Inputs still being computed count as
+// changed, so a cycle settles instead of silently reading a half-built value.
 fn inputs_changed(effect_id: int) -> int {
     // 1. Collect the inputs, and bring any upstream memo up to date before
     //    comparing, so a stale generation is not mistaken for an unchanged one.
     let mut ins = []int {}
-    if effect_id > 0 && effect_id < eff_head.len {
+    if effect_id > 0 && effect_id < eff_head.length {
         let mut e = eff_head[effect_id]
         while e >= 0 {
             push(ins, e_sig[e])
             e = e_en[e]
         }
     }
-    let m = ins.len
+    let m = ins.length
     if m == 0 {
         // Nothing recorded yet: it has never run and must.
         return 1
@@ -1024,7 +1024,7 @@ fn inputs_changed(effect_id: int) -> int {
     //    then already fresh, and it must not run a second time.
     let mut changed = 0
     let mut any = 0
-    if effect_id > 0 && effect_id < eff_head.len {
+    if effect_id > 0 && effect_id < eff_head.length {
         let mut e = eff_head[effect_id]
         while e >= 0 {
             any = 1
@@ -1040,13 +1040,13 @@ fn inputs_changed(effect_id: int) -> int {
     return changed
 }
 
-/** *Recompute memo `effect_id` if its inputs moved. `force` skips the check (the */
-/** *first run of a `computed`, where there is nothing recorded to compare). */
+// Recompute memo `effect_id` if its inputs moved. `force` skips the check (the
+// first run of a `computed`, where there is nothing recorded to compare).
 fn memo_recompute(effect_id: int, force: int) {
     if effect_id <= 0 {
         return
     }
-    if effect_id >= fn_ids.len {
+    if effect_id >= fn_ids.length {
         return
     }
     if fn_ids[effect_id] == 0 {
@@ -1076,21 +1076,21 @@ fn memo_recompute(effect_id: int, force: int) {
     }
 }
 
-/** *Recompute the memo behind `signal_id` if it is stale. Called on every read */
-/** *(`get` / `peek`), so a read that happens outside a flush — an event handler, */
-/** *a `peek` inside an effect — sees a current value. */
+// Recompute the memo behind `signal_id` if it is stale. Called on every read
+// (`get` / `peek`), so a read that happens outside a flush — an event handler,
+// a `peek` inside an effect — sees a current value.
 fn pull(signal_id: int) {
     if signal_id <= 0 {
         return
     }
-    if signal_id >= produced_by.len {
+    if signal_id >= produced_by.length {
         return
     }
     let effect_id = produced_by[signal_id]
     if effect_id <= 0 {
         return
     }
-    if effect_id >= memo_out.len {
+    if effect_id >= memo_out.length {
         return
     }
     // A recycled signal id must not pull a stale memo.
@@ -1102,7 +1102,7 @@ fn pull(signal_id: int) {
 
 fn run_node(node_id: int) {
     boot()
-    let n = node_ids.len
+    let n = node_ids.length
     for i in 1..n {
         if node_ids[i] == node_id {
             run(i)
@@ -1114,8 +1114,8 @@ fn notify(signal_id: int) {
     notify_at(signal_id, 1)
 }
 
-/** *Paint-only notify: the write must not force a layout pass (scroll/drag */
-/** *positions, which an app may mirror into a signal). */
+// Paint-only notify: the write must not force a layout pass (scroll/drag
+// positions, which an app may mirror into a signal).
 fn notify_paint(signal_id: int) {
     notify_at(signal_id, 0)
 }
@@ -1128,7 +1128,7 @@ fn notify_at(signal_id: int, mark: int) {
         wrote = wrote + 1
     }
     let hit = readers_of(signal_id)
-    let h = hit.len
+    let h = hit.length
     if batch_depth > 0 {
         for i in 0..h {
             schedule(hit[i])
@@ -1142,7 +1142,7 @@ fn notify_at(signal_id: int, mark: int) {
         // only intercepts a layout prop as an animated one while that window is
         // open, so the effect that applies the prop has to run before it closes.
         let q = sorted_by_rank(hit)
-        let m = q.len
+        let m = q.length
         for i in 0..m {
             step(q[i])
         }
@@ -1154,13 +1154,13 @@ fn notify_at(signal_id: int, mark: int) {
     flush()
 }
 
-/** *Queue `effect_id` for this flush. Deduped: a signal with several edges to the */
-/** *same effect (or several paths through a memo) schedules it once. */
+// Queue `effect_id` for this flush. Deduped: a signal with several edges to the
+// same effect (or several paths through a memo) schedules it once.
 fn schedule(effect_id: int) {
     if effect_id <= 0 {
         return
     }
-    if effect_id >= fn_ids.len {
+    if effect_id >= fn_ids.length {
         return
     }
     if fn_ids[effect_id] == 0 {
@@ -1169,19 +1169,19 @@ fn schedule(effect_id: int) {
     pending_push(effect_id)
 }
 
-/** *Drain `pending` in rank order until it empties. A memo encountered here is */
-/** *not* recomputed: it is marked stale and its readers are queued, so they pull */
-/** *it when they run. A reader whose inputs turn out not to have moved is skipped, */
-/** *which is the change gate a lazy memo would otherwise lose. */
+// Drain `pending` in rank order until it empties. A memo encountered here is
+// not* recomputed: it is marked stale and its readers are queued, so they pull
+// it when they run. A reader whose inputs turn out not to have moved is skipped,
+// which is the change gate a lazy memo would otherwise lose.
 fn flush() {
     if flushing != 0 {
         return
     }
     flushing = 1
-    while pending.len > 0 {
+    while pending.length > 0 {
         let q = sorted_by_rank(pending)
         pending = []int {}
-        let m = q.len
+        let m = q.length
         for i in 0..m {
             step(q[i])
         }
@@ -1193,7 +1193,7 @@ fn step(effect_id: int) {
     if effect_id <= 0 {
         return
     }
-    if effect_id >= fn_ids.len {
+    if effect_id >= fn_ids.length {
         return
     }
     if fn_ids[effect_id] == 0 {
@@ -1216,7 +1216,7 @@ fn step(effect_id: int) {
     // to it would never hear of the change: tell the engine now.
     memo_stale_hook(out)
     let hit = readers_of(out)
-    let h = hit.len
+    let h = hit.length
     for i in 0..h {
         schedule(hit[i])
     }
@@ -1224,10 +1224,10 @@ fn step(effect_id: int) {
 
 // --- batching + ordered flush ---
 
-/** *Effects a batched write deferred, deduped. Order does not matter here — */
-/** *`sorted_by_rank` decides the run order at flush time. */
+// Effects a batched write deferred, deduped. Order does not matter here —
+// `sorted_by_rank` decides the run order at flush time.
 fn pending_push(effect_id: int) {
-    let n = pending.len
+    let n = pending.length
     for i in 0..n {
         if pending[i] == effect_id {
             return
@@ -1236,11 +1236,11 @@ fn pending_push(effect_id: int) {
     push(pending, effect_id)
 }
 
-/** *A copy of `ids` stably ordered by effect rank. Insertion sort: the dirty */
-/** *set per flush is small, and ties must keep registration order. */
+// A copy of `ids` stably ordered by effect rank. Insertion sort: the dirty
+// set per flush is small, and ties must keep registration order.
 fn sorted_by_rank(ids: &[]int) -> []int {
     let mut out = []int {}
-    let n = ids.len
+    let n = ids.length
     for i in 0..n {
         push(out, ids[i])
     }
@@ -1275,7 +1275,7 @@ fn batch_end() {
     }
 }
 
-/** *1 once if any signal was written since the last call. */
+// 1 once if any signal was written since the last call.
 fn take_wrote() -> int {
     if wrote == 0 {
         return 0
@@ -1284,10 +1284,10 @@ fn take_wrote() -> int {
     return 1
 }
 
-/** *Drop one write's `wrote` contribution. `arena.store_sig` calls this when it */
-/** *marked the exact nodes itself, so the frame does not also force a layout for */
-/** *that write. A non-int write the C seam made directly never consumes, so its */
-/** *dirt still drains. */
+// Drop one write's `wrote` contribution. `arena.store_sig` calls this when it
+// marked the exact nodes itself, so the frame does not also force a layout for
+// that write. A non-int write the C seam made directly never consumes, so its
+// dirt still drains.
 fn consume_wrote() {
     if wrote > 0 {
         wrote = wrote - 1

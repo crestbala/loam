@@ -2,8 +2,10 @@
 
 (comment) @comment
 
-; Doc comments are `/** *text */`. `/***` stays `(comment)`.
-(doc_comment) @comment.documentation
+; A doc comment is the `//` lines directly above a declaration.
+((comment) @comment.documentation
+  .
+  [(function_item) (struct_item) (enum_item) (const_item)])
 
 ; `#[proto]` / `#[test]` attributes
 (attribute
@@ -151,7 +153,6 @@
   "||"
   ".."
   "->"
-  "=>"
   "::"
   "|"
   "?"

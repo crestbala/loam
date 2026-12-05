@@ -38,7 +38,7 @@
 #![c_link("pkg-config:raylib")]
 import "std:sys"
 
-/** *raylib's `Rectangle`: what every raygui control is laid out in. */
+// raylib's `Rectangle`: what every raygui control is laid out in.
 struct Bounds {
     x: f32,
     y: f32,
@@ -46,7 +46,7 @@ struct Bounds {
     height: f32,
 }
 
-/** *raylib's `Color`. */
+// raylib's `Color`.
 struct Rgba8 {
     r: u8,
     g: u8,
@@ -133,12 +133,12 @@ fn c_gui_combo_box(bounds: Bounds, text: &string, active: &mut []i32) -> i32 {}
 #[c("GuiListView")]
 fn c_gui_list_view(bounds: Bounds, text: &string, scroll: &mut []i32, active: &mut []i32) -> i32 {}
 
-/** *A control's bounds from integer pixels. */
+// A control's bounds from integer pixels.
 fn bounds(x: int, y: int, w: int, h: int) -> Bounds {
     return Bounds { x: f32(x), y: f32(y), width: f32(w), height: f32(h) }
 }
 
-/** *raylib's `GetColor`: `0xRRGGBBAA` as a `Color`. */
+// raylib's `GetColor`: `0xRRGGBBAA` as a `Color`.
 fn rgba8(packed: int) -> Rgba8 {
     return Rgba8 {
         r: u8((packed >> 24) & 255),
@@ -150,22 +150,22 @@ fn rgba8(packed: int) -> Rgba8 {
 
 // --- window state -----------------------------------------------------------------
 
-/** *A window is open (never in headless). */
+// A window is open (never in headless).
 let mut window_open: bool = false
-/** *Frames drawn this run (the headless cap counts them). */
+// Frames drawn this run (the headless cap counts them).
 let mut frames_drawn: int = 0
-/** *1 when this run opens no window; decided by `init`. */
+// 1 when this run opens no window; decided by `init`.
 let mut headless_run: int = 0
-/** *How many frames a headless run draws; read once by `init`. */
+// How many frames a headless run draws; read once by `init`.
 let mut headless_frames: int = 3
-/** *The in/out cells the stateful controls hand raygui, reused every frame */
-/** *so an immediate-mode loop allocates nothing. */
+// The in/out cells the stateful controls hand raygui, reused every frame
+// so an immediate-mode loop allocates nothing.
 let mut flag_cell: []bool = []bool { false }
 let mut int_cell: []i32 = []i32 { 0 }
 let mut scroll_cell: []i32 = []i32 { 0 }
 let mut float_cell: []f32 = []f32 { 0.0 }
 
-/** *raylib opens a window on macOS and Linux; elsewhere a run is headless. */
+// raylib opens a window on macOS and Linux; elsewhere a run is headless.
 #[os("macos", "linux")]
 fn window_host() -> bool {
     return true
@@ -178,30 +178,30 @@ fn window_host() -> bool {
 
 fn env_on(name: &string) -> bool {
     let v = sys.env(name)
-    return v.len > 0 && v[0] == '1'
+    return v.length > 0 && v[0] == '1'
 }
 
-/** *C's `atoi`: leading space, a sign, then digits; 0 when there are none. */
+// C's `atoi`: leading space, a sign, then digits; 0 when there are none.
 fn leading_int(text: &string) -> int {
     let mut i = 0
-    while i < text.len && (text[i] == ' ' || (text[i] >= 9 && text[i] <= 13)) {
+    while i < text.length && (text[i] == ' ' || (text[i] >= 9 && text[i] <= 13)) {
         i += 1
     }
     let mut negative = false
-    if i < text.len && (text[i] == '-' || text[i] == '+') {
+    if i < text.length && (text[i] == '-' || text[i] == '+') {
         negative = text[i] == '-'
         i += 1
     }
     let mut n = 0
-    while i < text.len && text[i] >= '0' && text[i] <= '9' && n < 100000000 {
+    while i < text.length && text[i] >= '0' && text[i] <= '9' && n < 100000000 {
         n = n * 10 + int(text[i] - '0')
         i += 1
     }
     return if negative { -n } else { n }
 }
 
-/** *The headless frame cap: `RAYGUI_FRAMES`, else 3, enough for the first */
-/** *frames to lay out state. */
+// The headless frame cap: `RAYGUI_FRAMES`, else 3, enough for the first
+// frames to lay out state.
 fn frame_cap() -> int {
     let n = leading_int(sys.env("RAYGUI_FRAMES"))
     return if n > 0 { n } else { 3 }
@@ -281,29 +281,29 @@ fn c_task_info(task: u32, flavor: i32, info: &mut []i64, count: &mut []u32) -> i
 #[c("getrusage")]
 fn c_getrusage(who: i32, usage: &mut []i64) -> i32 {}
 
-/** *`TASK_VM_INFO`, and its count in `natural_t` units (372 bytes). */
+// `TASK_VM_INFO`, and its count in `natural_t` units (372 bytes).
 const TASK_VM_INFO: i32 = 22
 const TASK_VM_INFO_COUNT: u32 = 93
 
-/** *This task's port, as `mach_task_self()` (a macro over a global libc */
-/** *fills once from `task_self_trap`). Asked once: each trap adds a user */
-/** *reference to the send right. */
+// This task's port, as `mach_task_self()` (a macro over a global libc
+// fills once from `task_self_trap`). Asked once: each trap adds a user
+// reference to the send right.
 let mut task_port: u32 = 0
 
-/** *The out-buffers the probe hands the kernel, made once and reused, so a */
-/** *sample per frame allocates nothing. */
+// The out-buffers the probe hands the kernel, made once and reused, so a
+// sample per frame allocates nothing.
 let mut vm_info_cell: []i64 = []i64 {}
 let mut vm_count_cell: []u32 = []u32 { 0 }
 let mut usage_cell: []i64 = []i64 {}
 
-/** *`phys_footprint` in KB (the number Xcode's memory gauge shows): the u64 */
-/** *at byte 144 of `struct task_vm_info`. */
+// `phys_footprint` in KB (the number Xcode's memory gauge shows): the u64
+// at byte 144 of `struct task_vm_info`.
 #[os("macos")]
 fn footprint_kb() -> int {
     if task_port == 0 {
         task_port = c_task_self_trap()
     }
-    if vm_info_cell.len == 0 {
+    if vm_info_cell.length == 0 {
         vm_info_cell = buf_i64(47)
     }
     // task_info writes the count it filled back; ask for the whole struct.
@@ -314,11 +314,11 @@ fn footprint_kb() -> int {
     return int(vm_info_cell[18] / i64(1024))
 }
 
-/** *The peak resident set in KB: `ru_maxrss`, the `long` at byte 32 of */
-/** *`struct rusage` (144 bytes in glibc, 272 in musl; the buffer fits both). */
+// The peak resident set in KB: `ru_maxrss`, the `long` at byte 32 of
+// `struct rusage` (144 bytes in glibc, 272 in musl; the buffer fits both).
 #[os("linux")]
 fn footprint_kb() -> int {
-    if usage_cell.len == 0 {
+    if usage_cell.length == 0 {
         usage_cell = buf_i64(34)
     }
     if c_getrusage(0, usage_cell) != 0 {
@@ -332,7 +332,7 @@ fn footprint_kb() -> int {
     return 0
 }
 
-/** *`n` zeroed `i64` words for a C struct to be written into. */
+// `n` zeroed `i64` words for a C struct to be written into.
 fn buf_i64(n: int) -> []i64 {
     let mut words = []i64 {}
     for i in 0..n {
@@ -389,7 +389,7 @@ fn plat_button(x: int, y: int, w: int, h: int, text: &string) -> int {
     return if window_open { int(c_gui_button(bounds(x, y, w, h), text)) } else { 0 }
 }
 
-/** *Toggle button. `active` is 1/0 in, 1/0 out. */
+// Toggle button. `active` is 1/0 in, 1/0 out.
 fn plat_toggle(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -> int {
     if !window_open {
         return 0
@@ -400,7 +400,7 @@ fn plat_toggle(x: int, y: int, w: int, h: int, text: &string, active: &mut int) 
     return int(r)
 }
 
-/** *Check box. `checked` is 1/0 in, 1/0 out. */
+// Check box. `checked` is 1/0 in, 1/0 out.
 fn plat_checkbox(x: int, y: int, w: int, h: int, text: &string, checked: &mut int) -> int {
     if !window_open {
         return 0
@@ -491,7 +491,7 @@ fn plat_value_box(
     return int(r)
 }
 
-/** *Dropdown. `active` is the selected index in, the new index out (-1 = none). */
+// Dropdown. `active` is the selected index in, the new index out (-1 = none).
 fn plat_combo(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -> int {
     if !window_open {
         return 0
@@ -502,7 +502,7 @@ fn plat_combo(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -
     return int(r)
 }
 
-/** *List view. `text` items are separated by `;`. `scroll`/`active` are in/out. */
+// List view. `text` items are separated by `;`. `scroll`/`active` are in/out.
 fn plat_listview(
     x: int,
     y: int,
@@ -541,17 +541,17 @@ let BORDER_COLOR: int = 9
 let TEXT_COLOR: int = 2
 let BASE_COLOR: int = 3
 
-/** *Pack 0..255 channels into a raygui color int (`r<<24 | g<<16 | b<<8 | a`). */
+// Pack 0..255 channels into a raygui color int (`r<<24 | g<<16 | b<<8 | a`).
 fn rgba(r: int, g: int, b: int, a: int) -> int {
     return (r << 24) | (g << 16) | (b << 8) | a
 }
 
-/** *Pack 0..255 channels, opaque. */
+// Pack 0..255 channels, opaque.
 fn rgb(r: int, g: int, b: int) -> int {
     return rgba(r, g, b, 255)
 }
 
-/** *Open the window (`fps <= 0` keeps raylib's default of 60 target). */
+// Open the window (`fps <= 0` keeps raylib's default of 60 target).
 fn init(title: &string, w: int, h: int, fps: int) {
     plat_init(title, w, h, fps)
     if plat_headless() == 0 {
@@ -559,42 +559,42 @@ fn init(title: &string, w: int, h: int, fps: int) {
     }
 }
 
-/** *Headless: no window (env override or a host with no display). */
+// Headless: no window (env override or a host with no display).
 fn headless() -> int {
     return plat_headless()
 }
 
-/** *1 while the window is open; 0 once it is closed (or the headless cap hits). */
+// 1 while the window is open; 0 once it is closed (or the headless cap hits).
 fn open() -> int {
     return 1 - plat_should_close()
 }
 
-/** *Start a frame and clear to `bg` (packed as `rgb` / `rgba`). */
+// Start a frame and clear to `bg` (packed as `rgb` / `rgba`).
 fn begin(bg: int) {
     plat_begin(bg)
 }
 
-/** *End the frame (present). */
+// End the frame (present).
 fn end() {
     plat_end()
 }
 
-/** *Release the window and raylib's resources. */
+// Release the window and raylib's resources.
 fn close() {
     plat_close()
 }
 
-/** *Host process memory in KB — the number a RAM test watches. */
+// Host process memory in KB — the number a RAM test watches.
 fn ram_kb() -> int {
     return plat_ram_kb()
 }
 
-/** *Frames per second raylib reports for the last second. */
+// Frames per second raylib reports for the last second.
 fn fps() -> int {
     return plat_fps()
 }
 
-/** *Last frame's duration in milliseconds. */
+// Last frame's duration in milliseconds.
 fn frame_ms() -> int {
     return plat_frame_ms()
 }
@@ -607,48 +607,48 @@ fn screen_h() -> int {
     return plat_screen_h()
 }
 
-/** *Set one raygui style property, e.g. */
-/** *`set_style(BUTTON, DEFAULT_TEXT_SIZE, 20)`. */
+// Set one raygui style property, e.g.
+// `set_style(BUTTON, DEFAULT_TEXT_SIZE, 20)`.
 fn set_style(control: int, prop: int, value: int) {
     plat_set_style(control, prop, value)
 }
 
-/** *Text label. Returns 0 (raygui labels have no result). */
+// Text label. Returns 0 (raygui labels have no result).
 fn label(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_label(x, y, w, h, text)
 }
 
-/** *Panel background. */
+// Panel background.
 fn panel(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_panel(x, y, w, h, text)
 }
 
-/** *Group box with a titled border. */
+// Group box with a titled border.
 fn group_box(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_group_box(x, y, w, h, text)
 }
 
-/** *Separator line. */
+// Separator line.
 fn line(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_line(x, y, w, h, text)
 }
 
-/** *Push button. 1 on the frame it is clicked. */
+// Push button. 1 on the frame it is clicked.
 fn button(x: int, y: int, w: int, h: int, text: &string) -> int {
     return plat_button(x, y, w, h, text)
 }
 
-/** *Toggle button; flips `active` (1/0) when pressed. */
+// Toggle button; flips `active` (1/0) when pressed.
 fn toggle(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -> int {
     return plat_toggle(x, y, w, h, text, active)
 }
 
-/** *Check box; flips `checked` (1/0) when clicked. */
+// Check box; flips `checked` (1/0) when clicked.
 fn checkbox(x: int, y: int, w: int, h: int, text: &string, checked: &mut int) -> int {
     return plat_checkbox(x, y, w, h, text, checked)
 }
 
-/** *Draggable slider over `lo..hi`, writing `value`. */
+// Draggable slider over `lo..hi`, writing `value`.
 fn slider(
     x: int,
     y: int,
@@ -663,7 +663,7 @@ fn slider(
     return plat_slider(x, y, w, h, left, right, value, lo, hi)
 }
 
-/** *Progress bar reading `value` over `lo..hi`. */
+// Progress bar reading `value` over `lo..hi`.
 fn progress(
     x: int,
     y: int,
@@ -678,7 +678,7 @@ fn progress(
     return plat_progress(x, y, w, h, left, right, value, lo, hi)
 }
 
-/** *Spinner over `lo..hi`, writing `value`. `edit = 1` opens the text field. */
+// Spinner over `lo..hi`, writing `value`. `edit = 1` opens the text field.
 fn spinner(
     x: int,
     y: int,
@@ -693,7 +693,7 @@ fn spinner(
     return plat_spinner(x, y, w, h, text, value, lo, hi, edit)
 }
 
-/** *Numeric value box; `edit = 1` opens the text field. */
+// Numeric value box; `edit = 1` opens the text field.
 fn value_box(
     x: int,
     y: int,
@@ -708,12 +708,12 @@ fn value_box(
     return plat_value_box(x, y, w, h, text, value, lo, hi, edit)
 }
 
-/** *Dropdown; `text` items separated by `;`, `active` is the index in/out. */
+// Dropdown; `text` items separated by `;`, `active` is the index in/out.
 fn combo(x: int, y: int, w: int, h: int, text: &string, active: &mut int) -> int {
     return plat_combo(x, y, w, h, text, active)
 }
 
-/** *Scrollable list view; `text` items separated by `;`, `scroll`/`active` in/out. */
+// Scrollable list view; `text` items separated by `;`, `scroll`/`active` in/out.
 fn listview(
     x: int,
     y: int,

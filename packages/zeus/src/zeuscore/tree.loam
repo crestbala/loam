@@ -29,7 +29,7 @@ import "signals.loam"
 
 let mut chrome_sync_count: int = 0
 
-/** *Release record `slot`: free its signal or handler, then drop the record. */
+// Release record `slot`: free its signal or handler, then drop the record.
 fn rec_release(slot: int) {
     let k = arena.r_key[slot]
     let kind = signals.r_kind[slot]
@@ -44,47 +44,47 @@ fn rec_release(slot: int) {
     }
 }
 
-/** *Release what a freed `View` root owns. */
+// Release what a freed `View` root owns.
 fn own_release(id: int) {
-    if id > 0 && id < signals.owns_records.len && signals.owns_records[id] == 1 {
+    if id > 0 && id < signals.owns_records.length && signals.owns_records[id] == 1 {
         signals.owns_records[id] = 0
         release_owner(id)
     }
 }
 
-/** *Free everything recorded under `owner`: the signals and interned handlers a */
-/** *live computation scope created. Complements `track.dispose_eid`, which frees */
-/** *the scope's effect rows; a negative owner is `-effect_id`. */
+// Free everything recorded under `owner`: the signals and interned handlers a
+// live computation scope created. Complements `track.dispose_eid`, which frees
+// the scope's effect rows; a negative owner is `-effect_id`.
 fn release_owner(owner: int) {
     if owner == 0 {
         return
     }
     let mine = signals.rec_of(owner, -1)
-    for i in 0..mine.len {
+    for i in 0..mine.length {
         if signals.r_kind[mine[i]] >= 0 && signals.r_owner[mine[i]] == owner {
             rec_release(mine[i])
         }
     }
 }
 
-/** *Free every signal a node's rebuilds allocated. Records are per build */
-/** *scope, so an id has one owner: swap-remove matching owners in one pass — */
-/** *rebuilding the keep-list on every release was O(all records) per chart */
-/** *refit, which is what made window-resize frames crawl once the catalog */
-/** *accumulated records. */
+// Free every signal a node's rebuilds allocated. Records are per build
+// scope, so an id has one owner: swap-remove matching owners in one pass —
+// rebuilding the keep-list on every release was O(all records) per chart
+// refit, which is what made window-resize frames crawl once the catalog
+// accumulated records.
 fn release_sigs(node_id: int) {
     let mine = signals.rec_of(node_id, 0)
-    for i in 0..mine.len {
+    for i in 0..mine.length {
         if signals.r_kind[mine[i]] == 0 && signals.r_owner[mine[i]] == node_id {
             rec_release(mine[i])
         }
     }
 }
 
-/** *Free every interned handler a node's rebuilds created, in one pass. */
+// Free every interned handler a node's rebuilds created, in one pass.
 fn release_fns(node_id: int) {
     let mine = signals.rec_of(node_id, 1)
-    for i in 0..mine.len {
+    for i in 0..mine.length {
         if signals.r_kind[mine[i]] == 1 && signals.r_owner[mine[i]] == node_id {
             rec_release(mine[i])
         }
@@ -95,7 +95,7 @@ fn free_node(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if int(nodes.tree[id].kind) == 0 {
@@ -106,10 +106,10 @@ fn free_node(id: int) {
     // again — whatever reuses the id is attached under a parent that
     // `mark_tree_at` marks, so its run is re-recorded with a fresh span.
     let par = nodes.tree[id].parent
-    if par > 0 && par < nodes.tree.len && int(nodes.tree[par].kind) != 0 {
+    if par > 0 && par < nodes.tree.length && int(nodes.tree[par].kind) != 0 {
         arena.mark_paint_id(par)
     }
-    let n = nodes.tree[id].kids.len
+    let n = nodes.tree[id].kids.length
     for i in 0..n {
         free_node(nodes.tree[id].kids[i])
     }
@@ -118,10 +118,10 @@ fn free_node(id: int) {
         release_fns(id)
         lists.key_clear(id)
     }
-    if signals.hook_node.len > 0 {
+    if signals.hook_node.length > 0 {
         signals.hook_forget(id)
     }
-    if arena.secure_ids.len > 0 {
+    if arena.secure_ids.length > 0 {
         signals.secure_set(id, false)
     }
     edit.style_forget(id)
@@ -216,7 +216,7 @@ fn reset_tree() {
 fn snapshot_scroll() {
     arena.scroll_save = []int {}
     arena.scroll_save_x = []int {}
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 0..n {
         push(arena.scroll_save, nodes.scrl[i].scroll_y)
         push(arena.scroll_save_x, nodes.scrl[i].scroll_x)
@@ -224,9 +224,9 @@ fn snapshot_scroll() {
 }
 
 fn restore_scroll() {
-    let n = nodes.tree.len
-    let m = arena.scroll_save.len
-    let mx = arena.scroll_save_x.len
+    let n = nodes.tree.length
+    let m = arena.scroll_save.length
+    let mx = arena.scroll_save_x.length
     for i in 1..n {
         if i < m {
             nodes.scrl[i].scroll_y = arena.scroll_save[i]
@@ -241,10 +241,10 @@ fn drop_children(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
-    let n = nodes.tree[id].kids.len
+    let n = nodes.tree[id].kids.length
     for i in 0..n {
         free_node(nodes.tree[id].kids[i])
     }
@@ -253,10 +253,10 @@ fn drop_children(id: int) {
     arena.mark_tree_at(id)
 }
 
-/** *One effect-table sweep for a whole batch of freed nodes, plus the animation */
-/** *tracks they owned. `free_node` appends to `drop_pool`; this drains it. */
+// One effect-table sweep for a whole batch of freed nodes, plus the animation
+// tracks they owned. `free_node` appends to `drop_pool`; this drains it.
 fn flush_drops() {
-    if arena.drop_pool.len == 0 {
+    if arena.drop_pool.length == 0 {
         return
     }
     let pool = take(arena.drop_pool)
@@ -264,21 +264,21 @@ fn flush_drops() {
     anim.anim_free_pool(&pool)
 }
 
-/** *Free `id` and its whole subtree, releasing the signals and interned handlers */
-/** *each node in it *owns*. `free_node` recycles slots but leaves per-node */
-/** *ownership to the enclosing rebuild scope; an incremental list removal has no */
-/** *such scope, so this walks the subtree and releases as it goes. */
+// Free `id` and its whole subtree, releasing the signals and interned handlers
+// each node in it *owns*. `free_node` recycles slots but leaves per-node
+// ownership to the enclosing rebuild scope; an incremental list removal has no
+// such scope, so this walks the subtree and releases as it goes.
 fn free_subtree_walk(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if int(nodes.tree[id].kind) == 0 {
         return
     }
-    let n = nodes.tree[id].kids.len
+    let n = nodes.tree[id].kids.length
     for i in 0..n {
         free_subtree_walk(nodes.tree[id].kids[i])
     }
@@ -315,21 +315,21 @@ fn defer_drops_end() {
     }
 }
 
-/** *Release the signals and interned handlers every node in `id`'s subtree owns, */
-/** *without freeing the nodes. An incremental reconcile adopts records onto each */
-/** *row, so a host that later falls back to a full rebuild must hand those */
-/** *records back before the rebuild drops the rows. */
+// Release the signals and interned handlers every node in `id`'s subtree owns,
+// without freeing the nodes. An incremental reconcile adopts records onto each
+// row, so a host that later falls back to a full rebuild must hand those
+// records back before the rebuild drops the rows.
 fn release_subtree(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if int(nodes.tree[id].kind) == 0 {
         return
     }
-    let n = nodes.tree[id].kids.len
+    let n = nodes.tree[id].kids.length
     for i in 0..n {
         release_subtree(nodes.tree[id].kids[i])
     }
@@ -341,34 +341,34 @@ fn release_children_ownership(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
-    let n = nodes.tree[id].kids.len
+    let n = nodes.tree[id].kids.length
     for i in 0..n {
         release_subtree(nodes.tree[id].kids[i])
     }
 }
 
-/** *Detach `child` from whatever parent holds it, preserving sibling order. */
-/** *Returns 1 when it was attached, 0 when it was already free. */
+// Detach `child` from whatever parent holds it, preserving sibling order.
+// Returns 1 when it was attached, 0 when it was already free.
 fn child_detach(child: int) -> int {
     if child <= 0 {
         return 0
     }
-    if child >= nodes.tree.len {
+    if child >= nodes.tree.length {
         return 0
     }
     let parent = nodes.tree[child].parent
     if parent <= 0 {
         return 0
     }
-    if parent >= nodes.tree.len {
+    if parent >= nodes.tree.length {
         nodes.tree[child].parent = 0
         return 0
     }
     let kids = &nodes.tree[parent].kids
-    let n = kids.len
+    let n = kids.length
     let mut found = 0
     for i in 0..n {
         if kids[i] == child {
@@ -391,9 +391,9 @@ fn child_detach(child: int) -> int {
     return 1
 }
 
-/** *Insert `child` under `parent` at `at` (clamped to `0..kids.len`). A node has */
-/** *one parent, so any previous attachment is dropped first, which also makes */
-/** *this a move within the same host. Returns 1 on success, 0 on a bad handle. */
+// Insert `child` under `parent` at `at` (clamped to `0..kids.length`). A node has
+// one parent, so any previous attachment is dropped first, which also makes
+// this a move within the same host. Returns 1 on success, 0 on a bad handle.
 fn child_insert(parent: int, child: int, at: int) -> int {
     if parent <= 0 {
         return 0
@@ -401,10 +401,10 @@ fn child_insert(parent: int, child: int, at: int) -> int {
     if child <= 0 {
         return 0
     }
-    if parent >= nodes.tree.len {
+    if parent >= nodes.tree.length {
         return 0
     }
-    if child >= nodes.tree.len {
+    if child >= nodes.tree.length {
         return 0
     }
     if parent == child {
@@ -412,7 +412,7 @@ fn child_insert(parent: int, child: int, at: int) -> int {
     }
     child_detach(child)
     let kids = &nodes.tree[parent].kids
-    let n = kids.len
+    let n = kids.length
     let mut i = at
     if i < 0 {
         i = 0
@@ -437,8 +437,8 @@ fn child_insert(parent: int, child: int, at: int) -> int {
     return 1
 }
 
-/** *Move `child` to position `at` under its current parent. No-op unless */
-/** *`parent` already holds `child`, so a caller cannot silently reparent. */
+// Move `child` to position `at` under its current parent. No-op unless
+// `parent` already holds `child`, so a caller cannot silently reparent.
 fn child_move(parent: int, child: int, at: int) -> int {
     if parent <= 0 {
         return 0
@@ -449,7 +449,7 @@ fn child_move(parent: int, child: int, at: int) -> int {
     if parent == child {
         return 0
     }
-    if child >= nodes.tree.len {
+    if child >= nodes.tree.length {
         return 0
     }
     if nodes.tree[child].parent != parent {
@@ -458,10 +458,10 @@ fn child_move(parent: int, child: int, at: int) -> int {
     return child_insert(parent, child, at)
 }
 
-/** *Start a host rebuild: free everything the host's previous build owned */
-/** *(signals, interned handlers, children) and open a build scope owned by */
-/** *`id`. Pair with `rebuild_end`. This is the only entry point that tears a */
-/** *subtree down, so callers outside the core never touch `drop_children`. */
+// Start a host rebuild: free everything the host's previous build owned
+// (signals, interned handlers, children) and open a build scope owned by
+// `id`. Pair with `rebuild_end`. This is the only entry point that tears a
+// subtree down, so callers outside the core never touch `drop_children`.
 fn rebuild_begin(id: int) -> int {
     let previous = signals.scope_begin(id)
     release_sigs(id)
@@ -476,7 +476,7 @@ fn rebuild_end(previous: int) {
 
 fn mark() -> ArenaMark {
     return ArenaMark {
-        nodes: nodes.tree.len, sigs: arena.sigs.len, free: arena.free_nodes.len,
+        nodes: nodes.tree.length, sigs: arena.sigs.length, free: arena.free_nodes.length,
         rec: signals.rec_seq,
         keys: lists.key_serial,
         scope: arena.scope_node, root: arena.root_id, focus: arena.focus_id,
@@ -484,14 +484,14 @@ fn mark() -> ArenaMark {
     }
 }
 
-/** *Roll the arena back to `m`: free handlers recorded since the mark, drop */
-/** *signals allocated since it, and trim every growable table. Nodes freed or */
-/** *mutated before the mark are left alone — this recovers the tree, it does not */
-/** *undo C-seam side effects. */
+// Roll the arena back to `m`: free handlers recorded since the mark, drop
+// signals allocated since it, and trim every growable table. Nodes freed or
+// mutated before the mark are left alone — this recovers the tree, it does not
+// undo C-seam side effects.
 fn release(m: ArenaMark) {
     // Handlers recorded since the mark are freed; signal records since it are
     // dropped here and their signals freed by the trim below.
-    for slot in 0..r_kind.len {
+    for slot in 0..r_kind.length {
         if signals.r_kind[slot] >= 0 && signals.r_seq[slot] > m.rec {
             if signals.r_kind[slot] == 1 {
                 runtime.intern_free(arena.r_key[slot])
@@ -499,7 +499,7 @@ fn release(m: ArenaMark) {
             signals.rec_drop(slot)
         }
     }
-    let mut s = arena.sigs.len
+    let mut s = arena.sigs.length
     while s > m.sigs {
         s = s - 1
         signals.sig_free_cell(s)
@@ -508,9 +508,9 @@ fn release(m: ArenaMark) {
         anim.anim_drop_sig(s)
     }
     lists.key_drop_after(m.keys)
-    while arena.sigs.len > m.sigs { pop(arena.sigs) }
-    while arena.free_nodes.len > m.free { pop(arena.free_nodes) }
-    while nodes.tree.len > m.nodes { nodes.pop_slot() }
+    while arena.sigs.length > m.sigs { pop(arena.sigs) }
+    while arena.free_nodes.length > m.free { pop(arena.free_nodes) }
+    while nodes.tree.length > m.nodes { nodes.pop_slot() }
     anim.anim_drop_above(m.nodes)
     arena.scope_node = m.scope
     arena.root_id = m.root
@@ -521,42 +521,42 @@ fn release(m: ArenaMark) {
     arena.drop_pool = []int {}
 }
 
-/** *Discard a boundary host's partial subtree, then roll the arena back. */
+// Discard a boundary host's partial subtree, then roll the arena back.
 fn rollback(id: int, m: ArenaMark) {
     drop_children(id)
     release(m)
 }
 
-/** *1 once any boundary exists: until then `invoke_on` skips the parent walk. */
+// 1 once any boundary exists: until then `invoke_on` skips the parent walk.
 let mut bnd_any: int = 0
 
-/** *Pending fallback message per boundary host id ("" = healthy). */
+// Pending fallback message per boundary host id ("" = healthy).
 let mut bnd_msg: []string = []string {}
 
-/** *Guarded work in flight, innermost last: a handler / effect / refresh hook */
-/** *under a boundary (`trap_build` 0), or a boundary's own build (1, with the */
-/** *arena mark it rolls back to). Native traps are caught in-process and never */
-/** *need this; on wasm a trap unwinds the whole stack to the host, which calls */
-/** *`recover_trap` to find the boundary that should take it. */
+// Guarded work in flight, innermost last: a handler / effect / refresh hook
+// under a boundary (`trap_build` 0), or a boundary's own build (1, with the
+// arena mark it rolls back to). Native traps are caught in-process and never
+// need this; on wasm a trap unwinds the whole stack to the host, which calls
+// `recover_trap` to find the boundary that should take it.
 let mut trap_host: []int = []int {}
 
 let mut trap_build: []int = []int {}
 
 let mut trap_marks: []ArenaMark = []ArenaMark {}
 
-/** *Build-order number of each frame's boundary (0 for a handler frame). */
+// Build-order number of each frame's boundary (0 for a handler frame).
 let mut trap_seqs: []int = []int {}
 
-/** *Boundaries are numbered in build order (`boundary_next_seq`). A wasm trap */
-/** *during startup cannot be recovered in place — the build that was cut short */
-/** *is the whole app — so the web loader re-instantiates the module and */
-/** *pre-seeds the failed boundary's number and message in the C seam (module */
-/** *globals are re-initialised when `main` starts); that boundary then builds */
-/** *its fallback without running `build` at all (`boundary_preset_msg`). */
+// Boundaries are numbered in build order (`boundary_next_seq`). A wasm trap
+// during startup cannot be recovered in place — the build that was cut short
+// is the whole app — so the web loader re-instantiates the module and
+// pre-seeds the failed boundary's number and message in the C seam (module
+// globals are re-initialised when `main` starts); that boundary then builds
+// its fallback without running `build` at all (`boundary_preset_msg`).
 let mut bnd_seq: int = 0
 
-/** *The build-order number of the boundary the last `recover_trap` failed in */
-/** *its build (0 when the trap was in a handler / effect / refresh). */
+// The build-order number of the boundary the last `recover_trap` failed in
+// its build (0 when the trap was in a handler / effect / refresh).
 let mut last_trap_seq: int = 0
 
 fn boundary_next_seq() -> int {
@@ -564,39 +564,39 @@ fn boundary_next_seq() -> int {
     return bnd_seq
 }
 
-/** *The pre-seeded message for boundary `seq`, or "". */
+// The pre-seeded message for boundary `seq`, or "".
 fn boundary_preset_msg(seq: int) -> string {
     return runtime.boundary_preset(seq)
 }
 
-/** *Mark `id` as a boundary host. Its refresh hook (push-only) builds the */
-/** *fallback when a run-time trap is recorded against it. */
+// Mark `id` as a boundary host. Its refresh hook (push-only) builds the
+// fallback when a run-time trap is recorded against it.
 fn boundary_open(id: int) {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return
     }
     nodes.tree[id].bnd = 1
     bnd_any = 1
-    while bnd_msg.len <= id {
+    while bnd_msg.length <= id {
         push(bnd_msg, "")
     }
     bnd_msg[id] = ""
 }
 
-/** *Record a run-time trap against boundary `host` and queue its refresh. The */
-/** *first message wins until the fallback is built. */
+// Record a run-time trap against boundary `host` and queue its refresh. The
+// first message wins until the fallback is built.
 fn boundary_fail(host: int, msg: &string) {
-    if host <= 0 || host >= nodes.tree.len {
+    if host <= 0 || host >= nodes.tree.length {
         return
     }
     if nodes.tree[host].bnd == 0 {
         return
     }
     logs.failure("caught: {{msg}}")
-    while bnd_msg.len <= host {
+    while bnd_msg.length <= host {
         push(bnd_msg, "")
     }
-    if bnd_msg[host].len > 0 {
+    if bnd_msg[host].length > 0 {
         return
     }
     bnd_msg[host] = "{{msg}}"
@@ -608,17 +608,17 @@ fn boundary_fail(host: int, msg: &string) {
     arena.paint_dirty = 1
 }
 
-/** *Take (and clear) the pending fallback message of boundary `host`. */
+// Take (and clear) the pending fallback message of boundary `host`.
 fn boundary_take(host: int) -> string {
-    if host <= 0 || host >= bnd_msg.len {
+    if host <= 0 || host >= bnd_msg.length {
         return ""
     }
     return take(bnd_msg[host])
 }
 
-/** *Invoke handler / effect body `fid` on behalf of `node`. Under a boundary it */
-/** *runs behind a trap arm; a trap fails the boundary and returns the message. */
-/** *Elsewhere it is a plain call, and a trap aborts as it always has. */
+// Invoke handler / effect body `fid` on behalf of `node`. Under a boundary it
+// runs behind a trap arm; a trap fails the boundary and returns the message.
+// Elsewhere it is a plain call, and a trap aborts as it always has.
 fn invoke_on(fid: int, node: int) -> string {
     if fid <= 0 {
         return ""
@@ -632,7 +632,7 @@ fn invoke_on(fid: int, node: int) -> string {
         runtime.invoke_fn(fid)
         return ""
     }
-    let depth = trap_host.len
+    let depth = trap_host.length
     push(trap_host, b)
     push(trap_build, 0)
     push(trap_marks, mark())
@@ -642,7 +642,7 @@ fn invoke_on(fid: int, node: int) -> string {
     let tm = track.mark()
     let msg = runtime.guard_fn(fid)
     trap_trim(depth)
-    if msg.len > 0 {
+    if msg.length > 0 {
         // The trap skipped every pop the body would have done.
         arena.scope_node = scope0
         ui_trim_hook(ui0)
@@ -652,9 +652,9 @@ fn invoke_on(fid: int, node: int) -> string {
     return msg
 }
 
-/** *The component layer's build stack (`zeusbase.ui_parents`), which this module */
-/** *cannot name: its depth, and a trim back to a depth. Installed by zeusbase */
-/** *on its first `ui_push`. */
+// The component layer's build stack (`zeusbase.ui_parents`), which this module
+// cannot name: its depth, and a trim back to a depth. Installed by zeusbase
+// on its first `ui_push`.
 let mut ui_depth_hook: fn() -> int = fn() -> int { return 0 }
 
 let mut ui_trim_hook: fn(int) = fn(d: int) {}
@@ -664,13 +664,13 @@ fn set_ui_hooks(depth: fn() -> int, trim: fn(int)) {
     ui_trim_hook = trim
 }
 
-/** *A handler call site: run `fid` for `node` through the guard. */
+// A handler call site: run `fid` for `node` through the guard.
 fn invoke_handler(fid: int, node: int) {
     invoke_on(fid, node)
 }
 
 fn trap_trim(depth: int) {
-    while trap_host.len > depth {
+    while trap_host.length > depth {
         pop(trap_host)
         pop(trap_build)
         pop(trap_marks)
@@ -678,8 +678,8 @@ fn trap_trim(depth: int) {
     }
 }
 
-/** *Boundary number `seq`'s build is starting (`m` is its rollback mark). Pair */
-/** *with `build_leave`. */
+// Boundary number `seq`'s build is starting (`m` is its rollback mark). Pair
+// with `build_leave`.
 fn build_enter(host: int, m: ArenaMark, seq: int) {
     push(trap_host, host)
     push(trap_build, 1)
@@ -688,19 +688,19 @@ fn build_enter(host: int, m: ArenaMark, seq: int) {
 }
 
 fn build_leave() {
-    if trap_host.len > 0 {
-        trap_trim(trap_host.len - 1)
+    if trap_host.length > 0 {
+        trap_trim(trap_host.length - 1)
     }
 }
 
-/** *A trap unwound the whole call stack to the host (wasm). Hand it to the */
-/** *innermost boundary that was at work — rolling back its partial build if the */
-/** *trap hit there — and reset the transient state every export starts from. */
-/** *Returns 1 when a boundary took it, 0 when nothing could (the app is in an */
-/** *unknown state and the host should stop). */
+// A trap unwound the whole call stack to the host (wasm). Hand it to the
+// innermost boundary that was at work — rolling back its partial build if the
+// trap hit there — and reset the transient state every export starts from.
+// Returns 1 when a boundary took it, 0 when nothing could (the app is in an
+// unknown state and the host should stop).
 fn recover_trap(msg: &string) -> int {
     let mut ok = 0
-    let n = trap_host.len
+    let n = trap_host.length
     last_trap_seq = 0
     if n > 0 {
         let host = trap_host[n - 1]
@@ -727,9 +727,9 @@ let mut exit_hide: []int = []int {}
 
 let mut exit_save: [][]int = [][]int {}
 
-/** *Declare `id`'s exit transition (see `anim.exit_fx`). */
+// Declare `id`'s exit transition (see `anim.exit_fx`).
 fn set_exit(id: int, fx: int, arg: int, ms: int) {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return
     }
     nodes.anim[id].exit_fx = fx
@@ -737,17 +737,17 @@ fn set_exit(id: int, fx: int, arg: int, ms: int) {
     nodes.anim[id].exit_ms = ms
 }
 
-/** *A control-flow host is removing child `id`. With no exit transition (or */
-/** *under reduced motion, or before the first frame) it is freed now and this */
-/** *returns 0. Otherwise it starts exiting and returns 1: the caller keeps it */
-/** *among the host's children until `exit_tick` frees it. */
+// A control-flow host is removing child `id`. With no exit transition (or
+// under reduced motion, or before the first frame) it is freed now and this
+// returns 0. Otherwise it starts exiting and returns 1: the caller keeps it
+// among the host's children until `exit_tick` frees it.
 fn exit_or_free(id: int) -> int {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return 0
     }
     if nodes.tree[id].exiting != 0 {
         // Already leaving. A hide-exit becomes a removal: freed at the end.
-        let n = arena.exit_nodes.len
+        let n = arena.exit_nodes.length
         for i in 0..n {
             if arena.exit_nodes[i] == id {
                 exit_hide[i] = 0
@@ -764,13 +764,13 @@ fn exit_or_free(id: int) -> int {
     return 1
 }
 
-/** *Start `id`'s exit: pin it where it laid out, make it inert, and run its */
-/** *exit track. `hide` 1 keeps it alive (its effects too): when the track ends */
-/** *it is hidden and `save` (from `exit_snapshot`) is put back. */
+// Start `id`'s exit: pin it where it laid out, make it inert, and run its
+// exit track. `hide` 1 keeps it alive (its effects too): when the track ends
+// it is hidden and `save` (from `exit_snapshot`) is put back.
 fn exit_start(id: int, hide: int, save: []int) {
     let fx = nodes.anim[id].exit_fx
     let parent = nodes.tree[id].parent
-    if parent > 0 && parent < nodes.tree.len {
+    if parent > 0 && parent < nodes.tree.length {
         // Pin where it is: siblings take its slot at once.
         let x = nodes.box[id].x - arena.content_x(parent)
         let y = nodes.box[id].y - arena.content_y(parent)
@@ -809,8 +809,8 @@ fn exit_start(id: int, hide: int, save: []int) {
     }
 }
 
-/** *What an exit changes on `id`: position, pins, explicit size, and the */
-/** *paint tracks it animates. */
+// What an exit changes on `id`: position, pins, explicit size, and the
+// paint tracks it animates.
 fn exit_snapshot(id: int) -> []int {
     return []int {
         i32(nodes.pin[id].pos), nodes.pin[id].pin_l, nodes.pin[id].pin_t, nodes.pin[id].pin_r,
@@ -821,10 +821,10 @@ fn exit_snapshot(id: int) -> []int {
     }
 }
 
-/** *Put back what `exit_snapshot` saved; `id` stops exiting. */
+// Put back what `exit_snapshot` saved; `id` stops exiting.
 fn exit_restore(id: int, save: &[]int) {
     nodes.tree[id].exiting = 0
-    if save.len < 10 {
+    if save.length < 10 {
         return
     }
     nodes.pin[id].pos = u8(save[0])
@@ -838,18 +838,18 @@ fn exit_restore(id: int, save: &[]int) {
     anim.anim_schedule(id, APROP.ScalePct, save[8], 0, 0)
     anim.anim_schedule(id, APROP.XlateY, save[9], 0, 0)
     let parent = nodes.tree[id].parent
-    if parent > 0 && parent < nodes.tree.len {
+    if parent > 0 && parent < nodes.tree.length {
         arena.mark_tree_at(parent)
     }
 }
 
-/** *A host is hiding (not removing) child `id` — a `MatchKeep` arm moving */
-/** *out of view. With no exit transition (or under reduced motion, or before */
-/** *the first frame) this returns 0 and the caller hides it now. Otherwise it */
-/** *plays its exit pinned and inert, stays alive, and is hidden — its layout */
-/** *and paint state put back — when the transition ends; returns 1. */
+// A host is hiding (not removing) child `id` — a `MatchKeep` arm moving
+// out of view. With no exit transition (or under reduced motion, or before
+// the first frame) this returns 0 and the caller hides it now. Otherwise it
+// plays its exit pinned and inert, stays alive, and is hidden — its layout
+// and paint state put back — when the transition ends; returns 1.
 fn exit_or_hide(id: int) -> int {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return 0
     }
     if nodes.tree[id].exiting != 0 {
@@ -865,10 +865,10 @@ fn exit_or_hide(id: int) -> int {
     return 1
 }
 
-/** *Stop a hide-exit started by `exit_or_hide` (the host shows `id` again */
-/** *before its exit ended): it snaps back, shown. 0 if `id` was not hiding. */
+// Stop a hide-exit started by `exit_or_hide` (the host shows `id` again
+// before its exit ended): it snaps back, shown. 0 if `id` was not hiding.
 fn exit_cancel(id: int) -> int {
-    let n = arena.exit_nodes.len
+    let n = arena.exit_nodes.length
     for i in 0..n {
         if arena.exit_nodes[i] == id && exit_hide[i] != 0 {
             let save = take(exit_save[i])
@@ -880,13 +880,13 @@ fn exit_cancel(id: int) -> int {
     return 0
 }
 
-/** *Remove entry `at` from the exit lists. */
+// Remove entry `at` from the exit lists.
 fn exit_drop_at(at: int) {
     let mut kn = []int {}
     let mut kt = []int {}
     let mut kh = []int {}
     let mut ks = [][]int {}
-    let n = arena.exit_nodes.len
+    let n = arena.exit_nodes.length
     for i in 0..n {
         if i != at {
             push(kn, arena.exit_nodes[i])
@@ -901,23 +901,23 @@ fn exit_drop_at(at: int) {
     exit_save = ks
 }
 
-/** *Free every node whose exit transition has run its course. Called once per */
-/** *frame, before layout. */
+// Free every node whose exit transition has run its course. Called once per
+// frame, before layout.
 fn exit_tick() {
-    if arena.exit_nodes.len == 0 {
+    if arena.exit_nodes.length == 0 {
         return
     }
     let mut keep_n = []int {}
     let mut keep_t = []int {}
     let mut keep_h = []int {}
     let mut keep_s = [][]int {}
-    let n = arena.exit_nodes.len
+    let n = arena.exit_nodes.length
     let mut done = []int {}
     let mut hidden = []int {}
     let mut hidden_s = [][]int {}
     for i in 0..n {
         let id = arena.exit_nodes[i]
-        if id > 0 && id < nodes.tree.len && nodes.tree[id].exiting != 0 {
+        if id > 0 && id < nodes.tree.length && nodes.tree[id].exiting != 0 {
             // `exit_until` runs on the frame clock; the fade's own track can
             // be behind it (`FIRST_STEP_MS`), so it has the last word.
             if arena.now_ms < exit_until[i] || anim.anim_find(id, APROP.OpacityAmt) >= 0 {
@@ -939,7 +939,7 @@ fn exit_tick() {
     exit_save = keep_s
     // A hide-exit ends hidden, with its layout and paint state put back for
     // the next time it is shown.
-    let hn = hidden.len
+    let hn = hidden.length
     for i in 0..hn {
         let id = hidden[i]
         nodes.tree[id].show_on = u8(0)
@@ -948,17 +948,17 @@ fn exit_tick() {
     if hn > 0 {
         arena.floater_gen = arena.floater_gen + 1
     }
-    let dn = done.len
+    let dn = done.length
     for i in 0..dn {
         let id = done[i]
         // A parent freed in this same pass already took it.
         if nodes.tree[id].exiting != 0 {
             let parent = nodes.tree[id].parent
             let host = nodes.tree[id].frag_of
-            if host > 0 && host < nodes.tree.len {
+            if host > 0 && host < nodes.tree.length {
                 let fr = &nodes.tree[host].frag
                 let mut keep = []int {}
-                let fn2 = fr.len
+                let fn2 = fr.length
                 for j in 0..fn2 {
                     if fr[j] != id {
                         push(keep, fr[j])
@@ -968,31 +968,31 @@ fn exit_tick() {
             }
             child_detach(id)
             free_subtree(id)
-            if parent > 0 && parent < nodes.tree.len {
+            if parent > 0 && parent < nodes.tree.length {
                 arena.mark_tree_at(parent)
             }
         }
     }
 }
 
-/** *Exits still playing (the host keeps frames coming until they end). */
+// Exits still playing (the host keeps frames coming until they end).
 fn exit_live() -> int {
-    return arena.exit_nodes.len
+    return arena.exit_nodes.length
 }
 
 // Reused across passes so a full chrome pass writes into a buffer that keeps
 // its capacity instead of allocating an id vector every frame.
 let mut chrome_scan: []int = []int {}
 
-/** *Recompute one frame's chrome targets from discrete state and schedule the */
-/** *tracks. Event-driven (pointer, signal, show change), never the per-frame */
-/** *paint path. */
-/** *Full pass: pointer motion, a scroll, a layout change or a tree change can */
-/** *move every hot target, so every node is re-synced. */
+// Recompute one frame's chrome targets from discrete state and schedule the
+// tracks. Event-driven (pointer, signal, show change), never the per-frame
+// paint path.
+// Full pass: pointer motion, a scroll, a layout change or a tree change can
+// move every hot target, so every node is re-synced.
 fn sync_chrome_all() {
     arena.update_ptr_cover()
-    let n = nodes.tree.len
-    while chrome_scan.len > 0 {
+    let n = nodes.tree.length
+    while chrome_scan.length > 0 {
         pop(chrome_scan)
     }
     for i in 1..n {
@@ -1001,13 +1001,13 @@ fn sync_chrome_all() {
     sync_chrome_scan()
 }
 
-/** *Re-sync only the flagged nodes: `invalidate(id, INV.Chrome)` queues a node */
-/** *whose own state changed, and a write queues the nodes bound to its signal. */
+// Re-sync only the flagged nodes: `invalidate(id, INV.Chrome)` queues a node
+// whose own state changed, and a write queues the nodes bound to its signal.
 fn sync_chrome_targeted() {
-    while chrome_scan.len > 0 {
+    while chrome_scan.length > 0 {
         pop(chrome_scan)
     }
-    let m = arena.dirty_chrome_nodes.len
+    let m = arena.dirty_chrome_nodes.length
     for j in 0..m {
         push(chrome_scan, arena.dirty_chrome_nodes[j])
     }
@@ -1016,13 +1016,13 @@ fn sync_chrome_targeted() {
 }
 
 fn sync_chrome_scan() {
-    let n = chrome_scan.len
+    let n = chrome_scan.length
     for j in 0..n {
         let i = chrome_scan[j]
         if i <= 0 {
             continue
         }
-        if i >= nodes.tree.len {
+        if i >= nodes.tree.length {
             continue
         }
         if int(nodes.tree[i].kind) == 0 {
@@ -1160,17 +1160,17 @@ fn sync_chrome_scan() {
     }
 }
 
-/** *Nodes the last chrome pass visited, then reset. A targeted pass after a */
-/** *signal write should visit only the affected nodes; the full pass visits all. */
+// Nodes the last chrome pass visited, then reset. A targeted pass after a
+// signal write should visit only the affected nodes; the full pass visits all.
 fn take_chrome_sync_count() -> int {
     let c = chrome_sync_count
     chrome_sync_count = 0
     return c
 }
 
-/** *Wires the lower layers to this one: the track hooks (scope teardown, the */
-/** *trap guard, the memo stale count), the signal host hook, and the animation */
-/** *tracks. zeus.loam calls it from a global initializer, before any program code. */
+// Wires the lower layers to this one: the track hooks (scope teardown, the
+// trap guard, the memo stale count), the signal host hook, and the animation
+// tracks. zeus.loam calls it from a global initializer, before any program code.
 fn install_hooks() -> int {
     track.set_scope_disposer(fn(eid: int) { release_owner(0 - eid) })
     track.set_guard_hook(fn(fid: int, node: int) -> string { return invoke_on(fid, node) })

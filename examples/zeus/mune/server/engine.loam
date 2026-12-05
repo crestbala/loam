@@ -35,10 +35,10 @@ import "../core/styles.loam" as styles
 import "../core/time.loam" as time
 import "../studio/files.loam" as files
 
-/** *Bars in the waveform overview. */
+// Bars in the waveform overview.
 const WAVE_BARS: int = 120
 
-/** *Stages `PollResp.stage` carries. */
+// Stages `PollResp.stage` carries.
 const ST_IDLE: int = 0
 const ST_RUNNING: int = 1
 const ST_READY: int = 2
@@ -108,8 +108,8 @@ fn start() {
     session_new()
 }
 
-/** *A fresh session for the current recordings; the takes stay (see */
-/** *`files.takes_dir`). `reset` and every `add` start one. */
+// A fresh session for the current recordings; the takes stay (see
+// `files.takes_dir`). `reset` and every `add` start one.
 fn session_new() {
     session_n = session_n + 1
     session = files.session_dir(session_n)
@@ -131,9 +131,9 @@ fn session_new() {
     scan = scan + 1
 }
 
-/** *`[scan, tools, voice, recordings]`. */
+// `[scan, tools, voice, recordings]`.
 fn state() -> []int {
-    return []int { scan, b2i(tools_ok), b2i(voice_ok), paths.len }
+    return []int { scan, b2i(tools_ok), b2i(voice_ok), paths.length }
 }
 
 fn b2i(b: bool) -> int {
@@ -145,20 +145,20 @@ fn b2i(b: bool) -> int {
 
 // ---- Recordings --------------------------------------------------------------
 
-/** *Add `name`/`path`. A duplicate path is ignored, so a re-drop of the same */
-/** *file (or a paste of it) does not build the recording twice. */
+// Add `name`/`path`. A duplicate path is ignored, so a re-drop of the same
+// file (or a paste of it) does not build the recording twice.
 fn add_file(path: &string, name: &string) {
     let p = str.trim(path)
-    if p.len == 0 {
+    if p.length == 0 {
         return
     }
-    for i in 0..paths.len {
+    for i in 0..paths.length {
         if paths[i] == p {
             return
         }
     }
     let mut nm = str.trim(name)
-    if nm.len == 0 {
+    if nm.length == 0 {
         nm = files.base_name("{{p}}")
     }
     push(names, nm)
@@ -174,8 +174,8 @@ fn reset() {
 
 // ---- Generate ----------------------------------------------------------------
 
-/** *Start a run for these recordings and this sound. The empty string is */
-/** *success; anything else is the message to show. */
+// Start a run for these recordings and this sound. The empty string is
+// success; anything else is the message to show.
 fn generate(
     scan_in: int,
     seed: int,
@@ -193,7 +193,7 @@ fn generate(
     if run_phase != PH_IDLE {
         return "A piece is already being made."
     }
-    if paths.len == 0 {
+    if paths.length == 0 {
         return "Add a recording first."
     }
     tools_ok = jobs.tool_ready()
@@ -222,7 +222,7 @@ fn generate(
         fx_amt,
     )
     sound_ready = true
-    if stage == ST_READY && sources.len == paths.len {
+    if stage == ST_READY && sources.length == paths.length {
         // The recordings are unchanged and already heard: arrange and render
         // again with this sound. Returning the old take here left the client
         // waiting on a take that never came, and the new voice choice unused.
@@ -275,16 +275,16 @@ fn lvl(xs: &[]int, i: int) -> int {
     return pick(xs, i, 70)
 }
 
-/** *The effect amount `i`, 0 when the effect is off. */
+// The effect amount `i`, 0 when the effect is off.
 fn fx_amt(on_xs: &[]int, a: &[]int, i: int) -> int {
-    if i >= on_xs.len || on_xs[i] == 0 {
+    if i >= on_xs.length || on_xs[i] == 0 {
         return 0
     }
     return pick(a, i, 0)
 }
 
 fn pick(xs: &[]int, i: int, d: int) -> int {
-    if i < 0 || i >= xs.len {
+    if i < 0 || i >= xs.length {
         return d
     }
     return xs[i]
@@ -300,13 +300,13 @@ fn begin_listen() {
     run_phase = PH_DECODE
     stage = ST_RUNNING
     percent = 2
-    status = "Reading {{paths.len}} recording(s)…"
+    status = "Reading {{paths.length}} recording(s)…"
     jobs.launch(script)
 }
 
 // ---- Poll --------------------------------------------------------------------
 
-/** *Advance one step. Cheap; the client polls (or watches the stream). */
+// Advance one step. Cheap; the client polls (or watches the stream).
 fn poll() {
     if stage != ST_RUNNING {
         return
@@ -331,7 +331,7 @@ fn poll_decode() {
         }
         return
     }
-    for i in 0..paths.len {
+    for i in 0..paths.length {
         if sys.exists(jobs.src_wav(session, i)) != 1 {
             errored(jobs.last_log(session, "ffmpeg could not read the recordings."))
             return
@@ -344,7 +344,7 @@ fn begin_voices() {
     has_map = []bool {}
     has_split = []bool {}
     mono = []bool {}
-    for i in 0..paths.len {
+    for i in 0..paths.length {
         push(has_map, false)
         push(has_split, false)
         push(mono, false)
@@ -358,7 +358,7 @@ fn begin_voices() {
 }
 
 fn next_voice() {
-    let n = paths.len
+    let n = paths.length
     voice_at = voice_at + 1
     while voice_at < n {
         let wav = jobs.src_wav(session, voice_at)
@@ -384,8 +384,8 @@ fn poll_voices() {
     if !done && !failed {
         return
     }
-    if done && voice_at >= 0 && voice_at < has_map.len {
-        has_map[voice_at] = sys.read_file(m).len > 0
+    if done && voice_at >= 0 && voice_at < has_map.length {
+        has_map[voice_at] = sys.read_file(m).length > 0
     }
     next_voice()
 }
@@ -398,9 +398,9 @@ fn begin_analyze() {
     status = "Listening for tempo, key, and phrases…"
 }
 
-/** *One recording per tick, so the client's window stays live. */
+// One recording per tick, so the client's window stays live.
 fn step_analyze() {
-    let n = paths.len
+    let n = paths.length
     if analyze_at >= n {
         finish_analyze()
         return
@@ -427,7 +427,7 @@ fn step_analyze() {
 }
 
 fn finish_analyze() {
-    let n = sources.len
+    let n = sources.length
     let mut onsets = []int {}
     let mut bpm_c = []int {}
     for i in 0..n {
@@ -443,7 +443,7 @@ fn finish_analyze() {
 
 fn free_phrases(s: &Source) -> int {
     let mut n = 0
-    for p in 0..s.heard.ph_voice.len {
+    for p in 0..s.heard.ph_voice.length {
         let v = s.heard.ph_voice[p]
         if v >= 0 && v < listen.VOICE_FREE {
             n = n + 1
@@ -455,7 +455,7 @@ fn free_phrases(s: &Source) -> int {
 fn after_listen() {
     split_queue = []int {}
     if sound_now.voices == sound.VOICES_REMOVE {
-        for i in 0..sources.len {
+        for i in 0..sources.length {
             if sources[i].has_map &&
                 !has_split[i] &&
                 free_phrases(sources[i]) < 3 &&
@@ -465,7 +465,7 @@ fn after_listen() {
         }
     }
     split_at = -1
-    if split_queue.len > 0 {
+    if split_queue.length > 0 {
         run_phase = PH_SPLIT
         next_split()
         return
@@ -475,7 +475,7 @@ fn after_listen() {
 
 fn next_split() {
     split_at = split_at + 1
-    if split_at >= split_queue.len {
+    if split_at >= split_queue.length {
         render()
         return
     }
@@ -485,7 +485,7 @@ fn next_split() {
         render()
         return
     }
-    percent = 52 + 8 * split_at / split_queue.len
+    percent = 52 + 8 * split_at / split_queue.length
     status = "Separating the voice from {{name_at(i)}}…"
 }
 
@@ -504,7 +504,7 @@ fn poll_split() {
 }
 
 fn name_at(i: int) -> string {
-    if i < 0 || i >= names.len {
+    if i < 0 || i >= names.length {
         return "a recording"
     }
     return "{{names[i]}}"
@@ -514,14 +514,14 @@ fn name_at(i: int) -> string {
 
 let mut pending_take: int = 0
 let mut pending_ms: int = 0
-/** *The render's graph while its voices are being written, a slice of them */
-/** *per poll; `voicing` until the last is on disk. */
+// The render's graph while its voices are being written, a slice of them
+// per poll; `voicing` until the last is on disk.
 let mut render_graph: Graph = graph.empty()
 let mut render_snd: Sound = sound.preset(styles.LOFI)
 let mut voicing: bool = false
 let mut voicing_at: int = 0
 
-/** *Milliseconds of voice synthesis per poll, so a poll answers promptly. */
+// Milliseconds of voice synthesis per poll, so a poll answers promptly.
 const VOICE_SLICE_MS: int = 40
 
 fn render() {
@@ -532,7 +532,7 @@ fn render() {
     }
     let mut src_paths = []string {}
     let mut split_paths = []string {}
-    for i in 0..sources.len {
+    for i in 0..sources.length {
         push(src_paths, jobs.src_wav(session, i))
         push(split_paths, if has_split[i] { jobs.split_wav(session, i) } else { "" })
     }
@@ -554,9 +554,9 @@ fn render() {
     status = "Playing the instruments…"
 }
 
-/** *Write the next voices, then start the render once the last is written. */
+// Write the next voices, then start the render once the last is written.
 fn step_voices() {
-    let n = render_graph.voice_path.len
+    let n = render_graph.voice_path.length
     let t0 = async.now_ms()
     while voicing_at < n {
         if graph.render_voice(render_score, render_snd, render_graph, session, voicing_at) != 0 {
@@ -576,7 +576,7 @@ fn step_voices() {
     launch_render()
 }
 
-/** *The voices are on disk: write the render job and start ffmpeg. */
+// The voices are on disk: write the render job and start ffmpeg.
 fn launch_render() {
     let n = take_n + 1
     let out = files.take_wav(n)
@@ -641,7 +641,7 @@ fn finish_render(n: int) {
     saved = ""
 }
 
-/** *"F♯m" → "F#m", for a file name. */
+// "F♯m" → "F#m", for a file name.
 fn plain_key(k: &string) -> string {
     return str.replace_all(str.replace_all(k, "♯", "#"), "♭", "b")
 }
@@ -655,10 +655,10 @@ fn errored(msg: string) {
     run_phase = PH_IDLE
 }
 
-/** *The waveform: `bars` peaks of the 50 Hz overview, 4..100. */
+// The waveform: `bars` peaks of the 50 Hz overview, 4..100.
 fn load_peaks(path: &string, bars: int) -> []int {
     let b = sys.read_file(path)
-    let n = b.len / 2
+    let n = b.length / 2
     let mut out = []int {}
     if n == 0 {
         return out
@@ -683,7 +683,7 @@ fn load_peaks(path: &string, bars: int) -> []int {
             top = m
         }
     }
-    for k in 0..raw.len {
+    for k in 0..raw.length {
         let h = raw[k] * 100 / top
         push(out, if h < 4 { 4 } else { h })
     }
@@ -696,7 +696,7 @@ fn section_marks(sc: &Score) -> []int {
     if total <= 0 {
         return out
     }
-    for i in 0..sc.sec_kind.len {
+    for i in 0..sc.sec_kind.length {
         let a = time.LEAD_S + sc.sec_bar[i] * sc.bar_s
         let len = sc.sec_bars[i] * sc.bar_s
         push(out, sc.sec_kind[i])
@@ -708,8 +708,8 @@ fn section_marks(sc: &Score) -> []int {
 
 // ---- Save --------------------------------------------------------------------
 
-/** *Copy the take to `~/Documents/Mune` under `title`, in `format` */
-/** *(`FMT_*`). The job is detached; `poll_save` reports it. */
+// Copy the take to `~/Documents/Mune` under `title`, in `format`
+// (`FMT_*`). The job is detached; `poll_save` reports it.
 fn save(id: int, title: &string, format: int) -> string {
     if take_n <= 0 || id != take_n {
         return "There is no take to save."
@@ -766,14 +766,14 @@ fn poll_save() {
     }
 }
 
-/** *Show `path` in Finder (a no-op away from macOS). */
+// Show `path` in Finder (a no-op away from macOS).
 fn reveal(path: &string) {
     files.reveal(path)
 }
 
-/** *Stop the run in flight: the markers are dropped and the shell jobs are */
-/** *left to finish their ffmpeg quietly (they write to a session folder that */
-/** *the next run clears). */
+// Stop the run in flight: the markers are dropped and the shell jobs are
+// left to finish their ffmpeg quietly (they write to a session folder that
+// the next run clears).
 fn cancel() {
     if saving {
         return
@@ -786,7 +786,7 @@ fn cancel() {
 
 // ---- Wire --------------------------------------------------------------------
 
-/** *The stage as `PollResp`. */
+// The stage as `PollResp`.
 fn poll_state() -> PollResp {
     return PollResp {
         live: 1, stage: stage, percent: percent, status: "{{status}}",
@@ -794,13 +794,13 @@ fn poll_state() -> PollResp {
     }
 }
 
-/** *The finished take as `TakeResp`. `id` 0 until a take exists. `detail` and */
-/** *`role` describe the recordings, so the client shows the list without a */
-/** *second call. */
+// The finished take as `TakeResp`. `id` 0 until a take exists. `detail` and
+// `role` describe the recordings, so the client shows the list without a
+// second call.
 fn take_resp() -> TakeResp {
     let mut ds = []string {}
     let mut rs = []int {}
-    for i in 0..sources.len {
+    for i in 0..sources.length {
         push(ds, describe(sources[i]))
         push(rs, sources[i].role)
     }
@@ -818,7 +818,7 @@ fn take_resp() -> TakeResp {
     }
 }
 
-/** *"110 BPM · F♯m · 4:38 · 1:21 voice-free" */
+// "110 BPM · F♯m · 4:38 · 1:21 voice-free"
 fn describe(s: &Source) -> string {
     let h = &s.heard
     if h.dur_ms <= 0 {
@@ -848,7 +848,7 @@ fn describe(s: &Source) -> string {
 
 fn copy_ints(xs: &[]int) -> []int {
     let mut out = []int {}
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         push(out, xs[i])
     }
     return out

@@ -36,40 +36,40 @@ const KEY_HOME: int = 1006
 const KEY_END: int = 1007
 const KEY_F1: int = 1010
 
-/** *Deepest focus chain a dispatch walks. */
+// Deepest focus chain a dispatch walks.
 const FOCUS_CHAIN_MAX: int = 64
-/** *A chord token this long or longer is refused. */
+// A chord token this long or longer is refused.
 const TOKEN_MAX: int = 32
-/** *The context prefix of an action is cut to this many bytes. */
+// The context prefix of an action is cut to this many bytes.
 const CONTEXT_PREFIX_MAX: int = 63
 
 // --- interned names --------------------------------------------------------
 
-/** *Name 0 is the empty name, so a zero ctx reads as "any context". */
+// Name 0 is the empty name, so a zero ctx reads as "any context".
 let mut interned_names: []string = []string { "" }
 
-/** *The id of `name`, adding it on first sight. `""` is always 0. */
+// The id of `name`, adding it on first sight. `""` is always 0.
 fn intern(name: &string) -> int {
-    if name.len == 0 {
+    if name.length == 0 {
         return 0
     }
-    for i in 1..interned_names.len {
+    for i in 1..interned_names.length {
         if interned_names[i] == name {
             return i
         }
     }
     push(interned_names, "{{name}}")
-    return interned_names.len - 1
+    return interned_names.length - 1
 }
 
-/** *The context an action belongs to: its family before the first `.` */
-/** *(`button.press` → `button`), or the whole name when there is none. */
+// The context an action belongs to: its family before the first `.`
+// (`button.press` → `button`), or the whole name when there is none.
 fn context_from_action(action: &string) -> int {
-    if action.len == 0 {
+    if action.length == 0 {
         return 0
     }
     let mut dot = -1
-    for i in 0..action.len {
+    for i in 0..action.length {
         if action[i] == 46 {
             dot = i
             break
@@ -87,7 +87,7 @@ fn context_from_action(action: &string) -> int {
 
 // --- chord parsing ---------------------------------------------------------
 
-/** *Named keys, beside `SPECIAL_KEY_CODES` at the same index. */
+// Named keys, beside `SPECIAL_KEY_CODES` at the same index.
 let SPECIAL_KEY_NAMES: []string = []string {
     "escape", "esc", "enter", "return", "tab", "backspace", "delete", "space", "left", "right", "up",
     "down", "pageup", "pagedown", "home", "end", "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9",
@@ -99,13 +99,13 @@ let SPECIAL_KEY_CODES: []int = []int {
     KEY_F1 + 4, KEY_F1 + 5, KEY_F1 + 6, KEY_F1 + 7, KEY_F1 + 8, KEY_F1 + 9, KEY_F1 + 10, KEY_F1 + 11,
 }
 
-/** *A parsed chord: `key` 0 means the text did not parse. */
+// A parsed chord: `key` 0 means the text did not parse.
 struct Chord {
     key: int,
     mods: int,
 }
 
-/** *The modifier bit a word names, or 0. */
+// The modifier bit a word names, or 0.
 fn modifier_bit(word: &string) -> int {
     if word == "cmd" || word == "super" {
         return MOD_CMD
@@ -122,15 +122,15 @@ fn modifier_bit(word: &string) -> int {
     return 0
 }
 
-/** *One chord: modifier words joined by `-` or `+`, then a key name. Both */
-/** *separators are accepted because "cmd+s" is what people write. A letter */
-/** *is stored lowercased. */
+// One chord: modifier words joined by `-` or `+`, then a key name. Both
+// separators are accepted because "cmd+s" is what people write. A letter
+// is stored lowercased.
 fn parse_chord(text: &string) -> Chord {
     let failed = Chord { key: 0, mods: 0 }
     let mut mods = 0
     let mut start = 0
-    for i in 0..text.len + 1 {
-        let at_end = i == text.len
+    for i in 0..text.length + 1 {
+        let at_end = i == text.length
         if !at_end && text[i] != 45 && text[i] != 43 {
             continue
         }
@@ -148,7 +148,7 @@ fn parse_chord(text: &string) -> Chord {
             mods = mods | bit
             continue
         }
-        for k in 0..SPECIAL_KEY_NAMES.len {
+        for k in 0..SPECIAL_KEY_NAMES.length {
             if word == SPECIAL_KEY_NAMES[k] {
                 return Chord { key: SPECIAL_KEY_CODES[k], mods: mods }
             }
@@ -161,8 +161,8 @@ fn parse_chord(text: &string) -> Chord {
     return failed
 }
 
-/** *A spec is one chord, or two separated by spaces (`"g g"`, `"cmd-k cmd-s"`). */
-/** *`second.key` is 0 for a single chord; `first.key` is 0 if it did not parse. */
+// A spec is one chord, or two separated by spaces (`"g g"`, `"cmd-k cmd-s"`).
+// `second.key` is 0 for a single chord; `first.key` is 0 if it did not parse.
 struct ChordSpec {
     first: Chord,
     second: Chord,
@@ -171,7 +171,7 @@ struct ChordSpec {
 fn parse_spec(spec: &string) -> ChordSpec {
     let none = Chord { key: 0, mods: 0 }
     let mut space = -1
-    for i in 0..spec.len {
+    for i in 0..spec.length {
         if spec[i] == 32 {
             space = i
             break
@@ -185,10 +185,10 @@ fn parse_spec(spec: &string) -> ChordSpec {
         return ChordSpec { first: none, second: none }
     }
     let mut rest = space
-    while rest < spec.len && spec[rest] == 32 {
+    while rest < spec.length && spec[rest] == 32 {
         rest += 1
     }
-    let second = parse_chord(slice(spec, rest, spec.len))
+    let second = parse_chord(slice(spec, rest, spec.length))
     if second.key == 0 {
         return ChordSpec { first: none, second: none }
     }
@@ -201,13 +201,13 @@ fn parse_spec(spec: &string) -> ChordSpec {
 
 let mut bind_key: []int = []int {}
 let mut bind_mods: []int = []int {}
-/** *The second chord of a sequence; 0 for a single chord. */
+// The second chord of a sequence; 0 for a single chord.
 let mut bind_key2: []int = []int {}
 let mut bind_mods2: []int = []int {}
-/** *0 = any context. */
+// 0 = any context.
 let mut bind_ctx: []int = []int {}
 let mut bind_action: []int = []int {}
-/** *1 for a user entry, which outranks a default at the same context. */
+// 1 for a user entry, which outranks a default at the same context.
 let mut bind_user: []int = []int {}
 
 fn add_bind(spec: &string, action: &string, ctx: int, user: int) {
@@ -220,7 +220,7 @@ fn add_bind(spec: &string, action: &string, ctx: int, user: int) {
     let k2 = parsed.second.key
     let m2 = parsed.second.mods
     let action_id = intern(action)
-    for i in 0..bind_key.len {
+    for i in 0..bind_key.length {
         if bind_key[i] == k1 && bind_mods[i] == m1 && bind_key2[i] == k2 && bind_mods2[i] == m2 &&
            bind_ctx[i] == ctx && bind_user[i] == user {
             bind_action[i] = action_id
@@ -236,17 +236,17 @@ fn add_bind(spec: &string, action: &string, ctx: int, user: int) {
     push(bind_user, user)
 }
 
-/** *Default binding in the context `ctx` (an interned id; 0 = any). */
+// Default binding in the context `ctx` (an interned id; 0 = any).
 fn map_in_context(spec: &string, action: &string, ctx: int) {
     add_bind(spec, action, ctx, 0)
 }
 
-/** *Default binding in the context named `ctx`. */
+// Default binding in the context named `ctx`.
 fn map(spec: &string, action: &string, ctx: &string) {
     add_bind(spec, action, intern(ctx), 0)
 }
 
-/** *User binding in the context named `ctx`: outranks the defaults there. */
+// User binding in the context named `ctx`: outranks the defaults there.
 fn remap(spec: &string, action: &string, ctx: &string) {
     add_bind(spec, action, intern(ctx), 1)
 }
@@ -260,10 +260,10 @@ fn remap(spec: &string, action: &string, ctx: &string) {
 let mut handler_count: int = 0
 
 let mut handler_action: []int = []int {}
-/** *0 = global. */
+// 0 = global.
 let mut handler_node: []int = []int {}
 let mut handler_signal: []int = []int {}
-/** *1 toggle, 2 set, 3 add, 4 add clamped to lo..hi, 5 call `value`. */
+// 1 toggle, 2 set, 3 add, 4 add clamped to lo..hi, 5 call `value`.
 let mut handler_mode: []int = []int {}
 let mut handler_value: []int = []int {}
 let mut handler_lo: []int = []int {}
@@ -277,7 +277,7 @@ fn on_action_clamped(node_id: int, action: &string, signal_id: int, mode: int, v
     let action_id = intern(action)
     let slot = handler_count
     handler_count += 1
-    if slot == handler_action.len {
+    if slot == handler_action.length {
         push(handler_action, action_id)
         push(handler_node, node_id)
         push(handler_signal, signal_id)
@@ -300,7 +300,7 @@ fn reset_handlers() {
     handler_count = 0
 }
 
-/** *Run a handler: write its signal, or call its interned fn (mode 5). */
+// Run a handler: write its signal, or call its interned fn (mode 5).
 fn apply(signal_id: int, mode: int, value: int, lo: int, hi: int) {
     arena.ensure()
     if mode == 5 {
@@ -310,7 +310,7 @@ fn apply(signal_id: int, mode: int, value: int, lo: int, hi: int) {
     if signal_id <= 0 {
         return
     }
-    if signal_id >= arena.sigs.len {
+    if signal_id >= arena.sigs.length {
         return
     }
     let mut next = arena.sigs[signal_id]
@@ -347,23 +347,23 @@ fn apply(signal_id: int, mode: int, value: int, lo: int, hi: int) {
 
 // --- dispatch ----------------------------------------------------------------
 
-/** *The first chord of a sequence, held until the next key decides it. */
+// The first chord of a sequence, held until the next key decides it.
 let mut pending_key: int = 0
 let mut pending_mods: int = 0
 
-/** *The focus chain, innermost first, capped at `FOCUS_CHAIN_MAX`. */
+// The focus chain, innermost first, capped at `FOCUS_CHAIN_MAX`.
 fn chain_depth() -> int {
     focus.fill_focus_chain()
-    let mut depth = arena.chain_nodes.len
+    let mut depth = arena.chain_nodes.length
     if depth > FOCUS_CHAIN_MAX {
         depth = FOCUS_CHAIN_MAX
     }
     return depth
 }
 
-/** *Does this chord open a sequence in any context on the focus chain? */
+// Does this chord open a sequence in any context on the focus chain?
 fn opens_sequence(key: int, mods: int, depth: int) -> bool {
-    for i in 0..bind_key.len {
+    for i in 0..bind_key.length {
         if bind_key2[i] == 0 || bind_key[i] != key || bind_mods[i] != mods {
             continue
         }
@@ -379,12 +379,12 @@ fn opens_sequence(key: int, mods: int, depth: int) -> bool {
     return false
 }
 
-/** *The best action bound to the chords in `ctx`, or 0. A user entry */
-/** *outranks a default. */
+// The best action bound to the chords in `ctx`, or 0. A user entry
+// outranks a default.
 fn resolve_in(ctx: int, k1: int, m1: int, k2: int, m2: int) -> int {
     let mut best = 0
     let mut best_user = -1
-    for i in 0..bind_key.len {
+    for i in 0..bind_key.length {
         if bind_ctx[i] != ctx {
             continue
         }
@@ -399,8 +399,8 @@ fn resolve_in(ctx: int, k1: int, m1: int, k2: int, m2: int) -> int {
     return best
 }
 
-/** *Innermost matching context wins, and a context-scoped entry outranks an */
-/** *unscoped one. */
+// Innermost matching context wins, and a context-scoped entry outranks an
+// unscoped one.
 fn resolve(k1: int, m1: int, k2: int, m2: int, depth: int) -> int {
     for d in 0..depth {
         let found = resolve_in(arena.chain_ctxs[d], k1, m1, k2, m2)
@@ -416,8 +416,8 @@ fn fire_handler(i: int) -> int {
     return 1
 }
 
-/** *Fire the innermost handler for `action`: the focused node, then each */
-/** *ancestor, then global. The first one to run consumes the event. */
+// Fire the innermost handler for `action`: the focused node, then each
+// ancestor, then global. The first one to run consumes the event.
 fn fire(action: int, depth: int) -> int {
     for d in 0..depth {
         for i in 0..handler_count {
@@ -434,7 +434,7 @@ fn fire(action: int, depth: int) -> int {
     return 0
 }
 
-/** *Resolve and run a key through the keymap. `1` if it was consumed. */
+// Resolve and run a key through the keymap. `1` if it was consumed.
 fn dispatch(key: int, mods: int) -> int {
     let typed = (key >= 32 && key < 127) || key == KEY_BACK || key == KEY_DEL || key == KEY_TAB ||
                 key == KEY_ENTER || key == 10

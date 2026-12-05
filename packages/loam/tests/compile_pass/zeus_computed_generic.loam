@@ -56,9 +56,9 @@ fn main() {
         calcs2 = calcs2 + 1
         items.get()
     })
-    eq("list initial", listed.get().len, 2)
+    eq("list initial", listed.get().length, 2)
     items.set([]int { 1, 2, 3 })
-    eq("list recomputed on read", listed.get().len, 3)
+    eq("list recomputed on read", listed.get().length, 3)
     eq("list calc count", calcs2, 2)
 
     // Change gate: `even` only flips when the parity moves, so a reader must

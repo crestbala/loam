@@ -33,7 +33,7 @@ fn main() {
         zeus.Box(style = Style(direction = Direction.Column, grow = 1, minWidth = 0)) {
             zeus.Box(
                 style = Style(width = pct(100), height = px(20)),
-                on_resize = fn(r: Rect) => seen.set(r.w),
+                on_resize = fn(r: Rect) -> seen.set(r.w),
             ) {
                 zeus.Text("body")
             }

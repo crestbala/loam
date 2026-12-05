@@ -22,13 +22,13 @@ fn done(p: &string) {
 
 fn has_reason(lines: &[]string, reason: &string) -> bool {
     let mut i = 0
-    while i < lines.len {
+    while i < lines.length {
         let line = &lines[i]
-        if line.len >= reason.len {
+        if line.length >= reason.length {
             let mut k = 0
-            let start = line.len - reason.len
+            let start = line.length - reason.length
             let mut same = true
-            while k < reason.len {
+            while k < reason.length {
                 if line[start + k] != reason[k] {
                     same = false
                     break
@@ -60,7 +60,7 @@ fn a_daily_file_caches_equity_direct_only() {
     test.assert_eq_int(r.accepted, 2)
     test.assert_eq_int(r.rejected, 2)
     let a = store.series(root, "1001")
-    test.assert_eq_int(a.dates.len, 1)
+    test.assert_eq_int(a.dates.length, 1)
     test.assert_eq_int(a.dates[0], 20260401)
     test.assert(a.navs[0] == i64(10000))
     test.assert_eq_int(a.syncs[0], r.sync_id)
@@ -78,7 +78,7 @@ fn a_daily_file_caches_equity_direct_only() {
     test.assert(has_reason(reasons, "short row"))
     test.assert(has_reason(reasons, "bad nav"))
     let log = store.read_syncs(root)
-    test.assert_eq_int(log.ids.len, 1)
+    test.assert_eq_int(log.ids.length, 1)
     test.assert_eq_str(log.stamps[0], "2026-04-01T12:00:00Z")
     test.assert_eq_str(log.urls[0], "fixture://daily")
     test.assert_eq_str(log.kinds[0], "daily")
@@ -98,15 +98,15 @@ fn a_missing_scheme_goes_dormant_and_rollback_restores_it() {
     let gone = store.find_code(cat, "1002")
     test.assert_eq_int(cat.dormant[gone], 1)
     let kept = store.series(root, "1001")
-    test.assert_eq_int(kept.dates.len, 2)
+    test.assert_eq_int(kept.dates.length, 2)
     test.assert(kept.navs[1] == i64(10100))
     let still = store.series(root, "1002")
-    test.assert_eq_int(still.dates.len, 1)
+    test.assert_eq_int(still.dates.length, 1)
     test.assert_eq_int(store.rollback(root), 1)
     let restored = store.read_catalog(root)
     test.assert_eq_int(restored.dormant[store.find_code(restored, "1002")], 0)
     let after = store.series(root, "1001")
-    test.assert_eq_int(after.dates.len, 1)
+    test.assert_eq_int(after.dates.length, 1)
     test.assert_eq_int(after.dates[0], 20260401)
     let log = store.read_syncs(root)
     test.assert_eq_int(store.latest_open(log), 0)
@@ -126,7 +126,7 @@ fn jumps_gaps_and_an_old_date() {
     test.assert_eq_int(jumped.accepted, 0)
     test.assert_eq_int(jumped.rejected, 1)
     test.assert(has_reason(store.rejects_for(root, jumped.sync_id), "nav jump"))
-    test.assert_eq_int(store.series(root, "1001").dates.len, 1)
+    test.assert_eq_int(store.series(root, "1001").dates.length, 1)
 
     let exact = "Open Ended Schemes(Equity Scheme - Large Cap Fund)\nScheme Code;ISIN Div Payout/ ISIN Growth;ISIN Div Reinvestment;Scheme Name;Net Asset Value;Date\n1001;INF000000001;-;{{name}};120.0000;02-Apr-2026\n"
     let at = ingest.apply(root, exact, "fixture://daily", "t3")
@@ -229,13 +229,13 @@ fn an_eight_column_row_keeps_the_plan() {
 #[test]
 fn a_week_window_covers_the_range_without_a_gap() {
     let w = ingest.windows(20260101, 20260110, 7)
-    test.assert_eq_int(w.frm.len, 2)
-    test.assert_eq_int(w.to.len, 2)
+    test.assert_eq_int(w.frm.length, 2)
+    test.assert_eq_int(w.to.length, 2)
     test.assert_eq_int(w.frm[0], 20260101)
     test.assert_eq_int(w.to[0], 20260107)
     test.assert_eq_int(w.frm[1], 20260108)
     test.assert_eq_int(w.to[1], 20260110)
-    test.assert_eq_int(ingest.windows(20260110, 20260101, 7).frm.len, 0)
+    test.assert_eq_int(ingest.windows(20260110, 20260101, 7).frm.length, 0)
     test.assert_eq_int(ingest.windows(20260101, 20260101, 7).to[0], 20260101)
     test.assert_eq_int(ingest.ymd_of("2026-01-01"), 20260101)
     test.assert_eq_int(ingest.ymd_of("01-Jan-2026"), 20260101)
@@ -248,7 +248,7 @@ fn a_file_without_a_header_does_not_touch_the_cache() {
     let r = ingest.apply(root, "1001;Sample;100.00;01-Apr-2026\n", "fixture://nope", "t1")
     test.assert_eq_int(r.ok, 0)
     test.assert_eq_str(r.err, "no header")
-    test.assert_eq_int(store.read_syncs(root).ids.len, 0)
-    test.assert_eq_int(store.series(root, "1001").dates.len, 0)
+    test.assert_eq_int(store.read_syncs(root).ids.length, 0)
+    test.assert_eq_int(store.series(root, "1001").dates.length, 0)
     done(root)
 }

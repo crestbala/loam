@@ -6,10 +6,10 @@ import "../../../components/present.loam" as present
 import "../../../components/stocks.loam" as stocks
 import "../../../components/ui.loam" as ui
 
-/** *The page for one load state. `MatchBy` keeps the arm while the state holds, */
-/** *so new closes or a range change land in the arm's view signal: the chart, */
-/** *header and stats update in place, and only a state change (loading -> */
-/** *loaded, a dead server) builds another arm. */
+// The page for one load state. `MatchBy` keeps the arm while the state holds,
+// so new closes or a range change land in the arm's view signal: the chart,
+// header and stats update in place, and only a state change (loading ->
+// loaded, a dead server) builds another arm.
 fn arm(sym: &string, v: Signal<StockView>) -> Node {
     let st = v.peek().state
     if st == 1 {
@@ -38,17 +38,17 @@ fn not_cached(sym: &string) -> Node {
 
 fn has_chart() -> bool {
     let c = stocks.chart().get()
-    return c.labels.len > 0 && c.names.len > 0 && c.vals.len == c.labels.len * c.names.len
+    return c.labels.length > 0 && c.names.length > 0 && c.vals.length == c.labels.length * c.names.length
 }
 
 fn chart_note() -> string {
     let labels = &stocks.chart().get().labels
-    if labels.len == 0 {
+    if labels.length == 0 {
         return ""
     }
     let first = &labels[0]
-    let last = &labels[labels.len - 1]
-    let n = labels.len
+    let last = &labels[labels.length - 1]
+    let n = labels.length
     return "{{first}} to {{last}}. {{n}} points: the last close in each bucket. Unadjusted."
 }
 
@@ -56,7 +56,7 @@ fn loaded(v: Signal<StockView>) -> Node {
     let chart = stocks.chart()
     let stats = stocks.stats()
     return zui.Column(0) {
-        zeus.Box(style = Style(display = zeus.shown(v.get().name.len > 0))) {
+        zeus.Box(style = Style(display = zeus.shown(v.get().name.length > 0))) {
             zui.Title("{{v.get().name}}")
         }
         zui.Row(8) {
@@ -64,7 +64,7 @@ fn loaded(v: Signal<StockView>) -> Node {
             zui.Badge(
                 "{{v.get().isin}}",
                 zeus.Tint.Mute,
-                style = Style(display = zeus.shown(v.get().isin.len > 0)),
+                style = Style(display = zeus.shown(v.get().isin.length > 0)),
             )
             zui.Badge("NSE close, not a fund", zeus.Tint.Warn)
         }
@@ -109,14 +109,14 @@ fn Page(p: Params) -> Node {
             // with: everything else updates the mounted arm in place.
             zui.MatchBy(
                 stocks.view(),
-                fn(x) => "{{x.state}}:{{x.decimals}}",
+                fn(x) -> "{{x.state}}:{{x.decimals}}",
                 fn(v: Signal<StockView>) -> Node { return arm(sym, v) },
             )
             zui.Body(
                 "The line keeps the last close in each bucket; nothing is averaged. Fund rules, exit load, stamp duty, and STT do not apply here.",
             )
         } else {
-            if sym.len > 0 {
+            if sym.length > 0 {
                 zeus.Text(sym)
             }
             zeus.Text("Loading")

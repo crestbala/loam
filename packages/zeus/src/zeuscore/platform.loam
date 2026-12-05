@@ -13,34 +13,34 @@ import "std:sys"
 fn plat_run() {
     run_os()
 }
-/** *1 with no window to draw in: no host run loop is bound, or */
-/** *`ZEUS_HEADLESS` is set (read once). */
+// 1 with no window to draw in: no host run loop is bound, or
+// `ZEUS_HEADLESS` is set (read once).
 fn plat_headless() -> int {
     return if run_bound_os() == 0 || headless_env_os() != 0 { 1 } else { 0 }
 }
 fn plat_measure(s: &string, px: int, w: &mut int, h: &mut int) {
-    plat_measure_span(s, 0, s.len, px, w, h)
+    plat_measure_span(s, 0, s.length, px, w, h)
 }
-/** *The frame: the whole draw list in one call, in the versioned format of */
-/** *`packages/zeus/docs/frame-format.md` (the op table lives there, once). */
-/** *`head` is `magic version stride n ns np`; `ops` holds `n` records of */
-/** *`stride` ints; `strs` the `ns` strings text and image ops index; `path` the */
-/** *`np` ints path ops index. The runtime either replays it into the host's */
-/** *`ZeusDraw` (`zeus_replay`) or hands it whole to a frame sink */
-/** *(`zeus_bind_frame`), which is how the web host decodes it in JS. */
+// The frame: the whole draw list in one call, in the versioned format of
+// `packages/zeus/docs/frame-format.md` (the op table lives there, once).
+// `head` is `magic version stride n ns np`; `ops` holds `n` records of
+// `stride` ints; `strs` the `ns` strings text and image ops index; `path` the
+// `np` ints path ops index. The runtime either replays it into the host's
+// `ZeusDraw` (`zeus_replay`) or hands it whole to a frame sink
+// (`zeus_bind_frame`), which is how the web host decodes it in JS.
 fn plat_frame(head: &[]int, ops: &[]int, strs: &[]string, path: &[]int) {}
-/** *Set the family every later measure and draw uses. One global family, not */
-/** *a per-node field: the text ABI carries a pixel size only, and every host */
-/** *(Cocoa / Canvas2D / Android) would have to change to thread a family */
-/** *through it. A design system uses one typeface, so the host holds it. */
+// Set the family every later measure and draw uses. One global family, not
+// a per-node field: the text ABI carries a pixel size only, and every host
+// (Cocoa / Canvas2D / Android) would have to change to thread a family
+// through it. A design system uses one typeface, so the host holds it.
 fn plat_set_font_family(name: &string) {
     font_family = "{{name}}"
     set_font_family_os(name)
     mediastate.host_redraw()
 }
-/** *Register a font the host does not already have: `src` is a file path or, */
-/** *on the web, a URL. Returns 1 when the host accepted it. Call before */
-/** *`plat_set_font_family(name)`. */
+// Register a font the host does not already have: `src` is a file path or,
+// on the web, a URL. Returns 1 when the host accepted it. Call before
+// `plat_set_font_family(name)`.
 fn plat_load_font(family: &string, src: &string) -> int {
     return load_font_os(family, src)
 }
@@ -51,11 +51,11 @@ fn plat_measure_int(v: int, px: int, w: &mut int, h: &mut int) {
     }
     plat_measure("{{v}}", px, w, h)
 }
-/** *Measure the bytes `s[from..to)` as one line, without slicing `s`: how */
-/** *the wrap (`metrics.host_wrap`) and the text-edit caret measure words. */
+// Measure the bytes `s[from..to)` as one line, without slicing `s`: how
+// the wrap (`metrics.host_wrap`) and the text-edit caret measure words.
 fn plat_measure_span(s: &string, from: int, to: int, px: int, w: &mut int, h: &mut int) {
     let mut a = if from < 0 { 0 } else { from }
-    let mut b = if to > s.len { s.len } else { to }
+    let mut b = if to > s.length { s.length } else { to }
     if b < a {
         b = a
     }
@@ -69,10 +69,10 @@ fn plat_measure_span(s: &string, from: int, to: int, px: int, w: &mut int, h: &m
     }
     default_measure(span_c_len(s, a, b), px, w, h)
 }
-/** *Bytes of a font file for in-tree metrics (`std:font`) from a host hook (a */
-/** *URL fetch on the web). Empty when no hook answers; `zeus.use_font` then */
-/** *reads `src` as a path, and keeps host measurement if that is empty too */
-/** *(`packages/zeus/src/zeuscore/metrics.loam`). */
+// Bytes of a font file for in-tree metrics (`std:font`) from a host hook (a
+// URL fetch on the web). Empty when no hook answers; `zeus.use_font` then
+// reads `src` as a path, and keeps host measurement if that is empty too
+// (`packages/zeus/src/zeuscore/metrics.loam`).
 fn plat_font_bytes(src: &string) -> string {
     return font_bytes_os(src)
 }
@@ -80,27 +80,27 @@ fn plat_set_window(title: &string, width: int, height: int) {
     window_title = "{{title}}"
     set_window_size_os(width, height)
 }
-/** *Update the host window title without reopening it (router `Meta.title`). */
+// Update the host window title without reopening it (router `Meta.title`).
 fn plat_set_title(title: &string) {
     set_title_os(title)
 }
-/** *Update one piece of the page's metadata (`Meta`, by field name). "" removes */
-/** *it. Only a browser has a `<head>`; other hosts ignore this. */
+// Update one piece of the page's metadata (`Meta`, by field name). "" removes
+// it. Only a browser has a `<head>`; other hosts ignore this.
 fn plat_set_head(key: &string, value: &string) {
     set_head_os(key, value)
 }
-/** *Window chrome: 0 the host's title bar, 1 drawn by the app (`TitleBar`). */
+// Window chrome: 0 the host's title bar, 1 drawn by the app (`TitleBar`).
 fn plat_set_chrome(mode: int) {
     chrome_mode = mode
 }
-/** *Write the title-bar box (desktop hosts do; tests through `engine_set_titlebar`). */
+// Write the title-bar box (desktop hosts do; tests through `engine_set_titlebar`).
 fn plat_set_titlebar_box(height: int, lead: int, trail: int) {
     titlebar_box[0] = at_least_zero(height)
     titlebar_box[1] = at_least_zero(lead)
     titlebar_box[2] = at_least_zero(trail)
 }
-/** *Put `text` on the system clipboard (`CopyButton`). It is also kept, so */
-/** *`plat_clipboard_last` reads it back on a headless run. */
+// Put `text` on the system clipboard (`CopyButton`). It is also kept, so
+// `plat_clipboard_last` reads it back on a headless run.
 fn plat_clipboard_write(text: &string) {
     clipboard_text = "{{text}}"
     clipboard_write_os(text)
@@ -109,15 +109,15 @@ fn plat_clipboard_write(text: &string) {
 fn plat_clipboard_last() -> string {
     return "{{clipboard_text}}"
 }
-/** *1 when shortcuts follow Apple conventions (⌘, ⌥, ⇧ glyphs): macOS, iOS, */
-/** *and a browser on an Apple platform. */
+// 1 when shortcuts follow Apple conventions (⌘, ⌥, ⇧ glyphs): macOS, iOS,
+// and a browser on an Apple platform.
 fn plat_apple_keys() -> int {
     return apple_keys_os()
 }
-/** *Host view size in points (browser canvas or native content view). On */
-/** *desktop hosts before the window exists this is the device screen's work */
-/** *area (window_size() → the default window is screen-filling); after the */
-/** *window opens it is the live view size. */
+// Host view size in points (browser canvas or native content view). On
+// desktop hosts before the window exists this is the device screen's work
+// area (window_size() → the default window is screen-filling); after the
+// window opens it is the live view size.
 fn plat_view_width() -> int {
     let w = view_width_os()
     if w > 0 {
@@ -145,101 +145,101 @@ fn plat_view_height() -> int {
     }
     return window_h
 }
-/** *Intrinsic size of the decoded image at `src` in layout points: 0 while the */
-/** *host is still decoding it (remote loads) or cannot decode it at all. */
-/** *Layout reads it so an `Image` with no explicit `width` keeps the source */
-/** *aspect ratio and shrinks to the container (device) width instead of */
-/** *collapsing to zero height. Hosts answer from their decode cache; a remote */
-/** *image reports 0 for a frame or two, then the host's own redraw re-lays out. */
+// Intrinsic size of the decoded image at `src` in layout points: 0 while the
+// host is still decoding it (remote loads) or cannot decode it at all.
+// Layout reads it so an `Image` with no explicit `width` keeps the source
+// aspect ratio and shrinks to the container (device) width instead of
+// collapsing to zero height. Hosts answer from their decode cache; a remote
+// image reports 0 for a frame or two, then the host's own redraw re-lays out.
 fn plat_image_size(src: &string, w: &mut int, h: &mut int) {
     image_size_os(src, w, h)
 }
-/** *Open a host image picker. Returns a path / blob URL immediately, or empty */
-/** *if the host completes later via `engine_picked_image`. `w`/`h` are the */
-/** *image's intrinsic size in layout points (0 if still loading). */
+// Open a host image picker. Returns a path / blob URL immediately, or empty
+// if the host completes later via `engine_picked_image`. `w`/`h` are the
+// image's intrinsic size in layout points (0 if still loading).
 fn plat_pick_image(w: &mut int, h: &mut int) -> string {
     return pick_image_os(w, h)
 }
-/** *Media playback (video and audio), decoded and played by the host: an */
-/** *HTMLVideoElement on the web, AVPlayer on macOS. `slot` (1..7) names one */
-/** *player. An `Image` whose src is `"media:<slot>"` paints that player's */
-/** *current frame, and hosts keep frames coming while one plays. Returns 1 */
-/** *when the host accepted the source (it may still fail to load later: */
-/** *watch `plat_media_get(slot, MEDIA_STATE)`). */
+// Media playback (video and audio), decoded and played by the host: an
+// HTMLVideoElement on the web, AVPlayer on macOS. `slot` (1..7) names one
+// player. An `Image` whose src is `"media:<slot>"` paints that player's
+// current frame, and hosts keep frames coming while one plays. Returns 1
+// when the host accepted the source (it may still fail to load later:
+// watch `plat_media_get(slot, MEDIA_STATE)`).
 fn plat_media_open(slot: int, src: &string) -> int {
     return mediastate.open(slot, src)
 }
-/** *Play / pause / seek / rate / volume / mute / loop / close (`MEDIA_CMD_*`). */
+// Play / pause / seek / rate / volume / mute / loop / close (`MEDIA_CMD_*`).
 fn plat_media_cmd(slot: int, command: int, value: int) {
     mediastate.cmd(slot, command, value)
 }
-/** *Position, duration, state, video size, buffered end (`MEDIA_GET_*`). */
+// Position, duration, state, video size, buffered end (`MEDIA_GET_*`).
 fn plat_media_get(slot: int, what: int) -> int {
     return mediastate.get(slot, what)
 }
-/** *Text about a player: 0 = last error, 1 = last picked file as */
-/** *`"name\nsrc"` (slot ignored; `MEDIA_GET_PICKED` counts picks). */
+// Text about a player: 0 = last error, 1 = last picked file as
+// `"name\nsrc"` (slot ignored; `MEDIA_GET_PICKED` counts picks).
 fn plat_media_text(slot: int, what: int) -> string {
     return mediastate.text(slot, what)
 }
-/** *Open the host's file picker (or accept a dropped file) for media. The */
-/** *result arrives later: `plat_media_get(0, MEDIA_GET_PICKED)` moves. */
+// Open the host's file picker (or accept a dropped file) for media. The
+// result arrives later: `plat_media_get(0, MEDIA_GET_PICKED)` moves.
 fn plat_media_pick() {
     mediastate.pick()
 }
-/** *Open a Finder-style panel limited to audio, several files at once. */
-/** *Hosts without one fall back to `plat_media_pick`. */
+// Open a Finder-style panel limited to audio, several files at once.
+// Hosts without one fall back to `plat_media_pick`.
 fn plat_media_pick_audio() {
     mediastate.pick_audio()
 }
-/** *One file arrived, the way a drop does. Several calls queue. The pick */
-/** *counter advances one file at a time, after the previous file's text has */
-/** *been read. */
+// One file arrived, the way a drop does. Several calls queue. The pick
+// counter advances one file at a time, after the previous file's text has
+// been read.
 fn plat_media_dropped(name: &string, src: &string) {
     mediastate.picked(name, src)
 }
-/** *Voice tools, async. `what` 1 maps where a voice is in `src`, 2 writes */
-/** *`src` minus its voice. 1 when started; `out`, then `out.done` or */
-/** *`out.fail`, appear later. 0 when the host has no such tool. */
+// Voice tools, async. `what` 1 maps where a voice is in `src`, 2 writes
+// `src` minus its voice. 1 when started; `out`, then `out.done` or
+// `out.fail`, appear later. 0 when the host has no such tool.
 fn plat_media_voice(what: int, src: &string, out: &string) -> int {
     return mediastate.voice(what, src, out)
 }
-/** *Enter (1) or leave (0) full screen, or ask (-1). Returns 1 when full screen. */
+// Enter (1) or leave (0) full screen, or ask (-1). Returns 1 when full screen.
 fn plat_fullscreen(on: int) -> int {
     return mediastate.fullscreen(on)
 }
-/** *The one blit of a finished frame, and the only place a host may touch our */
-/** *pixels: `buf` is the framebuffer Zeus rasterized itself (`physical_w * */
-/** *physical_h * 4`, BGRA8 premultiplied, sRGB), handed over as a byte slice */
-/** *rather than copied. `gen` is the buffer's generation — it changes ONLY when */
-/** *the buffer is reallocated (a size or backing-scale change), so a host wraps */
-/** *the pixels once and rebuilds its wrapper only when this number moves, which */
-/** *is what keeps a frame from churning a second full-size buffer. Returns 1 when */
-/** *the host presented, 0 when it has no display to present to. */
+// The one blit of a finished frame, and the only place a host may touch our
+// pixels: `buf` is the framebuffer Zeus rasterized itself (`physical_w *
+// physical_h * 4`, BGRA8 premultiplied, sRGB), handed over as a byte slice
+// rather than copied. `gen` is the buffer's generation — it changes ONLY when
+// the buffer is reallocated (a size or backing-scale change), so a host wraps
+// the pixels once and rebuilds its wrapper only when this number moves, which
+// is what keeps a frame from churning a second full-size buffer. Returns 1 when
+// the host presented, 0 when it has no display to present to.
 fn plat_blit(px_buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {
-    if w <= 0 || h <= 0 || i64(px_buf.len) < i64(w) * i64(h) * 4 {
+    if w <= 0 || h <= 0 || i64(px_buf.length) < i64(w) * i64(h) * 4 {
         return 0
     }
     return blit_os(px_buf, w, h, gen, scale)
 }
-/** *Host process memory in KB: Apple phys_footprint (Xcode's memory-gauge */
-/** *number), Linux/Android resident set, or the live wasm heap on the web */
-/** *host. 0 when the host reports nothing. */
+// Host process memory in KB: Apple phys_footprint (Xcode's memory-gauge
+// number), Linux/Android resident set, or the live wasm heap on the web
+// host. 0 when the host reports nothing.
 fn plat_mem_kb() -> int {
     return sys.mem_kb()
 }
-/** *Wall clock in ms (the async timer clock). For deadlines that must hold */
-/** *across an idle host sleep: the engine's own `now_ms` advances by a capped */
-/** *frame delta, so it lags wall time after a wake. */
+// Wall clock in ms (the async timer clock). For deadlines that must hold
+// across an idle host sleep: the engine's own `now_ms` advances by a capped
+// frame delta, so it lags wall time after a wake.
 fn plat_now_ms() -> int {
     return int(clock_ms_os() + clock_skipped)
 }
-/** *Move that clock forward: a test's way through a timeline without waiting. */
+// Move that clock forward: a test's way through a timeline without waiting.
 fn plat_clock_skip(ms: int) {
     clock_skipped = clock_skipped + i64(ms)
 }
-/** *Router history: mirror a pushed / replaced entry into the host's own */
-/** *back stack (browser history, Cocoa/Android back button). */
+// Router history: mirror a pushed / replaced entry into the host's own
+// back stack (browser history, Cocoa/Android back button).
 fn plat_history_push(path: &string) {
     history_push_os(path)
 }
@@ -252,73 +252,73 @@ fn plat_history_back() {
     history_back_os()
 }
 
-/** *1 when route `index`'s code is loaded. Always 1 where code is not split. */
+// 1 when route `index`'s code is loaded. Always 1 where code is not split.
 fn plat_chunks_ready(index: int) -> int {
     return chunks_ready_os(index)
 }
-/** *Start loading route `index`'s code. The host answers through */
-/** *`router.engine_chunks_done`. */
+// Start loading route `index`'s code. The host answers through
+// `router.engine_chunks_done`.
 fn plat_chunks_load(index: int) {
     chunks_load_os(index)
 }
-/** *Fetch route `index`'s code ahead of a navigation that may not happen. */
+// Fetch route `index`'s code ahead of a navigation that may not happen.
 fn plat_chunks_preload(index: int) {
     chunks_preload_os(index)
 }
-/** *The light / dark choice the user saved: 0 light, 1 dark, -1 none yet. */
+// The light / dark choice the user saved: 0 light, 1 dark, -1 none yet.
 fn plat_appearance_load() -> int {
     return appearance_load_os()
 }
-/** *Remember the user's light / dark choice across visits. */
+// Remember the user's light / dark choice across visits.
 fn plat_appearance_save(dark: int) {
     appearance_save_os(dark)
 }
-/** *Send analytics to `endpoint`. `local` also reports from a loopback host. */
-/** *Web only, like the two below: elsewhere these do nothing. */
+// Send analytics to `endpoint`. `local` also reports from a loopback host.
+// Web only, like the two below: elsewhere these do nothing.
 fn plat_track_start(endpoint: &string, local: int) {
     track_start_os(endpoint, local)
 }
-/** *Report one thing. `kind`: 0 page (`name` is the path), 1 click, 2 event. */
+// Report one thing. `kind`: 0 page (`name` is the path), 1 click, 2 event.
 fn plat_track_send(kind: int, name: &string, data: &string) {
     track_send_os(kind, name, data)
 }
-/** *Opt this browser out of analytics (1) or back in (0). */
+// Opt this browser out of analytics (1) or back in (0).
 fn plat_track_opt_out(off: int) {
     track_opt_out_os(off)
 }
-/** *1 when this browser is opted out. */
+// 1 when this browser is opted out.
 fn plat_track_opted_out() -> int {
     return track_opted_out_os()
 }
-/** *1 when `ZEUS_LAYOUT_VERIFY=1` asks layout to check its memo. Always 0 in a web */
-/** *release, which leaves the check's code out of the download. */
+// 1 when `ZEUS_LAYOUT_VERIFY=1` asks layout to check its memo. Always 0 in a web
+// release, which leaves the check's code out of the download.
 fn plat_layout_verify() -> int {
     return layout_verify_os()
 }
-/** *Open a URL outside the app. A no-op on hosts without a browser to hand it to. */
+// Open a URL outside the app. A no-op on hosts without a browser to hand it to.
 fn plat_open_external(url: &string) {
     open_external_os(url)
 }
-/** *The path a host wants the app to start on (the browser's URL), "" for none. */
-/** *Read before the first build, so a deep link never builds another page first. */
+// The path a host wants the app to start on (the browser's URL), "" for none.
+// Read before the first build, so a deep link never builds another page first.
 fn plat_boot_path() -> string {
     return boot_path_os()
 }
-/** *1 = overlay scroll hosts (iOS/Android): thumb drag is disabled in input */
-/** *and the track/thumb is not painted — panes scroll by touch only. */
+// 1 = overlay scroll hosts (iOS/Android): thumb drag is disabled in input
+// and the track/thumb is not painted — panes scroll by touch only.
 fn plat_overlay_scroll() -> int {
     if overlay_scroll_state >= 0 {
         return overlay_scroll_state
     }
     return overlay_scroll_os()
 }
-/** *Test override for `plat_overlay_scroll` (1 = iOS/Android-like). */
+// Test override for `plat_overlay_scroll` (1 = iOS/Android-like).
 fn plat_set_overlay_scroll(on: int) {
     overlay_scroll_state = if on <= 0 { 0 } else { 1 }
 }
-/** *Host safe-area insets in layout points (notch / home indicator / landscape */
-/** *inset). iOS and Android write these every frame; tests set them through */
-/** *`zeus.engine_set_insets` so a layout pass sees a notched viewport. */
+// Host safe-area insets in layout points (notch / home indicator / landscape
+// inset). iOS and Android write these every frame; tests set them through
+// `zeus.engine_set_insets` so a layout pass sees a notched viewport.
 fn plat_set_insets(top: int, right: int, bottom: int, left: int) {
     insets[0] = at_least_zero(top)
     insets[1] = at_least_zero(right)
@@ -331,7 +331,7 @@ fn plat_set_insets(top: int, right: int, bottom: int, left: int) {
 // below (`dce.c_roots`; C hosts reach them as `zeus_set_insets`,
 // `zeus_window_width`, ...).
 
-/** *The window size before the app asks for one. */
+// The window size before the app asks for one.
 const DEFAULT_WINDOW_W: int = 640
 const DEFAULT_WINDOW_H: int = 480
 
@@ -340,37 +340,37 @@ let mut font_family: string = ""
 let mut window_w: int = DEFAULT_WINDOW_W
 let mut window_h: int = DEFAULT_WINDOW_H
 let mut image_size_pair: []int = []int { 0, 0 }
-/** *Set once the host's window exists: the view size is the window's from */
-/** *then on, not the screen's. */
+// Set once the host's window exists: the view size is the window's from
+// then on, not the screen's.
 let mut window_opened: bool = false
-/** *`plat_set_chrome`: 0 the host's title bar, 1 drawn by the app. */
+// `plat_set_chrome`: 0 the host's title bar, 1 drawn by the app.
 let mut chrome_mode: int = 0
-/** *The host title bar's box under app-drawn chrome, in points: height, then */
-/** *the room the window buttons take on the left and right. Zero without one. */
+// The host title bar's box under app-drawn chrome, in points: height, then
+// the room the window buttons take on the left and right. Zero without one.
 let mut titlebar_box: [3]int = [3]int { 0, 0, 0 }
-/** *Safe-area insets in layout points (notch, home indicator, landscape */
-/** *inset): top, right, bottom, left. iOS and Android write them every frame; */
-/** *tests through `zeus.engine_set_insets`. Layout reads them once a pass. */
+// Safe-area insets in layout points (notch, home indicator, landscape
+// inset): top, right, bottom, left. iOS and Android write them every frame;
+// tests through `zeus.engine_set_insets`. Layout reads them once a pass.
 let mut insets: [4]int = [4]int { 0, 0, 0, 0 }
-/** *-1 until a test overrides the target's own answer. */
+// -1 until a test overrides the target's own answer.
 let mut overlay_scroll_state: int = -1
 let mut clock_skipped: i64 = 0
 let mut clipboard_text: string = ""
-/** *-1 until `plat_headless` reads `ZEUS_HEADLESS`. */
+// -1 until `plat_headless` reads `ZEUS_HEADLESS`.
 let mut headless_env: int = -1
 
 fn at_least_zero(v: int) -> int {
     return if v < 0 { 0 } else { v }
 }
 
-/** *Fallback line box when no host measure hook is bound (`measure_default`). */
+// Fallback line box when no host measure hook is bound (`measure_default`).
 fn default_measure(len: int, px: int, w: &mut int, h: &mut int) {
     let size = if px < 8 { 8 } else { px }
     *w = len * (size * 6 / 10)
     *h = size + 4
 }
 
-/** *Bytes of `s[from..to)` before the first NUL, as `strlen` on a slice sees it. */
+// Bytes of `s[from..to)` before the first NUL, as `strlen` on a slice sees it.
 fn span_c_len(s: &string, from: int, to: int) -> int {
     for i in from..to {
         if s[i] == 0 {
@@ -380,7 +380,7 @@ fn span_c_len(s: &string, from: int, to: int) -> int {
     return to - from
 }
 
-/** *Decimal character count of `v` (including `-` for negatives). */
+// Decimal character count of `v` (including `-` for negatives).
 fn int_text_len(v: int) -> int {
     let mut u: i64 = if v < 0 { 0 - i64(v) } else { i64(v) }
     let mut n = if v < 0 { 2 } else { 1 }
@@ -391,7 +391,7 @@ fn int_text_len(v: int) -> int {
     return n
 }
 
-/** *Host entry: the window size the app asked for. */
+// Host entry: the window size the app asked for.
 fn host_window_width() -> int {
     return window_w
 }
@@ -400,8 +400,8 @@ fn host_window_height() -> int {
     return window_h
 }
 
-/** *Host entry: the view was resized (web, Android) or a snapshot asks for */
-/** *a size. A side that is not positive is left as it was. */
+// Host entry: the view was resized (web, Android) or a snapshot asks for
+// a size. A side that is not positive is left as it was.
 fn host_set_window_size(width: int, height: int) {
     if width > 0 {
         window_w = width
@@ -411,23 +411,23 @@ fn host_set_window_size(width: int, height: int) {
     }
 }
 
-/** *Host entry: the app's chrome mode (`plat_set_chrome`). */
+// Host entry: the app's chrome mode (`plat_set_chrome`).
 fn host_window_chrome() -> int {
     return chrome_mode
 }
 
-/** *Host entry: the window is open. */
+// Host entry: the window is open.
 fn host_window_opened() {
     window_opened = true
 }
 
-/** *Host entry: hand the current title to the title hook just registered. */
+// Host entry: hand the current title to the title hook just registered.
 fn host_retitle() {
     native_title_changed(window_title)
 }
 
-/** *1 when the requested window size equals the screen's initial work area, */
-/** *so a desktop host opens screen-filling instead of centered. */
+// 1 when the requested window size equals the screen's initial work area,
+// so a desktop host opens screen-filling instead of centered.
 fn host_window_fills_screen() -> int {
     let iw = native_initial_w()
     let ih = native_initial_h()
@@ -443,19 +443,19 @@ let mut env_flag_cache: []int = []int { -1, -1, -1, -1 }
 
 fn env_truthy(name: &string) -> bool {
     let v = sys.env(name)
-    return v.len > 0 && v != "0"
+    return v.length > 0 && v != "0"
 }
 
-/** *Desktop presentation mode: 2 owned IOSurface set (default), 1 owned */
-/** *bitmap (`ZEUS_OWN_SURFACE=0` / `ZEUS_OWN_BUFFER=1`), 0 AppKit store */
-/** *(`APP_KIT=1` / `ZEUS_OWN_BUFFER=0`). */
+// Desktop presentation mode: 2 owned IOSurface set (default), 1 owned
+// bitmap (`ZEUS_OWN_SURFACE=0` / `ZEUS_OWN_BUFFER=1`), 0 AppKit store
+// (`APP_KIT=1` / `ZEUS_OWN_BUFFER=0`).
 fn host_display_path() -> int {
     if display_path_cfg < 0 {
         if env_truthy("APP_KIT") {
             display_path_cfg = 0
-        } else if sys.env("ZEUS_OWN_SURFACE").len > 0 {
+        } else if sys.env("ZEUS_OWN_SURFACE").length > 0 {
             display_path_cfg = if env_truthy("ZEUS_OWN_SURFACE") { 2 } else { 1 }
-        } else if sys.env("ZEUS_OWN_BUFFER").len > 0 {
+        } else if sys.env("ZEUS_OWN_BUFFER").length > 0 {
             display_path_cfg = if env_truthy("ZEUS_OWN_BUFFER") { 1 } else { 0 }
         } else {
             display_path_cfg = 2
@@ -468,16 +468,16 @@ fn host_set_display_path(mode: int) {
     display_path_cfg = mode
 }
 
-/** *Number of rotating IOSurfaces (2..4, default 2; `ZEUS_OWN_SURFACES` or */
-/** *`ZEUS_OWN_SURFACE` >= 2). */
+// Number of rotating IOSurfaces (2..4, default 2; `ZEUS_OWN_SURFACES` or
+// `ZEUS_OWN_SURFACE` >= 2).
 fn host_surface_count() -> int {
     if surface_count_cfg <= 0 {
         let mut e = sys.env("ZEUS_OWN_SURFACES")
-        if e.len == 0 {
+        if e.length == 0 {
             e = sys.env("ZEUS_OWN_SURFACE")
         }
         let mut n = 2
-        if e.len > 0 && e[0] >= 50 && e[0] <= 57 {
+        if e.length > 0 && e[0] >= 50 && e[0] <= 57 {
             n = int(e[0] - 48)
         }
         if n < 2 {
@@ -491,8 +491,8 @@ fn host_surface_count() -> int {
     return surface_count_cfg
 }
 
-/** *Cached host env flag: 0 `ZEUS_FRAME_DEBUG`, 1 `ZEUS_FRAME_BENCH`, */
-/** *2 `ZEUS_MEM_DEBUG`, 3 `ZEUS_WIDE_GAMUT`. */
+// Cached host env flag: 0 `ZEUS_FRAME_DEBUG`, 1 `ZEUS_FRAME_BENCH`,
+// 2 `ZEUS_MEM_DEBUG`, 3 `ZEUS_WIDE_GAMUT`.
 fn host_env_flag(which: int) -> int {
     if which < 0 || which >= 4 {
         return 0
@@ -516,30 +516,30 @@ fn host_env_flag(which: int) -> int {
 // What only a native host can answer, through the callbacks it registered in
 // `zeus_host.c`. Each answers 0 / does nothing when none is.
 
-/** *Run the native host's event loop (`zeus_set_platform`). */
+// Run the native host's event loop (`zeus_set_platform`).
 fn native_run() {}
-/** *1 when a host run loop is bound (`zeus_set_platform`). */
+// 1 when a host run loop is bound (`zeus_set_platform`).
 fn native_run_bound() -> int {}
-/** *1 when a host text-measure hook is bound (`zeus_set_platform`). */
+// 1 when a host text-measure hook is bound (`zeus_set_platform`).
 fn native_measure_bound() -> int {}
-/** *Measure `s[from..to)` at `px` through the bound host hook. */
+// Measure `s[from..to)` at `px` through the bound host hook.
 fn native_measure_span(s: &string, from: int, to: int, px: int, w: &mut int, h: &mut int) {}
-/** *The screen work area a desktop window will open at, or 0. */
+// The screen work area a desktop window will open at, or 0.
 fn native_initial_w() -> int {}
 fn native_initial_h() -> int {}
-/** *The runtime's monotonic clock, in ms. */
+// The runtime's monotonic clock, in ms.
 fn native_clock_ms() -> i64 {}
-/** *To the host's title hook (`zeus_set_title_hook`). */
+// To the host's title hook (`zeus_set_title_hook`).
 fn native_title_changed(title: &string) {}
-/** *To the host's pasteboard hook (`zeus_set_clipboard_hook`). */
+// To the host's pasteboard hook (`zeus_set_clipboard_hook`).
 fn native_clipboard_write(text: &string) {}
-/** *To the host's font hooks (`zeus_set_font_hooks`). */
+// To the host's font hooks (`zeus_set_font_hooks`).
 fn native_set_font_family(name: &string) {}
 fn native_load_font(family: &string, src: &string) -> int {}
-/** *To the host's image-size and image-picker hooks. */
+// To the host's image-size and image-picker hooks.
 fn native_image_size(src: &string, w: &mut int, h: &mut int) {}
 fn native_pick_image(w: &mut int, h: &mut int) -> string {}
-/** *To the host's software-rasterizer blit hook (`zeus_set_blit`). */
+// To the host's software-rasterizer blit hook (`zeus_set_blit`).
 fn native_blit(px_buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {}
 
 // --- per target -------------------------------------------------------------
@@ -599,7 +599,7 @@ fn load_font_os(family: &string, src: &string) -> int {
 
 #[os("wasm")]
 fn font_bytes_os(src: &string) -> string {
-    if src.len > 0 {
+    if src.length > 0 {
         js_font_fetch(src)
     }
     return ""
@@ -658,7 +658,7 @@ fn set_title_os(title: &string) {
     native_title_changed(title)
 }
 
-/** *A browser has no environment to ask. */
+// A browser has no environment to ask.
 #[os("wasm")]
 fn headless_env_os() -> int {
     return 0
@@ -672,8 +672,8 @@ fn headless_env_os() -> int {
     return headless_env
 }
 
-/** *Phone hosts lay out to their view every frame: an app's `Page(560, 520)` */
-/** *must not replace that, or the UI is clipped on the right. */
+// Phone hosts lay out to their view every frame: an app's `Page(560, 520)`
+// must not replace that, or the UI is clipped on the right.
 #[os("ios", "android")]
 fn set_window_size_os(width: int, height: int) {
     return
@@ -689,7 +689,7 @@ fn set_window_size_os(width: int, height: int) {
     }
 }
 
-/** *Phones scroll by touch only. */
+// Phones scroll by touch only.
 #[os("ios", "android")]
 fn overlay_scroll_os() -> int {
     return 1
@@ -710,7 +710,7 @@ fn clipboard_write_os(text: &string) {
     native_clipboard_write(text)
 }
 
-/** *The browser canvas size, or 0 before the page has one. */
+// The browser canvas size, or 0 before the page has one.
 #[os("wasm")]
 fn view_width_os() -> int {
     return js_view_w()
@@ -721,7 +721,7 @@ fn view_height_os() -> int {
     return js_view_h()
 }
 
-/** *A native view's size is the window's: see `plat_view_width`. */
+// A native view's size is the window's: see `plat_view_width`.
 #[os("posix", "windows")]
 fn view_width_os() -> int {
     return 0
@@ -752,8 +752,8 @@ fn apple_keys_os() -> int {
     return 1
 }
 
-/** *A headless run tests the Apple glyphs, so its snapshots are the same on */
-/** *every machine. */
+// A headless run tests the Apple glyphs, so its snapshots are the same on
+// every machine.
 #[os("linux", "android", "other", "windows")]
 fn apple_keys_os() -> int {
     return if plat_headless() != 0 { 1 } else { 0 }
@@ -879,13 +879,13 @@ fn track_opted_out_os() -> int {
     return 0
 }
 
-/** *A browser has no environment to ask. */
+// A browser has no environment to ask.
 #[os("wasm")]
 fn layout_verify_os() -> int {
     return 0
 }
 
-/** *-1 until `layout_verify_os` first reads the environment. */
+// -1 until `layout_verify_os` first reads the environment.
 let mut layout_verify_state: int = -1
 
 #[os("posix", "windows")]
@@ -906,13 +906,13 @@ fn open_external_os(url: &string) {
     return
 }
 
-/** *The longest start path the browser's is read up to. */
+// The longest start path the browser's is read up to.
 const BOOT_PATH_CAP: int = 2048
 
 #[os("wasm")]
 fn boot_path_os() -> string {
     let mut path = buf.with_len(BOOT_PATH_CAP)
-    let got = js_boot_path(&mut path, path.len)
+    let got = js_boot_path(&mut path, path.length)
     if got <= 0 {
         return ""
     }

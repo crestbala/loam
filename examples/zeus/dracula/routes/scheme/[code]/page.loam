@@ -14,11 +14,11 @@ fn signal_spec() -> []TableCol {
     return h
 }
 
-/** *The page for one load state. `MatchBy` keeps the arm while the state holds: */
-/** *a range change, a fetch that lands, adding to Holdings or acknowledging a */
-/** *gap updates the mounted arm through its view signal instead of rebuilding. */
-/** *The signal table is keyed by its row count, so it rebuilds only when that */
-/** *moves; its rows read the one signal list in place. */
+// The page for one load state. `MatchBy` keeps the arm while the state holds:
+// a range change, a fetch that lands, adding to Holdings or acknowledging a
+// gap updates the mounted arm through its view signal instead of rebuilding.
+// The signal table is keyed by its row count, so it rebuilds only when that
+// moves; its rows read the one signal list in place.
 fn arm(code: string, v: Signal<SchemeView>) -> Node {
     let st = v.peek().state
     if st == 1 {
@@ -47,17 +47,17 @@ fn missing(code: &string) -> Node {
 
 fn has_chart() -> bool {
     let c = book.chart().get()
-    return c.labels.len > 0 && c.names.len > 0 && c.vals.len == c.labels.len * c.names.len
+    return c.labels.length > 0 && c.names.length > 0 && c.vals.length == c.labels.length * c.names.length
 }
 
 fn chart_note() -> string {
     let labels = &book.chart().get().labels
-    if labels.len == 0 {
+    if labels.length == 0 {
         return ""
     }
     let first = &labels[0]
-    let last = &labels[labels.len - 1]
-    let n = labels.len
+    let last = &labels[labels.length - 1]
+    let n = labels.length
     return "{{first}} to {{last}}. {{n}} points: the last NAV in each bucket and every signal date."
 }
 
@@ -65,9 +65,9 @@ fn loaded(code: string, v: Signal<SchemeView>) -> Node {
     let chart = book.chart()
     let stats = book.stats()
     let signals = book.signals()
-    let signal_rows_n = zeus.computed(fn() -> int { return signals.get().len / 3 })
+    let signal_rows_n = zeus.computed(fn() -> int { return signals.get().length / 3 })
     return zui.Column(0) {
-        zeus.Box(style = Style(display = zeus.shown(v.get().name.len > 0))) {
+        zeus.Box(style = Style(display = zeus.shown(v.get().name.length > 0))) {
             zui.Title("{{v.get().name}}")
         }
         zui.Row(8) {
@@ -75,7 +75,7 @@ fn loaded(code: string, v: Signal<SchemeView>) -> Node {
             zui.Badge(
                 "Dormant, history kept",
                 zeus.Tint.Warn,
-                style = Style(display = zeus.shown(v.get().dormant.len > 0)),
+                style = Style(display = zeus.shown(v.get().dormant.length > 0)),
             )
             zui.Badge(
                 "On Holdings",
@@ -90,9 +90,9 @@ fn loaded(code: string, v: Signal<SchemeView>) -> Node {
         }
         zeus.Text(
             v.get().status,
-            style = Style(wrap = true, display = zeus.shown(v.get().status.len > 0)),
+            style = Style(wrap = true, display = zeus.shown(v.get().status.length > 0)),
         )
-        zeus.Box(style = Style(display = zeus.shown(v.get().gap.len > 0))) {
+        zeus.Box(style = Style(display = zeus.shown(v.get().gap.length > 0))) {
             zui.Row(8) {
                 zeus.Text(v.get().gap, style = Style(wrap = true))
                 zeus.Box(style = Style(display = zeus.shown(v.get().gap_open))) {
@@ -163,14 +163,14 @@ fn Page(p: Params) -> Node {
             // with: everything else updates the mounted arm in place.
             zui.MatchBy(
                 book.view(),
-                fn(x) => "{{x.state}}:{{x.decimals}}",
+                fn(x) -> "{{x.state}}:{{x.decimals}}",
                 fn(v: Signal<SchemeView>) -> Node { return arm("{{code}}", v) },
             )
             zui.Body(
                 "The line keeps the last published NAV in each bucket and every bar that produced a signal. The 200-day average starts where it has 200 prints; before that it is a gap, not a zero. Nothing here is an order.",
             )
         } else {
-            if code.len > 0 {
+            if code.length > 0 {
                 zeus.Text(code)
             }
             zeus.Text("Loading")

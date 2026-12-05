@@ -15,12 +15,12 @@ import "std:sys"
 import "mediastate.loam"
 import "platform.loam"
 
-/** *First `cap` bytes of `path`, or empty on wasm and on any failure. */
+// First `cap` bytes of `path`, or empty on wasm and on any failure.
 fn read_head(path: &string, cap: int) -> []u8 {
     return sys.read_prefix(path, cap)
 }
 
-/** *1 when the host has an image-size hook. Hosts bind it before `main`. */
+// 1 when the host has an image-size hook. Hosts bind it before `main`.
 #[os("wasm")]
 fn image_host_bound() -> int {
     return 1
@@ -33,12 +33,12 @@ fn image_host_bound() -> int {
 
 fn native_image_host_bound() -> int {}
 
-/** *-1 until the first `measure`. The hook is not rebound after that. */
+// -1 until the first `measure`. The hook is not rebound after that.
 let mut host_bound: int = -1
 
 const HEADER_LIMIT: int = 4096
 
-/** *Decoded header. A fixed array so a constant offset needs no bounds check. */
+// Decoded header. A fixed array so a constant offset needs no bounds check.
 let mut header_bytes: [4096]u8 = [4096]u8 {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -170,7 +170,7 @@ let mut header_bytes: [4096]u8 = [4096]u8 {
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 }
 
-/** *Base64 value of one byte, or -1. Index is the byte itself. */
+// Base64 value of one byte, or -1. Index is the byte itself.
 let base64_value_of: [256]int = [256]int {
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
@@ -190,7 +190,7 @@ let base64_value_of: [256]int = [256]int {
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1
 }
 
-/** *Low 32 bits of `value`, as a signed `int` (a PNG width can exceed 2^31-1). */
+// Low 32 bits of `value`, as a signed `int` (a PNG width can exceed 2^31-1).
 fn signed_low32(value: i64) -> int {
     let sign_bit = i64(2147483647) + i64(1)
     if value >= sign_bit {
@@ -220,13 +220,13 @@ fn four_bytes(bytes: &[4096]u8, index: int, b0: int, b1: int, b2: int, b3: int) 
         int(bytes[index + 3]) == b3
 }
 
-/** *1 when `text` begins with `prefix`. Stops at a NUL, as a C string does. */
+// 1 when `text` begins with `prefix`. Stops at a NUL, as a C string does.
 fn c_prefix(text: &string, prefix: &string) -> bool {
-    if prefix.len > text.len {
+    if prefix.length > text.length {
         return false
     }
     let mut index = 0
-    while index < prefix.len {
+    while index < prefix.length {
         let byte = text[index]
         if byte == 0 || byte != prefix[index] {
             return false
@@ -236,7 +236,7 @@ fn c_prefix(text: &string, prefix: &string) -> bool {
     return true
 }
 
-/** *SOF is C0..CF except C4 (Huffman), C8 and CC. Height at +5, width at +7. */
+// SOF is C0..CF except C4 (Huffman), C8 and CC. Height at +5, width at +7.
 fn jpeg_size(bytes: &[4096]u8, count: int, width: &mut int, height: &mut int) {
     let mut index = 2
     while index + 9 <= count {
@@ -284,7 +284,7 @@ fn gif_signature(bytes: &[4096]u8) -> bool {
     return version == 0x37 || version == 0x39
 }
 
-/** *VP8L: 14-bit width and height packed after the 0x2F signature byte. */
+// VP8L: 14-bit width and height packed after the 0x2F signature byte.
 fn webp_lossless(bytes: &[4096]u8, width: &mut int, height: &mut int) {
     let low = int(bytes[21])
     let mid = int(bytes[22])
@@ -294,7 +294,7 @@ fn webp_lossless(bytes: &[4096]u8, width: &mut int, height: &mut int) {
     *height = ((mid >> 6) + (high << 2) + ((top & 0x0F) << 10)) + 1
 }
 
-/** *Writes a size only when `count` bytes are a format this knows. */
+// Writes a size only when `count` bytes are a format this knows.
 fn read_header(bytes: &[4096]u8, count: int, width: &mut int, height: &mut int) {
     if count >= 24 && png_signature(bytes) {
         *width = big_endian_u32(bytes, 16)
@@ -332,12 +332,12 @@ fn read_header(bytes: &[4096]u8, count: int, width: &mut int, height: &mut int) 
     }
 }
 
-/** *"base64," as bytes. A one-byte state machine, so a miss is one compare. */
+// "base64," as bytes. A one-byte state machine, so a miss is one compare.
 let base64_marker: [7]int = [7]int { 98, 97, 115, 101, 54, 52, 44 }
 
-/** *Base64 body of a `data:` URI, then the header. */
+// Base64 body of a `data:` URI, then the header.
 fn data_uri_size(uri: &string, width: &mut int, height: &mut int) {
-    let limit = uri.len
+    let limit = uri.length
     let mut index = 0
     let mut matched = 0
     while index < limit && matched < 7 {
@@ -383,10 +383,10 @@ fn data_uri_size(uri: &string, width: &mut int, height: &mut int) {
     }
 }
 
-/** *First 4096 bytes of a local file, then the header. */
+// First 4096 bytes of a local file, then the header.
 fn file_size(path: &string, width: &mut int, height: &mut int) {
     let file_bytes = read_head(path, HEADER_LIMIT)
-    let mut count = file_bytes.len
+    let mut count = file_bytes.length
     if count > HEADER_LIMIT {
         count = HEADER_LIMIT
     }
@@ -401,9 +401,9 @@ fn file_size(path: &string, width: &mut int, height: &mut int) {
     read_header(&header_bytes, count, width, height)
 }
 
-/** *`data:` is decoded here. `http(s)://` stays unknown. Anything else is a file. */
+// `data:` is decoded here. `http(s)://` stays unknown. Anything else is a file.
 fn read_source(src: &string, width: &mut int, height: &mut int) {
-    if src.len <= 0 || src[0] == 0 {
+    if src.length <= 0 || src[0] == 0 {
         return
     }
     if c_prefix(src, "data:") {
@@ -414,37 +414,37 @@ fn read_source(src: &string, width: &mut int, height: &mut int) {
         return
     }
     if c_prefix(src, "file://") {
-        file_size(str.slice(src, 7, src.len), width, height)
+        file_size(str.slice(src, 7, src.length), width, height)
         return
     }
     file_size(src, width, height)
 }
 
-/** *The media player slot a `"media:<n>"` source names, or -1. */
+// The media player slot a `"media:<n>"` source names, or -1.
 fn media_slot(src: &string) -> int {
     if !c_prefix(src, "media:") {
         return -1
     }
     let mut index = 6
-    while index < src.len && (src[index] == 32 || src[index] == 9) {
+    while index < src.length && (src[index] == 32 || src[index] == 9) {
         index = index + 1
     }
     let mut sign = 1
-    if index < src.len && src[index] == 45 {
+    if index < src.length && src[index] == 45 {
         sign = -1
         index = index + 1
-    } else if index < src.len && src[index] == 43 {
+    } else if index < src.length && src[index] == 43 {
         index = index + 1
     }
     let mut val = 0
-    while index < src.len && src[index] >= 48 && src[index] <= 57 {
+    while index < src.length && src[index] >= 48 && src[index] <= 57 {
         val = val * 10 + (src[index] - 48)
         index = index + 1
     }
     return val * sign
 }
 
-/** *Host hook first. The header fallback runs only when either side is still unknown. */
+// Host hook first. The header fallback runs only when either side is still unknown.
 fn measure(src: &string, width: &mut int, height: &mut int) {
     let slot = media_slot(src)
     if slot >= 0 {
@@ -462,7 +462,7 @@ fn measure(src: &string, width: &mut int, height: &mut int) {
     }
     if host_width <= 0 || host_height <= 0 {
         // `data:` is the hot path: one call, not the file/http dispatch.
-        if src.len >= 5 &&
+        if src.length >= 5 &&
             src[0] == 100 &&
             src[1] == 97 &&
             src[2] == 116 &&

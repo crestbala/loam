@@ -19,7 +19,7 @@ fn main() {
     let hits = zeus.signal(0)
     let tree = zeus.Box(style = Style(direction = zeus.Direction.Column, gap = 12, padding = 16)) {
         zui.Button("Before", look = zeus.Look.Outline, size = zeus.Size.Md,
-                    on_click = fn() => hits.set(hits.get() + 1))
+                    on_click = fn() -> hits.set(hits.get() + 1))
         zui.Tabs(tab, []string { "One", "Two", "Three" })
         zui.RadioGroup(pick, []string { "First", "Second", "Third" })
         zui.Button("After", look = zeus.Look.Outline, size = zeus.Size.Md)

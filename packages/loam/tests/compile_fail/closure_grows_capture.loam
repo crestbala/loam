@@ -4,7 +4,7 @@ fn main() {
     let mut v = []int { 1 }
     let f = fn() -> int {
         push(v, 2)
-        return v.len
+        return v.length
     }
     f()
 }

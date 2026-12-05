@@ -61,8 +61,8 @@ fn Counter(p: CounterProps) -> Node {
     }
 }
 
-/** *A component whose tree is another component: the inner frame reports its */
-/** *root to this one. */
+// A component whose tree is another component: the inner frame reports its
+// root to this one.
 fn Wrapped() -> Node {
     return zui.Badge("wrapped", zeus.Tint.Ink)
 }
@@ -89,7 +89,7 @@ fn main() {
 
     must(zeus.engine_find_text("count 5") != 0, "the View built its tree")
     must(zeus.engine_find_text("wrapped") != 0, "a View whose root is a component")
-    must(mounted.len == 1, "the counter mounted once")
+    must(mounted.length == 1, "the counter mounted once")
     must(mounted[0] == first_id, "on_mount ran with the ref filled to the root")
     must(zeus.node_parent(first_id) != 0, "the root attached to the caller's slot")
     must(effect_runs == 1, "the component effect ran once")

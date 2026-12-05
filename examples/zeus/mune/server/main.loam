@@ -18,7 +18,7 @@ import "engine.loam"
 fn port_from(env: &string) -> int {
     let t = str.trim(env)
     let mut n = 0
-    for i in 0..t.len {
+    for i in 0..t.length {
         let c = t[i]
         if c < 48 || c > 57 {
             break

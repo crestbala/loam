@@ -13,12 +13,12 @@ fn big() -> []f64 {
 
 fn a_expr() -> int {
     let b = big()
-    return b.len
+    return b.length
 }
 
 fn b_let() -> int {
     let b = big()
-    let n = b.len
+    let n = b.length
     return n
 }
 
@@ -37,7 +37,7 @@ fn e_call_arg() -> int {
 }
 
 fn count(xs: []f64) -> int {
-    return xs.len
+    return xs.length
 }
 
 fn rss() -> int {
@@ -49,7 +49,7 @@ fn main() {
     for i in 0..40 {
         let n = a_expr()
     }
-    fmt.println("return b.len: +{{rss() - r}} MB")
+    fmt.println("return b.length: +{{rss() - r}} MB")
     r = rss()
     for i in 0..40 {
         let n = b_let()

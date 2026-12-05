@@ -17,7 +17,7 @@ fn expect(good: bool, what: &string) {
     }
 }
 
-/** *`r` failed, and its error mentions `text`. */
+// `r` failed, and its error mentions `text`.
 fn expect_err(r: &Result<bool>, text: &string, what: &string) {
     if result.is_ok(r) {
         fmt.println("FAIL", what, "succeeded")
@@ -31,7 +31,7 @@ fn expect_err(r: &Result<bool>, text: &string, what: &string) {
 
 fn remove_files(path: string) {
     let names = []string { "{{path}}", "{{path}}-wal", "{{path}}-shm" }
-    for i in 0..names.len {
+    for i in 0..names.length {
         if sys.exists(names[i]) != 0 {
             sys.remove_path(names[i])
         }
@@ -99,15 +99,15 @@ fn round_trips() -> Result<bool> {
     expect(get.column_f64(1) == f64(0.5), "f64")
     expect(get.column_text(2) == "héllo ✓", "utf-8")
     let bytes = get.column_blob(3)
-    expect(bytes.len == 4 && bytes[0] == 0 && bytes[1] == 255 && bytes[3] == 1, "blob")
+    expect(bytes.length == 4 && bytes[0] == 0 && bytes[1] == 255 && bytes[3] == 1, "blob")
     expect(get.column_text(4) == "", "NULL reads as empty text")
 
     expect(get.step()?, "second row")
     expect(get.column_int(0) == -7, "negative int")
     expect(get.column_type(2) == ColumnType.Text, "empty text is text")
-    expect(get.column_text(2).len == 0, "empty text")
+    expect(get.column_text(2).length == 0, "empty text")
     expect(get.column_type(3) == ColumnType.Blob, "empty blob stays a blob")
-    expect(get.column_blob(3).len == 0, "empty blob")
+    expect(get.column_blob(3).length == 0, "empty blob")
 
     expect(!get.step()?, "end of rows")
     sqlite.finalize(&mut get)
@@ -132,12 +132,12 @@ fn hostile_text() -> Result<bool> {
     }
     let mut add = Stmt {}
     sqlite.prepare(db, "INSERT INTO t VALUES (?)", &mut add)?
-    for i in 0..cases.len {
+    for i in 0..cases.length {
         add.bind_text(1, cases[i])?
         add.run()?
     }
     sqlite.finalize(&mut add)
-    expect(count(db, "t") == i64(cases.len), "every row, and the table survived")
+    expect(count(db, "t") == i64(cases.length), "every row, and the table survived")
 
     let mut get = Stmt {}
     sqlite.prepare(db, "SELECT s FROM t ORDER BY rowid", &mut get)?
@@ -344,8 +344,8 @@ fn write_events(add: Stmt, start: i64, day: i64) -> Result<bool> {
     return result.res_ok(true)
 }
 
-/** *The SQL phase 5 ports from Postgres: a recursive CTE for quiet days, joins, and */
-/** *window functions, with times as integer milliseconds. */
+// The SQL phase 5 ports from Postgres: a recursive CTE for quiet days, joins, and
+// window functions, with times as integer milliseconds.
 fn report_sql() -> Result<bool> {
     let mut db = Db {}
     sqlite.open(":memory:", OpenProps {}, &mut db)?

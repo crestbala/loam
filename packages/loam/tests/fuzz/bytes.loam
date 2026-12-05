@@ -49,7 +49,7 @@ struct Message {
 
 fn same(a: &string, b: &string, what: &string) {
     if a != b {
-        panic("{{what}}: {{a.len}} bytes are not the {{b.len}} expected")
+        panic("{{what}}: {{a.length}} bytes are not the {{b.length}} expected")
     }
 }
 
@@ -100,7 +100,7 @@ fn fuzz_conv(s: &string) {
 fn fuzz_json(s: &string) {
     let doc = json.parse("{{s}}")
     if doc.ok == 0 {
-        hold(doc.at >= 0 && doc.at <= s.len, "a JSON error is in the text")
+        hold(doc.at >= 0 && doc.at <= s.length, "a JSON error is in the text")
         return
     }
     let text = json.stringify(doc.nodes, doc.root)
@@ -118,55 +118,55 @@ fn fuzz_json(s: &string) {
 
 fn fuzz_text(s: &string) {
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         let cp = unicode.codepoint(s, i)
         hold(cp >= -1 && cp <= 1114111, "a code point is one")
         let next = unicode.next_cp(s, i)
-        hold(next > i && next <= s.len, "next_cp moves forward")
+        hold(next > i && next <= s.length, "next_cp moves forward")
         hold(unicode.prev_cp(s, next) < next, "prev_cp moves back")
         i = next
     }
     i = 0
     let mut graphemes = 0
-    while i < s.len {
+    while i < s.length {
         let next = unicode.next_grapheme(s, i)
-        hold(next > i && next <= s.len, "next_grapheme moves forward")
+        hold(next > i && next <= s.length, "next_grapheme moves forward")
         graphemes = graphemes + 1
         i = next
     }
     hold(unicode.grapheme_count(s) == graphemes, "grapheme_count counts them")
-    i = s.len
+    i = s.length
     while i > 0 {
         let before = unicode.prev_grapheme(s, i)
         hold(before < i && before >= 0, "prev_grapheme moves back")
         i = before
     }
     // Two halves: the first byte says where the cut is.
-    let cut = if s.len > 0 { int(s[0]) % (s.len + 1) } else { 0 }
+    let cut = if s.length > 0 { int(s[0]) % (s.length + 1) } else { 0 }
     let a = str.slice(s, 0, cut)
-    let b = str.slice(s, cut, s.len)
+    let b = str.slice(s, cut, s.length)
     same("{{a}}{{b}}", s, "two slices are the text")
     hold(str.starts_with(s, a) && str.ends_with(s, b), "the slices start and end it")
     let at = str.index_of(s, b)
     hold(at >= 0 && at <= cut, "index_of finds a slice")
     hold(str.last_index_of(s, b) >= at, "last_index_of is not before it")
-    if b.len > 0 {
+    if b.length > 0 {
         same(str.join(str.split(s, b), b), s, "split joins back")
         same(
             str.join(str.split(s, b), ""),
             str.replace_all(s, b, ""),
             "replace_all is split and join",
         )
-        hold(str.count(s, b) == str.split(s, b).len - 1, "count counts separators")
+        hold(str.count(s, b) == str.split(s, b).length - 1, "count counts separators")
     }
     let trimmed = str.trim(s)
     same(str.trim(trimmed), trimmed, "trim trims once")
     same(str.to_lower(str.to_upper(s)), str.to_lower(s), "case folds")
     hold(str.eq_fold(str.to_upper(s), s), "eq_fold folds")
     let lines = str.lines(s)
-    hold(lines.len <= s.len + 1, "lines are no more than bytes")
+    hold(lines.length <= s.length + 1, "lines are no more than bytes")
     let quoted = str.shell_quote(s)
-    hold(quoted.len >= s.len, "a quoted text holds the text")
+    hold(quoted.length >= s.length, "a quoted text holds the text")
 }
 
 fn fuzz_date(s: &string) {
@@ -193,9 +193,9 @@ fn fuzz_font(s: &string) {
         let g = font.glyph_index(s, cp)
         let o = font.glyph_outline(s, g)
         let points = font.outline_points(&o)
-        hold(o.xs.len == o.ys.len && o.xs.len == o.on.len, "an outline's points are whole")
-        for k in 0..o.ends.len {
-            hold(o.ends[k] >= 0 && o.ends[k] < o.xs.len, "a contour ends in the points")
+        hold(o.xs.length == o.ys.length && o.xs.length == o.on.length, "an outline's points are whole")
+        for k in 0..o.ends.length {
+            hold(o.ends[k] >= 0 && o.ends[k] < o.xs.length, "a contour ends in the points")
         }
     }
 }
@@ -245,7 +245,7 @@ fn fuzz_http2(s: &string) {
     hold(packed.ok == 1, "what is encoded decodes")
     same(packed.val, s, "Huffman reads back")
     let mut i = 0
-    while i < s.len && i < 64 {
+    while i < s.length && i < 64 {
         let k = h2.hpack_int(s, i, 5)
         let v = h2.hpack_str(s, i)
         i = i + 1
@@ -255,19 +255,19 @@ fn fuzz_http2(s: &string) {
 fn fuzz_ws(s: &string) {
     let f = ws.take_frame(s)
     if f.ok == 1 {
-        hold(f.rest.len < s.len, "a frame takes bytes")
-        hold(f.text.len + f.rest.len < s.len, "a frame has a head")
+        hold(f.rest.length < s.length, "a frame takes bytes")
+        hold(f.text.length + f.rest.length < s.length, "a frame has a head")
     }
     let key = ws.header_val(s, "Sec-WebSocket-Key")
-    hold(ws.sha1(s).len == 20, "SHA-1 is 20 bytes")
+    hold(ws.sha1(s).length == 20, "SHA-1 is 20 bytes")
     let mut bytes = []int {}
-    for i in 0..s.len {
+    for i in 0..s.length {
         push(bytes, int(s[i]))
     }
     let back = wire.unframe(wire.frame(&bytes))
-    hold(back.len == bytes.len, "a gRPC frame reads back")
+    hold(back.length == bytes.length, "a gRPC frame reads back")
     let loose = wire.unframe(&bytes)
-    if bytes.len >= 4 {
+    if bytes.length >= 4 {
         let n = wrapping_or(
             wrapping_shl(bytes[0], 24),
             bytes[1] * 65536 + bytes[2] * 256 + bytes[3],
@@ -283,7 +283,7 @@ fn fuzz_proto(s: &string) {
     same(encode_Message(&again), text, "a message encodes the same twice")
 }
 
-/** *Run target `index` on `data`. */
+// Run target `index` on `data`.
 fn one(index: int, data: &string) {
     switch index {
         case 0:
@@ -328,7 +328,7 @@ fn roll(n: int) -> int {
     return int(SEED / i64(65536)) % n
 }
 
-/** *Pieces that get an input past a target's first checks. */
+// Pieces that get an input past a target's first checks.
 fn pieces(index: int) -> []string {
     switch index {
         case 0:
@@ -503,25 +503,25 @@ fn random_input(list: &[]string) -> string {
                 push(b, u8(roll(256)))
             }
         } else {
-            let p = &list[roll(list.len)]
-            for k in 0..p.len {
+            let p = &list[roll(list.length)]
+            for k in 0..p.length {
                 push(b, u8(p[k]))
             }
         }
     }
     // Then spoil it a little: a byte changed, a tail cut, a run repeated.
-    if b.len > 0 && roll(2) == 0 {
-        b[roll(b.len)] = u8(roll(256))
+    if b.length > 0 && roll(2) == 0 {
+        b[roll(b.length)] = u8(roll(256))
     }
-    if b.len > 0 && roll(3) == 0 {
-        let keep = roll(b.len)
-        while b.len > keep {
+    if b.length > 0 && roll(3) == 0 {
+        let keep = roll(b.length)
+        while b.length > keep {
             let gone = pop(b)
         }
     }
-    if b.len > 1 && roll(4) == 0 {
-        let from = roll(b.len)
-        for k in from..b.len {
+    if b.length > 1 && roll(4) == 0 {
+        let from = roll(b.length)
+        for k in from..b.length {
             let again = b[k]
             push(b, again)
         }
@@ -542,7 +542,7 @@ fn random(index: int, seed: int, count: int) {
 }
 
 fn target_index(name: &string) -> int {
-    for i in 0..TARGETS.len {
+    for i in 0..TARGETS.length {
         if TARGETS[i] == name {
             return i
         }
@@ -555,17 +555,17 @@ fn int_of(s: &string) -> int {
     return if r.tag == ResultTag.Ok { r.val } else { 0 }
 }
 
-/** *`read_line` and `read_stdin` hand over every byte of stdin, in order. */
+// `read_line` and `read_stdin` hand over every byte of stdin, in order.
 fn read_lines(path: &string) {
     let want = sys.read_file(path)
     let mut got = []u8 {}
     let mut odd = false
     while true {
         let piece = if odd { sys.read_stdin(37) } else { sys.read_line() }
-        if piece.len == 0 {
+        if piece.length == 0 {
             break
         }
-        for i in 0..piece.len {
+        for i in 0..piece.length {
             push(got, u8(piece[i]))
         }
         odd = !odd
@@ -590,7 +590,7 @@ fn main() {
     }
     if mode == "replay" && index >= 0 {
         let args = sys.args()
-        for i in 3..args.len {
+        for i in 3..args.length {
             one(index, sys.read_file(args[i]))
         }
         fmt.println("ran")

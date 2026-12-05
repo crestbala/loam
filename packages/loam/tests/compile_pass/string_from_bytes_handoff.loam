@@ -44,17 +44,17 @@ fn main() {
         push(grown, (97 + i % 26) as u8)
     }
     let long_text = string_from_bytes(grown)
-    check(long_text.len == 300 && long_text[0] == 97 && long_text[299] == 97 + 299 % 26, "a grown buffer keeps its bytes")
+    check(long_text.length == 300 && long_text[0] == 97 && long_text[299] == 97 + 299 % 26, "a grown buffer keeps its bytes")
 
     // Empty, a global and a field stay readable (they are shared reads).
     check(string_from_bytes([]u8 {}) == "", "empty bytes are the empty string")
-    check(string_from_bytes(GLOBAL_BYTES) == "hi" && GLOBAL_BYTES.len == 2, "a global is read, not moved")
+    check(string_from_bytes(GLOBAL_BYTES) == "hi" && GLOBAL_BYTES.length == 2, "a global is read, not moved")
     let holder = Holder { bytes: []u8 { 120 }, codes: []int { 121 } }
-    check(string_from_bytes(holder.bytes) == "x" && holder.bytes.len == 1, "a field is read, not moved")
-    check(string_from_bytes(holder.codes) == "y" && holder.codes.len == 1, "an int field is read, not moved")
+    check(string_from_bytes(holder.bytes) == "x" && holder.bytes.length == 1, "a field is read, not moved")
+    check(string_from_bytes(holder.codes) == "y" && holder.codes.length == 1, "an int field is read, not moved")
 
     // A literal and a call's result go straight in.
     check(string_from_bytes([]u8 { 97, 98 }) == "ab", "a literal goes over whole")
-    check(string_from_bytes(three_bytes()).len == 3, "a call's result goes over whole")
+    check(string_from_bytes(three_bytes()).length == 3, "a call's result goes over whole")
     fmt.println("ok")
 }

@@ -22,13 +22,13 @@ fn d_void() {
 
 fn r_len() -> int {
     let b = big()
-    return b.len
+    return b.length
 }
 
 fn s_len() -> int {
     let s = bytes()
     let t = s
-    return t.len
+    return t.length
 }
 
 fn main() {

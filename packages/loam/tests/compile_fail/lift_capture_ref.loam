@@ -6,11 +6,11 @@ struct Todo {
 }
 
 fn show(text: fn() -> string) -> int {
-    return text().len
+    return text().length
 }
 
 fn line(t: &Todo) -> string {
-    return "{{t.title}} {{t.tags.len}}"
+    return "{{t.title}} {{t.tags.length}}"
 }
 
 fn row(t: &Todo) -> int {

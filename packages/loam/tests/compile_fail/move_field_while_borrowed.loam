@@ -7,5 +7,5 @@ fn main() {
     let s = S { xs: []int { 1 } }
     let r = &s.xs
     let xs = s.xs
-    let n = r.len
+    let n = r.length
 }

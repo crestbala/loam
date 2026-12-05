@@ -124,5 +124,5 @@ fn main() {
     platform.plat_media_dropped(long, "z")
     fmt.println("cap-get", platform.plat_media_get(0, 7))
     let got = platform.plat_media_text(0, 1)
-    fmt.println("cap", long.len, got.len, got[0])
+    fmt.println("cap", long.length, got.length, got[0])
 }

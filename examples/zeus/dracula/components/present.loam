@@ -19,9 +19,9 @@ struct Plot {
     vals: []int,
 }
 
-/** *A price chart: flat row-major values for `names`, and the implied */
-/** *decimals a value prints with (2 when the divisor is 1, so paise read as */
-/** *rupees). */
+// A price chart: flat row-major values for `names`, and the implied
+// decimals a value prints with (2 when the divisor is 1, so paise read as
+// rupees).
 struct PriceChart {
     labels: []string,
     names: []string,
@@ -35,13 +35,13 @@ struct Mom {
     line: string,
 }
 
-/** *Opening account, in paise. One lakh rupees. The SIP deploys the same sum. */
+// Opening account, in paise. One lakh rupees. The SIP deploys the same sum.
 fn opening_cash() -> i64 {
     return i64(10000000)
 }
 
-/** *Rejected rows the data page mounts. One wrapped text node per row of a */
-/** *thousand-line sync stalls the first layout of that route. */
+// Rejected rows the data page mounts. One wrapped text node per row of a
+// thousand-line sync stalls the first layout of that route.
 fn reject_limit() -> int {
     return 20
 }
@@ -56,8 +56,8 @@ fn reject_shown(total: int) -> int {
     return reject_limit()
 }
 
-/** *Empty when every row is on the page. Otherwise names the window and the */
-/** *full count from the sync. */
+// Empty when every row is on the page. Otherwise names the window and the
+// full count from the sync.
 fn reject_head(total: int) -> string {
     let shown = reject_shown(total)
     if shown == 0 || shown == total {
@@ -69,7 +69,7 @@ fn reject_head(total: int) -> string {
 fn slice_str(s: &string, from: int, to: int) -> string {
     let mut b = []int {}
     let mut i = from
-    while i < to && i < s.len {
+    while i < to && i < s.length {
         push(b, s[i])
         i = i + 1
     }
@@ -78,7 +78,7 @@ fn slice_str(s: &string, from: int, to: int) -> string {
 
 fn trim(s: &string) -> string {
     let mut a = 0
-    while a < s.len {
+    while a < s.length {
         let c = s[a]
         if c == 32 || c == 9 || c == 10 || c == 13 {
             a = a + 1
@@ -86,7 +86,7 @@ fn trim(s: &string) -> string {
             break
         }
     }
-    let mut b = s.len
+    let mut b = s.length
     while b > a {
         let c = s[b - 1]
         if c == 32 || c == 9 || c == 10 || c == 13 {
@@ -99,11 +99,11 @@ fn trim(s: &string) -> string {
 }
 
 fn digits(s: &string) -> bool {
-    if s.len == 0 {
+    if s.length == 0 {
         return false
     }
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c < 48 || c > 57 {
             return false
@@ -123,13 +123,13 @@ fn is_sep(c: int) -> bool {
 fn split_ws(s: &string) -> []string {
     let mut out = []string {}
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         if is_sep(s[i]) {
             i = i + 1
             continue
         }
         let mut j = i
-        while j < s.len {
+        while j < s.length {
             if is_sep(s[j]) {
                 break
             }
@@ -144,7 +144,7 @@ fn split_ws(s: &string) -> []string {
 fn join_ws(xs: &[]string) -> string {
     let mut s = ""
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         if i == 0 {
             s = "{{xs[i]}}"
         } else {
@@ -156,14 +156,14 @@ fn join_ws(xs: &[]string) -> string {
     return s
 }
 
-/** *Decimal paise. Empty or any non-digit is `-1`. */
+// Decimal paise. Empty or any non-digit is `-1`.
 fn parse_i64(s: &string) -> i64 {
     let mut n: i64 = 0
     let mut i = 0
-    if s.len == 0 {
+    if s.length == 0 {
         return i64(-1)
     }
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c < 48 || c > 57 {
             return i64(-1)
@@ -194,7 +194,7 @@ fn i64_str(n: i64) -> string {
     if neg {
         push(b, 45)
     }
-    let mut i = digs.len - 1
+    let mut i = digs.length - 1
     while i >= 0 {
         push(b, digs[i])
         i = i - 1
@@ -212,7 +212,7 @@ fn pad2(n: int) -> string {
     return "{{n}}"
 }
 
-/** *Paise as rupees, two decimals. */
+// Paise as rupees, two decimals.
 fn rupees(paise: i64) -> string {
     let mut n = paise
     let mut sign = ""
@@ -227,7 +227,7 @@ fn rupees(paise: i64) -> string {
     return "{{sign}}{{w}}.{{f}}"
 }
 
-/** *A ratio as a percent with two decimals. `0.15` is `15.00%`. */
+// A ratio as a percent with two decimals. `0.15` is `15.00%`.
 fn pct(x: f64) -> string {
     let scaled = math.round(x * f64(10000))
     let mut n = i64(scaled)
@@ -243,7 +243,7 @@ fn pct(x: f64) -> string {
     return "{{sign}}{{w}}.{{f}}%"
 }
 
-/** *A ratio with two decimals. `1.5` is `1.50`. */
+// A ratio with two decimals. `1.5` is `1.50`.
 fn ratio(x: f64) -> string {
     let scaled = math.round(x * f64(100))
     let mut n = i64(scaled)
@@ -259,7 +259,7 @@ fn ratio(x: f64) -> string {
     return "{{sign}}{{w}}.{{f}}"
 }
 
-/** *`YYYY-MM-DD` or AMFI's `DD-Mon-YYYY`. Anything else is `0`. */
+// `YYYY-MM-DD` or AMFI's `DD-Mon-YYYY`. Anything else is `0`.
 fn parse_day(s: &string) -> int {
     let t = trim(s)
     let iso = date.parse_iso(t)
@@ -273,7 +273,7 @@ fn parse_day(s: &string) -> int {
     return 0
 }
 
-/** *Inclusive calendar days from `frm` through `to`. Empty when `frm` is later. */
+// Inclusive calendar days from `frm` through `to`. Empty when `frm` is later.
 fn day_list(frm: int, to: int) -> []int {
     if !date.is_valid(frm) || !date.is_valid(to) {
         return []int {}
@@ -295,7 +295,7 @@ fn day_list(frm: int, to: int) -> []int {
 fn join_ints(xs: &[]int) -> string {
     let mut s = ""
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         let n = xs[i]
         if i == 0 {
             s = "{{n}}"
@@ -308,12 +308,12 @@ fn join_ints(xs: &[]int) -> string {
 }
 
 fn parse_int(s: &string) -> int {
-    if s.len == 0 {
+    if s.length == 0 {
         return 0
     }
     let mut n = 0
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c < 48 || c > 57 {
             return 0
@@ -328,7 +328,7 @@ fn split_ints(s: &string) -> []int {
     let bits = split_ws(s)
     let mut out = []int {}
     let mut i = 0
-    while i < bits.len {
+    while i < bits.length {
         push(out, parse_int(bits[i]))
         i = i + 1
     }
@@ -339,7 +339,7 @@ fn split_i64(s: &string) -> []i64 {
     let bits = split_ws(s)
     let mut out = []i64 {}
     let mut i = 0
-    while i < bits.len {
+    while i < bits.length {
         let n = parse_i64(bits[i])
         if n >= 0 {
             push(out, n)
@@ -354,14 +354,14 @@ fn nav_series(code: string, dates_text: &string, navs_text: &string) -> NavSerie
 }
 
 fn trend_line(s: &NavSeries, n: int, ack: int) -> string {
-    let bars = series.len(s)
+    let bars = series.length(s)
     if bars == 0 {
         return "No published NAV."
     }
     let i = bars - 1
     let day = date.fmt_iso(s.dates[i])
     let line = indicators.sma(s, n, ack)
-    if i >= line.ready.len || line.ready[i] != 1 {
+    if i >= line.ready.length || line.ready[i] != 1 {
         return "{{n}}-day average is not ready on {{day}}. Warm-up bars are not a signal."
     }
     let nav = rupees(s.navs[i])
@@ -377,7 +377,7 @@ fn trend_line(s: &NavSeries, n: int, ack: int) -> string {
 }
 
 fn momentum_view(s: &NavSeries, ack: int) -> Mom {
-    let bars = series.len(s)
+    let bars = series.length(s)
     if bars == 0 {
         return Mom {
             ready: 0,
@@ -388,7 +388,7 @@ fn momentum_view(s: &NavSeries, ack: int) -> Mom {
     let i = bars - 1
     let day = date.fmt_iso(s.dates[i])
     let line = indicators.momentum(s, 12, ack)
-    if i >= line.ready.len || line.ready[i] != 1 {
+    if i >= line.ready.length || line.ready[i] != 1 {
         return Mom {
             ready: 0,
             v: f64(0),
@@ -400,7 +400,7 @@ fn momentum_view(s: &NavSeries, ack: int) -> Mom {
     let target = date.add_months(s.dates[i], -12)
     let base = indicators.on_or_before(s.dates, target)
     let mut then = ""
-    if base >= 0 && base < s.navs.len {
+    if base >= 0 && base < s.navs.length {
         then = rupees(s.navs[base])
     }
     return Mom {
@@ -411,7 +411,7 @@ fn momentum_view(s: &NavSeries, ack: int) -> Mom {
 }
 
 fn price_bit(line: &Line, i: int, ready_at: &string, missing: string) -> string {
-    if i < line.ready.len && i < line.v.len && line.ready[i] == 1 {
+    if i < line.ready.length && i < line.v.length && line.ready[i] == 1 {
         let avg = rupees(i64(math.round(line.v[i])))
         return "{{ready_at}} {{avg}}"
     }
@@ -419,7 +419,7 @@ fn price_bit(line: &Line, i: int, ready_at: &string, missing: string) -> string 
 }
 
 fn indicators_text(s: &NavSeries, ack: int) -> string {
-    let bars = series.len(s)
+    let bars = series.length(s)
     if bars == 0 {
         return "No published NAV."
     }
@@ -440,15 +440,15 @@ fn indicators_text(s: &NavSeries, ack: int) -> string {
     )
     let rsi_line = indicators.rsi(s, 14, ack)
     let mut rsi_bit = "RSI 14 is not ready"
-    if i < rsi_line.ready.len && rsi_line.ready[i] == 1 {
+    if i < rsi_line.ready.length && rsi_line.ready[i] == 1 {
         let level = ratio(rsi_line.v[i])
         rsi_bit = "RSI 14 {{level}}"
     }
     let macd_line = indicators.macd(s, 12, 26, 9, ack)
     let mut macd_bit = "MACD 12 26 9 is not ready"
-    if i < macd_line.ready.len && macd_line.ready[i] == 1 {
+    if i < macd_line.ready.length && macd_line.ready[i] == 1 {
         let line = rupees(i64(math.round(macd_line.macd[i])))
-        if i < macd_line.sig_ready.len && macd_line.sig_ready[i] == 1 {
+        if i < macd_line.sig_ready.length && macd_line.sig_ready[i] == 1 {
             let sig = rupees(i64(math.round(macd_line.signal[i])))
             macd_bit = "MACD 12 26 9 {{line}}, signal {{sig}}"
         } else {
@@ -457,19 +457,19 @@ fn indicators_text(s: &NavSeries, ack: int) -> string {
     }
     let vol_line = indicators.rolling_vol(s, 20, ack)
     let mut vol_bit = "20-day volatility is not ready"
-    if i < vol_line.ready.len && vol_line.ready[i] == 1 {
+    if i < vol_line.ready.length && vol_line.ready[i] == 1 {
         let rate = pct(vol_line.v[i])
         vol_bit = "20-day volatility {{rate}}, not annualised"
     }
     let dd = indicators.drawdown(s, ack)
     let mut dd_bit = "drawdown is not ready"
-    if i < dd.ready.len && dd.ready[i] == 1 {
+    if i < dd.ready.length && dd.ready[i] == 1 {
         let rate = pct(dd.v[i])
         dd_bit = "drawdown {{rate}}"
     }
     let mom = indicators.momentum(s, 12, ack)
     let mut mom_bit = "12-month momentum is not ready"
-    if i < mom.ready.len && mom.ready[i] == 1 {
+    if i < mom.ready.length && mom.ready[i] == 1 {
         let rate = pct(mom.v[i])
         mom_bit = "12-month momentum {{rate}}"
     }
@@ -493,8 +493,8 @@ fn ended_line(name: &string, r: Report) -> string {
     return "{{name}} ended at {{cash}} rupees, {{rate}} a year."
 }
 
-/** *Ending equity and CAGR of the rule and both benchmarks, as label, */
-/** *value, caption triples for stat cards. */
+// Ending equity and CAGR of the rule and both benchmarks, as label,
+// value, caption triples for stat cards.
 fn end_cells(name: string, rule: &Report, hold: &Report, sip: &Report) -> []string {
     let mut out = []string {}
     push(out, name)
@@ -512,9 +512,9 @@ fn end_cells(name: string, rule: &Report, hold: &Report, sip: &Report) -> []stri
     return out
 }
 
-/** *The rest of a report, for the rule the screen has selected. */
-/** *Sharpe and Sortino annualise daily equity changes with a 252-day year */
-/** *and no risk-free rate. Drawdown length is in published bars. */
+// The rest of a report, for the rule the screen has selected.
+// Sharpe and Sortino annualise daily equity changes with a 252-day year
+// and no risk-free rate. Drawdown length is in published bars.
 fn score_line(r: &Report) -> string {
     let xr = pct(r.xirr)
     let sh = ratio(r.sharpe)
@@ -535,9 +535,9 @@ fn side_word(side: int) -> string {
 }
 
 fn signal_cells(dates: &[]int, sides: &[]int) -> []string {
-    let mut n = dates.len
-    if sides.len < n {
-        n = sides.len
+    let mut n = dates.length
+    if sides.length < n {
+        n = sides.length
     }
     let mut out = []string {}
     let mut i = 0
@@ -555,22 +555,22 @@ fn ledger_cols() -> int {
 }
 
 fn scheme_label(codes: &[]string, at: int) -> string {
-    if at < 0 || at >= codes.len {
+    if at < 0 || at >= codes.length {
         return ""
     }
     return "{{codes[at]}}"
 }
 
 fn ledger_cells(rows: &Ledger, codes: &[]string) -> []string {
-    let mut n = rows.signal_dates.len
-    if rows.fill_dates.len < n {
-        n = rows.fill_dates.len
+    let mut n = rows.signal_dates.length
+    if rows.fill_dates.length < n {
+        n = rows.fill_dates.length
     }
-    if rows.sides.len < n {
-        n = rows.sides.len
+    if rows.sides.length < n {
+        n = rows.sides.length
     }
-    if rows.schemes.len < n {
-        n = rows.schemes.len
+    if rows.schemes.length < n {
+        n = rows.schemes.length
     }
     let mut out = []string {}
     let mut i = 0
@@ -594,18 +594,18 @@ fn walk_cols() -> int {
 }
 
 fn walk_cells(w: &Walk) -> []string {
-    let mut n = w.param.len
-    if w.train_from.len < n {
-        n = w.train_from.len
+    let mut n = w.param.length
+    if w.train_from.length < n {
+        n = w.train_from.length
     }
-    if w.test_from.len < n {
-        n = w.test_from.len
+    if w.test_from.length < n {
+        n = w.test_from.length
     }
-    if w.hold_cagr.len < n {
-        n = w.hold_cagr.len
+    if w.hold_cagr.length < n {
+        n = w.hold_cagr.length
     }
-    if w.sip_cagr.len < n {
-        n = w.sip_cagr.len
+    if w.sip_cagr.length < n {
+        n = w.sip_cagr.length
     }
     let mut out = []string {}
     let mut i = 0
@@ -632,7 +632,7 @@ fn row_at(cells: &[]string, cols: int, r: int) -> []string {
     let mut c = 0
     while c < cols {
         let i = r * cols + c
-        if i >= 0 && i < cells.len {
+        if i >= 0 && i < cells.length {
             push(out, "{{cells[i]}}")
         } else {
             push(out, "")
@@ -642,12 +642,12 @@ fn row_at(cells: &[]string, cols: int, r: int) -> []string {
     return out
 }
 
-/** *Ready schemes first, higher score first. A tie keeps the smaller index. */
-/** *A scheme that is not ready stays behind every ready one, in index order. */
+// Ready schemes first, higher score first. A tie keeps the smaller index.
+// A scheme that is not ready stays behind every ready one, in index order.
 fn rank_indexes(score: &[]f64, ready: &[]int) -> []int {
-    let mut n = score.len
-    if ready.len < n {
-        n = ready.len
+    let mut n = score.length
+    if ready.length < n {
+        n = ready.length
     }
     let mut idx = []int {}
     let mut i = 0
@@ -675,16 +675,16 @@ fn rank_indexes(score: &[]f64, ready: &[]int) -> []int {
 fn outranks(score: &[]f64, ready: &[]int, b: int, a: int) -> bool {
     let mut rb = 0
     let mut ra = 0
-    if b >= 0 && b < ready.len && ready[b] == 1 {
+    if b >= 0 && b < ready.length && ready[b] == 1 {
         rb = 1
     }
-    if a >= 0 && a < ready.len && ready[a] == 1 {
+    if a >= 0 && a < ready.length && ready[a] == 1 {
         ra = 1
     }
     if rb != ra {
         return rb > ra
     }
-    if rb == 1 && b < score.len && a < score.len {
+    if rb == 1 && b < score.length && a < score.length {
         if score[b] > score[a] {
             return true
         }
@@ -697,7 +697,7 @@ fn outranks(score: &[]f64, ready: &[]int, b: int, a: int) -> bool {
 
 fn has_date(marks: &[]int, ymd: int) -> bool {
     let mut i = 0
-    while i < marks.len {
+    while i < marks.length {
         if marks[i] == ymd {
             return true
         }
@@ -710,7 +710,7 @@ fn insert_unique(xs: &[]int, v: int) -> []int {
     let mut out = []int {}
     let mut placed = false
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         if xs[i] == v {
             push(out, v)
             placed = true
@@ -732,9 +732,9 @@ fn insert_unique(xs: &[]int, v: int) -> []int {
 fn scale_div(paise: &[]i64, keep: &[]int) -> i64 {
     let mut m = i64(0)
     let mut i = 0
-    while i < keep.len {
+    while i < keep.length {
         let at = keep[i]
-        if at >= 0 && at < paise.len {
+        if at >= 0 && at < paise.length {
             let mut v = paise[at]
             if v < 0 {
                 v = -v
@@ -760,8 +760,8 @@ fn empty_plot() -> Plot {
     return Plot { labels: []string {}, vals: []int {} }
 }
 
-/** *Bars a chart keeps: the last bar of each of `buckets` buckets, plus every */
-/** *bar whose date is in `marks`. Ascending. */
+// Bars a chart keeps: the last bar of each of `buckets` buckets, plus every
+// bar whose date is in `marks`. Ascending.
 fn keep_bars(dates: &[]int, n: int, buckets: int, marks: &[]int) -> []int {
     let mut bins = buckets
     if bins < 1 {
@@ -806,12 +806,12 @@ fn scaled(v: i64, div: i64) -> int {
     return int(x)
 }
 
-/** *Last price in each bucket, plus every `marks` date that is a bar. */
-/** *`buckets` is the target count before marks are added. */
+// Last price in each bucket, plus every `marks` date that is a bar.
+// `buckets` is the target count before marks are added.
 fn downsample(dates: &[]int, paise: &[]i64, buckets: int, marks: &[]int) -> Plot {
-    let mut n = dates.len
-    if paise.len < n {
-        n = paise.len
+    let mut n = dates.length
+    if paise.length < n {
+        n = paise.length
     }
     if n == 0 {
         return empty_plot()
@@ -821,7 +821,7 @@ fn downsample(dates: &[]int, paise: &[]i64, buckets: int, marks: &[]int) -> Plot
     let mut labels = []string {}
     let mut vals = []int {}
     let mut i = 0
-    while i < keep.len {
+    while i < keep.length {
         let at = keep[i]
         push(labels, date.fmt_iso(dates[at]))
         push(vals, scaled(paise[at], div))
@@ -830,7 +830,7 @@ fn downsample(dates: &[]int, paise: &[]i64, buckets: int, marks: &[]int) -> Plot
     return Plot { labels: labels, vals: vals }
 }
 
-/** *Implied decimals for values divided by `div` out of paise. */
+// Implied decimals for values divided by `div` out of paise.
 fn decimals_for(div: i64) -> int {
     if div == i64(1) {
         return 2
@@ -841,7 +841,7 @@ fn decimals_for(div: i64) -> int {
     return 0
 }
 
-/** *Chart range. `0` one year, `1` three years, anything else full history. */
+// Chart range. `0` one year, `1` three years, anything else full history.
 fn range_labels() -> []string {
     let mut out = []string {}
     push(out, "1 year")
@@ -850,7 +850,7 @@ fn range_labels() -> []string {
     return out
 }
 
-/** *First date a range keeps, counted back from `last`. `0` keeps every bar. */
+// First date a range keeps, counted back from `last`. `0` keeps every bar.
 fn range_from(last: int, which: int) -> int {
     if last == 0 || !date.is_valid(last) {
         return 0
@@ -864,27 +864,27 @@ fn range_from(last: int, which: int) -> int {
     return 0
 }
 
-/** *First bar on or after `from`. */
+// First bar on or after `from`.
 fn first_bar(dates: &[]int, from: int) -> int {
     let mut i = 0
-    while i < dates.len {
+    while i < dates.length {
         if dates[i] >= from {
             return i
         }
         i = i + 1
     }
-    return dates.len
+    return dates.length
 }
 
 fn empty_chart() -> PriceChart {
     return PriceChart { labels: []string {}, names: []string {}, vals: []int {}, decimals: 0 }
 }
 
-/** *Price series for a chart: dates and paise from `from` on, the last price */
-/** *in each of about 200 buckets plus each `marks` date. With `avg` set, a */
-/** *second series is `avg`-day average read at the same bars, computed over */
-/** *the whole history so a window that starts late is not in warm-up again, */
-/** *and `zui.CHART_GAP` wherever the average is not ready. */
+// Price series for a chart: dates and paise from `from` on, the last price
+// in each of about 200 buckets plus each `marks` date. With `avg` set, a
+// second series is `avg`-day average read at the same bars, computed over
+// the whole history so a window that starts late is not in warm-up again,
+// and `zui.CHART_GAP` wherever the average is not ready.
 fn price_chart(
     s: &NavSeries,
     name: string,
@@ -893,7 +893,7 @@ fn price_chart(
     from: int,
     marks: &[]int
 ) -> PriceChart {
-    let total = series.len(s)
+    let total = series.length(s)
     let start = first_bar(s.dates, from)
     if total == 0 || start >= total {
         return empty_chart()
@@ -906,7 +906,7 @@ fn price_chart(
         push(paise, s.navs[i])
         i = i + 1
     }
-    let keep = keep_bars(dates, dates.len, 200, marks)
+    let keep = keep_bars(dates, dates.length, 200, marks)
     let div = scale_div(paise, keep)
     let mut names = []string {}
     push(names, name)
@@ -920,13 +920,13 @@ fn price_chart(
     let mut labels = []string {}
     let mut vals = []int {}
     let mut k = 0
-    while k < keep.len {
+    while k < keep.length {
         let at = keep[k]
         push(labels, date.fmt_iso(dates[at]))
         push(vals, scaled(paise[at], div))
         if avg > 0 {
             let full = start + at
-            if full < line.ready.len && full < line.v.len && line.ready[full] == 1 {
+            if full < line.ready.length && full < line.v.length && line.ready[full] == 1 {
                 push(vals, scaled(i64(math.round(line.v[full])), div))
             } else {
                 push(vals, zui.CHART_GAP)
@@ -941,34 +941,34 @@ fn plot_series(dates: &[]int, paise: &[]i64, marks: &[]int) -> Plot {
     return downsample(dates, paise, 200, marks)
 }
 
-/** *Last price as rupees, or empty. */
+// Last price as rupees, or empty.
 fn last_price(s: &NavSeries) -> string {
-    let n = series.len(s)
+    let n = series.length(s)
     if n == 0 {
         return ""
     }
     return rupees(s.navs[n - 1])
 }
 
-/** *Last date as `YYYY-MM-DD`, or empty. */
+// Last date as `YYYY-MM-DD`, or empty.
 fn last_day(s: &NavSeries) -> string {
-    let n = series.len(s)
+    let n = series.length(s)
     if n == 0 {
         return ""
     }
     return date.fmt_iso(s.dates[n - 1])
 }
 
-/** *The 200-day rule on the last bar, short enough for a table cell. The */
-/** *full sentence is `trend_line`. */
+// The 200-day rule on the last bar, short enough for a table cell. The
+// full sentence is `trend_line`.
 fn signal_word(s: &NavSeries, n: int, ack: int) -> string {
-    let bars = series.len(s)
+    let bars = series.length(s)
     if bars == 0 {
         return "No published NAV"
     }
     let i = bars - 1
     let line = indicators.sma(s, n, ack)
-    if i >= line.ready.len || line.ready[i] != 1 {
+    if i >= line.ready.length || line.ready[i] != 1 {
         return "Warm-up"
     }
     let px = f64(s.navs[i])
@@ -989,11 +989,11 @@ fn push3(out: []string, a: string, b: string, c: string) -> []string {
     return o
 }
 
-/** *Latest reading of each indicator as label, value, caption triples. A */
-/** *value that is still warming up reads `Warm-up`, never zero. */
+// Latest reading of each indicator as label, value, caption triples. A
+// value that is still warming up reads `Warm-up`, never zero.
 fn stat_cells(s: &NavSeries, ack: int) -> []string {
     let mut out = []string {}
-    let bars = series.len(s)
+    let bars = series.length(s)
     if bars == 0 {
         return out
     }
@@ -1001,7 +1001,7 @@ fn stat_cells(s: &NavSeries, ack: int) -> []string {
     let day = date.fmt_iso(s.dates[i])
     out = push3(out, "Last NAV", rupees(s.navs[i]), day)
     let sma = indicators.sma(s, 200, ack)
-    if i < sma.ready.len && sma.ready[i] == 1 {
+    if i < sma.ready.length && sma.ready[i] == 1 {
         let px = f64(s.navs[i])
         let mut side = "NAV equals it"
         if px > sma.v[i] {
@@ -1014,21 +1014,21 @@ fn stat_cells(s: &NavSeries, ack: int) -> []string {
         out = push3(out, "200-day average", "Warm-up", "Needs 200 prints")
     }
     let ema = indicators.ema(s, 20, ack)
-    if i < ema.ready.len && ema.ready[i] == 1 {
+    if i < ema.ready.length && ema.ready[i] == 1 {
         out = push3(out, "20-day EMA", rupees(i64(math.round(ema.v[i]))), "Exponential")
     } else {
         out = push3(out, "20-day EMA", "Warm-up", "Needs 20 prints")
     }
     let rsi = indicators.rsi(s, 14, ack)
-    if i < rsi.ready.len && rsi.ready[i] == 1 {
+    if i < rsi.ready.length && rsi.ready[i] == 1 {
         out = push3(out, "RSI 14", ratio(rsi.v[i]), "0 to 100")
     } else {
         out = push3(out, "RSI 14", "Warm-up", "Needs 15 prints")
     }
     let macd = indicators.macd(s, 12, 26, 9, ack)
-    if i < macd.ready.len && macd.ready[i] == 1 {
+    if i < macd.ready.length && macd.ready[i] == 1 {
         let mut cap = "Signal warming up"
-        if i < macd.sig_ready.len && macd.sig_ready[i] == 1 {
+        if i < macd.sig_ready.length && macd.sig_ready[i] == 1 {
             let sig = rupees(i64(math.round(macd.signal[i])))
             cap = "Signal {{sig}}"
         }
@@ -1037,19 +1037,19 @@ fn stat_cells(s: &NavSeries, ack: int) -> []string {
         out = push3(out, "MACD 12 26 9", "Warm-up", "Needs 26 prints")
     }
     let vol = indicators.rolling_vol(s, 20, ack)
-    if i < vol.ready.len && vol.ready[i] == 1 {
+    if i < vol.ready.length && vol.ready[i] == 1 {
         out = push3(out, "20-day volatility", pct(vol.v[i]), "Daily, not annualised")
     } else {
         out = push3(out, "20-day volatility", "Warm-up", "Needs 21 prints")
     }
     let dd = indicators.drawdown(s, ack)
-    if i < dd.ready.len && dd.ready[i] == 1 {
+    if i < dd.ready.length && dd.ready[i] == 1 {
         out = push3(out, "Drawdown", pct(dd.v[i]), "From the running peak")
     } else {
         out = push3(out, "Drawdown", "Warm-up", "")
     }
     let mom = indicators.momentum(s, 12, ack)
-    if i < mom.ready.len && mom.ready[i] == 1 {
+    if i < mom.ready.length && mom.ready[i] == 1 {
         out = push3(out, "12-month momentum", pct(mom.v[i]), "Against a year earlier")
     } else {
         out = push3(out, "12-month momentum", "Warm-up", "Needs a year of prints")
@@ -1061,8 +1061,8 @@ fn split_semi(s: &string) -> []string {
     let mut out = []string {}
     let mut from = 0
     let mut i = 0
-    while i <= s.len {
-        if i == s.len || s[i] == 59 {
+    while i <= s.length {
+        if i == s.length || s[i] == 59 {
             push(out, slice_str(s, from, i))
             from = i + 1
         }
@@ -1075,12 +1075,12 @@ fn reject_cols() -> int {
     return 4
 }
 
-/** *A reject line `line;code;date;reason` as table cells: file line, code, */
-/** *ISO date, reason. A reason that held a `;` keeps the rest of the line. */
+// A reject line `line;code;date;reason` as table cells: file line, code,
+// ISO date, reason. A reason that held a `;` keeps the rest of the line.
 fn reject_cells(line: string) -> []string {
     let bits = split_semi(line)
     let mut out = []string {}
-    if bits.len < 4 {
+    if bits.length < 4 {
         push(out, "")
         push(out, "")
         push(out, "")
@@ -1097,7 +1097,7 @@ fn reject_cells(line: string) -> []string {
     }
     let mut reason = "{{bits[3]}}"
     let mut k = 4
-    while k < bits.len {
+    while k < bits.length {
         let more = &bits[k]
         reason = "{{reason}};{{more}}"
         k = k + 1
@@ -1106,12 +1106,12 @@ fn reject_cells(line: string) -> []string {
     return out
 }
 
-/** *Latest close of a stock and what the cache holds, as label, value, */
-/** *caption triples. Closes are unadjusted, so a one-day move over 20% is */
-/** *counted: it is more often a split or bonus than a market move. */
+// Latest close of a stock and what the cache holds, as label, value,
+// caption triples. Closes are unadjusted, so a one-day move over 20% is
+// counted: it is more often a split or bonus than a market move.
 fn close_cells(s: &NavSeries) -> []string {
     let mut out = []string {}
-    let bars = series.len(s)
+    let bars = series.length(s)
     if bars == 0 {
         return out
     }

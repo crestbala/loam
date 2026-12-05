@@ -31,14 +31,14 @@ fn main() {
     must(*doc.get().size == 3, "read a field in place")
     must(doc.get().tags[0] == "a", "index in place")
     let d = doc.get()
-    must(size_of(d) == 3 && d.tags.len == 1, "hold the reference while nothing writes signals")
+    must(size_of(d) == 3 && d.tags.length == 1, "hold the reference while nothing writes signals")
     must(size_of(doc.get()) == 3, "pass it on to a fn that writes no signal")
     doc.update(fn(v) {
         *v.size = 5
         push(v.tags, "b")
     })
-    must(*doc.peek().size == 5 && doc.peek().tags.len == 2, "update edits in place")
+    must(*doc.peek().size == 5 && doc.peek().tags.length == 2, "update edits in place")
     doc.set(Doc { size: Box::new(7), tags: []string {} })
-    must(*doc.get().size == 7 && doc.get().tags.len == 0, "set replaces it")
+    must(*doc.get().size == 7 && doc.get().tags.length == 0, "set replaces it")
     fmt.println("ok")
 }

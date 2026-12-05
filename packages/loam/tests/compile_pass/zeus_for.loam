@@ -14,7 +14,7 @@ fn main() {
     zeus.snapshot(240, 160, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
             zui.Each(names, RowOf)
-            zui.Button("Add", on_click = fn() => zui.push_item(names, "Cyd"))
+            zui.Button("Add", on_click = fn() -> zui.push_item(names, "Cyd"))
             zui.Each(names, fn(i, s) {
                 zeus.Text(s)
             })
@@ -29,13 +29,13 @@ fn main() {
         sys.exit(1)
     }
     zeus.engine_layout(240, 160)
-    let after_add = names.get().len
+    let after_add = names.get().length
     if after_add != 3 {
         fmt.println("FAIL len after add", after_add)
         sys.exit(1)
     }
     zui.pop_item(names)
-    let after_pop = names.get().len
+    let after_pop = names.get().length
     if after_pop != 2 {
         fmt.println("FAIL len after pop", after_pop)
         sys.exit(1)

@@ -32,31 +32,31 @@ import "zeus:enums"
 import "zeus-components:colors"
 
 // --- type -----------------------------------------------------------------
-/** *Line heights, as a percentage of the font size. Canvas hosts draw one */
-/** *weight, so hierarchy leans on size, colour, and leading — which makes the */
-/** *leading load-bearing rather than decorative. */
+// Line heights, as a percentage of the font size. Canvas hosts draw one
+// weight, so hierarchy leans on size, colour, and leading — which makes the
+// leading load-bearing rather than decorative.
 const LEAD_TIGHT: int = 115
 const LEAD_SNUG: int = 130
 const LEAD_NORMAL: int = 150
 const LEAD_RELAXED: int = 170
 
-/** *Type scale: seven steps, spaced so each is *distinct* rather than merely */
-/** *different. */
-/** * */
-/** *The old scale ran 10 / 11 / 12 for its three small steps — one pixel apart, */
-/** *which is not a scale but a rounding error: overline, caption, and control */
-/** *type were the same size under three names, so nothing could be retuned and a */
-/** *caption could not be told from a form label. The steps below widen the top */
-/** *(17→18, 14→13 keeps body the anchor) so the hierarchy actually reads. */
-/** * */
-/** *The three small steps stay within 2px of each other, and that is deliberate */
-/** *rather than sloppy: below 14px the type range is 10–14, and stretching it */
-/** *further would push captions to 9px, which is below the legible floor. Each */
-/** *small step is therefore separated by its *role* as well as its size — an */
-/** *overline is upper-case and tracked, a caption is muted, a control label is */
-/** *ink at the control's density — so size is one of three signals, not the */
-/** *only one. That is what lets the same step carry different jobs without the */
-/** *scale growing a step per job. */
+// Type scale: seven steps, spaced so each is *distinct* rather than merely
+// different.
+//
+// The old scale ran 10 / 11 / 12 for its three small steps — one pixel apart,
+// which is not a scale but a rounding error: overline, caption, and control
+// type were the same size under three names, so nothing could be retuned and a
+// caption could not be told from a form label. The steps below widen the top
+// (17→18, 14→13 keeps body the anchor) so the hierarchy actually reads.
+//
+// The three small steps stay within 2px of each other, and that is deliberate
+// rather than sloppy: below 14px the type range is 10–14, and stretching it
+// further would push captions to 9px, which is below the legible floor. Each
+// small step is therefore separated by its *role* as well as its size — an
+// overline is upper-case and tracked, a caption is muted, a control label is
+// ink at the control's density — so size is one of three signals, not the
+// only one. That is what lets the same step carry different jobs without the
+// scale growing a step per job.
 const FONT_DISPLAY: int = 32
 const FONT_HEADING: int = 22
 const FONT_TITLE: int = 18
@@ -65,12 +65,12 @@ const FONT_CONTROL: int = 13
 const FONT_CAPTION: int = 12
 const FONT_OVERLINE: int = 10
 
-/** *The leading a step gets, as a `LEAD_*` percentage. Type and leading move */
-/** *together: a display line is tight so a headline reads as one shape, body */
-/** *copy is normal so a paragraph is a block, and the quiet chrome is snug so a */
-/** *caption stays welded to what it captions. A caller that sets a `font` and */
-/** *leaves the line box to the host gets the host's own default, which is why */
-/** *every wrapped or stacked text in a recipe pairs its size with this. */
+// The leading a step gets, as a `LEAD_*` percentage. Type and leading move
+// together: a display line is tight so a headline reads as one shape, body
+// copy is normal so a paragraph is a block, and the quiet chrome is snug so a
+// caption stays welded to what it captions. A caller that sets a `font` and
+// leaves the line box to the host gets the host's own default, which is why
+// every wrapped or stacked text in a recipe pairs its size with this.
 fn lead_for(font: int) -> int {
     if font >= FONT_HEADING {
         return LEAD_TIGHT
@@ -81,8 +81,8 @@ fn lead_for(font: int) -> int {
     return LEAD_NORMAL
 }
 
-/** *The line box for `font` at its scale's leading: the one number a stacked */
-/** *label needs to space itself, rather than a literal that drifts. */
+// The line box for `font` at its scale's leading: the one number a stacked
+// label needs to space itself, rather than a literal that drifts.
 fn line_box(font: int) -> int {
     return line_height(font, lead_for(font))
 }
@@ -101,16 +101,16 @@ const SECTION: int = 24
 // These are *only* the steps `Space` lacks. Re-aliasing 8 or 12 as `GAP` would
 // give one number two spellings, which is the drift this file exists to stop;
 // where a `Space` step exists, a component reads `Space.*` directly.
-/** *The tightest pair: a pip and its label, an icon and a caret. */
+// The tightest pair: a pip and its label, an icon and a caret.
 const GAP_HAIR: int = 2
-/** *A step under `Space.Exxxs`: the seamless pairing of a glyph and its text. */
+// A step under `Space.Exxxs`: the seamless pairing of a glyph and its text.
 const GAP_SNUG: int = 6
 
-/** *Padding inside a pill / chip / badge: 10 across, a little under that */
-/** *down, so the text sits optically centred rather than box-centred. */
+// Padding inside a pill / chip / badge: 10 across, a little under that
+// down, so the text sits optically centred rather than box-centred.
 const PAD_PILL_X: int = 10
 const PAD_PILL_Y: int = 5
-/** *Padding inside a small key cap. */
+// Padding inside a small key cap.
 const PAD_KBD_X: int = 6
 
 // --- motion ---------------------------------------------------------------
@@ -127,29 +127,29 @@ const PAD_KBD_X: int = 6
 //
 // The rule is the same as the other scales: a component that writes
 // `transition = Motion.X` is drift; the `design_lint` stanza fails on it.
-/** *A control changing its own state: a check, a dot, a chevron, a track. */
-/** *A physical spring, so an interrupted change keeps its speed. `Snap` is firm */
-/** *and quick with no visible overshoot — a control must not feel bouncy. */
+// A control changing its own state: a check, a dot, a chevron, a track.
+// A physical spring, so an interrupted change keeps its speed. `Snap` is firm
+// and quick with no visible overshoot — a control must not feel bouncy.
 const MOTION_STATE: int = Motion.Snap
-/** *A pointer settling on something: a hover wash, a link underline. A short */
-/** *time, not a spring, because nothing is moving — only opacity. */
+// A pointer settling on something: a hover wash, a link underline. A short
+// time, not a spring, because nothing is moving — only opacity.
 const MOTION_HOVER: int = Motion.Fast
-/** *A surface arriving: a panel, an accordion body, a value easing to a new */
-/** *reading. Long and heavy, so it reads as weight rather than a pop. */
+// A surface arriving: a panel, an accordion body, a value easing to a new
+// reading. Long and heavy, so it reads as weight rather than a pop.
 const MOTION_ENTER: int = Motion.Glide
-/** *A surface leaving. Answers at once and lands in time — the eye has already */
-/** *moved on, so the exit must not linger. */
+// A surface leaving. Answers at once and lands in time — the eye has already
+// moved on, so the exit must not linger.
 const MOTION_EXIT: int = Motion.Fall
 
-/** *Milliseconds per full turn of an ambient loader. One number for every */
-/** *spinning thing, so a spinner in a button and a spinner on a page turn at the */
-/** *same rate; `Spinner` reads it rather than carrying its own default. */
-/** * */
-/** *There is deliberately no `SHIMMER_PERIOD` beside it. The skeleton's shimmer */
-/** *is a *paint* sweep the engine owns (`arena.SHIMMER_MS`), not something a */
-/** *component schedules, so a copy here would be a second source of truth for a */
-/** *number no recipe reads — the drift the `design_lint` dead-token check exists */
-/** *to catch. Ambient motion the engine drives stays in the engine. */
+// Milliseconds per full turn of an ambient loader. One number for every
+// spinning thing, so a spinner in a button and a spinner on a page turn at the
+// same rate; `Spinner` reads it rather than carrying its own default.
+//
+// There is deliberately no `SHIMMER_PERIOD` beside it. The skeleton's shimmer
+// is a *paint* sweep the engine owns (`arena.SHIMMER_MS`), not something a
+// component schedules, so a copy here would be a second source of truth for a
+// number no recipe reads — the drift the `design_lint` dead-token check exists
+// to catch. Ambient motion the engine drives stays in the engine.
 const SPIN_PERIOD: int = 900
 
 // Entry motion, named by the *kind of surface* rather than by its flags.
@@ -164,16 +164,16 @@ const SPIN_PERIOD: int = 900
 // Exit needs no token: the engine derives it from the entry motion, so an
 // exit is always the entry reversed. That symmetry is the reason there is no
 // `MOTION_*_OUT` here.
-/** *A popup that came from a control: fade, and pop out from just under size. */
+// A popup that came from a control: fade, and pop out from just under size.
 const ENTER_SURFACE: int = Enter.Fade + Enter.Pop
-/** *A sheet or dialog that came from an edge: fade, pop, and rise. */
+// A sheet or dialog that came from an edge: fade, pop, and rise.
 const ENTER_SHEET: int = Enter.Fade + Enter.Pop + Enter.Rise
-/** *A body that unfolds in place (accordion, disclosure): fade and reveal, */
-/** *with no travel — the row itself did not move, so the copy must not. */
+// A body that unfolds in place (accordion, disclosure): fade and reveal,
+// with no travel — the row itself did not move, so the copy must not.
 const ENTER_REVEAL: int = Enter.Fade + Enter.Reveal
-/** *An edge-anchored notice (a toast): fade and travel in from the edge it */
-/** *lives on, with no pop — nothing was clicked for it to grow out of. Which */
-/** *edge is the caller's `place`, so the travel direction is passed in. */
+// An edge-anchored notice (a toast): fade and travel in from the edge it
+// lives on, with no pop — nothing was clicked for it to grow out of. Which
+// edge is the caller's `place`, so the travel direction is passed in.
 fn enter_edge(place: int) -> int {
     if place == 1 {
         return Enter.Fade + Enter.Drop
@@ -191,37 +191,37 @@ const HAIRLINE: int = 1
 const RING_W: int = 2
 
 // --- focus ring -----------------------------------------------------------
-/** *Focus ring stroke width in dp. */
+// Focus ring stroke width in dp.
 const FOCUS_WIDTH: int = 2
-/** *Gap between the control's edge and the ring, in dp. The offset is what */
-/** *keeps the ring legible on a solid-filled control, where a ring drawn flush */
-/** *would disappear into the fill. */
+// Gap between the control's edge and the ring, in dp. The offset is what
+// keeps the ring legible on a solid-filled control, where a ring drawn flush
+// would disappear into the fill.
 const FOCUS_OFFSET: int = 2
 
 // --- radius ---------------------------------------------------------------
-/** *Corner radii, small to extra large. One short scale: surfaces and controls */
-/** *share it, so a button, a field, and a card read as the same geometry. */
-/** *Circles (`RAD_FULL`) are reserved for marks whose shape means something — */
-/** *a radio, an avatar, a switch (track and thumb) — not for chrome. */
+// Corner radii, small to extra large. One short scale: surfaces and controls
+// share it, so a button, a field, and a card read as the same geometry.
+// Circles (`RAD_FULL`) are reserved for marks whose shape means something —
+// a radio, an avatar, a switch (track and thumb) — not for chrome.
 const RAD_SM: int = 2
 const RAD_MD: int = 4
 const RAD_LG: int = 6
 const RAD_XL: int = 8
 const RAD_FULL: int = 999
-/** *Buttons, fields, triggers, tabs, toggles, and badges. A small radius, not */
-/** *a pill: the control is a rectangle with the corners eased. */
+// Buttons, fields, triggers, tabs, toggles, and badges. A small radius, not
+// a pill: the control is a rectangle with the corners eased.
 const RAD_CONTROL: int = RAD_MD
-/** *A checkbox stays a rounded square, so it never reads as a radio. */
+// A checkbox stays a rounded square, so it never reads as a radio.
 const RAD_CHECK: int = 2
-/** *No rounding. Named so a caller can say `RAD_NONE` instead of a bare 0 and */
-/** *mean it — `radius = 0` and "radius unset" were indistinguishable before. */
+// No rounding. Named so a caller can say `RAD_NONE` instead of a bare 0 and
+// mean it — `radius = 0` and "radius unset" were indistinguishable before.
 const RAD_NONE: int = 0
 
 // --- control scale --------------------------------------------------------
-/** *One table every control reads, keyed by a `Size` token: Button, TextInput, */
-/** *Select, Combobox, Segmented, Toggle, Tabs, Pagination, the DatePicker */
-/** *trigger, and NumberInput all share it, so any two of them line up in a row. */
-/** *Height and side padding follow `density()`; type and icons do not. */
+// One table every control reads, keyed by a `Size` token: Button, TextInput,
+// Select, Combobox, Segmented, Toggle, Tabs, Pagination, the DatePicker
+// trigger, and NumberInput all share it, so any two of them line up in a row.
+// Height and side padding follow `density()`; type and icons do not.
 fn control_h(size: int) -> int {
     let base = if size == Size.Sm { 32 } else if size == Size.Lg { 44 } else { 36 }
     return base + density_delta()
@@ -232,18 +232,18 @@ fn control_pad_x(size: int) -> int {
     return base + density_delta() / 2
 }
 
-/** *Control type per `Size`, read off the one scale: Sm is caption, Md is body, */
-/** *Lg is title. The old table hardcoded 13 / 14 / 15 — values that were on no */
-/** *scale at all, so a Small button's label was bigger than a caption and a */
-/** *Large one matched nothing. Deriving them keeps a control's type on the same */
-/** *ladder as the text it sits beside. */
+// Control type per `Size`, read off the one scale: Sm is caption, Md is body,
+// Lg is title. The old table hardcoded 13 / 14 / 15 — values that were on no
+// scale at all, so a Small button's label was bigger than a caption and a
+// Large one matched nothing. Deriving them keeps a control's type on the same
+// ladder as the text it sits beside.
 fn control_font(size: int) -> int {
     if size == Size.Sm { FONT_CAPTION } else if size == Size.Lg { FONT_TITLE } else { FONT_BODY }
 }
 
-/** *Icon per `Size`, from `IconSize`. The old table hardcoded `18` for Large, */
-/** *which was neither `Lg` nor `Xl`; a control's glyph now shares the icon */
-/** *scale with every other icon in the system. */
+// Icon per `Size`, from `IconSize`. The old table hardcoded `18` for Large,
+// which was neither `Lg` nor `Xl`; a control's glyph now shares the icon
+// scale with every other icon in the system.
 fn control_icon(size: int) -> int {
     if size == Size.Sm { IconSize.Sm } else if size == Size.Lg { IconSize.Lg } else { IconSize.Md }
 }
@@ -252,12 +252,12 @@ fn control_gap(size: int) -> int {
     if size == Size.Sm { 6 } else { 8 }
 }
 
-/** *Height shift for the current `density()`: −4 / 0 / +4. */
+// Height shift for the current `density()`: −4 / 0 / +4.
 fn density_delta() -> int {
     return (density().get() - Density.Standard) * 4
 }
 
-/** *Switch track per `Size`: Sm 28×16, Md 36×20, Lg 44×24. */
+// Switch track per `Size`: Sm 28×16, Md 36×20, Lg 44×24.
 fn switch_w(size: int) -> int {
     if size == Size.Sm { 28 } else if size == Size.Lg { 44 } else { 36 }
 }
@@ -266,96 +266,96 @@ fn switch_h(size: int) -> int {
     if size == Size.Sm { 16 } else if size == Size.Lg { 24 } else { 20 }
 }
 
-/** *Table row height per `density()`. */
+// Table row height per `density()`.
 fn table_row() -> int {
     return 40 + density_delta() * 2
 }
 
 // --- named one-off metrics --------------------------------------------------
-/** *Checkbox box and radio inner dot. */
+// Checkbox box and radio inner dot.
 const CHECK: int = 16
 const RADIO_DOT: int = 8
 const SLIDER_TRACK: int = 4
 const SLIDER_THUMB: int = 16
 const METER_TRACK: int = 6
-/** *Progress ring diameter. */
+// Progress ring diameter.
 const RING: int = 48
 const MENU_MIN_W: int = 200
 const TOAST_W: int = 360
-/** *Measure for short prose blocks (empty states, descriptions). */
+// Measure for short prose blocks (empty states, descriptions).
 const PROSE_W: int = 320
-/** *Page column caps (`Container`). */
+// Page column caps (`Container`).
 const CONTAINER_SM: int = 640
 const CONTAINER_MD: int = 960
 const CONTAINER_LG: int = 1200
-/** *`Sidebar` width open and collapsed to icons. */
+// `Sidebar` width open and collapsed to icons.
 const SIDEBAR_W: int = 240
 const SIDEBAR_RAIL: int = 56
-/** *`SplitPane` handle thickness and the narrowest a pane may go. */
+// `SplitPane` handle thickness and the narrowest a pane may go.
 const SPLIT_HIT: int = 6
 const SPLIT_MIN: int = 160
 
 // --- control metrics ------------------------------------------------------
 const BAR: int = 52
 const DOT: int = 8
-/** *Default width of a `Select` field. */
+// Default width of a `Select` field.
 const SELECT_W: int = 200
-/** *The one shadow in the system, for layers that float over content (menus, */
-/** *selects, popovers, dialogs, drawers, toasts). Cards and inline surfaces */
-/** *stay flat; the hairline is their edge. Matches `Elevation.Raised`. */
+// The one shadow in the system, for layers that float over content (menus,
+// selects, popovers, dialogs, drawers, toasts). Cards and inline surfaces
+// stay flat; the hairline is their edge. Matches `Elevation.Raised`.
 const FLOAT_LIFT: int = 1
-/** *How far a modal dims the page, percent. Enough to set the layer apart; the */
-/** *page stays legible behind it. */
+// How far a modal dims the page, percent. Enough to set the layer apart; the
+// page stays legible behind it.
 const SCRIM_DIM: int = 50
-/** *Stacking: scrim under the trigger/field, popup above both — so a Select */
-/** *menu is not covered by a Combobox field later in the same card. Panels */
-/** *that sit near each other then order by which one opened most recently. */
+// Stacking: scrim under the trigger/field, popup above both — so a Select
+// menu is not covered by a Combobox field later in the same card. Panels
+// that sit near each other then order by which one opened most recently.
 const Z_SCRIM: int = 40
 const Z_FIELD: int = 50
-/** *Hover floaters (tooltip, hover card): above the page, under an open popup. */
+// Hover floaters (tooltip, hover card): above the page, under an open popup.
 const Z_HOVER: int = 70
 const Z_POPUP: int = 80
-/** *Default `HoverCard` panel width; a caller's `style` width replaces it. */
+// Default `HoverCard` panel width; a caller's `style` width replaces it.
 const HOVER_CARD_W: int = 280
-/** *Width of a `DatePicker` sheet; the 7-column day grid divides it. */
+// Width of a `DatePicker` sheet; the 7-column day grid divides it.
 const DATE_SHEET_W: int = 320
 
 // --- tooltip --------------------------------------------------------------
-/** *Padding and caret size of a tooltip bubble. The caret's offset is derived */
-/** *from the padding, so these two move together. */
+// Padding and caret size of a tooltip bubble. The caret's offset is derived
+// from the padding, so these two move together.
 const TOOLTIP_PAD_X: int = 10
 const TOOLTIP_PAD_Y: int = 6
 const TOOLTIP_ARROW: int = 8
 
 // --- dialog ---------------------------------------------------------------
-/** *Desktop dialog width; narrower windows get 92% of their width. */
+// Desktop dialog width; narrower windows get 92% of their width.
 const DIALOG_W: int = 440
 
 // --- pagination -----------------------------------------------------------
-/** *Slots in a collapsed pagination row: first, last, and a five-wide window. */
+// Slots in a collapsed pagination row: first, last, and a five-wide window.
 const PAGE_SLOTS: int = 7
 
 // --- charts ---------------------------------------------------------------
-/** *Left gutter for the y tick labels. */
+// Left gutter for the y tick labels.
 const CHART_GUTTER: int = 34
-/** *Air above the plot, room for the floating tooltip. */
+// Air above the plot, room for the floating tooltip.
 const CHART_TOP: int = 8
-/** *Bottom strip for the x labels (45° labels need diagonal room plus the */
-/** *air gap between the baseline and the label corners). */
+// Bottom strip for the x labels (45° labels need diagonal room plus the
+// air gap between the baseline and the label corners).
 const CHART_XLAB: int = 38
-/** *A doughnut's hole, as a percent of its outer radius. The ring is the mark, */
-/** *so the hole is sized to make the ring read as a band rather than a disc — */
-/** *62% leaves a band thick enough to hit on touch and thin enough that the */
-/** *arc length still encodes the value honestly. */
+// A doughnut's hole, as a percent of its outer radius. The ring is the mark,
+// so the hole is sized to make the ring read as a band rather than a disc —
+// 62% leaves a band thick enough to hit on touch and thin enough that the
+// arc length still encodes the value honestly.
 const DONUT_HOLE: int = 62
-/** *Degrees between the start and end of an annulus segment's sweep, so a */
-/** *segment is drawn as short chords rather than one long arc: 6° is under a */
-/** *pixel of sag at the `DONUT_R` sizes, and keeps every host's path parser on */
-/** *the straight-line path it already handles. */
+// Degrees between the start and end of an annulus segment's sweep, so a
+// segment is drawn as short chords rather than one long arc: 6° is under a
+// pixel of sag at the `DONUT_R` sizes, and keeps every host's path parser on
+// the straight-line path it already handles.
 const DONUT_STEP: int = 6
-/** *Radius in viewBox units for the doughnut's own 0..24 box, matching the */
-/** *icon convention (`Icon` draws in a 24 box), so a doughnut scales with the */
-/** *same maths an icon does. */
+// Radius in viewBox units for the doughnut's own 0..24 box, matching the
+// icon convention (`Icon` draws in a 24 box), so a doughnut scales with the
+// same maths an icon does.
 const DONUT_R: int = 10
 
 // --- calendar -------------------------------------------------------------

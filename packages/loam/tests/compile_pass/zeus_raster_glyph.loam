@@ -23,7 +23,7 @@ fn must(ok: bool, what: string) {
 
 fn main() {
     let s = sys.read_file("packages/loam/tests/fonts/tiny.ttf")
-    must(s.len > 0, "font loaded")
+    must(s.length > 0, "font loaded")
     let upm = font.units_per_em(s)
     must(upm == 1000, "unitsPerEm is 1000")
 

@@ -22,7 +22,7 @@ tree:
 fn Counter(p: CounterProps) -> Node {
     // state — props, signals, derived values, constants
     let count = signal(p.start)
-    let even = computed(fn() => count.get() % 2 == 0)
+    let even = computed(fn() -> count.get() % 2 == 0)
 
     // controller — handlers, effects, plain helpers
     fn add(d: int) {
@@ -31,18 +31,18 @@ fn Counter(p: CounterProps) -> Node {
 
     // keys — keyboard actions on this component
     let keys = []KeyBind {
-        chord("up", "counter.inc", fn() => add(1)),
-        chord("down", "counter.dec", fn() => add(-1)),
+        chord("up", "counter.inc", fn() -> add(1)),
+        chord("down", "counter.dec", fn() -> add(-1)),
     }
 
     // tree — the whole tree, nothing else
     return Row(keys = keys, focusable = true,
                style = Style(gap = 8, align = Align.Center)) {
-        Button(label = "-", on_click = fn() => add(-1))
+        Button(label = "-", on_click = fn() -> add(-1))
         Text("{{count.get()}}", style = Style(
             font = FONT_TITLE,
             color = if even.get() { ink() } else { accent() }))
-        Button(label = "+", on_click = fn() => add(1))
+        Button(label = "+", on_click = fn() -> add(1))
     }
 }
 ```
@@ -254,7 +254,7 @@ is the reuse mechanism, as in React Native.
 ## 3. Anatomy of a component
 
 ```loam
-/** *One-line purpose. What the trailing block is, if there is one. */
+// One-line purpose. What the trailing block is, if there is one.
 fn Name(p: NameProps) -> Node {
     // ── state ──────────────────────────────────────────────
     //   props unpacked, signal(...), computed(...), ref(), constants
@@ -292,7 +292,7 @@ Rules:
   still accepted there, but a real component is `-> Node`.
 - **Handlers are local `fn` declarations** in the controller:
   `fn add(d: int) { ... }`, not `let add = fn(d: int) { ... }`. An inline
-  `fn() => x.set(1)` in the tree is fine for a one-liner.
+  `fn() -> x.set(1)` in the tree is fine for a one-liner.
 - **`View` is gone.** There is no `View` keyword: a component returns its
   element directly, and `View` is an ordinary identifier like any other.
 - **Components are `TitleCase`.** Anything that builds UI is named like the
@@ -309,9 +309,9 @@ Rules:
 ```loam
 let open = signal(false)                       // Signal<bool>, not Signal<int>
 let query = signal("")
-let matches = computed(fn() => filter(p.options, query.get()))
+let matches = computed(fn() -> filter(p.options, query.get()))
 let trigger = ref()                            // filled when the view builds
-let count = p.labels.len                       // plain constant
+let count = p.labels.length                       // plain constant
 ```
 
 - `Signal<bool>` replaces 0/1 `Signal<int>`. A boolean prop that follows state
@@ -376,10 +376,10 @@ on_cleanup(|| { release() })                  // when the component is freed
 
 ```loam
 let keys = []KeyBind {
-    chord("right", "tabs.next", fn() => select(p.selected.get() + 1)),
-    chord("left",  "tabs.prev", fn() => select(p.selected.get() - 1)),
+    chord("right", "tabs.next", fn() -> select(p.selected.get() + 1)),
+    chord("left",  "tabs.prev", fn() -> select(p.selected.get() - 1)),
     chord("escape", "dialog.close", close),
-    chord_global("cmd+k", "palette.open", fn() => open.set(true)),
+    chord_global("cmd+k", "palette.open", fn() -> open.set(true)),
 }
 ```
 
@@ -449,7 +449,7 @@ What the tree can express:
 | Reactive show/hide, keep subtree | `Show(when = open.get()) { ... }` | `when` changes. Toggles layout only, the subtree is kept (today's `If`) |
 | Reactive show/hide, build on demand | `Show(when = open.get(), lazy = true) { ... }` | Builds on first true, frees on false |
 | One-of-N | `Match(tab, fn(t) { ... })` | `tab` changes. Only the current arm is mounted |
-| List (fixed or reactive) | `Each(items, fn(i, it) { ... })` — `items` is the list signal (`todos`; a fixed array is `signal(list)`, a derived list `computed(..)`, a field of another signal `select(fn() { return v.get().hits.len })` with the row reading `v.get().hits[i]`), read in place, never copied | when what `items` reads changes; O(changes): a row whose value stays is moved, a changed value replaces only that row. No wrapper node |
+| List (fixed or reactive) | `Each(items, fn(i, it) { ... })` — `items` is the list signal (`todos`; a fixed array is `signal(list)`, a derived list `computed(..)`, a field of another signal `select(fn() { return v.get().hits.length })` with the row reading `v.get().hits[i]`), read in place, never copied | when what `items` reads changes; O(changes): a row whose value stays is moved, a changed value replaces only that row. No wrapper node |
 | Reactive text | `Text("{{count.get()}} items")` | the signal |
 | Reactive style | `style = Style(color = if on() { ink() } else { mute() })` | the signals it reads, per attribute (§4.4) |
 | Children / named slots | `p.children()`, `p.footer()` | — |
@@ -784,7 +784,7 @@ so the component has one root. The panel anchors to the trigger itself
 
 ```loam
 Popover(open = pop, width = 220, trigger = || {
-    Button("Open popover", on_click = fn() => pop.set(1))
+    Button("Open popover", on_click = fn() -> pop.set(1))
 }) {
     Title("Details")
 }
@@ -794,7 +794,7 @@ Tooltip(text = "Opens a popover", trigger = || {
     Popover(open = pop, trigger = || { Button("Open popover") }) { ... }
 })
 
-Menu(items = rows, on_select = fn(i: int) => run(i), trigger = || { Button("File") })
+Menu(items = rows, on_select = fn(i: int) -> run(i), trigger = || { Button("File") })
 ```
 
 A floater returns its host. Code that needs the panel itself (tests measuring
@@ -836,7 +836,7 @@ struct TabProps {
     on_click: Option<fn()> = none,
 }
 
-/** *One tab trigger. Only the active tab is a tab stop (roving focus). */
+// One tab trigger. Only the active tab is a tab stop (roving focus).
 fn Tab(p: TabProps) -> Node {
     return Row(role = "tab", label = p.label, focusable = p.active,
         on_click = p.on_click,
@@ -855,10 +855,10 @@ struct TabsProps {
     keys: []KeyBind = no_keys(),
 }
 
-/** *Tabs: a raised tray. The selected trigger fills with the plate. */
+// Tabs: a raised tray. The selected trigger fills with the plate.
 fn Tabs(p: TabsProps) -> Node {
     // state
-    let n = p.labels.len
+    let n = p.labels.length
 
     // controller
     fn select(i: int) {
@@ -869,8 +869,8 @@ fn Tabs(p: TabsProps) -> Node {
 
     // keys
     let keys = keys_concat([]KeyBind {
-        chord("right", "tabs.next", fn() => select(p.selected.get() + 1)),
-        chord("left",  "tabs.prev", fn() => select(p.selected.get() - 1)),
+        chord("right", "tabs.next", fn() -> select(p.selected.get() + 1)),
+        chord("left",  "tabs.prev", fn() -> select(p.selected.get() - 1)),
     }, p.keys)
 
     // tree. The caller's style layers over the recipe. Nothing is measured.
@@ -880,7 +880,7 @@ fn Tabs(p: TabsProps) -> Node {
         restyle = p.style) {
         Each(signal(p.labels), fn(i, label) {
             Tab(label = label, active = p.selected.get() == i,
-                on_click = fn() => select(i))
+                on_click = fn() -> select(i))
         })
     }
 }
@@ -948,7 +948,7 @@ fn NavLink(label: string, href: string, deep: int = 0) -> Node {
                       align = Align.Center, paddingX = 12,
                       radius = spacing.RAD_MD, cursor = "pointer",
                       background = if active() { colors.raised() } else { "" }),
-        on_click = fn() => router.navigate(href),
+        on_click = fn() -> router.navigate(href),
         role = "button",
         label = label) {
         zeus.Text(label, style = Style(font = spacing.FONT_BODY,

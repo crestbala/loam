@@ -30,8 +30,8 @@ enum RES {
     Error = 2,
 }
 
-/** *A loader receives its generation and a `settle(gen, err, value)` callback. */
-/** *`err == ""` means success. */
+// A loader receives its generation and a `settle(gen, err, value)` callback.
+// `err == ""` means success.
 struct Resource<T> {
     state: Signal<int>,
     value: Signal<T>,
@@ -43,7 +43,7 @@ fn set_state<T>(r: Resource<T>, g: int, e: string, v: T) {
     if g != r.gen.get() {
         return
     }
-    if e.len == 0 {
+    if e.length == 0 {
         r.value.set(v)
         r.state.set(1)
     } else {
@@ -52,9 +52,9 @@ fn set_state<T>(r: Resource<T>, g: int, e: string, v: T) {
     }
 }
 
-/** *Start a load. `load(gen, settle)` runs the work and calls */
-/** *`settle(gen, err, value)` when it finishes. The resource starts in */
-/** *`RES.Loading`. */
+// Start a load. `load(gen, settle)` runs the work and calls
+// `settle(gen, err, value)` when it finishes. The resource starts in
+// `RES.Loading`.
 fn resource<T>(initial: T, load: fn(int, fn(int, string, T))) -> Resource<T> {
     let gen = zeus.signal(0)
     let state = zeus.signal(0)
@@ -68,8 +68,8 @@ fn resource<T>(initial: T, load: fn(int, fn(int, string, T))) -> Resource<T> {
     return r
 }
 
-/** *Run the loader again with a fresh generation. The previous result stays */
-/** *visible until the new one settles; stale completions are ignored. */
+// Run the loader again with a fresh generation. The previous result stays
+// visible until the new one settles; stale completions are ignored.
 fn reload<T>(r: Resource<T>, load: fn(int, fn(int, string, T))) -> Resource<T> {
     r.err.set("")
     r.state.set(0)
@@ -93,12 +93,12 @@ fn is_error<T>(r: Resource<T>) -> bool {
     return r.state.get() == RES.Error
 }
 
-/** *The current value (the seed value until the first success). */
+// The current value (the seed value until the first success).
 fn data<T>(r: Resource<T>) -> &T {
     return r.value.get()
 }
 
-/** *The most recent error ("" until one arrives). */
+// The most recent error ("" until one arrives).
 fn error<T>(r: Resource<T>) -> &string {
     return r.err.get()
 }

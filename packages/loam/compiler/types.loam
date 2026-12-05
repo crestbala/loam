@@ -27,24 +27,24 @@ enum TK {
 
 struct Ty {
     kind: int,
-    /** *Ptr: 1 = `&mut T`. */
+    // Ptr: 1 = `&mut T`.
     is_mut: int,
-    /** *Int: 8/16/32/64; Float: 32/64. */
+    // Int: 8/16/32/64; Float: 32/64.
     bits: int,
     is_unsigned: int,
-    /** *Struct or type-parameter name; `has_name` is C's non-NULL. */
+    // Struct or type-parameter name; `has_name` is C's non-NULL.
     name: string,
     has_name: bool,
     elem: int,
     ret: int,
-    /** *Proc params, or a generic struct's type arguments. */
+    // Proc params, or a generic struct's type arguments.
     params: []int,
     field_names: []string,
     field_types: []int,
     must_check: int,
     no_send: int,
     array_len: i64,
-    /** *The C name when it differs from `name` (see type.h). */
+    // The C name when it differs from `name` (see type.h).
     cname: string,
     has_cname: bool,
 }
@@ -66,8 +66,8 @@ const T_F64: int = 10
 const T_BOOL: int = 11
 const T_STRING: int = 12
 
-/** *`int` / `float` are i64 / f64 (instead of i32 / f32) under */
-/** *`--int64-compat`. */
+// `int` / `float` are i64 / f64 (instead of i32 / f32) under
+// `--int64-compat`.
 let mut int64_compat: bool = false
 
 fn blank(kind: int) -> Ty {
@@ -98,7 +98,7 @@ fn scalar(kind: int, bits: int, uns: int) -> Ty {
     return t
 }
 
-/** *Fill the scalar singletons. Call once, before any other type exists. */
+// Fill the scalar singletons. Call once, before any other type exists.
 fn types_init() {
     TYPES = []Ty {}
     push(TYPES, scalar(TK.Void, 0, 0))
@@ -142,7 +142,7 @@ fn ty_string() -> int {
     return T_STRING
 }
 
-/** *The integer singleton for a width; unknown widths fall back to i64. */
+// The integer singleton for a width; unknown widths fall back to i64.
 fn ty_int_bits(bits: int, is_unsigned: bool) -> int {
     let u = if is_unsigned { 1 } else { 0 }
     switch bits * 2 + u {
@@ -174,10 +174,10 @@ fn ty_float_bits(bits: int) -> int {
     return T_F64
 }
 
-/** *A fresh type of kind `k`. */
+// A fresh type of kind `k`.
 fn type_new(k: int) -> int {
     push(TYPES, blank(k))
-    return TYPES.len - 1
+    return TYPES.length - 1
 }
 
 fn type_ptr(elem: int, is_mut: int) -> int {
@@ -234,8 +234,8 @@ fn ret_or_void(t: int) -> int {
     return t
 }
 
-/** *Structural equality; named structs compare by name, C name and type */
-/** *arguments. */
+// Structural equality; named structs compare by name, C name and type
+// arguments.
 fn type_eq(a: int, b: int) -> bool {
     if a == NO_TYPE || b == NO_TYPE {
         return false
@@ -261,23 +261,23 @@ fn type_eq(a: int, b: int) -> bool {
             if (TYPES[a].has_cname || TYPES[b].has_cname) && (!TYPES[a].has_cname || !TYPES[b].has_cname || TYPES[a].cname != TYPES[b].cname) {
                 return false
             }
-            if TYPES[a].params.len != TYPES[b].params.len {
+            if TYPES[a].params.length != TYPES[b].params.length {
                 return false
             }
-            for i in 0..TYPES[a].params.len {
+            for i in 0..TYPES[a].params.length {
                 if !type_eq(TYPES[a].params[i], TYPES[b].params[i]) {
                     return false
                 }
             }
             return true
         case TK.Proc:
-            if TYPES[a].params.len != TYPES[b].params.len {
+            if TYPES[a].params.length != TYPES[b].params.length {
                 return false
             }
             if !type_eq(ret_or_void(TYPES[a].ret), ret_or_void(TYPES[b].ret)) {
                 return false
             }
-            for i in 0..TYPES[a].params.len {
+            for i in 0..TYPES[a].params.length {
                 if !type_eq(TYPES[a].params[i], TYPES[b].params[i]) {
                     return false
                 }
@@ -307,7 +307,7 @@ fn width_key(t: int) -> int {
     return TYPES[t].bits * 2 + TYPES[t].is_unsigned
 }
 
-/** *`i8`..`u64` for an integer width, "" when `t` is not an integer. */
+// `i8`..`u64` for an integer width, "" when `t` is not an integer.
 fn int_suffix(t: int) -> string {
     if kind_of(t) != TK.Int {
         return ""
@@ -334,7 +334,7 @@ fn int_suffix(t: int) -> string {
     }
 }
 
-/** *C scalar name for a numeric type, "" for anything else. */
+// C scalar name for a numeric type, "" for anything else.
 fn c_scalar(t: int) -> string {
     let k = kind_of(t)
     if k == TK.Float {
@@ -371,15 +371,15 @@ fn c_scalar(t: int) -> string {
 // Structs being asked about by `is_copy` (C's `walking`, at most 64 deep).
 let mut copy_walking: []int = []int {}
 
-/** *Copied on use, not moved. */
+// Copied on use, not moved.
 fn is_copy(t: int) -> bool {
     return is_copy_except(t, &NO_LINEAR_PARAMS)
 }
 
 let NO_LINEAR_PARAMS: []string = []string {}
 
-/** *`is_copy`, with the type parameters named in `linear` taken as not Copy: */
-/** *how the borrow checker sees a generic body at an instance that is not Copy. */
+// `is_copy`, with the type parameters named in `linear` taken as not Copy:
+// how the borrow checker sees a generic body at an instance that is not Copy.
 fn is_copy_except(t: int, linear: &[]string) -> bool {
     if t == NO_TYPE {
         return false
@@ -391,7 +391,7 @@ fn is_copy_except(t: int, linear: &[]string) -> bool {
     // A generic body is checked with its type parameters Copy. An instance
     // that is not Copy at some is checked again with those in `linear`.
     if k == TK.Param {
-        for i in 0..linear.len {
+        for i in 0..linear.length {
             if TYPES[t].has_name && linear[i] == TYPES[t].name {
                 return false
             }
@@ -411,17 +411,17 @@ fn is_copy_except(t: int, linear: &[]string) -> bool {
     if k == TK.Struct {
         // A struct reaching itself through `[]T` is assumed Copy while asked
         // about: Copy exactly when every other field is.
-        for i in 0..copy_walking.len {
+        for i in 0..copy_walking.length {
             if copy_walking[i] == t {
                 return true
             }
         }
-        if copy_walking.len >= 64 {
+        if copy_walking.length >= 64 {
             return false
         }
         push(copy_walking, t)
         let mut copy = true
-        for i in 0..TYPES[t].field_types.len {
+        for i in 0..TYPES[t].field_types.length {
             if !is_copy_except(TYPES[t].field_types[i], linear) {
                 copy = false
                 break
@@ -436,10 +436,10 @@ fn is_copy_except(t: int, linear: &[]string) -> bool {
     return false
 }
 
-/** *May cross an OS-thread boundary: plain data only. A `[]T` may cross when */
-/** *it is *moved*: the buffer goes over whole and the sender's copy is left */
-/** *empty (`send` consumes its payload, captures move by design), so no two */
-/** *threads ever share one buffer. The element must itself be Send. */
+// May cross an OS-thread boundary: plain data only. A `[]T` may cross when
+// it is *moved*: the buffer goes over whole and the sender's copy is left
+// empty (`send` consumes its payload, captures move by design), so no two
+// threads ever share one buffer. The element must itself be Send.
 fn is_send(t: int) -> bool {
     if t == NO_TYPE {
         return false
@@ -459,7 +459,7 @@ fn is_send(t: int) -> bool {
             return false
         }
         let fts = &TYPES[t].field_types
-        for i in 0..fts.len {
+        for i in 0..fts.length {
             if !is_send(fts[i]) {
                 return false
             }
@@ -469,7 +469,7 @@ fn is_send(t: int) -> bool {
     return false
 }
 
-/** *Can carry a fn out of a call. */
+// Can carry a fn out of a call.
 fn can_hold_fn(t: int) -> bool {
     if t == NO_TYPE {
         return true
@@ -497,7 +497,7 @@ fn needs_drop(t: int) -> bool {
     }
     if k == TK.Struct {
         let fts = &TYPES[t].field_types
-        for i in 0..fts.len {
+        for i in 0..fts.length {
             if needs_drop(fts[i]) {
                 return true
             }
@@ -506,14 +506,14 @@ fn needs_drop(t: int) -> bool {
     return false
 }
 
-/** *A value that owns strings and nothing else: text, or a struct of it. */
+// A value that owns strings and nothing else: text, or a struct of it.
 fn owns_only_text(t: int) -> bool {
     if t == NO_TYPE {
         return false
     }
     if TYPES[t].kind == TK.Struct {
         let mut text = false
-        for i in 0..TYPES[t].field_types.len {
+        for i in 0..TYPES[t].field_types.length {
             let f = TYPES[t].field_types[i]
             if owns_only_text(f) {
                 text = true
@@ -526,9 +526,9 @@ fn owns_only_text(t: int) -> bool {
     return TYPES[t].kind == TK.String
 }
 
-/** *`__copy_of` can copy a `t`: scalars, strings, and lists and structs of them. */
-/** *A fn, a box and a `&mut` have one owner, and a type that reaches itself has */
-/** *no fixed shape to copy. */
+// `__copy_of` can copy a `t`: scalars, strings, and lists and structs of them.
+// A fn, a box and a `&mut` have one owner, and a type that reaches itself has
+// no fixed shape to copy.
 fn can_copy(t: int) -> bool {
     return can_copy_in(t, 0)
 }
@@ -545,7 +545,7 @@ fn can_copy_in(t: int, depth: int) -> bool {
         return can_copy_in(TYPES[t].elem, depth + 1)
     }
     if k == TK.Struct {
-        for i in 0..TYPES[t].field_types.len {
+        for i in 0..TYPES[t].field_types.length {
             if !can_copy_in(TYPES[t].field_types[i], depth + 1) {
                 return false
             }
@@ -557,9 +557,9 @@ fn can_copy_in(t: int, depth: int) -> bool {
 
 // --- names -----------------------------------------------------------------------
 
-/** *C's `snprintf` into a 160-byte buffer: at most 159 bytes kept. */
+// C's `snprintf` into a 160-byte buffer: at most 159 bytes kept.
 fn clip(s: string) -> string {
-    if s.len <= 159 {
+    if s.length <= 159 {
         return s
     }
     let mut b = []u8 {}
@@ -569,13 +569,13 @@ fn clip(s: string) -> string {
     return buf.to_string(&b)
 }
 
-/** *Diagnostic spelling (`&mut int`, `fn(int) -> bool`), as type.c's */
-/** *`type_name`, 160-byte buffers included. */
+// Diagnostic spelling (`&mut int`, `fn(int) -> bool`), as type.c's
+// `type_name`, 160-byte buffers included.
 fn type_name(t: int) -> string {
     return name_of(t, false)
 }
 
-/** *`type_name`, except a struct two modules declare keeps its C name. */
+// `type_name`, except a struct two modules declare keeps its C name.
 fn type_symbol_name(t: int) -> string {
     return name_of(t, true)
 }
@@ -630,7 +630,7 @@ fn name_of(t: int, symbol: bool) -> string {
             return clip("[]{{name_of(x.elem, symbol)}}")
         case TK.Struct:
             let nm = if x.has_name { &x.name } else { &"struct" }
-            if x.params.len == 0 {
+            if x.params.length == 0 {
                 if symbol && x.has_cname {
                     return "{{x.cname}}"
                 }
@@ -638,13 +638,13 @@ fn name_of(t: int, symbol: bool) -> string {
             }
             // `used` counts what snprintf would have written, as in C.
             let mut s = "{{nm}}<"
-            let mut used = s.len
+            let mut used = s.length
             let mut i = 0
-            while i < x.params.len && used < 150 {
+            while i < x.params.length && used < 150 {
                 let sep = if i > 0 { ", " } else { "" }
                 let piece = "{{sep}}{{name_of(x.params[i], symbol)}}"
                 s = "{{s}}{{piece}}"
-                used = used + piece.len
+                used = used + piece.length
                 i = i + 1
             }
             return clip("{{s}}>")
@@ -654,11 +654,11 @@ fn name_of(t: int, symbol: bool) -> string {
             let mut s = "fn("
             let mut used = 3
             let mut i = 0
-            while i < x.params.len && used < 150 {
+            while i < x.params.length && used < 150 {
                 let sep = if i > 0 { ", " } else { "" }
                 let piece = "{{sep}}{{name_of(x.params[i], symbol)}}"
                 s = "{{s}}{{piece}}"
-                used = used + piece.len
+                used = used + piece.length
                 i = i + 1
             }
             if x.ret != NO_TYPE && TYPES[x.ret].kind != TK.Void {
@@ -674,7 +674,7 @@ fn is_alnum(c: int) -> bool {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
 }
 
-/** *C identifier of a struct type (`Pair__int` for `Pair<int>`). */
+// C identifier of a struct type (`Pair__int` for `Pair<int>`).
 fn type_c_name(t: int) -> string {
     if t == NO_TYPE || TYPES[t].kind != TK.Struct {
         return "int64_t"
@@ -692,10 +692,10 @@ fn type_c_name(t: int) -> string {
     if x.has_name && (x.name == "Signal" || x.name == "Future" || x.name == "Chan") {
         return buf.to_string(&b)
     }
-    for i in 0..x.params.len {
+    for i in 0..x.params.length {
         buf.push_str(&mut b, "__")
         let nm = type_symbol_name(x.params[i])
-        for k in 0..nm.len {
+        for k in 0..nm.length {
             let c = nm[k]
             if is_alnum(c) {
                 push(b, u8(c))
@@ -703,7 +703,7 @@ fn type_c_name(t: int) -> string {
                 push(b, u8('L'))
             } else if c == ']' {
                 push(b, u8('R'))
-            } else if b.len > 0 && b[b.len - 1] != u8('_') {
+            } else if b.length > 0 && b[b.length - 1] != u8('_') {
                 push(b, u8('_'))
             }
         }
@@ -757,16 +757,16 @@ fn numeric_builtin_base(b: int) -> string {
     }
 }
 
-/** *Runtime helper for `b` at width `t` (`loam_wrapping_add_u8`). */
+// Runtime helper for `b` at width `t` (`loam_wrapping_add_u8`).
 fn numeric_builtin_cname(b: int, t: int) -> string {
     let mut sfx = int_suffix(t)
-    if sfx.len == 0 {
+    if sfx.length == 0 {
         sfx = "i64"
     }
     return "loam_{{numeric_builtin_base(b)}}_{{sfx}}"
 }
 
-/** *Forget every type but the scalars (see `ast.reset`). */
+// Forget every type but the scalars (see `ast.reset`).
 fn reset() {
     types_init()
     copy_walking = []int {}

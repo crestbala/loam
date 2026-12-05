@@ -18,7 +18,7 @@ fn check(what: string, ok: bool) {
     }
 }
 
-/** *A record in `scope` whose text contains `want`. */
+// A record in `scope` whose text contains `want`.
 fn seen(scope: string, want: string) -> bool {
     for i in 0..log.count() {
         if log.record(i).scope == scope && str.contains(log.record(i).msg, want) {
@@ -48,8 +48,8 @@ fn bad_index(n: int) -> int {
 
 fn Home(p: Params) -> Node {
     return zeus.Box(style = Style(direction = Direction.Column)) {
-        zui.Button("Go", on_click = fn() => router.navigate("/next"))
-        zui.Button("Open", on_click = fn() => open.set(true))
+        zui.Button("Go", on_click = fn() -> router.navigate("/next"))
+        zui.Button("Open", on_click = fn() -> open.set(true))
         zui.Button(
             "Save",
             on_click = fn() {},
@@ -59,7 +59,7 @@ fn Home(p: Params) -> Node {
         )
         zui.PasswordInput(secret)
         zui.Boundary(fn() -> Node {
-            return zui.Button("Explode", on_click = fn() => bad_index(5))
+            return zui.Button("Explode", on_click = fn() -> bad_index(5))
         }, fn(msg) {
             return zeus.Text("recovered")
         })

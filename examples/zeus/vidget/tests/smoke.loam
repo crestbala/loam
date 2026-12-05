@@ -22,7 +22,7 @@ fn master_sorts_best_first() {
         "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=300\nlo.m3u8\n#EXT-X-STREAM-INF:BANDWIDTH=900\nhi.m3u8\n",
         "https://cdn.test/v/master.m3u8",
     )
-    assert_eq_int(m.variants.len, 2)
+    assert_eq_int(m.variants.length, 2)
     assert(m.variants[0].url == "https://cdn.test/v/hi.m3u8")
 }
 
@@ -31,7 +31,7 @@ fn localize_rewrites_key_and_segments() {
     let pl = "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"/k.key\"\n#EXTINF:2.0,\nseg0.ts\n#EXTINF:2.5,\nseg1.ts\n#EXT-X-ENDLIST\n"
     let l = hls.localize(pl, "https://cdn.test/a/index.m3u8", "v")
     assert_eq_int(l.segments, 2)
-    assert_eq_int(l.urls.len, 3)
+    assert_eq_int(l.urls.length, 3)
     assert(l.urls[0] == "https://cdn.test/k.key")
     assert(l.names[1] == "v00000.ts")
     assert(str.contains(l.local, "URI=\"vkey0.key\""))
@@ -43,7 +43,7 @@ fn page_finds_escaped_stream_and_meta() {
     let html = "<meta property=\"og:title\" content=\"A &amp; B\"><script>x={\"u\":\"https:\\/\\/c.test\\/m.m3u8?t=1\"}</script><video src=\"/f.mp4\">"
     let x = extract.page(html, "https://site.test/watch")
     assert(x.title == "A & B")
-    assert_eq_int(x.media.len, 2)
+    assert_eq_int(x.media.length, 2)
     assert(x.media[0] == "https://c.test/m.m3u8?t=1")
     assert(x.media[1] == "https://site.test/f.mp4")
 }
@@ -57,7 +57,7 @@ fn shell_quote_closes_quotes() {
 fn page_prefers_highest_player_rendition() {
     let html = "<meta property=\"og:title\" content=\"Clip\"><script>var flashvars = { video_url: 'https://cdn.test/get_file/1/a/10.mp4/?t=1', video_url_text: '480p', video_alt_url: 'https://cdn.test/get_file/1/b/10_720p.mp4/?t=2', video_alt_url_text: '720p', video_alt_url2: 'https://cdn.test/get_file/1/c/10_1080p.mp4/?t=3', video_alt_url2_text: '1080p' };</script><a href=\"https://site.test/search/name.mp4/\">x</a><img src=\"https://cdn.test/preview.mp4.jpg\">"
     let x = extract.page(html, "https://site.test/videos/10/clip/")
-    assert_eq_int(x.media.len, 3)
+    assert_eq_int(x.media.length, 3)
     assert(x.media[0] == "https://cdn.test/get_file/1/c/10_1080p.mp4/?t=3")
     assert(x.media[1] == "https://cdn.test/get_file/1/b/10_720p.mp4/?t=2")
     assert(x.media[2] == "https://cdn.test/get_file/1/a/10.mp4/?t=1")
@@ -69,7 +69,7 @@ fn page_prefers_highest_player_rendition() {
 fn page_resolves_relative_source_tags() {
     let html = "<video controls><source src=\"mov_bbb.mp4\" type=\"video/mp4\"><source src='mov_bbb.ogg'></video><p>see clip.mp4 here</p>"
     let x = extract.page(html, "https://www.site.test/html/page.asp")
-    assert_eq_int(x.media.len, 2)
+    assert_eq_int(x.media.length, 2)
     assert(x.media[0] == "https://www.site.test/html/mov_bbb.mp4")
     assert(x.media[1] == "https://www.site.test/html/mov_bbb.ogg")
 }

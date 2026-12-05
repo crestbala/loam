@@ -16,11 +16,11 @@ fn main() {
     }
     let top = zeus.Box(style = Style(direction = Direction.Column))
     zeus.slot(top, fn() {
-        for i in 0..nums.len {
+        for i in 0..nums.length {
             let v = nums[i]
             zeus.Text("{{v}}")
         }
-        for i in 0..rows.len {
+        for i in 0..rows.length {
             let a = &rows[i].a
             zeus.Text(a)
         }

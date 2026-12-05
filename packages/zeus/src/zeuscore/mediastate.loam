@@ -34,7 +34,7 @@ const CAP_WASM: int = 256
 // native host, the callbacks it registered (`zeus_set_media`, C hooks in
 // `zeus_host.c`, each 0 / "" when the host left it out).
 
-/** *One bit per non-NULL host callback, plus `CAP_WASM` on wasm. */
+// One bit per non-NULL host callback, plus `CAP_WASM` on wasm.
 #[os("wasm")]
 fn media_host_caps() -> int {
     return CAP_WASM
@@ -75,20 +75,20 @@ fn host_get(slot: int, what: int) -> int {
     return native_get(slot, what)
 }
 
-/** *The text buffer a player answers into (a title, an error): the host */
-/** *writes at most one byte less. */
+// The text buffer a player answers into (a title, an error): the host
+// writes at most one byte less.
 const HOST_TEXT_CAP: int = 4096
 
-/** *Reused by every `host_text`, grown once: a call allocates only its */
-/** *answer, and nothing when the answer is empty (an error asked per frame). */
+// Reused by every `host_text`, grown once: a call allocates only its
+// answer, and nothing when the answer is empty (an error asked per frame).
 let mut host_text_buf: []u8 = []u8 {}
 
 #[os("wasm")]
 fn host_text(slot: int, what: int) -> string {
-    if host_text_buf.len < HOST_TEXT_CAP {
+    if host_text_buf.length < HOST_TEXT_CAP {
         host_text_buf = buf.with_len(HOST_TEXT_CAP)
     }
-    let got = js_media_text(slot, what, &mut host_text_buf, host_text_buf.len)
+    let got = js_media_text(slot, what, &mut host_text_buf, host_text_buf.length)
     if got <= 0 {
         return ""
     }
@@ -110,7 +110,7 @@ fn host_pick() {
     native_pick()
 }
 
-/** *The web picker takes audio too. */
+// The web picker takes audio too.
 #[os("wasm")]
 fn host_pick_audio() {
     js_media_pick()
@@ -121,7 +121,7 @@ fn host_pick_audio() {
     native_pick_audio()
 }
 
-/** *No speech on the web host. */
+// No speech on the web host.
 #[os("wasm")]
 fn host_voice(what: int, src: &string, out: &string) -> int {
     return 0
@@ -199,7 +199,7 @@ let mut slot_state = [8]int { 0, 0, 0, 0, 0, 0, 0, 0 }
 let mut slot_position = [8]int { 0, 0, 0, 0, 0, 0, 0, 0 }
 let mut fullscreen_flag: int = 0
 
-/** *`-1` until the first call: hosts bind their table from a constructor. */
+// `-1` until the first call: hosts bind their table from a constructor.
 let mut cached_caps: int = -1
 
 let mut published_sequence: int = 0
@@ -221,27 +221,27 @@ fn slot_in_range(slot: int) -> bool {
     return slot >= 0 && slot < SLOT_COUNT
 }
 
-/** *Bytes a C string would see: up to the first NUL. */
+// Bytes a C string would see: up to the first NUL.
 fn c_length(text: &string) -> int {
     let mut index = 0
-    while index < text.len {
+    while index < text.length {
         if text[index] == 0 {
             return index
         }
         index = index + 1
     }
-    return text.len
+    return text.length
 }
 
 fn c_prefix_text(text: &string) -> string {
     let length = c_length(text)
-    if length == text.len {
+    if length == text.length {
         return "{{text}}"
     }
     return str.slice(text, 0, length)
 }
 
-/** *`name\nsrc`, each side cut at its first NUL, as `strlen` did. */
+// `name\nsrc`, each side cut at its first NUL, as `strlen` did.
 fn pack_pick(name: &string, src: &string) -> string {
     let name_text = c_prefix_text(name)
     let src_text = c_prefix_text(src)
@@ -259,7 +259,7 @@ fn publish(text: &string, redraw: int) {
 }
 
 fn ensure_queue() {
-    while queued_picks.len < QUEUE_LIMIT {
+    while queued_picks.length < QUEUE_LIMIT {
         push(queued_picks, "")
     }
 }
@@ -281,7 +281,7 @@ fn promote() {
 }
 
 fn source_is_empty(src: &string) -> bool {
-    return src.len <= 0 || src[0] == 0
+    return src.length <= 0 || src[0] == 0
 }
 
 fn open(slot: int, src: &string) -> int {
@@ -361,13 +361,13 @@ fn get(slot: int, what: int) -> int {
     return 0
 }
 
-/** *At most 4095 bytes, and cut at an embedded NUL (`strncpy` then `strlen`). */
+// At most 4095 bytes, and cut at an embedded NUL (`strncpy` then `strlen`).
 fn clipped_text() -> string {
     if have_published == 0 {
         return ""
     }
     let text = &published_text
-    let mut count = text.len
+    let mut count = text.length
     if count > TEXT_LIMIT {
         count = TEXT_LIMIT
     }
@@ -442,7 +442,7 @@ fn fullscreen(on: int) -> int {
     return fullscreen_flag
 }
 
-/** *One file from a picker or a drop. Queues past the one that is published. */
+// One file from a picker or a drop. Queues past the one that is published.
 fn picked(name: &string, src: &string) {
     let packed = pack_pick(name, src)
     if have_published == 0 {

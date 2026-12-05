@@ -80,7 +80,7 @@ def main() -> int:
     uri = loam_path.resolve().as_uri()
     bad = "fn main() {\n    let x = y\n}\n"
     good = (
-        "/** *Adds two integers. */\n"
+        "// Adds two integers.\n"
         "fn add(a: int, b: int) -> int {\n"
         "    return a + b\n"
         "}\n"
@@ -137,11 +137,12 @@ def main() -> int:
     kv_uri = (ROOT / "tmp" / "lsp_kv.loam").resolve().as_uri()
 
     doc_src = (
-        "/**\n"
-        " * Adds two integers.\n"
-        " */\n"
+        "// Adds two integers.\n"
+        "// Second line.\n"
         "fn add(a: int, b: int) -> int { return a + b }\n"
-        "/** *plain one */\n"
+        "// plain one\n"
+        "fn other() {}\n"
+        "\n"
         "// note\n"
     )
     doc_uri = (ROOT / "tmp" / "lsp_doc.loam").resolve().as_uri()
@@ -445,7 +446,7 @@ def main() -> int:
                 "jsonrpc": "2.0",
                 "id": 24,
                 "method": "textDocument/hover",
-                "params": {"textDocument": {"uri": doc_uri}, "position": {"line": 3, "character": 3}},
+                "params": {"textDocument": {"uri": doc_uri}, "position": {"line": 2, "character": 3}},
             }
         )
         + rpc(
@@ -762,11 +763,13 @@ def main() -> int:
         else:
             dcol = ddata[j + 1]
         dpos[(dline, dcol, ddata[j + 2])] = (ddata[j + 3], ddata[j + 4])
-    if dpos.get((0, 0, 3)) != (10, 2):
-        return fail("block doc opener should be comment + documentation", dpos)
-    if dpos.get((4, 0, len("/** *plain one */"))) != (10, 2):
+    if dpos.get((0, 0, len("// Adds two integers."))) != (10, 2):
+        return fail("first line of a doc block should be comment + documentation", dpos)
+    if dpos.get((1, 0, len("// Second line."))) != (10, 2):
+        return fail("later line of a doc block should be comment + documentation", dpos)
+    if dpos.get((3, 0, len("// plain one"))) != (10, 2):
         return fail("single-line doc comment should be comment + documentation", dpos)
-    if dpos.get((5, 0, len("// note"))) != (10, 0):
+    if dpos.get((6, 0, len("// note"))) != (10, 0):
         return fail("plain // comment should not be documentation", dpos)
 
     # `dicey fn` and `dicey {` are keywords. `let dicey = 1` is a name.

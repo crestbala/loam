@@ -59,29 +59,29 @@
 // frame they arrive. wasm has no threads: `spawn` is a no-op and channels are
 // inert (code compiles and runs single-threaded).
 
-/** *A bounded, thread-safe mailbox: `chan` creates it, `send` / `try_send` */
-/** *fill it, `recv` / `try_recv` drain it. `T` must be Send (see the module */
-/** *doc): int, float, bool, string, a `[]T` of Send moved whole, or a */
-/** *struct/array of Send fields. The handle is Copy, so one channel may */
-/** *feed several workers. */
+// A bounded, thread-safe mailbox: `chan` creates it, `send` / `try_send`
+// fill it, `recv` / `try_recv` drain it. `T` must be Send (see the module
+// doc): int, float, bool, string, a `[]T` of Send moved whole, or a
+// struct/array of Send fields. The handle is Copy, so one channel may
+// feed several workers.
 struct Chan<T> {
     id: int,
 }
 
-/** *Run `cb` on a new detached OS thread. `cb` must be a fn name or a closure */
-/** *whose captures are Send, and its code (plus everything it calls) may not */
-/** *touch module state or the C seam — `loam` checks all of that. Bodyless: */
-/** *`loam_thread_spawn` (pthread, detached; results return via channels). */
+// Run `cb` on a new detached OS thread. `cb` must be a fn name or a closure
+// whose captures are Send, and its code (plus everything it calls) may not
+// touch module state or the C seam — `loam` checks all of that. Bodyless:
+// `loam_thread_spawn` (pthread, detached; results return via channels).
 fn spawn(cb: fn()) {}
 
-/** *1 while at least one spawned fn is still running. `async.busy()` reads */
-/** *this so the UI keeps drawing frames until every worker is done. Bodyless: */
-/** *`loam_thread_running`. */
+// 1 while at least one spawned fn is still running. `async.busy()` reads
+// this so the UI keeps drawing frames until every worker is done. Bodyless:
+// `loam_thread_running`.
 fn running() -> int {}
 
-/** *Create a bounded channel of `T` with `cap` slots. `init` is a dummy value */
-/** *that pins `T` (like `async.future`), never sent. Capacity ≥ 1; `send` */
-/** *blocks a full channel, `try_send` reports full instead. */
+// Create a bounded channel of `T` with `cap` slots. `init` is a dummy value
+// that pins `T` (like `async.future`), never sent. Capacity ≥ 1; `send`
+// blocks a full channel, `try_send` reports full instead.
 fn chan<T>(cap: int, init: T) -> Chan<T> {
     return Chan { id: __ch_new(cap, init) }
 }
@@ -99,43 +99,43 @@ fn chan<T>(cap: int, init: T) -> Chan<T> {
 // worker that names the table or these fns from Loam source gets the usual
 // "touches module state" error — the AST-level proof is unchanged.
 
-/** *One channel: the C sync block's cookie and the payload type's S0 key. */
+// One channel: the C sync block's cookie and the payload type's S0 key.
 struct ChanSlot {
     cookie: i64,
     key: i64,
 }
 
-/** *The id table: slot `id`'s sync block and key. Grows on `chan`. */
+// The id table: slot `id`'s sync block and key. Grows on `chan`.
 let mut ch_slots: []ChanSlot = []ChanSlot {}
 
-/** *The table lock, straight from pthread: held across every table read and */
-/** *write below, so a worker fetching a cookie races nothing. The lock itself */
-/** *lives in C (`loam_ch_tab_mtx`, beside `loam_thread_mtx`): a Loam list has */
-/** *one owner, so two threads cannot both hold one as the lock. Zero-arg */
-/** *`#[c]` fns, so no Loam value crosses. */
+// The table lock, straight from pthread: held across every table read and
+// write below, so a worker fetching a cookie races nothing. The lock itself
+// lives in C (`loam_ch_tab_mtx`, beside `loam_thread_mtx`): a Loam list has
+// one owner, so two threads cannot both hold one as the lock. Zero-arg
+// `#[c]` fns, so no Loam value crosses.
 #[os("posix", "windows")]
 #[c("loam_ch_tab_lock")]
 fn c_ch_tab_lock() -> i32 {}
 
-/** *Release the table lock. */
+// Release the table lock.
 #[os("posix", "windows")]
 #[c("loam_ch_tab_unlock")]
 fn c_ch_tab_unlock() -> i32 {}
 
-/** *No locks on wasm: single-threaded, so lock and unlock are no-ops. */
+// No locks on wasm: single-threaded, so lock and unlock are no-ops.
 #[os("wasm")]
 fn c_ch_tab_lock() -> i32 {
     return 0
 }
 
-/** *No locks on wasm. */
+// No locks on wasm.
 #[os("wasm")]
 fn c_ch_tab_unlock() -> i32 {
     return 0
 }
 
-/** *A new channel: clamp `cap`, allocate the C sync block, file it with its */
-/** *S0 key, and return the id codegen hands back as the `Chan`. */
+// A new channel: clamp `cap`, allocate the C sync block, file it with its
+// S0 key, and return the id codegen hands back as the `Chan`.
 fn ch_alloc(cap: int, esz: int, key: i64) -> int {
     let mut c = cap
     if c < 1 {
@@ -144,33 +144,33 @@ fn ch_alloc(cap: int, esz: int, key: i64) -> int {
     let cookie = c_ch_block_alloc(c, esz)
     c_ch_tab_lock()
     push(ch_slots, ChanSlot { cookie: cookie, key: key })
-    let id = ch_slots.len - 1
+    let id = ch_slots.length - 1
     c_ch_tab_unlock()
     return id
 }
 
-/** *The C sync block: mutex, condvars, ring and counts for `cap` slots of */
-/** *`esz` bytes. The cookie names it to every section call below. */
+// The C sync block: mutex, condvars, ring and counts for `cap` slots of
+// `esz` bytes. The cookie names it to every section call below.
 #[os("posix", "windows")]
 #[c("loam_ch_block_alloc")]
 fn c_ch_block_alloc(cap: int, esz: int) -> i64 {}
 
-/** *No channels that block on wasm: the cookie is unused, the queues inert. */
+// No channels that block on wasm: the cookie is unused, the queues inert.
 #[os("wasm")]
 fn c_ch_block_alloc(cap: int, esz: int) -> i64 {
     return i64(0)
 }
 
-/** *Slot `id`'s cookie, or `0` when dead. Under the table lock, so a worker */
-/** *fetching it while another thread grows the table races nothing. A dead */
-/** *id is silent (the op no-ops, as the C table did); a live id with the */
-/** *wrong key panics — unless `key` is 0 (`ready` only reports a count). */
+// Slot `id`'s cookie, or `0` when dead. Under the table lock, so a worker
+// fetching it while another thread grows the table races nothing. A dead
+// id is silent (the op no-ops, as the C table did); a live id with the
+// wrong key panics — unless `key` is 0 (`ready` only reports a count).
 fn ch_begin(id: int, key: i64) -> i64 {
     c_ch_tab_lock()
     let mut cookie = i64(0)
     let mut want = i64(0)
     let mut live = 0
-    if id >= 0 && id < ch_slots.len {
+    if id >= 0 && id < ch_slots.length {
         live = 1
         cookie = ch_slots[id].cookie
         want = ch_slots[id].key
@@ -185,34 +185,34 @@ fn ch_begin(id: int, key: i64) -> i64 {
     return cookie
 }
 
-/** *Blocking send: waits while the channel is full. Workers use this to return */
-/** *results; the UI thread should use `try_send` (never block the UI thread). */
+// Blocking send: waits while the channel is full. Workers use this to return
+// results; the UI thread should use `try_send` (never block the UI thread).
 fn send<T>(c: Chan<T>, v: T) {
     __ch_send(c.id, v)
 }
 
-/** *Non-blocking send: 1 when `v` was queued, 0 when the channel is full. */
+// Non-blocking send: 1 when `v` was queued, 0 when the channel is full.
 fn try_send<T>(c: Chan<T>, v: T) -> int {
     return __ch_try_send(c.id, v)
 }
 
-/** *Blocking receive: waits while the channel is empty. Worker side only — */
-/** *never call this on the UI thread; use `ready` + `try_recv` there. */
+// Blocking receive: waits while the channel is empty. Worker side only —
+// never call this on the UI thread; use `ready` + `try_recv` there.
 fn recv<T>(c: Chan<T>) -> T {
     let v: T = __ch_recv(c.id)
     return v
 }
 
-/** *Non-blocking receive. Only valid when `ready(c) > 0` (the value is zeroed */
-/** *otherwise); a single UI drain loop owns the channel, so the peek-pop pair */
-/** *cannot race. Workers pulling jobs use `recv`. */
+// Non-blocking receive. Only valid when `ready(c) > 0` (the value is zeroed
+// otherwise); a single UI drain loop owns the channel, so the peek-pop pair
+// cannot race. Workers pulling jobs use `recv`.
 fn try_recv<T>(c: Chan<T>) -> T {
     let v: T = __ch_pop(c.id)
     return v
 }
 
-/** *Number of messages waiting. The UI drain pattern: */
-/** *`while ch.ready() > 0 { let v = ch.try_recv() ... }`. */
+// Number of messages waiting. The UI drain pattern:
+// `while ch.ready() > 0 { let v = ch.try_recv() ... }`.
 fn ready<T>(c: Chan<T>) -> int {
     return __ch_ready(c.id)
 }

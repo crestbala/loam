@@ -35,17 +35,17 @@ fn has(text: &string, needle: &string) {
     }
 }
 
-/** *`sec` of the MIDI `notes` sounding together, as the decode job's */
-/** *5512 Hz s16le copy. No notes is a hiss. */
+// `sec` of the MIDI `notes` sounding together, as the decode job's
+// 5512 Hz s16le copy. No notes is a hiss.
 fn chord_pcm(notes: []int, sec: int) -> string {
     let mut b = []int {}
     let n = key.RATE * sec
     for i in 0..n {
         let mut v = 0
-        if notes.len == 0 {
+        if notes.length == 0 {
             v = num.hash(i, 7) % 12001 - 6000
         }
-        for k in 0..notes.len {
+        for k in 0..notes.length {
             v = v +
                 num.roundi(5000.0 * num.sin(num.TAU * num.midi_hz(notes[k]) * f64(i) / f64(
                     key.RATE,
@@ -58,7 +58,7 @@ fn chord_pcm(notes: []int, sec: int) -> string {
     return string_from_bytes(b)
 }
 
-/** *Twelve pitch classes with the triad of `chord` loud and the rest a floor. */
+// Twelve pitch classes with the triad of `chord` loud and the rest a floor.
 fn block(chord: int) -> []int {
     let mut out = []int {}
     let t = key.chord_tones(chord)
@@ -68,11 +68,11 @@ fn block(chord: int) -> []int {
     return out
 }
 
-/** *A phrase's four blocks, one chord a bar. */
+// A phrase's four blocks, one chord a bar.
 fn blocks(chords: []int) -> []int {
     let mut out = []int {}
     for b in 0..key.BLOCKS {
-        let c = block(chords[b % chords.len])
+        let c = block(chords[b % chords.length])
         for i in 0..12 {
             push(out, c[i])
         }
@@ -80,9 +80,9 @@ fn blocks(chords: []int) -> []int {
     return out
 }
 
-/** *A recording with a pulse at 120 BPM: six two-bar phrases back to back, */
-/** *their level rising with the index (listed out of order so order is not */
-/** *a hint), each playing Am F C G. */
+// A recording with a pulse at 120 BPM: six two-bar phrases back to back,
+// their level rising with the index (listed out of order so order is not
+// a hint), each playing Am F C G.
 fn source(role: int) -> Source {
     let bar = time.bar_samples(12000)
     let levels = []int { 90, 40, 70, 20, 55, 100 }
@@ -99,7 +99,7 @@ fn source(role: int) -> Source {
     h.onsets = 200
     h.bar_s = bar
     h.free_ms = -1
-    for p in 0..levels.len {
+    for p in 0..levels.length {
         push(h.ph_start, p * 2 * bar)
         push(h.ph_len, 2 * bar)
         push(h.ph_bars, 2)
@@ -111,7 +111,7 @@ fn source(role: int) -> Source {
         push(h.ph_low, 30)
         push(h.ph_dense, levels[p] * 2)
         let c = blocks([]int { prog[0], prog[1] })
-        for i in 0..c.len {
+        for i in 0..c.length {
             push(h.ph_chroma, c[i])
         }
     }
@@ -137,15 +137,15 @@ fn chords_are_heard() {
     let frames_c = key.chroma_frames(c)
     let frames_am = key.chroma_frames(am)
     let mut frames = []f64 {}
-    for i in 0..frames_c.len {
+    for i in 0..frames_c.length {
         push(frames, frames_c[i])
     }
-    for i in 0..frames_am.len {
+    for i in 0..frames_am.length {
         push(frames, frames_am[i])
     }
-    let half = frames_c.len / 12 * key.FRAME * 48000 / key.RATE
+    let half = frames_c.length / 12 * key.FRAME * 48000 / key.RATE
     let ch = key.phrase_chroma(frames, []int { 0 }, []int { half * 2 }, []int { 2 })
-    eq("blocks", ch.len, key.BLOCKS * 12)
+    eq("blocks", ch.length, key.BLOCKS * 12)
     eq("bar 1", key.best_chord(ch, 0, 0, false), key.chord_code(0, false))
     eq("bar 2", key.best_chord(ch, 12, 0, false), key.chord_code(9, true))
     // A two-bar phrase loops: bar 3 is bar 1 again.
@@ -171,15 +171,15 @@ fn chords_are_heard() {
     if k.tonic != 0 && !(k.tonic == 9 && k.minor) {
         test.fail("C and Am read as {{key.name(k)}}")
     }
-    eq("silence", key.chroma_frames(pcm).len, 0)
+    eq("silence", key.chroma_frames(pcm).length, 0)
 }
 
 #[test]
 fn chord_codes_voice_in_key() {
     let f = key.chord_code(5, false)
     let v = voiced(f)
-    eq("notes", v.len, 3)
-    for i in 0..v.len {
+    eq("notes", v.length, 3)
+    for i in 0..v.length {
         let pc = v[i] % 12
         if pc != 5 && pc != 9 && pc != 0 {
             test.fail("F voiced with pitch class {{pc}}")
@@ -211,8 +211,8 @@ fn ranks_and_energies() {
     }
 }
 
-/** *`n` units, energies spread evenly, shuffled so the walk cannot win by */
-/** *reading the list in order. Unit audio does not overlap. */
+// `n` units, energies spread evenly, shuffled so the walk cannot win by
+// reading the list in order. Unit audio does not overlap.
 fn ladder(n: int) -> Units {
     let mut u = chain.no_units()
     for k in 0..n {
@@ -227,7 +227,7 @@ fn ladder(n: int) -> Units {
         push(u.next, -1)
         push(u.src, 0)
         push(u.start, k * 100)
-        push(u.len, 100)
+        push(u.length, 100)
     }
     return u
 }
@@ -242,7 +242,7 @@ fn walk_follows_the_energy() {
     }
     for seed in 0..6 {
         let w = chain.walk(u, slots, seed)
-        eq("slots", w.len, 10)
+        eq("slots", w.length, 10)
         if u.energy[w[0]] > 250 {
             test.fail("seed {{seed}}: opens loud ({{u.energy[w[0]]}})")
         }
@@ -253,7 +253,7 @@ fn walk_follows_the_energy() {
     let a = chain.walk(u, slots, 1)
     let b = chain.walk(u, slots, 1)
     let mut same = true
-    for k in 0..a.len {
+    for k in 0..a.length {
         if a[k] != b[k] {
             same = false
         }
@@ -365,8 +365,8 @@ fn arranged_piece_has_form() {
     if !arrange.has_sound(sc) {
         test.fail("empty score")
     }
-    eq("path per bar", sc.path.len, sc.bars)
-    eq("heard per bar", sc.heard.len, sc.bars)
+    eq("path per bar", sc.path.length, sc.bars)
+    eq("heard per bar", sc.heard.length, sc.bars)
     // The progression is the recordings' own.
     if !sc.prog_heard {
         test.fail("the progression was not heard")
@@ -377,7 +377,7 @@ fn arranged_piece_has_form() {
     let mut verse = -1
     let mut drop = -1
     let mut brk = -1
-    for i in 0..sc.sec_kind.len {
+    for i in 0..sc.sec_kind.length {
         let mid = chain.path_at(sc.path, sc.sec_bar[i], sc.sec_bars[i])
         if sc.sec_kind[i] == arrange.VERSE {
             verse = mid
@@ -411,13 +411,13 @@ fn arranged_piece_has_form() {
         test.fail("drops are not fuller than verses")
     }
     // Every loop sits on a bar and fills whole repeats.
-    for i in 0..sc.lp_src.len {
+    for i in 0..sc.lp_src.length {
         if sc.lp_bus[i] != arrange.AIR && sc.lp_unit[i] % sc.bar_s != 0 {
             test.fail("loop {{i}} is not whole bars")
         }
     }
     // The recordings carry the groove, so the synth drums are hats only.
-    for i in 0..sc.sy_layer.len {
+    for i in 0..sc.sy_layer.length {
         if sc.sy_layer[i] == arrange.L_DRUMS &&
             sc.sy_variant[i] != synth.TOPS &&
             sc.sy_variant[i] != synth.INTRO {
@@ -427,7 +427,7 @@ fn arranged_piece_has_form() {
     // The harmony lifts as the energy rises.
     let mut first_lift = -1
     let mut top_lift = -1
-    for i in 0..sc.sy_layer.len {
+    for i in 0..sc.sy_layer.length {
         if sc.sy_layer[i] == arrange.L_PAD {
             if first_lift < 0 {
                 first_lift = sc.sy_variant[i]
@@ -441,10 +441,10 @@ fn arranged_piece_has_form() {
         test.fail("pad does not lift: {{first_lift}} → {{top_lift}}")
     }
     // Phrases tile the piece, and the second drop repeats the first.
-    eq("a melody score per phrase", sc.ph_mel.len, sc.ph_bar.len)
-    eq("nine terms a phrase", sc.ph_term.len, sc.ph_bar.len * 9)
+    eq("a melody score per phrase", sc.ph_mel.length, sc.ph_bar.length)
+    eq("nine terms a phrase", sc.ph_term.length, sc.ph_bar.length * 9)
     let mut covered = 0
-    for i in 0..sc.ph_bar.len {
+    for i in 0..sc.ph_bar.length {
         if i > 0 && sc.ph_bar[i] != sc.ph_bar[i - 1] + sc.ph_bars[i - 1] {
             test.fail("phrases leave a gap at bar {{sc.ph_bar[i]}}")
         }
@@ -453,7 +453,7 @@ fn arranged_piece_has_form() {
     eq("phrases cover the piece", covered, sc.bars)
     let mut d0 = -1
     let mut d1 = -1
-    for i in 0..sc.sec_kind.len {
+    for i in 0..sc.sec_kind.length {
         if sc.sec_kind[i] == arrange.DROP {
             if d0 < 0 {
                 d0 = i
@@ -465,7 +465,7 @@ fn arranged_piece_has_form() {
     if d1 >= 0 {
         let mut a = []int {}
         let mut b = []int {}
-        for i in 0..sc.ph_sec.len {
+        for i in 0..sc.ph_sec.length {
             if sc.ph_sec[i] == d0 {
                 push(a, sc.ph_label[i])
                 push(a, sc.ph_var[i])
@@ -477,33 +477,33 @@ fn arranged_piece_has_form() {
                 push(b, sc.ph_end[i])
             }
         }
-        eq("drop phrases", a.len, b.len)
-        for i in 0..a.len {
+        eq("drop phrases", a.length, b.length)
+        for i in 0..a.length {
             if a[i] != b[i] {
                 test.fail("second drop phrase {{i}} is {{b[i]}}, the first is {{a[i]}}")
             }
         }
     }
-    if sc.mo_deg.len < 3 || sc.mo_deg.len > 6 {
-        test.fail("motif is {{sc.mo_deg.len}} notes")
+    if sc.mo_deg.length < 3 || sc.mo_deg.length > 6 {
+        test.fail("motif is {{sc.mo_deg.length}} notes")
     }
     if sc.hook_src < 0 {
         test.fail("the hook was not kept")
     }
     let last = if d1 >= 0 { d1 } else { d0 }
-    for i in 0..sc.lp_bar.len {
+    for i in 0..sc.lp_bar.length {
         let sec = arrange.section_of(sc.sec_bar, sc.lp_bar[i])
         let want = if sec == last { 2 } else { 0 }
         if sc.lp_semis[i] != want {
             test.fail("loop {{i}} shifts by {{sc.lp_semis[i]}}, want {{want}}")
         }
     }
-    for i in 0..sc.sy_layer.len {
+    for i in 0..sc.sy_layer.length {
         if sc.sy_layer[i] == arrange.L_BELLS {
             test.fail("house sang a bell line")
         }
     }
-    if sc.wk_n.len == 0 {
+    if sc.wk_n.length == 0 {
         test.fail("no walk was scored")
     }
 }
@@ -511,13 +511,13 @@ fn arranged_piece_has_form() {
 #[test]
 fn forms_land_on_their_length() {
     let tempos = []int { 7000, 9000, 12000, 17000 }
-    for t in 0..tempos.len {
+    for t in 0..tempos.length {
         let bar_s = time.bar_samples(tempos[t])
         for ix in 0..3 {
             let want = sound.length_ms(ix)
             let f = arrange.form(want, bar_s)
             let mut bars = 0
-            for i in 0..f[1].len {
+            for i in 0..f[1].length {
                 bars = bars + f[1][i]
             }
             let got = time.ms_of_samples(bars * bar_s)
@@ -539,7 +539,7 @@ fn the_style_progression_stands_in() {
     if sc.prog_heard {
         test.fail("chords heard in silence")
     }
-    eq("four chords", sc.prog.len, 4)
+    eq("four chords", sc.prog.length, 4)
 }
 
 #[test]
@@ -550,11 +550,11 @@ fn a_recording_is_not_played_against_itself() {
         let mut s = sound.preset(styles.DREAM)
         s.seed = seed
         let sc = arrange.arrange(srcs, s)
-        for i in 0..sc.lp_src.len {
+        for i in 0..sc.lp_src.length {
             if sc.lp_bus[i] == arrange.MOTIF {
                 test.fail("seed {{seed}}: a motif from the rhythm recording")
             }
-            for j in 0..sc.lp_src.len {
+            for j in 0..sc.lp_src.length {
                 if sc.lp_bus[i] == arrange.RHYTHM && sc.lp_bus[j] == arrange.AIR {
                     let a0 = sc.lp_bar[i] * sc.bar_s
                     let a1 = a0 + sc.lp_unit[i] * sc.lp_reps[i]
@@ -584,12 +584,12 @@ fn graph_renders_the_score() {
         []bool { false },
         "/tmp/mune-graph",
     )
-    eq("one recording", g.inputs.len - g.voice_path.len, 1)
-    if g.voice_path.len == 0 {
+    eq("one recording", g.inputs.length - g.voice_path.length, 1)
+    if g.voice_path.length == 0 {
         test.fail("no instrument voices")
     }
-    for i in 0..g.voice_path.len {
-        if g.inputs[g.inputs.len - g.voice_path.len + i] != g.voice_path[i] {
+    for i in 0..g.voice_path.length {
+        if g.inputs[g.inputs.length - g.voice_path.length + i] != g.voice_path[i] {
             test.fail("voice {{i}} is not its input")
         }
     }
@@ -598,7 +598,7 @@ fn graph_renders_the_score() {
     has(g.text, "[pre]")
     // Each pad register renders its own loop.
     let mut pads = 0
-    for i in 0..sc.sy_layer.len {
+    for i in 0..sc.sy_layer.length {
         if sc.sy_layer[i] == arrange.L_PAD {
             pads = pads + 1
         }
@@ -608,8 +608,8 @@ fn graph_renders_the_score() {
     }
 }
 
-/** *One recording cut the way `listen` cuts it: one-, two-, and four-bar */
-/** *phrases over the same bars, so the shorter ones sit inside the longer. */
+// One recording cut the way `listen` cuts it: one-, two-, and four-bar
+// phrases over the same bars, so the shorter ones sit inside the longer.
 fn nested_source() -> Source {
     let bar = time.bar_samples(12000)
     let mut h = listen.no_heard()
@@ -620,7 +620,7 @@ fn nested_source() -> Source {
     h.bar_s = bar
     h.free_ms = -1
     let lens = []int { 1, 2, 4 }
-    for li in 0..lens.len {
+    for li in 0..lens.length {
         let l = lens[li]
         let mut b = 0
         while b + l <= 24 {
@@ -654,8 +654,8 @@ fn buses_never_share_audio() {
     for seed in 0..4 {
         s.seed = seed
         let sc = arrange.arrange(srcs, s)
-        for i in 0..sc.lp_src.len {
-            for j in 0..sc.lp_src.len {
+        for i in 0..sc.lp_src.length {
+            for j in 0..sc.lp_src.length {
                 if sc.lp_bus[i] < sc.lp_bus[j] && sc.lp_src[i] == sc.lp_src[j] {
                     let a = sc.lp_in[i]
                     let b = sc.lp_in[j]
@@ -670,13 +670,13 @@ fn buses_never_share_audio() {
     }
 }
 
-/** *A corpus cut like `listen` cuts one recording: one-, two-, and four-bar */
-/** *units over the same bars, energy rising with the bar, so the units */
-/** *inside a longer one sit right next to it on the arc. */
+// A corpus cut like `listen` cuts one recording: one-, two-, and four-bar
+// units over the same bars, energy rising with the bar, so the units
+// inside a longer one sit right next to it on the arc.
 fn nested_units() -> Units {
     let mut u = chain.no_units()
     let lens = []int { 1, 2, 4 }
-    for li in 0..lens.len {
+    for li in 0..lens.length {
         let l = lens[li]
         let mut b = 0
         while b + l <= 32 {
@@ -689,16 +689,16 @@ fn nested_units() -> Units {
             push(u.bars, l)
             push(u.src, 0)
             push(u.start, b)
-            push(u.len, l)
+            push(u.length, l)
             b = b + l
         }
     }
-    u.next = chain.successors(u.src, u.start, u.len)
+    u.next = chain.successors(u.src, u.start, u.length)
     return u
 }
 
-/** *Slots in the last three that replay audio slot `k` plays, counting a */
-/** *unit nested in (or around) a recent one, but not the same unit again. */
+// Slots in the last three that replay audio slot `k` plays, counting a
+// unit nested in (or around) a recent one, but not the same unit again.
 fn nested_repeats(u: &Units, w: &[]int, k: int) -> int {
     let mut n = 0
     let back = if k >= 3 { k - 3 } else { 0 }
@@ -723,7 +723,7 @@ fn walk_moves_off_nested_audio() {
     let mut total = 0
     for seed in 0..40 {
         let w = chain.walk(u, fitted, seed)
-        for k in 0..w.len {
+        for k in 0..w.length {
             nested = nested + nested_repeats(u, w, k)
             total = total + 1
         }
@@ -736,7 +736,7 @@ fn walk_moves_off_nested_audio() {
 
 fn section_phrases(ph_sec: &[]int, ph_label: &[]int, ph_var: &[]int, ph_end: &[]int, sec: int) -> []int {
     let mut out = []int {}
-    for i in 0..ph_sec.len {
+    for i in 0..ph_sec.length {
         if ph_sec[i] == sec {
             push(out, ph_label[i])
             push(out, ph_var[i])
@@ -751,17 +751,17 @@ fn phrases_follow_the_plan() {
     eq("intro kind", plan.INTRO, arrange.INTRO)
     eq("build kind", chain.BUILD, arrange.BUILD)
     let f = arrange.form(180000, time.bar_samples(12000))
-    eq("form rows", f.len, 3)
+    eq("form rows", f.length, 3)
     let unit = f[2][0]
     if unit != 2 && unit != 4 {
         test.fail("phrase unit {{unit}}")
     }
     let ph = plan.phrases(f[0], f[1], unit)
     let mut bar = 0
-    for s in 0..f[0].len {
+    for s in 0..f[0].length {
         let mut sum = 0
         let mut seen = false
-        for i in 0..ph.sec.len {
+        for i in 0..ph.sec.length {
             if ph.sec[i] == s {
                 if !seen {
                     eq("section {{s}} starts", ph.bar[i], bar)
@@ -775,7 +775,7 @@ fn phrases_follow_the_plan() {
     }
     let mut d0 = -1
     let mut d1 = -1
-    for s in 0..f[0].len {
+    for s in 0..f[0].length {
         if f[0][s] == plan.DROP {
             if d0 < 0 {
                 d0 = s
@@ -789,13 +789,13 @@ fn phrases_follow_the_plan() {
     }
     let a = section_phrases(ph.sec, ph.label, ph.varn, ph.end, d0)
     let b = section_phrases(ph.sec, ph.label, ph.varn, ph.end, d1)
-    eq("second drop", a.len, b.len)
-    for i in 0..a.len {
+    eq("second drop", a.length, b.length)
+    for i in 0..a.length {
         if a[i] != b[i] {
             test.fail("drop phrase {{i}}: {{b[i]}} against {{a[i]}}")
         }
     }
-    for i in 0..ph.sec.len {
+    for i in 0..ph.sec.length {
         if ph.sec[i] == 0 {
             eq("intro label", ph.label[i], 0)
             eq("intro ending", ph.end[i], plan.OPEN)
@@ -862,16 +862,16 @@ fn the_best_walk_is_kept() {
         test.fail("selected {{best}}, walk 0 scored {{first}}")
     }
     let again = chain.select(u, slots, 4, avoid)
-    eq("slots", c.out.len, again.out.len)
-    for k in 0..c.out.len {
+    eq("slots", c.out.length, again.out.length)
+    for k in 0..c.out.length {
         if c.out[k] != again.out[k] {
             test.fail("the same seed picked a different walk")
         }
     }
-    if c.top_score.len == 0 {
+    if c.top_score.length == 0 {
         test.fail("no walk was kept")
     }
-    for i in 1..c.top_score.len {
+    for i in 1..c.top_score.length {
         if c.top_score[i] < c.top_score[i - 1] {
             test.fail("the top walks are out of order")
         }
@@ -881,7 +881,7 @@ fn the_best_walk_is_kept() {
         let mut bad = chain.no_avoid()
         push(bad.src, u.src[w[0]])
         push(bad.start, u.start[w[0]])
-        push(bad.len, u.len[w[0]])
+        push(bad.length, u.length[w[0]])
         push(bad.bar, 0)
         push(bad.bars, 4)
         let clean = chain.assess(u, slots, w, avoid)
@@ -905,17 +905,17 @@ fn motif_transforms_are_exact() {
         test.fail("degree retrograde did not undo")
     }
     let t = motif.transpose(m, 3)
-    for i in 0..t.deg.len {
+    for i in 0..t.deg.length {
         if !key.in_scale(motif.pc_of(t.deg[i], 9, true), 9, true) {
             test.fail("degree {{t.deg[i]}} left the scale")
         }
     }
     let st = motif.statement(m, 0, 0, plan.VERSE, 3)
     let line = motif.plan_line(m, 0, 0, plan.VERSE, plan.OPEN, 64, 3, 0)
-    if line.deg.len < st.deg.len {
+    if line.deg.length < st.deg.length {
         test.fail("the line is shorter than its statement")
     }
-    for i in 0..st.deg.len {
+    for i in 0..st.deg.length {
         if line.deg[i] != st.deg[i] || line.at[i] != st.at[i] {
             test.fail("the line does not open with its statement")
         }
@@ -1000,14 +1000,14 @@ fn melody_terms_and_the_chosen_line() {
     if a.total < 0 {
         test.fail("the chosen line missed its cadence")
     }
-    if !motif.cadence_ok(motif.from(a.deg, a.at, a.len), plan.CLOSED, 64) {
+    if !motif.cadence_ok(motif.from(a.deg, a.at, a.length), plan.CLOSED, 64) {
         test.fail("choose kept a line that does not cadence")
     }
-    if a.deg.len != b.deg.len || a.at.len != b.at.len || a.len.len != b.len.len {
+    if a.deg.length != b.deg.length || a.at.length != b.at.length || a.length.length != b.length.length {
         test.fail("the same seed chose two lines")
     }
-    for i in 0..a.deg.len {
-        if a.deg[i] != b.deg[i] || a.at[i] != b.at[i] || a.len[i] != b.len[i] {
+    for i in 0..a.deg.length {
+        if a.deg[i] != b.deg[i] || a.at[i] != b.at[i] || a.length[i] != b.length[i] {
             test.fail("the same seed chose two lines")
         }
     }
@@ -1047,7 +1047,7 @@ fn melody_terms_and_the_chosen_line() {
             0,
         )
         if !motif.cadence_ok(
-            motif.from(closed_line.deg, closed_line.at, closed_line.len),
+            motif.from(closed_line.deg, closed_line.at, closed_line.length),
             plan.CLOSED,
             64,
         ) {
@@ -1071,7 +1071,7 @@ fn melody_terms_and_the_chosen_line() {
             0,
         )
         if !motif.cadence_ok(
-            motif.from(open_line.deg, open_line.at, open_line.len),
+            motif.from(open_line.deg, open_line.at, open_line.length),
             plan.OPEN,
             64,
         ) {
@@ -1102,17 +1102,17 @@ fn step_of(g: &Groove, at: f64) -> int {
     return num.roundi(at / (g.bar_sec / 16.0))
 }
 
-/** *Cadence bars of phrase `p`: the last bar when open, the last two when */
-/** *closed. A free drop downbeat is the tonic. A free odd bar may hold the */
-/** *previous chord when the harmonic rhythm asks for two bars. A tonal bar */
-/** *keeps the heard chord, the style's voice, and a single chord. */
+// Cadence bars of phrase `p`: the last bar when open, the last two when
+// closed. A free drop downbeat is the tonic. A free odd bar may hold the
+// previous chord when the harmonic rhythm asks for two bars. A tonal bar
+// keeps the heard chord, the style's voice, and a single chord.
 fn cadence_holds(sc: &mut Score, srcs: []Source) {
-    eq("a chord per bar", sc.bar_ch.len, sc.bars)
-    eq("a colour per bar", sc.bar_col.len, sc.bars)
-    eq("a split per bar", sc.bar_split.len, sc.bars)
+    eq("a chord per bar", sc.bar_ch.length, sc.bars)
+    eq("a colour per bar", sc.bar_col.length, sc.bars)
+    eq("a split per bar", sc.bar_split.length, sc.bars)
     let dom = theory.degree_chord(sc.tonic, sc.minor, 4)
     let home = theory.degree_chord(sc.tonic, sc.minor, 0)
-    for p in 0..sc.ph_bar.len {
+    for p in 0..sc.ph_bar.length {
         let n = sc.ph_bars[p]
         if n < 1 {
             continue
@@ -1120,7 +1120,7 @@ fn cadence_holds(sc: &mut Score, srcs: []Source) {
         let b0 = sc.ph_bar[p]
         for i in 0..n {
             let b = b0 + i
-            let prog = sc.prog[b % sc.prog.len]
+            let prog = sc.prog[b % sc.prog.length]
             let tonal = arrange.bar_tonal(sc, srcs, b)
             if tonal {
                 if sc.bar_ch[b] != prog || sc.bar_col[b] >= 0 || sc.bar_split[b] >= 0 {
@@ -1130,7 +1130,7 @@ fn cadence_holds(sc: &mut Score, srcs: []Source) {
             }
             let sec = arrange.section_of(sc.sec_bar, b)
             let drop = sec >= 0 &&
-                sec < sc.sec_kind.len &&
+                sec < sc.sec_kind.length &&
                 sc.sec_kind[sec] == arrange.DROP &&
                 sc.sec_bar[sec] == b
             if drop {
@@ -1159,7 +1159,7 @@ fn cadence_holds(sc: &mut Score, srcs: []Source) {
             if !cadence && sc.bar_ch[b] != prog {
                 let held = b % 2 == 1 &&
                     b > 0 &&
-                    b < sc.tn_harm.len &&
+                    b < sc.tn_harm.length &&
                     sc.tn_harm[b] >= 32 &&
                     sc.bar_ch[b] == sc.bar_ch[b - 1]
                 if !held {
@@ -1194,21 +1194,21 @@ fn tension_channels_follow_the_arc() {
     eq("a build leans on sus4", plan.tension_color(600, plan.BUILD), 2)
     eq("a build adds the ninth", plan.tension_color(800, plan.BUILD), 3)
     let sus = theory.colored(key.chord_code(0, false), 2, 0, false, 60)
-    eq("sus4 notes", sus.len, 3)
-    for i in 0..sus.len {
+    eq("sus4 notes", sus.length, 3)
+    for i in 0..sus.length {
         let pc = sus[i] % 12
         if pc != 0 && pc != 5 && pc != 7 {
             test.fail("sus4 voiced with pitch class {{pc}}")
         }
     }
     let add9 = theory.colored(key.chord_code(0, false), 3, 0, false, 60)
-    eq("add9 notes", add9.len, 4)
+    eq("add9 notes", add9.length, 4)
     let sc = arrange.arrange([]Source {}, sound.preset(styles.HOUSE))
-    eq("register per bar", sc.tn_reg.len, sc.bars)
-    eq("density per bar", sc.tn_den.len, sc.bars)
+    eq("register per bar", sc.tn_reg.length, sc.bars)
+    eq("density per bar", sc.tn_den.length, sc.bars)
     let mut builds = 0
     let mut drops = 0
-    for s in 0..sc.sec_kind.len {
+    for s in 0..sc.sec_kind.length {
         let b0 = sc.sec_bar[s]
         let nb = sc.sec_bars[s]
         if sc.sec_kind[s] == arrange.BUILD && nb > 1 {
@@ -1227,7 +1227,7 @@ fn tension_channels_follow_the_arc() {
             }
             let mut kickless = false
             let mut bass_on_last = false
-            for i in 0..sc.sy_layer.len {
+            for i in 0..sc.sy_layer.length {
                 let at = sc.sy_bar[i]
                 let end = at + sc.sy_bars[i]
                 if sc.sy_layer[i] == arrange.L_DRUMS &&
@@ -1260,7 +1260,7 @@ fn tension_channels_follow_the_arc() {
     let m = motif.from([]int { 0, 2, 4, 3 }, []int { 0, 4, 8, 12 }, []int { 4, 4, 4, 4 })
     let stated = motif.plan_line(m, 0, 0, plan.VERSE, plan.OPEN, 64, 3, 0)
     let busy = motif.plan_line(m, 0, 0, plan.VERSE, plan.OPEN, 64, 3, 800)
-    if busy.at.len < 2 || stated.at.len < 2 || busy.at[1] >= stated.at[1] {
+    if busy.at.length < 2 || stated.at.length < 2 || busy.at[1] >= stated.at[1] {
         test.fail("a dense line did not diminish")
     }
 }
@@ -1270,7 +1270,7 @@ fn phrase_breath() {
     let drive = groove_at(4, styles.DRIVE)
     let arp = synth.arp_hits(drive, synth.ARP_PLUCK)
     let mut late = 0
-    for i in 0..arp.at.len {
+    for i in 0..arp.at.length {
         let step = step_of(drive, arp.at[i])
         if step >= 56 {
             late = late + 1
@@ -1284,14 +1284,14 @@ fn phrase_breath() {
     }
     let kit = groove_at(2, styles.FLOW)
     let kick = synth.drum_phrase(kit, synth.KICK, synth.FULL)
-    for i in 0..kick.at.len {
+    for i in 0..kick.at.length {
         if step_of(kit, kick.at[i]) >= 24 {
             test.fail("a kick landed in the fill")
         }
     }
     let snare = synth.drum_phrase(kit, synth.SNARE, synth.FULL)
     let mut fill = 0
-    for i in 0..snare.at.len {
+    for i in 0..snare.at.length {
         if step_of(kit, snare.at[i]) >= 24 {
             fill = fill + 1
         }
@@ -1310,7 +1310,7 @@ fn phrase_breath() {
         76,
         8.0,
     )
-    eq("cadence and the opening", line.at.len, 2)
+    eq("cadence and the opening", line.at.length, 2)
     if step_of(bells, line.at[0]) != 0 || step_of(bells, line.at[1]) < 60 {
         test.fail("the bells kept a note in the breath")
     }
@@ -1322,8 +1322,8 @@ fn a_line_is_sung_per_phrase() {
     let s = sound.preset(styles.DREAM)
     let sc = arrange.arrange(srcs, s)
     let mut lines = 0
-    for i in 0..sc.sy_layer.len {
-        if sc.sy_layer[i] == arrange.L_BELLS && i < sc.sy_line.len && sc.sy_line[i] >= 0 {
+    for i in 0..sc.sy_layer.length {
+        if sc.sy_layer[i] == arrange.L_BELLS && i < sc.sy_line.length && sc.sy_line[i] >= 0 {
             lines = lines + 1
             if sc.sy_bars[i] < 1 {
                 test.fail("a bell line has no bars")
@@ -1334,7 +1334,7 @@ fn a_line_is_sung_per_phrase() {
         test.fail("no melody was placed")
     }
     let mut sung = 0
-    for i in 0..sc.ph_mel.len {
+    for i in 0..sc.ph_mel.length {
         if sc.ph_mel[i] >= 0 {
             sung = sung + 1
         }
@@ -1369,23 +1369,23 @@ fn apart(a: f64, b: f64, loop: f64) -> f64 {
     return d
 }
 
-/** *Every humanized hit matches one grid hit, within `bound_s` on the loop. */
+// Every humanized hit matches one grid hit, within `bound_s` on the loop.
 fn covers(got: Hits, grid: Hits, loop: f64, bound_s: f64) {
-    if got.at.len != grid.at.len || got.at.len == 0 {
+    if got.at.length != grid.at.length || got.at.length == 0 {
         test.fail("humanize changed the count")
         return
     }
     let mut used = []bool {}
-    for i in 0..grid.at.len {
+    for i in 0..grid.at.length {
         push(used, false)
     }
     let mut moved = false
-    for i in 0..got.at.len {
+    for i in 0..got.at.length {
         if got.vel[i] <= 0.0 || got.vel[i] > 1.0 {
             test.fail("velocity out of range")
         }
         let mut at = -1
-        for k in 0..grid.at.len {
+        for k in 0..grid.at.length {
             if !used[k] && apart(got.at[i], grid.at[k], loop) <= bound_s {
                 at = k
             }
@@ -1429,23 +1429,23 @@ fn humanize_stays_within_the_bound() {
         synth.P_PAD,
         synth.P_ARP,
     }
-    for p in 0..parts.len {
+    for p in 0..parts.length {
         let part = parts[p]
         let raw = grid_hits(g)
         let a = synth.humanize(raw, g, part, 3)
         let b = synth.humanize(raw, g, part, 3)
-        if a.at.len != b.at.len {
+        if a.at.length != b.at.length {
             test.fail("the same seed changed the count")
         }
-        for i in 0..a.at.len {
+        for i in 0..a.at.length {
             if a.at[i] != b.at[i] || a.vel[i] != b.vel[i] {
                 test.fail("the same seed moved")
             }
         }
         let other = synth.humanize(raw, g, part, 4)
         let mut same = true
-        for i in 0..a.at.len {
-            if i >= other.at.len || a.at[i] != other.at[i] {
+        for i in 0..a.at.length {
+            if i >= other.at.length || a.at[i] != other.at[i] {
                 same = false
             }
         }
@@ -1476,8 +1476,8 @@ fn humanize_stays_within_the_bound() {
     closed.ending = plan.CLOSED
     let answered = synth.humanize(lead, closed, synth.P_LEAD, 2)
     let mut softer = 0
-    for i in 0..sung.vel.len {
-        if i >= answered.vel.len {
+    for i in 0..sung.vel.length {
+        if i >= answered.vel.length {
             test.fail("a closed phrase lost a note")
             return
         }
@@ -1550,11 +1550,11 @@ fn a_calm_drop_keeps_its_own_loop() {
     }
 }
 
-/** *Distinct layers sounding at `bar`: synth layers (not the riser or the */
-/** *impact) and recorded buses. */
+// Distinct layers sounding at `bar`: synth layers (not the riser or the
+// impact) and recorded buses.
 fn layers_at(sc: &Score, bar: int) -> int {
     let mut seen = []int {}
-    for i in 0..sc.sy_layer.len {
+    for i in 0..sc.sy_layer.length {
         let l = sc.sy_layer[i]
         if l == arrange.L_RISER || l == arrange.L_IMPACT {
             continue
@@ -1563,17 +1563,17 @@ fn layers_at(sc: &Score, bar: int) -> int {
             push(seen, l)
         }
     }
-    for i in 0..sc.lp_bar.len {
+    for i in 0..sc.lp_bar.length {
         let nb = if sc.bar_s > 0 { sc.lp_unit[i] * sc.lp_reps[i] / sc.bar_s } else { 0 }
         let tag = 100 + sc.lp_bus[i]
         if bar >= sc.lp_bar[i] && bar < sc.lp_bar[i] + nb && num.index_of(seen, tag) < 0 {
             push(seen, tag)
         }
     }
-    return seen.len
+    return seen.length
 }
 
-/** *Most layers sounding at once in section `sec`. */
+// Most layers sounding at once in section `sec`.
 fn fullest_in(sc: &Score, sec: int) -> int {
     let mut most = 0
     for b in sc.sec_bar[sec]..(sc.sec_bar[sec] + sc.sec_bars[sec]) {
@@ -1590,13 +1590,13 @@ fn layers_enter_by_phrase() {
     let srcs = []Source { source(arrange.RHYTHM), source(arrange.MOTIF) }
     let mut sc = arrange.arrange(srcs, sound.preset(styles.HOUSE))
     let mut verses = 0
-    for i in 0..sc.sec_kind.len {
+    for i in 0..sc.sec_kind.length {
         if sc.sec_kind[i] != arrange.VERSE {
             continue
         }
         let mut first = -1
         let mut second = -1
-        for p in 0..sc.ph_sec.len {
+        for p in 0..sc.ph_sec.length {
             if sc.ph_sec[p] == i {
                 if first < 0 {
                     first = p
@@ -1621,7 +1621,7 @@ fn layers_enter_by_phrase() {
     // The drop is the fullest section; the break is stripped.
     let mut full = arrange.arrange(srcs, sound.preset(styles.FUTURE))
     let mut drop = 0
-    for i in 0..full.sec_kind.len {
+    for i in 0..full.sec_kind.length {
         if full.sec_kind[i] == arrange.DROP {
             let n = fullest_in(full, i)
             if n > drop {
@@ -1629,7 +1629,7 @@ fn layers_enter_by_phrase() {
             }
         }
     }
-    for i in 0..full.sec_kind.len {
+    for i in 0..full.sec_kind.length {
         let n = fullest_in(full, i)
         if full.sec_kind[i] != arrange.DROP && n >= drop {
             test.fail(
@@ -1637,7 +1637,7 @@ fn layers_enter_by_phrase() {
             )
         }
     }
-    for i in 0..full.sy_layer.len {
+    for i in 0..full.sy_layer.length {
         let k = full.sec_kind[arrange.section_of(full.sec_bar, full.sy_bar[i])]
         let l = full.sy_layer[i]
         if k == arrange.BREAK &&
@@ -1656,7 +1656,7 @@ fn layers_enter_by_phrase() {
         arrange.L_ARP,
         arrange.L_BELLS,
     }
-    for r in 1..rows.len {
+    for r in 1..rows.length {
         if arrange.entry_tension(rows[r]) < arrange.entry_tension(rows[r - 1]) {
             test.fail("entry tension out of order at row {{rows[r]}}")
         }
@@ -1682,14 +1682,14 @@ fn the_counter_answers_the_lead() {
     let base = motif.anchor(lead.deg, 9, true, 76, arrange.LEAD_TOP)
     let a = motif.counter(lead, 64, 0, prog, 9, true, base, 11)
     let b = motif.counter(lead, 64, 0, prog, 9, true, base, 11)
-    if a.total < 0 || a.deg.len < 3 {
+    if a.total < 0 || a.deg.length < 3 {
         test.fail("no counter-line")
         return
     }
     eq("the same seed", a.total, b.total)
-    eq("four terms", a.term.len, 4)
+    eq("four terms", a.term.length, 4)
     eq("strong beats consonant", a.term[1], 1000)
-    for i in 0..a.deg.len {
+    for i in 0..a.deg.length {
         if a.at[i] % 4 != 0 {
             continue
         }
@@ -1707,7 +1707,7 @@ fn the_counter_answers_the_lead() {
         }
     }
     let mut apart = 0
-    for i in 0..a.at.len {
+    for i in 0..a.at.length {
         if !motif.attacks(lead, a.at[i]) {
             apart = apart + 1
         }
@@ -1720,13 +1720,13 @@ fn the_counter_answers_the_lead() {
     let srcs = []Source { source(arrange.RHYTHM), source(arrange.MOTIF) }
     let mut sc = arrange.arrange(srcs, sound.preset(styles.FUTURE))
     let mut placed = 0
-    for i in 0..sc.sy_layer.len {
+    for i in 0..sc.sy_layer.length {
         if sc.sy_layer[i] != arrange.L_COUNTER {
             continue
         }
         placed = placed + 1
         let mut p = -1
-        for k in 0..sc.ph_bar.len {
+        for k in 0..sc.ph_bar.length {
             if sc.ph_bar[k] == sc.sy_bar[i] {
                 p = k
             }
@@ -1748,8 +1748,8 @@ fn the_counter_answers_the_lead() {
     if placed < 1 {
         test.fail("no counter-melody was placed")
     }
-    eq("a counter score per phrase", sc.ph_ctr.len, sc.ph_bar.len)
-    for p in 0..sc.ph_ctr.len {
+    eq("a counter score per phrase", sc.ph_ctr.length, sc.ph_bar.length)
+    for p in 0..sc.ph_ctr.length {
         if sc.ph_ctr[p] >= 0 && sc.ph_cterm[p * 4 + 1] != 1000 {
             test.fail("phrase {{p}}: counter consonance {{sc.ph_cterm[p * 4 + 1]}}")
         }
@@ -1770,8 +1770,8 @@ fn the_bass_walks_into_the_next_chord() {
     // House keeps its offbeats; the last one leads into the next root.
     let house = groove_at(4, styles.FLOW)
     let h = synth.bass_hits(house)
-    eq("house offbeats", h.at.len, 16)
-    for i in 0..h.at.len {
+    eq("house offbeats", h.at.length, 16)
+    for i in 0..h.at.length {
         if step_of(house, h.at[i]) % 4 != 2 {
             test.fail("house bass left its offbeats at step {{step_of(house, h.at[i])}}")
         }
@@ -1779,7 +1779,7 @@ fn the_bass_walks_into_the_next_chord() {
     for b in 0..4 {
         let next = theory.bass_at(house.prog[(b + 1) % 4], 40)
         let mut found = false
-        for i in 0..h.at.len {
+        for i in 0..h.at.length {
             if step_of(house, h.at[i]) == b * 16 + 14 {
                 found = true
                 let m = num.roundi(12.0 * math.ln(h.freq[i] / 440.0) / math.LOG2) + 69
@@ -1797,8 +1797,8 @@ fn the_bass_walks_into_the_next_chord() {
     let mut held = groove_at(4, styles.FLOW)
     held.style = styles.CINEMA
     let c = synth.bass_hits(held)
-    eq("root and approach a bar", c.at.len, 8)
-    for i in 0..c.at.len {
+    eq("root and approach a bar", c.at.length, 8)
+    for i in 0..c.at.length {
         let step = step_of(held, c.at[i]) % 16
         if step != 0 && step != 12 {
             test.fail("a held bass note on step {{step}}")
@@ -1825,8 +1825,8 @@ fn a_line_keeps_its_contour_and_its_register() {
     let at = []int { 0, 4, 8, 12, 16, 20, 24, 28 }
     let len = []int { 4, 4, 4, 4, 4, 4, 4, 4 }
     let h = arrange.line_hits(g, deg, at, len, 0, 8, 76, 8.0)
-    eq("eight notes", h.at.len, 8)
-    for i in 1..h.freq.len {
+    eq("eight notes", h.at.length, 8)
+    for i in 1..h.freq.length {
         let d = midi_of(h.freq[i]) - midi_of(h.freq[i - 1])
         if d < 1 || d > 2 {
             test.fail("step {{i}} moved {{d}} semitones")
@@ -1834,7 +1834,7 @@ fn a_line_keeps_its_contour_and_its_register() {
     }
     // However high the drop asks, a line stays under the ceiling.
     let high = arrange.line_hits(g, deg, at, len, 0, 8, 110, 8.0)
-    for i in 0..high.freq.len {
+    for i in 0..high.freq.length {
         if midi_of(high.freq[i]) > arrange.LEAD_TOP {
             test.fail("a line reached MIDI {{midi_of(high.freq[i])}}")
         }
@@ -1845,7 +1845,7 @@ fn a_line_keeps_its_contour_and_its_register() {
     synth.add(early, 7.99, 0.8, 440.0, 0.1)
     for ph in 0..20 {
         let o = synth.humanize_once(early, g, synth.P_LEAD, ph)
-        if o.at[0] > 0.1 || o.at[o.at.len - 1] < 7.9 || o.at[o.at.len - 1] >= 8.0 {
+        if o.at[0] > 0.1 || o.at[o.at.length - 1] < 7.9 || o.at[o.at.length - 1] >= 8.0 {
             test.fail("phrase {{ph}}: a line note wrapped")
         }
     }
@@ -1854,7 +1854,7 @@ fn a_line_keeps_its_contour_and_its_register() {
         let mut s = sound.preset(st)
         s.bells_on = true
         let sc = arrange.arrange([]Source {}, s)
-        for k in 0..sc.ln_freq.len {
+        for k in 0..sc.ln_freq.length {
             if midi_of(sc.ln_freq[k]) > arrange.LEAD_TOP {
                 test.fail("style {{st}}: a sung note at MIDI {{midi_of(sc.ln_freq[k])}}")
             }
@@ -1868,7 +1868,7 @@ fn the_lifted_drop_lifts_the_synths_too() {
     let s = sound.preset(styles.FUTURE)
     let sc = arrange.arrange(srcs, s)
     let mut up = 0
-    for i in 0..sc.lp_semis.len {
+    for i in 0..sc.lp_semis.length {
         if sc.lp_semis[i] == 2 {
             up = up + 1
         }
@@ -1881,7 +1881,7 @@ fn the_lifted_drop_lifts_the_synths_too() {
         test.fail("the recordings rose and the synths did not")
     }
     let mut pads = 0
-    for i in 0..sc.sy_layer.len {
+    for i in 0..sc.sy_layer.length {
         let inside = sc.sy_bar[i] >= sc.lift_from && sc.sy_bar[i] < sc.lift_to
         let l = sc.sy_layer[i]
         if inside && (l == arrange.L_PAD || l == arrange.L_BASS || l == arrange.L_ARP) {
@@ -1914,12 +1914,12 @@ fn the_instruments_render_in_loam() {
         test.fail("an instrument is still an ffmpeg expression")
     }
     eq("voices written", graph.render_voices(sc, s, g, dir), 0)
-    for k in 0..g.voice_path.len {
+    for k in 0..g.voice_path.length {
         let buf = graph.voice_samples(sc, s, g, k)
         let unit = graph.unit_of(sc, g.voice_layer[k], g.voice_part[k])
-        eq("voice {{k}} fills its loop", buf.len, unit)
+        eq("voice {{k}} fills its loop", buf.length, unit)
         let mut peak: f64 = 0.0
-        for i in 0..buf.len {
+        for i in 0..buf.length {
             let a = if buf[i] < 0.0 { 0.0 - buf[i] } else { buf[i] }
             if a > peak {
                 peak = a
@@ -1955,19 +1955,19 @@ fn the_instruments_render_in_loam() {
     let mut gg = groove_at(4, styles.FLOW)
     gg.style = styles.HOUSE
     let pad = voices.pad(gg, synth.PAD_WARM)
-    let edge = pad[pad.len - 1] - pad[0]
+    let edge = pad[pad.length - 1] - pad[0]
     if edge > 0.2 || edge < -0.2 {
         test.fail("the pad loop jumps {{edge}} at its wrap")
     }
 }
 
-/** *`n` frames of chroma: `tones` at 1, every other pitch class at `floor`. */
+// `n` frames of chroma: `tones` at 1, every other pitch class at `floor`.
 fn frames_of(tones: &[]int, floor: f64, n: int) -> []f64 {
     let mut out = []f64 {}
     for f in 0..n {
         for pc in 0..12 {
             let mut v = floor
-            for t in 0..tones.len {
+            for t in 0..tones.length {
                 if tones[t] == pc {
                     v = 1.0
                 }
@@ -1979,7 +1979,7 @@ fn frames_of(tones: &[]int, floor: f64, n: int) -> []f64 {
 }
 
 fn append(dst: &mut []f64, src: &[]f64) {
-    for i in 0..src.len {
+    for i in 0..src.length {
         push(dst, src[i])
     }
 }
@@ -2009,8 +2009,8 @@ fn chords_are_decoded_as_a_sequence() {
     append(blip, smear)
     append(blip, frames_of(c_maj, 0.1, 8))
     let path = key.chord_path(blip, []f64 {}, 0, false)
-    eq("a frame each", path.len, 17)
-    for f in 0..path.len {
+    eq("a frame each", path.length, 17)
+    for f in 0..path.length {
         if path[f] != key.chord_code(0, false) {
             test.fail("frame {{f}} left C for {{key.chord_name(path[f])}}")
         }
@@ -2076,14 +2076,14 @@ fn chords_are_decoded_as_a_sequence() {
     let mut frames = []f64 {}
     append(frames, fc)
     append(frames, fa)
-    let half = fc.len / 12 * key.FRAME * 48000 / key.RATE
+    let half = fc.length / 12 * key.FRAME * 48000 / key.RATE
     let ch = key.phrase_chords(
         key.chord_path(frames, []f64 {}, 0, false),
         []int { 0 },
         []int { half * 2 },
         []int { 2 },
     )
-    eq("four blocks", ch.len, 4)
+    eq("four blocks", ch.length, 4)
     eq("bar 1", ch[0], key.chord_code(0, false))
     eq("bar 2", ch[1], key.chord_code(9, true))
     eq("bar 3", ch[2], key.chord_code(0, false))
@@ -2097,7 +2097,7 @@ fn chords_are_decoded_as_a_sequence() {
     eq("hiss", hc[0], -1)
     // The arranger takes the decoded chords, moved by the recording's shift.
     let mut src = source(arrange.RHYTHM)
-    for p in 0..src.heard.ph_start.len {
+    for p in 0..src.heard.ph_start.length {
         push(src.heard.ph_chord, key.chord_code(9, true))
         push(src.heard.ph_chord, key.chord_code(2, true))
         push(src.heard.ph_chord, key.chord_code(9, true))
@@ -2110,19 +2110,19 @@ fn chords_are_decoded_as_a_sequence() {
     eq("progression from the decoded chords", sc.prog[1], key.chord_code(2, true))
 }
 
-/** *A rhythm source whose phrase `p` carries `voiced[p]` of voice. */
+// A rhythm source whose phrase `p` carries `voiced[p]` of voice.
 fn voiced_source(voiced: &[]int) -> Source {
     let mut src = source(arrange.RHYTHM)
     src.has_map = true
-    for p in 0..voiced.len {
+    for p in 0..voiced.length {
         src.heard.ph_voice[p] = voiced[p]
         src.heard.ph_score[p] = if voiced[p] > 0 { 60 } else { 30 }
     }
     return src
 }
 
-/** *Voices kept: a voiced phrase is chosen for how it plays, and plays as */
-/** *recorded. Removed: every voiced phrase that still plays is cleaned. */
+// Voices kept: a voiced phrase is chosen for how it plays, and plays as
+// recorded. Removed: every voiced phrase that still plays is cleaned.
 #[test]
 fn keep_voices_uses_the_voiced_phrases() {
     let voiced = []int { 60, 60, 60, 0, 0, 60 }
@@ -2132,8 +2132,8 @@ fn keep_voices_uses_the_voiced_phrases() {
     keep.voices = sound.VOICES_KEEP
     let sc = arrange.arrange([]Source { src }, keep)
     let mut sung = 0
-    for k in 0..sc.lp_src.len {
-        if voiced[num.clampi(sc.lp_in[k] / span, 0, voiced.len - 1)] > 0 {
+    for k in 0..sc.lp_src.length {
+        if voiced[num.clampi(sc.lp_in[k] / span, 0, voiced.length - 1)] > 0 {
             sung = sung + 1
         }
         eq("kept voices are not cleaned", sc.lp_clean[k], arrange.CLEAN_NONE)
@@ -2143,21 +2143,21 @@ fn keep_voices_uses_the_voiced_phrases() {
     let mut rm = sound.preset(styles.HOUSE)
     rm.voices = sound.VOICES_REMOVE
     let sr = arrange.arrange([]Source { voiced_source(&voiced) }, rm)
-    for k in 0..sr.lp_src.len {
-        if voiced[num.clampi(sr.lp_in[k] / span, 0, voiced.len - 1)] > 0 {
+    for k in 0..sr.lp_src.length {
+        if voiced[num.clampi(sr.lp_in[k] / span, 0, voiced.length - 1)] > 0 {
             test.assert(sr.lp_clean[k] != arrange.CLEAN_NONE)
         }
     }
 }
 
-/** *Hearing serves both voice choices: the pool keeps voice-free phrases */
-/** *first, and still the best voiced ones, without the voice in their score. */
+// Hearing serves both voice choices: the pool keeps voice-free phrases
+// first, and still the best voiced ones, without the voice in their score.
 #[test]
 fn the_pool_keeps_voiced_phrases_too() {
     let mut c = listen.empty_pool()
     for p in 0..12 {
         push(c.start, p * 1000)
-        push(c.len, 1000)
+        push(c.length, 1000)
         push(c.bars, 2)
         push(c.kind, listen.KIND_GROOVE)
         push(c.score, if p % 2 == 0 { 80 } else { 20 })
@@ -2166,9 +2166,9 @@ fn the_pool_keeps_voiced_phrases_too() {
     let mut kept = listen.empty_pool()
     listen.keep_best(c, 4, true, kept)
     listen.keep_best(c, 2, false, kept)
-    eq("kept", kept.start.len, 6)
+    eq("kept", kept.start.length, 6)
     let mut sung = 0
-    for i in 0..kept.start.len {
+    for i in 0..kept.start.length {
         if kept.voice[i] > 0 {
             sung = sung + 1
             eq("score is the playing alone", kept.score[i], 80)

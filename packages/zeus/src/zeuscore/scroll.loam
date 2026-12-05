@@ -17,12 +17,12 @@ import "arena.loam"
 
 import "signals.loam"
 
-/** *Set by `bar_expire`: 1 while any scrollbar thumb is mid-fade, so the frame */
-/** *marks itself dirty without a second pass over the nodes. */
+// Set by `bar_expire`: 1 while any scrollbar thumb is mid-fade, so the frame
+// marks itself dirty without a second pass over the nodes.
 let mut bar_fading_live: int = 0
 
-/** *Engine clock at the last `physics_step`, so scroll easing and coast scale by */
-/** *the frame's real delta instead of assuming one 16 ms frame. */
+// Engine clock at the last `physics_step`, so scroll easing and coast scale by
+// the frame's real delta instead of assuming one 16 ms frame.
 let mut physics_ms: int = 0
 
 fn physics_axis_live(pos: int, vel: int, maxs: int) -> int {
@@ -38,10 +38,10 @@ fn physics_axis_live(pos: int, vel: int, maxs: int) -> int {
     return 0
 }
 
-/** *1 if any scroller is coasting, easing to a wheel target, or overscrolled — */
-/** *hosts should keep frames. */
+// 1 if any scroller is coasting, easing to a wheel target, or overscrolled —
+// hosts should keep frames.
 fn physics_live() -> int {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if int(nodes.tree[i].kind) == 11 {
             if int(nodes.scrl[i].smooth) != 0 {
@@ -87,10 +87,10 @@ fn physics_axis(pos: int, vel: int, maxs: int, dt: int) -> Axis {
     return Axis { pos: y, vel: v, dirty: dirty }
 }
 
-/** *One frame toward a wheel target, at least 1 px, so */
-/** *a 100 px notch lands smoothly and never stalls short. `dt` keeps the feel the */
-/** *same on a 120 Hz display as on a 60 Hz one. Returns the new position; the */
-/** *caller clears the bit when it equals the target. */
+// One frame toward a wheel target, at least 1 px, so
+// a 100 px notch lands smoothly and never stalls short. `dt` keeps the feel the
+// same on a 120 Hz display as on a 60 Hz one. Returns the new position; the
+// caller clears the bit when it equals the target.
 fn smooth_axis(pos: int, target_value: int, dt: int) -> int {
     let d = target_value - pos
     if d == 0 {
@@ -116,14 +116,14 @@ fn smooth_axis(pos: int, target_value: int, dt: int) -> int {
     return pos + step
 }
 
-/** *A finger is panning: from the first `input.scroll` to its `mouseup`. The */
-/** *position is the finger's until then, so nothing coasts. Touch reports slower */
-/** *than a fast screen draws, so most frames have no pan in them, and coasting */
-/** *those moved the content at twice the finger's speed. */
+// A finger is panning: from the first `input.scroll` to its `mouseup`. The
+// position is the finger's until then, so nothing coasts. Touch reports slower
+// than a fast screen draws, so most frames have no pan in them, and coasting
+// those moved the content at twice the finger's speed.
 let mut pan_held: int = 0
 
-/** *One frame of momentum + rubber-band + wheel easing. Returns 1 if anything */
-/** *moved. Thumb drag (`drag_bar`) owns the position until mouseup. */
+// One frame of momentum + rubber-band + wheel easing. Returns 1 if anything
+// moved. Thumb drag (`drag_bar`) owns the position until mouseup.
 fn physics_step() -> int {
     if arena.drag_id > 0 {
         if arena.drag_bar != 0 {
@@ -140,7 +140,7 @@ fn physics_step() -> int {
         dt = 32
     }
     physics_ms = arena.now_ms
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     let mut dirty = 0
     for i in 1..n {
         if int(nodes.tree[i].kind) == 11 {
@@ -235,10 +235,10 @@ fn physics_step() -> int {
     return dirty
 }
 
-/** *The finger lifted: what it was measured at becomes the coast. */
+// The finger lifted: what it was measured at becomes the coast.
 fn pan_release() {
     pan_held = 0
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if int(nodes.tree[i].kind) == 11 {
             nodes.scrl[i].vel_y = coast_speed(lift_speed(nodes.scrl[i].vel_y, nodes.scrl[i].acc_y))
@@ -250,8 +250,8 @@ fn pan_release() {
     }
 }
 
-/** *The speed at lift, with the moves no frame has measured yet: a hard flick */
-/** *can be over before one comes. */
+// The speed at lift, with the moves no frame has measured yet: a hard flick
+// can be over before one comes.
 fn lift_speed(vel: int, acc: int) -> int {
     if acc == 0 {
         return vel
@@ -272,12 +272,12 @@ fn coast_speed(v: int) -> int {
     return s
 }
 
-/** *Notches in a row, while the last is still landing. */
+// Notches in a row, while the last is still landing.
 let mut wheel_streak: int = 0
 
-/** *A notch's distance, for a scroller at `pos` easing to `tgt` if `easing`. Each */
-/** *notch in a row reaches further, up to four times: a turn of the wheel moves */
-/** *a line, a spin crosses the page, as it does with an accelerated wheel. */
+// A notch's distance, for a scroller at `pos` easing to `tgt` if `easing`. Each
+// notch in a row reaches further, up to four times: a turn of the wheel moves
+// a line, a spin crosses the page, as it does with an accelerated wheel.
 fn wheel_notch(easing: int, pos: int, tgt: int, d: int) -> int {
     if easing != 0 && (tgt - pos) * d > 0 {
         if wheel_streak < arena.WHEEL_STREAK_MAX {
@@ -289,14 +289,14 @@ fn wheel_notch(easing: int, pos: int, tgt: int, d: int) -> int {
     return d * (2 + wheel_streak) / 2
 }
 
-/** *Move a wheel target by `d` (clamped to the content). Starts from the live */
-/** *target when one is pending, so back-to-back notches add up instead of */
-/** *restarting. Returns how much of `d` the scroller could take. */
+// Move a wheel target by `d` (clamped to the content). Starts from the live
+// target when one is pending, so back-to-back notches add up instead of
+// restarting. Returns how much of `d` the scroller could take.
 fn apply_smooth_y(id: int, d: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     let mut from = nodes.scrl[id].scroll_y
@@ -326,7 +326,7 @@ fn apply_smooth_x(id: int, d: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     let mut from = nodes.scrl[id].scroll_x
@@ -352,16 +352,16 @@ fn apply_smooth_x(id: int, d: int) -> int {
     return t - from
 }
 
-/** *Apply a pan delta. `momentum` 1 arms the coast (touch pans, precise */
-/** *trackpads); 0 is a discrete wheel click, which must stop exactly where it */
-/** *lands. Both clamp at the content bounds — a scroll ends at the first or */
-/** *last content, never past it (no blank strip). Returns 1 if `scroll_y` */
-/** *changed. */
+// Apply a pan delta. `momentum` 1 arms the coast (touch pans, precise
+// trackpads); 0 is a discrete wheel click, which must stop exactly where it
+// lands. Both clamp at the content bounds — a scroll ends at the first or
+// last content, never past it (no blank strip). Returns 1 if `scroll_y`
+// changed.
 fn apply_delta_y(id: int, dy: int, momentum: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     let my = arena.scroll_max(id)
@@ -408,7 +408,7 @@ fn apply_delta_x(id: int, dx: int, momentum: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     let mx = arena.scroll_max_x(id)
@@ -441,18 +441,18 @@ fn apply_delta_x(id: int, dx: int, momentum: int) -> int {
     return 1
 }
 
-/** *How long the thumb stays after the last scroll before it is fully gone. */
+// How long the thumb stays after the last scroll before it is fully gone.
 fn bar_hide() -> int {
     return arena.BAR_LINGER + arena.BAR_FADE_OUT
 }
 
-/** *Scroll / drag / pointer bumped the bar: it takes the lead of its chain, */
-/** *related bars yield, and it shows (`bar_show`). */
+// Scroll / drag / pointer bumped the bar: it takes the lead of its chain,
+// related bars yield, and it shows (`bar_show`).
 fn bar_on(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     let now = platform.plat_now_ms()
@@ -464,14 +464,14 @@ fn bar_on(id: int) {
     bar_show(id, now, a_live)
 }
 
-/** *Motion the scroller is still finishing (a wheel ease, a momentum coast) */
-/** *keeps its bar up, unless it yielded: follow-on frames never take the lead */
-/** *back from the bar the user moved to. */
+// Motion the scroller is still finishing (a wheel ease, a momentum coast)
+// keeps its bar up, unless it yielded: follow-on frames never take the lead
+// back from the bar the user moved to.
 fn bar_keep(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if arena.bar_yields(id) != 0 {
@@ -481,9 +481,9 @@ fn bar_keep(id: int) {
     bar_show(id, now, arena.bar_alpha(id))
 }
 
-/** *Show the bar and push the hide deadline out. A fade-in starts on the */
-/** *hidden edge, or from the live alpha `a_live` when the bar was fading out; */
-/** *a stream of scroll events at full opacity restarts nothing. */
+// Show the bar and push the hide deadline out. A fade-in starts on the
+// hidden edge, or from the live alpha `a_live` when the bar was fading out;
+// a stream of scroll events at full opacity restarts nothing.
 fn bar_show(id: int, now: int, a_live: int) {
     if nodes.scrl[id].bar_t <= now {
         nodes.scrl[id].bar_s = now
@@ -496,12 +496,12 @@ fn bar_show(id: int, now: int, a_live: int) {
     arena.mark_paint_id(id)
 }
 
-/** *The lead is about to move to `id`: every shown bar in its chain starts a */
-/** *`BAR_YIELD_MS` fade from its live alpha (kept in `bar_a0`), so two thumbs */
-/** *never sit in one gutter for longer than that. Runs before `bar_lead` */
-/** *changes, so the alpha read is the one on screen. A held thumb never yields. */
+// The lead is about to move to `id`: every shown bar in its chain starts a
+// `BAR_YIELD_MS` fade from its live alpha (kept in `bar_a0`), so two thumbs
+// never sit in one gutter for longer than that. Runs before `bar_lead`
+// changes, so the alpha read is the one on screen. A held thumb never yields.
 fn bar_yield_related(id: int, now: int) {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if i == id {
             continue
@@ -541,7 +541,7 @@ fn bar_hot_moving() -> int {
     return 0
 }
 
-/** *The pointer moved onto (`id` > 0) or off (`id` 0) a scroller's bar strip. */
+// The pointer moved onto (`id` > 0) or off (`id` 0) a scroller's bar strip.
 fn bar_set_hot(id: int) {
     if id == arena.bar_hot {
         return
@@ -554,19 +554,19 @@ fn bar_set_hot(id: int) {
     arena.bar_hot = id
     arena.bar_hot_a0 = a_new
     arena.bar_hot_t = platform.plat_now_ms()
-    if was > 0 && was < nodes.tree.len {
+    if was > 0 && was < nodes.tree.length {
         // Leaving keeps it on screen for the linger, then fades it.
         bar_on(was)
     }
-    if id > 0 && id < nodes.tree.len {
+    if id > 0 && id < nodes.tree.length {
         bar_on(id)
     }
 }
 
-/** *1 when (`px`, `py`) in window space is on scroller `id`'s bar strip and */
-/** *that bar is shown and not yielding. */
+// 1 when (`px`, `py`) in window space is on scroller `id`'s bar strip and
+// that bar is shown and not yielding.
 fn bar_strip_at(id: int, px: int, py: int) -> int {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return 0
     }
     let sy = screen_scroll_of(id)
@@ -586,8 +586,8 @@ fn bar_strip_at(id: int, px: int, py: int) -> int {
     return 0
 }
 
-/** *Scroll above `id` (window floaters stop it), y in the return, x in */
-/** *`scroll_sx` — the screen offset of a scroller's own box. */
+// Scroll above `id` (window floaters stop it), y in the return, x in
+// `scroll_sx` — the screen offset of a scroller's own box.
 let mut scroll_sx: int = 0
 
 fn screen_scroll_of(id: int) -> int {
@@ -612,11 +612,11 @@ fn screen_scroll_of(id: int) -> int {
     return sy
 }
 
-/** *Per-frame: clear deadlines that passed and ask for one paint to hide the */
-/** *thumb. Returns 1 if any bar just hid. Also records whether any bar is */
-/** *mid-fade (`bar_fading`) while it is already walking the nodes. */
+// Per-frame: clear deadlines that passed and ask for one paint to hide the
+// thumb. Returns 1 if any bar just hid. Also records whether any bar is
+// mid-fade (`bar_fading`) while it is already walking the nodes.
 fn bar_expire() -> int {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     let mut hid = 0
     let mut fading = bar_hot_moving()
     let now = platform.plat_now_ms()
@@ -657,11 +657,11 @@ fn bar_expire() -> int {
     return hid
 }
 
-/** *Milliseconds until the host must paint the bar again; 0 when none is shown. */
-/** *16 while a fade or hot ease is in flight, else one wake at the start of the */
-/** *soonest fade-out (no busy loop while a thumb sits at full opacity). */
+// Milliseconds until the host must paint the bar again; 0 when none is shown.
+// 16 while a fade or hot ease is in flight, else one wake at the start of the
+// soonest fade-out (no busy loop while a thumb sits at full opacity).
 fn bar_next_ms() -> int {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     let mut soon = 0
     if bar_hot_moving() != 0 {
         soon = 16
@@ -687,15 +687,15 @@ fn bar_next_ms() -> int {
     return soon
 }
 
-/** *1 while any thumb is inside a fade window (a fade-in or fade-out is in */
-/** *flight), so `scene.step` marks the frame dirty and the fade advances even */
-/** *though no scroll position changed. Read from `bar_expire`'s pass. */
+// 1 while any thumb is inside a fade window (a fade-in or fade-out is in
+// flight), so `scene.step` marks the frame dirty and the fade advances even
+// though no scroll position changed. Read from `bar_expire`'s pass.
 fn bar_fading() -> int {
     return bar_fading_live
 }
 
-/** *`bar_visible`, minus a bar that is yielding to its chain's lead: the bar */
-/** *the pointer can hover, grab and drag. */
+// `bar_visible`, minus a bar that is yielding to its chain's lead: the bar
+// the pointer can hover, grab and drag.
 fn bar_live(id: int) -> int {
     if arena.bar_visible(id) == 0 {
         return 0
@@ -716,8 +716,8 @@ fn bar_live_x(id: int) -> int {
     return 1
 }
 
-/** *A press on the track at `py`, off the thumb: the page jumps so the thumb */
-/** *sits centred there, and the press goes on as a drag of it. On the thumb, nothing. */
+// A press on the track at `py`, off the thumb: the page jumps so the thumb
+// sits centred there, and the press goes on as a drag of it. On the thumb, nothing.
 fn bar_track_press_y(id: int, py: int) {
     let ty = arena.bar_thumb_y(id, nodes.box[id].y)
     let th = arena.bar_thumb_h(id)

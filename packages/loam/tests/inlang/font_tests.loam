@@ -19,14 +19,14 @@ fn bytes(xs: []int) -> string {
     return string_from_bytes(xs)
 }
 
-/** *Offset of the `cmap` subtable whose format is `fmt`, or -1. */
+// Offset of the `cmap` subtable whose format is `fmt`, or -1.
 fn subtable(s: &string, fmt: int) -> int {
     let c = font.table_offset(s, "cmap")
     let n = font.read_u16_be(s, c + 2)
     let mut i = 0
     while i < n {
         let rec = c + 4 + i * 8
-        let off = c + font.read_u32_be(s, rec + 4, s.len)
+        let off = c + font.read_u32_be(s, rec + 4, s.length)
         if font.read_u16_be(s, off) == fmt {
             return off
         }
@@ -38,7 +38,7 @@ fn subtable(s: &string, fmt: int) -> int {
 #[test]
 fn test_tables() {
     let s = font_bytes()
-    test.assert(s.len > 0)
+    test.assert(s.length > 0)
     test.assert_eq_int(font.units_per_em(s), 1000)
     test.assert_eq_int(font.num_glyphs(s), 8)
     test.assert_eq_int(font.ascender(s), 800)
@@ -128,7 +128,7 @@ fn test_glyph_run() {
     let s = font_bytes()
     // px == unitsPerEm, so pen positions equal design units.
     let run = font.glyph_run(s, 1000, "A A")
-    test.assert_eq_int(run.len, 3)
+    test.assert_eq_int(run.length, 3)
     test.assert_eq_int(run[0].id, 1) // A
     test.assert_eq_int(run[0].x, 0)
     test.assert_eq_int(run[1].id, 4) // space
@@ -137,10 +137,10 @@ fn test_glyph_run() {
     test.assert_eq_int(run[2].x, 850)
     // A combining mark stays in its base cluster, so it is not a second glyph.
     let cl = font.glyph_run(s, 1000, bytes([]int { 0x41, 0xCC, 0x81 }))
-    test.assert_eq_int(cl.len, 1)
+    test.assert_eq_int(cl.length, 1)
     // An unmapped code point still gets a run slot (.notdef, gid 0).
     let nd = font.glyph_run(s, 1000, "Z")
-    test.assert_eq_int(nd.len, 1)
+    test.assert_eq_int(nd.length, 1)
     test.assert_eq_int(nd[0].id, 0)
 }
 

@@ -21,8 +21,8 @@ enum Own {
     Moved = 1,
 }
 
-/** *Where a binding lives: a global outlives every call, a parameter of */
-/** *reference type points into the caller, a local dies with the frame. */
+// Where a binding lives: a global outlives every call, a parameter of
+// reference type points into the caller, a local dies with the frame.
 enum BindKind {
     Local = 0,
     Param = 1,
@@ -31,7 +31,7 @@ enum BindKind {
     Capture = 3,
 }
 
-/** *What a reference points into: nothing known, a temporary, or a binding. */
+// What a reference points into: nothing known, a temporary, or a binding.
 enum RootName {
     Nothing = 0,
     Temporary = 1,
@@ -69,7 +69,7 @@ struct Binding {
     is_module_alias: bool,
 }
 
-/** *A live borrow, keyed by the place it covers (`p[]` for any index of p). */
+// A live borrow, keyed by the place it covers (`p[]` for any index of p).
 struct Borrow {
     id: int,
     /* An id in `PATHS`. */
@@ -87,34 +87,34 @@ struct Borrow {
 
 let mut BINDINGS: []Binding = []Binding {}
 let mut ACTIVE: []int = []int {}
-/** *How many bindings at the bottom of `ACTIVE` are the fn's module aliases */
-/** *and globals. They are pushed first, live for the whole fn, and keep the */
-/** *state they were pushed with: nothing moves out of a global */
-/** *(`global_move_error`), no closure captures one, and none holds a */
-/** *reference. So the scans that only matter for locals stop here, and a */
-/** *snapshot leaves them out (most bindings of a fn are globals). */
+// How many bindings at the bottom of `ACTIVE` are the fn's module aliases
+// and globals. They are pushed first, live for the whole fn, and keep the
+// state they were pushed with: nothing moves out of a global
+// (`global_move_error`), no closure captures one, and none holds a
+// reference. So the scans that only matter for locals stop here, and a
+// snapshot leaves them out (most bindings of a fn are globals).
 let mut N_GLOBALS: int = 0
-/** *The globals' names -> binding index, for `find_b`: built for a module */
-/** *at its first fn (each fn pushes the same globals in the same order, so */
-/** *the same indices). A later name wins, as the innermost does in a scan. */
+// The globals' names -> binding index, for `find_b`: built for a module
+// at its first fn (each fn pushes the same globals in the same order, so
+// the same indices). A later name wins, as the innermost does in a scan.
 let mut GLOBAL_NAMES: Map<int> = map.new(-1)
 let mut GLOBAL_NAMES_MOD: int = -1
 let mut BORROWS: []Borrow = []Borrow {}
-/** *The text of the fn's borrowed and moved places: a borrow, a loan and a */
-/** *snapshot hold an id here, so copying one copies no text. Emptied with */
-/** *the bindings, per fn, down to the two fixed ones. */
+// The text of the fn's borrowed and moved places: a borrow, a loan and a
+// snapshot hold an id here, so copying one copies no text. Emptied with
+// the bindings, per fn, down to the two fixed ones.
 let mut PATHS: []string = []string { "", "signal store" }
 const NO_PATH: int = 0
-/** *The path of the loans a signal-store reference holds. */
+// The path of the loans a signal-store reference holds.
 const SIG_PATH: int = 1
 const FIXED_PATHS: int = 2
 
 fn path_id(path: &string) -> int {
     push(PATHS, "{{path}}")
-    return PATHS.len - 1
+    return PATHS.length - 1
 }
 
-/** *Is `binding` named `name`? */
+// Is `binding` named `name`?
 fn is_named(binding: int, name: &string) -> bool {
     let capture = BINDINGS[binding].name_capture
     if capture >= 0 {
@@ -123,7 +123,7 @@ fn is_named(binding: int, name: &string) -> bool {
     return ast.INFO[BINDINGS[binding].name_node].name == name
 }
 
-/** *A copy of `binding`'s name. */
+// A copy of `binding`'s name.
 fn binding_name(binding: int) -> string {
     let capture = BINDINGS[binding].name_capture
     if capture >= 0 {
@@ -134,26 +134,26 @@ fn binding_name(binding: int) -> string {
 let mut NEXT_BORROW_ID: int = 1
 let mut DEPTH: int = 0
 let mut ERRN: int = 0
-/** *`types.is_copy` per type id: 0 not asked yet, 1 Copy, 2 not. Types are */
-/** *final once typecheck ends, so an answer holds for the whole pass. */
+// `types.is_copy` per type id: 0 not asked yet, 1 Copy, 2 not. Types are
+// final once typecheck ends, so an answer holds for the whole pass.
 let mut COPY_MEMO: []int = []int {}
 
-/** *While a generic body is checked for an instance that is not Copy at some */
-/** *type parameters: their names. Empty on the ordinary pass. That pass */
-/** *keeps its first error in `LINEAR_ERROR` instead of reporting it, and */
-/** *marks its moves `ASTF_MOVED_LINEAR`. */
+// While a generic body is checked for an instance that is not Copy at some
+// type parameters: their names. Empty on the ordinary pass. That pass
+// keeps its first error in `LINEAR_ERROR` instead of reporting it, and
+// marks its moves `ASTF_MOVED_LINEAR`.
 let mut LINEAR_PARAMS: []string = []string {}
 let mut LINEAR_ERROR: []Diag = []Diag {}
 
 fn report(loc: Loc, message: string) {
-    if LINEAR_PARAMS.len > 0 {
-        if LINEAR_ERROR.len == 0 {
+    if LINEAR_PARAMS.length > 0 {
+        if LINEAR_ERROR.length == 0 {
             push(LINEAR_ERROR, Diag { loc: loc, msg: message })
         }
         return
     }
     let mut kept = message
-    if kept.len > 1023 {
+    if kept.length > 1023 {
         kept = typecheck.substr(kept, 0, 1023)
     }
     push(ast.DIAGS, Diag { loc: loc, msg: kept })
@@ -166,12 +166,12 @@ fn new_borrow_id() -> int {
     return id
 }
 
-/** *The id of the newest borrow (C's head pointer), or -1 for none. */
+// The id of the newest borrow (C's head pointer), or -1 for none.
 fn head_id() -> int {
-    if BORROWS.len == 0 {
+    if BORROWS.length == 0 {
         return -1
     }
-    return BORROWS[BORROWS.len - 1].id
+    return BORROWS[BORROWS.length - 1].id
 }
 
 fn is_ref_ty(t: int) -> bool {
@@ -182,23 +182,23 @@ fn ref_is_mut(t: int) -> bool {
     return is_ref_ty(t) && types.TYPES[t].is_mut != 0
 }
 
-/** *Two places conflict when they are equal or one contains the other. */
+// Two places conflict when they are equal or one contains the other.
 fn paths_conflict(a: &string, b: &string) -> bool {
-    let shorter = if a.len < b.len { a.len } else { b.len }
+    let shorter = if a.length < b.length { a.length } else { b.length }
     for i in 0..shorter {
         if a[i] != b[i] {
             return false
         }
     }
-    if a.len == b.len {
+    if a.length == b.length {
         return true
     }
     // The shorter must end on a component boundary of the longer.
-    let next = if a.len < b.len { b[shorter] } else { a[shorter] }
+    let next = if a.length < b.length { b[shorter] } else { a[shorter] }
     return next == '.' || next == '['
 }
 
-/** *Textual place for an lvalue expression, or "" if it is not one. */
+// Textual place for an lvalue expression, or "" if it is not one.
 fn path_of(n: int) -> string {
     if n == ast.NONE {
         return ""
@@ -209,14 +209,14 @@ fn path_of(n: int) -> string {
     }
     if node_kind == Kind.Field {
         let base = path_of(ast.NODES[n].a)
-        if base.len == 0 {
+        if base.length == 0 {
             return ""
         }
         return "{{base}}.{{ast.INFO[n].name}}"
     }
     if node_kind == Kind.Index {
         let base = path_of(ast.NODES[n].a)
-        if base.len == 0 {
+        if base.length == 0 {
             return ""
         }
         return "{{base}}[]"
@@ -227,10 +227,10 @@ fn path_of(n: int) -> string {
     return ""
 }
 
-/** *The innermost live binding named `name`, or -1. */
+// The innermost live binding named `name`, or -1.
 fn find_b(name: &string) -> int {
-    let mut i = ACTIVE.len
-    let first_local = if N_GLOBALS < ACTIVE.len { N_GLOBALS } else { ACTIVE.len }
+    let mut i = ACTIVE.length
+    let first_local = if N_GLOBALS < ACTIVE.length { N_GLOBALS } else { ACTIVE.length }
     while i > first_local {
         i = i - 1
         if is_named(ACTIVE[i], name) {
@@ -244,11 +244,11 @@ fn find_b(name: &string) -> int {
     return if global < first_local { global } else { -1 }
 }
 
-/** *A global lives for the whole program and every fn reads it, so nothing */
-/** *may move out of it (or out of a field of it): the next reader would find */
-/** *the slot empty, or two owners would free the same box. */
-/** *A closure may run more than once, so its body cannot move a capture */
-/** *out: the next call would find it gone. */
+// A global lives for the whole program and every fn reads it, so nothing
+// may move out of it (or out of a field of it): the next reader would find
+// the slot empty, or two owners would free the same box.
+// A closure may run more than once, so its body cannot move a capture
+// out: the next call would find it gone.
 fn capture_move_error(loc: Loc, path: &string) {
     report(loc, "cannot move capture '{{path}}' out of a closure; it may run again — call it, or borrow it with `&`")
 }
@@ -257,7 +257,7 @@ fn global_move_error(loc: Loc, path: &string) {
     report(loc, "cannot move out of global '{{path}}'; other fns still read it — borrow it with `&` instead")
 }
 
-/** *Push a binding that node `decl` names; returns its arena index. */
+// Push a binding that node `decl` names; returns its arena index.
 fn push_b(decl: int, ty: int) -> int {
     push(BINDINGS, Binding {
         name_node: decl,
@@ -279,15 +279,15 @@ fn push_b(decl: int, ty: int) -> int {
         moved_paths: []int {},
         is_module_alias: false,
     })
-    let binding = BINDINGS.len - 1
+    let binding = BINDINGS.length - 1
     push(ACTIVE, binding)
     return binding
 }
 
 fn pop_to_depth(target_depth: int) {
     drop_borrows_deeper_than(target_depth)
-    while ACTIVE.len > 0 && BINDINGS[ACTIVE[ACTIVE.len - 1]].depth > target_depth {
-        let binding = ACTIVE[ACTIVE.len - 1]
+    while ACTIVE.length > 0 && BINDINGS[ACTIVE[ACTIVE.length - 1]].depth > target_depth {
+        let binding = ACTIVE[ACTIVE.length - 1]
         pop(ACTIVE)
         // A `#[must_check]` value neither read nor moved out: the caller
         // ignored a failure.
@@ -300,39 +300,39 @@ fn pop_to_depth(target_depth: int) {
     // A reference that outlives the binding it points at is dangling until
     // it is assigned again.
     // Globals never hold a reference (`ref_depth` stays 0).
-    let first_local = if N_GLOBALS < ACTIVE.len { N_GLOBALS } else { ACTIVE.len }
-    for i in first_local..ACTIVE.len {
+    let first_local = if N_GLOBALS < ACTIVE.length { N_GLOBALS } else { ACTIVE.length }
+    for i in first_local..ACTIVE.length {
         if BINDINGS[ACTIVE[i]].ref_depth > target_depth {
             BINDINGS[ACTIVE[i]].dangling = true
         }
     }
 }
 
-/** *Root variable of a place, for the move/ownership checks. */
+// Root variable of a place, for the move/ownership checks.
 fn root_of_path(path: &string) -> string {
     let mut end = 0
-    while end < path.len && path[end] != '.' && path[end] != '[' && end < 255 {
+    while end < path.length && path[end] != '.' && path[end] != '[' && end < 255 {
         end = end + 1
     }
     return typecheck.substr(path, 0, end)
 }
 
-/** *`path` is `binding`, or a part of it. */
+// `path` is `binding`, or a part of it.
 fn names_start_of(binding: int, path: &string) -> bool {
     let capture = BINDINGS[binding].name_capture
     if capture >= 0 {
         let name = &ast.EXTRA[ast.ex(BINDINGS[binding].name_node)].caps[capture]
-        return name.len > 0 && name.len <= path.len && paths_conflict(name, path)
+        return name.length > 0 && name.length <= path.length && paths_conflict(name, path)
     }
     let name = &ast.INFO[BINDINGS[binding].name_node].name
-    return name.len > 0 && name.len <= path.len && paths_conflict(name, path)
+    return name.length > 0 && name.length <= path.length && paths_conflict(name, path)
 }
 
-/** *The innermost binding `path` starts at, or -1. A closure's capture may be */
-/** *one field of a struct, a binding named `p.f` (typecheck narrowed it). */
+// The innermost binding `path` starts at, or -1. A closure's capture may be
+// one field of a struct, a binding named `p.f` (typecheck narrowed it).
 fn find_path_b(path: &string) -> int {
-    let mut i = ACTIVE.len
-    let first_local = if N_GLOBALS < ACTIVE.len { N_GLOBALS } else { ACTIVE.len }
+    let mut i = ACTIVE.length
+    let first_local = if N_GLOBALS < ACTIVE.length { N_GLOBALS } else { ACTIVE.length }
     while i > first_local {
         i = i - 1
         if names_start_of(ACTIVE[i], path) {
@@ -342,7 +342,7 @@ fn find_path_b(path: &string) -> int {
     return find_b(root_of_path(path))
 }
 
-/** *Record a shared or exclusive borrow of `path`. True if already an error. */
+// Record a shared or exclusive borrow of `path`. True if already an error.
 fn take_borrow_path(path: &string, is_mut: bool, loc: Loc) -> bool {
     let root = root_of_path(path)
     let rooted = find_path_b(path)
@@ -356,7 +356,7 @@ fn take_borrow_path(path: &string, is_mut: bool, loc: Loc) -> bool {
     if check_moved_path(rooted, path, loc) {
         return true
     }
-    let mut i = BORROWS.len
+    let mut i = BORROWS.length
     while i > 0 {
         i = i - 1
         if !paths_conflict(PATHS[BORROWS[i].path], path) {
@@ -385,13 +385,13 @@ fn take_borrow_path(path: &string, is_mut: bool, loc: Loc) -> bool {
     return false
 }
 
-/** *Writing place `n` of a capture. A closure owns what it captured and may */
-/** *run again, even inside itself, so a write must free and move nothing a */
-/** *reference could point at: only a Copy value behind a `Box` or an index */
-/** *may change (the heap keeps it for the next run). `true` on error. */
+// Writing place `n` of a capture. A closure owns what it captured and may
+// run again, even inside itself, so a write must free and move nothing a
+// reference could point at: only a Copy value behind a `Box` or an index
+// may change (the heap keeps it for the next run). `true` on error.
 fn check_capture_write(n: int) -> bool {
     let path = path_of(n)
-    let binding = if path.len > 0 { find_path_b(path) } else { -1 }
+    let binding = if path.length > 0 { find_path_b(path) } else { -1 }
     if binding < 0 || BINDINGS[binding].kind != BindKind.Capture || BINDINGS[binding].is_copy {
         return false
     }
@@ -408,9 +408,9 @@ fn check_capture_write(n: int) -> bool {
     return true
 }
 
-/** *Writing `path` (assignment, `++`) while a loan covers it. */
+// Writing `path` (assignment, `++`) while a loan covers it.
 fn check_write_path(path: &string, loc: Loc) -> bool {
-    let mut i = BORROWS.len
+    let mut i = BORROWS.length
     while i > 0 {
         i = i - 1
         if BORROWS[i].stored && paths_conflict(PATHS[BORROWS[i].path], path) {
@@ -421,9 +421,9 @@ fn check_write_path(path: &string, loc: Loc) -> bool {
     return false
 }
 
-/** *Any live borrow overlapping `path`: a value cannot move out from under one. */
+// Any live borrow overlapping `path`: a value cannot move out from under one.
 fn borrow_covers(path: &string) -> bool {
-    for i in 0..BORROWS.len {
+    for i in 0..BORROWS.length {
         if paths_conflict(PATHS[BORROWS[i].path], path) {
             return true
         }
@@ -432,7 +432,7 @@ fn borrow_covers(path: &string) -> bool {
 }
 
 fn path_is_moved(binding: int, path: &string) -> bool {
-    for i in 0..BINDINGS[binding].moved_paths.len {
+    for i in 0..BINDINGS[binding].moved_paths.length {
         if paths_conflict(PATHS[BINDINGS[binding].moved_paths[i]], path) {
             return true
         }
@@ -440,27 +440,27 @@ fn path_is_moved(binding: int, path: &string) -> bool {
     return false
 }
 
-/** *Using all of `path` after it, or a part of it, moved out. `true` on error. */
+// Using all of `path` after it, or a part of it, moved out. `true` on error.
 fn check_moved_path(binding: int, path: &string, loc: Loc) -> bool {
     if binding < 0 {
         return false
     }
-    for i in 0..BINDINGS[binding].moved_paths.len {
+    for i in 0..BINDINGS[binding].moved_paths.length {
         if paths_conflict(PATHS[BINDINGS[binding].moved_paths[i]], path) {
             let moved = &PATHS[BINDINGS[binding].moved_paths[i]]
-            report(loc, if moved.len > path.len { "use of '{{path}}' after '{{moved}}' moved out of it" } else { "use of moved value '{{path}}'" })
+            report(loc, if moved.length > path.length { "use of '{{path}}' after '{{moved}}' moved out of it" } else { "use of moved value '{{path}}'" })
             return true
         }
     }
     return false
 }
 
-/** *A store fills `path` again: it and what is below it are no longer moved. */
+// A store fills `path` again: it and what is below it are no longer moved.
 fn refill_path(binding: int, path: &string) {
     let moved = take(BINDINGS[binding].moved_paths)
     let mut left = []int {}
-    for i in 0..moved.len {
-        if PATHS[moved[i]].len < path.len || !paths_conflict(PATHS[moved[i]], path) {
+    for i in 0..moved.length {
+        if PATHS[moved[i]].length < path.length || !paths_conflict(PATHS[moved[i]], path) {
             push(left, moved[i])
         }
     }
@@ -474,7 +474,7 @@ fn mark_path_moved(binding: int, path: &string) {
 }
 
 fn check_use_path(path: &string, loc: Loc) -> bool {
-    let mut i = BORROWS.len
+    let mut i = BORROWS.length
     while i > 0 {
         i = i - 1
         if BORROWS[i].is_mut && paths_conflict(PATHS[BORROWS[i].path], path) {
@@ -487,7 +487,7 @@ fn check_use_path(path: &string, loc: Loc) -> bool {
 
 fn drop_borrows_deeper_than(target_depth: int) {
     let mut kept = []Borrow {}
-    for i in 0..BORROWS.len {
+    for i in 0..BORROWS.length {
         if BORROWS[i].depth <= target_depth {
             push(kept, BORROWS[i])
         }
@@ -495,10 +495,10 @@ fn drop_borrows_deeper_than(target_depth: int) {
     BORROWS = kept
 }
 
-/** *Drop statement-temp borrows; keep those stored in live bindings. */
+// Drop statement-temp borrows; keep those stored in live bindings.
 fn release_temps() {
     let mut kept = []Borrow {}
-    for i in 0..BORROWS.len {
+    for i in 0..BORROWS.length {
         if BORROWS[i].stored {
             push(kept, BORROWS[i])
         }
@@ -506,7 +506,7 @@ fn release_temps() {
     BORROWS = kept
 }
 
-/** *Does expression `n` mention identifier `name`? */
+// Does expression `n` mention identifier `name`?
 fn expr_uses(n: int, name: &string) -> bool {
     if n == ast.NONE {
         return false
@@ -520,7 +520,7 @@ fn expr_uses(n: int, name: &string) -> bool {
         case Kind.Index, Kind.Binary:
             return expr_uses(ast.NODES[n].a, name) || expr_uses(ast.NODES[n].b, name)
         case Kind.Closure:
-            for i in 0..ast.EXTRA[ast.ex(n)].caps.len {
+            for i in 0..ast.EXTRA[ast.ex(n)].caps.length {
                 // A capture `name.f` uses `name` too.
                 if root_of_path(ast.EXTRA[ast.ex(n)].caps[i]) == name {
                     return true
@@ -531,14 +531,14 @@ fn expr_uses(n: int, name: &string) -> bool {
             if expr_uses(ast.NODES[n].a, name) {
                 return true
             }
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 if expr_uses(ast.NODES[n].kids[i], name) {
                     return true
                 }
             }
             return false
         case Kind.StructLit, Kind.ArrayLit, Kind.Tuple:
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 if expr_uses(ast.NODES[n].kids[i], name) {
                     return true
                 }
@@ -552,7 +552,7 @@ fn expr_uses(n: int, name: &string) -> bool {
     }
 }
 
-/** *Does statement `n` (or anything nested in it) mention `name`? */
+// Does statement `n` (or anything nested in it) mention `name`?
 fn stmt_uses(n: int, name: &string) -> bool {
     if n == ast.NONE {
         return false
@@ -566,7 +566,7 @@ fn stmt_uses(n: int, name: &string) -> bool {
         case Kind.ExprStmt, Kind.Return:
             return expr_uses(ast.NODES[n].a, name)
         case Kind.Block:
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 if stmt_uses(ast.NODES[n].kids[i], name) {
                     return true
                 }
@@ -581,7 +581,7 @@ fn stmt_uses(n: int, name: &string) -> bool {
             if expr_uses(ast.NODES[n].a, name) {
                 return true
             }
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 if stmt_uses(ast.NODES[n].kids[i], name) {
                     return true
                 }
@@ -594,10 +594,10 @@ fn stmt_uses(n: int, name: &string) -> bool {
     }
 }
 
-/** *End every loan `binding` holds. */
+// End every loan `binding` holds.
 fn release_owned(binding: int) {
     let mut kept = []Borrow {}
-    for i in 0..BORROWS.len {
+    for i in 0..BORROWS.length {
         if !(BORROWS[i].stored && BORROWS[i].owner == binding) {
             push(kept, BORROWS[i])
         }
@@ -605,10 +605,10 @@ fn release_owned(binding: int) {
     BORROWS = kept
 }
 
-/** *`binding` is gone: no place rooted in it can still be borrowed. */
+// `binding` is gone: no place rooted in it can still be borrowed.
 fn drop_borrows_of(binding: int) {
     let mut kept = []Borrow {}
-    for i in 0..BORROWS.len {
+    for i in 0..BORROWS.length {
         if BORROWS[i].target != binding {
             push(kept, BORROWS[i])
         }
@@ -617,7 +617,7 @@ fn drop_borrows_of(binding: int) {
 }
 
 fn holds_loans(binding: int) -> bool {
-    for i in 0..BORROWS.len {
+    for i in 0..BORROWS.length {
         if BORROWS[i].stored && BORROWS[i].owner == binding {
             return true
         }
@@ -627,10 +627,10 @@ fn holds_loans(binding: int) -> bool {
 
 // --- Loan sets, saved across branches -------------------------------------------
 
-/** *A copy of a borrow list; the copies are new borrows (fresh ids). */
+// A copy of a borrow list; the copies are new borrows (fresh ids).
 fn dup_borrows(list: &[]Borrow) -> []Borrow {
     let mut copy = []Borrow {}
-    for i in 0..list.len {
+    for i in 0..list.length {
         let mut borrow = list[i]
         borrow.id = new_borrow_id()
         push(copy, borrow)
@@ -638,11 +638,11 @@ fn dup_borrows(list: &[]Borrow) -> []Borrow {
     return copy
 }
 
-/** *Add to `dst` every loan of `other` it lacks (join after a branch); */
-/** *`temps`: statement temps too. C prepends each in head order, so the */
-/** *oldest of `other` ends up newest. */
+// Add to `dst` every loan of `other` it lacks (join after a branch);
+// `temps`: statement temps too. C prepends each in head order, so the
+// oldest of `other` ends up newest.
 fn union_into_ex(dst: &mut []Borrow, other: &[]Borrow, temps: bool) {
-    let mut i = other.len
+    let mut i = other.length
     while i > 0 {
         i = i - 1
         let candidate = other[i]
@@ -650,7 +650,7 @@ fn union_into_ex(dst: &mut []Borrow, other: &[]Borrow, temps: bool) {
             continue
         }
         let mut have = false
-        let mut k = dst.len
+        let mut k = dst.length
         while k > 0 && !have {
             k = k - 1
             have = dst[k].stored && dst[k].owner == candidate.owner && dst[k].is_mut == candidate.is_mut &&
@@ -681,9 +681,9 @@ enum Access {
     Kill = 2,
 }
 
-/** *First access to `name` along a run of statements. */
+// First access to `name` along a run of statements.
 fn seq_access(stmts: &[]int, from: int, name: &string) -> int {
-    for j in from..stmts.len {
+    for j in from..stmts.length {
         let st = stmts[j]
         // A nested `let name` shadows it for the rest of this block.
         if st != ast.NONE && ast.NODES[st].kind == Kind.Var && ast.INFO[st].has_name && ast.INFO[st].name == name {
@@ -697,8 +697,8 @@ fn seq_access(stmts: &[]int, from: int, name: &string) -> int {
     return Access.Untouched
 }
 
-/** *How statement `n` first touches `name` on any path: Read if some path */
-/** *may read it before writing it, Kill if every path overwrites it first. */
+// How statement `n` first touches `name` on any path: Read if some path
+// may read it before writing it, Kill if every path overwrites it first.
 fn first_access(n: int, name: &string) -> int {
     if n == ast.NONE {
         return Access.Untouched
@@ -739,7 +739,7 @@ fn first_access(n: int, name: &string) -> int {
             if expr_uses(ast.NODES[n].a, name) {
                 return Access.Read
             }
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 if first_access(ast.NODES[n].kids[i], name) == Access.Read {
                     return Access.Read
                 }
@@ -773,26 +773,26 @@ fn push_frame(block: int, has_stmts: bool, frame_depth: int, stop_live: bool) {
 }
 
 fn pop_frame() {
-    if FRAMES.len > 0 {
+    if FRAMES.length > 0 {
         pop(FRAMES)
     }
 }
 
-/** *Is outer binding `binding` read again, before being overwritten, from */
-/** *the innermost frame's current statement on? */
+// Is outer binding `binding` read again, before being overwritten, from
+// the innermost frame's current statement on?
 fn outer_live(binding: int) -> bool {
-    if FRAMES.len == 0 {
+    if FRAMES.length == 0 {
         return true
     }
     let name = binding_name(binding)
-    let top = FRAMES.len - 1
+    let top = FRAMES.length - 1
     let mut access = if FRAMES[top].has_stmts { seq_access(&ast.NODES[FRAMES[top].block].kids, FRAMES[top].idx, name) } else { Access.Untouched }
     if access != Access.Untouched {
         return access == Access.Read
     }
-    let mut f = FRAMES.len - 2
+    let mut f = FRAMES.length - 2
     while f >= 0 {
-        if FRAMES[f + 1].stop_live || !FRAMES[f].has_stmts || FRAMES[f].idx >= ast.NODES[FRAMES[f].block].kids.len {
+        if FRAMES[f + 1].stop_live || !FRAMES[f].has_stmts || FRAMES[f].idx >= ast.NODES[FRAMES[f].block].kids.length {
             return true
         }
         let statement = ast.NODES[FRAMES[f].block].kids[FRAMES[f].idx]
@@ -823,14 +823,14 @@ fn outer_live(binding: int) -> bool {
     return true
 }
 
-/** *NLL: end the loans of any binding of this block not read again from */
-/** *statement `at` on, along any path, before being overwritten. */
+// NLL: end the loans of any binding of this block not read again from
+// statement `at` on, along any path, before being overwritten.
 fn end_dead_borrows(stmts: &[]int, at: int, block_depth: int) {
-    let mut i = ACTIVE.len
+    let mut i = ACTIVE.length
     // Only locals and params qualify: stop at the globals.
     while i > N_GLOBALS {
         i = i - 1
-        if i >= ACTIVE.len {
+        if i >= ACTIVE.length {
             continue
         }
         let binding = ACTIVE[i]
@@ -850,27 +850,27 @@ fn end_dead_borrows(stmts: &[]int, at: int, block_depth: int) {
 
 // --- Globals, and which globals each fn may change --------------------------
 
-/** *Every module-level `let` of the session. */
+// Every module-level `let` of the session.
 let mut GLOBAL_DECLS: Map<int> = map.new(0)
 
 fn is_global_decl(decl: int) -> bool {
     return decl != ast.NONE && map.get_int(GLOBAL_DECLS, decl) != 0
 }
 
-/** *A global some fn may write: a reference into it may not be kept. */
+// A global some fn may write: a reference into it may not be kept.
 fn is_mutable_global(decl: int) -> bool {
     return decl != ast.NONE && ast.NODES[decl].op != 0
 }
 
-/** *An immutable global holding a string literal: static text, so a use of */
-/** *its value is the literal again and moves nothing. */
+// An immutable global holding a string literal: static text, so a use of
+// its value is the literal again and moves nothing.
 fn is_literal_global(decl: int) -> bool {
     return is_global_decl(decl) && ast.NODES[decl].op == 0 && ast.NODES[decl].b != ast.NONE &&
         ast.NODES[ast.NODES[decl].b].kind == Kind.String
 }
 
-/** *The global a place roots in (`ITEMS[i].kids`, `store.ITEMS[i]`), or */
-/** *`ast.NONE` for a local, a parameter, or anything through a reference. */
+// The global a place roots in (`ITEMS[i].kids`, `store.ITEMS[i]`), or
+// `ast.NONE` for a local, a parameter, or anything through a reference.
 fn global_of_place(start: int) -> int {
     let mut place = start
     while place != ast.NONE {
@@ -896,7 +896,7 @@ fn global_of_place(start: int) -> int {
     return ast.NONE
 }
 
-/** *The globals one fn may change, directly or through what it calls. */
+// The globals one fn may change, directly or through what it calls.
 struct GlobalWrites {
     fn_decl: int,
     globals: []int,
@@ -906,7 +906,7 @@ struct GlobalWrites {
 }
 
 let mut GLOBAL_WRITES: []GlobalWrites = []GlobalWrites {}
-/** *fn decl -> index into GLOBAL_WRITES, plus one (0 = none). */
+// fn decl -> index into GLOBAL_WRITES, plus one (0 = none).
 let mut WRITES_INDEX: Map<int> = map.new(0)
 
 fn writes_index_find(fn_decl: int) -> int {
@@ -917,7 +917,7 @@ fn writes_index_find(fn_decl: int) -> int {
 }
 
 fn writes_has_global(index: int, global: int) -> bool {
-    for i in 0..GLOBAL_WRITES[index].globals.len {
+    for i in 0..GLOBAL_WRITES[index].globals.length {
         if GLOBAL_WRITES[index].globals[i] == global {
             return true
         }
@@ -925,7 +925,7 @@ fn writes_has_global(index: int, global: int) -> bool {
     return false
 }
 
-/** *True if `global` was new to the fn's set. */
+// True if `global` was new to the fn's set.
 fn writes_add_global(index: int, global: int) -> bool {
     if global == ast.NONE || writes_has_global(index, global) {
         return false
@@ -940,7 +940,7 @@ fn writes_add_global(index: int, global: int) -> bool {
 }
 
 fn writes_add_callee(index: int, callee: int) {
-    for i in 0..GLOBAL_WRITES[index].callees.len {
+    for i in 0..GLOBAL_WRITES[index].callees.length {
         if GLOBAL_WRITES[index].callees[i] == callee {
             return
         }
@@ -948,7 +948,7 @@ fn writes_add_callee(index: int, callee: int) {
     push(GLOBAL_WRITES[index].callees, callee)
 }
 
-/** *A call the compiler expands itself: it runs no Loam code. */
+// A call the compiler expands itself: it runs no Loam code.
 fn is_builtin_call(call: int) -> bool {
     let marks = ast.INFO[call].marks
     let builtin_marks = ast.M_PRINTLN | ast.M_VEC_PUSH | ast.M_VEC_POP | ast.M_TAKE | ast.M_SIZEOF | ast.M_BOX_NEW | ast.M_PANIC | ast.M_VALUE_KEY
@@ -956,9 +956,9 @@ fn is_builtin_call(call: int) -> bool {
         ast.EXTRA[ast.ex(call)].fut != 0 || ast.EXTRA[ast.ex(call)].ch != 0 || (ast.EXTRA[ast.ex(call)].sig != 0 && ast.EXTRA[ast.ex(call)].sig != 3)
 }
 
-/** *What a call runs: `callee` its fn decl (or `ast.NONE`), `runs_unknown` */
-/** *when it may run any code (a fn value, a signal store, an unresolved */
-/** *callee). Neither: a builtin. */
+// What a call runs: `callee` its fn decl (or `ast.NONE`), `runs_unknown`
+// when it may run any code (a fn value, a signal store, an unresolved
+// callee). Neither: a builtin.
 struct CallTarget {
     callee: int,
     runs_unknown: bool,
@@ -982,7 +982,7 @@ fn call_callee(call: int) -> CallTarget {
     return CallTarget { callee: ast.NONE, runs_unknown: true }
 }
 
-/** *A value of this type may carry a fn a bodyless hook could call back. */
+// A value of this type may carry a fn a bodyless hook could call back.
 fn type_holds_fn(t: int, depth_left: int) -> bool {
     if t == types.NO_TYPE || depth_left == 0 {
         return false
@@ -995,7 +995,7 @@ fn type_holds_fn(t: int, depth_left: int) -> bool {
         return type_holds_fn(types.TYPES[t].elem, depth_left - 1)
     }
     if type_kind == TK.Struct {
-        for i in 0..types.TYPES[t].field_types.len {
+        for i in 0..types.TYPES[t].field_types.length {
             if type_holds_fn(types.TYPES[t].field_types[i], depth_left - 1) {
                 return true
             }
@@ -1004,9 +1004,9 @@ fn type_holds_fn(t: int, depth_left: int) -> bool {
     return false
 }
 
-/** *Each child of `parent`, read in place (no copy of the kids vec). */
+// Each child of `parent`, read in place (no copy of the kids vec).
 fn collect_writes_list(parent: int, index: int) {
-    for i in 0..ast.NODES[parent].kids.len {
+    for i in 0..ast.NODES[parent].kids.length {
         collect_writes(ast.NODES[parent].kids[i], index)
     }
 }
@@ -1087,19 +1087,19 @@ fn collect_writes(n: int, index: int) {
     }
 }
 
-/** *The signal store's byte arena (`sigcells.bytes`), or `ast.NONE` when the */
-/** *program has no signals. A `__sig_ref` result points into it. */
+// The signal store's byte arena (`sigcells.bytes`), or `ast.NONE` when the
+// program has no signals. A `__sig_ref` result points into it.
 let mut SIG_BYTES: int = -1
-/** *The signal store's cell table (`sigcells.cells`). */
+// The signal store's cell table (`sigcells.cells`).
 let mut SIG_CELLS: int = -1
-/** *fn decl -> 1 when it returns a reference into the signal store, 2 when */
-/** *not, 3 while being worked out (a recursive call answers no). */
+// fn decl -> 1 when it returns a reference into the signal store, 2 when
+// not, 3 while being worked out (a recursive call answers no).
 let mut RET_SIG: Map<int> = map.new(0)
 
 
-/** *`e` is a reference into the signal store: a `__sig_ref`, a call of a fn */
-/** *that returns one (`zeus.get` on a non-Copy cell), or either arm of an */
-/** *`if` that is one. */
+// `e` is a reference into the signal store: a `__sig_ref`, a call of a fn
+// that returns one (`zeus.get` on a non-Copy cell), or either arm of an
+// `if` that is one.
 fn sig_ref_expr(e: int) -> bool {
     if e == ast.NONE || SIG_BYTES == ast.NONE {
         return false
@@ -1121,7 +1121,7 @@ fn sig_ref_expr(e: int) -> bool {
     return false
 }
 
-/** *A place read through a signal-store reference (`get(s)[i]`, `get(s).f`). */
+// A place read through a signal-store reference (`get(s)[i]`, `get(s).f`).
 fn sig_place(place: int) -> bool {
     let mut p = place
     while p != ast.NONE {
@@ -1134,7 +1134,7 @@ fn sig_place(place: int) -> bool {
     return false
 }
 
-/** *A reference argument or binding value that points into the signal store. */
+// A reference argument or binding value that points into the signal store.
 fn sig_borrow_expr(e: int) -> bool {
     if e == ast.NONE {
         return false
@@ -1158,7 +1158,7 @@ fn fn_returns_sig_ref(fn_decl: int) -> bool {
     return yes
 }
 
-/** *Some `return` under `n` hands back a signal-store reference. */
+// Some `return` under `n` hands back a signal-store reference.
 fn returns_sig_ref_in(n: int) -> bool {
     if n == ast.NONE {
         return false
@@ -1168,7 +1168,7 @@ fn returns_sig_ref_in(n: int) -> bool {
         return sig_borrow_expr(ast.NODES[n].a)
     }
     if node_kind == Kind.Block || node_kind == Kind.Switch || node_kind == Kind.Case {
-        for i in 0..ast.NODES[n].kids.len {
+        for i in 0..ast.NODES[n].kids.length {
             if returns_sig_ref_in(ast.NODES[n].kids[i]) {
                 return true
             }
@@ -1181,13 +1181,13 @@ fn returns_sig_ref_in(n: int) -> bool {
     return false
 }
 
-/** *Remove the borrows with these ids. */
+// Remove the borrows with these ids.
 fn drop_borrow_ids(ids: &[]int) {
     let mut kept = []Borrow {}
     let all = take(BORROWS)
-    for i in 0..all.len {
+    for i in 0..all.length {
         let mut gone = false
-        for k in 0..ids.len {
+        for k in 0..ids.length {
             if all[i].id == ids[k] {
                 gone = true
             }
@@ -1199,8 +1199,8 @@ fn drop_borrow_ids(ids: &[]int) {
     BORROWS = kept
 }
 
-/** *A statement temp loan on the signal store, for a reference argument that */
-/** *points into it: the call must not grow the store under it. */
+// A statement temp loan on the signal store, for a reference argument that
+// points into it: the call must not grow the store under it.
 fn push_sig_temp() {
     push(BORROWS, Borrow {
         id: new_borrow_id(),
@@ -1214,7 +1214,7 @@ fn push_sig_temp() {
     })
 }
 
-/** *Every fn's direct writes, then its callees' until nothing changes. */
+// Every fn's direct writes, then its callees' until nothing changes.
 fn global_writes_build() {
     GLOBAL_DECLS = map.new(0)
     GLOBAL_WRITES = []GlobalWrites {}
@@ -1222,12 +1222,12 @@ fn global_writes_build() {
     SIG_BYTES = ast.NONE
     SIG_CELLS = ast.NONE
     RET_SIG = map.new(0)
-    for g in 0..typecheck.GVARS.len {
+    for g in 0..typecheck.GVARS.length {
         let var = typecheck.GVARS[g].var
         if var != ast.NONE {
             map.put_int(&mut GLOBAL_DECLS, var, 1)
             let m = typecheck.GVARS[g].mod
-            if m >= 0 && m < typecheck.MODS.len && typecheck.MODS[m].name == "sigcells" {
+            if m >= 0 && m < typecheck.MODS.length && typecheck.MODS[m].name == "sigcells" {
                 if ast.INFO[var].name == "bytes" {
                     SIG_BYTES = var
                 } else if ast.INFO[var].name == "cells" {
@@ -1236,26 +1236,26 @@ fn global_writes_build() {
             }
         }
     }
-    for m in 0..typecheck.MODS.len {
+    for m in 0..typecheck.MODS.length {
         let root = typecheck.MODS[m].root
         if root == ast.NONE {
             continue
         }
         let decls = typecheck.decls_of(root)
-        for i in 0..decls.len {
+        for i in 0..decls.length {
             let fn_decl = decls[i]
             if ast.NODES[fn_decl].kind != Kind.Fn || writes_index_find(fn_decl) >= 0 {
                 continue
             }
             push(GLOBAL_WRITES, GlobalWrites { fn_decl: fn_decl, globals: []int {}, callees: []int {}, writes_any: false })
-            let index = GLOBAL_WRITES.len - 1
+            let index = GLOBAL_WRITES.length - 1
             if ast.NODES[fn_decl].b != ast.NONE && (ast.INFO[fn_decl].marks & ast.M_INTRINSIC) == 0 {
                 collect_writes(fn_decl, index)
             } else {
                 // A bodyless hook runs no Loam code, unless handed a fn.
                 let fn_type = ast.NODES[fn_decl].ty
                 if fn_type != types.NO_TYPE {
-                    for k in 0..types.TYPES[fn_type].params.len {
+                    for k in 0..types.TYPES[fn_type].params.length {
                         if type_holds_fn(types.TYPES[fn_type].params[k], 6) {
                             GLOBAL_WRITES[index].writes_any = true
                         }
@@ -1268,12 +1268,12 @@ fn global_writes_build() {
     let mut changed = true
     while changed {
         changed = false
-        for i in 0..GLOBAL_WRITES.len {
+        for i in 0..GLOBAL_WRITES.length {
             if GLOBAL_WRITES[i].writes_any {
                 continue
             }
             let mut c = 0
-            while c < GLOBAL_WRITES[i].callees.len && !GLOBAL_WRITES[i].writes_any {
+            while c < GLOBAL_WRITES[i].callees.length && !GLOBAL_WRITES[i].writes_any {
                 let callee_index = writes_index_find(GLOBAL_WRITES[i].callees[c])
                 if callee_index < 0 {
                     GLOBAL_WRITES[i].writes_any = true
@@ -1285,7 +1285,7 @@ fn global_writes_build() {
                     changed = true
                     break
                 }
-                for g in 0..GLOBAL_WRITES[callee_index].globals.len {
+                for g in 0..GLOBAL_WRITES[callee_index].globals.length {
                     if writes_add_global(i, GLOBAL_WRITES[callee_index].globals[g]) {
                         changed = true
                     }
@@ -1296,10 +1296,10 @@ fn global_writes_build() {
     }
 }
 
-/** *A call while a borrow of a global is live must not be able to change it. */
+// A call while a borrow of a global is live must not be able to change it.
 fn check_call_keeps_borrowed_globals(call: int) -> bool {
     let mut any_global = false
-    for i in 0..BORROWS.len {
+    for i in 0..BORROWS.length {
         if is_mutable_global(BORROWS[i].global_decl) {
             any_global = true
         }
@@ -1319,7 +1319,7 @@ fn check_call_keeps_borrowed_globals(call: int) -> bool {
     if !runs_unknown && writes < 0 {
         return false
     }
-    let mut i = BORROWS.len
+    let mut i = BORROWS.length
     while i > 0 {
         i = i - 1
         let global = BORROWS[i].global_decl
@@ -1331,7 +1331,7 @@ fn check_call_keeps_borrowed_globals(call: int) -> bool {
         }
         let callee_name = if target.callee != ast.NONE && ast.INFO[target.callee].has_name { &ast.INFO[target.callee].name } else { &"a fn value" }
         if global == SIG_BYTES {
-            report(ast.INFO[call].loc, "cannot call '{{callee_name}}' while a signal's value is borrowed (`let xs = s.get()`): the call may create, write or free signals and move it. Read in place instead (`s.get()[i]`, `s.get().len`)")
+            report(ast.INFO[call].loc, "cannot call '{{callee_name}}' while a signal's value is borrowed (`let xs = s.get()`): the call may create, write or free signals and move it. Read in place instead (`s.get()[i]`, `s.get().length`)")
             return true
         }
         report(ast.INFO[call].loc, "cannot call '{{callee_name}}' while '{{PATHS[BORROWS[i].path]}}' is borrowed: the call may change the global '{{ast.INFO[global].name}}' and move what the borrow points into")
@@ -1340,8 +1340,8 @@ fn check_call_keeps_borrowed_globals(call: int) -> bool {
     return false
 }
 
-/** *A borrow whose place goes through an index is taken after the other */
-/** *arguments (the IR lowers it last too). */
+// A borrow whose place goes through an index is taken after the other
+// arguments (the IR lowers it last too).
 fn addr_through_index(arg: int) -> bool {
     if arg == ast.NONE || ast.NODES[arg].kind != Kind.Addr {
         return false
@@ -1392,7 +1392,7 @@ fn set_if_root(n: int, r: Root) {
         return
     }
     push(IF_ROOT_VALUES, r)
-    map.put_int(&mut IF_ROOTS, n, IF_ROOT_VALUES.len)
+    map.put_int(&mut IF_ROOTS, n, IF_ROOT_VALUES.length)
 }
 
 fn get_if_root(n: int) -> Root {
@@ -1400,16 +1400,16 @@ fn get_if_root(n: int) -> Root {
     return if slot > 0 { IF_ROOT_VALUES[slot - 1] } else { no_root() }
 }
 
-/** *The value expression an `if` arm ends in, or `ast.NONE`. */
+// The value expression an `if` arm ends in, or `ast.NONE`.
 fn arm_tail(block: int) -> int {
-    if block == ast.NONE || ast.NODES[block].kind != Kind.Block || ast.NODES[block].kids.len == 0 {
+    if block == ast.NONE || ast.NODES[block].kind != Kind.Block || ast.NODES[block].kids.length == 0 {
         return ast.NONE
     }
-    let last = ast.NODES[block].kids[ast.NODES[block].kids.len - 1]
+    let last = ast.NODES[block].kids[ast.NODES[block].kids.length - 1]
     return if last != ast.NONE && ast.NODES[last].kind == Kind.ExprStmt { ast.NODES[last].a } else { ast.NONE }
 }
 
-/** *Where place `n` lives. */
+// Where place `n` lives.
 fn place_root(n: int) -> Root {
     if n == ast.NONE {
         return no_root()
@@ -1448,7 +1448,7 @@ fn place_root(n: int) -> Root {
     return Root { depth: DEPTH, name_kind: RootName.Temporary, binding: -1 }
 }
 
-/** *What an expression of reference type points into. */
+// What an expression of reference type points into.
 fn ref_root(e: int) -> Root {
     if e == ast.NONE {
         return no_root()
@@ -1466,7 +1466,7 @@ fn ref_root(e: int) -> Root {
     }
     if node_kind == Kind.Call {
         let mut r = no_root()
-        for i in 0..ast.NODES[e].kids.len {
+        for i in 0..ast.NODES[e].kids.length {
             let arg = ast.NODES[e].kids[i]
             if arg != ast.NONE && is_ref_ty(ast.NODES[arg].ty) {
                 r = deeper(r, ref_root(arg))
@@ -1480,7 +1480,7 @@ fn ref_root(e: int) -> Root {
     return no_root()
 }
 
-/** *A reference that may point into a global. */
+// A reference that may point into a global.
 fn refers_into_global(e: int) -> bool {
     if e == ast.NONE {
         return false
@@ -1507,7 +1507,7 @@ fn refers_into_global(e: int) -> bool {
         if holder < 0 {
             return false
         }
-        for i in 0..BORROWS.len {
+        for i in 0..BORROWS.length {
             if BORROWS[i].stored && BORROWS[i].owner == holder && is_mutable_global(BORROWS[i].global_decl) {
                 return true
             }
@@ -1515,7 +1515,7 @@ fn refers_into_global(e: int) -> bool {
         return false
     }
     if node_kind == Kind.Call {
-        for i in 0..ast.NODES[e].kids.len {
+        for i in 0..ast.NODES[e].kids.length {
             let arg = ast.NODES[e].kids[i]
             if arg != ast.NONE && is_ref_ty(ast.NODES[arg].ty) && refers_into_global(arg) {
                 return true
@@ -1536,7 +1536,7 @@ fn set_ref(binding: int, r: Root) {
     BINDINGS[binding].dangling = false
 }
 
-/** *Reading a reference whose target's scope has ended. */
+// Reading a reference whose target's scope has ended.
 fn check_dangling(binding: int, loc: Loc) -> bool {
     if binding < 0 || !BINDINGS[binding].dangling {
         return false
@@ -1562,9 +1562,9 @@ struct Loan {
     global_decl: int,
 }
 
-/** *The unkept temp borrow of `path` made by this statement (its id), or -1. */
+// The unkept temp borrow of `path` made by this statement (its id), or -1.
 fn find_temp(path: &string) -> int {
-    let mut i = BORROWS.len
+    let mut i = BORROWS.length
     while i > 0 {
         i = i - 1
         if !BORROWS[i].stored && PATHS[BORROWS[i].path] == path {
@@ -1575,7 +1575,7 @@ fn find_temp(path: &string) -> int {
 }
 
 fn borrow_index(id: int) -> int {
-    for i in 0..BORROWS.len {
+    for i in 0..BORROWS.length {
         if BORROWS[i].id == id {
             return i
         }
@@ -1583,7 +1583,7 @@ fn borrow_index(id: int) -> int {
     return -1
 }
 
-/** *The loans a reference made from `e` must hold. True if an error. */
+// The loans a reference made from `e` must hold. True if an error.
 fn gather_loans(e: int, result_mut: bool, loans: &mut []Loan, loc: Loc) -> bool {
     return gather_loans_ex(e, result_mut, loans, loc, true)
 }
@@ -1595,7 +1595,7 @@ fn gather_loans_ex(e: int, result_mut: bool, loans: &mut []Loan, loc: Loc, rebor
     let node_kind = ast.NODES[e].kind
     if node_kind == Kind.Addr {
         let path = path_of(ast.NODES[e].a)
-        if path.len == 0 {
+        if path.length == 0 {
             if sig_place(ast.NODES[e].a) {
                 push(loans, Loan { temp: -1, path: SIG_PATH, is_mut: false, target: -1, global_decl: SIG_BYTES })
             }
@@ -1613,7 +1613,7 @@ fn gather_loans_ex(e: int, result_mut: bool, loans: &mut []Loan, loc: Loc, rebor
         if holder < 0 || BINDINGS[holder].kind == BindKind.Global || !is_ref_ty(ast.NODES[e].ty) {
             return false
         }
-        let mut i = BORROWS.len
+        let mut i = BORROWS.length
         while i > 0 {
             i = i - 1
             if !BORROWS[i].stored || BORROWS[i].owner != holder {
@@ -1646,7 +1646,7 @@ fn gather_loans_ex(e: int, result_mut: bool, loans: &mut []Loan, loc: Loc, rebor
         if sig_ref_expr(e) {
             push(loans, Loan { temp: -1, path: SIG_PATH, is_mut: false, target: -1, global_decl: SIG_BYTES })
         }
-        for i in 0..ast.NODES[e].kids.len {
+        for i in 0..ast.NODES[e].kids.length {
             let arg = ast.NODES[e].kids[i]
             if arg != ast.NONE && is_ref_ty(ast.NODES[arg].ty) && gather_loans_ex(arg, result_mut, loans, loc, reborrow) {
                 return true
@@ -1663,12 +1663,12 @@ fn gather_loans_ex(e: int, result_mut: bool, loans: &mut []Loan, loc: Loc, rebor
     return false
 }
 
-/** *Hand `loans` to `binding`. `replace`: drop the loans it held before. */
+// Hand `loans` to `binding`. `replace`: drop the loans it held before.
 fn attach_loans(binding: int, loans: []Loan, replace: bool) {
     if replace {
         release_owned(binding)
     }
-    for i in 0..loans.len {
+    for i in 0..loans.length {
         let loan = loans[i]
         if loan.temp >= 0 {
             let at = borrow_index(loan.temp)
@@ -1707,26 +1707,26 @@ struct BindingSnap {
     moved: []int,
 }
 
-/** *A snapshot: `len` binding states from `start` in `SNAP_POOL`. Snapshots */
-/** *nest as the statements that take them do, so they share one stack: a */
-/** *statement frees back to its first snapshot when it is done (`snap_free`), */
-/** *which can only drop snapshots taken after it. A vec per snapshot grew */
-/** *from empty at every branch. The pool is emptied per fn. */
+// A snapshot: `len` binding states from `start` in `SNAP_POOL`. Snapshots
+// nest as the statements that take them do, so they share one stack: a
+// statement frees back to its first snapshot when it is done (`snap_free`),
+// which can only drop snapshots taken after it. A vec per snapshot grew
+// from empty at every branch. The pool is emptied per fn.
 struct Snap {
     start: int,
-    len: int,
+    length: int,
 }
 
 let mut SNAP_POOL: []BindingSnap = []BindingSnap {}
-/** *The pool's top: slots at and above it are free for reuse (overwritten */
-/** *in place, so freeing is one store, not a `pop` per entry). */
+// The pool's top: slots at and above it are free for reuse (overwritten
+// in place, so freeing is one store, not a `pop` per entry).
 let mut SNAP_TOP: int = 0
 
-/** *A copy of a moved-paths set: snapshots restore the set, so they hold
- * their own copy. */
+// A copy of a moved-paths set: snapshots restore the set, so they hold
+ // their own copy.
 fn copy_ids(v: &[]int) -> []int {
     let mut out = []int {}
-    for i in 0..v.len {
+    for i in 0..v.length {
         push(out, v[i])
     }
     return out
@@ -1734,7 +1734,7 @@ fn copy_ids(v: &[]int) -> []int {
 
 fn snapshot() -> Snap {
     let start = SNAP_TOP
-    let mut i = ACTIVE.len
+    let mut i = ACTIVE.length
     // Locals only, innermost first: the globals never change (`N_GLOBALS`).
     while i > N_GLOBALS {
         i = i - 1
@@ -1750,23 +1750,23 @@ fn snapshot() -> Snap {
             dangling: BINDINGS[binding].dangling,
             moved: copy_ids(&BINDINGS[binding].moved_paths),
         }
-        if SNAP_TOP < SNAP_POOL.len {
+        if SNAP_TOP < SNAP_POOL.length {
             SNAP_POOL[SNAP_TOP] = state
         } else {
             push(SNAP_POOL, state)
         }
         SNAP_TOP += 1
     }
-    return Snap { start: start, len: SNAP_TOP - start }
+    return Snap { start: start, length: SNAP_TOP - start }
 }
 
-/** *Drop `first` and every snapshot taken after it. */
+// Drop `first` and every snapshot taken after it.
 fn snap_free(first: Snap) {
     SNAP_TOP = first.start
 }
 
 fn restore(snaps: Snap) {
-    for i in snaps.start..snaps.start + snaps.len {
+    for i in snaps.start..snaps.start + snaps.length {
         let snap = &SNAP_POOL[i]
         BINDINGS[snap.binding].own = snap.own
         BINDINGS[snap.binding].shared = snap.shared
@@ -1781,9 +1781,9 @@ fn restore(snaps: Snap) {
     }
 }
 
-/** *A reference may point at what it pointed at on either path. */
+// A reference may point at what it pointed at on either path.
 fn join_refs(snaps: Snap) {
-    for i in snaps.start..snaps.start + snaps.len {
+    for i in snaps.start..snaps.start + snaps.length {
         let snap = &SNAP_POOL[i]
         if snap.ref_depth > BINDINGS[snap.binding].ref_depth {
             BINDINGS[snap.binding].ref_depth = snap.ref_depth
@@ -1796,15 +1796,15 @@ fn join_refs(snaps: Snap) {
     }
 }
 
-/** *Moved on either path is moved after the join: whole bindings and path
- * moves from the snapshot's arm, merged into the current arm's state. */
+// Moved on either path is moved after the join: whole bindings and path
+ // moves from the snapshot's arm, merged into the current arm's state.
 fn join_moved(snaps: Snap) {
-    for i in snaps.start..snaps.start + snaps.len {
+    for i in snaps.start..snaps.start + snaps.length {
         if SNAP_POOL[i].own == Own.Moved {
             BINDINGS[SNAP_POOL[i].binding].own = Own.Moved
         }
         let b = SNAP_POOL[i].binding
-        for j in 0..SNAP_POOL[i].moved.len {
+        for j in 0..SNAP_POOL[i].moved.length {
             // Merge through the dedup check so the join holds each moved
             // path once.
             let id = SNAP_POOL[i].moved[j]
@@ -1815,7 +1815,7 @@ fn join_moved(snaps: Snap) {
     }
 }
 
-/** *False only if `n` always leaves its block. */
+// False only if `n` always leaves its block.
 fn stmt_continues(n: int) -> bool {
     if n == ast.NONE {
         return true
@@ -1825,7 +1825,7 @@ fn stmt_continues(n: int) -> bool {
         return false
     }
     if node_kind == Kind.Block {
-        for i in 0..ast.NODES[n].kids.len {
+        for i in 0..ast.NODES[n].kids.length {
             if !stmt_continues(ast.NODES[n].kids[i]) {
                 return false
             }
@@ -1838,15 +1838,15 @@ fn stmt_continues(n: int) -> bool {
     return true
 }
 
-/** *Running case `case_node` can reach the next case. */
+// Running case `case_node` can reach the next case.
 fn case_falls_through(case_node: int) -> bool {
     return case_node == ast.NONE || ast.NODES[case_node].kind != Kind.Case || stmt_continues(ast.NODES[case_node].a)
 }
 
 // --- The checker -------------------------------------------------------------------
 
-/** *One arm of an `if` expression: its statements, then its value, folded */
-/** *into `acc` while the arm's bindings are live. */
+// One arm of an `if` expression: its statements, then its value, folded
+// into `acc` while the arm's bindings are live.
 fn check_value_arm(block: int, as_move: bool, acc: &mut Root) -> bool {
     if block == ast.NONE {
         return false
@@ -1859,16 +1859,16 @@ fn check_value_arm(block: int, as_move: bool, acc: &mut Root) -> bool {
     let mut failed = false
     push_frame(block, true, DEPTH, true)
     let mut i = 0
-    while i < ast.NODES[block].kids.len && !failed {
-        FRAMES[FRAMES.len - 1].idx = i
+    while i < ast.NODES[block].kids.length && !failed {
+        FRAMES[FRAMES.length - 1].idx = i
         end_dead_borrows(&ast.NODES[block].kids, i, DEPTH)
         let st = ast.NODES[block].kids[i]
-        if i + 1 == ast.NODES[block].kids.len && st != ast.NONE && ast.NODES[st].kind == Kind.ExprStmt {
+        if i + 1 == ast.NODES[block].kids.length && st != ast.NONE && ast.NODES[st].kind == Kind.ExprStmt {
             let value = ast.NODES[st].a
             let before = head_id()
             failed = check_expr(value, as_move)
             // Borrows the value makes belong to the enclosing statement.
-            let mut k = BORROWS.len
+            let mut k = BORROWS.length
             while k > 0 {
                 k = k - 1
                 if BORROWS[k].id == before {
@@ -1898,10 +1898,10 @@ fn not_copy(t: int) -> bool {
 }
 
 fn is_copy_memo(t: int) -> bool {
-    if LINEAR_PARAMS.len > 0 {
+    if LINEAR_PARAMS.length > 0 {
         return types.is_copy_except(t, &LINEAR_PARAMS)
     }
-    while COPY_MEMO.len < types.TYPES.len {
+    while COPY_MEMO.length < types.TYPES.length {
         push(COPY_MEMO, 0)
     }
     if COPY_MEMO[t] == 0 {
@@ -1910,13 +1910,13 @@ fn is_copy_memo(t: int) -> bool {
     return COPY_MEMO[t] == 1
 }
 
-/** *Mark `n` as a use that moves its value out. */
+// Mark `n` as a use that moves its value out.
 fn mark_moved(n: int) {
-    let bit = if LINEAR_PARAMS.len > 0 { ASTF_MOVED_LINEAR } else { ASTF_MOVED }
+    let bit = if LINEAR_PARAMS.length > 0 { ASTF_MOVED_LINEAR } else { ASTF_MOVED }
     ast.NODES[n].flags = ast.NODES[n].flags | bit
 }
 
-/** *Walk an expression. `as_move` if this use consumes a non-Copy value. */
+// Walk an expression. `as_move` if this use consumes a non-Copy value.
 fn check_expr(n: int, as_move: bool) -> bool {
     if n == ast.NONE {
         return false
@@ -1970,7 +1970,7 @@ fn check_expr(n: int, as_move: bool) -> bool {
             return false
         case Kind.Addr:
             let path = path_of(ast.NODES[n].a)
-            if path.len > 0 {
+            if path.length > 0 {
                 let root_binding = find_path_b(path)
                 // Borrowing a `#[must_check]` value to inspect it reads it.
                 if root_binding >= 0 && BINDINGS[root_binding].must_check {
@@ -1985,7 +1985,7 @@ fn check_expr(n: int, as_move: bool) -> bool {
                 let before = head_id()
                 let failed = take_borrow_path(path, ast.NODES[n].op != 0, ast.INFO[n].loc)
                 if !failed && head_id() != before {
-                    BORROWS[BORROWS.len - 1].global_decl = global_of_place(ast.NODES[n].a)
+                    BORROWS[BORROWS.length - 1].global_decl = global_of_place(ast.NODES[n].a)
                 }
                 return failed
             }
@@ -2006,7 +2006,7 @@ fn check_expr(n: int, as_move: bool) -> bool {
             // Checked as a whole place: reading p.b stays legal while p.a is
             // mutably borrowed.
             let path = path_of(n)
-            if path.len == 0 {
+            if path.length == 0 {
                 // A field of a call result or another temporary. Through a
                 // reference (`s.get().items`), its owner still frees it.
                 if check_expr(ast.NODES[n].a, false) {
@@ -2104,14 +2104,14 @@ fn check_expr(n: int, as_move: bool) -> bool {
                 return true
             }
             let written = path_of(ast.NODES[n].a)
-            return check_capture_write(ast.NODES[n].a) || (written.len > 0 && check_write_path(written, ast.INFO[n].loc))
+            return check_capture_write(ast.NODES[n].a) || (written.length > 0 && check_write_path(written, ast.INFO[n].loc))
         case Kind.Closure:
             return check_closure(n)
         case Kind.Call:
             return check_call(n)
         case Kind.StructLit, Kind.ArrayLit, Kind.Tuple:
             // A value that is not Copy moves into the literal that holds it.
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 let init = ast.NODES[n].kids[i]
                 let consumes = init != ast.NONE && not_copy(ast.NODES[init].ty)
                 if check_expr(init, consumes) {
@@ -2124,12 +2124,12 @@ fn check_expr(n: int, as_move: bool) -> bool {
     }
 }
 
-/** *The innermost closure being checked is a lifted expression. */
+// The innermost closure being checked is a lifted expression.
 let mut IN_LIFT: bool = false
 
-/** *A lifted expression is a read and may run again: text it takes by value out */
-/** *of a place it does not own (a capture, a global, an element, a field behind */
-/** *a reference) is a copy. `true` when `n` is such a read. */
+// A lifted expression is a read and may run again: text it takes by value out
+// of a place it does not own (a capture, a global, an element, a field behind
+// a reference) is a copy. `true` when `n` is such a read.
 fn lift_copy_read(n: int) -> bool {
     if !IN_LIFT || !types.owns_only_text(ast.NODES[n].ty) {
         return false
@@ -2138,14 +2138,14 @@ fn lift_copy_read(n: int) -> bool {
     return true
 }
 
-/** *Move the non-Copy value in place `n` (a field, `*box`) out of its owner. */
-/** *Only a value this fn owns whole may lose a part: not what a reference */
-/** *points at, an element of a container, a global, or a capture. The part */
-/** *is then gone until a store fills it again. `true` on error. */
+// Move the non-Copy value in place `n` (a field, `*box`) out of its owner.
+// Only a value this fn owns whole may lose a part: not what a reference
+// points at, an element of a container, a global, or a capture. The part
+// is then gone until a store fills it again. `true` on error.
 fn move_out_of_place(n: int) -> bool {
     let loc = ast.INFO[n].loc
     let path = path_of(n)
-    let named = if path.len > 0 { "'{{path}}'" } else { "a field" }
+    let named = if path.length > 0 { "'{{path}}'" } else { "a field" }
     let mut at = n
     while at != ast.NONE && is_projection(ast.NODES[at].kind) {
         if ast.NODES[at].kind == Kind.Index {
@@ -2166,7 +2166,7 @@ fn move_out_of_place(n: int) -> bool {
         }
         at = base
     }
-    if path.len > 0 {
+    if path.length > 0 {
         let binding = find_path_b(path)
         let global = global_of_place(n)
         if is_literal_global(global) || (global != ast.NONE && lift_copy_read(n)) {
@@ -2199,12 +2199,12 @@ fn is_projection(node_kind: int) -> bool {
     return node_kind == Kind.Field || node_kind == Kind.Index || node_kind == Kind.Deref
 }
 
-/** *A capture of one field, `p.f` (typecheck narrowed it): `p` and that path */
-/** *must not be moved, and a non-Copy field moves into the env, leaving the */
-/** *rest of `p` usable. `true` on error. */
+// A capture of one field, `p.f` (typecheck narrowed it): `p` and that path
+// must not be moved, and a non-Copy field moves into the env, leaving the
+// rest of `p` usable. `true` on error.
 fn check_field_capture(n: int, path: &string, i: int) -> bool {
     let root = root_of_path(path)
-    if root.len == path.len {
+    if root.length == path.length {
         return false
     }
     let binding = find_b(root)
@@ -2212,7 +2212,7 @@ fn check_field_capture(n: int, path: &string, i: int) -> bool {
         return false
     }
     let loc = ast.INFO[n].loc
-    let field_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
+    let field_type = if i < ast.EXTRA[ast.ex(n)].cap_types.length { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
     let copied = captures_copy(n, field_type)
     if !copied && BINDINGS[binding].kind == BindKind.Capture && field_type != types.NO_TYPE && not_copy(field_type) {
         capture_move_error(loc, path)
@@ -2225,7 +2225,7 @@ fn check_field_capture(n: int, path: &string, i: int) -> bool {
     if check_moved_path(binding, path, loc) {
         return true
     }
-    let capture_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
+    let capture_type = if i < ast.EXTRA[ast.ex(n)].cap_types.length { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
     if copied || capture_type == types.NO_TYPE || is_copy_memo(capture_type) {
         return check_use_path(path, loc)
     }
@@ -2237,14 +2237,14 @@ fn check_field_capture(n: int, path: &string, i: int) -> bool {
     return false
 }
 
-/** *A lifted expression's thunk copies the text it captures. */
+// A lifted expression's thunk copies the text it captures.
 fn captures_copy(clos: int, t: int) -> bool {
     return (ast.NODES[clos].flags & typecheck.ASTF_LIFT) != 0 && types.owns_only_text(t)
 }
 
 fn check_closure(n: int) -> bool {
     let captures = &ast.EXTRA[ast.ex(n)].caps
-    for i in 0..captures.len {
+    for i in 0..captures.length {
         let source = find_b(captures[i])
         if source < 0 && check_field_capture(n, captures[i], i) {
             return true
@@ -2261,7 +2261,7 @@ fn check_closure(n: int) -> bool {
         }
         // A non-Copy capture is moved into the closure env. A global fn stays
         // where it is: the closure calls it, or a store moves into it.
-        let capture_type = if i < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
+        let capture_type = if i < ast.EXTRA[ast.ex(n)].cap_types.length { ast.EXTRA[ast.ex(n)].cap_types[i] } else { types.NO_TYPE }
         if source >= 0 && !BINDINGS[source].is_copy && BINDINGS[source].kind == BindKind.Global &&
             types.kind_of(capture_type) == TK.Proc {
             report(ast.INFO[n].loc, "cannot move '{{captures[i]}}' into a closure")
@@ -2290,14 +2290,14 @@ fn check_closure(n: int) -> bool {
     DEPTH = DEPTH + 1
     let fn_type = ast.NODES[n].ty
     let params = &ast.NODES[n].kids
-    for k in 0..params.len {
-        let param_type = if fn_type != types.NO_TYPE && k < types.TYPES[fn_type].params.len { types.TYPES[fn_type].params[k] } else { types.NO_TYPE }
+    for k in 0..params.length {
+        let param_type = if fn_type != types.NO_TYPE && k < types.TYPES[fn_type].params.length { types.TYPES[fn_type].params[k] } else { types.NO_TYPE }
         let param = push_b(params[k], param_type)
         BINDINGS[param].kind = BindKind.Param
     }
     // The body reads its captures, not the outer bindings.
-    for k in 0..captures.len {
-        let capture_type = if k < ast.EXTRA[ast.ex(n)].cap_types.len { ast.EXTRA[ast.ex(n)].cap_types[k] } else { types.NO_TYPE }
+    for k in 0..captures.length {
+        let capture_type = if k < ast.EXTRA[ast.ex(n)].cap_types.length { ast.EXTRA[ast.ex(n)].cap_types[k] } else { types.NO_TYPE }
         let capture = push_b(n, capture_type)
         BINDINGS[capture].name_capture = k
         BINDINGS[capture].kind = BindKind.Capture
@@ -2314,16 +2314,16 @@ fn check_closure(n: int) -> bool {
     return failed
 }
 
-/** *`string_from_bytes`: takes a local's buffer, and reads any other place. */
+// `string_from_bytes`: takes a local's buffer, and reads any other place.
 fn consumes_bytes(call: int) -> bool {
     let x = ast.ex(call)
     return ast.EXTRA[x].has_cbuiltin &&
         (ast.EXTRA[x].cbuiltin == "loam_string_from_u8" || ast.EXTRA[x].cbuiltin == "loam_string_from_bytes")
 }
 
-/** *Check the argument of `string_from_bytes`: a local list is moved into the */
-/** *string, so a later use is an error. A global, a field or an index is read */
-/** *(the runtime copies its bytes). `true` on error. */
+// Check the argument of `string_from_bytes`: a local list is moved into the
+// string, so a later use is an error. A global, a field or an index is read
+// (the runtime copies its bytes). `true` on error.
 fn consume_bytes_arg(arg: int) -> bool {
     if check_expr(arg, false) {
         return true
@@ -2352,7 +2352,7 @@ fn check_call(n: int) -> bool {
     // Two phases: every other argument first, then the `&mut place` ones and
     // the borrows through an index.
     for phase in 0..2 {
-        for i in 0..ast.NODES[n].kids.len {
+        for i in 0..ast.NODES[n].kids.length {
             let arg = ast.NODES[n].kids[i]
             let late = arg != ast.NONE && ast.NODES[arg].kind == Kind.Addr && (ast.NODES[arg].op != 0 || addr_through_index(arg))
             if (if late { 1 } else { 0 }) != phase {
@@ -2382,11 +2382,11 @@ fn check_call(n: int) -> bool {
         }
     }
     let mut sig_temps = []int {}
-    for i in 0..ast.NODES[n].kids.len {
+    for i in 0..ast.NODES[n].kids.length {
         let arg = ast.NODES[n].kids[i]
         if arg != ast.NONE && is_ref_ty(ast.NODES[arg].ty) && sig_borrow_expr(arg) {
             push_sig_temp()
-            push(sig_temps, BORROWS[BORROWS.len - 1].id)
+            push(sig_temps, BORROWS[BORROWS.length - 1].id)
         }
     }
     if check_call_keeps_borrowed_globals(n) {
@@ -2394,7 +2394,7 @@ fn check_call(n: int) -> bool {
     }
     // A result that is no reference holds nothing of the store: the loans
     // end with the call (`s.set(add(s.peek(), x))`).
-    if sig_temps.len > 0 && !is_ref_ty(ast.NODES[n].ty) {
+    if sig_temps.length > 0 && !is_ref_ty(ast.NODES[n].ty) {
         drop_borrow_ids(&sig_temps)
     }
     // A `&mut` reference handed on is reborrowed mutably at the call.
@@ -2404,9 +2404,9 @@ fn check_call(n: int) -> bool {
         callee_type = types.NO_TYPE
     }
     let before_reborrows = head_id()
-    for i in 0..ast.NODES[n].kids.len {
+    for i in 0..ast.NODES[n].kids.length {
         let arg = ast.NODES[n].kids[i]
-        let param_type = if callee_type != types.NO_TYPE && i < types.TYPES[callee_type].params.len { types.TYPES[callee_type].params[i] } else { types.NO_TYPE }
+        let param_type = if callee_type != types.NO_TYPE && i < types.TYPES[callee_type].params.length { types.TYPES[callee_type].params[i] } else { types.NO_TYPE }
         if param_type != types.NO_TYPE && !ref_is_mut(param_type) {
             continue
         }
@@ -2416,7 +2416,7 @@ fn check_call(n: int) -> bool {
         }
     }
     // They last for the call only.
-    while BORROWS.len > 0 && head_id() != before_reborrows {
+    while BORROWS.length > 0 && head_id() != before_reborrows {
         pop(BORROWS)
     }
     // A callee that names a fn declaration reads no binding of that name.
@@ -2427,7 +2427,7 @@ fn check_call(n: int) -> bool {
     }
     // `aim(&mut p, &v)` with `p` a reference: the callee may store any of its
     // other reference arguments in `p`.
-    for i in 0..ast.NODES[n].kids.len {
+    for i in 0..ast.NODES[n].kids.length {
         let arg = ast.NODES[n].kids[i]
         if arg == ast.NONE || ast.NODES[arg].kind != Kind.Addr || ast.NODES[arg].op == 0 {
             continue
@@ -2442,7 +2442,7 @@ fn check_call(n: int) -> bool {
         }
         let mut r = Root { depth: BINDINGS[holder].ref_depth, name_kind: BINDINGS[holder].ref_root_kind, binding: BINDINGS[holder].ref_root }
         let mut loans = []Loan {}
-        for k in 0..ast.NODES[n].kids.len {
+        for k in 0..ast.NODES[n].kids.length {
             let other = ast.NODES[n].kids[k]
             if k == i || other == ast.NONE || !is_ref_ty(ast.NODES[other].ty) {
                 continue
@@ -2461,7 +2461,7 @@ fn check_call(n: int) -> bool {
     // keeps them (the binding it lands in takes them as loans).
     if !is_ref_ty(ast.NODES[n].ty) {
         let mut segment_end = -1
-        let mut k = BORROWS.len
+        let mut k = BORROWS.length
         while k > 0 {
             k = k - 1
             if BORROWS[k].id == call_mark {
@@ -2470,7 +2470,7 @@ fn check_call(n: int) -> bool {
             }
         }
         let mut kept = []Borrow {}
-        for j in 0..BORROWS.len {
+        for j in 0..BORROWS.length {
             if j > segment_end && !BORROWS[j].stored {
                 continue
             }
@@ -2530,8 +2530,8 @@ fn check_stmt(n: int) -> bool {
             DEPTH = DEPTH + 1
             // Read in place: checking a statement may grow `NODES`.
             push_frame(n, true, DEPTH, false)
-            for i in 0..ast.NODES[n].kids.len {
-                FRAMES[FRAMES.len - 1].idx = i
+            for i in 0..ast.NODES[n].kids.length {
+                FRAMES[FRAMES.length - 1].idx = i
                 end_dead_borrows(&ast.NODES[n].kids, i, DEPTH)
                 if check_stmt(ast.NODES[n].kids[i]) {
                     pop_frame()
@@ -2705,7 +2705,7 @@ fn check_assign(n: int) -> bool {
         BINDINGS[left_binding].own = Own.Owned
     }
     let filled = if stores_ref || left == ast.NONE || (ast.NODES[left].kind != Kind.Ident && ast.NODES[left].kind != Kind.Field) { "" } else { path_of(left) }
-    let filled_binding = if filled.len > 0 { find_path_b(filled) } else { -1 }
+    let filled_binding = if filled.length > 0 { find_path_b(filled) } else { -1 }
     if filled_binding >= 0 {
         refill_path(filled_binding, filled)
     }
@@ -2714,7 +2714,7 @@ fn check_assign(n: int) -> bool {
     }
     if !rebind {
         let written = path_of(left)
-        if check_capture_write(left) || (written.len > 0 && check_write_path(written, ast.INFO[n].loc)) {
+        if check_capture_write(left) || (written.length > 0 && check_write_path(written, ast.INFO[n].loc)) {
             return true
         }
     }
@@ -2769,7 +2769,7 @@ fn check_switch(n: int) -> bool {
     // Cases are read in place: checking one may grow `NODES`.
     let mut case_snaps: []Snap = []Snap {}
     let mut failed = false
-    for i in 0..ast.NODES[n].kids.len {
+    for i in 0..ast.NODES[n].kids.length {
         // Entered from the dispatch, and by falling out of the case above.
         restore(before_switch)
         let fell = i > 0 && case_falls_through(ast.NODES[n].kids[i - 1])
@@ -2791,7 +2791,7 @@ fn check_switch(n: int) -> bool {
         push(case_snaps, snapshot())
     }
     if !failed {
-        for i in 0..case_snaps.len {
+        for i in 0..case_snaps.length {
             join_moved(case_snaps[i])
             join_refs(case_snaps[i])
         }
@@ -2803,18 +2803,18 @@ fn check_switch(n: int) -> bool {
     return failed
 }
 
-/** *Check every non-intrinsic fn of the session. Returns 1 if any error. */
+// Check every non-intrinsic fn of the session. Returns 1 if any error.
 fn borrowck_modules() -> int {
     ERRN = 0
     global_writes_build()
     GLOBAL_NAMES_MOD = -1
-    for m in 0..typecheck.MODS.len {
+    for m in 0..typecheck.MODS.length {
         let root = typecheck.MODS[m].root
         if root == ast.NONE {
             continue
         }
         let decls = typecheck.decls_of(root)
-        for i in 0..decls.len {
+        for i in 0..decls.length {
             let fn_decl = decls[i]
             if ast.NODES[fn_decl].kind != Kind.Fn || (ast.INFO[fn_decl].marks & ast.M_INTRINSIC) != 0 {
                 continue
@@ -2826,16 +2826,16 @@ fn borrowck_modules() -> int {
     return ERRN
 }
 
-/** *Check one fn of module `m`. */
+// Check one fn of module `m`.
 fn check_fn(m: int, fn_decl: int) {
     let imports_slot = typecheck.imports_slot(typecheck.MODS[m].root)
     // Every binding of the last fn died at its `pop_to_depth(0)`, and
     // no table outlives a fn with a binding index in it: empty the
     // arena (keeping its capacity), as C frees each binding.
-    while BINDINGS.len > 0 {
+    while BINDINGS.length > 0 {
         pop(BINDINGS)
     }
-    while PATHS.len > FIXED_PATHS {
+    while PATHS.length > FIXED_PATHS {
         pop(PATHS)
     }
     SNAP_TOP = 0
@@ -2845,9 +2845,9 @@ fn check_fn(m: int, fn_decl: int) {
     FRAMES = []Frame {}
     DEPTH = 1
     // `store.ITEMS`: each fully imported module, under its alias.
-    for k in 0..typecheck.IMPORT_LISTS[imports_slot].len {
+    for k in 0..typecheck.IMPORT_LISTS[imports_slot].length {
         let import_node = typecheck.IMPORT_LISTS[imports_slot][k]
-        if ast.NODES[import_node].kids.len > 0 || !ast.INFO[import_node].has_name {
+        if ast.NODES[import_node].kids.length > 0 || !ast.INFO[import_node].has_name {
             continue
         }
         let alias = push_b(import_node, types.NO_TYPE)
@@ -2855,7 +2855,7 @@ fn check_fn(m: int, fn_decl: int) {
         BINDINGS[alias].is_copy = true
         BINDINGS[alias].is_module_alias = true
     }
-    for g in 0..typecheck.GVARS.len {
+    for g in 0..typecheck.GVARS.length {
         if typecheck.GVARS[g].mod != m {
             continue
         }
@@ -2865,7 +2865,7 @@ fn check_fn(m: int, fn_decl: int) {
             BINDINGS[global].kind = BindKind.Global
         }
     }
-    N_GLOBALS = ACTIVE.len
+    N_GLOBALS = ACTIVE.length
     if GLOBAL_NAMES_MOD != m {
         GLOBAL_NAMES_MOD = m
         map.clear(&mut GLOBAL_NAMES)
@@ -2875,8 +2875,8 @@ fn check_fn(m: int, fn_decl: int) {
     }
     let fn_type = ast.NODES[fn_decl].ty
     let params = &ast.NODES[fn_decl].kids
-    for k in 0..params.len {
-        let param_type = if fn_type != types.NO_TYPE && k < types.TYPES[fn_type].params.len { types.TYPES[fn_type].params[k] } else { types.NO_TYPE }
+    for k in 0..params.length {
+        let param_type = if fn_type != types.NO_TYPE && k < types.TYPES[fn_type].params.length { types.TYPES[fn_type].params[k] } else { types.NO_TYPE }
         let param = push_b(params[k], param_type)
         BINDINGS[param].kind = BindKind.Param
     }
@@ -2886,13 +2886,13 @@ fn check_fn(m: int, fn_decl: int) {
     pop_to_depth(0)
 }
 
-/** *A generic body is checked once, with its type parameters Copy. Each */
-/** *instance that is not Copy at some of them checks it again with those */
-/** *not Copy, as the same code without generics: a copy of such a value is */
-/** *an error, and a move is marked for the IR. Once per fn and set of names. */
+// A generic body is checked once, with its type parameters Copy. Each
+// instance that is not Copy at some of them checks it again with those
+// not Copy, as the same code without generics: a copy of such a value is
+// an error, and a move is marked for the IR. Once per fn and set of names.
 fn check_generic_instances() {
     let mut checked: Map<int> = map.new(0)
-    for i in 0..typecheck.MONOS.len {
+    for i in 0..typecheck.MONOS.length {
         let fn_decl = typecheck.MONOS[i].fn_
         if fn_decl == ast.NONE {
             continue
@@ -2902,11 +2902,11 @@ fn check_generic_instances() {
         let mut linear = []string {}
         let mut key = "{{fn_decl}}"
         let mut culprit = ""
-        for k in 0..names.len {
-            if k < args.len && args[k] != types.NO_TYPE && !types.is_copy(args[k]) {
+        for k in 0..names.length {
+            if k < args.length && args[k] != types.NO_TYPE && !types.is_copy(args[k]) {
                 push(linear, "{{names[k]}}")
                 key = "{{key}} {{names[k]}}"
-                if culprit.len == 0 {
+                if culprit.length == 0 {
                     culprit = "`{{names[k]}}` is `{{types.type_name(args[k])}}`"
                 }
                 if !types.can_copy(args[k]) && typecheck.copies_param(fn_decl, names[k]) {
@@ -2915,7 +2915,7 @@ fn check_generic_instances() {
                 }
             }
         }
-        if linear.len == 0 || map.has(checked, key) {
+        if linear.length == 0 || map.has(checked, key) {
             continue
         }
         map.put(&mut checked, key, 1)
@@ -2927,14 +2927,14 @@ fn check_generic_instances() {
         LINEAR_ERROR = []Diag {}
         check_fn(m, fn_decl)
         LINEAR_PARAMS = []string {}
-        if LINEAR_ERROR.len > 0 {
+        if LINEAR_ERROR.length > 0 {
             let fn_name = &ast.INFO[fn_decl].name
             report(LINEAR_ERROR[0].loc, "{{LINEAR_ERROR[0].msg}} (in `{{fn_name}}` where {{culprit}}, which is not Copy)")
         }
     }
 }
 
-/** *Forget the last run's state (see `ast.reset`). */
+// Forget the last run's state (see `ast.reset`).
 fn reset() {
     BINDINGS = []Binding {}
     ACTIVE = []int {}

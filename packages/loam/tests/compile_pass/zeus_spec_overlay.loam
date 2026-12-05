@@ -21,7 +21,7 @@ fn main() {
                 zeus.Text("pad")
             }
             zeus.Box() {
-                zui.Overlay(visible = open.get() != 0, on_click = fn() => open.set(0))
+                zui.Overlay(visible = open.get() != 0, on_click = fn() -> open.set(0))
             }
         }
     })

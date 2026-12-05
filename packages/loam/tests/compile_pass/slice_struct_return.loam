@@ -28,10 +28,10 @@ fn parse_like() -> Doc {
 fn main() {
     let d = parse_like()
     let d2 = d
-    if d2.nodes[0].kids.len != 1 {
+    if d2.nodes[0].kids.length != 1 {
         panic("nested slice lost in the move")
     }
-    if d2.nodes[0].keys.len != 1 {
+    if d2.nodes[0].keys.length != 1 {
         panic("nested string slice lost")
     }
 }

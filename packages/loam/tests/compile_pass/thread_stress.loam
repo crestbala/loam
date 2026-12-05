@@ -11,7 +11,7 @@ import "std:thread"
 
 struct Reply {
     job: int,
-    len: int,
+    length: int,
 }
 
 fn main() {
@@ -20,7 +20,7 @@ fn main() {
     let total = workers * per_worker
     let jobs = thread.chan(32, "")
     let texts = thread.chan(8, "")
-    let replies = thread.chan(8, Reply { job: 0, len: 0 })
+    let replies = thread.chan(8, Reply { job: 0, length: 0 })
     for w in 0..workers {
         thread.spawn(|| {
             let mut going = true
@@ -32,7 +32,7 @@ fn main() {
                     // A new string made here, sent back across threads.
                     let back = "{{job}}:done"
                     texts.send("{{back}}")
-                    replies.send(Reply { job: job.len, len: back.len })
+                    replies.send(Reply { job: job.length, length: back.length })
                 }
             }
         })
@@ -58,7 +58,7 @@ fn main() {
         }
         while texts.ready() > 0 {
             let t = texts.try_recv()
-            if t.len < 9 {
+            if t.length < 9 {
                 bad = bad + 1
             }
             text_n = text_n + 1
@@ -66,7 +66,7 @@ fn main() {
         }
         while replies.ready() > 0 {
             let r = replies.try_recv()
-            if r.len != r.job + 5 {
+            if r.length != r.job + 5 {
                 bad = bad + 1
             }
             reply_n = reply_n + 1

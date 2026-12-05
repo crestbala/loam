@@ -6,6 +6,6 @@ fn main() {
     let bytes = zeroed_bytes(2)
     for i in 0..2 {
         let text = string_from_bytes(bytes)
-        fmt.println(text.len, i)
+        fmt.println(text.length, i)
     }
 }

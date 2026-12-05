@@ -6,22 +6,22 @@ fn main() {
     let mut v = []int {}
     v.push(1)
     let r = &v[0]
-    if v.len > 0 {
+    if v.length > 0 {
         fmt.println(*r)
         v.push(2)
     }
     let s = &v[0]
-    if v.len > 5 {
+    if v.length > 5 {
         fmt.println(0)
     } else {
-        if v.len > 1 {
+        if v.length > 1 {
             fmt.println(*s)
             v.push(3)
         }
     }
     let y = 9
     let mut t = &v[0]
-    if v.len > 0 {
+    if v.length > 0 {
         t = &y
         v.push(4)
     }
@@ -33,5 +33,5 @@ fn main() {
         v.push(i)
         u = &y
     }
-    fmt.println(v.len)
+    fmt.println(v.length)
 }

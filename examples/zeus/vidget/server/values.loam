@@ -3,14 +3,14 @@
 
 import "std:str"
 
-/** *`s` split on single spaces (runs of spaces yield no empty pieces). */
+// `s` split on single spaces (runs of spaces yield no empty pieces).
 fn words(s: &string) -> []string {
     let mut out = []string {}
     let mut cur = []int {}
-    for i in 0..s.len {
+    for i in 0..s.length {
         let c = s[i]
         if c == 32 {
-            if cur.len > 0 {
+            if cur.length > 0 {
                 push(out, string_from_bytes(cur))
                 cur = []int {}
             }
@@ -18,21 +18,21 @@ fn words(s: &string) -> []string {
             push(cur, c)
         }
     }
-    if cur.len > 0 {
+    if cur.length > 0 {
         push(out, string_from_bytes(cur))
     }
     return out
 }
 
-/** *Decimal digits of `s` as an int; -1 when `s` is empty or not all digits. */
-/** *Stops before overflowing i32 (returns the clamp). */
+// Decimal digits of `s` as an int; -1 when `s` is empty or not all digits.
+// Stops before overflowing i32 (returns the clamp).
 fn to_int(s: &string) -> int {
     let t = str.trim(s)
-    if t.len == 0 {
+    if t.length == 0 {
         return -1
     }
     let mut n = 0
-    for i in 0..t.len {
+    for i in 0..t.length {
         let c = t[i]
         if c < 48 || c > 57 {
             return -1
@@ -45,13 +45,13 @@ fn to_int(s: &string) -> int {
     return n
 }
 
-/** *A byte count (`12345`, `12345.0`, or a non-number) as KiB; -1 when absent. */
-/** *Byte counts outgrow i32, so the integer part is folded in as i64. */
+// A byte count (`12345`, `12345.0`, or a non-number) as KiB; -1 when absent.
+// Byte counts outgrow i32, so the integer part is folded in as i64.
 fn bytes_to_kib(s: &string) -> int {
     let t = str.trim(s)
     let mut n: i64 = i64(0)
     let mut seen = false
-    for i in 0..t.len {
+    for i in 0..t.length {
         let c = t[i]
         if c == 46 {
             break
@@ -68,10 +68,10 @@ fn bytes_to_kib(s: &string) -> int {
     return int(n / i64(1024))
 }
 
-/** *A float-ish number (`12.5`, `NA`) truncated to an int; -1 when absent. */
+// A float-ish number (`12.5`, `NA`) truncated to an int; -1 when absent.
 fn num_int(s: &string) -> int {
     let t = str.trim(s)
-    let mut cut = t.len
+    let mut cut = t.length
     let dot = str.index_of(t, ".")
     if dot >= 0 {
         cut = dot
@@ -84,10 +84,10 @@ fn is_http_url(s: &string) -> bool {
     return str.starts_with(t, "http://") || str.starts_with(t, "https://")
 }
 
-/** *The URL path's last segment, without query or fragment. A trailing slash */
-/** *(`file.mp4/?token`, the shape a player uses for a file) is not part of the name. */
+// The URL path's last segment, without query or fragment. A trailing slash
+// (`file.mp4/?token`, the shape a player uses for a file) is not part of the name.
 fn url_file(url: &string) -> string {
-    let mut end = url.len
+    let mut end = url.length
     let q = str.index_of(url, "?")
     if q >= 0 {
         end = q
@@ -108,11 +108,11 @@ fn url_file(url: &string) -> string {
     return str.slice(url, start, end)
 }
 
-/** *Lower-case extension of the URL's file (`mp4`, `m3u8`), or "". */
+// Lower-case extension of the URL's file (`mp4`, `m3u8`), or "".
 fn url_ext(url: &string) -> string {
     let f = url_file(url)
     let mut dot = -1
-    for i in 0..f.len {
+    for i in 0..f.length {
         if f[i] == 46 {
             dot = i
         }
@@ -120,10 +120,10 @@ fn url_ext(url: &string) -> string {
     if dot < 0 {
         return ""
     }
-    return str.to_lower(str.slice(f, dot + 1, f.len))
+    return str.to_lower(str.slice(f, dot + 1, f.length))
 }
 
-/** *A human size for a KiB count: `812 KB`, `14.2 MB`, `1.31 GB`. */
+// A human size for a KiB count: `812 KB`, `14.2 MB`, `1.31 GB`.
 fn human_kib(kib: int) -> string {
     if kib < 0 {
         return "?"
@@ -146,10 +146,10 @@ fn human_kib(kib: int) -> string {
     return "{{whole}}.{{frac}} GB"
 }
 
-/** *aria2c's own progress, from its last readout line in the log: */
-/** *`[#be93c8 173MiB/629MiB(27%) CN:16 DL:5.4MiB ETA:1m24s]`. aria2c counts */
-/** *what it has received; bytes on disk lag behind by its write cache (16 MiB */
-/** *by default), so `du` alone moves in jumps with the speed reading 0 between. */
+// aria2c's own progress, from its last readout line in the log:
+// `[#be93c8 173MiB/629MiB(27%) CN:16 DL:5.4MiB ETA:1m24s]`. aria2c counts
+// what it has received; bytes on disk lag behind by its write cache (16 MiB
+// by default), so `du` alone moves in jumps with the speed reading 0 between.
 struct Readout {
     ok: bool,
     done_kib: int,
@@ -159,24 +159,24 @@ struct Readout {
 }
 
 fn aria_readout(ls: []string) -> Readout {
-    let mut i = ls.len - 1
+    let mut i = ls.length - 1
     while i >= 0 {
         let l = str.trim(ls[i])
         if str.starts_with(l, "[#") {
             let w = words(str.replace_all(str.replace_all(l, "[", " "), "]", " "))
             let mut r = no_readout()
-            for k in 0..w.len {
+            for k in 0..w.length {
                 let t = &w[k]
                 let slash = str.index_of(t, "/")
                 if slash > 0 && r.done_kib < 0 {
                     let paren = str.index_of(t, "(")
-                    let end = if paren > slash { paren } else { t.len }
+                    let end = if paren > slash { paren } else { t.length }
                     r.done_kib = size_kib(str.slice(t, 0, slash))
                     r.total_kib = size_kib(str.slice(t, slash + 1, end))
                 } else if str.starts_with(t, "DL:") {
-                    r.speed_kib = size_kib(str.slice(t, 3, t.len))
+                    r.speed_kib = size_kib(str.slice(t, 3, t.length))
                 } else if str.starts_with(t, "ETA:") {
-                    r.eta = clock_secs(str.slice(t, 4, t.len))
+                    r.eta = clock_secs(str.slice(t, 4, t.length))
                 }
             }
             r.ok = r.done_kib >= 0
@@ -191,14 +191,14 @@ fn no_readout() -> Readout {
     return Readout { ok: false, done_kib: -1, total_kib: -1, speed_kib: 0, eta: -1 }
 }
 
-/** *`5.4MiB` / `512KiB` / `1.2GiB` / `900B` as KiB; -1 when unreadable. */
+// `5.4MiB` / `512KiB` / `1.2GiB` / `900B` as KiB; -1 when unreadable.
 fn size_kib(t: &string) -> int {
     let mut whole = 0
     let mut tenths = 0
     let mut frac = false
     let mut digits = 0
     let mut at = 0
-    while at < t.len && ((t[at] >= 48 && t[at] <= 57) || t[at] == 46) {
+    while at < t.length && ((t[at] >= 48 && t[at] <= 57) || t[at] == 46) {
         if t[at] == 46 {
             frac = true
         } else if frac {
@@ -215,7 +215,7 @@ fn size_kib(t: &string) -> int {
     if digits == 0 {
         return -1
     }
-    let unit = str.slice(t, at, t.len)
+    let unit = str.slice(t, at, t.length)
     if unit == "GiB" {
         return whole * 1048576 + tenths * 104857
     }
@@ -228,12 +228,12 @@ fn size_kib(t: &string) -> int {
     return whole / 1024
 }
 
-/** *`1h2m3s` / `1m24s` / `45s` as seconds; -1 when unreadable. */
+// `1h2m3s` / `1m24s` / `45s` as seconds; -1 when unreadable.
 fn clock_secs(t: &string) -> int {
     let mut total = 0
     let mut n = 0
     let mut any = false
-    for i in 0..t.len {
+    for i in 0..t.length {
         let c = t[i]
         if c >= 48 && c <= 57 {
             n = n * 10 + (c - 48)

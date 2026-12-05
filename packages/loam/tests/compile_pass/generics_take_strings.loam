@@ -21,7 +21,7 @@ fn containers() {
     list.append(&mut v, []string { made(3) })
     let gone = list.remove_at(&mut v, 0)
     let back = list.reversed(v)
-    fmt.println(gone, back[0], back.len)
+    fmt.println(gone, back[0], back.length)
 
     let mut m = map.with_cap(4, "")
     map.put(&mut m, "a", made(4))
@@ -84,7 +84,7 @@ fn screen() -> Node {
     zeus.remove_item(names, 1)
     zeus.pop_item(names)
     zeus.update(one, fn(s) { *s = "{{s}}!" })
-    fmt.println(names.get().len, one.peek(), twice.get(), res.data(loaded), res.is_ready(loaded))
+    fmt.println(names.get().length, one.peek(), twice.get(), res.data(loaded), res.is_ready(loaded))
     zeus.emit_with(&result.some(fn(s: string) { fmt.println("told", s) }), made(24))
     zeus.provide(THEME, made(25), fn() { fmt.println(zeus.use_context(THEME)) })
     return zui.Column(4) {

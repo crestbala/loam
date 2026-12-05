@@ -24,8 +24,8 @@ import "std:sys"
 import "frames.loam"
 import "mathf.loam"
 
-/** *Frame file numbers are zero-padded to this width, matching the C original's */
-/** *`output-%03d.ppm`. */
+// Frame file numbers are zero-padded to this width, matching the C original's
+// `output-%03d.ppm`.
 const DIGITS: int = 3
 
 fn main() {
@@ -115,17 +115,17 @@ fn sub2(a: Vec2, b: Vec2) -> Vec2 {
     return v2(a.x - b.x, a.y - b.y)
 }
 
-/** *`v * s` — both components scaled. */
+// `v * s` — both components scaled.
 fn scale2(a: Vec2, s: float) -> Vec2 {
     return v2(a.x * s, a.y * s)
 }
 
-/** *`v / s`. */
+// `v / s`.
 fn div2(a: Vec2, s: float) -> Vec2 {
     return v2(a.x / s, a.y / s)
 }
 
-/** *`v + s` — the scalar to both components, GLSL's `v + s`. */
+// `v + s` — the scalar to both components, GLSL's `v + s`.
 fn add2s(a: Vec2, s: float) -> Vec2 {
     return v2(a.x + s, a.y + s)
 }
@@ -134,12 +134,12 @@ fn dot2(a: Vec2, b: Vec2) -> float {
     return a.x * b.x + a.y * b.y
 }
 
-/** *The `.yx` swizzle. */
+// The `.yx` swizzle.
 fn yx2(a: Vec2) -> Vec2 {
     return v2(a.y, a.x)
 }
 
-/** *The `.xyyx` swizzle, which widens a `vec2` to a `vec4`. */
+// The `.xyyx` swizzle, which widens a `vec2` to a `vec4`.
 fn xyyx2(a: Vec2) -> Vec4 {
     return v4(a.x, a.y, a.y, a.x)
 }
@@ -164,17 +164,17 @@ fn add4(a: Vec4, b: Vec4) -> Vec4 {
     return v4(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w)
 }
 
-/** *`v + s`. */
+// `v + s`.
 fn add4s(a: Vec4, s: float) -> Vec4 {
     return v4(a.x + s, a.y + s, a.z + s, a.w + s)
 }
 
-/** *`s - v` — the scalar minus each component, GLSL's `s - v`. */
+// `s - v` — the scalar minus each component, GLSL's `s - v`.
 fn sub4s(s: float, a: Vec4) -> Vec4 {
     return v4(s - a.x, s - a.y, s - a.z, s - a.w)
 }
 
-/** *`v * s`. */
+// `v * s`.
 fn scale4(a: Vec4, s: float) -> Vec4 {
     return v4(a.x * s, a.y * s, a.z * s, a.w * s)
 }
@@ -185,21 +185,21 @@ fn div4(a: Vec4, b: Vec4) -> Vec4 {
 
 // --- the shader -------------------------------------------------------------
 
-/** *One pixel in `0.0..1.0` RGB. `x`/`y` are pixel coordinates, `w`/`h` the */
-/** *frame size, `t` the position in the animation (one turn per sequence). */
-/** */
-/** *The body follows the C++ source step for step: */
-/** */
-/** *```c */
-/** *vec2 p=(FC*2.-r)/r.y,l,i,v=p*(l+=4.-4.*abs(.7-dot(p,p))); */
-/** *for(;i.y++<8.;o+=(sin(v.xyyx())+1.)*abs(v.x-v.y))v+=cos(v.yx()*i.y+i+t)/i.y+.7; */
-/** *o=tanh(5.*exp(l.x-4.-p.y*vec4(-1,1,2,0))/o); */
-/** *``` */
-/** */
-/** *The one non-obvious part is that loop: `i.y++` sits in the *condition*, so */
-/** *the body runs with `i.y` at 1..8, and the accumulator is the loop's */
-/** *successor clause, which means each iteration advances `v` *before* folding */
-/** *the new `v` into `o`. */
+// One pixel in `0.0..1.0` RGB. `x`/`y` are pixel coordinates, `w`/`h` the
+// frame size, `t` the position in the animation (one turn per sequence).
+// /
+// The body follows the C++ source step for step:
+// /
+// ```c
+// vec2 p=(FC*2.-r)/r.y,l,i,v=p*(l+=4.-4.*abs(.7-dot(p,p)));
+// for(;i.y++<8.;o+=(sin(v.xyyx())+1.)*abs(v.x-v.y))v+=cos(v.yx()*i.y+i+t)/i.y+.7;
+// o=tanh(5.*exp(l.x-4.-p.y*vec4(-1,1,2,0))/o);
+// ```
+// /
+// The one non-obvious part is that loop: `i.y++` sits in the *condition*, so
+// the body runs with `i.y` at 1..8, and the accumulator is the loop's
+// successor clause, which means each iteration advances `v` *before* folding
+// the new `v` into `o`.
 fn shade(x: int, y: int, w: int, h: int, t: float) -> Vec4 {
     let fc = v2(f32(x), f32(y))
     let r = v2(f32(w), f32(h))

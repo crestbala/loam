@@ -64,7 +64,7 @@ fn main() {
                                                                 x = 10, y = 10, passthrough = true)))
                 tip = t.id
             }
-            zeus.on_click(u, fn() => under_clicks.set(under_clicks.get() + 1))
+            zeus.on_click(u, fn() -> under_clicks.set(under_clicks.get() + 1))
             under = u.id
             // A clipped floater hanging out of a 60px-tall clip box.
             zeus.Box(style = Style(width = px(100), height = px(60), overflow = Overflow.Hidden)) {

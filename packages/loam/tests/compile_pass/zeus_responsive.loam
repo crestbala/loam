@@ -76,13 +76,13 @@ fn Screen() -> Node {
     }
 }
 
-/** *Shown boxes of the subtree at `id`, in tree order. */
+// Shown boxes of the subtree at `id`, in tree order.
 fn boxes(id: int, out: &mut []string) {
     if id <= 0 || arena.want_show(id) == 0 {
         return
     }
     push(out, "{{nodes.tree[id].kind}} {{nodes.box[id].x}} {{nodes.box[id].y}} {{nodes.box[id].w}} {{nodes.box[id].h}}")
-    for i in 0..nodes.tree[id].kids.len {
+    for i in 0..nodes.tree[id].kids.length {
         boxes(nodes.tree[id].kids[i], out)
     }
 }
@@ -96,8 +96,8 @@ fn draws() -> []string {
 }
 
 fn same(a: []string, b: []string, what: string) {
-    must(a.len == b.len, "{{what}}: {{a.len}} entries vs {{b.len}}")
-    for i in 0..a.len {
+    must(a.length == b.length, "{{what}}: {{a.length}} entries vs {{b.length}}")
+    for i in 0..a.length {
         must(a[i] == b[i], "{{what}}: entry {{i}} differs: '{{a[i]}}' vs fresh '{{b[i]}}'")
     }
 }
@@ -118,12 +118,12 @@ fn main() {
     // A live drag: shrink, overshoot, grow, settle, with checkpoints.
     let path = []int { 1000, 920, 840, 760, 700, 640, 639, 600, 520, 440, 360, 320, 400, 560, 641, 800, 1100, 1280, 900, 700 }
     let checks = []int { 760, 639, 360, 641, 1280, 700 }
-    for p in 0..path.len {
+    for p in 0..path.length {
         let w = path[p]
         let h = 500 + (w % 7) * 20
         settle(w, h)
         let mut is_check = false
-        for c in 0..checks.len {
+        for c in 0..checks.length {
             if checks[c] == w {
                 is_check = true
             }

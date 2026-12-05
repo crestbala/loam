@@ -17,7 +17,7 @@ fn Layout(build: fn()) -> Node {
     // A new page starts at its top. The root scroller is the column's
     // outermost ancestor; the router keeps scroll across navigation.
     zeus.effect(fn() {
-        let at = router.path_signal().get().len
+        let at = router.path_signal().get().length
         let mut id = zeus.ref_id(column)
         if id <= 0 || at == 0 {
             return

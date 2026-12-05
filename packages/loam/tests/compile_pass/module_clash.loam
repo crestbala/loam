@@ -44,5 +44,5 @@ fn main() {
     must(mine.kind == 7, "local Json")
     let doc = json.parse("[1, 2]")
     must(doc.ok != 0, "std Json parse")
-    must(doc.nodes.len > 0, "std Json nodes")
+    must(doc.nodes.length > 0, "std Json nodes")
 }

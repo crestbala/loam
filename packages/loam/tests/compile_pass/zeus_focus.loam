@@ -26,7 +26,7 @@ fn main() {
         zui.Checkbox("Agree", agree)
         zui.Switch(pick)
         zui.Button("Save", look = zeus.Look.Solid, size = zeus.Size.Md,
-                    on_click = fn() => saves.set(saves.get() + 1))
+                    on_click = fn() -> saves.set(saves.get() + 1))
         zui.TextArea(draft, "Note")
     })
     zeus.engine_layout(640, 480)

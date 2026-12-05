@@ -6,5 +6,5 @@ fn mk() -> []int {
 
 fn main() {
     let r = &mk()
-    let n = r.len
+    let n = r.length
 }

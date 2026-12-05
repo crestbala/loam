@@ -28,7 +28,7 @@ fn main() {
     w = A
     v[0] = B
     let fixed = [2]string { A, B }
-    let t = if v.len > 1 { A } else { B }
+    let t = if v.length > 1 { A } else { B }
     fmt.println(v[0], v[1], p.s, q, list[0], *b, w, fixed[1], t)
     fmt.println(held(A), pick(0), pick(1), some().val)
     let c = fn() -> string { return A }

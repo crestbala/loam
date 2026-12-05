@@ -73,7 +73,7 @@ fn ending_cash_is_correct_to_the_paisa() {
     near(r.profit_factor, 0.0)
     near(r.turnover, f64(i64(2099895)) / f64(i64(1000000)))
 
-    test.assert_eq_int(r.ledger.sides.len, 2)
+    test.assert_eq_int(r.ledger.sides.length, 2)
     test.assert_eq_int(r.ledger.sides[0], 1)
     test.assert_eq_int(r.ledger.fill_dates[0], day(1))
     test.assert(r.ledger.signal_dates[0] == day(0))
@@ -122,8 +122,8 @@ fn ending_cash_is_correct_to_the_paisa() {
     let tax = costs.capital_gains(r.gross_win, 10, 365, i64(1), i64(5), i64(1), i64(8))
     test.assert(tax == i64(17787))
     test.assert(r.end_cash == i64(1088935))
-    test.assert_eq_int(r.curve_dates.len, 20)
-    test.assert_eq_int(r.curve_paise.len, 20)
+    test.assert_eq_int(r.curve_dates.length, 20)
+    test.assert_eq_int(r.curve_paise.length, 20)
     test.assert_eq_int(r.curve_dates[0], day(0))
     test.assert_eq_int(r.curve_dates[19], day(19))
     test.assert(r.curve_paise[0] == i64(1000000))
@@ -186,7 +186,7 @@ fn drift(s: &NavSeries) -> Orders {
     let mut amounts = []i64 {}
     let mut held = false
     let mut i = 1
-    while i < series.len(s) {
+    while i < series.length(s) {
         if !held && s.navs[i] > s.navs[i - 1] {
             push(dates, s.dates[i])
             push(sides, 1)
@@ -207,7 +207,7 @@ fn cut(s: &NavSeries, last: int) -> NavSeries {
     let mut dates = []int {}
     let mut navs = []i64 {}
     let mut i = 0
-    while i < series.len(s) {
+    while i < series.length(s) {
         if s.dates[i] <= last {
             push(dates, s.dates[i])
             push(navs, s.navs[i])
@@ -236,21 +236,21 @@ fn no_lookahead_and_fills_are_the_next_nav() {
     let short = cut(full, t)
     let a = drift(full)
     let b = drift(short)
-    test.assert_eq_int(b.dates.len, 2)
+    test.assert_eq_int(b.dates.length, 2)
     test.assert_eq_int(a.dates[0], b.dates[0])
     test.assert_eq_int(a.sides[0], b.sides[0])
     test.assert_eq_int(a.dates[1], b.dates[1])
     test.assert_eq_int(a.sides[1], b.sides[1])
     test.assert(a.dates[1] == t)
-    test.assert_eq_int(a.dates.len, 3)
+    test.assert_eq_int(a.dates.length, 3)
 
     let full_run = backtest.run(full, a, costs.equity(), i64(1000000))
     let mut f = 0
-    while f < full_run.ledger.fill_dates.len {
+    while f < full_run.ledger.fill_dates.length {
         test.assert(full_run.ledger.fill_dates[f] > full_run.ledger.signal_dates[f])
         let sig = full_run.ledger.signal_dates[f]
         let mut k = 0
-        while k < full.dates.len {
+        while k < full.dates.length {
             if full.dates[k] > sig {
                 test.assert_eq_int(full_run.ledger.fill_dates[f], full.dates[k])
                 break
@@ -260,7 +260,7 @@ fn no_lookahead_and_fills_are_the_next_nav() {
         f = f + 1
     }
     let short_run = backtest.run(short, b, costs.equity(), i64(1000000))
-    test.assert_eq_int(short_run.ledger.sides.len, 1)
+    test.assert_eq_int(short_run.ledger.sides.length, 1)
     test.assert_eq_int(short_run.ledger.sides[0], 1)
     test.assert(short_run.ledger.fill_dates[0] > short_run.ledger.signal_dates[0])
 }
@@ -294,7 +294,7 @@ fn partial_sell_keeps_the_rest_of_the_lot() {
     test.assert(r.end_cash == i64(494995))
     test.assert(r.end_units == i64(49995000))
     test.assert(r.end_equity == i64(994945))
-    test.assert_eq_int(r.ledger.sides.len, 2)
+    test.assert_eq_int(r.ledger.sides.length, 2)
     test.assert(r.ledger.gross[1] == i64(500000))
     test.assert(r.ledger.load[1] == i64(5000))
     test.assert(r.ledger.stt[1] == i64(5))
@@ -389,7 +389,7 @@ fn two_schemes_share_one_cash_balance() {
     let r = backtest.run_book(p, orders, costs.equity(), i64(1000000))
     test.assert(r.end_cash == i64(200000))
     test.assert(r.end_equity == i64(999960))
-    test.assert_eq_int(r.ledger.sides.len, 2)
+    test.assert_eq_int(r.ledger.sides.length, 2)
     test.assert_eq_int(r.ledger.schemes[0], 0)
     test.assert_eq_int(r.ledger.schemes[1], 1)
     test.assert(r.ledger.gross[0] == i64(399980))

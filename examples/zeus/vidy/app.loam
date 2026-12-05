@@ -26,7 +26,7 @@ fn main() {
     // Finder's "Open With" reaches the store through the host's pick channel.
     let args = sys.args()
     let mut open = sys.env("VIDY_OPEN")
-    if args.len > 1 && !args[1].starts_with("-psn_") {
+    if args.length > 1 && !args[1].starts_with("-psn_") {
         open = "{{args[1]}}"
     }
     if open != "" {

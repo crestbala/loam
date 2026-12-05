@@ -32,7 +32,7 @@ fn rec(i: int) -> Rec {
 fn rss_mb() -> int {
     let t = str.trim(sys.exec("ps -o rss= -p $PPID"))
     let mut n = 0
-    for i in 0..t.len {
+    for i in 0..t.length {
         let c = t[i]
         if c >= 48 && c <= 57 {
             n = n * 10 + (c - 48)
@@ -44,7 +44,7 @@ fn rss_mb() -> int {
 fn Row(i: int, s: string) -> Node {
     let r = zeus.signal(rec(i))
     return zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
-        zeus.Text("{{s}} {{r.get().xs.len}}")
+        zeus.Text("{{s}} {{r.get().xs.length}}")
     }
 }
 

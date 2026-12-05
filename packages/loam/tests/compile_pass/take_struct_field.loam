@@ -13,7 +13,7 @@ fn report_of() -> Report {
 fn main() {
     for i in 0..1000 {
         let r = report_of()
-        if r.rows.len != 2 { fmt.println("bad") }
+        if r.rows.length != 2 { fmt.println("bad") }
     }
     let r = report_of()
     fmt.println(r.n, r.rows[1], r.tag)

@@ -14,7 +14,7 @@ import "std:test"
 import "zeli.loam" as zeli
 import "chunks.loam" as chunks
 
-/** *Shorthand, so the assertions below read as the behaviour they check. */
+// Shorthand, so the assertions below read as the behaviour they check.
 fn has(hay: &string, needle: &string) -> bool {
     return zeli.contains_str(hay, needle)
 }
@@ -209,7 +209,7 @@ fn accept_encoding_is_read_by_token() {
    has no way to write one: `\\0` is a plain `0`. */
 fn nuls(s: &string) -> string {
     let mut out = []int {}
-    for i in 0..s.len {
+    for i in 0..s.length {
         out.push(if s[i] == 124 { 0 } else { s[i] })
     }
     return string_from_bytes(out)
@@ -403,7 +403,7 @@ fn fixture_plan(min_size: int) -> Plan {
 }
 
 fn has_fn(g: &Graph, c: &Chunk, name: &string) -> bool {
-    for i in 0..c.fns.len {
+    for i in 0..c.fns.length {
         if g.names[c.fns[i]] == name {
             return true
         }
@@ -416,7 +416,7 @@ fn main_is_a_root_though_it_opens_behind_an_if() {
     let mut g = chunks.parse_c(fixture_c())
     test.assert(chunks.find_suffix(&g, "shell") >= 0)
     let roots = chunks.roots_of(&mut g, "")
-    test.assert(roots.len > 0)
+    test.assert(roots.length > 0)
     test.assert_eq_str(g.names[roots[0]], "main")
 }
 
@@ -424,10 +424,10 @@ fn main_is_a_root_though_it_opens_behind_an_if() {
 fn a_route_keeps_its_own_code_and_the_shell_keeps_the_primary() {
     let g = chunks.parse_c(fixture_c())
     let p = fixture_plan(1)
-    test.assert_eq_int(p.chunks.len, 2)
+    test.assert_eq_int(p.chunks.length, 2)
     /* A closure goes where the code that names it goes. */
     let home = &p.route_chunks[0]
-    test.assert_eq_int(home.len, 1)
+    test.assert_eq_int(home.length, 1)
     test.assert(has_fn(&g, p.chunks[home[0]], "loam_home_only"))
     test.assert(has_fn(&g, p.chunks[home[0]], "loam_clos_1"))
     /* The layout reaches this too, so no route's chunk may take it. */
@@ -438,8 +438,8 @@ fn a_route_keeps_its_own_code_and_the_shell_keeps_the_primary() {
 #[test]
 fn chunks_too_small_to_fetch_stay_in_the_primary() {
     let p = fixture_plan(1000000)
-    test.assert_eq_int(p.chunks.len, 0)
-    test.assert_eq_int(p.route_chunks[0].len, 0)
+    test.assert_eq_int(p.chunks.length, 0)
+    test.assert_eq_int(p.route_chunks[0].length, 0)
 }
 
 #[test]
@@ -449,7 +449,7 @@ fn a_route_with_nothing_unique_needs_no_chunks() {
     )
     let entries = []int { chunks.find_suffix(&g, "b_a"), chunks.find_suffix(&g, "b_b") }
     let p = chunks.plan(&g, []int {}, entries, 1000)
-    test.assert_eq_int(p.chunks.len, 0)
+    test.assert_eq_int(p.chunks.length, 0)
 }
 
 #[test]
@@ -481,7 +481,7 @@ fn idle_fetch_takes_shared_small_chunks_most_shared_first() {
         route_chunks: [][]int { []int {}, []int {}, []int {}, []int {} },
     }
     let got = chunks.idle_chunks(&p, []int { 1000, 1000, 500000, 1000 })
-    test.assert_eq_int(got.len, 2)
+    test.assert_eq_int(got.length, 2)
     test.assert_eq_str(p.chunks[got[0]].name, "most")
     test.assert_eq_str(p.chunks[got[1]].name, "some")
 }
@@ -522,7 +522,7 @@ fn touch_fetch_takes_the_smallest_of_the_rest_up_to_its_budget() {
     }
     let sizes = []int { 1000, 120000, 40000, 90000, 300000 }
     let got = chunks.touch_chunks(&p, sizes, []int { 0 })
-    test.assert_eq_int(got.len, 3)
+    test.assert_eq_int(got.length, 3)
     test.assert_eq_str(p.chunks[got[0]].name, "small")
     test.assert_eq_str(p.chunks[got[1]].name, "mid")
     test.assert_eq_str(p.chunks[got[2]].name, "large")
@@ -609,7 +609,7 @@ fn run_jobs_reports_each_command_in_order() {
     let dir = "/tmp/zeli_jobs_test"
     sys.remove_path(dir)
     let jobs = zeli.run_jobs(dir, []string { "echo one", "echo two; exit 3", "echo three" })
-    test.assert(jobs.len == 3)
+    test.assert(jobs.length == 3)
     test.assert(jobs[0].ok && has(jobs[0].log, "one"))
     test.assert(!jobs[1].ok && has(jobs[1].log, "two"))
     test.assert(jobs[2].ok && has(jobs[2].log, "three"))
@@ -631,7 +631,7 @@ fn run_jobs_takes_more_than_one_exec_can_hold() {
         push(cmds, "echo {{filler}} >/dev/null; echo job{{i}}")
     }
     let jobs = zeli.run_jobs(dir, cmds)
-    test.assert(jobs.len == 12)
+    test.assert(jobs.length == 12)
     for i in 0..12 {
         test.assert(jobs[i].ok)
         test.assert(has(jobs[i].log, "job{{i}}"))
@@ -686,7 +686,7 @@ fn hashes_come_back_in_the_order_asked() {
     let both = zeli.short_hashes(dir, []string { "b.txt", "a.txt" })
     test.assert_eq_str(both[0], zeli.short_hash("{{dir}}/b.txt"))
     test.assert_eq_str(both[1], zeli.short_hash("{{dir}}/a.txt"))
-    test.assert(both[0].len == 12)
+    test.assert(both[0].length == 12)
     sys.remove_path(dir)
 }
 
@@ -761,7 +761,7 @@ fn route_builders_stop_at_the_closing_brace() {
     sys.mkdir(dir)
     sys.write_file("{{dir}}/app_routes.loam", "fn routes() -> []Route {\n    return []Route {\n        Route { pattern: \"/\", build: b_root_page },\n        Route { pattern: \"/a\", build: b_a_page, meta: m_a_page },\n    }\n}\n")
     let got = zeli.route_builders(dir)
-    assert_eq_int(got.len, 2)
+    assert_eq_int(got.length, 2)
     assert_eq_str(got[0], "b_root_page")
     assert_eq_str(got[1], "b_a_page")
 }

@@ -19,7 +19,7 @@ fn fail(what: string) {
     sys.exit(1)
 }
 
-/** *Child process: one blocking Echo.Ping server, then exit. */
+// Child process: one blocking Echo.Ping server, then exit.
 fn srv_main() {
     let app = http.app()
     app.rpc("Echo.Ping", |body| { body })
@@ -83,12 +83,12 @@ fn cli_main() {
     sys.exec(cmd)
     let mut addr = sys.read_file("/tmp/loam_async_rpc.port")
     let mut guard = 0
-    while addr.len == 0 && guard < 400 {
+    while addr.length == 0 && guard < 400 {
         async.sleep(5)
         addr = sys.read_file("/tmp/loam_async_rpc.port")
         guard = guard + 1
     }
-    if addr.len == 0 {
+    if addr.length == 0 {
         fail("child server never started")
     }
     let c = http.client(addr)

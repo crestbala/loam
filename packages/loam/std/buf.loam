@@ -18,36 +18,36 @@
 
 import "std:decimal"
 
-/** *Append the bytes of `s`. */
+// Append the bytes of `s`.
 fn push_str(b: &mut []u8, s: &string) {}
 
-/** *Append the bytes of `src`. */
+// Append the bytes of `src`.
 fn push_bytes(b: &mut []u8, src: &[]u8) {}
 
-/** *Append `n` in decimal. */
+// Append `n` in decimal.
 fn push_int(b: &mut []u8, n: int) {
     decimal.push_int(b, i64(n))
 }
 
-/** *Append an `i64` in decimal. */
+// Append an `i64` in decimal.
 fn push_i64(b: &mut []u8, n: i64) {
     decimal.push_int(b, n)
 }
 
-/** *Append a `u64` in decimal, over its whole unsigned range. */
+// Append a `u64` in decimal, over its whole unsigned range.
 fn push_u64(b: &mut []u8, n: u64) {
     decimal.push_u64(b, n)
 }
 
-/** *The bytes as a string. Copies; `b` stays usable. */
+// The bytes as a string. Copies; `b` stays usable.
 fn to_string(b: &[]u8) -> string {}
 
-/** *The first `n` bytes as a string (all of them when `n` is past the end, */
-/** *`""` when `n <= 0`). One copy of exactly those bytes: for a reused */
-/** *buffer that a read filled part of. */
+// The first `n` bytes as a string (all of them when `n` is past the end,
+// `""` when `n <= 0`). One copy of exactly those bytes: for a reused
+// buffer that a read filled part of.
 fn prefix_to_string(b: &[]u8, n: int) -> string {}
 
-/** *A `[]u8` of `n` zeroed bytes, in one allocation. For a buffer C fills
- *  (`fread` into `read_file`, `getcwd`), where a push loop would cost one
- *  bounds check and branch per byte before the real work starts. */
+// A `[]u8` of `n` zeroed bytes, in one allocation. For a buffer C fills
+ //  (`fread` into `read_file`, `getcwd`), where a push loop would cost one
+ //  bounds check and branch per byte before the real work starts.
 fn with_len(n: int) -> []u8 {}

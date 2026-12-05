@@ -17,5 +17,5 @@ fn main() {
     fmt.println(back)
     async.resolve(nums, i64(64))
     let s = first(Future<string> { id: nums.id })
-    fmt.println(s.len)
+    fmt.println(s.length)
 }

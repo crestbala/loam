@@ -60,20 +60,20 @@ fn main() {
     tap("Colors")
     must(zeus.text_visible("Red"), "options open")
     tap("Red")
-    must(picked.get().len == 1, "chip added")
+    must(picked.get().length == 1, "chip added")
     must(fmt.eq(picked.get()[0], "Red"), "red selected")
     tap("Remove Red")
-    must(picked.get().len == 0, "chip removed")
+    must(picked.get().length == 0, "chip removed")
 
     // TagInput: Enter commits, Backspace on an empty draft drops the last tag.
     tap("Add a tag")
     zeus.engine_insert("red")
     frame()
     key(K_ENTER)
-    must(tags.get().len == 1, "enter commits a tag")
+    must(tags.get().length == 1, "enter commits a tag")
     must(fmt.eq(tags.get()[0], "red"), "committed red")
     key(K_BACKSPACE)
-    must(tags.get().len == 0, "backspace drops the last tag")
+    must(tags.get().length == 0, "backspace drops the last tag")
 
     // PinInput: paste fills the cells and drops letters and extras.
     tap("Code")

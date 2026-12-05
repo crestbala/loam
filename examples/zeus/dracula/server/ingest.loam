@@ -46,10 +46,10 @@ fn report_err(msg: string) -> Report {
 fn stamp_now() -> string {
     let raw = sys.exec("date -u +%Y-%m-%dT%H:%M:%SZ")
     let st = sys.exec_status()
-    if st != 0 || raw.len == 0 {
+    if st != 0 || raw.length == 0 {
         return "unknown"
     }
-    let mut n = raw.len
+    let mut n = raw.length
     while n > 0 {
         let c = raw[n - 1]
         if c != 10 && c != 13 {
@@ -79,7 +79,7 @@ fn amfi_day(s: string) -> string {
 
 fn seen(codes: &[]string, code: &string) -> bool {
     let mut i = 0
-    while i < codes.len {
+    while i < codes.length {
         if codes[i] == code {
             return true
         }
@@ -88,7 +88,7 @@ fn seen(codes: &[]string, code: &string) -> bool {
     return false
 }
 
-/** *Parse `text` and merge it into the cache at `root`. */
+// Parse `text` and merge it into the cache at `root`.
 fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
     if store.ensure(root) != 0 {
         return report_err("cannot create cache")
@@ -102,7 +102,7 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
         return report_err("cannot snapshot catalog")
     }
     let id = store.next_id(root)
-    let n = sh.codes.len
+    let n = sh.codes.length
     let mut ids = []i64 {}
     let mut uniq = []string {}
     let mut i = 0
@@ -113,7 +113,7 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
         } else {
             let mut found = -1
             let mut u = 0
-            while u < uniq.len {
+            while u < uniq.length {
                 if uniq[u] == sh.codes[i] {
                     found = u
                     break
@@ -121,7 +121,7 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
                 u = u + 1
             }
             if found < 0 {
-                found = uniq.len
+                found = uniq.length
                 push(uniq, "{{sh.codes[i]}}")
             }
             push(ids, i64(found))
@@ -139,7 +139,7 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
         }
         i = i + 1
     }
-    if order.len > 1 {
+    if order.length > 1 {
         sortx.sort_by(keys, order)
     }
 
@@ -147,22 +147,22 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
     let mut rejected = 0
     let mut warnings = 0
     i = 0
-    while i < sh.bad_lines.len {
+    while i < sh.bad_lines.length {
         store.add_reject(root, id, sh.bad_lines[i], "", 0, sh.bad_reasons[i])
         rejected = rejected + 1
         i = i + 1
     }
 
     let mut p = 0
-    while p < order.len {
+    while p < order.length {
         let row0 = int(order[p])
         let gid = ids[row0]
         let code = &sh.codes[row0]
         let mut ser = store.series(root, code)
         let mut prev_date = 0
         let mut prev_nav = i64(0)
-        if ser.dates.len > 0 {
-            let last = ser.dates.len - 1
+        if ser.dates.length > 0 {
+            let last = ser.dates.length - 1
             prev_date = ser.dates[last]
             prev_nav = ser.navs[last]
         }
@@ -172,7 +172,7 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
             prev_name = "{{cat.names[at]}}"
         }
         let mut added = 0
-        while p < order.len {
+        while p < order.length {
             let row = int(order[p])
             if ids[row] != gid {
                 break
@@ -199,7 +199,7 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
                     push(cat.last_seen, ymd)
                     push(cat.gap_from, 0)
                     push(cat.gap_ack, 0)
-                    at = cat.codes.len - 1
+                    at = cat.codes.length - 1
                 } else {
                     cat.names[at] = name
                     cat.isin_g[at] = "{{sh.isin_g[row]}}"
@@ -233,7 +233,7 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
     let mut dormant_n = 0
     if sh.kind == "daily" && n > 0 {
         i = 0
-        while i < cat.codes.len {
+        while i < cat.codes.length {
             if !seen(sh.codes, cat.codes[i]) {
                 if cat.dormant[i] == 0 {
                     dormant_n = dormant_n + 1
@@ -262,7 +262,7 @@ fn apply(root: &string, text: &string, url: string, stamp: string) -> Report {
 
 fn sync_live() -> Report {
     let root = store.nav_root()
-    if root.len == 0 {
+    if root.length == 0 {
         return report_err("no data dir")
     }
     let got = fetchx.fetch_text(DAILY_URL)
@@ -272,9 +272,9 @@ fn sync_live() -> Report {
     return apply(root, got.val, DAILY_URL, stamp_now())
 }
 
-/** *Inclusive calendar windows of `span` days. The last window is shorter */
-/** *when the range does not divide evenly. Empty when the dates are backwards */
-/** *or `span` is below 1. */
+// Inclusive calendar windows of `span` days. The last window is shorter
+// when the range does not divide evenly. Empty when the dates are backwards
+// or `span` is below 1.
 struct Span {
     frm: []int
     to: []int
@@ -319,11 +319,11 @@ fn windows(frm: int, to: int, span: int) -> Span {
 fn backfill_live(frm: string, to: string) -> Report {
     let from_day = amfi_day(frm)
     let to_day = amfi_day(to)
-    if from_day.len == 0 || to_day.len == 0 {
+    if from_day.length == 0 || to_day.length == 0 {
         return report_err("bad date")
     }
     let root = store.nav_root()
-    if root.len == 0 {
+    if root.length == 0 {
         return report_err("no data dir")
     }
     let url = "https://portal.amfiindia.com/DownloadNAVHistoryReport_Po.aspx?tp=1&frmdt={{from_day}}&todt={{to_day}}"

@@ -11,7 +11,7 @@ fn   add(a:int,b : int)->int   {
 fn main(){
      let   xs=[]int {1,2,3}
      let mut t=0
-       for i in 0..xs.len{
+       for i in 0..xs.length{
       t+=xs[i]
    }
    if t>0 {
@@ -62,7 +62,7 @@ fn hugs() {
         return Text(x)
     })
     push(points, RPoint { x: current_value.x + t * (nxt.x - current_value.x), y: current_value.y + t * (nxt.y - current_value.y) })
-    let color = if invalid_state_flag { danger_edge_color() } else if value.get().len == index_of_cell { accent() } else { rule() }
+    let color = if invalid_state_flag { danger_edge_color() } else if value.get().length == index_of_cell { accent() } else { rule() }
     if first_condition_is_true && second_condition_is_also_true && the_third_one_matters_too && fourth {
         go()
     }

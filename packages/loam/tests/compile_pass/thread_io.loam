@@ -29,7 +29,7 @@ fn main() {
         sys.exit(if sys.wait(9999) == -1 { 0 } else { 1 })
     }
     let dir = sys.env("TMPDIR")
-    let base = if dir.len > 0 { dir } else { "/tmp" }
+    let base = if dir.length > 0 { dir } else { "/tmp" }
     let path = "{{base}}/loam_t3_worker.txt"
     let mut wb = []u8 {}
     buf.push_str(&mut wb, "from main")
@@ -48,7 +48,7 @@ fn main() {
         let h = sys.spawn(&[]string { "{{self2}}", "worker-child" })
         let code = if h > 0 { sys.wait(h) } else { 0 - 999 }
         out.send(body)
-        out.send(if st.len > 0 { "stamped" } else { "nostamp" })
+        out.send(if st.length > 0 { "stamped" } else { "nostamp" })
         out.send(missing)
         out.send("code={{code}}")
     })
@@ -61,9 +61,9 @@ fn main() {
     must(out.try_recv() == "from main", "worker read the file")
     must(out.try_recv() == "stamped", "worker stamped it")
     let miss = out.try_recv()
-    must(miss.len > 5, "worker saw its own error")
+    must(miss.length > 5, "worker saw its own error")
     let code_line = out.try_recv()
-    must(code_line.len > 5, "worker waited: {{code_line}}")
+    must(code_line.length > 5, "worker waited: {{code_line}}")
     must(sys.io_error() == "", "main error still untouched: {{sys.io_error()}}")
     // A bad handle waits as `-1`, on the main thread too.
     must(sys.run(&[]string { "{{self}}", "bad-handle" }) == 0, "bad handle waits -1")

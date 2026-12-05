@@ -36,7 +36,7 @@ fn main() {
     expect(fmt.eq(kv.get(s2, "b"), ""), "reopen deleted")
     expect(kv.count(s2) == 2, "reopen count")
     let dir = kv.data_dir("loam-kv-test")
-    expect(dir.len > 0, "data_dir")
+    expect(dir.length > 0, "data_dir")
     let s3 = kv.open("loam-kv-test")
     kv.set(s3, "probe", "ok")
     kv.close(s3)

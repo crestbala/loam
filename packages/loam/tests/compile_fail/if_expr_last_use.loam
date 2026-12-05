@@ -8,6 +8,6 @@ fn main() {
     for i in 0..40 {
         v.push(i)
     }
-    let n = if v.len > 0 { *p } else { 0 }
+    let n = if v.length > 0 { *p } else { 0 }
     fmt.println(n)
 }

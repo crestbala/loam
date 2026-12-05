@@ -25,7 +25,7 @@ struct H2Hdr {
     ty: int,
     flags: int,
     stream: int,
-    len: int,
+    length: int,
 }
 
 struct H2Req {
@@ -38,11 +38,11 @@ struct H2Req {
 
 fn eq(a: &string, b: &string) -> bool {
     let mut same = true
-    if a.len != b.len {
+    if a.length != b.length {
         same = false
     }
-    if a.len == b.len {
-        for i in 0..a.len {
+    if a.length == b.length {
+        for i in 0..a.length {
             if a[i] != b[i] {
                 same = false
             }
@@ -58,8 +58,8 @@ fn slice_str(s: &string, start: int, end: int) -> string {
         i = 0
     }
     let mut e = end
-    if e > s.len {
-        e = s.len
+    if e > s.length {
+        e = s.length
     }
     if i > e {
         i = e
@@ -74,10 +74,10 @@ fn slice_str(s: &string, start: int, end: int) -> string {
 
 fn concat_str(a: &string, b: &string) -> string {
     let mut out = []int {}
-    for i in 0..a.len {
+    for i in 0..a.length {
         out.push(a[i])
     }
-    for i in 0..b.len {
+    for i in 0..b.length {
         out.push(b[i])
     }
     return string_from_bytes(out)
@@ -91,23 +91,23 @@ fn read_exact(fd: int, n: int) -> string {
     }
     for k in 0..256 {
         if more == 1 {
-            if acc.len >= n {
+            if acc.length >= n {
                 more = 0
             }
             if more == 1 {
-                let want = n - acc.len
+                let want = n - acc.length
                 let chunk = net.tcp_read(fd, want)
-                if chunk.len == 0 {
+                if chunk.length == 0 {
                     more = 0
                     acc = ""
                 }
-                if chunk.len != 0 {
+                if chunk.length != 0 {
                     acc = concat_str(acc, chunk)
                 }
             }
         }
     }
-    if acc.len != n {
+    if acc.length != n {
         return ""
     }
     return acc
@@ -330,7 +330,7 @@ fn hpack_int(buf: &string, i: int, prefix: int) -> HpackInt {
     let mut ok = 1
     let mut val = 0
     let mut pos = i
-    if pos >= buf.len {
+    if pos >= buf.length {
         ok = 0
     }
     if ok == 1 {
@@ -341,7 +341,7 @@ fn hpack_int(buf: &string, i: int, prefix: int) -> HpackInt {
             let mut more = 1
             for k in 0..5 {
                 if more == 1 {
-                    if pos >= buf.len {
+                    if pos >= buf.length {
                         ok = 0
                         more = 0
                     }
@@ -370,7 +370,7 @@ fn hpack_str(buf: &string, i: int) -> HpackStr {
     let mut val = ""
     let mut pos = i
     let mut huff = 0
-    if pos >= buf.len {
+    if pos >= buf.length {
         ok = 0
     }
     if ok == 1 {
@@ -384,7 +384,7 @@ fn hpack_str(buf: &string, i: int) -> HpackStr {
     }
     pos = n.next
     if ok == 1 {
-        if pos + n.val > buf.len {
+        if pos + n.val > buf.length {
             ok = 0
         }
     }
@@ -412,7 +412,7 @@ fn decode_path(buf: &string) -> H2Req {
     let mut gs = 0
     let mut has_gs = 0
     let mut ok = 1
-    let n = buf.len
+    let n = buf.length
     for k in 0..n {
         if ok == 1 {
             if i < n {
@@ -526,10 +526,10 @@ fn decode_path(buf: &string) -> H2Req {
                     has_gs = 1
                     gs = 0
                     let mut bad = 0
-                    if value.len == 0 {
+                    if value.length == 0 {
                         bad = 1
                     }
-                    for u in 0..value.len {
+                    for u in 0..value.length {
                         let d = value[u] - 48
                         if d < 0 {
                             bad = 1
@@ -550,35 +550,35 @@ fn decode_path(buf: &string) -> H2Req {
     }
     let mut good = 0
     if ok == 1 {
-        if path.len != 0 {
+        if path.length != 0 {
             good = 1
         }
     }
     return H2Req { ok: good, path: path, method: method, grpc_status: gs, has_gs: has_gs }
 }
 
-/** *HPACK string: Huffman when the encoded form is shorter and fits in 7 bits. */
+// HPACK string: Huffman when the encoded form is shorter and fits in 7 bits.
 fn hpack_maybe_huff(s: &string) -> string {
     let enc = huff.encode(s)
     let mut mode = 0
-    if enc.len < 127 {
-        if enc.len < s.len {
-            if enc.len > 0 {
+    if enc.length < 127 {
+        if enc.length < s.length {
+            if enc.length > 0 {
                 mode = 1
             }
         }
     }
     let mut b = []int {}
     if mode == 1 {
-        b.push(wrapping_or(128, enc.len))
-        for i in 0..enc.len {
+        b.push(wrapping_or(128, enc.length))
+        for i in 0..enc.length {
             b.push(enc[i])
         }
     }
     if mode == 0 {
-        if s.len < 127 {
-            b.push(s.len)
-            for i in 0..s.len {
+        if s.length < 127 {
+            b.push(s.length)
+            for i in 0..s.length {
                 b.push(s[i])
             }
         }
@@ -591,10 +591,10 @@ fn lit(name: &string, value: &string) -> string {
     b.push(0)
     let ns = hpack_maybe_huff(name)
     let vs = hpack_maybe_huff(value)
-    for i in 0..ns.len {
+    for i in 0..ns.length {
         b.push(ns[i])
     }
-    for i in 0..vs.len {
+    for i in 0..vs.length {
         b.push(vs[i])
     }
     return string_from_bytes(b)
@@ -606,7 +606,7 @@ fn encode_huff(s: &string) -> string {
 
 fn frame(ty: int, flags: int, stream: int, payload: &string) -> string {
     let mut b = []int {}
-    let n = payload.len
+    let n = payload.length
     b.push((n / 65536) % 256)
     b.push((n / 256) % 256)
     b.push(n % 256)
@@ -616,7 +616,7 @@ fn frame(ty: int, flags: int, stream: int, payload: &string) -> string {
     b.push(wrapping_and(wrapping_shr(stream, 16), 255))
     b.push(wrapping_and(wrapping_shr(stream, 8), 255))
     b.push(wrapping_and(stream, 255))
-    for i in 0..payload.len {
+    for i in 0..payload.length {
         b.push(payload[i])
     }
     return string_from_bytes(b)
@@ -628,7 +628,7 @@ fn parse_hdr(s: &string) -> H2Hdr {
     let mut flags = 0
     let mut stream = 0
     let mut n = 0
-    if s.len == 9 {
+    if s.length == 9 {
         ok = 1
         n = wrapping_or(wrapping_or(wrapping_shl(s[0], 16), wrapping_shl(s[1], 8)), s[2])
         ty = s[3]
@@ -638,7 +638,7 @@ fn parse_hdr(s: &string) -> H2Hdr {
             s[8],
         )
     }
-    return H2Hdr { ok: ok, ty: ty, flags: flags, stream: stream, len: n }
+    return H2Hdr { ok: ok, ty: ty, flags: flags, stream: stream, length: n }
 }
 
 fn u32be(n: int) -> string {
@@ -650,22 +650,22 @@ fn u32be(n: int) -> string {
     return string_from_bytes(b)
 }
 
-/** *GOAWAY. `last` is the highest processed stream id; `code` is the RFC 7540 error. */
+// GOAWAY. `last` is the highest processed stream id; `code` is the RFC 7540 error.
 fn goaway_err(last: int, code: int) -> string {
     return frame(7, 0, 0, concat_str(u32be(last), u32be(code)))
 }
 
-/** *GOAWAY, `NO_ERROR`. `last` is the highest processed stream id. */
+// GOAWAY, `NO_ERROR`. `last` is the highest processed stream id.
 fn goaway(last: int) -> string {
     return goaway_err(last, 0)
 }
 
-/** *RST_STREAM. `code` is the RFC 7540 error. */
+// RST_STREAM. `code` is the RFC 7540 error.
 fn rst_stream(stream: int, code: int) -> string {
     return frame(3, 0, stream, u32be(code))
 }
 
-/** *WINDOW_UPDATE. `n` must be positive. */
+// WINDOW_UPDATE. `n` must be positive.
 fn window_update(stream: int, n: int) -> string {
     return frame(8, 0, stream, u32be(n))
 }

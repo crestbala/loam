@@ -734,12 +734,12 @@ composition out of call sites and into the signal graph, where dependency tracki
 is already solved:
 
 ```loam
-let post = zeus.resource(fn() => get_post(router.param("slug")))
+let post = zeus.resource(fn() -> get_post(router.param("slug")))
 
 zeus.Match(post.state, {
-    LOADING: fn() => Skeleton(),
-    ERROR:   fn() => ErrorCard(post.err()),
-    READY:   fn() => Article(post.val()),
+    LOADING: fn() -> Skeleton(),
+    ERROR:   fn() -> ErrorCard(post.err()),
+    READY:   fn() -> Article(post.val()),
 })
 ```
 

@@ -32,9 +32,9 @@ const KIND_SVG: int = 12
 const KIND_IMAGE: int = 14
 const KIND_OVERLAY: int = 9
 
-/** *Paints node `id` if the element layer owns its body: 1 when it painted the */
-/** *body, 2 when it painted the node and its children (the core then stops), 0 for */
-/** *a plain box, which the core paints. */
+// Paints node `id` if the element layer owns its body: 1 when it painted the
+// body, 2 when it painted the node and its children (the core then stops), 0 for
+// a plain box, which the core paints.
 fn paint_widget(id: int) -> int {
     let k = int(nodes.tree[id].kind)
     if k == KIND_BUTTON {
@@ -87,8 +87,8 @@ fn paint_button(id: int) {
     render.paint_hover_wash(id)
 }
 
-/** *A progress bar: its track, then the filled share (or a sweeping segment */
-/** *while indeterminate), then the hover wash. */
+// A progress bar: its track, then the filled share (or a sweeping segment
+// while indeterminate), then the hover wash.
 fn paint_progress(id: int) {
     let x = arena.draw_x(id)
     let y = arena.draw_y(id)
@@ -124,7 +124,7 @@ fn paint_progress(id: int) {
     render.paint_hover_wash(id)
 }
 
-/** *A slider: a track, the fill up to the thumb, and a ringed thumb. */
+// A slider: a track, the fill up to the thumb, and a ringed thumb.
 fn paint_slider(id: int) {
     let x = arena.draw_x(id)
     let y = arena.draw_y(id)
@@ -163,7 +163,7 @@ fn paint_slider(id: int) {
     }
 }
 
-/** *A toggle: its track (which moves with the thumb), then the thumb. */
+// A toggle: its track (which moves with the thumb), then the thumb.
 fn paint_toggle(id: int) {
     let x = arena.draw_x(id)
     let y = arena.draw_y(id)
@@ -201,7 +201,7 @@ fn paint_toggle(id: int) {
     render.paint_hover_wash(id)
 }
 
-/** *A check box: its box, then its check mark (an SVG) as it tweens in. */
+// A check box: its box, then its check mark (an SVG) as it tweens in.
 fn paint_check(id: int) {
     let x = arena.draw_x(id)
     let y = arena.draw_y(id)
@@ -236,8 +236,8 @@ fn paint_check(id: int) {
     render.paint_hover_wash(id)
 }
 
-/** *A text input paints flat: no hover or press wash, so clicking never greys */
-/** *the field. Its outline is the only affordance; focus is drawn by the theme. */
+// A text input paints flat: no hover or press wash, so clicking never greys
+// the field. Its outline is the only affordance; focus is drawn by the theme.
 fn paint_input(id: int) {
     render.paint_fill_box(id, 0)
     if int(nodes.anim[id].ind_kind) != 0 {
@@ -295,7 +295,7 @@ fn paint_input(id: int) {
     ops.restore()
 }
 
-/** *An icon: its SVG markup, in the node's colour. */
+// An icon: its SVG markup, in the node's colour.
 fn paint_svg(id: int) {
     ops.svg(
         arena.draw_x(id),
@@ -308,7 +308,7 @@ fn paint_svg(id: int) {
     )
 }
 
-/** *An image, unless it is wrapped and scrolled wholly off the view. */
+// An image, unless it is wrapped and scrolled wholly off the view.
 fn paint_image(id: int) {
     let x = arena.draw_x(id)
     let y = arena.draw_y(id)
@@ -345,8 +345,8 @@ fn paint_image(id: int) {
     }
 }
 
-/** *An overlay: its fill, then its children, unclipped. It is a floater, so the */
-/** *walk never reaches its children through a parent. */
+// An overlay: its fill, then its children, unclipped. It is a floater, so the
+// walk never reaches its children through a parent.
 fn paint_overlay(id: int) {
     let x = arena.draw_x(id)
     let y = arena.draw_y(id)
@@ -355,7 +355,7 @@ fn paint_overlay(id: int) {
     if nodes.look[id].bg >= 0 {
         ops.fill_a(x, y, w, h, arena.paint_rgb(nodes.look[id].bg), 0, arena.paint_alpha(id))
     }
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     for i in 0..nk {
         scene.paint_node(nodes.tree[id].kids[i])
     }

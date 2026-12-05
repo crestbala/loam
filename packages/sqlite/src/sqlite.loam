@@ -48,10 +48,10 @@ const OPEN_READONLY = 1
 const OPEN_READWRITE = 2
 const OPEN_CREATE = 4
 
-/** *SQLite copies a bound value at once when given this destructor. */
+// SQLite copies a bound value at once when given this destructor.
 const TRANSIENT: i64 = -1
 
-/** *What a column holds in the current row, from `column_type`. */
+// What a column holds in the current row, from `column_type`.
 enum ColumnType {
     Integer = 1,
     Float = 2,
@@ -60,21 +60,21 @@ enum ColumnType {
     Null = 5,
 }
 
-/** *An open database. A copy names the same connection, so close only one. */
+// An open database. A copy names the same connection, so close only one.
 struct Db {
     handle: i64 = 0,
 }
 
-/** *A prepared statement. Finalize it before closing its database. */
+// A prepared statement. Finalize it before closing its database.
 struct Stmt {
     handle: i64 = 0,
     db: i64 = 0,
 }
 
 struct OpenProps {
-    /** *How long a call waits for another connection's lock before it fails. */
+    // How long a call waits for another connection's lock before it fails.
     busy_ms: int = 5000,
-    /** *Open an existing file for reading. It is not created or changed. */
+    // Open an existing file for reading. It is not created or changed.
     read_only: bool = false,
 }
 
@@ -162,7 +162,7 @@ fn c_sqlite_column_bytes(stmt: i64, i: int) -> int {}
 #[c("memcpy")]
 dicey fn c_sqlite_memcpy(dst: &mut []u8, src: i64, n: i64) -> i64 {}
 
-/** *The SQLite library's version, such as "3.54.1". */
+// The SQLite library's version, such as "3.54.1".
 fn version() -> string {
     return c_sqlite_lib_version()
 }
@@ -179,7 +179,7 @@ fn checked(db: i64, rc: int) -> Result<bool> {
 }
 
 fn has_nul(s: &string) -> bool {
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] == 0 {
             return true
         }
@@ -187,8 +187,8 @@ fn has_nul(s: &string) -> bool {
     return false
 }
 
-/** *Open the file at `path` into `db`, creating it unless `read_only`, in WAL mode. */
-/** *Pass ":memory:" for a private database that lasts until it is closed. */
+// Open the file at `path` into `db`, creating it unless `read_only`, in WAL mode.
+// Pass ":memory:" for a private database that lasts until it is closed.
 fn open(path: &string, p: OpenProps, db: &mut Db) -> Result<bool> {
     if db.handle != 0 {
         return result.res_err("sqlite: this Db is already open", false)
@@ -226,8 +226,8 @@ fn configure(db: Db, p: OpenProps) -> Result<bool> {
     return result.res_ok(true)
 }
 
-/** *Close the connection. It fails while a statement is left unfinalized, and the */
-/** *database stays open. Closing twice is harmless. */
+// Close the connection. It fails while a statement is left unfinalized, and the
+// database stays open. Closing twice is harmless.
 fn close(db: &mut Db) -> Result<bool> {
     let rc = c_sqlite_close(db.handle)
     if rc != SQLITE_OK {
@@ -237,24 +237,24 @@ fn close(db: &mut Db) -> Result<bool> {
     return result.res_ok(true)
 }
 
-/** *The text of the connection's latest error. */
+// The text of the connection's latest error.
 fn errmsg(db: Db) -> string {
     return c_sqlite_err_msg(db.handle)
 }
 
-/** *Rows the latest INSERT, UPDATE, or DELETE changed. */
+// Rows the latest INSERT, UPDATE, or DELETE changed.
 fn changes(db: Db) -> i64 {
     return c_sqlite_changes(db.handle)
 }
 
-/** *The rowid of the latest successful INSERT. */
+// The rowid of the latest successful INSERT.
 fn last_insert_rowid(db: Db) -> i64 {
     return c_sqlite_last_insert_rowid(db.handle)
 }
 
-/** *Whether `sql` from `at` holds nothing but spaces and semicolons. */
+// Whether `sql` from `at` holds nothing but spaces and semicolons.
 fn only_filler(sql: &string, at: int) -> bool {
-    for i in at..sql.len {
+    for i in at..sql.length {
         let c = sql[i]
         if c != 32 && c != 9 && c != 10 && c != 13 && c != 59 {
             return false
@@ -263,9 +263,9 @@ fn only_filler(sql: &string, at: int) -> bool {
     return true
 }
 
-/** *Compile one SQL statement into `st`, with `?` where values go. Anything after */
-/** *that statement is an error, because SQLite would silently ignore it. A statement */
-/** *already in `st` is finalized first. */
+// Compile one SQL statement into `st`, with `?` where values go. Anything after
+// that statement is an error, because SQLite would silently ignore it. A statement
+// already in `st` is finalized first.
 fn prepare(db: Db, sql: &string, st: &mut Stmt) -> Result<bool> {
     let _ = c_sqlite_finalize(st.handle)
     st.handle = 0
@@ -274,7 +274,7 @@ fn prepare(db: Db, sql: &string, st: &mut Stmt) -> Result<bool> {
         return result.res_err("sqlite: the database is closed", false)
     }
     let mut out = []i64 { 0 }
-    let rc = c_sqlite_prepare(db.handle, sql, sql.len, out, i64(0))
+    let rc = c_sqlite_prepare(db.handle, sql, sql.length, out, i64(0))
     if rc != SQLITE_OK {
         return failed(db.handle)
     }
@@ -282,7 +282,7 @@ fn prepare(db: Db, sql: &string, st: &mut Stmt) -> Result<bool> {
     if handle == 0 {
         return result.res_err("sqlite: the SQL holds no statement", false)
     }
-    if !only_filler(sql, c_sqlite_sql(handle).len) {
+    if !only_filler(sql, c_sqlite_sql(handle).length) {
         let _ = c_sqlite_finalize(handle)
         return result.res_err("sqlite: prepare takes one statement", false)
     }
@@ -291,27 +291,27 @@ fn prepare(db: Db, sql: &string, st: &mut Stmt) -> Result<bool> {
     return result.res_ok(true)
 }
 
-/** *Free the statement. Finalizing twice is harmless. The result of SQLite's own */
-/** *call only repeats the error `step` already reported, so there is none here. */
+// Free the statement. Finalizing twice is harmless. The result of SQLite's own
+// call only repeats the error `step` already reported, so there is none here.
 fn finalize(st: &mut Stmt) {
     let _ = c_sqlite_finalize(st.handle)
     st.handle = 0
 }
 
-/** *Rewind the statement to run again. Its bindings stay. */
+// Rewind the statement to run again. Its bindings stay.
 fn reset(st: Stmt) {
     let _ = c_sqlite_reset(st.handle)
 }
 
-/** *Rewind the statement, and set every parameter back to NULL. */
+// Rewind the statement, and set every parameter back to NULL.
 fn clear(st: Stmt) {
     let _ = c_sqlite_reset(st.handle)
     let _ = c_sqlite_clear_bindings(st.handle)
 }
 
-/** *Advance to the next row. False means the statement finished. A finished or */
-/** *failed statement rewinds itself, so it can be bound and run again. A query left */
-/** *partway holds its read lock, so call `reset` to stop early. */
+// Advance to the next row. False means the statement finished. A finished or
+// failed statement rewinds itself, so it can be bound and run again. A query left
+// partway holds its read lock, so call `reset` to stop early.
 fn step(st: Stmt) -> Result<bool> {
     let rc = c_sqlite_step(st.handle)
     if rc == SQLITE_ROW {
@@ -326,13 +326,13 @@ fn step(st: Stmt) -> Result<bool> {
     return outcome
 }
 
-/** *Run the statement to its end, ignoring any rows. */
+// Run the statement to its end, ignoring any rows.
 fn run(st: Stmt) -> Result<bool> {
     while step(st)? {}
     return result.res_ok(true)
 }
 
-/** *Run one statement that has no parameters. Values belong in `bind_*`, not here. */
+// Run one statement that has no parameters. Values belong in `bind_*`, not here.
 fn exec(db: Db, sql: &string) -> Result<bool> {
     let mut st = Stmt {}
     prepare(db, sql, &mut st)?
@@ -341,8 +341,8 @@ fn exec(db: Db, sql: &string) -> Result<bool> {
     return outcome
 }
 
-/** *Start a transaction that holds the write lock from the first moment, so it */
-/** *cannot fail partway because another connection wrote first. */
+// Start a transaction that holds the write lock from the first moment, so it
+// cannot fail partway because another connection wrote first.
 fn begin(db: Db) -> Result<bool> {
     return exec(db, "BEGIN IMMEDIATE")
 }
@@ -355,14 +355,14 @@ fn rollback(db: Db) -> Result<bool> {
     return exec(db, "ROLLBACK")
 }
 
-/** *End the transaction `begin` started: commit if `outcome` succeeded, roll back */
-/** *if it failed. Returns what happened. */
-/** */
-/** *``` */
-/** *sqlite.begin(db)? */
-/** *let outcome = write_batch(db, rows) */
-/** *return sqlite.finish(db, outcome) */
-/** *``` */
+// End the transaction `begin` started: commit if `outcome` succeeded, roll back
+// if it failed. Returns what happened.
+// /
+// ```
+// sqlite.begin(db)?
+// let outcome = write_batch(db, rows)
+// return sqlite.finish(db, outcome)
+// ```
 fn finish(db: Db, outcome: Result<bool>) -> Result<bool> {
     if result.is_err(outcome) {
         abandon(db)
@@ -375,8 +375,8 @@ fn finish(db: Db, outcome: Result<bool>) -> Result<bool> {
     return done
 }
 
-/** *Roll back after a failure, which is the error worth reporting. If SQLite */
-/** *already rolled back on its own, this one fails, and that is fine. */
+// Roll back after a failure, which is the error worth reporting. If SQLite
+// already rolled back on its own, this one fails, and that is fine.
 fn abandon(db: Db) {
     if result.is_err(rollback(db)) {
         return
@@ -399,17 +399,17 @@ fn bind_f64(st: Stmt, i: int, v: f64) -> Result<bool> {
     return checked(st.db, c_sqlite_bind_f64(st.handle, i, v))
 }
 
-/** *Bind text, keeping any NUL inside it. SQLite copies it. */
+// Bind text, keeping any NUL inside it. SQLite copies it.
 fn bind_text(st: Stmt, i: int, v: &string) -> Result<bool> {
-    return checked(st.db, c_sqlite_bind_text(st.handle, i, v, v.len, TRANSIENT))
+    return checked(st.db, c_sqlite_bind_text(st.handle, i, v, v.length, TRANSIENT))
 }
 
-/** *Bind bytes. Empty bytes stay empty: they do not become NULL. SQLite copies them. */
+// Bind bytes. Empty bytes stay empty: they do not become NULL. SQLite copies them.
 fn bind_blob(st: Stmt, i: int, v: &[]u8) -> Result<bool> {
-    if v.len == 0 {
+    if v.length == 0 {
         return checked(st.db, c_sqlite_bind_zeroblob(st.handle, i, 0))
     }
-    return checked(st.db, c_sqlite_bind_blob(st.handle, i, v, v.len, TRANSIENT))
+    return checked(st.db, c_sqlite_bind_blob(st.handle, i, v, v.length, TRANSIENT))
 }
 
 fn column_count(st: Stmt) -> int {
@@ -420,8 +420,8 @@ fn column_name(st: Stmt, i: int) -> string {
     return c_sqlite_column_name(st.handle, i)
 }
 
-/** *What the column holds in this row. Read it before any `column_text` or other */
-/** *reader, which may convert the value. */
+// What the column holds in this row. Read it before any `column_text` or other
+// reader, which may convert the value.
 fn column_type(st: Stmt, i: int) -> int {
     return c_sqlite_column_type(st.handle, i)
 }
@@ -434,8 +434,8 @@ fn column_i64(st: Stmt, i: int) -> i64 {
     return c_sqlite_column_i64(st.handle, i)
 }
 
-/** *The column as an `int`, for values that fit 32 bits. Use `column_i64` for */
-/** *counts of bytes, rowids, and times. */
+// The column as an `int`, for values that fit 32 bits. Use `column_i64` for
+// counts of bytes, rowids, and times.
 fn column_int(st: Stmt, i: int) -> int {
     return int(c_sqlite_column_i64(st.handle, i))
 }
@@ -444,7 +444,7 @@ fn column_f64(st: Stmt, i: int) -> f64 {
     return c_sqlite_column_f64(st.handle, i)
 }
 
-/** *`n` bytes of C memory at `from`, copied into Loam. */
+// `n` bytes of C memory at `from`, copied into Loam.
 dicey fn copy_bytes(from: i64, n: int) -> []u8 {
     let mut out = []u8 {}
     for k in 0..n {
@@ -456,7 +456,7 @@ dicey fn copy_bytes(from: i64, n: int) -> []u8 {
     return out
 }
 
-/** *The column as text, keeping any NUL inside it. NULL reads as "". */
+// The column as text, keeping any NUL inside it. NULL reads as "".
 fn column_text(st: Stmt, i: int) -> string {
     // SQLite requires this order: the pointer, then its length.
     let from = c_sqlite_column_text(st.handle, i)
@@ -467,7 +467,7 @@ fn column_text(st: Stmt, i: int) -> string {
     }
 }
 
-/** *The column as bytes. NULL and an empty blob both read as no bytes. */
+// The column as bytes. NULL and an empty blob both read as no bytes.
 fn column_blob(st: Stmt, i: int) -> []u8 {
     let from = c_sqlite_column_blob(st.handle, i)
     let n = c_sqlite_column_bytes(st.handle, i)

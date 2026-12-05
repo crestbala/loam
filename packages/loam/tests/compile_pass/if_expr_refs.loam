@@ -9,7 +9,7 @@ fn main() {
     v.push(1)
     let mut w = []int {}
     w.push(2)
-    let p = if v.len > 5 { &v[0] } else { &w[0] }
+    let p = if v.length > 5 { &v[0] } else { &w[0] }
     fmt.println(*p)
     // `p` is dead: both lists are free again.
     v.push(3)
@@ -19,7 +19,7 @@ fn main() {
     fmt.println(*pick(&x, &y, false))
     // A move in one arm only; the other arm still sees `b`.
     let b = Box::new(7)
-    let n = if v.len > 10 {
+    let n = if v.length > 10 {
         let t = b
         *t
     } else {

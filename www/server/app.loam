@@ -11,38 +11,38 @@ import "track.loam" as track
 
 const DAY_MS: i64 = 86400000
 
-/** *What the server needs from the environment. */
+// What the server needs from the environment.
 struct Config {
     auth: Auth,
-    /** *The site's origin, such as "https://example.com". A rewrite changes `Host`, */
-    /** *so with this set a beacon's `Origin` must equal it. Empty compares `Host`. */
+    // The site's origin, such as "https://example.com". A rewrite changes `Host`,
+    // so with this set a beacon's `Origin` must equal it. Empty compares `Host`.
     site_origin: string = "",
 }
 
-/** *`clock_gettime`: a `struct timespec` is a 64-bit `tv_sec` then `tv_nsec` */
-/** *in the next word on macOS, Linux and Windows (`c_layouts` checks it), */
-/** *where `struct timeval`'s `long`s are 32 bits on Windows. */
+// `clock_gettime`: a `struct timespec` is a 64-bit `tv_sec` then `tv_nsec`
+// in the next word on macOS, Linux and Windows (`c_layouts` checks it),
+// where `struct timeval`'s `long`s are 32 bits on Windows.
 #[c("clock_gettime")]
 fn c_clock_gettime(clock: i32, out: &mut []i64) -> i32 {}
 
-/** *`CLOCK_REALTIME`, 0 everywhere. */
+// `CLOCK_REALTIME`, 0 everywhere.
 const CLOCK_REALTIME: i32 = 0
 
-/** *Real time in milliseconds since 1970. `async.now_ms` only counts from boot. */
+// Real time in milliseconds since 1970. `async.now_ms` only counts from boot.
 fn wall_ms() -> i64 {
     let mut out = []i64 { 0, 0 }
     let _ = c_clock_gettime(CLOCK_REALTIME, out)
     return out[0] * 1000 + (out[1] & i64(4294967295)) / 1000000
 }
 
-/** *Whether a beacon came from the site. A request with no `Origin` is not from a */
-/** *page on another site, as browsers send one there. */
+// Whether a beacon came from the site. A request with no `Origin` is not from a
+// page on another site, as browsers send one there.
 fn same_origin(c: &Config) -> bool {
     let origin = http.req_header("origin")
-    if origin.len == 0 {
+    if origin.length == 0 {
         return true
     }
-    if c.site_origin.len > 0 {
+    if c.site_origin.length > 0 {
         return http.eq(origin, c.site_origin)
     }
     let host = http.req_header("host")
@@ -73,7 +73,7 @@ fn on_track(c: &Config, body: string) -> string {
     return ""
 }
 
-/** *Fly's health check: the process answers and the database reads. */
+// Fly's health check: the process answers and the database reads.
 fn on_health() -> string {
     if db.failures_since(i64(0)) < 0 {
         http.set_status(503)
@@ -92,8 +92,8 @@ fn on_stats(c: &Config, req: StatsReq) -> StatsResp {
     return report.stats(db.connection(), req.days, now)
 }
 
-/** *The app. Handlers are made once here: a closure made per request would leak. */
-/** *Each handler owns its settings: it runs for as long as the app does. */
+// The app. Handlers are made once here: a closure made per request would leak.
+// Each handler owns its settings: it runs for as long as the app does.
 fn copy(c: &Config) -> Config {
     return Config { auth: auth.copy(&c.auth), site_origin: "{{c.site_origin}}" }
 }

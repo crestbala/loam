@@ -35,7 +35,7 @@ fn main() {
     must(zeusraster.raster_dump_ppm(path) == 0, "dump wrote the file")
     let s = sys.read_file(path)
     // "P6\n" (3) + "8 8\n" (4) + "255\n" (4) = 11 bytes of header.
-    must(s.len == 11 + 8 * 8 * 3, "ppm is header + w*h*3 bytes")
+    must(s.length == 11 + 8 * 8 * 3, "ppm is header + w*h*3 bytes")
     must(s[11] == 10, "first pixel R")
     must(s[12] == 20, "first pixel G")
     must(s[13] == 30, "first pixel B")
@@ -61,7 +61,7 @@ fn main() {
     must(zeusraster.raster_realloc_count() == rb, "and never counts a realloc")
 
     // --- the C seam's guard: a slice too short for w*h*4 is refused --------
-    // `plat_blit` forwards `buf.ptr` and `buf.len` straight through with no
+    // `plat_blit` forwards `buf.ptr` and `buf.length` straight through with no
     // copy, so it must reject a slice that cannot hold the frame it is asked to
     // present rather than let a host read past it. (Whether it is refused by the
     // length check or by the headless host, the answer is 0 — what this pins is
@@ -70,9 +70,9 @@ fn main() {
     let mut tiny: []u8 = []u8 {}
     tiny.push(u8(1))
     tiny.push(u8(2))
-    must(tiny.len == 2, "the probe slice really is short")
+    must(tiny.length == 2, "the probe slice really is short")
     must(platform.plat_blit(tiny, 4, 4, 1, 1) == 0, "a short slice is refused")
     must(platform.plat_blit(tiny, 0, 0, 1, 1) == 0, "as is a zero-sized frame")
 
-    fmt.println("raster blit ok", s.len, g)
+    fmt.println("raster blit ok", s.length, g)
 }
