@@ -21,9 +21,9 @@ fn expect(cond: bool, msg: string) {
 }
 
 fn rgb_in(id: int) -> int {
-    let prev = theme.paint_scheme_enter(id)
-    let c = theme.paint_rgb(nodes.look[id].bg)
-    theme.paint_scheme_leave(prev)
+    let prev = arena.paint_scheme_enter(id)
+    let c = arena.paint_rgb(nodes.look[id].bg)
+    arena.paint_scheme_leave(prev)
     return c
 }
 

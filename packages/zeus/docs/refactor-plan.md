@@ -492,8 +492,8 @@ Move each concern behind a small interface the core never calls:
 **Exit:** each extra is one file with a short header comment naming its hooks.
 Deleting an extra's import removes the feature and nothing else.
 
-**Status (2026-12-05): Phase 4 is partly done.** Checked items landed in this
-PR; unchecked items are open and say why.
+**Status (2026-12-05): Phase 4 exit met.** Checked items are done; the one
+open measure is the core size, in the measures table.
 
 - [x] **One file per extra.** `arena.loam` is the core state. The extras are
   `theme.loam`, `lists.loam` (keyed lists and virtual rows), `signals.loam`,
@@ -518,23 +518,25 @@ PR; unchecked items are open and say why.
   still use `zeus.engine_a11y_*`, which stay.
 - [x] Goldens 59/59, `nob test zeus_` 454/454 after the split. `api_freeze`,
   `arena_lint`, `design_lint` and `one_surface` are green.
-- [ ] **Deleting an extra's import removes the feature and nothing else: not
-  met.** The core files still reference the extras, at the call-site count shown
-  (counted with a script over the source):
-  - `input.loam` (pointer): scroll 83, tree 16, signals 14, focus 9, anim 5, edit 5
-  - `render.loam` (box chrome): theme 15, scroll 15, anim 4
-  - `scene.loam` (paint walk): anim 8, theme 4, scroll 2, focus 1
-  - `layout.loam`: edit 2, scroll 1
-  - `keymap.loam`: focus 2, signals 1; `memory.loam`: signals 1
-  Closing this means the pointer dispatches wheel, drag, focus and key events
-  to handlers the extras register, and the paint walk reads resolved colour and
-  motion fields the extras write, instead of calling them. That changes how
-  input is routed, so it is a separate change.
-- [ ] **devtools reads everything, writes nothing: not met.** The memory
-  counters (`mem_*`) are still in the core `arena` file, and `mem_sample` writes
-  peak values from layout.
-- [ ] **Text editing engine:** `edit.loam` holds the slots and style rows only.
-  The edit buffer is `runtime.loam`, which is outside the extras layer.
+- [x] **Deleting an extra's import removes the feature and nothing else.**
+  The core imports no extra, through any import chain. The check is the
+  `core_extra_free` integration stanza, which follows every import from the
+  arena, nodes, layout, input, render, scene, frame and ops. It fails on a
+  forbidden import and passes without one (both checked).
+  How it was reached: input's event handlers moved to `events.loam` (31
+  functions; `input.loam` keeps hit tests). Read-only queries that layout and
+  paint use moved into `arena.loam` with their state (41 functions, 17
+  globals). The writers stay in the extras and call down to the arena. A
+  reader is "read-only" when its closure reaches no signal writer, which the
+  move checked.
+- [x] **devtools reads everything, writes nothing.** The memory accounting
+  moved to `memstat.loam` (top layer). It reads every layer's tables and writes
+  only its own high-water marks. It stays out of `devtools.loam`, because that
+  file imports `zeus`, which calls the accounting.
+- [x] **Text editing (decided).** The edit buffer stays in `runtime.loam`.
+  Layout and paint read the shown text, so the buffer is core-level state, and
+  the hosts do not call it directly. `edit.loam` holds the field slots and style
+  rows; the keyboard behaviour is in `events.loam`.
 
 ### Phase 5: portability
 

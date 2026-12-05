@@ -1806,7 +1806,7 @@ fn motion_spin(node: Node) -> int {
     if per <= 0 {
         return 0
     }
-    return (anim.now_ms % per) * 360 / per
+    return (arena.now_ms % per) * 360 / per
 }
 /** *A slider thumb's offset along its track, in dp. */
 fn motion_thumb(node: Node) -> int {
@@ -4211,7 +4211,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
                 if nodes.scrl[node_id].scroll_y != y {
                     nodes.scrl[node_id].vel_y = 0
                     nodes.scrl[node_id].scroll_y = y
-                    scroll.clamp_scroll(node_id)
+                    arena.clamp_scroll(node_id)
                 }
             })
         }

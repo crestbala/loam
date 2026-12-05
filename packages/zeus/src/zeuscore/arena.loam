@@ -10,10 +10,15 @@
 /** *marks itself dirty without a second pass over the nodes. */
 
 import "geometry.loam"
+
 import "nodes.loam"
+
 import "platform.loam"
+
 import "runtime.loam"
+
 import "track.loam"
+
 import "std:fmt"
 
 let mut sigs: []int = []int {}
@@ -239,15 +244,6 @@ let mut fc_nested: int = 0
 /** *Component-function runs (`Component`) and reactive-effect runs (`track.run`) */
 /** *since boot. Animation must leave both flat (Phase 3 proof harness). */
 let mut component_runs: int = 0
-
-/** *Peak live node count over the sampled frames (0 until the first sample). */
-let mut mem_peak_nodes: int = 0
-
-/** *Peak arena bytes over the sampled frames. */
-let mut mem_peak_bytes: i64 = 0
-
-/** *Layouts sampled since boot. */
-let mut mem_frames: int = 0
 
 fn ensure() {
     if inited != 0 {
@@ -928,97 +924,6 @@ fn node_cap_get() -> int {
 
 fn node_overflow_get() -> int {
     return node_overflow
-}
-
-/** *1 when the host says arena stats are on (`-DZEUS_MEM_STATS` or env). */
-fn mem_stats_on() -> int {
-    return runtime.mem_stats()
-}
-
-/** *Bytes held by the signal table. */
-fn mem_sig_bytes() -> i64 {
-    return i64(sigs.len) * i64(__sizeof(nodes.ui[0].bind_sig))
-}
-
-/** *Bytes held by the rebuild-scope / keyed-`Each` interning tables. */
-fn mem_intern_bytes() -> i64 {
-    let sz = i64(__sizeof(nodes.tree[0].node_id))
-    let ssz = i64(__sizeof(nodes.look[0].text))
-    let ints = r_key.len * 6 + sig_rec.len + fn_rec.len + own_node.len + own_eff.len + own_tok.len +
-        kt_used.len * 7 + key_head.len * 2
-    return i64(ints) * sz + i64(kt_key.len) * ssz
-}
-
-/** *Bytes held by the animation tables (tracks, their free list, and the paint */
-/** * / layout anim side lists). */
-fn mem_anim_bytes() -> i64 {
-    let sz = i64(__sizeof(nodes.tree[0].node_id))
-    let ints = track_free.len + sig_paint.len + sig_anim.len
-    let a = i64(tracks.len) * i64(__sizeof(tracks[0]))
-    let b = i64(layout_anims.len) * i64(__sizeof(layout_anims[0]))
-    return a + b + i64(ints) * sz
-}
-
-/** *Bytes held by the remaining small arena vectors: theme slots, focus chains, */
-/** *scroll snapshots, floater stacks, dirty lists, and free lists. Phase 2 splits */
-/** *these between the persistent and scratch arenas; Phase 0 only measures them. */
-fn mem_misc_bytes() -> i64 {
-    let sz = i64(__sizeof(nodes.tree[0].node_id))
-    let mut ints = theme_l.len + theme_d.len + size_buffer.len + size_layout.len
-    ints = ints + chain_nodes.len + chain_ctxs.len + focus_ring.len
-    ints = ints + free_nodes.len + drop_pool.len + dirty_paint.len
-    ints = ints + floater_id.len + floater_z.len + floater_screen_x.len + floater_screen_y.len
-    ints = ints + scroll_save.len + scroll_save_x.len
-    return i64(ints) * sz + i64(damage.len) * i64(__sizeof(damage[0]))
-}
-
-/** *Arena bytes across every bucket above (the draw list lives in `scene`; the */
-/** *software rasterizer's atlas and image cache report through `zeus:zeusraster`). */
-fn mem_total_bytes() -> i64 {
-    return nodes.mem_tree_bytes() + mem_sig_bytes() + mem_intern_bytes() + mem_anim_bytes() +
-        mem_misc_bytes()
-}
-
-/** *Update the high-water marks. Called once per layout while stats are on. */
-fn mem_sample() {
-    mem_frames = mem_frames + 1
-    let ln = nodes.mem_live_nodes()
-    if ln > mem_peak_nodes {
-        mem_peak_nodes = ln
-    }
-    let b = mem_total_bytes()
-    if b > mem_peak_bytes {
-        mem_peak_bytes = b
-    }
-}
-
-/** *Print the arena side of the Phase 0 report. The caller prints the draw list */
-/** *and the host footprint. One line per bucket so the */
-/** *report can be quoted verbatim. */
-fn mem_report() {
-    fmt.println(
-        "ZEUS_MEM live_nodes=",
-        nodes.mem_live_nodes(),
-        " node_slots=",
-        nodes.tree.len,
-        " frames=",
-        mem_frames,
-    )
-    fmt.println(
-        "ZEUS_MEM bytes tree=",
-        nodes.mem_tree_bytes(),
-        " signals=",
-        mem_sig_bytes(),
-        " interning=",
-        mem_intern_bytes(),
-        " animation=",
-        mem_anim_bytes(),
-        " misc=",
-        mem_misc_bytes(),
-    )
-    fmt.println("ZEUS_MEM bytes total=", mem_total_bytes())
-    fmt.println("ZEUS_MEM peak_nodes=", mem_peak_nodes, " peak_bytes=", mem_peak_bytes)
-    fmt.println("ZEUS_MEM node_record_bytes=", nodes.node_record_bytes())
 }
 
 /** *The node whose effect is running now (0 outside any effect). */
@@ -2489,3 +2394,576 @@ fn state_unwatch(id: int) {
 fn state_watch_count() -> int {
     return state_ids.len
 }
+
+// --- read-only queries and state used by layout, paint and input (moved from the extras) ---
+
+/** *1 once any node has set `scheme`; 1 once any has set `dens_sid`. */
+let mut scheme_scoped: int = 0
+
+/** *The scheme paint is resolving against: -1 = follow `appearance()`, 0 light, */
+/** *1 dark. */
+let mut paint_dark: int = -1
+
+/** *The scoped role palette paint is resolving against (0 = none). */
+let mut paint_pal: int = 0
+
+// Scoped role palettes, by id (index 0 unused): each is a short list of role
+// slots with the light / dark rgb that replaces the app-wide one inside a
+// subtree that names it (`zui.Scope(accent = ...)`).
+let mut pal_slot: [][]int = [][]int { []int {} }
+
+let mut pal_l: [][]int = [][]int { []int {} }
+
+let mut pal_d: [][]int = [][]int { []int {} }
+
+/** *The palette `id` paints with: its own or the nearest ancestor's, 0 none. */
+fn palette_of(id: int) -> int {
+    let mut c = id
+    let mut hops = 0
+    while c > 0 && c < nodes.tree.len && hops < 4096 {
+        let p = nodes.tree[c].scheme / 4
+        if p > 0 {
+            return p
+        }
+        c = nodes.tree[c].parent
+        hops = hops + 1
+    }
+    return 0
+}
+
+/** *The scheme `id` paints with: its own override or the nearest ancestor's, */
+/** *-1 when none sets one. */
+fn scheme_of(id: int) -> int {
+    let mut c = id
+    let mut hops = 0
+    while c > 0 && c < nodes.tree.len && hops < 4096 {
+        let s = nodes.tree[c].scheme % 4
+        if s == 1 {
+            return 0
+        }
+        if s == 2 {
+            return 1
+        }
+        c = nodes.tree[c].parent
+        hops = hops + 1
+    }
+    return -1
+}
+
+/** *The painter is entering node `id`: resolve against its scheme. Returns the */
+/** *value to hand back to `paint_scheme_leave` after its subtree. */
+fn paint_scheme_enter(id: int) -> int {
+    let prev = paint_dark + 1 + paint_pal * 4
+    if scheme_scoped != 0 {
+        paint_dark = scheme_of(id)
+        paint_pal = palette_of(id)
+    }
+    return prev
+}
+
+fn paint_scheme_leave(prev: int) {
+    paint_dark = prev % 4 - 1
+    paint_pal = prev / 4
+}
+
+/** *Paint-time color. The app registers light/dark RGB per slot; paint */
+/** *resolves against appearance(), or against the scheme a scoped subtree */
+/** *set (`paint_scheme_enter`). */
+fn paint_rgb(c: int) -> int {
+    if c < 0 {
+        return 0
+    }
+    if c < 2130706432 {
+        return c
+    }
+    let slot = c - 2130706432
+    if slot < 0 {
+        return 0
+    }
+    let mut dark = 0
+    if paint_dark >= 0 {
+        dark = paint_dark
+    } else if appearance_sid > 0 {
+        if appearance_sid < sigs.len {
+            dark = sigs[appearance_sid]
+        }
+    }
+    if paint_pal > 0 && paint_pal < pal_slot.len {
+        let ps = &pal_slot[paint_pal]
+        let pn = ps.len
+        for i in 0..pn {
+            if ps[i] == slot {
+                if dark != 0 {
+                    return pal_d[paint_pal][i]
+                }
+                return pal_l[paint_pal][i]
+            }
+        }
+    }
+    if dark != 0 {
+        if slot < theme_d.len {
+            return theme_d[slot]
+        }
+        return 0
+    }
+    if slot < theme_l.len {
+        return theme_l[slot]
+    }
+    return 0
+}
+
+fn hover_rgb() -> int {
+    let mut dark = 0
+    if appearance_sid > 0 {
+        if appearance_sid < sigs.len {
+            dark = sigs[appearance_sid]
+        }
+    }
+    if dark != 0 {
+        return 16777215
+    }
+    return 0
+}
+
+fn fg_of(id: int) -> int {
+    if nodes.look[id].fg >= 0 {
+        return paint_rgb(nodes.look[id].fg)
+    }
+    return 0
+}
+
+/** *Tear down a node: free its subtree (sigs, interned handlers, effects) and */
+/** *recycle the slot. Freed slots are blanked so global scans (hover, cursor, */
+/** *refresh lists) treat them as empty. Effect cleanup is batched by the */
+/** *enclosing drop_children, so this only recurses and recycles. */
+/** *Masked text inputs (`PasswordInput`), by node id. Slots are re-stamped */
+/** *across nodes, so the flag is pushed to the slot each time it is used */
+/** *(`edit_sync_secure`) rather than stored on it once. */
+let mut secure_ids: []int = []int {}
+
+fn edit_sync_secure(id: int, slot: int) {
+    let mut on = 0
+    for i in 0..secure_ids.len {
+        if secure_ids[i] == id {
+            on = 1
+        }
+    }
+    runtime.edit_set_secure(slot, on)
+}
+
+/** *Monotonic frame clock in ms, advanced by the host-supplied delta. */
+let mut now_ms: int = 0
+
+/** *1 = reduced motion from the host. Animations jump to their final value. */
+let mut reduced: int = 0
+
+fn anim_reduced() -> int {
+    return reduced
+}
+
+/** *The child of `id` a selection of `index` lands on, or 0. An `Each` puts its */
+/** *rows here too, after its hidden marker, so the marker does not count. */
+fn ind_target(id: int, index: int) -> int {
+    if index < 0 {
+        return 0
+    }
+    let mut at = 0
+    let n = nodes.tree[id].kids.len
+    for i in 0..n {
+        let c = nodes.tree[id].kids[i]
+        if nodes.tree[c].frag_of != -1 && nodes.tree[c].exiting == 0 {
+            if at == index {
+                return c
+            }
+            at = at + 1
+        }
+    }
+    return 0
+}
+
+fn shimmer_phase(id: int) -> int {
+    if reduced != 0 {
+        return 333
+    }
+    return ((now_ms + nodes.tree[id].node_id * 120) % SHIMMER_MS) * 1000 / SHIMMER_MS
+}
+
+/** *Shadow for a node right now: its resting level, blended toward `lift` */
+/** *by the eased hover amount. */
+fn elev_hover(id: int) -> Elev {
+    let base = elev_now(int(nodes.look[id].elev))
+    let lift = int(nodes.look[id].lift)
+    if lift <= int(nodes.look[id].elev) {
+        return base
+    }
+    let t = hover_paint(id)
+    if t <= 0 {
+        return base
+    }
+    let top = elev_now(lift)
+    return Elev(
+        alpha = base.alpha + (top.alpha - base.alpha) * t / 100,
+        amb_alpha = base.amb_alpha + (top.amb_alpha - base.amb_alpha) * t / 100,
+        amb_blur = base.amb_blur + (top.amb_blur - base.amb_blur) * t / 100,
+        amb_dy = base.amb_dy + (top.amb_dy - base.amb_dy) * t / 100,
+        blur = base.blur + (top.blur - base.blur) * t / 100,
+        dx = base.dx + (top.dx - base.dx) * t / 100,
+        dy = base.dy + (top.dy - base.dy) * t / 100,
+    )
+}
+
+fn ease_out(t: int) -> int {
+    if t <= 0 {
+        return 0
+    }
+    if t >= 100 {
+        return 100
+    }
+    let u = 100 - t
+    return 100 - u * u / 100
+}
+
+fn hover_paint(id: int) -> int {
+    if state_watched(id) != 0 {
+        return 0
+    }
+    return ease_out(int(nodes.anim[id].hover_amt))
+}
+
+let mut drag_id: int = 0
+
+let mut drag_bar: int = 0
+
+fn scroll_max(id: int) -> int {
+    return geometry.max2(nodes.box[id].ext_h - nodes.box[id].h, 0)
+}
+
+fn scroll_max_x(id: int) -> int {
+    return geometry.max2(nodes.box[id].ext_w - nodes.box[id].w, 0)
+}
+
+fn clamp_scroll(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if nodes.scrl[id].scroll_x < 0 {
+        nodes.scrl[id].scroll_x = 0
+    }
+    if nodes.scrl[id].scroll_y < 0 {
+        nodes.scrl[id].scroll_y = 0
+    }
+    let mx = scroll_max_x(id)
+    let my = scroll_max(id)
+    if nodes.scrl[id].scroll_x > mx {
+        nodes.scrl[id].scroll_x = mx
+    }
+    if nodes.scrl[id].scroll_y > my {
+        nodes.scrl[id].scroll_y = my
+    }
+    mark_scroll_node(id)
+}
+
+/** *The scroller whose bar leads its nested chain (0 = none yet). */
+let mut bar_lead: int = 0
+
+/** *The scroller whose bar the pointer is on (0 = none), the one it just left, */
+/** *when that changed, and each one's hot amount (0..1000) at that moment. */
+let mut bar_hot: int = 0
+
+let mut bar_hot_prev: int = 0
+
+let mut bar_hot_t: int = 0
+
+let mut bar_hot_a0: int = 0
+
+let mut bar_prev_a0: int = 0
+
+/** *Ease-out cubic over `t` in 0..1000 (fast start, soft landing). */
+fn ease_out_k(t: int) -> int {
+    let u = 1000 - geometry.min2(geometry.max2(t, 0), 1000)
+    return 1000 - u * u / 1000 * u / 1000
+}
+
+/** *Smoothstep over `t` in 0..1000 (soft start and end). */
+fn ease_io_k(t: int) -> int {
+    let u = geometry.min2(geometry.max2(t, 0), 1000)
+    return u * u / 1000 * (3000 - 2 * u) / 1000
+}
+
+/** *1 when one of `a` / `b` contains the other (the same scroll chain). */
+fn bar_related(a: int, b: int) -> int {
+    if a <= 0 || b <= 0 || a == b {
+        return 0
+    }
+    let n = nodes.tree.len
+    if a >= n || b >= n {
+        return 0
+    }
+    let mut p = nodes.tree[a].parent
+    let mut guard = 0
+    while p > 0 && p < n && guard < 256 {
+        if p == b {
+            return 1
+        }
+        p = nodes.tree[p].parent
+        guard = guard + 1
+    }
+    p = nodes.tree[b].parent
+    guard = 0
+    while p > 0 && p < n && guard < 256 {
+        if p == a {
+            return 1
+        }
+        p = nodes.tree[p].parent
+        guard = guard + 1
+    }
+    return 0
+}
+
+/** *1 while `id`'s bar stands aside for the lead: the lead is a different, */
+/** *still-shown scroller in the same chain. */
+fn bar_yields(id: int) -> int {
+    let l = bar_lead
+    if l <= 0 || l == id || l >= nodes.tree.len {
+        return 0
+    }
+    if int(nodes.tree[l].kind) != 11 {
+        return 0
+    }
+    if bar_active(l) == 0 {
+        return 0
+    }
+    return bar_related(id, l)
+}
+
+/** *1 while the bar should be visible: mid-drag, hot, or before its deadline. */
+fn bar_active(id: int) -> int {
+    if drag_id == id {
+        if drag_bar != 0 {
+            return 1
+        }
+    }
+    if bar_hot == id {
+        return 1
+    }
+    if nodes.scrl[id].bar_t > platform.plat_now_ms() {
+        return 1
+    }
+    return 0
+}
+
+/** *Hot amount 0..1000 of `id`'s bar: easing up while the pointer is on it, */
+/** *easing down after it left, from wherever it was. */
+fn bar_hot_amt(id: int) -> int {
+    if id <= 0 {
+        return 0
+    }
+    let dt = geometry.min2(geometry.max2(platform.plat_now_ms() - bar_hot_t, 0), BAR_HOT_MS)
+    let k = ease_out_k(dt * 1000 / BAR_HOT_MS)
+    if id == bar_hot {
+        return bar_hot_a0 + (1000 - bar_hot_a0) * k / 1000
+    }
+    if id == bar_hot_prev {
+        return bar_prev_a0 * (1000 - k) / 1000
+    }
+    return 0
+}
+
+fn bar_visible(id: int) -> int {
+    if id <= 0 {
+        return 0
+    }
+    if id >= nodes.tree.len {
+        return 0
+    }
+    if int(nodes.tree[id].kind) != 11 {
+        return 0
+    }
+    if scroll_max(id) <= 0 {
+        return 0
+    }
+    return bar_active(id)
+}
+
+fn bar_visible_x(id: int) -> int {
+    if id <= 0 {
+        return 0
+    }
+    if id >= nodes.tree.len {
+        return 0
+    }
+    if nodes.scrolls_x(id) == 0 {
+        return 0
+    }
+    if scroll_max_x(id) <= 0 {
+        return 0
+    }
+    return bar_active(id)
+}
+
+fn bar_alpha(id: int) -> int {
+    if id <= 0 {
+        return 0
+    }
+    if id >= nodes.tree.len {
+        return 0
+    }
+    // Held by the pointer or under it: fully opaque, no fade.
+    if drag_id == id {
+        if drag_bar != 0 {
+            return BAR_ALPHA
+        }
+    }
+    if bar_hot == id {
+        return BAR_ALPHA
+    }
+    let now = platform.plat_now_ms()
+    if nodes.scrl[id].bar_t <= now {
+        return 0
+    }
+    if bar_yields(id) != 0 {
+        // Standing aside: a short fade from the alpha it had when it yielded.
+        let left = geometry.min2(nodes.scrl[id].bar_t - now, BAR_YIELD_MS)
+        return nodes.scrl[id].bar_a0 * ease_io_k(left * 1000 / BAR_YIELD_MS) / 1000
+    }
+    let mut a = BAR_ALPHA
+    let since = now - nodes.scrl[id].bar_s
+    if since < BAR_FADE_IN {
+        let a0 = nodes.scrl[id].bar_a0
+        a = a0 + (BAR_ALPHA - a0) * ease_out_k(since * 1000 / BAR_FADE_IN) / 1000
+    }
+    let remain = nodes.scrl[id].bar_t - now
+    if remain < BAR_FADE_OUT {
+        a = a * ease_io_k(remain * 1000 / BAR_FADE_OUT) / 1000
+    }
+    if a < 0 {
+        a = 0
+    }
+    return a
+}
+
+/** *Track alpha: the track shows only while the bar is hot or dragged. */
+fn bar_track_alpha(id: int) -> int {
+    let mut amt = bar_hot_amt(id)
+    if drag_id == id && drag_bar != 0 {
+        amt = 1000
+    }
+    return bar_alpha(id) * amt / 1000 * 36 / BAR_ALPHA
+}
+
+/** *Base thumb thickness: the gutter the track geometry is built on, so a */
+/** *widening thumb never moves along its track. */
+fn bar_w() -> int {
+    return BAR_W
+}
+
+/** *Drawn (and hit) thickness of `id`'s thumb: widens while hot or dragged. */
+fn bar_w_of(id: int) -> int {
+    let mut amt = bar_hot_amt(id)
+    if drag_id == id && drag_bar != 0 {
+        amt = 1000
+    }
+    return BAR_W + (BAR_W_HOT - BAR_W) * amt / 1000
+}
+
+fn bar_x(id: int, ox: int) -> int {
+    return ox + nodes.box[id].w - bar_w_of(id) - 3
+}
+
+fn bar_y(id: int, oy: int) -> int {
+    return oy + 4
+}
+
+fn bar_track_h(id: int) -> int {
+    let mut text_height = nodes.box[id].h - 8
+    if bar_visible_x(id) != 0 {
+        text_height = text_height - bar_w() - 2
+    }
+    return geometry.max2(text_height, 8)
+}
+
+fn bar_thumb_h(id: int) -> int {
+    let text_height = bar_track_h(id)
+    let mut thh = 32
+    if nodes.box[id].ext_h > 0 {
+        thh = geometry.max2(text_height * nodes.box[id].h / nodes.box[id].ext_h, 32)
+    }
+    if thh > text_height {
+        thh = text_height
+    }
+    return thh
+}
+
+fn bar_thumb_y(id: int, oy: int) -> int {
+    let maxs = scroll_max(id)
+    let text_height = bar_track_h(id)
+    let thh = bar_thumb_h(id)
+    if maxs <= 0 {
+        return bar_y(id, oy)
+    }
+    return bar_y(id, oy) + (text_height - thh) * nodes.scrl[id].scroll_y / maxs
+}
+
+fn bar_hx(id: int, ox: int) -> int {
+    return ox + 4
+}
+
+fn bar_hy(id: int, oy: int) -> int {
+    return oy + nodes.box[id].h - bar_w_of(id) - 3
+}
+
+fn bar_track_w(id: int) -> int {
+    let mut text_width = nodes.box[id].w - 8
+    if bar_visible(id) != 0 {
+        text_width = text_width - bar_w() - 2
+    }
+    return geometry.max2(text_width, 8)
+}
+
+fn bar_thumb_w(id: int) -> int {
+    let text_width = bar_track_w(id)
+    let mut thw = 32
+    if nodes.box[id].ext_w > 0 {
+        thw = geometry.max2(text_width * nodes.box[id].w / nodes.box[id].ext_w, 32)
+    }
+    if thw > text_width {
+        thw = text_width
+    }
+    return thw
+}
+
+fn bar_thumb_x(id: int, ox: int) -> int {
+    let maxs = scroll_max_x(id)
+    let text_width = bar_track_w(id)
+    let thw = bar_thumb_w(id)
+    if maxs <= 0 {
+        return bar_hx(id, ox)
+    }
+    return bar_hx(id, ox) + (text_width - thw) * nodes.scrl[id].scroll_x / maxs
+}
+
+/** *Paint-time ring color for the keyboard-focused node. Theme slot 36 is */
+/** *registered by the design system's `roles()` (foreground in both */
+/** *appearances); before that it falls back to paint_rgb(0) = black. */
+fn focus_ring_rgb() -> int {
+    return paint_rgb(2130706432 + 36)
+}
+
+/** *Where the text input `id` shows is kept: the edit slot whose */
+/** *`runtime.edit_shown_cache` holds it, or -1 for the node's own text (its */
+/** *placeholder). */
+fn input_shown_slot(id: int) -> int {
+    let slot = nodes.ui[id].edit_slot
+    if slot < 0 {
+        return -1
+    }
+    edit_sync_secure(id, slot)
+    runtime.edit_refresh_shown(slot)
+    return if runtime.edit_len(slot) > 0 || runtime.edit_shown_len(slot) > 0 { slot } else { -1 }
+}
+
+/** *1 once the first paint has run: tracks scheduled before then have settled. */
+let mut anim_booted: int = 0
