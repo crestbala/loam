@@ -32,7 +32,6 @@ const KIND_SVG: int = 12
 const KIND_IMAGE: int = 14
 const KIND_OVERLAY: int = 9
 const KIND_SCROLL: int = 11
-const KIND_LABEL: int = 3
 
 /** *Paints node `id` if the element layer owns its body: 1 when it painted the */
 /** *body, 2 when it painted the node and its children (the core then stops), 0 for */
@@ -55,8 +54,6 @@ fn paint_widget(id: int) -> int {
         paint_svg(id)
     } else if k == KIND_IMAGE {
         paint_image(id)
-    } else if k == KIND_LABEL {
-        paint_label_node(id)
     } else if k == KIND_OVERLAY {
         paint_overlay(id)
         return 2
@@ -350,15 +347,6 @@ fn paint_image(id: int) {
             i32(nodes.look[id].font),
         )
     }
-}
-
-/** *A label: its box, then its text (`render.paint_label`). */
-fn paint_label_node(id: int) {
-    render.paint_fill_box(id, 1)
-    if int(nodes.anim[id].ind_kind) != 0 {
-        render.paint_indicator(id)
-    }
-    render.paint_label(id)
 }
 
 /** *An overlay: its fill, then its children, unclipped. It is a floater, so the */

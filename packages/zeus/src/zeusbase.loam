@@ -646,7 +646,8 @@ fn raw_box() -> Node {
     return node_handle(arena.alloc_node(1))
 }
 fn raw_label(text: string) -> Node {
-    let id = own_painted(arena.alloc_node(3))
+    let id = arena.alloc_node(3)
+    nodes.look[id].own_paint = 2
     nodes.look[id].text = text
     return node_handle(id)
 }

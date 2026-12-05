@@ -820,9 +820,25 @@ fn uses_zeus() -> bool {
     return mods_use("zeus")
 }
 
+/** *The platform seam (`zeus_host.c`) is linked for a Zeus program, and for a */
+/** *program that uses the Zeus core alone (`zeus/src`), which needs its platform */
+/** *functions and nothing from the engine. */
+fn uses_zeuscore() -> bool {
+    if uses_zeus() {
+        return true
+    }
+    let src = "{{zeus_dir()}}/src/"
+    for i in 0..typecheck.MODS.len {
+        if str.contains(&typecheck.MODS[i].path, &src) {
+            return true
+        }
+    }
+    return false
+}
+
 /** *The Zeus host contract, and on a GUI build the desktop host, compiled if */
 /** *stale; their objects, or an empty list on failure (`ok` false). */
-fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
+fn zeus_objects(headless: bool, engine: bool, ok: &mut bool) -> []string {
     let zd = zeus_dir()
     let common = "{{zd}}/hosts/common"
     let host_h = "{{common}}/zeus_host.h"
@@ -831,12 +847,21 @@ fn zeus_objects(headless: bool, ok: &mut bool) -> []string {
     let host_c = "{{common}}/zeus_host.c"
     let host_o = obj_path("zeus_host", host_c, &host_flags)
     let host_deps = []string { "{{host_c}}", "{{host_h}}", "{{abi_h}}" }
-    if !ensure_obj("{{host_c}}", host_o, &host_flags, &host_deps) {
+    let engine_c = "{{common}}/zeus_engine.c"
+    let engine_o = obj_path("zeus_engine", engine_c, &host_flags)
+    let engine_deps = []string { "{{engine_c}}", "{{host_h}}", "{{abi_h}}" }
+    if !ensure_obj("{{host_c}}", host_o, &host_flags, &host_deps) ||
+        (engine && !ensure_obj("{{engine_c}}", engine_o, &host_flags, &engine_deps)) {
         fmt.eprintln("loam: failed to compile {{host_c}}")
         *ok = false
         return []string {}
     }
     let mut objs = []string { host_o }
+    if !engine {
+        // A core-only program links the seam alone: no engine, no GUI host.
+        return objs
+    }
+    push(objs, engine_o)
     if headless {
         return objs
     }
@@ -913,10 +938,10 @@ fn cocoa_frameworks() -> []string {
 /** *flags, then output and inputs. `false` when a host object failed. */
 fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: &[]string, extra_link: &[]string, app_in: &[]string, args: &mut []string) -> bool {
     push_all(args, copt)
-    if uses_zeus() {
+    if uses_zeuscore() {
         let headless = want_headless()
         let mut ok = true
-        let objs = zeus_objects(headless, &mut ok)
+        let objs = zeus_objects(headless, uses_zeus(), &mut ok)
         if !ok {
             return false
         }

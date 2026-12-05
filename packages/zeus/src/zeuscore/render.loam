@@ -400,3 +400,13 @@ fn mix_rgb(a: int, b: int, pct: int) -> int {
     }
     return out
 }
+
+/** *A text node: its box, its indicator, then its text. Core text, painted without an */
+/** *element-layer painter (`own_paint` 2). */
+fn paint_text_node(id: int) {
+    paint_fill_box(id, 1)
+    if int(nodes.anim[id].ind_kind) != 0 {
+        paint_indicator(id)
+    }
+    paint_label(id)
+}

@@ -373,8 +373,12 @@ void loam_zeus_engine_picked_image(const loam_str *src, int32_t w, int32_t h);
 /* A file a media pick chose, or one dropped on the window. */
 void loam_zeus_engine_media_picked(const loam_str *name, const loam_str *src);
 
-/* Paint one frame into `draw` (with `ctx` passed to every callback). */
+/* Paint one frame into `draw` (with `ctx` passed to every callback). Defined in
+   zeus_engine.c, which only Zeus programs link. */
 void zeus_paint(void *ctx, ZeusDraw draw);
+/* The hand-over around one engine paint (zeus_host.c). */
+void zeus_paint_begin(void *ctx, ZeusDraw draw);
+void zeus_paint_end(void);
 
 /** The window title: a host registers a callback, which is handed the current
  *  title at once (open the window with it) and every later one (router

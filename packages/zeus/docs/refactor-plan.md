@@ -540,6 +540,18 @@ open measure is the core size, in the measures table.
 
 ### Phase 5: portability
 
+**Status (2026-12-05): the library part is done; the example and the GUI host
+are not.** Done: `zeuscore/zcore.loam` declares a tree and reads the render
+commands with no `zeus` import (fixture `compile_pass/zcore_tree`, which
+passes); the seam is split, so `hosts/common/zeus_engine.c` holds the one engine
+call (`zeus_paint`) and only Zeus programs link it; the compiler links the seam
+for any program that uses the core. The host contract for a core-only program is
+in `host-contract.md`. Not done: `examples/zcore-hello` on the Canvas2D and
+macOS hosts. Those hosts call 68 `loam_zeus_*` symbols, so a core-only program
+needs a host ABI that does not name the engine. That changes every host and is
+a decision (see the status in Zeus-Goals). The optional C header for the command
+list is not done.
+
 - `zcore` builds on its own: a test program declares a tree and reads render
   commands with no `zeus` import.
 - Document the host contract in one page:
