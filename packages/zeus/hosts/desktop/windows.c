@@ -1,4 +1,5 @@
-/* windows.c — Win32 (GDI) present for Zeus. Fill + text only, like linux.c; no
+/* windows.c — the Win64 (x86_64 Windows) present for Zeus, built on the Win32 API:
+   GDI fills and text, and the user32 message loop. Fill + text only, like linux.c; no
    native widgets. Linked on Windows GUI builds (`loam --target=native` on Windows).
    The same engine entry points as the other desktop hosts. */
 #if defined(_WIN32)
