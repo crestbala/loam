@@ -6,8 +6,8 @@
 // this file. Layer order, bottom to top: arena, theme, lists, signals, anim,
 // scroll, focus, edit, tree.
 
-/** *Set by `bar_expire`: 1 while any scrollbar thumb is mid-fade, so the frame */
-/** *marks itself dirty without a second pass over the nodes. */
+// Set by `bar_expire`: 1 while any scrollbar thumb is mid-fade, so the frame
+// marks itself dirty without a second pass over the nodes.
 
 import "geometry.loam"
 
@@ -48,8 +48,8 @@ let mut chain_ctxs: []int = []int {}
 
 let mut focus_ring: []int = []int {}
 
-/** *1 = focus arrived by keyboard (tab/shift-tab); the painted focus ring */
-/** *shows only then, and a pointer click clears it (desktop convention). */
+// 1 = focus arrived by keyboard (tab/shift-tab); the painted focus ring
+// shows only then, and a pointer click clears it (desktop convention).
 let mut kb_focus: int = 0
 
 let mut paint_sy: int = 0
@@ -66,9 +66,9 @@ let mut ptr_x: int = 0
 
 let mut ptr_y: int = 0
 
-/** *Staged input payload. The engine invokes argument-less interned handlers, */
-/** *so `MouseEvent` / `KeyEvent` are read from here by `current_mouse()` / */
-/** *`current_key()` inside the handler. */
+// Staged input payload. The engine invokes argument-less interned handlers,
+// so `MouseEvent` / `KeyEvent` are read from here by `current_mouse()` /
+// `current_key()` inside the handler.
 let mut ev_x: int = 0
 
 let mut ev_y: int = 0
@@ -79,11 +79,11 @@ let mut ev_key: int = 0
 
 let mut ev_mods: int = 0
 
-/** *Text for a `KEY_TEXT` event: what was typed, pasted, or committed by an */
-/** *IME into a `capture_text` box that is not an input. */
+// Text for a `KEY_TEXT` event: what was typed, pasted, or committed by an
+// IME into a `capture_text` box that is not an input.
 let mut ev_text: string = ""
 
-/** *1 while an `on_drag` handler runs for the press that starts the drag. */
+// 1 while an `on_drag` handler runs for the press that starts the drag.
 let mut ev_drag_first: int = 0
 
 let mut down_id: int = 0
@@ -118,20 +118,20 @@ let mut scope_node: int = 0
 // creation counter: `rec_mark()` reads it, and "since a mark" is `r_seq > mark`.
 let mut r_key: []int = []int {}
 
-/** *Signal id / handler id -> its newest record slot, -1 for none. */
+// Signal id / handler id -> its newest record slot, -1 for none.
 let mut sig_rec: []int = []int {}
 
 let mut fn_rec: []int = []int {}
 
-/** *Owner -> first record slot (-1 for none): node owners, scope owners */
-/** *(`-eid`), and pending `View` tokens (`OWN_TOKEN_BASE - k`). */
+// Owner -> first record slot (-1 for none): node owners, scope owners
+// (`-eid`), and pending `View` tokens (`OWN_TOKEN_BASE - k`).
 let mut own_node: []int = []int {}
 
 let mut own_eff: []int = []int {}
 
 let mut own_tok: []int = []int {}
 
-/** *Freed node ids, recycled by `alloc_node`. */
+// Freed node ids, recycled by `alloc_node`.
 let mut free_nodes: []int = []int {}
 
 /* Ids freed by the current drop_children pass: effect teardown runs once per
@@ -139,14 +139,14 @@ let mut free_nodes: []int = []int {}
    table sweeps made every chart refit ~25 ms. */
 let mut drop_pool: []int = []int {}
 
-/** *Hard ceiling on node slots: the arena never grows past this and never */
-/** *silently appends. `u16` node ids (Phase 3) make 65535 the structural */
-/** *maximum, so the cap is stated once, here. Raising it is a deliberate act; */
-/** *hitting it is loud (see `alloc_node`) rather than a silent realloc-double. */
+// Hard ceiling on node slots: the arena never grows past this and never
+// silently appends. `u16` node ids (Phase 3) make 65535 the structural
+// maximum, so the cap is stated once, here. Raising it is a deliberate act;
+// hitting it is loud (see `alloc_node`) rather than a silent realloc-double.
 let mut node_cap: int = 65535
 
-/** *1 once `alloc_node` hit `node_cap`. The app keeps running; the widget that */
-/** *asked for the failed slot gets the null handle (id 0) and does not render. */
+// 1 once `alloc_node` hit `node_cap`. The app keeps running; the widget that
+// asked for the failed slot gets the null handle (id 0) and does not render.
 let mut node_overflow: int = 0
 
 // --- dirty channels + frame clock (Phase 3) --------------------------------
@@ -172,8 +172,8 @@ let mut chrome_dirty: int = 1
    the view read) rebuilds the view and resets the graph. */
 let mut view_stale: int = 1
 
-/** *Nodes that only have a paint-marked *descendant* (bit 3). Kept so the bit can */
-/** *be cleared at the end of the frame like the PAINT marks are. */
+// Nodes that only have a paint-marked *descendant* (bit 3). Kept so the bit can
+// be cleared at the end of the frame like the PAINT marks are.
 let mut dirty_desc: []int = []int {}
 
 // Phase 5: layout invalidation. `measure_gen` is bumped to invalidate every
@@ -197,30 +197,30 @@ let mut dirty_chrome_nodes: []int = []int {}
 // `bind` reads it (a switch's tween is read by the chrome pass, not an effect).
 let mut bind_sig: []int = []int {}
 
-/** *The host refresh pass must run this frame: a scroller moved (a windowed */
-/** *list's visible window may have shifted), or a signal a host rebuilds from */
-/** *was written (`hosts_for_signal`). Paint-only on its own; a host that does */
-/** *rebuild marks itself. */
+// The host refresh pass must run this frame: a scroller moved (a windowed
+// list's visible window may have shifted), or a signal a host rebuilds from
+// was written (`hosts_for_signal`). Paint-only on its own; a host that does
+// rebuild marks itself.
 let mut virtual_dirty: int = 0
 
-/** *Node ids whose PAINT bit was set since the last paint. The animation tick */
-/** *appends here; `scene.paint` drains it. Ids are deduped by the PAINT bit. */
+// Node ids whose PAINT bit was set since the last paint. The animation tick
+// appends here; `scene.paint` drains it. Ids are deduped by the PAINT bit.
 let mut dirty_paint: []int = []int {}
 
-/** *Anchored floaters placed by the last layout (0 when none are on screen). A */
-/** *scroll must re-place them so a popup stays next to its trigger; when there */
-/** *are none, a scroll stays paint-only (`mark_scroll`). */
+// Anchored floaters placed by the last layout (0 when none are on screen). A
+// scroll must re-place them so a popup stays next to its trigger; when there
+// are none, a scroll stays paint-only (`mark_scroll`).
 let mut live_anchors: int = 0
 
-/** *A scroll moved while anchored floaters were on screen: re-place them (and */
-/** *only them) before paint. The rule: a scroll offset is applied when boxes */
-/** *are positioned, never by re-measuring — so a scroll stays layout-free. */
+// A scroll moved while anchored floaters were on screen: re-place them (and
+// only them) before paint. The rule: a scroll offset is applied when boxes
+// are positioned, never by re-measuring — so a scroll stays layout-free.
 let mut anchors_dirty: int = 0
 
-/** *Floater stack for one paint / hit pass. Sorted by z-index so a Select */
-/** *menu (80) paints over a later Combobox field (50). Within one z-index, */
-/** *anchored popups whose boxes are near each other then order by open time. */
-/** *A popup that is not near them stays in tree order. */
+// Floater stack for one paint / hit pass. Sorted by z-index so a Select
+// menu (80) paints over a later Combobox field (50). Within one z-index,
+// anchored popups whose boxes are near each other then order by open time.
+// A popup that is not near them stays in tree order.
 let mut floater_id: []int = []int {}
 
 let mut floater_z: []int = []int {}
@@ -229,19 +229,19 @@ let mut floater_screen_x: []int = []int {}
 
 let mut floater_screen_y: []int = []int {}
 
-/** *Paint-pass filters for `floater_collect`, set by `scene` per collection. */
-/** *A floater inside a scroller is painted once: an in-place one (a z-indexed */
-/** *field) by its nearest scroller, inline, shifted and clipped with it; a */
-/** *window-level one (an overlay, an anchored popup) by the floaters section */
-/** *on top of everything, or by the root when the root is the scroller. */
-/** *`fc_skip_window` drops window-level floaters from this collection; */
-/** *`fc_nested` is set while the walk is inside a scroller below the start. */
+// Paint-pass filters for `floater_collect`, set by `scene` per collection.
+// A floater inside a scroller is painted once: an in-place one (a z-indexed
+// field) by its nearest scroller, inline, shifted and clipped with it; a
+// window-level one (an overlay, an anchored popup) by the floaters section
+// on top of everything, or by the root when the root is the scroller.
+// `fc_skip_window` drops window-level floaters from this collection;
+// `fc_nested` is set while the walk is inside a scroller below the start.
 let mut fc_skip_window: int = 0
 
 let mut fc_nested: int = 0
 
-/** *Component-function runs (`Component`) and reactive-effect runs (`track.run`) */
-/** *since boot. Animation must leave both flat (Phase 3 proof harness). */
+// Component-function runs (`Component`) and reactive-effect runs (`track.run`)
+// since boot. Animation must leave both flat (Phase 3 proof harness).
 let mut component_runs: int = 0
 
 fn ensure() {
@@ -249,10 +249,10 @@ fn ensure() {
         return
     }
     inited = 1
-    if nodes.tree.len == 0 {
+    if nodes.tree.length == 0 {
         nodes.push_blank()
     }
-    if sigs.len == 0 {
+    if sigs.length == 0 {
         push(sigs, 0)
     }
 }
@@ -276,13 +276,13 @@ let mut kt_used: []int = []int {}
 
 let mut kt_key: []string = []string {}
 
-/** *Per host node id: first slot of its chain (-1 = none) and its entry count. */
+// Per host node id: first slot of its chain (-1 = none) and its entry count.
 let mut key_head: []int = []int {}
 
-/** *Pointer hooks that only a few nodes carry — `on_context_menu` (kind */
-/** *`HOOK_CONTEXT`) and `on_drag` (`HOOK_DRAG`): node id → interned fn. A side */
-/** *table, not node fields, so the common node pays nothing. The fn's lifetime */
-/** *is its owner's, like any handler; a freed node drops its rows. */
+// Pointer hooks that only a few nodes carry — `on_context_menu` (kind
+// `HOOK_CONTEXT`) and `on_drag` (`HOOK_DRAG`): node id → interned fn. A side
+// table, not node fields, so the common node pays nothing. The fn's lifetime
+// is its owner's, like any handler; a freed node drops its rows.
 const HOOK_CONTEXT: int = 1
 
 const HOOK_DRAG: int = 2
@@ -291,8 +291,8 @@ let mut scroll_save: []int = []int {}
 
 let mut scroll_save_x: []int = []int {}
 
-/** *Snapshot of the allocator for `zui.Boundary`: everything allocated after */
-/** *this point can be discarded by `release`. */
+// Snapshot of the allocator for `zui.Boundary`: everything allocated after
+// this point can be discarded by `release`.
 struct ArenaMark {
     nodes: int,
     sigs: int,
@@ -334,16 +334,16 @@ fn invalidate(id: int, kind: int) {
     }
 }
 
-/** *Queue `id` for the interaction-state pass without forcing a full walk. */
-/** *Deduped, so a node flagged twice in a frame syncs once. */
+// Queue `id` for the interaction-state pass without forcing a full walk.
+// Deduped, so a node flagged twice in a frame syncs once.
 fn mark_chrome_id(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
-    let n = dirty_chrome_nodes.len
+    let n = dirty_chrome_nodes.length
     for i in 0..n {
         if dirty_chrome_nodes[i] == id {
             return
@@ -362,8 +362,8 @@ fn mark_chrome_id(id: int) {
 // rebuild still frees at once.
 let mut exit_nodes: []int = []int {}
 
-/** *Hosts queued through a `computed` the write made stale (`Each(xs, ...)` */
-/** *binds its host to that computed, not to `xs`), counted by the memo hook. */
+// Hosts queued through a `computed` the write made stale (`Each(xs, ...)`
+// binds its host to that computed, not to `xs`), counted by the memo hook.
 let mut memo_host_hits: int = 0
 
 // Which paint value a track drives. All are paint-only, so a frame that only
@@ -410,12 +410,12 @@ struct Track {
     dur: int,
     easing: int,
     state: int,
-    /** *Spring state, used when `easing` names a spring (`spring_of`): position */
-    /** *and velocity in 1/256 of the track's unit, per second for the velocity. */
-    /** *Kept apart from `current_value` so a retarget inherits the speed. */
+    // Spring state, used when `easing` names a spring (`spring_of`): position
+    // and velocity in 1/256 of the track's unit, per second for the velocity.
+    // Kept apart from `current_value` so a retarget inherits the speed.
     pos: int,
     vel: int,
-    /** *1 until the track's first tick (`FIRST_STEP_MS`). */
+    // 1 until the track's first tick (`FIRST_STEP_MS`).
     fresh: int,
 }
 
@@ -448,7 +448,7 @@ let mut layout_anims: []LayoutAnim = []LayoutAnim {}
 
 // `enter_fx` flags: the motion a surface adds to its fade. Values of the
 // `Enter` enum divided by 4 (Fade and Reveal have their own fields).
-/** *`anim.tween` before a switch's first observation. */
+// `anim.tween` before a switch's first observation.
 const TWEEN_UNSET: int = -1
 
 const ENTER_POP: int = 1
@@ -457,43 +457,43 @@ const ENTER_RISE: int = 2
 
 const ENTER_DROP: int = 4
 
-/** *`Style.transition` value naming an easing instead of a time: this plus an */
-/** *`EASE` code (`Motion.Pop`, ...). */
+// `Style.transition` value naming an easing instead of a time: this plus an
+// `EASE` code (`Motion.Pop`, ...).
 const MOTION_EASED: int = 100000
 
-/** *The time a `Motion.Fall` exit takes: the scrim's own exit, so a sheet */
-/** *leaving on it is still painted when it lands. */
+// The time a `Motion.Fall` exit takes: the scrim's own exit, so a sheet
+// leaving on it is still painted when it lands.
 const FALL_MS: int = 110
 
-/** *How long a surface takes to go: shorter than it took to arrive, because */
-/** *what leaves has already been read. */
+// How long a surface takes to go: shorter than it took to arrive, because
+// what leaves has already been read.
 const ENTER_FADE_MS: int = 80
 
 const EXIT_FADE_MS: int = 90
 
-/** *The scrim outlasts the panel it hosts: paint stops at a hidden scrim, so a */
-/** *shorter fade would cut the panel's exit off. */
+// The scrim outlasts the panel it hosts: paint stops at a hidden scrim, so a
+// shorter fade would cut the panel's exit off.
 const SCRIM_FADE_MS: int = 110
 
-/** *Where a `Enter.Pop` surface starts and leaves from (percent). */
+// Where a `Enter.Pop` surface starts and leaves from (percent).
 const POP_FROM: int = 96
 
 const POP_TO: int = 98
 
-/** *How far `Enter.Rise` / `Enter.Drop` travel on the way in, and on the way out. */
+// How far `Enter.Rise` / `Enter.Drop` travel on the way in, and on the way out.
 const RISE_DP: int = 12
 
 const SINK_DP: int = 6
 
-/** *Integration step in ms. Small against the stiffest spring (k 2400, period */
-/** *about 130 ms), and whole frames of 60 and 120 Hz divide it evenly. */
+// Integration step in ms. Small against the stiffest spring (k 2400, period
+// about 130 ms), and whole frames of 60 and 120 Hz divide it evenly.
 const SPRING_STEP: int = 4
 
 const SPRING_SLOW: int = 16
 
-/** *The most a track advances on its first tick. Hosts sleep when idle, so the */
-/** *frame that starts a motion carries a delta of up to the 64 ms cap; spent on */
-/** *the motion, it would skip most of a short fade before it was ever seen. */
+// The most a track advances on its first tick. Hosts sleep when idle, so the
+// frame that starts a motion carries a delta of up to the 64 ms cap; spent on
+// the motion, it would skip most of a short fade before it was ever seen.
 const FIRST_STEP_MS: int = 16
 
 fn mark_paint_id(id: int) {
@@ -501,7 +501,7 @@ fn mark_paint_id(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if (int(nodes.tree[id].dirty) & 1) != 0 {
@@ -515,21 +515,21 @@ fn mark_paint_id(id: int) {
     mark_descendants_of(id)
 }
 
-/** *Record that node `id` has a paint-marked descendant, for `id` and every */
-/** *ancestor. Deduped per node, so marking many siblings of one parent walks the */
-/** *shared path once. */
+// Record that node `id` has a paint-marked descendant, for `id` and every
+// ancestor. Deduped per node, so marking many siblings of one parent walks the
+// shared path once.
 fn mark_descendants_of(id: int) {
     let mut p = id
     let mut guard = 0
     while p > 0 && guard < 512 {
-        if p >= nodes.tree.len {
+        if p >= nodes.tree.length {
             return
         }
         p = nodes.tree[p].parent
         if p <= 0 {
             return
         }
-        if p >= nodes.tree.len {
+        if p >= nodes.tree.length {
             return
         }
         if (int(nodes.tree[p].dirty) & 8) != 0 {
@@ -541,7 +541,7 @@ fn mark_descendants_of(id: int) {
     }
 }
 
-/** *Analytic AA coverage reaches one device pixel past a shape's edge. */
+// Analytic AA coverage reaches one device pixel past a shape's edge.
 const AA_BLEED: int = 1
 
 struct Damage {
@@ -553,41 +553,41 @@ struct Damage {
 
 let mut damage: []Damage = []Damage {}
 
-/** *1 = repaint the whole surface (layout, tree rebuild, resize, or an unknown */
-/** *global change). Wins over the per-node rects. */
+// 1 = repaint the whole surface (layout, tree rebuild, resize, or an unknown
+// global change). Wins over the per-node rects.
 let mut damage_full: int = 0
 
-/** *> 0 while paint is inside a paint-dirty subtree; every node painted then */
-/** *contributes its rect, so a dirty container damages its descendants too. */
+// > 0 while paint is inside a paint-dirty subtree; every node painted then
+// contributes its rect, so a dirty container damages its descendants too.
 let mut damage_cap: int = 0
 
-/** *1 = a frame is open (its damage is being accumulated). Set on the first of */
-/** *layout / paint in a frame, cleared when paint has presented it. */
+// 1 = a frame is open (its damage is being accumulated). Set on the first of
+// layout / paint in a frame, cleared when paint has presented it.
 let mut damage_open: int = 0
 
-/** *Begin a frame's damage. Called by both `engine_layout` and `engine_paint`, */
-/** *so a paint-only frame damages correctly and a layout-then-paint frame does */
-/** *not reset the layout's `damage_all` between the two. */
+// Begin a frame's damage. Called by both `engine_layout` and `engine_paint`,
+// so a paint-only frame damages correctly and a layout-then-paint frame does
+// not reset the layout's `damage_all` between the two.
 fn damage_frame_begin() {
     if damage_open != 0 {
         return
     }
     damage_open = 1
-    while damage.len > 0 {
+    while damage.length > 0 {
         pop(damage)
     }
     damage_full = 0
     damage_cap = 0
 }
 
-/** *The frame has been presented; the next frame starts fresh. The list is left */
-/** *readable until then so a consumer (rasterizer / blit / test) can inspect it. */
+// The frame has been presented; the next frame starts fresh. The list is left
+// readable until then so a consumer (rasterizer / blit / test) can inspect it.
 fn damage_frame_end() {
     damage_open = 0
 }
 
-/** *Repaint everything. The safe answer whenever geometry could have moved, or a */
-/** *change is not known to be local. */
+// Repaint everything. The safe answer whenever geometry could have moved, or a
+// change is not known to be local.
 fn damage_all() {
     damage_full = 1
 }
@@ -602,9 +602,9 @@ fn damage_add(x: int, y: int, w: int, h: int) {
     push(damage, Damage { x: x, y: y, w: w, h: h })
 }
 
-/** *How far a node's paint can reach past its box: its resolved shadow (blur */
-/** *plus offset), any paint-transform travel, and AA bleed. Painting never */
-/** *changes layout, so all of this is read from the node as it stands. */
+// How far a node's paint can reach past its box: its resolved shadow (blur
+// plus offset), any paint-transform travel, and AA bleed. Painting never
+// changes layout, so all of this is read from the node as it stands.
 fn damage_node_pad(id: int) -> int {
     let mut p = AA_BLEED
     // The higher of the resting level and the hover lift: a lifted card's
@@ -645,9 +645,9 @@ fn damage_node_pad(id: int) -> int {
     return p
 }
 
-/** *Paint-time capture. `x`/`y` are the node's window-space draw origin — the */
-/** *same numbers the draw list records — and `w`/`h` its box. Called for every */
-/** *node paint visits; only nodes inside a dirty subtree are recorded. */
+// Paint-time capture. `x`/`y` are the node's window-space draw origin — the
+// same numbers the draw list records — and `w`/`h` its box. Called for every
+// node paint visits; only nodes inside a dirty subtree are recorded.
 fn damage_visit(id: int, x: int, y: int, w: int, h: int) {
     if damage_cap <= 0 {
         return
@@ -661,13 +661,13 @@ fn damage_visit(id: int, x: int, y: int, w: int, h: int) {
     damage_add(x - p, y - p, w + 2 * p, h + 2 * p)
 }
 
-/** *1 while nothing at all has been recorded for this frame. Paint uses this to */
-/** *fall back to a full repaint when something dirty was marked without a node. */
+// 1 while nothing at all has been recorded for this frame. Paint uses this to
+// fall back to a full repaint when something dirty was marked without a node.
 fn damage_empty() -> int {
     if damage_full != 0 {
         return 0
     }
-    if damage.len != 0 {
+    if damage.length != 0 {
         return 0
     }
     return 1
@@ -677,45 +677,45 @@ fn mark_chrome() {
     chrome_dirty = 1
 }
 
-/** *Shimmer phase 0..1000 for a pulsing node: a 1.6 s left-to-right sweep */
-/** *on the frame clock, offset per node so a stack does not move in lockstep. */
-/** *Reduced motion parks it a third of the way in. */
+// Shimmer phase 0..1000 for a pulsing node: a 1.6 s left-to-right sweep
+// on the frame clock, offset per node so a stack does not move in lockstep.
+// Reduced motion parks it a third of the way in.
 const SHIMMER_MS: int = 1600
 
-/** *Paint is dirty: the next frame re-records the draw list. */
+// Paint is dirty: the next frame re-records the draw list.
 fn mark_paint() {
     paint_dirty = 1
 }
 
-/** *Invalidate every cached measure. Called by the coarse layout events (a */
-/** *structural change, a resize, a theme / scale change) — a re-measure after */
-/** *this recomputes the whole tree. */
+// Invalidate every cached measure. Called by the coarse layout events (a
+// structural change, a resize, a theme / scale change) — a re-measure after
+// this recomputes the whole tree.
 fn invalidate_all() {
     measure_gen = measure_gen + 1
 }
 
-/** *Record that a layout prop landed on `id`. Invalidates the path from `id` to */
-/** *the root (so a re-measure recomputes it) without forcing a whole-tree */
-/** *re-solve; `engine_layout` may then re-solve only `id`'s size-stable ancestor. */
+// Record that a layout prop landed on `id`. Invalidates the path from `id` to
+// the root (so a re-measure recomputes it) without forcing a whole-tree
+// re-solve; `engine_layout` may then re-solve only `id`'s size-stable ancestor.
 fn mark_layout_path(id: int) {
     queue_layout(id, 0)
 }
 
-/** *Queue `id` for `layout.relayout`. `structural` is 1 for a change *under* */
-/** *the node (its kid list moved) and 0 for a prop write *on* it. The queue */
-/** *records the difference by sign — a structural entry is `-id` — because a */
-/** *prop write can change how the parent sizes the node itself (`w_pct`, */
-/** *`align_self`, a margin), so only a structural entry may resolve to the node */
-/** *as its own boundary. Queued once per frame: a host that attaches a thousand */
-/** *rows marks itself a thousand times, and `relayout` should see it once. A */
-/** *prop write on an already-queued structural entry demotes it. */
+// Queue `id` for `layout.relayout`. `structural` is 1 for a change *under*
+// the node (its kid list moved) and 0 for a prop write *on* it. The queue
+// records the difference by sign — a structural entry is `-id` — because a
+// prop write can change how the parent sizes the node itself (`w_pct`,
+// `align_self`, a margin), so only a structural entry may resolve to the node
+// as its own boundary. Queued once per frame: a host that attaches a thousand
+// rows marks itself a thousand times, and `relayout` should see it once. A
+// prop write on an already-queued structural entry demotes it.
 fn queue_layout(id: int, structural: int) {
     layout_dirty = 1
     floater_gen = floater_gen + 1
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     // Queued once per frame: `layout.relayout` only needs to know that the
@@ -736,12 +736,12 @@ fn queue_layout(id: int, structural: int) {
     }
 }
 
-/** *A structural change under `id`: a child attached, detached or dropped, or */
-/** *the kid list reordered. Scoped like a layout-prop write — the path to the */
-/** *root is invalidated and `id` is queued for `layout.relayout`, which finds */
-/** *the nearest box the change cannot have moved — rather than marking the */
-/** *whole tree. Inside a host rebuild every attach under the host collapses */
-/** *onto the host: it is the unit of change, and it is queued once. */
+// A structural change under `id`: a child attached, detached or dropped, or
+// the kid list reordered. Scoped like a layout-prop write — the path to the
+// root is invalidated and `id` is queued for `layout.relayout`, which finds
+// the nearest box the change cannot have moved — rather than marking the
+// whole tree. Inside a host rebuild every attach under the host collapses
+// onto the host: it is the unit of change, and it is queued once.
 fn mark_tree_at(id: int) {
     tree_dirty = 1
     // The node whose kid list moved re-records its run (spliced into the
@@ -754,7 +754,7 @@ fn mark_tree_at(id: int) {
     if scope_node > 0 {
         let mut p = id
         let mut guard = 0
-        while p > 0 && p < nodes.tree.len {
+        while p > 0 && p < nodes.tree.length {
             if p == scope_node {
                 at = scope_node
                 break
@@ -766,14 +766,14 @@ fn mark_tree_at(id: int) {
             }
         }
     }
-    if at <= 0 || at >= nodes.tree.len {
+    if at <= 0 || at >= nodes.tree.length {
         mark_tree()
         return
     }
     queue_layout(at, 1)
 }
 
-/** *Scroll moved: repaint now, and let the virtual-list window pass run. */
+// Scroll moved: repaint now, and let the virtual-list window pass run.
 fn mark_scroll() {
     paint_dirty = 1
     virtual_dirty = 1
@@ -785,11 +785,11 @@ fn mark_scroll() {
     }
 }
 
-/** *A scroller's offset changed: the global scroll flags plus the scroller's own */
-/** *PAINT bit. Marking the node is what makes damage capture cover its clipped */
-/** *rect and everything it paints, so a scroll repaints locally instead of */
-/** *needing a full-surface fallback (and cannot be masked by another node's */
-/** *dirty mark). */
+// A scroller's offset changed: the global scroll flags plus the scroller's own
+// PAINT bit. Marking the node is what makes damage capture cover its clipped
+// rect and everything it paints, so a scroll repaints locally instead of
+// needing a full-surface fallback (and cannot be masked by another node's
+// dirty mark).
 fn mark_scroll_node(id: int) {
     mark_scroll()
     mark_paint_id(id)
@@ -814,26 +814,26 @@ fn mark_tree() {
     layout_full = 1
 }
 
-/** *1 when this frame's layout must re-solve the whole tree. Read and cleared by */
-/** *`engine_layout`; `mark_layout` / `mark_tree` / a resize set it. */
+// 1 when this frame's layout must re-solve the whole tree. Read and cleared by
+// `engine_layout`; `mark_layout` / `mark_tree` / a resize set it.
 fn take_layout_full() -> int {
     let f = layout_full
     layout_full = 0
     return f
 }
 
-/** *The nodes a layout prop landed on since the last call, copied and cleared. */
-/** *`engine_layout` hands them to `layout.relayout`. */
+// The nodes a layout prop landed on since the last call, copied and cleared.
+// `engine_layout` hands them to `layout.relayout`.
 fn take_dirty_layout_nodes() -> []int {
     let out = take(dirty_layout_nodes)
-    let n = out.len
+    let n = out.length
     for i in 0..n {
         let mut id = out[i]
         if id < 0 {
             id = 0 - id
         }
         if id > 0 {
-            if id < nodes.tree.len {
+            if id < nodes.tree.length {
                 nodes.tree[id].dirty = u8(int(nodes.tree[id].dirty) & 253)
             }
         }
@@ -841,31 +841,31 @@ fn take_dirty_layout_nodes() -> []int {
     return out
 }
 
-/** *Drain the PAINT marks at the end of a paint pass. The buffer is popped, not */
-/** *dropped, so a steady animation allocates nothing frame to frame. */
+// Drain the PAINT marks at the end of a paint pass. The buffer is popped, not
+// dropped, so a steady animation allocates nothing frame to frame.
 fn clear_dirty() {
-    let n = dirty_paint.len
+    let n = dirty_paint.length
     for i in 0..n {
         let id = dirty_paint[i]
         if id > 0 {
-            if id < nodes.tree.len {
+            if id < nodes.tree.length {
                 nodes.tree[id].dirty = u8(int(nodes.tree[id].dirty) & 254)
             }
         }
     }
-    while dirty_paint.len > 0 {
+    while dirty_paint.length > 0 {
         pop(dirty_paint)
     }
-    let m = dirty_desc.len
+    let m = dirty_desc.length
     for i in 0..m {
         let id = dirty_desc[i]
         if id > 0 {
-            if id < nodes.tree.len {
+            if id < nodes.tree.length {
                 nodes.tree[id].dirty = u8(int(nodes.tree[id].dirty) & 247)
             }
         }
     }
-    while dirty_desc.len > 0 {
+    while dirty_desc.length > 0 {
         pop(dirty_desc)
     }
     paint_dirty = 0
@@ -879,8 +879,8 @@ fn alloc_node(kind: int) -> int {
     // id's stale draw-op span is never read: the parent's paint mark stops the
     // patch walk above it, and the run it re-records writes the node a fresh
     // span.
-    if free_nodes.len > 0 {
-        let id = free_nodes[free_nodes.len - 1]
+    if free_nodes.length > 0 {
+        let id = free_nodes[free_nodes.length - 1]
         pop(free_nodes)
         nodes.blank_at(id)
         nodes.tree[id].kind = u8(kind)
@@ -891,7 +891,7 @@ fn alloc_node(kind: int) -> int {
     // non-fatal — the alternative (silent growth) is the failure mode this
     // guards. A caller that must build more virtualizes with `each` / `show`,
     // or raises the cap on purpose.
-    if nodes.tree.len >= node_cap {
+    if nodes.tree.length >= node_cap {
         if node_overflow == 0 {
             fmt.println(
                 "zeus: node arena exhausted at",
@@ -902,15 +902,15 @@ fn alloc_node(kind: int) -> int {
         node_overflow = 1
         return 0
     }
-    let id = nodes.tree.len
+    let id = nodes.tree.length
     nodes.push_blank()
     nodes.tree[id].kind = u8(kind)
     nodes.tree[id].node_id = id
     return id
 }
 
-/** *Lower or raise the node cap. Test hook and deliberate tuning; 0 is ignored */
-/** *so a stray call cannot lock the arena shut. */
+// Lower or raise the node cap. Test hook and deliberate tuning; 0 is ignored
+// so a stray call cannot lock the arena shut.
 fn set_node_cap(n: int) {
     if n > 0 {
         node_cap = n
@@ -988,8 +988,8 @@ fn elevation_dark(level: int) -> Elev {
     return Elev(alpha = 110, blur = 10, dx = 0, dy = 4, amb_alpha = 125, amb_blur = 48, amb_dy = 20)
 }
 
-/** *How far `e` reaches past the box on its widest side (blur plus offset, */
-/** *over both layers). */
+// How far `e` reaches past the box on its widest side (blur plus offset,
+// over both layers).
 fn elev_reach(e: Elev) -> int {
     let mut dx = e.dx
     if dx < 0 {
@@ -1017,7 +1017,7 @@ fn elev_reach(e: Elev) -> int {
 fn elev_now(level: int) -> Elev {
     let mut dark = 0
     if appearance_sid > 0 {
-        if appearance_sid < sigs.len {
+        if appearance_sid < sigs.length {
             dark = sigs[appearance_sid]
         }
     }
@@ -1031,10 +1031,10 @@ fn sig_val(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= sigs.len {
+    if id >= sigs.length {
         return 0
     }
-    if id < sig_anim.len {
+    if id < sig_anim.length {
         if sig_anim[id] != 0 {
             return sig_paint[id]
         }
@@ -1121,12 +1121,12 @@ fn clamp_h(id: int, h: int) -> int {
     return geometry.max2(v, 0)
 }
 
-/** *Default w_pct is 100: fill the parent in a column. In a row the same */
-/** *default means content width so siblings sit side by side; `.set_width(px)` and */
-/** *any width_pct other than 100 still win. A raster image never grows past */
-/** *its decoded source size, so a widthless `Image` fills the container up to */
-/** *the source width (web `max-width: 100%`) — that is how an uploaded photo */
-/** *resizes to the device width without a caller-set `max_width`. */
+// Default w_pct is 100: fill the parent in a column. In a row the same
+// default means content width so siblings sit side by side; `.set_width(px)` and
+// any width_pct other than 100 still win. A raster image never grows past
+// its decoded source size, so a widthless `Image` fills the container up to
+// the source width (web `max-width: 100%`) — that is how an uploaded photo
+// resizes to the device width without a caller-set `max_width`.
 fn sized_w(c: int, avail: int, row: int) -> int {
     let mut w = nodes.box[c].inner_width
     if nodes.lay[c].explicit_width >= 0 {
@@ -1186,14 +1186,14 @@ fn skip_flow(id: int) -> int {
 }
 
 fn size_fit(n: int) {
-    let have = size_buffer.len
+    let have = size_buffer.length
     if n > have {
         let extra = n - have
         for i in 0..extra {
             push(size_buffer, 0)
         }
     }
-    let have2 = size_layout.len
+    let have2 = size_layout.length
     if n > have2 {
         let extra = n - have2
         for i in 0..extra {
@@ -1202,10 +1202,10 @@ fn size_fit(n: int) {
     }
 }
 
-/** *Copy size_buffer into size_layout so nested flex layout can reuse size_buffer. */
+// Copy size_buffer into size_layout so nested flex layout can reuse size_buffer.
 fn size_commit(n: int) {
     size_fit(n)
-    let have = size_layout.len
+    let have = size_layout.length
     if n > have {
         let extra = n - have
         for i in 0..extra {
@@ -1226,7 +1226,7 @@ fn want_show(id: int) -> int {
            default, visible). */
         return i32(nodes.tree[id].show_on)
     }
-    if nodes.tree[id].show_sig >= sigs.len {
+    if nodes.tree[id].show_sig >= sigs.length {
         return 1
     }
     let vv = sigs[nodes.tree[id].show_sig]
@@ -1265,13 +1265,13 @@ fn want_show(id: int) -> int {
     return 1
 }
 
-/** *Anchor a floating node (popover / tooltip / hover card) to `target`'s */
-/** *screen rect. `side` is the preferred placement, `gap` the offset in dp. */
+// Anchor a floating node (popover / tooltip / hover card) to `target`'s
+// screen rect. `side` is the preferred placement, `gap` the offset in dp.
 fn anchor_to(id: int, target: int, side: int, gap: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     nodes.pin[id].anchor = target
@@ -1290,16 +1290,16 @@ fn set_anchor_flip(id: int, on: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     nodes.pin[id].flip = u8(on)
     mark_layout()
 }
 
-/** *Paint visibility: `want_show`, or a hidden node whose exit fade has not */
-/** *landed yet. Paint alone reads this; layout, hit-test, focus, and the tree */
-/** *predicates keep `want_show`, so a closing floater is already inert. */
+// Paint visibility: `want_show`, or a hidden node whose exit fade has not
+// landed yet. Paint alone reads this; layout, hit-test, focus, and the tree
+// predicates keep `want_show`, so a closing floater is already inert.
 fn want_paint(id: int) -> int {
     if want_show(id) != 0 {
         return 1
@@ -1307,7 +1307,7 @@ fn want_paint(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     if int(nodes.anim[id].enter_fade) == 2 {
@@ -1318,8 +1318,8 @@ fn want_paint(id: int) -> int {
     return 0
 }
 
-/** *1 when `id` and every ancestor is visible. `want_show` is per-node; a hidden */
-/** *container hides its subtree for paint, so a visibility check must walk up. */
+// 1 when `id` and every ancestor is visible. `want_show` is per-node; a hidden
+// container hides its subtree for paint, so a visibility check must walk up.
 fn shown_in_tree(id: int) -> int {
     if id <= 0 {
         return 0
@@ -1368,12 +1368,12 @@ fn state_bit(s: int) -> int {
     return 1 << (s - 1)
 }
 
-/** *Bitmask of the shared interaction states for `id`. */
+// Bitmask of the shared interaction states for `id`.
 fn interaction_state(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     let mut m = 0
@@ -1418,17 +1418,17 @@ fn state_has(m: int, s: int) -> bool {
     return false
 }
 
-/** *Scale a pressed `press_scale` node settles at (percent). */
+// Scale a pressed `press_scale` node settles at (percent).
 const PRESS_SCALE: int = 97
 
-/** *1 when the shared overlay says the node takes no activation: disabled or */
-/** *loading. Pointer clicks and Enter / Space consult this, so a component */
-/** *never has to guard its own handler. */
+// 1 when the shared overlay says the node takes no activation: disabled or
+// loading. Pointer clicks and Enter / Space consult this, so a component
+// never has to guard its own handler.
 fn is_inert(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     if int(nodes.ui[id].disabled) != 0 {
@@ -1437,7 +1437,7 @@ fn is_inert(id: int) -> int {
     if int(nodes.ui[id].loading) != 0 {
         return 1
     }
-    if exit_nodes.len > 0 {
+    if exit_nodes.length > 0 {
         if nodes.in_exiting(id) != 0 {
             return 1
         }
@@ -1518,11 +1518,11 @@ fn ptr_in(id: int) -> int {
     return shown_in_tree(id)
 }
 
-/** *1 when the pointer is inside `id`'s box and inside every clip above it */
-/** *(a scroller's viewport, an `overflow` box), mapped through the scroll */
-/** *offsets the paint pass applies. Clips stop at the nearest floater: it paints */
-/** *after its parents' clips are restored. Window floaters (overlays, anchored */
-/** *popups) also stop the scroll sum: they are placed in window coordinates. */
+// 1 when the pointer is inside `id`'s box and inside every clip above it
+// (a scroller's viewport, an `overflow` box), mapped through the scroll
+// offsets the paint pass applies. Clips stop at the nearest floater: it paints
+// after its parents' clips are restored. Window floaters (overlays, anchored
+// popups) also stop the scroll sum: they are placed in window coordinates.
 fn ptr_in_box(id: int) -> int {
     // Pass 1: the scroll sum `paint` applies to `id` (scroller ancestors up to
     // the first window floater).
@@ -1574,13 +1574,13 @@ fn ptr_in_box(id: int) -> int {
     return 1
 }
 
-/** *The topmost floater under the pointer that captures it, or 0. An overlay */
-/** *(kind 9) is a full-window layer: it captures only when it paints a scrim or */
-/** *takes clicks (a modal), so a toast layer does not swallow the page. A node */
-/** *with `pointer_pass` set never captures. */
+// The topmost floater under the pointer that captures it, or 0. An overlay
+// (kind 9) is a full-window layer: it captures only when it paints a scrim or
+// takes clicks (a modal), so a toast layer does not swallow the page. A node
+// with `pointer_pass` set never captures.
 let mut ptr_cover: int = 0
 
-/** *Screen offset of `ptr_cover` (the scroll its in-place floater keeps). */
+// Screen offset of `ptr_cover` (the scroll its in-place floater keeps).
 let mut ptr_cover_sx: int = 0
 
 let mut ptr_cover_sy: int = 0
@@ -1604,10 +1604,10 @@ fn floater_captures(f: int, sx: int, sy: int) -> int {
     return in_box(f, ptr_x + sx, ptr_y + sy)
 }
 
-/** *1 when floater `f` is a surface of its own: a modal, a scrim, a popup, a */
-/** *panel placed in window coordinates. The page's scroll stops at one. The */
-/** *others are page content that merely draws in a higher layer, as a Select */
-/** *trigger does to stay above its scrim, and scrolling goes straight through. */
+// 1 when floater `f` is a surface of its own: a modal, a scrim, a popup, a
+// panel placed in window coordinates. The page's scroll stops at one. The
+// others are page content that merely draws in a higher layer, as a Select
+// trigger does to stay above its scrim, and scrolling goes straight through.
 fn floater_is_surface(f: int) -> int {
     if f <= 0 {
         return 0
@@ -1618,16 +1618,16 @@ fn floater_is_surface(f: int) -> int {
     return 0
 }
 
-/** *The topmost surface capturing the pointer (0 = none), under whatever */
-/** *`update_ptr_cover` just left in the floater list. `surface_sx` / `_sy` are */
-/** *its screen offset. An open Select's trigger is not one, but the scrim under */
-/** *it is: this finds the scrim, so the page stays put. */
+// The topmost surface capturing the pointer (0 = none), under whatever
+// `update_ptr_cover` just left in the floater list. `surface_sx` / `_sy` are
+// its screen offset. An open Select's trigger is not one, but the scrim under
+// it is: this finds the scrim, so the page stays put.
 let mut surface_sx: int = 0
 
 let mut surface_sy: int = 0
 
 fn scroll_surface() -> int {
-    let n = floater_id.len
+    let n = floater_id.length
     for i in 0..n {
         let f = floater_id[i]
         if floater_is_surface(f) != 0 {
@@ -1641,9 +1641,9 @@ fn scroll_surface() -> int {
     return 0
 }
 
-/** *Recompute `ptr_cover` for the current pointer and boxes. Called when the */
-/** *pointer moves and before the hover states re-sync (a scroll or a layout can */
-/** *slide a popup under a still pointer). */
+// Recompute `ptr_cover` for the current pointer and boxes. Called when the
+// pointer moves and before the hover states re-sync (a scroll or a layout can
+// slide a popup under a still pointer).
 fn update_ptr_cover() {
     ptr_cover = 0
     ptr_cover_sx = 0
@@ -1654,7 +1654,7 @@ fn update_ptr_cover() {
     floater_clear()
     floater_collect(root_id, 0, 0, 0)
     floater_sort(1)
-    let n = floater_id.len
+    let n = floater_id.length
     for i in 0..n {
         let f = floater_id[i]
         if floater_captures(f, floater_screen_x[i], floater_screen_y[i]) != 0 {
@@ -1683,7 +1683,7 @@ fn paint_alpha(id: int) -> int {
     let mut p = nodes.tree[id].parent
     let mut guard = 0
     while p > 0 {
-        if p >= nodes.tree.len {
+        if p >= nodes.tree.length {
             break
         }
         if int(nodes.tree[p].kind) != 9 {
@@ -1711,17 +1711,17 @@ fn paint_alpha(id: int) -> int {
     return a * 255 / 100
 }
 
-/** *`an_scale` at rest (permille). */
+// `an_scale` at rest (permille).
 const SCALE_ONE: int = 1000
 
 let mut origin_x: int = 0
 
 let mut origin_y: int = 0
 
-/** *Where `id` scales and rotates about, in `origin_x` / `origin_y`: its centre, */
-/** *or for a panel anchored to a trigger the edge facing it, level with the */
-/** *trigger, so it grows out of what opened it. Read from the boxes, so a */
-/** *panel that flipped to fit grows the right way. */
+// Where `id` scales and rotates about, in `origin_x` / `origin_y`: its centre,
+// or for a panel anchored to a trigger the edge facing it, level with the
+// trigger, so it grows out of what opened it. Read from the boxes, so a
+// panel that flipped to fit grows the right way.
 fn paint_origin(id: int) {
     let w = nodes.box[id].w
     let h = nodes.box[id].h
@@ -1730,7 +1730,7 @@ fn paint_origin(id: int) {
     origin_x = x + w / 2
     origin_y = y + h / 2
     let a = nodes.pin[id].anchor
-    if a <= 0 || a >= nodes.tree.len {
+    if a <= 0 || a >= nodes.tree.length {
         return
     }
     let ax = nodes.box[a].x + nodes.box[a].w / 2 - paint_sx
@@ -1751,8 +1751,8 @@ fn draw_y(id: int) -> int {
     return nodes.box[id].y - paint_sy
 }
 
-/** *Apple HIG 44pt minimum tappable area. Applied only on overlay-scroll */
-/** *(iOS / Android) hosts, and only to nodes that already take a pointer. */
+// Apple HIG 44pt minimum tappable area. Applied only on overlay-scroll
+// (iOS / Android) hosts, and only to nodes that already take a pointer.
 const HIT_MIN: int = 44
 
 fn hit_expand(id: int) -> int {
@@ -1762,7 +1762,7 @@ fn hit_expand(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     let k = int(nodes.tree[id].kind)
@@ -1841,25 +1841,25 @@ struct Axis {
     dirty: int,
 }
 
-/** *How fast a coast dies, per mille per ms: about 3% a 60 Hz frame, the glide */
-/** *of a native list. A flick covers around 30 times its speed in px per frame. */
+// How fast a coast dies, per mille per ms: about 3% a 60 Hz frame, the glide
+// of a native list. A flick covers around 30 times its speed in px per frame.
 const COAST_DECAY: int = 2
 
-/** *A flick leaves faster than the finger was measured, as on a phone: the last */
-/** *frames of a flick are its fastest, and the measure averages them away. */
+// A flick leaves faster than the finger was measured, as on a phone: the last
+// frames of a flick are its fastest, and the measure averages them away.
 const COAST_GAIN_NUM: int = 3
 
 const COAST_GAIN_DEN: int = 2
 
-/** *Speed limit in px per 16 ms. High enough to cross a long page in a swipe. */
+// Speed limit in px per 16 ms. High enough to cross a long page in a swipe.
 const COAST_MAX: int = 420
 
-/** *`vel_x` / `vel_y` are in 1/16 px per 16 ms: whole pixels would round every */
-/** *decay down, and cut the glide short as it slowed. */
+// `vel_x` / `vel_y` are in 1/16 px per 16 ms: whole pixels would round every
+// decay down, and cut the glide short as it slowed.
 const VEL_UNIT: int = 16
 
-/** *Share of a wheel target's gap covered per 16 ms. A notch has landed in about */
-/** *100 ms: smooth enough to follow, quick enough never to be waited for. */
+// Share of a wheel target's gap covered per 16 ms. A notch has landed in about
+// 100 ms: smooth enough to follow, quick enough never to be waited for.
 const WHEEL_EASE: int = 50
 
 const WHEEL_STREAK_MAX: int = 6
@@ -1872,10 +1872,10 @@ const BAR_LINGER: int = 800
 
 const BAR_ALPHA: int = 140
 
-/** *How fast a yielding bar clears out of the lead's way. */
+// How fast a yielding bar clears out of the lead's way.
 const BAR_YIELD_MS: int = 100
 
-/** *Thumb thickness at rest and when hot, and the hot strip along the edge. */
+// Thumb thickness at rest and when hot, and the hot strip along the edge.
 const BAR_W: int = 4
 
 const BAR_W_HOT: int = 8
@@ -1895,9 +1895,9 @@ fn bind_pct(id: int) -> int {
     return v
 }
 
-/** *The window-space rect clipping what `id`'s parent paints: the intersection */
-/** *of every scroller / `overflow` box above it, up to the nearest floater. */
-/** *Written to `clip_*`; returns 0 when nothing clips it. */
+// The window-space rect clipping what `id`'s parent paints: the intersection
+// of every scroller / `overflow` box above it, up to the nearest floater.
+// Written to `clip_*`; returns 0 when nothing clips it.
 let mut clip_x0: int = 0
 
 let mut clip_y0: int = 0
@@ -1956,8 +1956,8 @@ fn parent_clip_rect(id: int) -> int {
     return any
 }
 
-/** *1 unless `id` floats with `clip` set and the pointer is outside the clip */
-/** *its parent paints under. */
+// 1 unless `id` floats with `clip` set and the pointer is outside the clip
+// its parent paints under.
 fn ptr_in_float_clip(id: int) -> int {
     if int(nodes.pin[id].fl_clip) == 0 {
         return 1
@@ -1972,7 +1972,7 @@ fn ptr_in_float_clip(id: int) -> int {
 }
 
 fn floater_clear() {
-    let n = floater_id.len
+    let n = floater_id.length
     for i in 0..n {
         pop(floater_id)
         pop(floater_z)
@@ -1999,17 +1999,17 @@ let mut floater_gen: int = 1
 
 let mut fc_prunes: int = 0
 
-/** *Next `open_ord` for an anchored popup that just became visible. */
+// Next `open_ord` for an anchored popup that just became visible.
 let mut popup_ord: int = 0
 
-/** *Gap, in dp, under which two anchored popups count as near. Overlap is */
-/** *near. Farther apart, a newer popup does not climb over an older one. */
+// Gap, in dp, under which two anchored popups count as near. Overlap is
+// near. Farther apart, a newer popup does not climb over an older one.
 const POPUP_NEAR: int = 8
 
-/** *Remember which anchored popup opened most recently. A fade keeps the old */
-/** *order until the panel is gone, and the next show takes a fresh one. */
+// Remember which anchored popup opened most recently. A fade keeps the old
+// order until the panel is gone, and the next show takes a fresh one.
 fn note_popup_stack(id: int) {
-    if id <= 0 || id >= nodes.pin.len {
+    if id <= 0 || id >= nodes.pin.length {
         return
     }
     if nodes.pin[id].anchor <= 0 {
@@ -2046,7 +2046,7 @@ fn floater_collect(id: int, sx: int, sy: int, paint: int) {
             return
         }
     }
-    let pushed0 = floater_id.len
+    let pushed0 = floater_id.length
     let prunes0 = fc_prunes
     if nodes.is_floater(id) != 0 {
         if paint == 0 {
@@ -2076,7 +2076,7 @@ fn floater_collect(id: int, sx: int, sy: int, paint: int) {
             cy = sy + nodes.scrl[id].scroll_y
         }
     }
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     for i in 0..nk {
         let c = nodes.tree[id].kids[i]
         if paint != 0 && c > 0 && int(nodes.tree[c].kind) == 11 {
@@ -2089,7 +2089,7 @@ fn floater_collect(id: int, sx: int, sy: int, paint: int) {
             floater_collect(c, cx, cy, paint)
         }
     }
-    if paint == 0 && floater_id.len == pushed0 && fc_prunes == prunes0 {
+    if paint == 0 && floater_id.length == pushed0 && fc_prunes == prunes0 {
         nodes.tree[id].fc_none = floater_gen
     }
 }
@@ -2109,10 +2109,10 @@ fn floater_swap(i: int, j: int) {
     floater_screen_y[j] = sy
 }
 
-/** *Insertion sort. `desc` 1 = high z first (hit-test), 0 = low z first (paint). */
-/** *Equal z keeps tree order, then near popups reorder by open time. */
+// Insertion sort. `desc` 1 = high z first (hit-test), 0 = low z first (paint).
+// Equal z keeps tree order, then near popups reorder by open time.
 fn floater_sort(desc: int) {
-    let n = floater_id.len
+    let n = floater_id.length
     for i in 1..n {
         let mut j = i
         while j > 0 {
@@ -2136,8 +2136,8 @@ fn floater_sort(desc: int) {
     floater_near_order(desc)
 }
 
-/** *1 when the two floater boxes are within `POPUP_NEAR` dp, edges included. */
-/** *Both are anchored panels, so the box is already in window coordinates. */
+// 1 when the two floater boxes are within `POPUP_NEAR` dp, edges included.
+// Both are anchored panels, so the box is already in window coordinates.
 fn floater_near(i: int, j: int) -> int {
     let a = floater_id[i]
     let b = floater_id[j]
@@ -2160,10 +2160,10 @@ fn floater_near(i: int, j: int) -> int {
     return 1
 }
 
-/** *Within one equal-z run, anchored popups that sit near each other paint */
-/** *and hit in open order. `desc` 0 paints the newer one last (on top); `desc` */
-/** *1 hit-tests it first. A popup outside the cluster keeps its slot, so a */
-/** *newer panel across the page does not climb over this one. */
+// Within one equal-z run, anchored popups that sit near each other paint
+// and hit in open order. `desc` 0 paints the newer one last (on top); `desc`
+// 1 hit-tests it first. A popup outside the cluster keeps its slot, so a
+// newer panel across the page does not climb over this one.
 fn floater_near_run(lo: int, hi: int, desc: int) {
     let mut ids = []int {}
     for t in lo..hi {
@@ -2174,7 +2174,7 @@ fn floater_near_run(lo: int, hi: int, desc: int) {
             }
         }
     }
-    let m = ids.len
+    let m = ids.length
     if m < 2 {
         return
     }
@@ -2271,9 +2271,9 @@ fn floater_near_run(lo: int, hi: int, desc: int) {
     }
 }
 
-/** *Apply `floater_near_run` to each equal-z run. z-order itself stays put. */
+// Apply `floater_near_run` to each equal-z run. z-order itself stays put.
 fn floater_near_order(desc: int) {
-    let n = floater_id.len
+    let n = floater_id.length
     if n < 2 {
         return
     }
@@ -2295,7 +2295,7 @@ fn floater_near_order(desc: int) {
 }
 
 fn stamp_edits() {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     let mut slot = 0
     for i in 0..n {
         if int(nodes.tree[i].kind) == 10 {
@@ -2305,7 +2305,7 @@ fn stamp_edits() {
     }
 }
 
-/** *Mask bits a state style can follow. */
+// Mask bits a state style can follow.
 const STATE_HOVER: int = 1
 
 const STATE_PRESS: int = 2
@@ -2314,16 +2314,16 @@ const STATE_FOCUS: int = 4
 
 const STATE_DISABLED: int = 8
 
-/** *`state_sig_of[node_id]` = its mask signal, 0 = not watched. */
+// `state_sig_of[node_id]` = its mask signal, 0 = not watched.
 let mut state_sig_of: []int = []int {}
 
 let mut state_mask_of: []int = []int {}
 
-/** *Watched node ids, so the sync visits only them. */
+// Watched node ids, so the sync visits only them.
 let mut state_ids: []int = []int {}
 
 fn state_watched(id: int) -> int {
-    if id > 0 && id < state_sig_of.len {
+    if id > 0 && id < state_sig_of.length {
         if state_sig_of[id] > 0 {
             return 1
         }
@@ -2331,7 +2331,7 @@ fn state_watched(id: int) -> int {
     return 0
 }
 
-/** *The mask `id` shows now. */
+// The mask `id` shows now.
 fn state_mask(id: int) -> int {
     let st = interaction_state(id)
     let mut m = 0
@@ -2350,12 +2350,12 @@ fn state_mask(id: int) -> int {
     return m
 }
 
-/** *Start tracking `id`'s interaction state into `sig_id`. Returns the mask now. */
+// Start tracking `id`'s interaction state into `sig_id`. Returns the mask now.
 fn state_watch(id: int, sig_id: int) -> int {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return 0
     }
-    while state_sig_of.len <= id {
+    while state_sig_of.length <= id {
         push(state_sig_of, 0)
         push(state_mask_of, 0)
     }
@@ -2374,7 +2374,7 @@ fn state_unwatch(id: int) {
     }
     state_sig_of[id] = 0
     state_mask_of[id] = 0
-    let n = state_ids.len
+    let n = state_ids.length
     for i in 0..n {
         if state_ids[i] == id {
             state_ids[i] = state_ids[n - 1]
@@ -2384,21 +2384,21 @@ fn state_unwatch(id: int) {
     }
 }
 
-/** *Watched nodes, for tests: churn must not grow it. */
+// Watched nodes, for tests: churn must not grow it.
 fn state_watch_count() -> int {
-    return state_ids.len
+    return state_ids.length
 }
 
 // --- read-only queries and state used by layout, paint and input (moved from the extras) ---
 
-/** *1 once any node has set `scheme`; 1 once any has set `dens_sid`. */
+// 1 once any node has set `scheme`; 1 once any has set `dens_sid`.
 let mut scheme_scoped: int = 0
 
-/** *The scheme paint is resolving against: -1 = follow `appearance()`, 0 light, */
-/** *1 dark. */
+// The scheme paint is resolving against: -1 = follow `appearance()`, 0 light,
+// 1 dark.
 let mut paint_dark: int = -1
 
-/** *The scoped role palette paint is resolving against (0 = none). */
+// The scoped role palette paint is resolving against (0 = none).
 let mut paint_pal: int = 0
 
 // Scoped role palettes, by id (index 0 unused): each is a short list of role
@@ -2410,11 +2410,11 @@ let mut pal_l: [][]int = [][]int { []int {} }
 
 let mut pal_d: [][]int = [][]int { []int {} }
 
-/** *The palette `id` paints with: its own or the nearest ancestor's, 0 none. */
+// The palette `id` paints with: its own or the nearest ancestor's, 0 none.
 fn palette_of(id: int) -> int {
     let mut c = id
     let mut hops = 0
-    while c > 0 && c < nodes.tree.len && hops < 4096 {
+    while c > 0 && c < nodes.tree.length && hops < 4096 {
         let p = nodes.tree[c].scheme / 4
         if p > 0 {
             return p
@@ -2425,12 +2425,12 @@ fn palette_of(id: int) -> int {
     return 0
 }
 
-/** *The scheme `id` paints with: its own override or the nearest ancestor's, */
-/** *-1 when none sets one. */
+// The scheme `id` paints with: its own override or the nearest ancestor's,
+// -1 when none sets one.
 fn scheme_of(id: int) -> int {
     let mut c = id
     let mut hops = 0
-    while c > 0 && c < nodes.tree.len && hops < 4096 {
+    while c > 0 && c < nodes.tree.length && hops < 4096 {
         let s = nodes.tree[c].scheme % 4
         if s == 1 {
             return 0
@@ -2444,8 +2444,8 @@ fn scheme_of(id: int) -> int {
     return -1
 }
 
-/** *The painter is entering node `id`: resolve against its scheme. Returns the */
-/** *value to hand back to `paint_scheme_leave` after its subtree. */
+// The painter is entering node `id`: resolve against its scheme. Returns the
+// value to hand back to `paint_scheme_leave` after its subtree.
 fn paint_scheme_enter(id: int) -> int {
     let prev = paint_dark + 1 + paint_pal * 4
     if scheme_scoped != 0 {
@@ -2460,9 +2460,9 @@ fn paint_scheme_leave(prev: int) {
     paint_pal = prev / 4
 }
 
-/** *Paint-time color. The app registers light/dark RGB per slot; paint */
-/** *resolves against appearance(), or against the scheme a scoped subtree */
-/** *set (`paint_scheme_enter`). */
+// Paint-time color. The app registers light/dark RGB per slot; paint
+// resolves against appearance(), or against the scheme a scoped subtree
+// set (`paint_scheme_enter`).
 fn paint_rgb(c: int) -> int {
     if c < 0 {
         return 0
@@ -2478,13 +2478,13 @@ fn paint_rgb(c: int) -> int {
     if paint_dark >= 0 {
         dark = paint_dark
     } else if appearance_sid > 0 {
-        if appearance_sid < sigs.len {
+        if appearance_sid < sigs.length {
             dark = sigs[appearance_sid]
         }
     }
-    if paint_pal > 0 && paint_pal < pal_slot.len {
+    if paint_pal > 0 && paint_pal < pal_slot.length {
         let ps = &pal_slot[paint_pal]
-        let pn = ps.len
+        let pn = ps.length
         for i in 0..pn {
             if ps[i] == slot {
                 if dark != 0 {
@@ -2495,12 +2495,12 @@ fn paint_rgb(c: int) -> int {
         }
     }
     if dark != 0 {
-        if slot < theme_d.len {
+        if slot < theme_d.length {
             return theme_d[slot]
         }
         return 0
     }
-    if slot < theme_l.len {
+    if slot < theme_l.length {
         return theme_l[slot]
     }
     return 0
@@ -2509,7 +2509,7 @@ fn paint_rgb(c: int) -> int {
 fn hover_rgb() -> int {
     let mut dark = 0
     if appearance_sid > 0 {
-        if appearance_sid < sigs.len {
+        if appearance_sid < sigs.length {
             dark = sigs[appearance_sid]
         }
     }
@@ -2526,18 +2526,18 @@ fn fg_of(id: int) -> int {
     return 0
 }
 
-/** *Tear down a node: free its subtree (sigs, interned handlers, effects) and */
-/** *recycle the slot. Freed slots are blanked so global scans (hover, cursor, */
-/** *refresh lists) treat them as empty. Effect cleanup is batched by the */
-/** *enclosing drop_children, so this only recurses and recycles. */
-/** *Masked text inputs (`PasswordInput`), by node id. Slots are re-stamped */
-/** *across nodes, so the flag is pushed to the slot each time it is used */
-/** *(`edit_sync_secure`) rather than stored on it once. */
+// Tear down a node: free its subtree (sigs, interned handlers, effects) and
+// recycle the slot. Freed slots are blanked so global scans (hover, cursor,
+// refresh lists) treat them as empty. Effect cleanup is batched by the
+// enclosing drop_children, so this only recurses and recycles.
+// Masked text inputs (`PasswordInput`), by node id. Slots are re-stamped
+// across nodes, so the flag is pushed to the slot each time it is used
+// (`edit_sync_secure`) rather than stored on it once.
 let mut secure_ids: []int = []int {}
 
 fn edit_sync_secure(id: int, slot: int) {
     let mut on = 0
-    for i in 0..secure_ids.len {
+    for i in 0..secure_ids.length {
         if secure_ids[i] == id {
             on = 1
         }
@@ -2545,24 +2545,24 @@ fn edit_sync_secure(id: int, slot: int) {
     runtime.edit_set_secure(slot, on)
 }
 
-/** *Monotonic frame clock in ms, advanced by the host-supplied delta. */
+// Monotonic frame clock in ms, advanced by the host-supplied delta.
 let mut now_ms: int = 0
 
-/** *1 = reduced motion from the host. Animations jump to their final value. */
+// 1 = reduced motion from the host. Animations jump to their final value.
 let mut reduced: int = 0
 
 fn anim_reduced() -> int {
     return reduced
 }
 
-/** *The child of `id` a selection of `index` lands on, or 0. An `Each` puts its */
-/** *rows here too, after its hidden marker, so the marker does not count. */
+// The child of `id` a selection of `index` lands on, or 0. An `Each` puts its
+// rows here too, after its hidden marker, so the marker does not count.
 fn ind_target(id: int, index: int) -> int {
     if index < 0 {
         return 0
     }
     let mut at = 0
-    let n = nodes.tree[id].kids.len
+    let n = nodes.tree[id].kids.length
     for i in 0..n {
         let c = nodes.tree[id].kids[i]
         if nodes.tree[c].frag_of != -1 && nodes.tree[c].exiting == 0 {
@@ -2582,8 +2582,8 @@ fn shimmer_phase(id: int) -> int {
     return ((now_ms + nodes.tree[id].node_id * 120) % SHIMMER_MS) * 1000 / SHIMMER_MS
 }
 
-/** *Shadow for a node right now: its resting level, blended toward `lift` */
-/** *by the eased hover amount. */
+// Shadow for a node right now: its resting level, blended toward `lift`
+// by the eased hover amount.
 fn elev_hover(id: int) -> Elev {
     let base = elev_now(int(nodes.look[id].elev))
     let lift = int(nodes.look[id].lift)
@@ -2640,7 +2640,7 @@ fn clamp_scroll(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if nodes.scrl[id].scroll_x < 0 {
@@ -2660,11 +2660,11 @@ fn clamp_scroll(id: int) {
     mark_scroll_node(id)
 }
 
-/** *The scroller whose bar leads its nested chain (0 = none yet). */
+// The scroller whose bar leads its nested chain (0 = none yet).
 let mut bar_lead: int = 0
 
-/** *The scroller whose bar the pointer is on (0 = none), the one it just left, */
-/** *when that changed, and each one's hot amount (0..1000) at that moment. */
+// The scroller whose bar the pointer is on (0 = none), the one it just left,
+// when that changed, and each one's hot amount (0..1000) at that moment.
 let mut bar_hot: int = 0
 
 let mut bar_hot_prev: int = 0
@@ -2675,24 +2675,24 @@ let mut bar_hot_a0: int = 0
 
 let mut bar_prev_a0: int = 0
 
-/** *Ease-out cubic over `t` in 0..1000 (fast start, soft landing). */
+// Ease-out cubic over `t` in 0..1000 (fast start, soft landing).
 fn ease_out_k(t: int) -> int {
     let u = 1000 - geometry.min2(geometry.max2(t, 0), 1000)
     return 1000 - u * u / 1000 * u / 1000
 }
 
-/** *Smoothstep over `t` in 0..1000 (soft start and end). */
+// Smoothstep over `t` in 0..1000 (soft start and end).
 fn ease_io_k(t: int) -> int {
     let u = geometry.min2(geometry.max2(t, 0), 1000)
     return u * u / 1000 * (3000 - 2 * u) / 1000
 }
 
-/** *1 when one of `a` / `b` contains the other (the same scroll chain). */
+// 1 when one of `a` / `b` contains the other (the same scroll chain).
 fn bar_related(a: int, b: int) -> int {
     if a <= 0 || b <= 0 || a == b {
         return 0
     }
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     if a >= n || b >= n {
         return 0
     }
@@ -2717,11 +2717,11 @@ fn bar_related(a: int, b: int) -> int {
     return 0
 }
 
-/** *1 while `id`'s bar stands aside for the lead: the lead is a different, */
-/** *still-shown scroller in the same chain. */
+// 1 while `id`'s bar stands aside for the lead: the lead is a different,
+// still-shown scroller in the same chain.
 fn bar_yields(id: int) -> int {
     let l = bar_lead
-    if l <= 0 || l == id || l >= nodes.tree.len {
+    if l <= 0 || l == id || l >= nodes.tree.length {
         return 0
     }
     if int(nodes.tree[l].kind) != 11 {
@@ -2733,7 +2733,7 @@ fn bar_yields(id: int) -> int {
     return bar_related(id, l)
 }
 
-/** *1 while the bar should be visible: mid-drag, hot, or before its deadline. */
+// 1 while the bar should be visible: mid-drag, hot, or before its deadline.
 fn bar_active(id: int) -> int {
     if drag_id == id {
         if drag_bar != 0 {
@@ -2749,8 +2749,8 @@ fn bar_active(id: int) -> int {
     return 0
 }
 
-/** *Hot amount 0..1000 of `id`'s bar: easing up while the pointer is on it, */
-/** *easing down after it left, from wherever it was. */
+// Hot amount 0..1000 of `id`'s bar: easing up while the pointer is on it,
+// easing down after it left, from wherever it was.
 fn bar_hot_amt(id: int) -> int {
     if id <= 0 {
         return 0
@@ -2770,7 +2770,7 @@ fn bar_visible(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     if int(nodes.tree[id].kind) != 11 {
@@ -2786,7 +2786,7 @@ fn bar_visible_x(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     if nodes.scrolls_x(id) == 0 {
@@ -2802,7 +2802,7 @@ fn bar_alpha(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     // Held by the pointer or under it: fully opaque, no fade.
@@ -2839,7 +2839,7 @@ fn bar_alpha(id: int) -> int {
     return a
 }
 
-/** *Track alpha: the track shows only while the bar is hot or dragged. */
+// Track alpha: the track shows only while the bar is hot or dragged.
 fn bar_track_alpha(id: int) -> int {
     let mut amt = bar_hot_amt(id)
     if drag_id == id && drag_bar != 0 {
@@ -2848,13 +2848,13 @@ fn bar_track_alpha(id: int) -> int {
     return bar_alpha(id) * amt / 1000 * 36 / BAR_ALPHA
 }
 
-/** *Base thumb thickness: the gutter the track geometry is built on, so a */
-/** *widening thumb never moves along its track. */
+// Base thumb thickness: the gutter the track geometry is built on, so a
+// widening thumb never moves along its track.
 fn bar_w() -> int {
     return BAR_W
 }
 
-/** *Drawn (and hit) thickness of `id`'s thumb: widens while hot or dragged. */
+// Drawn (and hit) thickness of `id`'s thumb: widens while hot or dragged.
 fn bar_w_of(id: int) -> int {
     let mut amt = bar_hot_amt(id)
     if drag_id == id && drag_bar != 0 {
@@ -2939,16 +2939,16 @@ fn bar_thumb_x(id: int, ox: int) -> int {
     return bar_hx(id, ox) + (text_width - thw) * nodes.scrl[id].scroll_x / maxs
 }
 
-/** *Paint-time ring color for the keyboard-focused node. Theme slot 36 is */
-/** *registered by the design system's `roles()` (foreground in both */
-/** *appearances); before that it falls back to paint_rgb(0) = black. */
+// Paint-time ring color for the keyboard-focused node. Theme slot 36 is
+// registered by the design system's `roles()` (foreground in both
+// appearances); before that it falls back to paint_rgb(0) = black.
 fn focus_ring_rgb() -> int {
     return paint_rgb(2130706432 + 36)
 }
 
-/** *Where the text input `id` shows is kept: the edit slot whose */
-/** *`runtime.edit_shown_cache` holds it, or -1 for the node's own text (its */
-/** *placeholder). */
+// Where the text input `id` shows is kept: the edit slot whose
+// `runtime.edit_shown_cache` holds it, or -1 for the node's own text (its
+// placeholder).
 fn input_shown_slot(id: int) -> int {
     let slot = nodes.ui[id].edit_slot
     if slot < 0 {
@@ -2959,5 +2959,5 @@ fn input_shown_slot(id: int) -> int {
     return if runtime.edit_len(slot) > 0 || runtime.edit_shown_len(slot) > 0 { slot } else { -1 }
 }
 
-/** *1 once the first paint has run: tracks scheduled before then have settled. */
+// 1 once the first paint has run: tracks scheduled before then have settled.
 let mut anim_booted: int = 0

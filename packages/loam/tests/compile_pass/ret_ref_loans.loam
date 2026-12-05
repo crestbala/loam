@@ -36,7 +36,7 @@ fn main() {
     let mut x = 1
     let y = 5
     let mut r = &y
-    if v.len > 10 {
+    if v.length > 10 {
         r = &x
         fmt.println(*r)
     } else {
@@ -45,7 +45,7 @@ fn main() {
     fmt.println(x)
     // Same for switch cases.
     let mut r2 = &y
-    switch v.len {
+    switch v.length {
     case 3:
         r2 = &x
         fmt.println(*r2)
@@ -62,5 +62,5 @@ fn main() {
     let mut s = S { n: 3, total: 0 }
     bump(&mut s)
     fmt.println(s.total)
-    fmt.println(v.len)
+    fmt.println(v.length)
 }

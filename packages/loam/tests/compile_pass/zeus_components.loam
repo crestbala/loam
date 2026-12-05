@@ -33,7 +33,7 @@ fn main() {
             zui.LineChartOf(data, 260, 120)
             zui.AreaChartOf(data, 260, 120)
             zui.Dialog(open, title = "Hi") {
-                zui.Button("Ok", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() => open.set(false))
+                zui.Button("Ok", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() -> open.set(false))
             }
         }
     })

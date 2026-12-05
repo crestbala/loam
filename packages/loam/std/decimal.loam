@@ -12,9 +12,9 @@
 // Nothing here reads a module-level `let`: `std:batch` formats before modules
 // initialize.
 
-/** *Write `magnitude`'s digits, after a `-` when `negative`, at the end of */
-/** *`out`; returns the index of the first. 20 bytes hold every `u64` and, */
-/** *with its sign, every `i64`. */
+// Write `magnitude`'s digits, after a `-` when `negative`, at the end of
+// `out`; returns the index of the first. 20 bytes hold every `u64` and,
+// with its sign, every `i64`.
 fn fill(out: &mut [20]u8, magnitude: u64, negative: bool) -> int {
     let mut rest = magnitude
     let mut first = 0
@@ -33,16 +33,16 @@ fn fill(out: &mut [20]u8, magnitude: u64, negative: bool) -> int {
     return first
 }
 
-/** *`out[first..20]` as a string. */
+// `out[first..20]` as a string.
 fn text_of_digits(out: &[20]u8, first: int) -> string {}
 
-/** *Append `out[first..20]` to `b`. */
+// Append `out[first..20]` to `b`.
 fn push_digits(b: &mut []u8, out: &[20]u8, first: int) {}
 
-/** *Write `out[first..20]` to stderr when `to_err`, else stdout. */
+// Write `out[first..20]` to stderr when `to_err`, else stdout.
 fn write_digits(out: &[20]u8, first: int, to_err: bool) {}
 
-/** *The magnitude of `v` as a `u64`: the least `i64` too. */
+// The magnitude of `v` as a `u64`: the least `i64` too.
 fn magnitude_of(v: i64) -> u64 {
     if v < i64(0) {
         return ((i64(0) - (v + i64(1))) as u64) + u64(1)
@@ -50,56 +50,56 @@ fn magnitude_of(v: i64) -> u64 {
     return v as u64
 }
 
-/** *`v` in decimal: `"-42"`, `"0"`. */
+// `v` in decimal: `"-42"`, `"0"`.
 fn of_int(v: i64) -> string {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let first = fill(&mut out, magnitude_of(v), v < i64(0))
     return text_of_digits(&out, first)
 }
 
-/** *`v` in decimal, over the whole unsigned range. */
+// `v` in decimal, over the whole unsigned range.
 fn of_u64(v: u64) -> string {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let first = fill(&mut out, v, false)
     return text_of_digits(&out, first)
 }
 
-/** *Append `v` in decimal to `b`. */
+// Append `v` in decimal to `b`.
 fn push_int(b: &mut []u8, v: i64) {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let first = fill(&mut out, magnitude_of(v), v < i64(0))
     push_digits(b, &out, first)
 }
 
-/** *Append `v` in decimal to `b`, over the whole unsigned range. */
+// Append `v` in decimal to `b`, over the whole unsigned range.
 fn push_u64(b: &mut []u8, v: u64) {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let first = fill(&mut out, v, false)
     push_digits(b, &out, first)
 }
 
-/** *`v` in decimal to stdout (`println(n)`); nothing is allocated. */
+// `v` in decimal to stdout (`println(n)`); nothing is allocated.
 fn write_int(v: i64) {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let first = fill(&mut out, magnitude_of(v), v < i64(0))
     write_digits(&out, first, false)
 }
 
-/** *`v` in decimal to stdout, over the whole unsigned range. */
+// `v` in decimal to stdout, over the whole unsigned range.
 fn write_u64(v: u64) {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let first = fill(&mut out, v, false)
     write_digits(&out, first, false)
 }
 
-/** *`v` in decimal to stderr (`eprintln(n)`). */
+// `v` in decimal to stderr (`eprintln(n)`).
 fn ewrite_int(v: i64) {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let first = fill(&mut out, magnitude_of(v), v < i64(0))
     write_digits(&out, first, true)
 }
 
-/** *`v` in decimal to stderr, over the whole unsigned range. */
+// `v` in decimal to stderr, over the whole unsigned range.
 fn ewrite_u64(v: u64) {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let first = fill(&mut out, v, false)

@@ -6,7 +6,7 @@
 import "zeus"
 import "zui"
 
-/** *The table's columns, built where the table reads them. */
+// The table's columns, built where the table reads them.
 fn square_cols() -> []TableCol {
     let mut cols = []TableCol {}
     push(cols, TableCol { title: "Row", width: 0 })

@@ -21,12 +21,12 @@ import "std:unicode"
 // the next change, so a frame that paints an input allocates nothing.
 
 const EDIT_SLOTS: int = 64
-/** *A slot holds fewer bytes than this; an insert past it is refused. */
+// A slot holds fewer bytes than this; an insert past it is refused.
 const EDIT_MAX: int = 65536
 const EDIT_FONT: int = 14
-/** *The wrap width of a slot that does not wrap. */
+// The wrap width of a slot that does not wrap.
 const EDIT_NO_WRAP: int = 1048576
-/** *`•` (U+2022), what a masked slot shows per code point. */
+// `•` (U+2022), what a masked slot shows per code point.
 const EDIT_BULLET: string = "•"
 
 let mut edit_texts: []string = []string {}
@@ -34,18 +34,18 @@ let mut edit_carets: []int = []int {}
 let mut edit_anchors: []int = []int {}
 let mut edit_marks: []string = []string {}
 let mut edit_wraps: []int = []int {}
-/** *Font size, 0 until `edit_metrics` sets it (then `EDIT_FONT` is used). */
+// Font size, 0 until `edit_metrics` sets it (then `EDIT_FONT` is used).
 let mut edit_fonts: []int = []int {}
 let mut edit_secure_on: []bool = []bool {}
 let mut edit_shown_cache: []string = []string {}
 let mut edit_shown_fresh: []bool = []bool {}
 
-/** *True when `slot` is a slot; the table exists from the first call on. */
+// True when `slot` is a slot; the table exists from the first call on.
 fn edit_ok(slot: int) -> bool {
     if slot < 0 || slot >= EDIT_SLOTS {
         return false
     }
-    if edit_texts.len < EDIT_SLOTS {
+    if edit_texts.length < EDIT_SLOTS {
         for i in 0..EDIT_SLOTS {
             push(edit_texts, "")
             push(edit_carets, 0)
@@ -61,7 +61,7 @@ fn edit_ok(slot: int) -> bool {
     return true
 }
 
-/** *The slot changed: what it shows is built again on the next read. */
+// The slot changed: what it shows is built again on the next read.
 fn edit_touch(slot: int) {
     edit_shown_fresh[slot] = false
     edit_shown_cache[slot] = ""
@@ -81,7 +81,7 @@ fn edit_wrap_of(slot: int) -> int {
     return EDIT_NO_WRAP
 }
 
-/** *`v` clamped into `0..=hi`. */
+// `v` clamped into `0..=hi`.
 fn edit_clamp_to(v: int, hi: int) -> int {
     if v < 0 {
         return 0
@@ -93,7 +93,7 @@ fn edit_clamp_to(v: int, hi: int) -> int {
 }
 
 fn edit_clamp(slot: int) {
-    let n = edit_texts[slot].len
+    let n = edit_texts[slot].length
     edit_carets[slot] = edit_clamp_to(edit_carets[slot], n)
     edit_anchors[slot] = edit_clamp_to(edit_anchors[slot], n)
     edit_touch(slot)
@@ -117,7 +117,7 @@ fn edit_has_sel(slot: int) -> bool {
     return edit_carets[slot] != edit_anchors[slot]
 }
 
-/** *Code points in `s[from..to)`: the bytes that are not continuations. */
+// Code points in `s[from..to)`: the bytes that are not continuations.
 fn edit_cp_count(s: &string, from: int, to: int) -> int {
     let mut count = 0
     for i in from..to {
@@ -128,15 +128,15 @@ fn edit_cp_count(s: &string, from: int, to: int) -> int {
     return count
 }
 
-/** *Remove `[lo, hi)`; caret and anchor land at `lo`. 1 when bytes went. */
+// Remove `[lo, hi)`; caret and anchor land at `lo`. 1 when bytes went.
 fn edit_delete_range(slot: int, lo: int, hi: int) -> int {
     let text = &edit_texts[slot]
     let from = if lo < 0 { 0 } else { lo }
-    let to = if hi > text.len { text.len } else { hi }
+    let to = if hi > text.length { text.length } else { hi }
     if to <= from {
         return 0
     }
-    let left = "{{str.slice(text, 0, from)}}{{str.slice(text, to, text.len)}}"
+    let left = "{{str.slice(text, 0, from)}}{{str.slice(text, to, text.length)}}"
     edit_texts[slot] = left
     edit_carets[slot] = from
     edit_anchors[slot] = from
@@ -144,8 +144,8 @@ fn edit_delete_range(slot: int, lo: int, hi: int) -> int {
     return 1
 }
 
-/** *Type `bytes` at the caret, replacing the selection and ending any marked */
-/** *text. 0 when the slot would reach `EDIT_MAX` (the selection is gone). */
+// Type `bytes` at the caret, replacing the selection and ending any marked
+// text. 0 when the slot would reach `EDIT_MAX` (the selection is gone).
 fn edit_insert_bytes(slot: int, bytes: &string) -> int {
     if edit_has_sel(slot) {
         edit_delete_range(slot, edit_lo(slot), edit_hi(slot))
@@ -153,21 +153,21 @@ fn edit_insert_bytes(slot: int, bytes: &string) -> int {
     edit_marks[slot] = ""
     edit_touch(slot)
     let text = &edit_texts[slot]
-    if text.len + bytes.len + 1 > EDIT_MAX {
+    if text.length + bytes.length + 1 > EDIT_MAX {
         return 0
     }
-    if bytes.len > 0 {
+    if bytes.length > 0 {
         let at = edit_carets[slot]
-        let typed = "{{str.slice(text, 0, at)}}{{bytes}}{{str.slice(text, at, text.len)}}"
+        let typed = "{{str.slice(text, 0, at)}}{{bytes}}{{str.slice(text, at, text.length)}}"
         edit_texts[slot] = typed
-        edit_carets[slot] = at + bytes.len
-        edit_anchors[slot] = at + bytes.len
+        edit_carets[slot] = at + bytes.length
+        edit_anchors[slot] = at + bytes.length
     }
     return 1
 }
 
-/** *Type key code `key`: printable ASCII, a newline (Return counts as one), */
-/** *or Tab as four spaces. 0 when the key types nothing. */
+// Type key code `key`: printable ASCII, a newline (Return counts as one),
+// or Tab as four spaces. 0 when the key types nothing.
 fn edit_append(slot: int, key: int) -> int {
     if !edit_ok(slot) {
         return 0
@@ -187,7 +187,7 @@ fn edit_append(slot: int, key: int) -> int {
     return edit_insert_bytes(slot, string_from_bytes([]int { code }))
 }
 
-/** *Backspace: the selection, else the code point before the caret. */
+// Backspace: the selection, else the code point before the caret.
 fn edit_back(slot: int) -> int {
     if !edit_ok(slot) {
         return 0
@@ -202,7 +202,7 @@ fn edit_back(slot: int) -> int {
     return edit_delete_range(slot, unicode.prev_cp(edit_texts[slot], caret), caret)
 }
 
-/** *Forward delete: the selection, else the code point after the caret. */
+// Forward delete: the selection, else the code point after the caret.
 fn edit_del(slot: int) -> int {
     if !edit_ok(slot) {
         return 0
@@ -211,7 +211,7 @@ fn edit_del(slot: int) -> int {
         return edit_delete_range(slot, edit_lo(slot), edit_hi(slot))
     }
     let caret = edit_carets[slot]
-    if caret >= edit_texts[slot].len {
+    if caret >= edit_texts[slot].length {
         return 0
     }
     return edit_delete_range(slot, caret, unicode.next_cp(edit_texts[slot], caret))
@@ -221,7 +221,7 @@ fn edit_len(slot: int) -> int {
     if !edit_ok(slot) {
         return 0
     }
-    return edit_texts[slot].len
+    return edit_texts[slot].length
 }
 
 fn edit_text(slot: int) -> string {
@@ -231,14 +231,14 @@ fn edit_text(slot: int) -> string {
     return "{{edit_texts[slot]}}"
 }
 
-/** *Bytes the slot shows (see `edit_refresh_shown`). */
+// Bytes the slot shows (see `edit_refresh_shown`).
 fn edit_shown_len(slot: int) -> int {
-    return if edit_ok(slot) { edit_shown_cache[slot].len } else { 0 }
+    return if edit_ok(slot) { edit_shown_cache[slot].length } else { 0 }
 }
 
-/** *Bring `edit_shown_cache[slot]` up to date: the slot's text with the marked */
-/** *text at the caret, or one bullet per code point when masked. Built once per */
-/** *change, and read where it is. */
+// Bring `edit_shown_cache[slot]` up to date: the slot's text with the marked
+// text at the caret, or one bullet per code point when masked. Built once per
+// change, and read where it is.
 fn edit_refresh_shown(slot: int) {
     if !edit_ok(slot) || edit_shown_fresh[slot] {
         return
@@ -246,10 +246,10 @@ fn edit_refresh_shown(slot: int) {
     let text = &edit_texts[slot]
     let mark = &edit_marks[slot]
     let shown = if edit_secure_on[slot] {
-        str.repeat(EDIT_BULLET, edit_cp_count(text, 0, text.len))
-    } else if mark.len > 0 {
-        let at = edit_clamp_to(edit_carets[slot], text.len)
-        "{{str.slice(text, 0, at)}}{{mark}}{{str.slice(text, at, text.len)}}"
+        str.repeat(EDIT_BULLET, edit_cp_count(text, 0, text.length))
+    } else if mark.length > 0 {
+        let at = edit_clamp_to(edit_carets[slot], text.length)
+        "{{str.slice(text, 0, at)}}{{mark}}{{str.slice(text, at, text.length)}}"
     } else {
         "{{text}}"
     }
@@ -257,8 +257,8 @@ fn edit_refresh_shown(slot: int) {
     edit_shown_fresh[slot] = true
 }
 
-/** *Mask a slot (password field): shown, measured, and hit-tested as one */
-/** *bullet per code point. The text itself is unchanged. */
+// Mask a slot (password field): shown, measured, and hit-tested as one
+// bullet per code point. The text itself is unchanged.
 fn edit_set_secure(slot: int, on: int) {
     if !edit_ok(slot) {
         return
@@ -267,14 +267,14 @@ fn edit_set_secure(slot: int, on: int) {
     edit_touch(slot)
 }
 
-/** *Replace the text (cut to `EDIT_MAX - 1` bytes); the caret goes to the end. */
+// Replace the text (cut to `EDIT_MAX - 1` bytes); the caret goes to the end.
 fn edit_set(slot: int, text: &string) -> int {
     if !edit_ok(slot) {
         return 0
     }
-    let kept = str.slice(text, 0, if text.len > EDIT_MAX - 1 { EDIT_MAX - 1 } else { text.len })
-    edit_carets[slot] = kept.len
-    edit_anchors[slot] = kept.len
+    let kept = str.slice(text, 0, if text.length > EDIT_MAX - 1 { EDIT_MAX - 1 } else { text.length })
+    edit_carets[slot] = kept.length
+    edit_anchors[slot] = kept.length
     edit_texts[slot] = kept
     edit_marks[slot] = ""
     edit_touch(slot)
@@ -282,7 +282,7 @@ fn edit_set(slot: int, text: &string) -> int {
 }
 
 fn edit_insert(slot: int, text: &string) -> int {
-    if !edit_ok(slot) || text.len <= 0 {
+    if !edit_ok(slot) || text.length <= 0 {
         return 0
     }
     return edit_insert_bytes(slot, text)
@@ -302,7 +302,7 @@ fn edit_anchor(slot: int) -> int {
     return edit_anchors[slot]
 }
 
-/** *Move the caret (selection pivot unchanged) to byte offset `pos`. */
+// Move the caret (selection pivot unchanged) to byte offset `pos`.
 fn edit_set_caret(slot: int, pos: int) -> int {
     if !edit_ok(slot) {
         return 0
@@ -312,9 +312,9 @@ fn edit_set_caret(slot: int, pos: int) -> int {
     return 1
 }
 
-/** *Move the selection anchor to byte offset `pos`. With `edit_set_caret` */
-/** *this forms a selection, which `edit_back` / `edit_del` then */
-/** *delete — how grapheme-aware editing removes one cluster at a time. */
+// Move the selection anchor to byte offset `pos`. With `edit_set_caret`
+// this forms a selection, which `edit_back` / `edit_del` then
+// delete — how grapheme-aware editing removes one cluster at a time.
 fn edit_set_anchor(slot: int, pos: int) -> int {
     if !edit_ok(slot) {
         return 0
@@ -324,13 +324,13 @@ fn edit_set_anchor(slot: int, pos: int) -> int {
     return 1
 }
 
-/** *Set the IME marked text shown at the caret ("" ends it). */
+// Set the IME marked text shown at the caret ("" ends it).
 fn edit_mark(slot: int, text: &string) -> int {
     if !edit_ok(slot) {
         return 0
     }
     // A copy of the bytes: `text` may be a view of the host's buffer.
-    edit_marks[slot] = str.slice(text, 0, text.len)
+    edit_marks[slot] = str.slice(text, 0, text.length)
     edit_touch(slot)
     return 1
 }
@@ -343,8 +343,8 @@ fn edit_metrics(slot: int, wrap_w: int, font: int) {
     edit_fonts[slot] = if font > 0 { font } else { EDIT_FONT }
 }
 
-/** *Width and height of `s[from..to)` as the slot shows it: the bytes, or a */
-/** *bullet per code point. */
+// Width and height of `s[from..to)` as the slot shows it: the bytes, or a
+// bullet per code point.
 fn edit_measure(slot: int, s: &string, from: int, to: int, font: int, w: &mut int, h: &mut int) {
     if edit_secure_on[slot] {
         let mut bullet_w = 0
@@ -352,7 +352,7 @@ fn edit_measure(slot: int, s: &string, from: int, to: int, font: int, w: &mut in
         platform.plat_measure_span(
             EDIT_BULLET,
             0,
-            EDIT_BULLET.len,
+            EDIT_BULLET.length,
             font,
             &mut bullet_w,
             &mut bullet_h,
@@ -364,7 +364,7 @@ fn edit_measure(slot: int, s: &string, from: int, to: int, font: int, w: &mut in
     platform.plat_measure_span(s, from, to, font, w, h)
 }
 
-/** *Height of one line at `font`: the host's height for "Mg", or `font + 4`. */
+// Height of one line at `font`: the host's height for "Mg", or `font + 4`.
 fn edit_line_height(font: int) -> int {
     let mut w = 0
     let mut h = 0
@@ -383,11 +383,11 @@ fn edit_word_end(s: &string, from: int, limit: int) -> int {
     return j
 }
 
-/** *The byte offset nearest point (`x`, `y`) in the slot's text, wrapped to */
-/** *`wrap_w` the way paint wraps it. */
+// The byte offset nearest point (`x`, `y`) in the slot's text, wrapped to
+// `wrap_w` the way paint wraps it.
 fn edit_xy_to_pos(slot: int, x: int, y: int, wrap_w: int, font: int) -> int {
     let s = &edit_texts[slot]
-    let n = s.len
+    let n = s.length
     if n <= 0 {
         return 0
     }
@@ -456,10 +456,10 @@ fn edit_xy_to_pos(slot: int, x: int, y: int, wrap_w: int, font: int) -> int {
     return best
 }
 
-/** *Where byte offset `pos` sits: `x` on its line and the line's `y`. */
+// Where byte offset `pos` sits: `x` on its line and the line's `y`.
 fn edit_pos_to_xy(slot: int, pos: int, wrap_w: int, font: int, x: &mut int, y: &mut int) {
     let s = &edit_texts[slot]
-    let n = s.len
+    let n = s.length
     let end = edit_clamp_to(pos, n)
     let limit = if wrap_w < 1 { EDIT_NO_WRAP } else { wrap_w }
     let size = if font < 8 { 8 } else { font }
@@ -495,7 +495,7 @@ fn edit_pos_to_xy(slot: int, pos: int, wrap_w: int, font: int, x: &mut int, y: &
     *y = line_y
 }
 
-/** *Put the caret (and anchor) at the point clicked. */
+// Put the caret (and anchor) at the point clicked.
 fn edit_click(slot: int, x: int, y: int, wrap_w: int, font: int) -> int {
     if !edit_ok(slot) {
         return 0
@@ -507,14 +507,14 @@ fn edit_click(slot: int, x: int, y: int, wrap_w: int, font: int) -> int {
     return 1
 }
 
-/** *Move the caret: -1 / 1 a code point, -2 / 2 to the line's start / end, */
-/** *-3 / 3 a line up / down. `extend` keeps the anchor (a selection). */
+// Move the caret: -1 / 1 a code point, -2 / 2 to the line's start / end,
+// -3 / 3 a line up / down. `extend` keeps the anchor (a selection).
 fn edit_move(slot: int, dir: int, extend: int) -> int {
     if !edit_ok(slot) {
         return 0
     }
     let s = &edit_texts[slot]
-    let n = s.len
+    let n = s.length
     let font = edit_font_of(slot)
     let mut pos = edit_carets[slot]
     if dir == -1 {
@@ -577,8 +577,8 @@ fn edit_line_h(slot: int) -> int {
     return edit_line_height(edit_font_of(slot))
 }
 
-/** *Drop the text buffer of an edit slot so a rebuilt input never shows a */
-/** *dead input's contents. */
+// Drop the text buffer of an edit slot so a rebuilt input never shows a
+// dead input's contents.
 fn edit_reset(slot: int) {
     if !edit_ok(slot) {
         return
@@ -601,18 +601,18 @@ fn edit_reset(slot: int) {
 // storing over its row, drops the closure and frees its environment. A
 // closure with no captures is a bare fn pointer and has nothing to free.
 
-/** *Void handlers. */
+// Void handlers.
 const KIND_VOID: int = 1
-/** *`fn() -> int` thunks. */
+// `fn() -> int` thunks.
 const KIND_INT: int = 2
-/** *`fn() -> bool` thunks. */
+// `fn() -> bool` thunks.
 const KIND_BOOL: int = 3
-/** *`fn() -> string` thunks. */
+// `fn() -> string` thunks.
 const KIND_STR: int = 4
-/** *Mismatches said out loud on stderr; later ones are only counted. */
+// Mismatches said out loud on stderr; later ones are only counted.
 const MISMATCH_REPORTS: int = 8
 
-/** *By id: its kind (0 when free) and its row in that kind's table. */
+// By id: its kind (0 when free) and its row in that kind's table.
 let mut handler_kinds: []int = []int { 0 }
 let mut handler_rows: []int = []int { 0 }
 let mut free_ids: []int = []int {}
@@ -638,8 +638,8 @@ let mut dying_void: []fn() = []fn() {}
 let mut dying_int: []fn() -> int = []fn() -> int {}
 let mut dying_bool: []fn() -> bool = []fn() -> bool {}
 let mut dying_str: []fn() -> string = []fn() -> string {}
-/** *Ids `guard_fn` has taken out of their rows, innermost last, and whether */
-/** *each was freed during its call (then the handler is not put back). */
+// Ids `guard_fn` has taken out of their rows, innermost last, and whether
+// each was freed during its call (then the handler is not put back).
 let mut guarded_ids: []int = []int {}
 let mut guarded_freed: []bool = []bool {}
 
@@ -655,26 +655,26 @@ fn dispatch_end() {
     }
 }
 
-/** *Drop every handler freed during the dispatch that just ended. */
+// Drop every handler freed during the dispatch that just ended.
 fn drop_dying() {
-    while dying_void.len > 0 {
+    while dying_void.length > 0 {
         let gone = pop(dying_void)
     }
-    while dying_int.len > 0 {
+    while dying_int.length > 0 {
         let gone = pop(dying_int)
     }
-    while dying_bool.len > 0 {
+    while dying_bool.length > 0 {
         let gone = pop(dying_bool)
     }
-    while dying_str.len > 0 {
+    while dying_str.length > 0 {
         let gone = pop(dying_str)
     }
 }
 
-/** *A free id (or a new one) for a handler of `kind` at `row`. */
+// A free id (or a new one) for a handler of `kind` at `row`.
 fn intern_id(kind: int, row: int) -> int {
     handler_live = handler_live + 1
-    if free_ids.len > 0 {
+    if free_ids.length > 0 {
         let id = pop(free_ids)
         handler_kinds[id] = kind
         handler_rows[id] = row
@@ -682,20 +682,20 @@ fn intern_id(kind: int, row: int) -> int {
     }
     push(handler_kinds, kind)
     push(handler_rows, row)
-    return handler_kinds.len - 1
+    return handler_kinds.length - 1
 }
 
-/** *A row to reuse from `free`, or `fresh` (the table's length: a new row). */
+// A row to reuse from `free`, or `fresh` (the table's length: a new row).
 fn take_row(free: &mut []int, fresh: int) -> int {
-    if free.len > 0 {
+    if free.length > 0 {
         return pop(*free)
     }
     return fresh
 }
 
 fn intern_fn(handler: fn()) -> int {
-    let row = take_row(&mut void_free, void_fns.len)
-    if row == void_fns.len {
+    let row = take_row(&mut void_free, void_fns.length)
+    if row == void_fns.length {
         push(void_fns, handler)
     } else {
         void_fns[row] = handler
@@ -703,11 +703,11 @@ fn intern_fn(handler: fn()) -> int {
     return intern_id(KIND_VOID, row)
 }
 
-/** *Reactive props are thunks. Interning one yields an int id, which a plain */
-/** *`||` effect closure can capture (a `fn` value is not Copy and cannot be). */
+// Reactive props are thunks. Interning one yields an int id, which a plain
+// `||` effect closure can capture (a `fn` value is not Copy and cannot be).
 fn intern_int_fn(thunk: fn() -> int) -> int {
-    let row = take_row(&mut int_free, int_fns.len)
-    if row == int_fns.len {
+    let row = take_row(&mut int_free, int_fns.length)
+    if row == int_fns.length {
         push(int_fns, thunk)
     } else {
         int_fns[row] = thunk
@@ -716,8 +716,8 @@ fn intern_int_fn(thunk: fn() -> int) -> int {
 }
 
 fn intern_bool_fn(thunk: fn() -> bool) -> int {
-    let row = take_row(&mut bool_free, bool_fns.len)
-    if row == bool_fns.len {
+    let row = take_row(&mut bool_free, bool_fns.length)
+    if row == bool_fns.length {
         push(bool_fns, thunk)
     } else {
         bool_fns[row] = thunk
@@ -726,8 +726,8 @@ fn intern_bool_fn(thunk: fn() -> bool) -> int {
 }
 
 fn intern_str_fn(thunk: fn() -> string) -> int {
-    let row = take_row(&mut str_free, str_fns.len)
-    if row == str_fns.len {
+    let row = take_row(&mut str_free, str_fns.length)
+    if row == str_fns.length {
         push(str_fns, thunk)
     } else {
         str_fns[row] = thunk
@@ -735,8 +735,8 @@ fn intern_str_fn(thunk: fn() -> string) -> int {
     return intern_id(KIND_STR, row)
 }
 
-/** *Count a call through the wrong signature and say so, the first few times: */
-/** *a guard that hid a real aliasing bug would be worse than the bug. */
+// Count a call through the wrong signature and say so, the first few times:
+// a guard that hid a real aliasing bug would be worse than the bug.
 fn note_kind_mismatch(id: int, want: int, got: int) {
     kind_mismatches = kind_mismatches + 1
     if kind_mismatches <= MISMATCH_REPORTS {
@@ -746,10 +746,10 @@ fn note_kind_mismatch(id: int, want: int, got: int) {
     }
 }
 
-/** *True when `id` holds a handler of `want`. A free or unknown id is false */
-/** *quietly; a handler of another kind is false and counted. */
+// True when `id` holds a handler of `want`. A free or unknown id is false
+// quietly; a handler of another kind is false and counted.
 fn kind_is(id: int, want: int) -> bool {
-    if id <= 0 || id >= handler_kinds.len {
+    if id <= 0 || id >= handler_kinds.length {
         return false
     }
     let kind = handler_kinds[id]
@@ -801,23 +801,23 @@ fn invoke_str_fn(id: int) -> string {
     return v
 }
 
-/** *Calls refused because the interned slot held a handler of another signature. */
-/** *Zero is the contract: the intern table is shared by the void / int / bool / */
-/** *string kinds, so an invoke that reaches a slot of the wrong kind is a bug */
-/** *(it was undefined behaviour before, garbage on native and a trap on wasm). */
+// Calls refused because the interned slot held a handler of another signature.
+// Zero is the contract: the intern table is shared by the void / int / bool /
+// string kinds, so an invoke that reaches a slot of the wrong kind is a bug
+// (it was undefined behaviour before, garbage on native and a trap on wasm).
 fn intern_kind_mismatch_count() -> int {
     return kind_mismatches
 }
 
-/** *Live rows in the shared interned-handler table. A streaming list or a */
-/** *re-running scope must recycle handlers, not grow this. Exposed for tests. */
+// Live rows in the shared interned-handler table. A streaming list or a
+// re-running scope must recycle handlers, not grow this. Exposed for tests.
 fn intern_live_count() -> int {
     return handler_live
 }
 
-/** *A bare fn pointer left in a freed row. The assignment drops the handler */
-/** *that owned the row, and this one has no environment. (A body, not `{}`: */
-/** *an empty body declares a compiler intrinsic.) */
+// A bare fn pointer left in a freed row. The assignment drops the handler
+// that owned the row, and this one has no environment. (A body, not `{}`:
+// an empty body declares a compiler intrinsic.)
 fn dropped_void() {
     return
 }
@@ -834,11 +834,11 @@ fn dropped_str() -> string {
     return ""
 }
 
-/** *Free an interned handler/thunk and make the id reusable. No-op for ids */
-/** *that are already free. The row's closure is dropped here, or at the end */
-/** *of the dispatch when a handler is running. */
+// Free an interned handler/thunk and make the id reusable. No-op for ids
+// that are already free. The row's closure is dropped here, or at the end
+// of the dispatch when a handler is running.
 fn intern_free(id: int) {
-    if id <= 0 || id >= handler_kinds.len {
+    if id <= 0 || id >= handler_kinds.length {
         return
     }
     let kind = handler_kinds[id]
@@ -871,7 +871,7 @@ fn intern_free(id: int) {
     } else {
         return
     }
-    for g in 0..guarded_ids.len {
+    for g in 0..guarded_ids.length {
         if guarded_ids[g] == id {
             guarded_freed[g] = true
         }
@@ -882,55 +882,55 @@ fn intern_free(id: int) {
     push(free_ids, id)
 }
 
-/** *Forget every handler and thunk; each view rebuild interns its own. The */
-/** *tables keep their capacity. */
+// Forget every handler and thunk; each view rebuild interns its own. The
+// tables keep their capacity.
 fn intern_fn_reset() {
-    while handler_kinds.len > 1 {
+    while handler_kinds.length > 1 {
         pop(handler_kinds)
         pop(handler_rows)
     }
-    while free_ids.len > 0 {
+    while free_ids.length > 0 {
         pop(free_ids)
     }
     // A running handler's env stays alive until its dispatch ends.
     let deferred = dispatch_depth > 0
-    while void_fns.len > 0 {
+    while void_fns.length > 0 {
         let gone = pop(void_fns)
         if deferred {
             push(dying_void, gone)
         }
     }
-    while void_free.len > 0 {
+    while void_free.length > 0 {
         pop(void_free)
     }
-    while int_fns.len > 0 {
+    while int_fns.length > 0 {
         let gone = pop(int_fns)
         if deferred {
             push(dying_int, gone)
         }
     }
-    while int_free.len > 0 {
+    while int_free.length > 0 {
         pop(int_free)
     }
-    while bool_fns.len > 0 {
+    while bool_fns.length > 0 {
         let gone = pop(bool_fns)
         if deferred {
             push(dying_bool, gone)
         }
     }
-    while bool_free.len > 0 {
+    while bool_free.length > 0 {
         pop(bool_free)
     }
-    while str_fns.len > 0 {
+    while str_fns.length > 0 {
         let gone = pop(str_fns)
         if deferred {
             push(dying_str, gone)
         }
     }
-    while str_free.len > 0 {
+    while str_free.length > 0 {
         pop(str_free)
     }
-    for g in 0..guarded_freed.len {
+    for g in 0..guarded_freed.length {
         guarded_freed[g] = true
     }
     handler_live = 0
@@ -942,7 +942,7 @@ fn intern_fn_reset() {
 // loader before `main` is still there when `__init` runs — `__init` does not
 // write a global whose initializer is plain data.
 
-/** *How many startup presets the web loader may record. Further ones drop. */
+// How many startup presets the web loader may record. Further ones drop.
 const PRESET_LIMIT: int = 16
 
 let mut preset_seq: [16]int = [16]int { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
@@ -951,27 +951,27 @@ let mut preset_text: [16]string = [16]string {
 }
 let mut preset_count: int = 0
 
-/** *Record a startup failure for boundary `seq`. The web loader calls this */
-/** *before `main`, on a fresh instance. */
+// Record a startup failure for boundary `seq`. The web loader calls this
+// before `main`, on a fresh instance.
 fn preset_store(seq: int, msg: &string) {
     if preset_count >= PRESET_LIMIT {
         return
     }
     preset_seq[preset_count] = seq
-    preset_text[preset_count] = str.slice(msg, 0, msg.len)
+    preset_text[preset_count] = str.slice(msg, 0, msg.length)
     preset_count = preset_count + 1
 }
 
-/** *Run `build` under a recoverable trap (`zui.Boundary`). Returns "" when the */
-/** *build completed, else the panic message. On wasm a trap is not caught here; */
-/** *it unwinds to the host, which recovers through `zeus.engine_recover`. */
+// Run `build` under a recoverable trap (`zui.Boundary`). Returns "" when the
+// build completed, else the panic message. On wasm a trap is not caught here;
+// it unwinds to the host, which recovers through `zeus.engine_recover`.
 fn boundary(build: fn()) -> string {
     return panic.guard(build)
 }
 
-/** *Invoke interned handler `id` under a trap arm: "" when it returned, else the */
-/** *panic message. A missing slot or a slot of another signature is "". On wasm */
-/** *a trap is not caught here; it unwinds to the host. */
+// Invoke interned handler `id` under a trap arm: "" when it returned, else the
+// panic message. A missing slot or a slot of another signature is "". On wasm
+// a trap is not caught here; it unwinds to the host.
 fn guard_fn(id: int) -> string {
     if !kind_is(id, KIND_VOID) {
         return ""
@@ -985,14 +985,14 @@ fn guard_fn(id: int) -> string {
     let running = take(void_fns[row])
     void_fns[row] = dropped_void
     let depth = dispatch_depth
-    let mark = guarded_ids.len
+    let mark = guarded_ids.length
     push(guarded_ids, id)
     push(guarded_freed, false)
     dispatch_begin()
     let msg = panic.guard(running)
     dispatch_depth = depth + 1
     let freed = guarded_freed[mark]
-    while guarded_ids.len > mark {
+    while guarded_ids.length > mark {
         pop(guarded_ids)
         pop(guarded_freed)
     }
@@ -1005,13 +1005,13 @@ fn guard_fn(id: int) -> string {
     return msg
 }
 
-/** *The last panic's message, "" before any. */
+// The last panic's message, "" before any.
 fn trap_msg() -> string {
     return panic.message()
 }
 
-/** *The message boundary number `seq` trapped with during a previous wasm */
-/** *instance's startup (pre-seeded by the web loader), or "". */
+// The message boundary number `seq` trapped with during a previous wasm
+// instance's startup (pre-seeded by the web loader), or "".
 fn boundary_preset(seq: int) -> string {
     let mut index = 0
     while index < preset_count {
@@ -1023,22 +1023,22 @@ fn boundary_preset(seq: int) -> string {
     }
     return ""
 }
-/** *Runtime allocation count since boot, for the animation proof harness. The */
-/** *runtime counts `loam_new` and array growth; an animated frame must not move */
-/** *it. 0 when the runtime does not track it. */
+// Runtime allocation count since boot, for the animation proof harness. The
+// runtime counts `loam_new` and array growth; an animated frame must not move
+// it. 0 when the runtime does not track it.
 fn alloc_count() -> int {
     return sys.alloc_count()
 }
-/** *-1 until `mem_stats` first reads the environment. */
+// -1 until `mem_stats` first reads the environment.
 let mut mem_stats_state: int = -1
 
-/** *1 when arena memory stats are on: started with `ZEUS_MEM_STATS` set and */
-/** *not "0" (read once; never on wasm, which has no environment). Phase 0 */
-/** *instrumentation only — no allocation decision reads it. */
+// 1 when arena memory stats are on: started with `ZEUS_MEM_STATS` set and
+// not "0" (read once; never on wasm, which has no environment). Phase 0
+// instrumentation only — no allocation decision reads it.
 fn mem_stats() -> int {
     if mem_stats_state < 0 {
         let value = sys.env("ZEUS_MEM_STATS")
-        mem_stats_state = if value.len == 0 || value == "0" { 0 } else { 1 }
+        mem_stats_state = if value.length == 0 || value == "0" { 0 } else { 1 }
     }
     return mem_stats_state
 }

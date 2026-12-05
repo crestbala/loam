@@ -14,12 +14,12 @@ let mut VISITS: int = 0
 
 fn new_node(weight: int) -> int {
     push(NODES, Node { children: []int {}, weight: weight })
-    return NODES.len - 1
+    return NODES.length - 1
 }
 
 fn total_weight() -> int {
     let mut total = 0
-    for i in 0..NODES.len {
+    for i in 0..NODES.length {
         total = total + NODES[i].weight
     }
     return total
@@ -42,7 +42,7 @@ fn main() {
     let first = &NODES[root]
     count_visit()
     fmt.println(total_weight())
-    fmt.println(first.children.len)
+    fmt.println(first.children.length)
     fmt.println(weight_of(&NODES[1]))
     item_store.add_item(5)
     let item = &item_store.ITEMS[0]

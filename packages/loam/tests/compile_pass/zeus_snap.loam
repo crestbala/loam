@@ -8,7 +8,7 @@ fn main() {
     zeus.snapshot(320, 200, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column, gap = 12, padding = 16)) {
             zeus.Text("Hello", style = Style(font = 22))
-            zui.Button("Click", on_click = fn() => count.set(count.get() + 1))
+            zui.Button("Click", on_click = fn() -> count.set(count.get() + 1))
         }
     })
     if zeus.draw_count() < 1 {

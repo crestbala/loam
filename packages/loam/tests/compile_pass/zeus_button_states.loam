@@ -22,9 +22,9 @@ fn main() {
     let off_clicks = zeus.signal(0)
     zeus.root(zui.Row(8) {
         zui.Button("Save", icon = zeus.IC_CHECK, loading = busy,
-                    on_click = fn() => clicks.set(clicks.get() + 1))
+                    on_click = fn() -> clicks.set(clicks.get() + 1))
         zui.Button("Off", enabled = false,
-                    on_click = fn() => off_clicks.set(off_clicks.get() + 1))
+                    on_click = fn() -> off_clicks.set(off_clicks.get() + 1))
     })
     zeus.pump_frame()
     let save = zeus.node_handle(zeus.engine_find_text("Save"))

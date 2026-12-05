@@ -2,9 +2,8 @@
 // which it matched token for token over every .loam file in the repo.
 //
 // A token is a span of the source (`start`, `len`) plus 1-based byte
-// positions; nothing is copied. Whitespace and comments are skipped, except a
-// doc comment (slash, two stars, then a star before the text), which is a
-// token. A NUL byte ends the input, as it does for the C lexer.
+// positions; nothing is copied. Whitespace and comments (`//` and `/* */`) are
+// skipped. A NUL byte ends the input, as it does for the C lexer.
 
 enum Tok {
     Eof = 0,
@@ -60,7 +59,6 @@ enum Tok {
     Question = 50,
     Hash = 51,
     Arrow = 52,
-    FatArrow = 53,
     Unknown = 54,
     Fn = 55,
     Let = 56,
@@ -83,14 +81,12 @@ enum Tok {
     As = 73,
     True = 74,
     False = 75,
-    Doc = 76,
-    ModDoc = 77,
 }
 
 struct Token {
     kind: int,
     start: int,
-    len: int,
+    length: int,
     line: int,
     col: int,
     end_line: int,
@@ -108,7 +104,7 @@ fn lexer_new(src: string) -> Lexer {
     return Lexer { src: src, pos: 0, line: 1, col: 1 }
 }
 
-/** *Where a lexer is in its source: `rewind` returns to it. */
+// Where a lexer is in its source: `rewind` returns to it.
 struct LexMark {
     pos: int,
     line: int,
@@ -125,17 +121,17 @@ fn rewind(l: &mut Lexer, m: LexMark) {
     l.col = m.col
 }
 
-/** *The byte at `i`, or 0 past the end (the C lexer's NUL terminator). */
+// The byte at `i`, or 0 past the end (the C lexer's NUL terminator).
 fn at(l: &Lexer, i: int) -> int {
-    if i < l.src.len {
+    if i < l.src.length {
         return l.src[i]
     }
     return 0
 }
 
-/** *Step `n` bytes, tracking line and byte column. */
+// Step `n` bytes, tracking line and byte column.
 fn advance(l: &mut Lexer, n: int) {
-    let len = l.src.len
+    let len = l.src.length
     for k in 0..n {
         if l.pos < len && l.src[l.pos] == '\n' {
             l.line += 1
@@ -147,8 +143,8 @@ fn advance(l: &mut Lexer, n: int) {
     }
 }
 
-/** *Byte classes for `skip_run`. None of them holds `\n`, so a run moves */
-/** *only the column. */
+// Byte classes for `skip_run`. None of them holds `\n`, so a run moves
+// only the column.
 enum Run {
     Ident = 0,
     Digit = 1,
@@ -170,10 +166,10 @@ fn in_run(c: int, run: int) -> bool {
     return false
 }
 
-/** *Step over the bytes of class `run`: what `while ... { advance(l, 1) }` */
-/** *does, with one column update for the whole run. */
+// Step over the bytes of class `run`: what `while ... { advance(l, 1) }`
+// does, with one column update for the whole run.
 fn skip_run(l: &mut Lexer, run: int) {
-    let n = l.src.len
+    let n = l.src.length
     let mut p = l.pos
     while p < n && in_run(l.src[p], run) {
         p += 1
@@ -182,9 +178,9 @@ fn skip_run(l: &mut Lexer, run: int) {
     l.pos = p
 }
 
-/** *Step over whitespace (C `isspace`), counting lines. */
+// Step over whitespace (C `isspace`), counting lines.
 fn skip_space(l: &mut Lexer) {
-    let n = l.src.len
+    let n = l.src.length
     while l.pos < n {
         let c = l.src[l.pos]
         if c == '\n' {
@@ -211,7 +207,7 @@ fn make(l: &Lexer, kind: int, start: int, sl: int, sc: int) -> Token {
     return Token {
         kind: kind,
         start: start,
-        len: l.pos - start,
+        length: l.pos - start,
         line: sl,
         col: sc1,
         end_line: l.line,
@@ -219,7 +215,7 @@ fn make(l: &Lexer, kind: int, start: int, sl: int, sc: int) -> Token {
     }
 }
 
-/** *C `isspace`: space, \t \n \v \f \r. */
+// C `isspace`: space, \t \n \v \f \r.
 fn is_space(c: int) -> bool {
     return c == ' ' || (c >= 9 && c <= 13)
 }
@@ -236,9 +232,9 @@ fn is_xdigit(c: int) -> bool {
     return is_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
 }
 
-/** *The source bytes `[start, start + len)` spell `kw`. */
+// The source bytes `[start, start + len)` spell `kw`.
 fn word_is(l: &Lexer, start: int, len: int, kw: &string) -> bool {
-    if len != kw.len {
+    if len != kw.length {
         return false
     }
     for k in 0..len {
@@ -249,9 +245,9 @@ fn word_is(l: &Lexer, start: int, len: int, kw: &string) -> bool {
     return true
 }
 
-/** *The keyword the word `[start, start + len)` spells, or `Tok.Ident`. */
-/** *Dispatched on the first byte, so most identifiers fail on one or two */
-/** *compares instead of walking the whole keyword list. */
+// The keyword the word `[start, start + len)` spells, or `Tok.Ident`.
+// Dispatched on the first byte, so most identifiers fail on one or two
+// compares instead of walking the whole keyword list.
 fn keyword(l: &Lexer, start: int, len: int) -> int {
     if len < 2 || len > 8 {
         return Tok.Ident
@@ -310,7 +306,7 @@ fn keyword(l: &Lexer, start: int, len: int) -> int {
     return Tok.Ident
 }
 
-/** *A two-byte operator starting with `c` then `d`, or -1. */
+// A two-byte operator starting with `c` then `d`, or -1.
 fn op2(c: int, d: int) -> int {
     if d == '=' {
         switch c {
@@ -331,7 +327,6 @@ fn op2(c: int, d: int) -> int {
     }
     if c == ':' && d == ':' { return Tok.ColonColon }
     if c == '-' && d == '>' { return Tok.Arrow }
-    if c == '=' && d == '>' { return Tok.FatArrow }
     if c == '+' && d == '+' { return Tok.PlusPlus }
     if c == '-' && d == '-' { return Tok.MinusMinus }
     if c == '<' && d == '<' { return Tok.Shl }
@@ -374,19 +369,51 @@ fn op1(c: int) -> int {
     return Tok.Unknown
 }
 
-/** *Skip whitespace and comments; the next token, or `Tok.Eof` at the end. */
+// Skip whitespace and comments; the next token, or `Tok.Eof` at the end.
+// Where the `//` lines directly above the token at `at` begin: the doc comment of
+// the declaration there. The run is whole lines, each starting with `//` after its
+// indentation, and it ends at a blank line or at code. `at` when there is none.
+// Code before `at` on its own line means there is no doc.
+fn doc_block_start(src: &string, at: int) -> int {
+    let mut line = at
+    while line > 0 && src[line - 1] != '\n' {
+        line -= 1
+    }
+    let mut k = line
+    while k < at && (src[k] == ' ' || src[k] == '\t') {
+        k += 1
+    }
+    if k != at {
+        return at
+    }
+    let mut start = at
+    let mut cur = line
+    while cur > 0 {
+        let newline = cur - 1
+        let mut begin = newline
+        while begin > 0 && src[begin - 1] != '\n' {
+            begin -= 1
+        }
+        let mut j = begin
+        while j < newline && (src[j] == ' ' || src[j] == '\t') {
+            j += 1
+        }
+        if j + 1 >= newline || src[j] != '/' || src[j + 1] != '/' {
+            break
+        }
+        start = begin
+        cur = begin
+    }
+    return start
+}
+
 fn next(l: &mut Lexer) -> Token {
     while true {
         skip_space(l)
         let p = l.pos
         if at(l, p) == '/' && at(l, p + 1) == '*' {
-            // A doc is slash-star-star, then a star and the text. Three stars,
-            // or a star that closes at once, stays an ordinary comment.
-            let is_doc = at(l, p + 2) == '*' && at(l, p + 3) != '/' && at(l, p + 3) != '*'
-            let sl = l.line
-            let sc = l.col
             advance(l, 2)
-            let n = l.src.len
+            let n = l.src.length
             while l.pos < n {
                 let b = l.src[l.pos]
                 if b == 0 || (b == '*' && at(l, l.pos + 1) == '/') {
@@ -400,13 +427,8 @@ fn next(l: &mut Lexer) -> Token {
                 }
                 l.pos += 1
             }
-            let mut closed = false
             if at(l, l.pos) != 0 {
                 advance(l, 2)
-                closed = true
-            }
-            if is_doc && closed {
-                return make(l, Tok.Doc, p, sl, sc)
             }
             continue
         }
@@ -484,7 +506,7 @@ fn next(l: &mut Lexer) -> Token {
 
     if c == '"' {
         advance(l, 1)
-        let n = l.src.len
+        let n = l.src.length
         while l.pos < n {
             let b = l.src[l.pos]
             if b == 0 || b == '"' {
@@ -632,8 +654,6 @@ fn kind_name(k: int) -> string {
             return "#"
         case Tok.Arrow:
             return "->"
-        case Tok.FatArrow:
-            return "=>"
         case Tok.Unknown:
             return "unknown"
         case Tok.Fn:
@@ -678,10 +698,6 @@ fn kind_name(k: int) -> string {
             return "true"
         case Tok.False:
             return "false"
-        case Tok.Doc:
-            return "doc comment"
-        case Tok.ModDoc:
-            return "module doc comment"
         default:
             return "?"
     }

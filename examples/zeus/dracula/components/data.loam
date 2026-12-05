@@ -55,12 +55,12 @@ fn status_text() -> string {
     return "{{status_line}}"
 }
 
-/** *The last status reply was a dead server. */
+// The last status reply was a dead server.
 fn server_down() -> bool {
     return down == 1
 }
 
-/** *Label, value, caption triples for the last fetch. */
+// Label, value, caption triples for the last fetch.
 fn stat_cells() -> []string {
     return copy_strs(&stat_texts)
 }
@@ -74,11 +74,11 @@ fn error_text() -> string {
 }
 
 fn reject_count() -> int {
-    return reject_lines.len
+    return reject_lines.length
 }
 
 fn reject_at(i: int) -> string {
-    if i < 0 || i >= reject_lines.len {
+    if i < 0 || i >= reject_lines.length {
         return ""
     }
     return "{{reject_lines[i]}}"
@@ -87,7 +87,7 @@ fn reject_at(i: int) -> string {
 fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         push(out, "{{xs[i]}}")
         i = i + 1
     }
@@ -141,7 +141,7 @@ fn fetch_status() {
     status_done = 0
     http.client().call_async(api.status_rpc(), api.encode_StatusReq(StatusReq {}), fn(raw) {
         let reply = api.decode_StatusResp(raw)
-        if raw.len == 0 || reply.live == 0 {
+        if raw.length == 0 || reply.live == 0 {
             down = 1
             status_line = ""
             stat_texts = []string {}
@@ -176,7 +176,7 @@ fn reload() {
     fetch_rejects()
 }
 
-/** *Ask for status and rejects again, after the server was down. */
+// Ask for status and rejects again, after the server was down.
 fn retry() {
     if gen.id == 0 {
         return
@@ -198,17 +198,17 @@ fn on_backfill(raw: &string) {
     let reply = api.decode_SyncResp(raw)
     if reply.ok == 0 {
         let mut day = ""
-        if walk_i >= 0 && walk_i < walk_days.len {
+        if walk_i >= 0 && walk_i < walk_days.length {
             day = date.fmt_iso(walk_days[walk_i])
         }
         let mut msg = reply.err
-        if raw.len == 0 {
+        if raw.length == 0 {
             msg = "The data server did not answer."
-        } else if msg.len == 0 {
+        } else if msg.length == 0 {
             msg = "The history day did not finish."
         }
         stop_walk()
-        if day.len == 0 {
+        if day.length == 0 {
             sync_err = msg
         } else {
             sync_err = "History stopped on {{day}}. {{msg}}"
@@ -226,7 +226,7 @@ fn walk_step() {
     if walking == 0 {
         return
     }
-    if walk_i < 0 || walk_i >= walk_days.len {
+    if walk_i < 0 || walk_i >= walk_days.length {
         stop_walk()
         reload()
         return
@@ -234,7 +234,7 @@ fn walk_step() {
     let ymd = walk_days[walk_i]
     let day = date.fmt_iso(ymd)
     let n = walk_i + 1
-    let total = walk_days.len
+    let total = walk_days.length
     progress = "Loading {{day}}. {{n}} of {{total}}."
     bump()
     http.client().call_async(
@@ -258,7 +258,7 @@ fn load_history() {
         return
     }
     let days = present.day_list(frm, to)
-    if days.len == 0 {
+    if days.length == 0 {
         sync_err = "The from date is after the to date."
         bump()
         return
@@ -283,9 +283,9 @@ fn sync_now() {
     http.client().call_async(api.sync_rpc(), api.encode_SyncReq(SyncReq {}), fn(raw) {
         let reply = api.decode_SyncResp(raw)
         if reply.ok == 0 {
-            if raw.len == 0 {
+            if raw.length == 0 {
                 sync_err = "The data server did not answer the sync."
-            } else if reply.err.len == 0 {
+            } else if reply.err.length == 0 {
                 sync_err = "The sync did not finish."
             } else {
                 sync_err = reply.err
@@ -310,7 +310,7 @@ fn rollback_now() {
     gen.set(gen.get() + 1)
     http.client().call_async(api.rollback_rpc(), api.encode_RollbackReq(RollbackReq {}), fn(raw) {
         let reply = api.decode_RollbackResp(raw)
-        if raw.len == 0 {
+        if raw.length == 0 {
             sync_err = "The data server did not answer the rollback."
         } else if reply.ok == 0 {
             sync_err = "Rollback did not restore the previous catalog."

@@ -30,8 +30,8 @@ fn store(v: Signal<View>, n: int) {
 
 fn check(v: Signal<View>, n: int, what: string) {
     let got = v.get()
-    if got.note != "n={{n}}" || got.rows.len != n || got.vals.len != n {
-        fmt.println("FAIL", what, got.note, got.rows.len)
+    if got.note != "n={{n}}" || got.rows.length != n || got.vals.length != n {
+        fmt.println("FAIL", what, got.note, got.rows.length)
         sys.exit(1)
     }
     if n > 0 && (got.rows[n - 1] != "row {{n - 1}}" || got.vals[n - 1] != (n - 1) * 10) {
@@ -53,7 +53,7 @@ fn main() {
         check(v, k % 7, "churn")
     }
     zeus.snapshot(120, 40, fn() -> Node {
-        return zeus.Text(fn() -> string { return "{{v.get().rows.len}}" })
+        return zeus.Text(fn() -> string { return "{{v.get().rows.length}}" })
     })
     async.after(5, fn() { v.set(make(5)) })
     for k in 0..30 {

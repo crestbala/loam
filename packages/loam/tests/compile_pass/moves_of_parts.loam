@@ -26,7 +26,7 @@ fn make() -> S {
     for i in 0..5 {
         push(v, i)
     }
-    let name = "made {{v.len}}"
+    let name = "made {{v.length}}"
     return S { xs: v, name: name }
 }
 
@@ -42,7 +42,7 @@ fn made(n: int) -> Result<S> {
 }
 
 fn count(v: []int) -> int {
-    return v.len
+    return v.length
 }
 
 fn unbox(b: Box<int>) -> int {
@@ -60,7 +60,7 @@ fn unwrap<T>(g: G<T>) -> T {
 
 fn of_param(p: P) -> int {
     let s = p.s
-    return s.xs.len + p.n
+    return s.xs.length + p.n
 }
 
 fn refilled(move_first: bool) -> int {
@@ -69,7 +69,7 @@ fn refilled(move_first: bool) -> int {
         count(s.xs)
         s.xs = []int { 1 }
     }
-    return s.xs.len
+    return s.xs.length
 }
 
 fn either(c: bool) -> []int {
@@ -79,16 +79,16 @@ fn either(c: bool) -> []int {
 fn main() {
     // A field of a temporary.
     let xs = make().xs
-    fmt.println(xs.len, count(pair().s.xs), unbox(pair().b), make().xs[2], pair().s.name)
+    fmt.println(xs.length, count(pair().s.xs), unbox(pair().b), make().xs[2], pair().s.name)
     let mut lists = [][]int {}
     push(lists, make().xs)
     let built = S { xs: make().xs, name: make().name }
-    fmt.println(lists.len, built.xs.len, built.name, either(true).len, either(false).len)
+    fmt.println(lists.length, built.xs.length, built.name, either(true).length, either(false).length)
 
     // A field of an owned value; the rest stays.
     let p = pair()
     let taken = p.s
-    fmt.println(taken.xs.len, *p.b, p.n, of_param(pair()))
+    fmt.println(taken.xs.length, *p.b, p.n, of_param(pair()))
     let g = G { v: make(), k: 2 }
     fmt.println(unwrap(g).name)
 
@@ -99,25 +99,25 @@ fn main() {
         total = total + count(s.xs)
         s.xs = []int { i }
     }
-    fmt.println(total, s.xs.len, refilled(true), refilled(false))
+    fmt.println(total, s.xs.length, refilled(true), refilled(false))
 
     // The content of a box, and a field through it.
     let boxed = Box::new(make())
     let content = *boxed
     let boxed_pair = Box::new(pair())
     let through = boxed_pair.s
-    fmt.println(content.xs.len, through.name, boxed_pair.n)
+    fmt.println(content.xs.length, through.name, boxed_pair.n)
 
     // The payload of `?`, and of a `Result` read by hand.
     let ok = passed_on(1)
     let err = passed_on(0)
-    fmt.println(ok.val.xs.len, result.is_err(&ok), err.err, result.is_err(&err))
+    fmt.println(ok.val.xs.length, result.is_err(&ok), err.err, result.is_err(&err))
     let by_hand = made(1)
     let payload = by_hand.val
     fmt.println(payload.name)
 
     // A closure reads a captured field in place; another field stays usable.
     let q = pair()
-    let read = fn() -> int { return q.s.xs.len + q.s.xs[1] }
+    let read = fn() -> int { return q.s.xs.length + q.s.xs[1] }
     fmt.println(read(), read(), q.n)
 }

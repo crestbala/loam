@@ -50,7 +50,7 @@ import "std:sys"
 // --- location and options (set by main) ----------------------------------
 
 let mut ROOT: string = "."
-/** *`obj/`: the C front end's objects went there; `clean` still removes it. */
+// `obj/`: the C front end's objects went there; `clean` still removes it.
 let mut OBJ: string = ""
 let mut BIN: string = ""
 let mut TESTS: string = ""
@@ -63,21 +63,21 @@ let mut FMT: string = ""
 let mut JOBS: int = 1
 let mut N_PASS: int = 0
 let mut N_FAIL: int = 0
-/** *Cases that failed inside a batch and were retried alone. */
+// Cases that failed inside a batch and were retried alone.
 let mut N_RETRIED: int = 0
 let mut TSTART: int = 0
 let mut FAILURES: []string = []string {}
-/** *`nob test <filter>`: run only the fixtures whose path contains this */
-/** *substring, and skip the host checks. Empty means the whole suite. */
+// `nob test <filter>`: run only the fixtures whose path contains this
+// substring, and skip the host checks. Empty means the whole suite.
 let mut ONLY: string = ""
-/** *`nob test <file.loam>`: build and run exactly this file, headless. */
+// `nob test <file.loam>`: build and run exactly this file, headless.
 let mut ONLY_FILE: string = ""
-/** *`nob test --isolated`: every fixture as its own binary. */
+// `nob test --isolated`: every fixture as its own binary.
 let mut ISOLATED: bool = false
 
 // --- small string helpers ------------------------------------------------
 
-/** *`s[a..b]` as a new string (empty when the range is empty or backwards). */
+// `s[a..b]` as a new string (empty when the range is empty or backwards).
 fn slice(s: &string, a: int, b: int) -> string {
     let mut x = []int {}
     if a < b {
@@ -88,14 +88,14 @@ fn slice(s: &string, a: int, b: int) -> string {
     return string_from_bytes(x)
 }
 
-/** *`a` with `b` after it. Strings are values here, so building text is a pure */
-/** *function returning a new string (Loam has no `+` for strings). */
+// `a` with `b` after it. Strings are values here, so building text is a pure
+// function returning a new string (Loam has no `+` for strings).
 fn cat(a: &string, b: &string) -> string {
     let mut x = []int {}
-    for i in 0..a.len {
+    for i in 0..a.length {
         push(x, a[i])
     }
-    for i in 0..b.len {
+    for i in 0..b.length {
         push(x, b[i])
     }
     return string_from_bytes(x)
@@ -103,7 +103,7 @@ fn cat(a: &string, b: &string) -> string {
 
 fn trim(s: &string) -> string {
     let mut a = 0
-    while a < s.len {
+    while a < s.length {
         let c = s[a]
         if c == 32 || c == 9 || c == 13 || c == 10 {
             a += 1
@@ -111,7 +111,7 @@ fn trim(s: &string) -> string {
             break
         }
     }
-    let mut b = s.len
+    let mut b = s.length
     while b > a {
         let c = s[b - 1]
         if c == 32 || c == 9 || c == 13 || c == 10 {
@@ -127,7 +127,7 @@ fn int_of(s: &string) -> int {
     let t = trim(s)
     let mut n = 0
     let mut i = 0
-    while i < t.len {
+    while i < t.length {
         let c = t[i]
         if c < 48 || c > 57 {
             break
@@ -138,12 +138,12 @@ fn int_of(s: &string) -> int {
     return n
 }
 
-/** *`s` as one word for the shell: single-quoted, with `'` closed, escaped and */
-/** *reopened. `sys.exec` runs through `sh`, so every path goes through this. */
+// `s` as one word for the shell: single-quoted, with `'` closed, escaped and
+// reopened. `sys.exec` runs through `sh`, so every path goes through this.
 fn shq(s: &string) -> string {
     let mut b = []int {}
     push(b, 39) /* ' */
-    for i in 0..s.len {
+    for i in 0..s.length {
         let c = s[i]
         if c == 39 {
             push(b, 39)
@@ -159,10 +159,10 @@ fn shq(s: &string) -> string {
 }
 
 fn starts_with(s: &string, prefix: &string) -> bool {
-    if prefix.len > s.len {
+    if prefix.length > s.length {
         return false
     }
-    for i in 0..prefix.len {
+    for i in 0..prefix.length {
         if s[i] != prefix[i] {
             return false
         }
@@ -171,11 +171,11 @@ fn starts_with(s: &string, prefix: &string) -> bool {
 }
 
 fn ends_with(s: &string, suffix: &string) -> bool {
-    if suffix.len > s.len {
+    if suffix.length > s.length {
         return false
     }
-    let off = s.len - suffix.len
-    for i in 0..suffix.len {
+    let off = s.length - suffix.length
+    for i in 0..suffix.length {
         if s[i + off] != suffix[i] {
             return false
         }
@@ -183,10 +183,10 @@ fn ends_with(s: &string, suffix: &string) -> bool {
     return true
 }
 
-/** *`p` without its last path segment ("" when it has none). */
+// `p` without its last path segment ("" when it has none).
 fn dir_of(p: &string) -> string {
     let mut cut = -1
-    for i in 0..p.len {
+    for i in 0..p.length {
         if p[i] == 47 /* / */ {
             cut = i
         }
@@ -197,10 +197,10 @@ fn dir_of(p: &string) -> string {
     return slice(p, 0, cut)
 }
 
-/** *The last path segment of `p`. */
+// The last path segment of `p`.
 fn base(p: &string) -> string {
     let mut cut = -1
-    for i in 0..p.len {
+    for i in 0..p.length {
         if p[i] == 47 /* / */ {
             cut = i
         }
@@ -208,7 +208,7 @@ fn base(p: &string) -> string {
     if cut < 0 {
         return "{{p}}"
     }
-    return slice(p, cut + 1, p.len)
+    return slice(p, cut + 1, p.length)
 }
 
 fn join(dir: &string, name: &string) -> string {
@@ -218,11 +218,11 @@ fn join(dir: &string, name: &string) -> string {
     return "{{dir}}/{{name}}"
 }
 
-/** *`p` without this repo's root prefix, the way the suite prints a file. */
+// `p` without this repo's root prefix, the way the suite prints a file.
 fn rel_of(p: &string) -> string {
     let pre = "{{ROOT}}/"
     if starts_with(p, pre) {
-        return slice(p, pre.len, p.len)
+        return slice(p, pre.length, p.length)
     }
     return "{{p}}"
 }
@@ -240,12 +240,12 @@ fn pad4(i: int) -> string {
     return "{{i}}"
 }
 
-/** *Ordering on byte strings, so a list of paths can be sorted without a */
-/** *string `<` operator the language does not have. */
+// Ordering on byte strings, so a list of paths can be sorted without a
+// string `<` operator the language does not have.
 fn str_less(a: &string, b: &string) -> bool {
-    let mut n = a.len
-    if b.len < n {
-        n = b.len
+    let mut n = a.length
+    if b.length < n {
+        n = b.length
     }
     for i in 0..n {
         if a[i] < b[i] {
@@ -255,17 +255,17 @@ fn str_less(a: &string, b: &string) -> bool {
             return false
         }
     }
-    return a.len < b.len
+    return a.length < b.length
 }
 
-/** *A new array with `v`'s strings in order (insertion sort). */
+// A new array with `v`'s strings in order (insertion sort).
 fn sorted(v: []string) -> []string {
     let mut out = []string {}
-    for i in 0..v.len {
+    for i in 0..v.length {
         push(out, "{{v[i]}}")
     }
     let mut i = 1
-    while i < out.len {
+    while i < out.length {
         let x = "{{out[i]}}"
         let mut j = i
         while j > 0 && str_less(x, out[j - 1]) {
@@ -278,29 +278,29 @@ fn sorted(v: []string) -> []string {
     return out
 }
 
-/** *`name` with its last `n` bytes removed. */
+// `name` with its last `n` bytes removed.
 fn drop_last(name: &string, n: int) -> string {
-    if name.len < n {
+    if name.length < n {
         return "{{name}}"
     }
-    return slice(name, 0, name.len - n)
+    return slice(name, 0, name.length - n)
 }
 
-/** *`p` without a `.loam` extension, as a stem (no directory). */
+// `p` without a `.loam` extension, as a stem (no directory).
 fn stem_of(p: &string) -> string {
     return drop_last(base(p), 5)
 }
 
 // --- filesystem listings -------------------------------------------------
 
-/** *Every `ext` file directly in `dir`, sorted (`sys.list_dir` sorts entries). */
+// Every `ext` file directly in `dir`, sorted (`sys.list_dir` sorts entries).
 fn list_ext(dir: &string, ext: &string) -> []string {
     let mut out = []string {}
     if sys.is_dir(dir) == 0 {
         return out
     }
     let entries = sys.list_dir(dir)
-    for i in 0..entries.len {
+    for i in 0..entries.length {
         if ends_with(entries[i], ext) {
             push(out, join(dir, entries[i]))
         }
@@ -312,8 +312,8 @@ fn list_loam(dir: &string) -> []string {
     return list_ext(dir, ".loam")
 }
 
-/** *An entry point named after its directory (`examples/zeus/dashboard/ */
-/** *dashboard.loam`). Full-stack examples have no such file and are excluded. */
+// An entry point named after its directory (`examples/zeus/dashboard/
+// dashboard.loam`). Full-stack examples have no such file and are excluded.
 fn zeus_apps() -> []string {
     let mut out = []string {}
     let dir = "{{ROOT}}/examples/zeus"
@@ -321,7 +321,7 @@ fn zeus_apps() -> []string {
         return out
     }
     let entries = sys.list_dir(dir)
-    for i in 0..entries.len {
+    for i in 0..entries.length {
         let name = &entries[i]
         let d = join(dir, name)
         if sys.is_dir(d) == 1 {
@@ -336,14 +336,14 @@ fn zeus_apps() -> []string {
 
 // --- shell plumbing ------------------------------------------------------
 
-/** *Run `cmd` from the repo root and return whether it exited 0. */
+// Run `cmd` from the repo root and return whether it exited 0.
 fn run_ok(cmd: &string) -> bool {
     sys.exec("cd {{shq(ROOT)}} && {{cmd}}")
     return sys.exec_status() == 0
 }
 
-/** *Is `a` strictly newer than `b`? (`test -nt` is true when `b` is missing, */
-/** *which is the wanted behaviour for "needs building".) */
+// Is `a` strictly newer than `b`? (`test -nt` is true when `b` is missing,
+// which is the wanted behaviour for "needs building".)
 fn is_newer(a: &string, b: &string) -> bool {
     sys.exec("cd {{shq(ROOT)}} && test {{shq(a)}} -nt {{shq(b)}}")
     return sys.exec_status() == 0
@@ -358,20 +358,20 @@ fn now_s() -> int {
     return int_of(sys.exec("date +%s"))
 }
 
-/** *Non-overlapping occurrences of `needle` in `hay`. */
+// Non-overlapping occurrences of `needle` in `hay`.
 fn count_of(hay: &string, needle: &string) -> int {
     let mut n = 0
     let mut i = 0
-    while needle.len > 0 && i + needle.len <= hay.len {
+    while needle.length > 0 && i + needle.length <= hay.length {
         let mut same = true
-        for j in 0..needle.len {
+        for j in 0..needle.length {
             if hay[i + j] != needle[j] {
                 same = false
             }
         }
         if same {
             n = n + 1
-            i = i + needle.len
+            i = i + needle.length
         } else {
             i = i + 1
         }
@@ -380,12 +380,12 @@ fn count_of(hay: &string, needle: &string) -> int {
 }
 
 fn contains_str(hay: &string, needle: &string) -> bool {
-    if needle.len > hay.len {
+    if needle.length > hay.length {
         return false
     }
-    for i in 0..hay.len - needle.len + 1 {
+    for i in 0..hay.length - needle.length + 1 {
         let mut same = true
-        for j in 0..needle.len {
+        for j in 0..needle.length {
             if hay[i + j] != needle[j] {
                 same = false
             }
@@ -397,11 +397,11 @@ fn contains_str(hay: &string, needle: &string) -> bool {
     return false
 }
 
-/** *Every line of `text` that starts with `prefix`, trimmed. */
+// Every line of `text` that starts with `prefix`, trimmed.
 fn lines_with(text: &string, prefix: &string) -> []string {
     let mut out = []string {}
     let all = split_lines(text)
-    for i in 0..all.len {
+    for i in 0..all.length {
         if starts_with(all[i], prefix) {
             push(out, trim(all[i]))
         }
@@ -412,31 +412,31 @@ fn lines_with(text: &string, prefix: &string) -> []string {
 fn split_lines(s: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] == 10 {
             push(out, slice(s, start, i))
             start = i + 1
         }
     }
-    if start < s.len {
-        push(out, slice(s, start, s.len))
+    if start < s.length {
+        push(out, slice(s, start, s.length))
     }
     return out
 }
 
 // --- compiler build ------------------------------------------------------
 
-/** *The variables that change how `bin/loamc` builds (dev flags, headless */
-/** *hosts, batch and shard builds); they are part of its `.fresh` key, so a */
-/** *tool built under a test run's environment would be rebuilt, unoptimized. */
+// The variables that change how `bin/loamc` builds (dev flags, headless
+// hosts, batch and shard builds); they are part of its `.fresh` key, so a
+// tool built under a test run's environment would be rebuilt, unoptimized.
 let BUILD_MODE_VARS: []string = []string {
     "ZEUS_HEADLESS", "LOAM_HEADLESS", "MAYA_HEADLESS", "LOAM_DEV", "LOAM_DEBUG", "ZEUS_MEM_STATS",
     "LOAM_LINK_EXTRA", "LOAM_BATCH", "LOAM_SHARD", "LOAM_SERVER_SPLIT", "LOAM_NO_DCE", "LOAM_HOME",
 }
 
-/** *Build the Loam program `src` into `out` (both repo-relative) with */
-/** *`bin/loamc`, in a clean build environment. The `.fresh` stamp beside `out` */
-/** *makes an unchanged rebuild a no-op. */
+// Build the Loam program `src` into `out` (both repo-relative) with
+// `bin/loamc`, in a clean build environment. The `.fresh` stamp beside `out`
+// makes an unchanged rebuild a no-op.
 fn build_loam_tool(src: &string, out: &string) -> bool {
     sys.mkdir("{{BIN}}/.shard")
     let log = "{{BIN}}/.shard/build-one.log"
@@ -450,44 +450,44 @@ fn build_loam_tool(src: &string, out: &string) -> bool {
     return ok
 }
 
-/** *` LOAM_SHARD=<dir>` for a tool's build: its C as cached units under */
-/** *`bin/.shard/<tool>`, so an edit recompiles only the units it touched, in */
-/** *parallel. One directory per tool, since a link prunes the objects it did */
-/** *not use. `LOAM_WHOLE=1` builds one optimized unit instead (benchmarks). */
+// ` LOAM_SHARD=<dir>` for a tool's build: its C as cached units under
+// `bin/.shard/<tool>`, so an edit recompiles only the units it touched, in
+// parallel. One directory per tool, since a link prunes the objects it did
+// not use. `LOAM_WHOLE=1` builds one optimized unit instead (benchmarks).
 fn tool_shard(out: &string) -> string {
-    if sys.env("LOAM_WHOLE").len > 0 {
+    if sys.env("LOAM_WHOLE").length > 0 {
         return ""
     }
     // The tool's name: what follows the last `/` of `out`.
     let mut cut = 0
-    for i in 0..out.len {
+    for i in 0..out.length {
         if out[i] == '/' {
             cut = i + 1
         }
     }
     let mut name = []u8 {}
-    for i in cut..out.len {
+    for i in cut..out.length {
         push(name, u8(out[i]))
     }
     let dir = shq("{{ROOT}}/bin/.shard/{{string_from_bytes(name)}}")
     return " LOAM_SHARD={{dir}}"
 }
 
-/** *The shell command that builds the Loam program `src` into `out` in a */
-/** *clean build environment, its output into `log`. */
+// The shell command that builds the Loam program `src` into `out` in a
+// clean build environment, its output into `log`.
 fn tool_cmd(src: &string, out: &string, log: &string) -> string {
     let mut env = "env"
-    for i in 0..BUILD_MODE_VARS.len {
+    for i in 0..BUILD_MODE_VARS.length {
         env = cat(env, " -u {{BUILD_MODE_VARS[i]}}")
     }
     env = cat(env, tool_shard(out))
     return "cd {{shq(ROOT)}} && {{env}} ./bin/loamc {{shq(src)}} -o {{shq(out)}} > {{shq(log)}} 2>&1"
 }
 
-/** *`all` builds every tool but the compiler; `lsp` stops after the language */
-/** *server. `bin/loamc` is already there: nob.sh builds it from the seed */
-/** *before it starts `nob`, and rebuilds it when a compiler source changes. */
-/** *The tools do not depend on each other, so `all` builds them at once. */
+// `all` builds every tool but the compiler; `lsp` stops after the language
+// server. `bin/loamc` is already there: nob.sh builds it from the seed
+// before it starts `nob`, and rebuilds it when a compiler source changes.
+// The tools do not depend on each other, so `all` builds them at once.
 fn build(what: &string) -> int {
     sys.mkdir(BIN)
 
@@ -508,14 +508,14 @@ fn build(what: &string) -> int {
     sys.mkdir("{{BIN}}/.shard")
     let mut handles = []int {}
     let mut logs = []string {}
-    for i in 0..srcs.len {
+    for i in 0..srcs.length {
         let log = "{{BIN}}/.shard/build-{{i}}.log"
         push(logs, "{{log}}")
         let argv = []string { "sh", "-c", tool_cmd(srcs[i], outs[i], log) }
         push(handles, sys.spawn(&argv))
     }
     let mut failed = 0
-    for i in 0..handles.len {
+    for i in 0..handles.length {
         if sys.wait(handles[i]) != 0 {
             fmt.write(sys.read_file(logs[i]))
             fmt.println("nob: build failed: {{outs[i]}}")
@@ -528,9 +528,9 @@ fn build(what: &string) -> int {
 
 // --- the test plan -------------------------------------------------------
 
-/** *One fixture case. `kind` selects the shell body `body` generates; `desc` is */
-/** *what the suite prints (a file, or a golden's stem). `bin` is the batch binary */
-/** *that holds this fixture as `case_id`; "" means it is compiled on its own. */
+// One fixture case. `kind` selects the shell body `body` generates; `desc` is
+// what the suite prints (a file, or a golden's stem). `bin` is the batch binary
+// that holds this fixture as `case_id`; "" means it is compiled on its own.
 struct Job {
     kind: string,
     src: string,
@@ -589,12 +589,12 @@ fn missing_job(desc: string) -> Job {
     return Job { kind: "missing", src: "", out: "", want: "", desc: desc, bin: "", case_id: 0 }
 }
 
-/** *A named integration stanza, run as a child `nob` alongside the fixture cases. */
+// A named integration stanza, run as a child `nob` alongside the fixture cases.
 fn stanza_job(name: string) -> Job {
     return Job { kind: "stanza", src: "", out: "", want: "", desc: name, bin: "", case_id: 0 }
 }
 
-/** *Compile `j` for a case, or nothing when a batch binary already holds it. */
+// Compile `j` for a case, or nothing when a batch binary already holds it.
 fn build_of(j: &Job, id: &string) -> string {
     if j.bin != "" {
         return "true"
@@ -602,7 +602,7 @@ fn build_of(j: &Job, id: &string) -> string {
     return "{{shq(LOAMC)}} {{shq(j.src)}} -o {{shq(j.out)}} >\"$RES/{{id}}.build\" 2>&1"
 }
 
-/** *The command that runs `j`'s program. */
+// The command that runs `j`'s program.
 fn exe_of(j: &Job) -> string {
     if j.bin != "" {
         return "LOAM_CASE={{j.case_id}} {{shq(j.bin)}}"
@@ -610,12 +610,12 @@ fn exe_of(j: &Job) -> string {
     return shq(j.out)
 }
 
-/** *`j` as a case compiled on its own. */
+// `j` as a case compiled on its own.
 fn alone(j: &Job) -> Job {
     return job_from(j, "", 0)
 }
 
-/** *A copy of `j` as case `case_id` of batch binary `bin`. */
+// A copy of `j` as case `case_id` of batch binary `bin`.
 fn job_from(j: &Job, bin: string, case_id: int) -> Job {
     return Job {
         kind: "{{j.kind}}", src: "{{j.src}}", out: "{{j.out}}", want: "{{j.want}}", desc: "{{j.desc}}",
@@ -623,9 +623,9 @@ fn job_from(j: &Job, bin: string, case_id: int) -> Job {
     }
 }
 
-/** *The whole case. A failure inside a batch is not yet a verdict, since the */
-/** *fixture has been built beside hundreds of others: it reruns alone, as */
-/** *`--isolated` would, which also reports a compile error in its plain form. */
+// The whole case. A failure inside a batch is not yet a verdict, since the
+// fixture has been built beside hundreds of others: it reruns alone, as
+// `--isolated` would, which also reports a compile error in its plain form.
 fn case_body(j: &Job, id: &string) -> string {
     if j.bin == "" {
         return body(j, id)
@@ -636,8 +636,8 @@ fn case_body(j: &Job, id: &string) -> string {
     return cat(s, "fi\n")
 }
 
-/** *The shell a case runs. Every branch sets `st` to 0 or 1; `pool` writes it to */
-/** *the status file and the case exits with it. Output goes to `$RES/<id>.log`. */
+// The shell a case runs. Every branch sets `st` to 0 or 1; `pool` writes it to
+// the status file and the case exits with it. Output goes to `$RES/<id>.log`.
 fn body(j: &Job, id: &string) -> string {
     if j.kind == "run" && j.want != "" {
         return "if ! {{build_of(j, id)}}; then\n  echo \"FAIL compile {{j.desc}}\"\n  cat \"$RES/{{id}}.build\"\n  st=1\nelif ! {{exe_of(j)}} >\"$RES/{{id}}.out\" 2>/dev/null; then\n  echo \"FAIL run {{j.desc}}\"\n  st=1\nelif ! diff -u {{shq(j.want)}} \"$RES/{{id}}.out\" >\"$RES/{{id}}.diff\" 2>&1; then\n  echo \"FAIL output {{j.desc}} (differs from .expected)\"\n  cat \"$RES/{{id}}.diff\"\n  st=1\nelse\n  echo \"ok   {{j.desc}}\"\n  st=0\nfi\n"
@@ -688,12 +688,12 @@ fn body(j: &Job, id: &string) -> string {
     return "echo \"FAIL unknown job kind {{j.kind}}\"\nst=1\n"
 }
 
-/** *Run `jobs` as a bounded pool: `xargs -P JOBS` over one small script per case, */
-/** *each of which redirects to its own log and records its status. Separate files */
-/** *because `sh` parses a whole script to run any line of it, and a suite's worth */
-/** *of cases in one script costs more to parse than most of them cost to run. */
+// Run `jobs` as a bounded pool: `xargs -P JOBS` over one small script per case,
+// each of which redirects to its own log and records its status. Separate files
+// because `sh` parses a whole script to run any line of it, and a suite's worth
+// of cases in one script costs more to parse than most of them cost to run.
 fn pool(suite: &string, jobs: []Job) -> int {
-    let n = jobs.len
+    let n = jobs.length
     if n == 0 {
         return 0
     }
@@ -705,7 +705,7 @@ fn pool(suite: &string, jobs: []Job) -> int {
 
     // `NOB_JOB_TIMES=1`: each job appends `<seconds> <desc>` to
     // `<pool>.times`, to find the one that sets a pool's length.
-    let timed = sys.env("NOB_JOB_TIMES").len > 0
+    let timed = sys.env("NOB_JOB_TIMES").length > 0
     let clock = "perl -MTime::HiRes=time -e 'printf \"%.3f\", time'"
     let times = "{{NOB}}/{{suite}}.times"
     if timed {
@@ -726,7 +726,7 @@ fn pool(suite: &string, jobs: []Job) -> int {
         }
         sys.write_file("{{res}}/{{id}}.sh", s)
         let line = "{{res}}/{{id}}.sh\n"
-        for k in 0..line.len {
+        for k in 0..line.length {
             push(ids, line[k])
         }
     }
@@ -748,7 +748,7 @@ fn pool(suite: &string, jobs: []Job) -> int {
         N_RETRIED += count_of(log, "warn batch: ")
         if jobs[i].kind == "stanza" {
             // A stanza is several checks: count its own ok lines.
-            N_PASS += lines_with(log, "ok   ").len
+            N_PASS += lines_with(log, "ok   ").length
             if st != "0" {
                 failed += 1
                 N_FAIL += 1
@@ -771,18 +771,18 @@ fn pass_files() -> []string {
     return list_loam("{{TESTS}}/compile_pass")
 }
 
-/** *The examples the suite compiles: the golden programs, the language demos */
-/** *(minus the trap fixture, and minus raygui when raylib is absent), and the */
-/** *Zeus apps whose entry point is named after their directory. */
+// The examples the suite compiles: the golden programs, the language demos
+// (minus the trap fixture, and minus raygui when raylib is absent), and the
+// Zeus apps whose entry point is named after their directory.
 fn example_files() -> []string {
     let mut files = []string {}
     let g = list_loam("{{TESTS}}/golden")
-    for i in 0..g.len {
+    for i in 0..g.length {
         push(files, "{{g[i]}}")
     }
     let have_raylib = pkg_exists("raylib")
     let lang = list_loam("{{ROOT}}/examples/language")
-    for i in 0..lang.len {
+    for i in 0..lang.length {
         let b = base(lang[i])
         if b == "oob.loam" {
             continue
@@ -793,7 +793,7 @@ fn example_files() -> []string {
         push(files, "{{lang[i]}}")
     }
     let z = zeus_apps()
-    for i in 0..z.len {
+    for i in 0..z.length {
         push(files, "{{z[i]}}")
     }
     return sorted(files)
@@ -802,7 +802,7 @@ fn example_files() -> []string {
 fn pass_jobs() -> []Job {
     let mut out = []Job {}
     let fs = pass_files()
-    for i in 0..fs.len {
+    for i in 0..fs.length {
         if job_kept(fs[i]) != 0 {
             let mut j = run_job(fs[i], "{{TMP}}/{{stem_of(fs[i])}}")
             // `<name>.expected` beside a fixture is its stdout, byte for byte.
@@ -823,7 +823,7 @@ fn pass_jobs() -> []Job {
     return out
 }
 
-/** *`nob test <filter>` keeps only the fixtures whose path contains `ONLY`. */
+// `nob test <filter>` keeps only the fixtures whose path contains `ONLY`.
 fn job_kept(src: &string) -> int {
     if ONLY == "" {
         return 1
@@ -838,7 +838,7 @@ fn keep_jobs(js: []Job) -> []Job {
     }
     let mut all = js
     let mut out = []Job {}
-    for i in 0..all.len {
+    for i in 0..all.length {
         if contains_str(all[i].src, ONLY) {
             push(out, take(all[i]))
         }
@@ -849,7 +849,7 @@ fn keep_jobs(js: []Job) -> []Job {
 fn fail_jobs() -> []Job {
     let mut out = []Job {}
     let fs = list_loam("{{TESTS}}/compile_fail")
-    for i in 0..fs.len {
+    for i in 0..fs.length {
         push(out, reject_job(fs[i], "{{TMP}}/{{stem_of(fs[i])}}"))
     }
     return out
@@ -858,7 +858,7 @@ fn fail_jobs() -> []Job {
 fn example_jobs() -> []Job {
     let mut out = []Job {}
     let fs = example_files()
-    for i in 0..fs.len {
+    for i in 0..fs.length {
         push(out, run_job(fs[i], "{{EXB}}/{{stem_of(fs[i])}}"))
     }
     return out
@@ -867,11 +867,11 @@ fn example_jobs() -> []Job {
 fn ir_jobs() -> []Job {
     let mut out = []Job {}
     let pf = pass_files()
-    for i in 0..pf.len {
+    for i in 0..pf.length {
         push(out, ir_job(pf[i], "{{TMP}}/ir_{{stem_of(pf[i])}}.ir"))
     }
     let ef = example_files()
-    for i in 0..ef.len {
+    for i in 0..ef.length {
         push(out, ir_job(ef[i], "{{TMP}}/ir_{{stem_of(ef[i])}}.ir"))
     }
     return out
@@ -884,7 +884,7 @@ fn irgolden_jobs() -> []Job {
         return out
     }
     let gs = list_ext(dir, ".ir")
-    for i in 0..gs.len {
+    for i in 0..gs.length {
         let g = "{{gs[i]}}"
         let stem = drop_last(base(g), 3)
         let mut src = "{{TESTS}}/compile_pass/{{stem}}.loam"
@@ -903,7 +903,7 @@ fn irgolden_jobs() -> []Job {
 fn draw_jobs() -> []Job {
     let mut out = []Job {}
     let fs = list_loam("{{TESTS}}/draw_golden")
-    for i in 0..fs.len {
+    for i in 0..fs.length {
         let stem = stem_of(fs[i])
         push(out, draw_job("{{fs[i]}}", "{{TMP}}/dg_{{stem}}", "{{TESTS}}/draw_golden/{{stem}}.txt", stem))
     }
@@ -937,7 +937,7 @@ fn watch_jobs() -> []Job {
 fn inlang_jobs() -> []Job {
     let mut out = []Job {}
     let fs = list_loam("{{TESTS}}/inlang")
-    for i in 0..fs.len {
+    for i in 0..fs.length {
         push(out, inlang_job(fs[i]))
     }
     return out
@@ -946,7 +946,7 @@ fn inlang_jobs() -> []Job {
 fn ztests_jobs() -> []Job {
     let mut out = []Job {}
     let fs = list_loam("{{ROOT}}/packages/zeus/cli")
-    for i in 0..fs.len {
+    for i in 0..fs.length {
         if ends_with(base(fs[i]), "_tests.loam") {
             push(out, ztests_job(fs[i]))
         }
@@ -956,10 +956,10 @@ fn ztests_jobs() -> []Job {
 
 // --- commands ------------------------------------------------------------
 
-/** *Regenerate the git-ignored fixtures tests import: the route tables of the */
-/** *example apps that do not commit theirs (draw goldens import them) and */
-/** *pkg_app's vendored tree (the modules stanza). Runs once, before any pool, */
-/** *so a fresh checkout passes and stale local copies never mask a change. */
+// Regenerate the git-ignored fixtures tests import: the route tables of the
+// example apps that do not commit theirs (draw goldens import them) and
+// pkg_app's vendored tree (the modules stanza). Runs once, before any pool,
+// so a fresh checkout passes and stale local copies never mask a change.
 fn gen_fixtures() -> int {
     let l = tmpf("gen_fixtures.log")
     let script = cat(
@@ -1061,11 +1061,11 @@ fn test() -> int {
 
 // --- batched runs --------------------------------------------------------
 
-/** *Which batch `src` builds in. The two batches exist because a program's imports */
-/** *choose its link line and build flags, so a fixture without Zeus should not get */
-/** *them from a neighbour. "alone" is for what cannot share a program at all: maya */
-/** *and raygui bring their own C and link flags, and an app with a `runtime/` directory has C */
-/** *seams the driver only finds beside its entry file. */
+// Which batch `src` builds in. The two batches exist because a program's imports
+// choose its link line and build flags, so a fixture without Zeus should not get
+// them from a neighbour. "alone" is for what cannot share a program at all: maya
+// and raygui bring their own C and link flags, and an app with a `runtime/` directory has C
+// seams the driver only finds beside its entry file.
 fn class_of(src: &string) -> string {
     let text = sys.read_file(src)
     if contains_str(text, "\"std:maya\"") || contains_str(text, "import \"maya\"") || contains_str(text, "\"std:raygui\"") || contains_str(text, "import \"raygui\"") {
@@ -1078,7 +1078,7 @@ fn class_of(src: &string) -> string {
         return "zeus"
     }
     let zeus = []string { "\"std:zeus", "\"std:zui", "\"zeus:", "\"std:router", "\"std:colors", "\"std:devtools", "\"zeus\"", "\"zui\"", "\"zui:", "\"zeus-components" }
-    for i in 0..zeus.len {
+    for i in 0..zeus.length {
         if contains_str(text, zeus[i]) {
             return "zeus"
         }
@@ -1087,7 +1087,7 @@ fn class_of(src: &string) -> string {
 }
 
 fn has_str(v: &[]string, x: &string) -> bool {
-    for i in 0..v.len {
+    for i in 0..v.length {
         if v[i] == x {
             return true
         }
@@ -1096,7 +1096,7 @@ fn has_str(v: &[]string, x: &string) -> bool {
 }
 
 fn index_of(v: &[]string, x: &string) -> int {
-    for i in 0..v.len {
+    for i in 0..v.length {
         if v[i] == x {
             return i
         }
@@ -1110,9 +1110,9 @@ fn suite_path(class: &string, ext: &string) -> string {
 
 fn unlines(v: &[]string) -> string {
     let mut b = []int {}
-    for i in 0..v.len {
+    for i in 0..v.length {
         let l = &v[i]
-        for k in 0..l.len {
+        for k in 0..l.length {
             push(b, l[k])
         }
         push(b, 10)
@@ -1120,25 +1120,25 @@ fn unlines(v: &[]string) -> string {
     return string_from_bytes(b)
 }
 
-/** *The program that holds `files`: each is imported as `case<N>`, and `LOAM_CASE` */
-/** *picks the one whose `main` this process runs. */
+// The program that holds `files`: each is imported as `case<N>`, and `LOAM_CASE`
+// picks the one whose `main` this process runs.
 fn suite_source(files: &[]string) -> string {
     // `std:batch` is the fork-per-case runner the generated `main` calls first.
     let mut lines = []string { "import \"std:sys\"", "import \"std:batch\"" }
-    for i in 0..files.len {
+    for i in 0..files.length {
         push(lines, "import \"{{files[i]}}\" as case{{i}}")
     }
     push(lines, "fn main() {")
     push(lines, "    let c = sys.env(\"LOAM_CASE\")")
-    for i in 0..files.len {
+    for i in 0..files.length {
         push(lines, "    if c == \"{{i}}\" { case{{i}}.main() }")
     }
     push(lines, "}")
     return unlines(lines)
 }
 
-/** *A case its batch binary can judge itself: exit status, plus a golden for a */
-/** *draw. The rest need arguments or read their output in ways only a script does. */
+// A case its batch binary can judge itself: exit status, plus a golden for a
+// draw. The rest need arguments or read their output in ways only a script does.
 fn servable(j: &Job) -> bool {
     return j.kind == "run" || j.kind == "draw"
 }
@@ -1153,25 +1153,25 @@ fn serve_label(j: &Job) -> string {
 fn split_tabs(s: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] == 9 {
             push(out, slice(s, start, i))
             start = i + 1
         }
     }
-    push(out, slice(s, start, s.len))
+    push(out, slice(s, start, s.length))
     return out
 }
 
-/** *Have the suite binary fork its own cases. The runner reports what passed; a */
-/** *case it does not report reruns as a script, so nothing here decides a failure. */
+// Have the suite binary fork its own cases. The runner reports what passed; a
+// case it does not report reruns as a script, so nothing here decides a failure.
 fn serve_suite(class: &string, files: []string) {
     let dir = suite_path(class, "_serve")
     reset_dir(dir)
     mkdirp(dir)
     let jobs = split_lines(sys.read_file(suite_path(class, ".jobs")))
     let mut lines = []string {}
-    for i in 0..jobs.len {
+    for i in 0..jobs.length {
         let f = split_tabs(jobs[i])
         let at = index_of(files, f[1])
         if at >= 0 {
@@ -1185,34 +1185,34 @@ fn serve_suite(class: &string, files: []string) {
     sh("LOAM_SERVE={{shq(manifest)}} LOAM_SERVE_JOBS={{JOBS}} {{shq(bin)}} 1>&2")
     // This run's times order the next one.
     let fresh = sys.read_file(join(dir, "times"))
-    if fresh.len > 0 {
+    if fresh.length > 0 {
         sys.write_file(times_path, fresh)
     }
 }
 
-/** *Manifest lines (`id`, tab, case, tab, label, ...) longest-running first, by */
-/** *the last run's `label<TAB>ms` lines, so the slow cases overlap the rest */
-/** *instead of trailing them. A case with no time yet goes first: it may be slow. */
+// Manifest lines (`id`, tab, case, tab, label, ...) longest-running first, by
+// the last run's `label<TAB>ms` lines, so the slow cases overlap the rest
+// instead of trailing them. A case with no time yet goes first: it may be slow.
 fn slowest_first(lines: []string, times: &string) -> []string {
     let rows = split_lines(times)
     let mut labels = []string {}
     let mut costs = []int {}
-    for i in 0..rows.len {
+    for i in 0..rows.length {
         let f = split_tabs(rows[i])
-        if f.len >= 2 {
+        if f.length >= 2 {
             push(labels, "{{f[0]}}")
             push(costs, int_of(f[1]))
         }
     }
     let mut keyed = []int {}
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let f = split_tabs(lines[i])
-        let at = if f.len >= 3 { index_of(labels, f[2]) } else { -1 }
+        let at = if f.length >= 3 { index_of(labels, f[2]) } else { -1 }
         push(keyed, if at >= 0 { costs[at] } else { 1000000000 })
     }
     // Insertion sort on the cost, descending; stable, so ties keep their order.
     let mut out = lines
-    for i in 1..out.len {
+    for i in 1..out.length {
         let line = "{{out[i]}}"
         let cost = keyed[i]
         let mut j = i - 1
@@ -1227,19 +1227,19 @@ fn slowest_first(lines: []string, times: &string) -> []string {
     return out
 }
 
-/** *The fixtures every full run compiles, whichever way it builds them. */
+// The fixtures every full run compiles, whichever way it builds them.
 fn program_jobs() -> []Job {
     let mut out = []Job {}
     let mut groups = [][]Job { pass_jobs(), example_jobs(), oob_jobs(), draw_jobs(), argv_jobs(), fs_jobs(), watch_jobs() }
-    for g in 0..groups.len {
+    for g in 0..groups.length {
         list.append(&mut out, take(groups[g]))
     }
     return out
 }
 
-/** *A full run: build the batches beside everything that needs no fixture binary, */
-/** *then run every case. All of it shares one pool, so the wall time is the slowest */
-/** *part of each stage rather than the sum of them. */
+// A full run: build the batches beside everything that needs no fixture binary,
+// then run every case. All of it shares one pool, so the wall time is the slowest
+// part of each stage rather than the sum of them.
 fn test_batched(t0: int) -> int {
     fmt.println("nob: test — language suites + host checks, batched (-j {{JOBS}})")
     let jobs = program_jobs()
@@ -1254,13 +1254,13 @@ fn test_batched(t0: int) -> int {
         stanza_job("suite_tests"), stanza_job("ir_plain"),
     }
     let hosts = host_stanzas()
-    for i in 0..hosts.len {
+    for i in 0..hosts.length {
         if !starts_with(hosts[i], "wasm_") && hosts[i] != "fresh_cache" {
             push(setup, stanza_job("{{hosts[i]}}"))
         }
     }
     let mut lone = []string {}
-    for i in 0..jobs.len {
+    for i in 0..jobs.length {
         let src = "{{jobs[i].src}}"
         let class = class_of(src)
         if class == "zeus" {
@@ -1281,14 +1281,14 @@ fn test_batched(t0: int) -> int {
         }
     }
     let classes = []string { "zeus", "plain" }
-    for c in 0..classes.len {
+    for c in 0..classes.length {
         let class = &classes[c]
         let files = if class == "plain" { &plain } else { &zeus }
         sys.remove_path(suite_path(class, ".built"))
         sys.remove_path(suite_path(class, "_serve"))
         write_if_changed(suite_path(class, ".loam"), suite_source(files))
         let mut served = []string {}
-        for i in 0..jobs.len {
+        for i in 0..jobs.length {
             let j = &jobs[i]
             if servable(j) && class_of(j.src) == class {
                 push(served, "{{i}}\t{{j.src}}\t{{serve_label(j)}}\t{{j.want}}")
@@ -1299,15 +1299,15 @@ fn test_batched(t0: int) -> int {
     sys.remove_path(suite_path("tests", ".failed"))
     let tests = [][]Job { inlang_jobs(), ztests_jobs() }
     let mut imports = []string {}
-    for g in 0..tests.len {
+    for g in 0..tests.length {
         let js = &tests[g]
-        for i in 0..js.len {
+        for i in 0..js.length {
             push(imports, "import \"{{js[i].src}}\" as t{{g}}_{{i}}")
         }
     }
     write_if_changed(suite_path("tests", ".loam"), unlines(imports))
     let mut groups = [][]Job { fail_jobs(), irgolden_jobs() }
-    for g in 0..groups.len {
+    for g in 0..groups.length {
         list.append(&mut setup, take(groups[g]))
     }
     // Compiling the two batches is the long pole, so nothing else runs then.
@@ -1319,7 +1319,7 @@ fn test_batched(t0: int) -> int {
     // Serving forks one process per fixture. It runs before the other checks
     // so those compilers are not on the machine while the forks are.
     failed += pool("serve", []Job { stanza_job("serve_zeus"), stanza_job("serve_plain") })
-    for i in 0..jobs.len {
+    for i in 0..jobs.length {
         let j = &jobs[i]
         if servable(j) || has_str(lone, j.src) {
             continue
@@ -1332,39 +1332,39 @@ fn test_batched(t0: int) -> int {
     // `.built` at all every fixture compiles alone: slower, never wrong. What a
     // suite served and passed is done; the rest goes through a case script.
     let mut done = []bool {}
-    for i in 0..jobs.len {
+    for i in 0..jobs.length {
         push(done, false)
     }
-    for c in 0..classes.len {
+    for c in 0..classes.length {
         let dir = suite_path(classes[c], "_serve")
         let ids = split_lines(sys.read_file(join(dir, "passed")))
-        for i in 0..ids.len {
+        for i in 0..ids.length {
             done[int_of(ids[i])] = true
         }
     }
     let mut cases = []Job {}
     if sys.exists(suite_path("tests", ".failed")) == 1 {
-        for g in 0..tests.len {
+        for g in 0..tests.length {
             let js = &tests[g]
-            for i in 0..js.len {
+            for i in 0..js.length {
                 push(cases, job_from(js[i], "", 0))
             }
         }
     }
-    for i in 0..jobs.len {
+    for i in 0..jobs.length {
         let j = &jobs[i]
         if !servable(j) || done[i] || has_str(lone, j.src) {
             continue
         }
         push(cases, batched_case(j, built_zeus, built_plain))
     }
-    if cases.len > 0 {
+    if cases.length > 0 {
         failed += pool("cases", cases)
     }
     return report(t0, failed)
 }
 
-/** *`j` run from its batch binary when that batch kept it, and on its own when not. */
+// `j` run from its batch binary when that batch kept it, and on its own when not.
 fn batched_case(j: &Job, built_zeus: &[]string, built_plain: &[]string) -> Job {
     let z = index_of(built_zeus, j.src)
     let p = index_of(built_plain, j.src)
@@ -1377,9 +1377,9 @@ fn batched_case(j: &Job, built_zeus: &[]string, built_plain: &[]string) -> Job {
     return alone(j)
 }
 
-/** *Compile one batch. A fixture the compiler rejects is left out, so it reports */
-/** *alone with its own diagnostics and the rest stay batched. Files from a batch */
-/** *that fails some other way (a link error names no fixture) all compile alone. */
+// Compile one batch. A fixture the compiler rejects is left out, so it reports
+// alone with its own diagnostics and the rest stay batched. Files from a batch
+// that fails some other way (a link error names no fixture) all compile alone.
 fn ig_suite(class: &string) {
     mark("suite {{class}}")
     let source = suite_path(class, ".loam")
@@ -1399,19 +1399,19 @@ fn ig_suite(class: &string) {
         let env = "{{headless_off}}LOAM_BATCH=1 LOAM_SHARD={{shq(shard)}}"
         if sh("{{env}} {{shq(LOAMC)}} {{shq(source)}} -o {{shq(bin)}} > {{shq(log)}} 2>&1") {
             sys.write_file(suite_path(class, ".built"), unlines(files))
-            ok("batch {{class}} ({{files.len}} fixtures, one binary)")
+            ok("batch {{class}} ({{files.length}} fixtures, one binary)")
             return
         }
         let text = sys.read_file(log)
         let mut rest = []string {}
-        for i in 0..files.len {
+        for i in 0..files.length {
             if contains_str(text, "{{files[i]}}:") {
                 fmt.println("warn batch: {{rel_of(files[i])}} does not compile in a batch; building it alone")
             } else {
                 push(rest, "{{files[i]}}")
             }
         }
-        if rest.len == files.len {
+        if rest.length == files.length {
             break
         }
         files = rest
@@ -1422,8 +1422,8 @@ fn ig_suite(class: &string) {
     N_RETRIED += 1
 }
 
-/** *Fork every case the batch binary can judge. A case it does not pass is left */
-/** *for the caller to rerun; this stanza does not fail the run on its own. */
+// Fork every case the batch binary can judge. A case it does not pass is left
+// for the caller to rerun; this stanza does not fail the run on its own.
 fn ig_serve(class: &string) {
     mark("serve {{class}}")
     let builtp = suite_path(class, ".built")
@@ -1433,27 +1433,27 @@ fn ig_serve(class: &string) {
     serve_suite(class, split_lines(sys.read_file(builtp)))
 }
 
-/** *The files a generated suite imports. */
+// The files a generated suite imports.
 fn suite_files(source: &string) -> []string {
     let mut out = []string {}
     let lines = split_lines(sys.read_file(source))
     let pre = "import \""
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let l = &lines[i]
         let close = " as case"
         if starts_with(l, pre) && contains_str(l, close) {
-            let mut e = pre.len
+            let mut e = pre.length
             while l[e] != 34 {
                 e += 1
             }
-            push(out, slice(l, pre.len, e))
+            push(out, slice(l, pre.length, e))
         }
     }
     return out
 }
 
-/** *Every `#[test]` file as one test binary, for the same reason as the suites. */
-/** *If it fails, `.failed` sends each file to run alone and name its own failure. */
+// Every `#[test]` file as one test binary, for the same reason as the suites.
+// If it fails, `.failed` sends each file to run alone and name its own failure.
 fn ig_suite_tests() {
     mark("suite tests")
     let log = suite_path("tests", ".log")
@@ -1470,12 +1470,12 @@ fn ig_suite_tests() {
 }
 
 fn suite_files_tests(source: &string) -> int {
-    return split_lines(sys.read_file(source)).len
+    return split_lines(sys.read_file(source)).length
 }
 
-/** *Lower and verify every fixture in the batch. This pass is separate from the */
-/** *build because the build lowers only what survives dead-code removal, while */
-/** *`--emit-ir` covers every function the fixtures and libraries declare. */
+// Lower and verify every fixture in the batch. This pass is separate from the
+// build because the build lowers only what survives dead-code removal, while
+// `--emit-ir` covers every function the fixtures and libraries declare.
 fn ig_suite_ir(class: &string) {
     mark("ir {{class}}")
     let source = tmpf("nob/suite_{{class}}_ir.loam")
@@ -1492,7 +1492,7 @@ fn ig_suite_ir(class: &string) {
     ok("ir lowering + verify ({{class}})")
 }
 
-/** *Print the run summary and return the exit code. */
+// Print the run summary and return the exit code.
 fn report(t0: int, failed: int) -> int {
     let secs = now_s() - t0
     fmt.println("")
@@ -1501,7 +1501,7 @@ fn report(t0: int, failed: int) -> int {
     }
     if failed != 0 {
         fmt.println("{{N_PASS}} passed, {{N_FAIL}} failed in {{secs}}s — failed:")
-        for i in 0..FAILURES.len {
+        for i in 0..FAILURES.length {
             fmt.println("  FAIL {{FAILURES[i]}}")
         }
         return 1
@@ -1547,34 +1547,34 @@ fn skip(msg: &string) {
     fmt.println("skip {{msg}}")
 }
 
-/** *Prints a failure's detail. Callers pass either a log file (one absolute */
-/** *line naming a file that exists) or the captured output itself. */
+// Prints a failure's detail. Callers pass either a log file (one absolute
+// line naming a file that exists) or the captured output itself.
 fn catlog(log_or_text: &string) {
-    if log_or_text.len == 0 {
+    if log_or_text.length == 0 {
         return
     }
     let is_log_file = starts_with(log_or_text, "/") && !contains_str(log_or_text, "\n") && sys.exists(log_or_text) == 1
     let text = if is_log_file { sys.read_file(log_or_text) } else { "{{log_or_text}}" }
-    if text.len > 0 {
+    if text.length > 0 {
         fmt.write(text)
-        if text[text.len - 1] != '\n' {
+        if text[text.length - 1] != '\n' {
             fmt.write("\n")
         }
     }
 }
 
-/** *A scratch path under `tests/tmp`. */
+// A scratch path under `tests/tmp`.
 fn tmpf(name: &string) -> string {
     return "{{TMP}}/{{name}}"
 }
 
-/** *Run `cmd` from the repo root; true when it exits 0, headless like every test. */
+// Run `cmd` from the repo root; true when it exits 0, headless like every test.
 fn sh(cmd: &string) -> bool {
     sys.exec("cd {{shq(ROOT)}} && ZEUS_HEADLESS=1 MAYA_HEADLESS=1 {{cmd}}")
     return sys.exec_status() == 0
 }
 
-/** *Run `cmd` from the repo root; its exit code. */
+// Run `cmd` from the repo root; its exit code.
 fn rc(cmd: &string) -> int {
     sys.exec("cd {{shq(ROOT)}} && ZEUS_HEADLESS=1 MAYA_HEADLESS=1 {{cmd}}")
     return sys.exec_status()
@@ -1589,11 +1589,11 @@ fn is_exec(p: &string) -> bool {
     return sys.exec_status() == 0
 }
 
-/** *The fingerprinted wasm module a web build wrote (`<web>/_zeus/app.<hash>.wasm`), */
-/** *or `""` if there is none. */
+// The fingerprinted wasm module a web build wrote (`<web>/_zeus/app.<hash>.wasm`),
+// or `""` if there is none.
 fn app_wasm(web: &string) -> string {
     let names = sys.list_dir("{{web}}/_zeus")
-    for i in 0..names.len {
+    for i in 0..names.length {
         if starts_with(names[i], "app.") && ends_with(names[i], ".wasm") {
             return "{{web}}/_zeus/{{names[i]}}"
         }
@@ -1610,7 +1610,7 @@ fn file_has(p: &string, needle: &string) -> bool {
     return contains_str(sys.read_file(p), needle)
 }
 
-/** *`grep -qE` over `p`. */
+// `grep -qE` over `p`.
 fn file_matches(p: &string, re: &string) -> bool {
     sys.exec("grep -qE {{shq(re)}} {{shq(p)}} 2>/dev/null")
     return sys.exec_status() == 0
@@ -1637,8 +1637,8 @@ fn diff_log(a: &string, b: &string, log: &string) -> bool {
     return sys.exec_status() == 0
 }
 
-/** *`git diff --exit-code -- p`: git itself is the expectation. The output (the */
-/** *diff, or nothing) goes to `log` for the failure branch to print. */
+// `git diff --exit-code -- p`: git itself is the expectation. The output (the
+// diff, or nothing) goes to `log` for the failure branch to print.
 fn git_clean(p: &string, log: &string) -> bool {
     sys.exec("cd {{shq(ROOT)}} && git --no-optional-locks diff --exit-code -- {{shq(p)}} >{{shq(log)}} 2>&1")
     return sys.exec_status() == 0
@@ -1648,8 +1648,8 @@ fn write_text(p: &string, body: &string) -> bool {
     return sys.write_file(p, body) == 0
 }
 
-/** *Leave `p` untouched when it already holds `body`, so a later compile can see */
-/** *that this input did not change. */
+// Leave `p` untouched when it already holds `body`, so a later compile can see
+// that this input did not change.
 fn write_if_changed(p: &string, body: &string) {
     if sys.read_file(p) != body {
         sys.write_file(p, body)
@@ -1668,8 +1668,8 @@ fn rmrf(p: &string) -> bool {
     return sys.remove_path(p) == 0
 }
 
-/** *Remove a scratch tree, retrying: a leftover `zeli serve` can still be writing */
-/** *into it, which makes `rm -rf` fail with "Directory not empty". */
+// Remove a scratch tree, retrying: a leftover `zeli serve` can still be writing
+// into it, which makes `rm -rf` fail with "Directory not empty".
 fn reset_dir(p: &string) -> bool {
     let mut n = 0
     while n < 6 {
@@ -1712,7 +1712,7 @@ fn kill_pid(pid: int) {
     sys.exec("kill {{pid}} 2>/dev/null")
 }
 
-/** *The pid after `needle` in `log`, first or last line that has one. */
+// The pid after `needle` in `log`, first or last line that has one.
 fn picked_pid(log: &string, needle: &string, tail: bool) -> int {
     let mut sel = "head -1"
     if tail {
@@ -1722,10 +1722,10 @@ fn picked_pid(log: &string, needle: &string, tail: bool) -> int {
     return int_of(trim(o))
 }
 
-/** *Start `cmd` (absolute paths) as an orphaned background process; its pid. */
-/** *The whole group's own stdout is `/dev/null`, so no child can inherit — and */
-/** *hold open — the pipe `sys.exec` reads: otherwise this call would not return */
-/** *until the server exited, which is the whole stanza. */
+// Start `cmd` (absolute paths) as an orphaned background process; its pid.
+// The whole group's own stdout is `/dev/null`, so no child can inherit — and
+// hold open — the pipe `sys.exec` reads: otherwise this call would not return
+// until the server exited, which is the whole stanza.
 fn spawn(cmd: &string) -> int {
     let pf = tmpf("spawn.pid")
     rmrf(pf)
@@ -2183,8 +2183,8 @@ fn ig_wasm_smoke() {
     }
 }
 
-/** *A core-only program (`zeuscore`, no `zeus` import) builds for the web and */
-/** *paints one frame: the card fill and both labels reach the frame buffer. */
+// A core-only program (`zeuscore`, no `zeus` import) builds for the web and
+// paints one frame: the card fill and both labels reach the frame buffer.
 fn ig_zcore_web() {
     mark("zcore web")
     let cache = tmpf("shard_zcore_web")
@@ -2215,10 +2215,10 @@ fn ig_wasm_trap() {
     }
 }
 
-/** *T4+S9: two workers share one port; a trap in one is answered after its */
-/** *restart. The fixture binary serves; a Loam probe beside it dials: ping, */
-/** *then /die (which traps one worker), then ping again. Skipped where the */
-/** *port does not bind. */
+// T4+S9: two workers share one port; a trap in one is answered after its
+// restart. The fixture binary serves; a Loam probe beside it dials: ping,
+// then /die (which traps one worker), then ping again. Skipped where the
+// port does not bind.
 fn ig_http_workers() {
     mark("http workers")
     let bin = tmpf("http_workers")
@@ -2275,8 +2275,8 @@ fn ig_server_split() {
     ok("server split (body excluded)")
 }
 
-/** *`#[c]` on a client build: a reachable binding is refused, and one only a */
-/** *`#[server]` body calls leaves no C behind, not even from a closure. */
+// `#[c]` on a client build: a reachable binding is refused, and one only a
+// `#[server]` body calls leaves no C behind, not even from a closure.
 fn ig_c_client() {
     mark("c client")
     let dir = "packages/loam/tests/c_client"
@@ -2310,11 +2310,11 @@ fn ig_lsp() {
     mark("lsp smoke")
     let o = sys.exec("cd {{shq(ROOT)}} && python3 packages/loam/tests/lsp_smoke.py 2>&1")
     let good = sys.exec_status() == 0
-    if o.len > 0 {
+    if o.length > 0 {
         fmt.write(o)
     }
     if good {
-        N_PASS += lines_with(o, "ok   ").len
+        N_PASS += lines_with(o, "ok   ").length
     } else {
         fmt.println("FAIL loam-lsp")
         N_FAIL += 1
@@ -2322,10 +2322,10 @@ fn ig_lsp() {
     }
 }
 
-/** *`--cost` is the Phase 5 measurement, so it gets a check: a program whose */
-/** *bounds/overflow traps the compiler can prove redundant must report fewer of */
-/** *them (the elision is the language's whole point for speed). The numbers are */
-/** *compared, not a golden string, so a diagnostic reformat does not break it. */
+// `--cost` is the Phase 5 measurement, so it gets a check: a program whose
+// bounds/overflow traps the compiler can prove redundant must report fewer of
+// them (the elision is the language's whole point for speed). The numbers are
+// compared, not a golden string, so a diagnostic reformat does not break it.
 fn ig_stale_capture() {
     mark("stale capture")
     let src = "{{TESTS}}/compile_fail/stale_capture.loam"
@@ -2336,7 +2336,7 @@ fn ig_stale_capture() {
         return
     }
     let want = []string { "'name' is assigned after a closure captured it", "'xs' is assigned after", "'n' is assigned after", "'buf' is assigned after" }
-    for i in 0..want.len {
+    for i in 0..want.length {
         let w = &want[i]
         if !contains_str(o, w) {
             bad("stale capture (missing: {{w}})", o)
@@ -2369,7 +2369,7 @@ fn ig_cost() {
                 // The index is proven in range: the loop trap is elided. The
                 // body has no dynamic arithmetic, so the only overflow site is
                 // the literal sum, which folds — both counts land at 0.
-                cat("    for i in 0..xs.len { s = xs[i] }\n",
+                cat("    for i in 0..xs.length { s = xs[i] }\n",
                     cat("    let a = 1000 + 2000\n", "}\n")))))
     if !write_text(src, body) {
         bad("cost report (setup)", "")
@@ -2397,21 +2397,21 @@ fn ig_cost() {
     ok("cost report (bounds + overflow elision)")
 }
 
-/** *The first integer appearing after `label` in a `--cost` report, or -1 when */
-/** *the label is missing. Bytes are compared directly; digits are ASCII. */
+// The first integer appearing after `label` in a `--cost` report, or -1 when
+// the label is missing. Bytes are compared directly; digits are ASCII.
 fn cost_field(report: &string, label: &string) -> int {
     let mut i = 0
-    while i + label.len <= report.len {
+    while i + label.length <= report.length {
         if same_at(report, i, label) {
-            let mut k = i + label.len
-            while k < report.len && (report[k] < 48 || report[k] > 57) {
+            let mut k = i + label.length
+            while k < report.length && (report[k] < 48 || report[k] > 57) {
                 k = k + 1
             }
-            if k >= report.len {
+            if k >= report.length {
                 return -1
             }
             let mut v = 0
-            while k < report.len && report[k] >= 48 && report[k] <= 57 {
+            while k < report.length && report[k] >= 48 && report[k] <= 57 {
                 v = v * 10 + (report[k] - 48)
                 k = k + 1
             }
@@ -2422,10 +2422,10 @@ fn cost_field(report: &string, label: &string) -> int {
     return -1
 }
 
-/** *True when `s` has `needle` starting at byte `at`. */
+// True when `s` has `needle` starting at byte `at`.
 fn same_at(s: &string, at: int, needle: &string) -> bool {
     let mut i = 0
-    while i < needle.len {
+    while i < needle.length {
         if s[at + i] != needle[i] {
             return false
         }
@@ -2434,12 +2434,12 @@ fn same_at(s: &string, at: int, needle: &string) -> bool {
     return true
 }
 
-/** *Phase 6: one program, five surfaces. The counter and gallery each have a */
-/** *per-host entry (`macos` = native, shared by Linux + macOS; `ios`, */
-/** *`android`, `frontend` = wasm Canvas2D) that is a **thin stub**: it imports */
-/** *the shared `../ui.loam` and calls `ui.start()`, and holds no UI of its own. */
-/** *This check pins that shape, so a host cannot drift into a second copy of the */
-/** *UI — the whole point of "one UI change shows up on all five". */
+// Phase 6: one program, five surfaces. The counter and gallery each have a
+// per-host entry (`macos` = native, shared by Linux + macOS; `ios`,
+// `android`, `frontend` = wasm Canvas2D) that is a **thin stub**: it imports
+// the shared `../ui.loam` and calls `ui.start()`, and holds no UI of its own.
+// This check pins that shape, so a host cannot drift into a second copy of the
+// UI — the whole point of "one UI change shows up on all five".
 fn ig_one_surface() {
     mark("one surface")
     let mut apps = []string {}
@@ -2451,19 +2451,19 @@ fn ig_one_surface() {
     push(hosts, "ios")
     push(hosts, "android")
     let mut badish = ""
-    for a in 0..apps.len {
+    for a in 0..apps.length {
         let root = "{{ROOT}}/{{apps[a]}}"
         if sys.exists("{{root}}/ui.loam") == 0 {
             badish = "{{apps[a]}} has no shared ui.loam"
             break
         }
-        for h in 0..hosts.len {
+        for h in 0..hosts.length {
             let p = "{{root}}/{{hosts[h]}}/app.loam"
             if sys.exists(p) == 0 {
                 continue
             }
             let src = sys.read_file(p)
-            let lines = lines_with(src, "").len
+            let lines = lines_with(src, "").length
             if lines > 12 {
                 badish = "{{apps[a]}}/{{hosts[h]}}/app.loam is {{lines}} lines, not a stub"
                 break
@@ -2494,13 +2494,13 @@ fn ig_one_surface() {
     ok("one surface (thin host stubs share one ui.loam)")
 }
 
-/** *The component-model rule (`packages/zeus/docs/component-model.md` §6.1): */
-/** *app code never touches the arena. Elements own `ui_push` / `slot` / `raw_*` */
-/** * / `arena.*`; a component returns its tree. Comment lines are ignored. */
-/** *Phase 4 of the Zeus refactor: the core (the arena, the node tables, layout, */
-/** *input's hit tests, the paint walk and its frame) imports no extra, directly or */
-/** *through any file it imports, so deleting an extra's import removes its feature */
-/** *and nothing else. Every import is followed through `zeuscore`. */
+// The component-model rule (`packages/zeus/docs/component-model.md` §6.1):
+// app code never touches the arena. Elements own `ui_push` / `slot` / `raw_*`
+// / `arena.*`; a component returns its tree. Comment lines are ignored.
+// Phase 4 of the Zeus refactor: the core (the arena, the node tables, layout,
+// input's hit tests, the paint walk and its frame) imports no extra, directly or
+// through any file it imports, so deleting an extra's import removes its feature
+// and nothing else. Every import is followed through `zeuscore`.
 fn ig_core_extra_free() {
     mark("core extra free")
     let l = tmpf("core_extra_free.log")
@@ -2514,9 +2514,9 @@ fn ig_core_extra_free() {
     ok("core extra free (the core imports no extra, through any import chain)")
 }
 
-/** *The core's size, as Zeus-Goals counts it: the tree, layout, paint and pointer */
-/** *files and the state they share, at most 8,000 lines. The count is over the */
-/** *eleven files it names, so a file that grows past the decision fails here. */
+// The core's size, as Zeus-Goals counts it: the tree, layout, paint and pointer
+// files and the state they share, at most 8,000 lines. The count is over the
+// eleven files it names, so a file that grows past the decision fails here.
 fn ig_core_size() {
     mark("core size")
     let l = tmpf("core_size.log")
@@ -2570,7 +2570,7 @@ fn ig_arena_lint() {
     // the file's allow-list. Comment lines are skipped.
     let prog = tmpf("arena_lint.awk")
     sys.write_file(prog, "BEGIN { n = split(ALLOW, a, \" \"); for (k = 1; k <= n; k++) ok[a[k]] = 1 }\n/^fn / { match($0, /^fn [A-Za-z0-9_]+/); name = substr($0, 4, RLENGTH - 3) }\n$0 ~ RE && $0 !~ \"^[[:space:]]*(//|/[*])\" && !(name in ok) { print F \".loam:\" NR \": \" name \": \" $0 }\n")
-    for i in 0..files.len {
+    for i in 0..files.length {
         if !sh("awk -v RE={{shq(re)}} -v ALLOW={{shq(allow[i])}} -v F={{files[i]}} -f {{shq(prog)}} {{lib}}/{{files[i]}}.loam >> {{shq(ll)}} 2>&1") {
             bad("arena lint (awk failed on {{files[i]}}.loam)", ll)
             return
@@ -2583,18 +2583,18 @@ fn ig_arena_lint() {
     ok("arena lint (examples, www and library components use no ui_push / slot / arena / raw_*; components import no zeuscore)")
 }
 
-/** *The design-system rule (`packages/zeus-components/README.md`): a component's
- * chrome comes from the four scales in `spacing.loam` — space, type, radius,
- * stroke — and never from a raw number. This is the same shape as the arena
- * lint: a grep for the offending spelling, an allow-list for the styles that
- * are genuinely geometry rather than chrome, and a failure that names the line.
- *
- * What counts as drift: a literal on `gap` / `rowGap` / `columnGap`, any
- * padding side, any margin side, `radius` (and its per-corner keys), `font`, or
- * `borderWidth` / `borderTop` / … . A zero is allowed — `padding = 0`,
- * `gap = 0`, `radius = 0` are resets, and a reset is a statement, not a size.
- * A caller's own `style` prop (`radius = 4` in a doc comment) is fine: the grep
- * skips comment lines, the way the arena lint already does. */
+// The design-system rule (`packages/zeus-components/README.md`): a component's
+ // chrome comes from the four scales in `spacing.loam` — space, type, radius,
+ // stroke — and never from a raw number. This is the same shape as the arena
+ // lint: a grep for the offending spelling, an allow-list for the styles that
+ // are genuinely geometry rather than chrome, and a failure that names the line.
+ //
+ // What counts as drift: a literal on `gap` / `rowGap` / `columnGap`, any
+ // padding side, any margin side, `radius` (and its per-corner keys), `font`, or
+ // `borderWidth` / `borderTop` / … . A zero is allowed — `padding = 0`,
+ // `gap = 0`, `radius = 0` are resets, and a reset is a statement, not a size.
+ // A caller's own `style` prop (`radius = 4` in a doc comment) is fine: the grep
+ // skips comment lines, the way the arena lint already does.
 fn ig_design_lint() {
     mark("design lint")
     let lib = "packages/zeus-components/src"
@@ -2633,7 +2633,7 @@ fn ig_design_lint() {
         "MOTION_STATE", "MOTION_HOVER", "MOTION_ENTER", "MOTION_EXIT",
         "ENTER_SURFACE", "ENTER_SHEET", "ENTER_REVEAL", "SPIN_PERIOD",
     }
-    for i in 0..toks.len {
+    for i in 0..toks.length {
         let t = &toks[i]
         sh("grep -qE '(^|[^A-Za-z0-9_]){{t}}([^A-Za-z0-9_]|$)' {{lib}}/atoms.loam {{lib}}/molecules.loam {{lib}}/organisms.loam {{lib}}/spacing.loam || echo '{{t}} is declared but nothing reads it' >> {{shq(unread)}}")
     }
@@ -2644,12 +2644,12 @@ fn ig_design_lint() {
     ok("design lint (every chrome metric comes from the space / type / radius / stroke scales)")
 }
 
-/** *The public-surface freeze (`packages/zeus/docs/api-freeze.md`): every name */
-/** *the freeze lists must still exist. `zeus.x` / `zui.x` / `value.x` are */
-/** *top-level fns in the public zeus files, the component tiers, and */
-/** *`zeuscore/style.loam`; `Style.k` (and `Float` / `Border` / `Edges` / */
-/** *`Corners`) are struct fields there. Adding API never trips it; removing or */
-/** *renaming a listed name does, until the freeze is edited on purpose. */
+// The public-surface freeze (`packages/zeus/docs/api-freeze.md`): every name
+// the freeze lists must still exist. `zeus.x` / `zui.x` / `value.x` are
+// top-level fns in the public zeus files, the component tiers, and
+// `zeuscore/style.loam`; `Style.k` (and `Float` / `Border` / `Edges` /
+// `Corners`) are struct fields there. Adding API never trips it; removing or
+// renaming a listed name does, until the freeze is edited on purpose.
 fn ig_api_freeze() {
     mark("api freeze")
     let doc = "packages/zeus/docs/api-freeze.md"
@@ -2670,14 +2670,14 @@ fn ig_api_freeze() {
     ok("api freeze (every name in packages/zeus/docs/api-freeze.md still exists)")
 }
 
-/** *The host contract (`packages/zeus/hosts/common/zeus_host.h` and the */
-/** *`loam_abi.h` it includes) agrees with what codegen emits: a Zeus */
-/** *program's C with every fn kept (so every bodyless hook, entry point and */
-/** *host ABI export is defined) compiles with the header after it, so each */
-/** *prototype meets its definition and the layout asserts see codegen's */
-/** *types; and every definition in `zeus_host.c` has a prototype there. */
-/** *Generated C does not include the header, so on a native build nothing */
-/** *else would catch a type that drifted. */
+// The host contract (`packages/zeus/hosts/common/zeus_host.h` and the
+// `loam_abi.h` it includes) agrees with what codegen emits: a Zeus
+// program's C with every fn kept (so every bodyless hook, entry point and
+// host ABI export is defined) compiles with the header after it, so each
+// prototype meets its definition and the layout asserts see codegen's
+// types; and every definition in `zeus_host.c` has a prototype there.
+// Generated C does not include the header, so on a native build nothing
+// else would catch a type that drifted.
 fn ig_host_contract() {
     mark("host contract")
     let common = "packages/zeus/hosts/common"
@@ -2705,27 +2705,27 @@ fn fresh_cache_case(compiler: &string, work: &string, tag: &string) -> string {
     return sys.exec("rm -rf {{shq(work)}} && LOAM_HOME={{shq(ROOT)}} sh {{shq(script)}} {{shq(compiler)}} {{shq(work)}} {{shq(tag)}} 2>&1")
 }
 
-/** *The `.fresh` build cache: a repeated build is reused, and an edit to a */
-/** *module, a `#![c_source]`, the runtime, the flags, the environment, or the */
-/** *output rebuilds. `selfhost_seed` runs the same cases on stage 1. */
+// The `.fresh` build cache: a repeated build is reused, and an edit to a
+// module, a `#![c_source]`, the runtime, the flags, the environment, or the
+// output rebuilds. `selfhost_seed` runs the same cases on stage 1.
 fn ig_fresh_cache() {
     mark("fresh cache")
     let tmpl = tmpf("fresh_cache.XXXXXX")
     let d = trim(sys.exec("mkdir -p {{shq(TMP)}} && mktemp -d {{shq(tmpl)}}"))
-    if sys.exec_status() != 0 || d.len == 0 {
+    if sys.exec_status() != 0 || d.length == 0 {
         bad("fresh cache (mktemp)", d)
         return
     }
     let fails = trim(fresh_cache_case(LOAMC, "{{d}}/w", "s0"))
     sys.exec("rm -rf {{shq(d)}}")
-    if fails.len > 0 {
+    if fails.length > 0 {
         bad("fresh cache", fails)
         return
     }
     ok("fresh cache: reuse and every rebuild case")
 }
 
-/** *A release binary is hardened (docs/security.md, S5), the C it links too. */
+// A release binary is hardened (docs/security.md, S5), the C it links too.
 fn ig_hardened() {
     mark("hardened release")
     let bin = tmpf("hardened")
@@ -2743,7 +2743,7 @@ fn ig_hardened() {
     } else {
         []string { "__stack_chk_fail", "__strcpy_chk", "DYN", "GNU_RELRO" }
     }
-    for i in 0..want.len {
+    for i in 0..want.length {
         if !file_has(log, want[i]) {
             bad("hardened release (no {{want[i]}})", log)
             return
@@ -2758,18 +2758,18 @@ fn ig_hardened() {
     ok("hardened release (stack protector, fortify, PIE, and full RELRO where the linker has it)")
 }
 
-/** *Where the stage-0 seed lives: the Loam compiler's generated C, committed */
-/** *so a checkout builds `loamc` with only a C compiler (Windows does; see */
-/** *nob.sh). It must be the C the current compiler emits for itself, byte */
-/** *for byte: a commit that changes the compiler runs `nob seed` too, and */
-/** *`selfhost_seed` fails when it did not. */
+// Where the stage-0 seed lives: the Loam compiler's generated C, committed
+// so a checkout builds `loamc` with only a C compiler (Windows does; see
+// nob.sh). It must be the C the current compiler emits for itself, byte
+// for byte: a commit that changes the compiler runs `nob seed` too, and
+// `selfhost_seed` fails when it did not.
 fn seed_path() -> string {
     return "{{ROOT}}/bootstrap/loamc.c"
 }
 
-/** *`nob seed`: `bin/loamc` (the current compiler, which nob.sh just built) */
-/** *writes its own C to bootstrap/loamc.c. From the root with a relative path, */
-/** *so its `#line`s are repo-relative. */
+// `nob seed`: `bin/loamc` (the current compiler, which nob.sh just built)
+// writes its own C to bootstrap/loamc.c. From the root with a relative path,
+// so its `#line`s are repo-relative.
 fn seed() -> int {
     sys.mkdir("{{ROOT}}/bootstrap")
     let before = sys.read_file(seed_path())
@@ -2781,17 +2781,17 @@ fn seed() -> int {
     }
     let after = sys.read_file(seed_path())
     let what = if before == after { "unchanged" } else { "updated" }
-    fmt.println("nob: bootstrap/loamc.c {{what}} ({{after.len}} bytes)")
+    fmt.println("nob: bootstrap/loamc.c {{what}} ({{after.length}} bytes)")
     return 0
 }
 
-/** *The committed seed still bootstraps, and the compiler is a fixed point: */
-/** *`cc` builds the seed, it builds the current compiler (stage 1), stage 1 */
-/** *builds itself (stage 2), and the C the seed, stage 1 and stage 2 each */
-/** *emit for the compiler is the same bytes, so stage 2 is stage 1. The */
-/** *`.fresh` cache cases hold on stage 1 too (`fresh_cache` runs them on */
-/** *`bin/loamc`). And the committed seed is that same C: a seed that lags */
-/** *the sources fails, with the first lines that differ. */
+// The committed seed still bootstraps, and the compiler is a fixed point:
+// `cc` builds the seed, it builds the current compiler (stage 1), stage 1
+// builds itself (stage 2), and the C the seed, stage 1 and stage 2 each
+// emit for the compiler is the same bytes, so stage 2 is stage 1. The
+// `.fresh` cache cases hold on stage 1 too (`fresh_cache` runs them on
+// `bin/loamc`). And the committed seed is that same C: a seed that lags
+// the sources fails, with the first lines that differ.
 fn ig_selfhost_seed() {
     mark("selfhost seed")
     if sys.exists(seed_path()) == 0 {
@@ -2800,7 +2800,7 @@ fn ig_selfhost_seed() {
     }
     let tmpl = tmpf("selfhost_seed.XXXXXX")
     let d = trim(sys.exec("mkdir -p {{shq(TMP)}} && mktemp -d {{shq(tmpl)}}"))
-    if sys.exec_status() != 0 || d.len == 0 {
+    if sys.exec_status() != 0 || d.length == 0 {
         bad("selfhost seed (mktemp)", d)
         return
     }
@@ -2826,7 +2826,7 @@ fn ig_selfhost_seed() {
     let stage2_log = sys.exec("{{home}} {{shq(stage1)}} --emit-c {{compiler}} -o {{shq(d)}}/s1.c 2>&1 && {{shq(stage1)}} {{compiler}} -o {{shq(stage2)}} 2>&1 && {{shq(stage2)}} --emit-c {{compiler}} -o {{shq(d)}}/s2.c 2>&1")
     let stages_ran = sys.exec_status() == 0
     let stage1_c = sys.read_file("{{d}}/s1.c")
-    let fixed = stages_ran && stage1_c.len > 0 && sys.read_file("{{d}}/seed.c") == stage1_c && sys.read_file("{{d}}/s2.c") == stage1_c
+    let fixed = stages_ran && stage1_c.length > 0 && sys.read_file("{{d}}/seed.c") == stage1_c && sys.read_file("{{d}}/s2.c") == stage1_c
     let current = sys.read_file(seed_path()) == stage1_c
     let seed_diff = if current { "" } else { sys.exec("cd {{shq(ROOT)}} && diff bootstrap/loamc.c {{shq(d)}}/s1.c 2>&1 | head -20") }
     let fresh_failures = trim(fresh_cache_case(stage1, "{{d}}/fresh", "s1"))
@@ -2835,7 +2835,7 @@ fn ig_selfhost_seed() {
         bad("selfhost seed (the seed, stage 1 and stage 2 do not emit the same C for the compiler: no fixed point)", stage2_log)
         return
     }
-    if fresh_failures.len > 0 {
+    if fresh_failures.length > 0 {
         bad("selfhost seed (.fresh cache on stage 1)", fresh_failures)
         return
     }
@@ -2843,12 +2843,12 @@ fn ig_selfhost_seed() {
         bad("selfhost seed (bootstrap/loamc.c lags the sources: run ./nob.sh seed and commit it)", seed_diff)
         return
     }
-    ok("selfhost seed: bootstrap/loamc.c builds the compiler and is current, seed = stage 1 = stage 2 ({{stage1_c.len}} bytes of C), .fresh cache holds")
+    ok("selfhost seed: bootstrap/loamc.c builds the compiler and is current, seed = stage 1 = stage 2 ({{stage1_c.length}} bytes of C), .fresh cache holds")
 }
 
-/** *The loader's package rules: `loamc check` on every entry file under */
-/** *tests/loader (see its README) prints and exits as `expected.txt` records, */
-/** *diagnostics included. `NOB_UPDATE_EXPECTED=1` rewrites the record. */
+// The loader's package rules: `loamc check` on every entry file under
+// tests/loader (see its README) prints and exits as `expected.txt` records,
+// diagnostics included. `NOB_UPDATE_EXPECTED=1` rewrites the record.
 fn ig_loader_cases() {
     mark("loader cases")
     let expected = "{{TESTS}}/loader/expected.txt"
@@ -2868,14 +2868,14 @@ fn ig_loader_cases() {
     ok("loader cases ({{count}} entry files: packages, locks, workspaces, cycles)")
 }
 
-/** *`--target android` writes the whole Gradle project (it needs no SDK for */
-/** *that): the program as `app.c`, the Java host, the manifest and the */
-/** *Gradle and CMake files. */
+// `--target android` writes the whole Gradle project (it needs no SDK for
+// that): the program as `app.c`, the Java host, the manifest and the
+// Gradle and CMake files.
 fn ig_android_project() {
     mark("android project")
     let tmpl = tmpf("android_project.XXXXXX")
     let d = trim(sys.exec("mkdir -p {{shq(TMP)}} && mktemp -d {{shq(tmpl)}}"))
-    if sys.exec_status() != 0 || d.len == 0 {
+    if sys.exec_status() != 0 || d.length == 0 {
         bad("android project (mktemp)", d)
         return
     }
@@ -2888,7 +2888,7 @@ fn ig_android_project() {
         "app/src/main/res/xml/network_security_config.xml", "build.gradle", "gradle.properties", "settings.gradle",
     }
     let mut missing = ""
-    for i in 0..files.len {
+    for i in 0..files.length {
         if !is_nonempty("{{project}}/{{files[i]}}") {
             missing = cat(missing, " {{files[i]}}")
         }
@@ -2896,21 +2896,21 @@ fn ig_android_project() {
     let has_entry = file_has("{{project}}/app/src/main/cpp/app.c", "zeus_carousel")
     let has_tls = file_has("{{project}}/app/src/main/java/com/loam/zeus/LoamTls.java", "SSLEngine")
     sys.exec("rm -rf {{shq(d)}}")
-    if missing.len > 0 || !has_entry || !has_tls {
+    if missing.length > 0 || !has_entry || !has_tls {
         bad("android project (missing or empty:{{missing}})", log)
         return
     }
-    ok("android project ({{files.len}} files, the program as app.c)")
+    ok("android project ({{files.length}} files, the program as app.c)")
 }
 
-/** *Ownership in generated code: the `box_and_init_ownership`, */
-/** *`moves_of_parts` and `string_borrow` fixtures built with ASan must print their expected */
-/** *output with no report (leak checking on too, on Linux), and on macOS a */
-/** *plain build must show 0 leaks under `leaks --atExit`. */
+// Ownership in generated code: the `box_and_init_ownership`,
+// `moves_of_parts` and `string_borrow` fixtures built with ASan must print their expected
+// output with no report (leak checking on too, on Linux), and on macOS a
+// plain build must show 0 leaks under `leaks --atExit`.
 fn ig_ownership_asan() {
     mark("ownership asan")
     let names = []string { "box_and_init_ownership", "moves_of_parts", "string_borrow", "string_global_moves", "c_string_moves", "array_owning_elements" }
-    for i in 0..names.len {
+    for i in 0..names.length {
         if !ownership_asan_case(names[i]) {
             return
         }
@@ -2918,7 +2918,7 @@ fn ig_ownership_asan() {
     ok("ownership asan (Box contents, module-let temporaries, parts that move, borrowed and moved strings, strings into C, arrays that own: ASan clean, no leaks)")
 }
 
-/** *One fixture of the stanza: its output, no ASan report, no leak. */
+// One fixture of the stanza: its output, no ASan report, no leak.
 fn ownership_asan_case(name: &string) -> bool {
     let src = "{{TESTS}}/compile_pass/{{name}}.loam"
     let want = "{{TESTS}}/compile_pass/{{name}}.expected"
@@ -2944,12 +2944,12 @@ fn ownership_asan_case(name: &string) -> bool {
     return true
 }
 
-/** *The thread runtime under ThreadSanitizer (threads.md T1): the thread */
-/** *fixtures and a stress program, built with `-fsanitize=thread` (the */
-/** *runtime's channel, mutex and refcount C is in the program's own C, so it */
-/** *is instrumented), all at once, each run once. Any report, a failed run, */
-/** *or `thread_stress` printing other than its golden fails. A host whose */
-/** *compiler or kernel cannot run TSan at all skips rather than fails. */
+// The thread runtime under ThreadSanitizer (threads.md T1): the thread
+// fixtures and a stress program, built with `-fsanitize=thread` (the
+// runtime's channel, mutex and refcount C is in the program's own C, so it
+// is instrumented), all at once, each run once. Any report, a failed run,
+// or `thread_stress` printing other than its golden fails. A host whose
+// compiler or kernel cannot run TSan at all skips rather than fails.
 fn ig_thread_tsan() {
     mark("thread tsan")
     let probe_c = tmpf("tsan_probe.c")
@@ -2964,13 +2964,13 @@ fn ig_thread_tsan() {
     // One shell line per fixture, all in the background: build, run, keep
     // stdout, stderr and the exit code apart.
     let mut script = "cd {{shq(ROOT)}}; "
-    for i in 0..names.len {
+    for i in 0..names.length {
         let src = "{{TESTS}}/compile_pass/{{names[i]}}.loam"
         let bin = tmpf("tsan_{{names[i]}}")
         script = cat(script, "( LOAM_LINK_EXTRA='-O1 -g -fsanitize=thread' {{shq(LOAMC)}} {{shq(src)}} -o {{shq(bin)}} > {{shq(bin)}}.log 2>&1 && TSAN_OPTIONS='halt_on_error=1 exitcode=66' {{shq(bin)}} > {{shq(bin)}}.out 2> {{shq(bin)}}.err; echo $? > {{shq(bin)}}.rc ) & ")
     }
     sh(cat(script, "wait"))
-    for i in 0..names.len {
+    for i in 0..names.length {
         let bin = tmpf("tsan_{{names[i]}}")
         let err = sys.read_file("{{bin}}.err")
         if contains_str(err, "unexpected memory mapping") {
@@ -2979,7 +2979,7 @@ fn ig_thread_tsan() {
         }
         let rc = trim(sys.read_file("{{bin}}.rc"))
         if rc != "0" || contains_str(err, "ThreadSanitizer") {
-            bad("thread tsan: {{names[i]}} (exit {{rc}})", if err.len > 0 { err } else { sys.read_file("{{bin}}.log") })
+            bad("thread tsan: {{names[i]}} (exit {{rc}})", if err.length > 0 { err } else { sys.read_file("{{bin}}.log") })
             return
         }
     }
@@ -2989,24 +2989,24 @@ fn ig_thread_tsan() {
         bad("thread tsan (thread_stress output differs from its golden)", diff_path)
         return
     }
-    ok("thread tsan ({{names.len}} thread programs under ThreadSanitizer, no reports)")
+    ok("thread tsan ({{names.length}} thread programs under ThreadSanitizer, no reports)")
 }
 
-/** *An NDK `aarch64-linux-android` clang, or `""` when none is installed. */
-/** *zig has no bionic headers, so `c_layouts` uses this for the Android branch. */
+// An NDK `aarch64-linux-android` clang, or `""` when none is installed.
+// zig has no bionic headers, so `c_layouts` uses this for the Android branch.
 fn ndk_android_clang() -> string {
     let script = "found=; for r in ${ANDROID_NDK_HOME:-} ${ANDROID_HOME:-}/ndk ${ANDROID_SDK_ROOT:-}/ndk ${HOME:-}/Library/Android/sdk/ndk ${HOME:-}/Android/Sdk/ndk /opt/homebrew/share/android-commandlinetools/ndk /usr/local/share/android-commandlinetools/ndk; do [ -d \"$r\" ] || continue; for c in \"$r\"/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android*-clang \"$r\"/*/toolchains/llvm/prebuilt/*/bin/aarch64-linux-android*-clang; do [ -x \"$c\" ] || continue; found=$c; done; done; printf %s \"$found\""
     return trim(sys.exec(script))
 }
 
-/** *The C layouts and constants Loam bindings transcribe by hand, checked */
-/** *against the real headers: a probe of `_Static_assert`s on `sizeof`, */
-/** *`offsetof` and the constants, compiled (not linked) for this machine and, */
-/** *with zig, for x86_64 glibc and aarch64 musl Linux and x86_64 Windows. */
-/** *When an NDK clang is installed it is compiled once more for aarch64 */
-/** *Android (zig ships no bionic headers). A field transcribed wrong fails */
-/** *here instead of corrupting memory (docs/runtime-in-loam.md §4). */
-/** *The probe is generated, so no C file lives in the tree for it. */
+// The C layouts and constants Loam bindings transcribe by hand, checked
+// against the real headers: a probe of `_Static_assert`s on `sizeof`,
+// `offsetof` and the constants, compiled (not linked) for this machine and,
+// with zig, for x86_64 glibc and aarch64 musl Linux and x86_64 Windows.
+// When an NDK clang is installed it is compiled once more for aarch64
+// Android (zig ships no bionic headers). A field transcribed wrong fails
+// here instead of corrupting memory (docs/runtime-in-loam.md §4).
+// The probe is generated, so no C file lives in the tree for it.
 fn ig_c_layouts() {
     mark("c layouts")
     let probe_c = tmpf("c_layouts.c")
@@ -3127,9 +3127,9 @@ fn ig_c_layouts() {
         push(targets, "x86_64-windows-gnu")
     }
     let mut names = "native"
-    for i in 0..targets.len {
-        let compiler = if targets[i].len == 0 { "cc" } else { "zig cc -target {{targets[i]}}" }
-        let target = if targets[i].len == 0 { "native" } else { "{{targets[i]}}" }
+    for i in 0..targets.length {
+        let compiler = if targets[i].length == 0 { "cc" } else { "zig cc -target {{targets[i]}}" }
+        let target = if targets[i].length == 0 { "native" } else { "{{targets[i]}}" }
         // zig cannot `-fsyntax-only`, so each target compiles one object and
         // deletes it.
         let obj = tmpf("c_layouts.{{target}}.o")
@@ -3145,7 +3145,7 @@ fn ig_c_layouts() {
         }
     }
     let ndk = ndk_android_clang()
-    if ndk.len > 0 {
+    if ndk.length > 0 {
         let obj = tmpf("c_layouts.android.o")
         let out = sys.exec("{{shq(ndk)}} -c -std=gnu11 {{shq(probe_c)}} -o {{shq(obj)}} 2>&1")
         let status = sys.exec_status()
@@ -3156,23 +3156,23 @@ fn ig_c_layouts() {
         }
         names = "{{names}}, android-ndk"
     }
-    let with_raylib = if raylib.len > 0 { ", raylib" } else { "" }
-    let with_openssl = if openssl.len > 0 || sys.exists("/usr/include/openssl/ssl.h") == 1 { ", OpenSSL" } else { "" }
+    let with_raylib = if raylib.length > 0 { ", raylib" } else { "" }
+    let with_openssl = if openssl.length > 0 || sys.exists("/usr/include/openssl/ssl.h") == 1 { ", OpenSSL" } else { "" }
     ok("c layouts (timespec, sockaddr_in, pollfd, addrinfo, SecureTransport{{with_openssl}}, kevent, task_vm_info, inotify_event, rusage, Winsock, SChannel{{with_raylib}}: {{names}})")
 }
 
-/** *`(void *)&sym, ` for each `#[c("sym", "link -lssl ...")]` or */
-/** *`-lcrypto` binding in `std:net`. */
+// `(void *)&sym, ` for each `#[c("sym", "link -lssl ...")]` or
+// `-lcrypto` binding in `std:net`.
 fn openssl_binding_syms() -> string {
     let lines = split_lines(sys.read_file("packages/loam/std/net.loam"))
     let mut out = ""
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let line = &lines[i]
         if !starts_with(line, "#[c(\"") || !(contains_str(line, "\"link -lssl") || contains_str(line, "\"link -lcrypto")) {
             continue
         }
         let mut end = 5
-        while end < line.len && line[end] != '"' {
+        while end < line.length && line[end] != '"' {
             end += 1
         }
         out = cat(out, "(void *)&{{slice(line, 5, end)}}, ")
@@ -3180,10 +3180,10 @@ fn openssl_binding_syms() -> string {
     return out
 }
 
-/** *Floats: `std:floattext` gives the host libc's `%.<p>g` and `strtod` */
-/** *answers (float_diff.c writes them, float_check.loam checks them), and a */
-/** *program printing and parsing floats writes the same bytes as a wasm */
-/** *module as it does natively. */
+// Floats: `std:floattext` gives the host libc's `%.<p>g` and `strtod`
+// answers (float_diff.c writes them, float_check.loam checks them), and a
+// program printing and parsing floats writes the same bytes as a wasm
+// module as it does natively.
 fn ig_wasm_float() {
     mark("wasm float")
     let dir = "{{ROOT}}/packages/loam/tests/wasm_smoke"
@@ -3222,7 +3222,7 @@ fn ig_wasm_float() {
     ok("wasm float (std:floattext is libc's %g / strtod: {{trim(o)}}; wasm prints what native prints)")
 }
 
-/** *Package resolution, selective imports, and a reproducible vendor tree. */
+// Package resolution, selective imports, and a reproducible vendor tree.
 fn ig_modules() {
     mark("modules")
     let tests = "{{ROOT}}/packages/loam/tests"
@@ -3280,7 +3280,7 @@ fn ig_modules() {
         bad("modules (selective import kept the bulky fn)", sel)
         return
     }
-    if full.len <= sel.len {
+    if full.length <= sel.length {
         bad("modules (selective C was not smaller)", "")
         return
     }
@@ -3317,7 +3317,7 @@ fn ig_modules() {
     ok("modules (std:, packages, tree-shake, lock reproducibility)")
 }
 
-/** *`nob integration <name>` runs exactly one stanza; unknown names are refused. */
+// `nob integration <name>` runs exactly one stanza; unknown names are refused.
 fn stanza_dispatch(name: &string) -> bool {
     if name == "routes_app" {
         ig_routes_table()
@@ -3416,8 +3416,8 @@ fn stanza_dispatch(name: &string) -> bool {
     return true
 }
 
-/** *The stanzas `nob integration` runs. A stanza is the unit of parallelism: each owns a scratch tree of its own, */
-/** *so no two can collide. */
+// The stanzas `nob integration` runs. A stanza is the unit of parallelism: each owns a scratch tree of its own,
+// so no two can collide.
 fn stanza_names() -> []string {
     let mut v = []string {}
     push(v, "routes_app")
@@ -3460,12 +3460,12 @@ fn stanza_names() -> []string {
     return v
 }
 
-/** *Run the stanzas as `bin/nob integration <name>` children, bounded by `JOBS`. */
-/** *A stanza still running after `limit_s` seconds is killed (a hang guard). */
-/** *Each child is a fresh process with its own Loam state, so the same pool the */
-/** *fixtures use works here — and control flow stays in Loam, not in a script. */
+// Run the stanzas as `bin/nob integration <name>` children, bounded by `JOBS`.
+// A stanza still running after `limit_s` seconds is killed (a hang guard).
+// Each child is a fresh process with its own Loam state, so the same pool the
+// fixtures use works here — and control flow stays in Loam, not in a script.
 fn pool_stanzas(names: []string, limit_s: int) -> int {
-    let n = names.len
+    let n = names.length
     if n == 0 {
         return 0
     }
@@ -3498,15 +3498,15 @@ fn pool_stanzas(names: []string, limit_s: int) -> int {
         let st = trim(sys.read_file("{{res}}/{{id}}.status"))
         let log = sys.read_file("{{res}}/{{id}}.log")
         let oks = lines_with(log, "ok   ")
-        N_PASS += oks.len
+        N_PASS += oks.length
         let fls = lines_with(log, "FAIL ")
-        for k in 0..fls.len {
+        for k in 0..fls.length {
             N_FAIL += 1
-            push(FAILURES, slice(fls[k], 5, fls[k].len))
+            push(FAILURES, slice(fls[k], 5, fls[k].length))
         }
         if st != "0" {
             failed += 1
-            if fls.len == 0 {
+            if fls.length == 0 {
                 N_FAIL += 1
                 push(FAILURES, "integration {{names[i]}} (exit {{st}})")
             }
@@ -3515,38 +3515,38 @@ fn pool_stanzas(names: []string, limit_s: int) -> int {
     return failed
 }
 
-/** *The host checks `test` does run: they need neither `bin/zeli` nor a scratch */
-/** *app. The wasm module's entry points, the server/client split, and the */
-/** *language server all sit next to the compiler. */
+// The host checks `test` does run: they need neither `bin/zeli` nor a scratch
+// app. The wasm module's entry points, the server/client split, and the
+// language server all sit next to the compiler.
 fn host_stanzas() -> []string {
     return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "core_extra_free", "core_size", "zcore_web", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
 }
 
-/** *How long one stanza may run before its pool kills it. `selfhost_seed` */
-/** *builds the compiler three times (about 20 s on 8 Mac cores, longer on */
-/** *CI's 4-core runner). */
+// How long one stanza may run before its pool kills it. `selfhost_seed`
+// builds the compiler three times (about 20 s on 8 Mac cores, longer on
+// CI's 4-core runner).
 const INTEGRATION_LIMIT_S: int = 300
 const SELFHOST_LIMIT_S: int = 1200
 
-/** *The committed seed and the fixed point. A full compiler bootstrap, so */
-/** *`test` leaves it out: `nob selfhost` runs it, and CI on its own runner */
-/** *(selfhost.yml). */
+// The committed seed and the fixed point. A full compiler bootstrap, so
+// `test` leaves it out: `nob selfhost` runs it, and CI on its own runner
+// (selfhost.yml).
 fn selfhost_stanzas() -> []string {
     return []string { "selfhost_seed" }
 }
 
-/** *One after another, for an `--isolated` run; a batched run pools them. */
+// One after another, for an `--isolated` run; a batched run pools them.
 fn host_checks() -> int {
     let before = N_FAIL
     let names = host_stanzas()
-    for i in 0..names.len {
+    for i in 0..names.length {
         stanza_dispatch(names[i])
     }
     return N_FAIL - before
 }
 
-/** *`nob integration` and `nob selfhost`: these stanzas alone, after a build. */
-/** *Same reporting as `test`, without the fixture pools. */
+// `nob integration` and `nob selfhost`: these stanzas alone, after a build.
+// Same reporting as `test`, without the fixture pools.
 fn run_stanzas_only(names: []string, limit_s: int) -> int {
     sys.mkdir(TMP)
     sys.mkdir(NOB)
@@ -3567,7 +3567,7 @@ fn run_stanzas_only(names: []string, limit_s: int) -> int {
     fmt.println("")
     if failed != 0 {
         fmt.println("{{N_PASS}} passed, {{N_FAIL}} failed in {{secs}}s — failed:")
-        for i in 0..FAILURES.len {
+        for i in 0..FAILURES.length {
             fmt.println("  FAIL {{FAILURES[i]}}")
         }
         return 1
@@ -3584,8 +3584,8 @@ fn bench() -> int {
     return sys.exec_status()
 }
 
-/** *The grammar is a second, hand-maintained parser and nothing in `nob test` */
-/** *reads it, so it rots silently while Loam moves on: `grammar` gates on this. */
+// The grammar is a second, hand-maintained parser and nothing in `nob test`
+// reads it, so it rots silently while Loam moves on: `grammar` gates on this.
 fn grammar_check() -> int {
     return rc("bash packages/tooling/tree-sitter-loam/check.sh")
 }
@@ -3600,13 +3600,13 @@ fn grammar() -> int {
     return rc("sh packages/tooling/tree-sitter-loam/zed-grammar.sh 1>&2")
 }
 
-/** *`nob clean`: remove what builds and tests generate, everywhere in the */
-/** *repo, and keep `bin/` (the tools a checkout runs). Goes: every `build/`, */
-/** *`.zeus/` and `*.dSYM` dir, every `*.o`, the test scratch, the runtime's */
-/** *object cache, `out/cross` (zig's cache too) and the Zed extension's */
-/** *cargo `target/`. Each path goes through `git clean`, so a tracked file */
-/** *(a few fixtures keep a binary under `build/`) is never touched. Kept: */
-/** *`node_modules`, `out/zed-grammar` (Zed's grammar repo), local data. */
+// `nob clean`: remove what builds and tests generate, everywhere in the
+// repo, and keep `bin/` (the tools a checkout runs). Goes: every `build/`,
+// `.zeus/` and `*.dSYM` dir, every `*.o`, the test scratch, the runtime's
+// object cache, `out/cross` (zig's cache too) and the Zed extension's
+// cargo `target/`. Each path goes through `git clean`, so a tracked file
+// (a few fixtures keep a binary under `build/`) is never touched. Kept:
+// `node_modules`, `out/zed-grammar` (Zed's grammar repo), local data.
 // --- trusted: lines of C nothing checks (docs/runtime-in-loam.md, R0) -------
 //
 // Every tracked .c / .h / .m file, by group. The runtime group has a budget:
@@ -3615,10 +3615,10 @@ fn grammar() -> int {
 // stays, so C that comes back under `packages/loam/runtime/` fails the check;
 // the C core codegen writes is counted as emitted C instead.
 
-/** *Lines allowed under `packages/loam/runtime/`: none since R6.6e. */
+// Lines allowed under `packages/loam/runtime/`: none since R6.6e.
 let RUNTIME_LINE_BUDGET: int = 0
 
-/** *The group a tracked C file belongs to, or `""` for C that is not shipped. */
+// The group a tracked C file belongs to, or `""` for C that is not shipped.
 fn trusted_group(path: &string) -> string {
     if starts_with(path, "packages/loam/tests/") {
         return ""
@@ -3643,10 +3643,10 @@ fn trusted_group(path: &string) -> string {
     return ""
 }
 
-/** *Newlines in `body`, as `wc -l` counts them. */
+// Newlines in `body`, as `wc -l` counts them.
 fn newline_count(body: &string) -> int {
     let mut count = 0
-    for i in 0..body.len {
+    for i in 0..body.length {
         if body[i] == 10 {
             count += 1
         }
@@ -3654,17 +3654,17 @@ fn newline_count(body: &string) -> int {
     return count
 }
 
-/** *`n` right-aligned in `width` columns. */
+// `n` right-aligned in `width` columns.
 fn right_align(n: int, width: int) -> string {
     let mut text = "{{n}}"
-    while text.len < width {
+    while text.length < width {
         text = " {{text}}"
     }
     return text
 }
 
-/** *Count the tracked C by group; print the per-file table when `verbose`. */
-/** *The runtime group's total, or `-1` if git could not list the files. */
+// Count the tracked C by group; print the per-file table when `verbose`.
+// The runtime group's total, or `-1` if git could not list the files.
 fn trusted_runtime_lines(verbose: bool) -> int {
     let listed = sys.exec("cd {{shq(ROOT)}} && git ls-files '*.c' '*.h' '*.m'")
     if sys.exec_status() != 0 {
@@ -3674,11 +3674,11 @@ fn trusted_runtime_lines(verbose: bool) -> int {
     let groups = []string { "runtime", "hosts", "bindings", "vendored" }
     let mut group_totals = []int { 0, 0, 0, 0 }
     let paths = split_lines(listed)
-    for g in 0..groups.len {
+    for g in 0..groups.length {
         if verbose {
             fmt.println("{{groups[g]}}:")
         }
-        for i in 0..paths.len {
+        for i in 0..paths.length {
             if trusted_group(paths[i]) != groups[g] {
                 continue
             }
@@ -3695,17 +3695,17 @@ fn trusted_runtime_lines(verbose: bool) -> int {
     return group_totals[0]
 }
 
-/** *Lines of `dicey` Loam in `body`: each `dicey fn` or `dicey {` from */
-/** *its first line to the `}` at its own indentation (loam-fmt's layout). A */
-/** *body-less `dicey fn` (a `#[c]` binding) is its one line. */
+// Lines of `dicey` Loam in `body`: each `dicey fn` or `dicey {` from
+// its first line to the `}` at its own indentation (loam-fmt's layout). A
+// body-less `dicey fn` (a `#[c]` binding) is its one line.
 fn dicey_line_count(body: &string) -> int {
     let lines = split_lines(body)
     let mut count = 0
     let mut i = 0
-    while i < lines.len {
+    while i < lines.length {
         let line = &lines[i]
         let mut indent = 0
-        while indent < line.len && line[indent] == 32 {
+        while indent < line.length && line[indent] == 32 {
             indent += 1
         }
         let rest = str.slice_from(line, indent)
@@ -3716,18 +3716,18 @@ fn dicey_line_count(body: &string) -> int {
         // The header may span lines (one parameter a line); it ends at `{`,
         // or at `{}` for a body-less binding.
         let mut header_end = i
-        while header_end < lines.len && !str.ends_with(lines[header_end], "{") && !str.ends_with(lines[header_end], "{}") {
+        while header_end < lines.length && !str.ends_with(lines[header_end], "{") && !str.ends_with(lines[header_end], "{}") {
             header_end += 1
         }
-        if header_end < lines.len && str.ends_with(lines[header_end], "{}") {
+        if header_end < lines.length && str.ends_with(lines[header_end], "{}") {
             count += header_end - i + 1
             i = header_end + 1
             continue
         }
         let mut close = i + 1
-        while close < lines.len {
+        while close < lines.length {
             let at = &lines[close]
-            if at.len > indent && at[indent] == 125 && (indent == 0 || at[indent - 1] == 32) &&
+            if at.length > indent && at[indent] == 125 && (indent == 0 || at[indent - 1] == 32) &&
                 str.slice(at, 0, indent) == str.slice(line, 0, indent) {
                 break
             }
@@ -3739,15 +3739,15 @@ fn dicey_line_count(body: &string) -> int {
     return count
 }
 
-/** *The compiler and its tools stay entirely safe Loam. */
+// The compiler and its tools stay entirely safe Loam.
 fn is_tool_source(path: &string) -> bool {
     return starts_with(path, "packages/loam/compiler/") || starts_with(path, "packages/tooling/") ||
         starts_with(path, "packages/zeus/cli/") || path == "nob.loam"
 }
 
-/** *Lines of `dicey` Loam in tracked files outside the tests; prints the */
-/** *per-file table when `verbose`. `-1`, after saying why, when a tool uses */
-/** *`dicey` or git cannot list the files. */
+// Lines of `dicey` Loam in tracked files outside the tests; prints the
+// per-file table when `verbose`. `-1`, after saying why, when a tool uses
+// `dicey` or git cannot list the files.
 fn trusted_dicey_lines(verbose: bool) -> int {
     let listed = sys.exec("cd {{shq(ROOT)}} && git ls-files '*.loam'")
     if sys.exec_status() != 0 {
@@ -3760,7 +3760,7 @@ fn trusted_dicey_lines(verbose: bool) -> int {
     if verbose {
         fmt.println("dicey (Loam):")
     }
-    for i in 0..paths.len {
+    for i in 0..paths.length {
         if starts_with(paths[i], "packages/loam/tests/") {
             continue
         }
@@ -3783,16 +3783,16 @@ fn trusted_dicey_lines(verbose: bool) -> int {
     if verbose {
         fmt.println("  {{right_align(total, 7)}}  total dicey")
     }
-    if tool_use.len > 0 {
+    if tool_use.length > 0 {
         fmt.println("nob: trusted: {{tool_use}} uses `dicey`; the compiler and its tools stay safe Loam")
         return -1
     }
     return total
 }
 
-/** *The fns in codegen.loam whose `w("...")` lines are runtime C a program */
-/** *carries when it calls it (docs/runtime-in-loam.md, R6). Still trusted C: */
-/** *counted here so moving C out of `runtime/` does not hide it. */
+// The fns in codegen.loam whose `w("...")` lines are runtime C a program
+// carries when it calls it (docs/runtime-in-loam.md, R6). Still trusted C:
+// counted here so moving C out of `runtime/` does not hide it.
 let EMITTED_C_FNS: []string = []string {
     "int_helper_def", "vec_push_defs", "vec_pop_defs", "core_op_def", "rt_verb_def", "wasm_libc_defs", "host_abi_defs",
 }
@@ -3801,11 +3801,11 @@ fn trusted_emitted_lines() {
     let lines = split_lines(sys.read_file("{{ROOT}}/packages/loam/compiler/codegen.loam"))
     let mut total = 0
     let mut inside = false
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let l = &lines[i]
         if starts_with(l, "fn ") || starts_with(l, "}") {
             inside = false
-            for k in 0..EMITTED_C_FNS.len {
+            for k in 0..EMITTED_C_FNS.length {
                 if starts_with(l, "fn {{EMITTED_C_FNS[k]}}(") {
                     inside = true
                 }
@@ -3819,7 +3819,7 @@ fn trusted_emitted_lines() {
     // The core every unit starts with (`rtcore.loam`), formerly `loam_rt.h`.
     let core_lines = split_lines(sys.read_file("{{ROOT}}/packages/loam/compiler/rtcore.loam"))
     let mut core_total = 0
-    for i in 0..core_lines.len {
+    for i in 0..core_lines.length {
         if starts_with(trim(core_lines[i]), "w(\"") {
             core_total += 1
         }
@@ -3830,8 +3830,8 @@ fn trusted_emitted_lines() {
     fmt.println("  {{right_align(total + core_total, 7)}}  total emitted")
 }
 
-/** *The compiler, std and the packages start programs, never a shell; the zeli */
-/** *CLI and nob are scripts. `false`, after naming the file, when one does not. */
+// The compiler, std and the packages start programs, never a shell; the zeli
+// CLI and nob are scripts. `false`, after naming the file, when one does not.
 fn shell_free() -> bool {
     let listed = sys.exec("cd {{shq(ROOT)}} && git grep -nF -e 'sys.exec(' -e 'sys.exec_status(' -- 'packages/*.loam' ':!packages/zeus/cli' ':!packages/loam/tests'")
     if sys.exec_status() != 1 {
@@ -3842,8 +3842,8 @@ fn shell_free() -> bool {
     return true
 }
 
-/** *`true`, after saying why, when the runtime C is over its budget, a tool */
-/** *uses `dicey`, or a package runs a shell. */
+// `true`, after saying why, when the runtime C is over its budget, a tool
+// uses `dicey`, or a package runs a shell.
 fn trusted_over_budget() -> bool {
     if trusted_dicey_lines(false) < 0 || !shell_free() {
         return true
@@ -3875,7 +3875,7 @@ fn clean() -> int {
         "packages/tooling/editors/zed/extension.wasm",
     }
     let mut listed = "printf '%s\\n'"
-    for i in 0..fixed_paths.len {
+    for i in 0..fixed_paths.length {
         listed = "{{listed}} {{shq(fixed_paths[i])}}"
     }
     // Generated dirs and objects anywhere, outside .git, node_modules, bin/
@@ -3929,10 +3929,10 @@ fn fz_ref() -> string {
 }
 
 fn fz_cond() -> string {
-    return "{{fz_list()}}.len > {{fz(4)}}"
+    return "{{fz_list()}}.length > {{fz(4)}}"
 }
 
-/** *An expression of type `&int`. */
+// An expression of type `&int`.
 fn fz_refexpr(d: int) -> string {
     let k = fz(10)
     if k == 0 {
@@ -4018,8 +4018,8 @@ fn fz_stmt(d: int, ind: &string) -> string {
     return "fmt.println(*{{fz_refexpr(0)}})"
 }
 
-/** *A helper returning a reference: mostly safe bodies, sometimes one that
-    points into its own frame (the checker must reject the program then). */
+// A helper returning a reference: mostly safe bodies, sometimes one that
+// points into its own frame (the checker must reject the program then).
 fn fz_frame(i: int, dicey_ok: bool) -> string {
     let head = "fn frame{{i}}(a: &int, c: bool) -> &int {\n"
     let mut k = fz(16)
@@ -4106,11 +4106,11 @@ fn fuzz_borrow(count: int) -> int {
     let mut rejected = 0
     let mut safe = 0
     let mut other = 0
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let l = &lines[i]
         if starts_with(l, "HOLE ") {
             holes += 1
-            let f = slice(l, 5, l.len)
+            let f = slice(l, 5, l.length)
             sys.exec("cp {{shq(dir)}}/{{f}} {{shq(dir)}}/holes/ && cp {{shq(dir)}}/{{stem_of(f)}}.out {{shq(dir)}}/holes/")
             fmt.println("HOLE {{dir}}/holes/{{f}}")
         } else if starts_with(l, "REJECT ") {
@@ -4120,7 +4120,7 @@ fn fuzz_borrow(count: int) -> int {
         } else if starts_with(l, "OTHER ") {
             other += 1
             if other <= 3 {
-                let f = slice(l, 6, l.len)
+                let f = slice(l, 6, l.length)
                 fmt.println("note: {{f}} failed for a non-borrow reason (generator bug?):")
                 catlog("{{dir}}/{{stem_of(f)}}.build")
             }
@@ -4139,7 +4139,7 @@ fn fuzz_borrow(count: int) -> int {
 // print no wrong value, and neither report nor leak. A bad one has a planted
 // violation past a marker line, and the checker must refuse it there.
 
-/** *Cases in one good program: most of a program's cost is its build. */
+// Cases in one good program: most of a program's cost is its build.
 const FUZZ_CASES: int = 20
 
 fn fuzz_own(good: int, planted: int, first: int) -> int {
@@ -4180,15 +4180,15 @@ fn fuzz_own(good: int, planted: int, first: int) -> int {
     let lines = split_lines(res)
     let mut fine = 0
     let mut failed = 0
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let l = &lines[i]
         if l == "ok" {
             fine += 1
-        } else if l.len > 0 {
+        } else if l.length > 0 {
             failed += 1
             fmt.println("{{l}} (in {{dir}})")
             if failed <= 3 {
-                let name = str.slice(l, str.index_of_byte(l, ' ') + 1, l.len)
+                let name = str.slice(l, str.index_of_byte(l, ' ') + 1, l.length)
                 catlog("{{dir}}/{{name}}.log")
             }
         }
@@ -4226,10 +4226,10 @@ fn fuzz_bytes(seed: int, count: int) -> int {
     let lines = split_lines(res)
     let mut fine = 0
     let mut failed = 0
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         if lines[i] == "ok" {
             fine += 1
-        } else if lines[i].len > 0 {
+        } else if lines[i].length > 0 {
             failed += 1
             fmt.println("{{lines[i]}} (in {{dir}})")
         }
@@ -4238,11 +4238,11 @@ fn fuzz_bytes(seed: int, count: int) -> int {
     return if failed > 0 || fine == 0 { 1 } else { 0 }
 }
 
-/** *libFuzzer over each target in turn. What it finds goes into the corpus. */
+// libFuzzer over each target in turn. What it finds goes into the corpus.
 fn fuzz_bytes_guided(seconds: int) -> int {
     let dir = tmpf("fuzz_guided")
     let mut clang = sys.env("LOAM_FUZZ_CLANG")
-    if clang.len == 0 {
+    if clang.length == 0 {
         clang = if sys.exists("/opt/homebrew/opt/llvm/bin/clang") == 1 { "/opt/homebrew/opt/llvm/bin/clang" } else { "clang" }
     }
     let script = str.join([]string {
@@ -4266,7 +4266,7 @@ fn fuzz_bytes_guided(seconds: int) -> int {
     return sys.exec_status()
 }
 
-/** *The same few seeds on every run. `nob fuzz` hunts with others. */
+// The same few seeds on every run. `nob fuzz` hunts with others.
 fn ig_fuzz() {
     mark("fuzz")
     if fuzz_own(4, 100, 1) + fuzz_bytes(1, 200) == 0 {
@@ -4352,18 +4352,18 @@ fn main() {
     let argv = sys.args()
     let mut pos = []string {}
     let mut i = 1
-    while i < argv.len {
+    while i < argv.length {
         let a = "{{argv[i]}}"
         if a == "-j" || a == "--jobs" {
-            if i + 1 < argv.len {
+            if i + 1 < argv.length {
                 i += 1
                 let k = int_of(argv[i])
                 if k > 0 {
                     JOBS = k
                 }
             }
-        } else if starts_with(a, "-j") && a.len > 2 {
-            let k = int_of(slice(a, 2, a.len))
+        } else if starts_with(a, "-j") && a.length > 2 {
+            let k = int_of(slice(a, 2, a.length))
             if k > 0 {
                 JOBS = k
             }
@@ -4381,14 +4381,14 @@ fn main() {
         i += 1
     }
     let mut cmd = "build"
-    if pos.len > 0 {
+    if pos.length > 0 {
         cmd = "{{pos[0]}}"
     }
     let mut only = ""
-    if pos.len > 1 {
+    if pos.length > 1 {
         only = "{{pos[1]}}"
     }
-    if pos.len > 2 || (pos.len > 1 && cmd != "integration" && cmd != "selfhost" && cmd != "test" &&
+    if pos.length > 2 || (pos.length > 1 && cmd != "integration" && cmd != "selfhost" && cmd != "test" &&
                        cmd != "fuzz" && cmd != "fuzz-bytes") {
         fmt.println("nob: unexpected argument", only)
         sys.exit(2)

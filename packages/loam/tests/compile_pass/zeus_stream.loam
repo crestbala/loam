@@ -44,7 +44,7 @@ fn pump_until(want: int, n: Signal<int>, done: Signal<int>) {
     }
 }
 
-/** *Child: one SSE client, 5 events, then close. */
+// Child: one SSE client, 5 events, then close.
 fn sse_srv_main() {
     let l = net.tcp_listen(0)
     if l < 0 {
@@ -75,7 +75,7 @@ fn sse_srv_main() {
     sys.exit(0)
 }
 
-/** *Child: one WebSocket client, 5 text frames, then close the socket. */
+// Child: one WebSocket client, 5 text frames, then close the socket.
 fn ws_srv_main() {
     let l = net.tcp_listen(0)
     if l < 0 {
@@ -92,7 +92,7 @@ fn ws_srv_main() {
             if c >= 0 {
                 let head = http.read_head(c)
                 let key = http.ws_header(head, "sec-websocket-key")
-                if key.len == 0 {
+                if key.length == 0 {
                     net.tcp_close(c)
                     net.tcp_close(l)
                     sys.exit(0)
@@ -132,12 +132,12 @@ fn cli_main() {
     sys.exec("LOAM_SSE_SRV=1 '{{sys.arg(0)}}' >/dev/null 2>&1 &")
     let mut addr = sys.read_file("/tmp/loam_stream_sse.port")
     let mut guard = 0
-    while addr.len == 0 && guard < 400 {
+    while addr.length == 0 && guard < 400 {
         async.sleep(5)
         addr = sys.read_file("/tmp/loam_stream_sse.port")
         guard = guard + 1
     }
-    if addr.len == 0 {
+    if addr.length == 0 {
         fail("sse server never started")
     }
     http.sse_open(http.client(addr), "/events", fn(ev) {
@@ -152,12 +152,12 @@ fn cli_main() {
     sys.exec("LOAM_WS_SRV=1 '{{sys.arg(0)}}' >/dev/null 2>&1 &")
     let mut addr2 = sys.read_file("/tmp/loam_stream_ws.port")
     let mut guard2 = 0
-    while addr2.len == 0 && guard2 < 400 {
+    while addr2.length == 0 && guard2 < 400 {
         async.sleep(5)
         addr2 = sys.read_file("/tmp/loam_stream_ws.port")
         guard2 = guard2 + 1
     }
-    if addr2.len == 0 {
+    if addr2.length == 0 {
         fail("ws server never started")
     }
     http.ws_open(http.client(addr2), "/ws", fn(msg) {

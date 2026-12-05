@@ -1,0 +1,108 @@
+================================================================================
+closures: an arrow body, a typed block body, and a block body
+================================================================================
+
+fn f() {
+    let a = fn() -> load.set(clamp(load.get() - 10))
+    let b = fn(x: int) -> int { return x }
+    let c = fn(n: int) { return n }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (fn_parameters)
+    body: (block
+      (let_statement
+        name: (identifier)
+        value: (closure
+          (parameters)
+          (call_expression
+            function: (field_expression
+              value: (identifier)
+              field: (identifier))
+            arguments: (arguments
+              (call_expression
+                function: (identifier)
+                arguments: (arguments
+                  (binary_expression
+                    left: (call_expression
+                      function: (field_expression
+                        value: (identifier)
+                        field: (identifier))
+                      arguments: (arguments))
+                    right: (number))))))))
+      (let_statement
+        name: (identifier)
+        value: (closure
+          (parameters
+            (parameter
+              name: (identifier)
+              type: (identifier)))
+          (identifier)
+          (block
+            (return_statement
+              (identifier)))))
+      (let_statement
+        name: (identifier)
+        value: (closure
+          (parameters
+            (parameter
+              name: (identifier)
+              type: (identifier)))
+          (block
+            (return_statement
+              (identifier))))))))
+
+================================================================================
+a closure body may be a struct literal
+================================================================================
+
+fn f() {
+    let mk = fn() -> P { x: 3 }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (fn_parameters)
+    body: (block
+      (let_statement
+        name: (identifier)
+        value: (closure
+          (parameters)
+          (struct_literal
+            type: (identifier)
+            (field_initializer
+              name: (identifier)
+              value: (number))))))))
+
+================================================================================
+a closure may open a block right after the arrow
+================================================================================
+
+fn f() {
+    let handler = fn() -> {
+        let a = 10
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_item
+    name: (identifier)
+    parameters: (fn_parameters)
+    body: (block
+      (let_statement
+        name: (identifier)
+        value: (closure
+          (parameters)
+          (block
+            (let_statement
+              name: (identifier)
+              value: (number))))))))

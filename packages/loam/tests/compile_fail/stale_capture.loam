@@ -21,7 +21,7 @@ fn main() {
     let mut n = 0
     let mut buf = []int {}
     let show = fn() {
-        fmt.println(name, xs.len, n, buf.len)
+        fmt.println(name, xs.length, n, buf.length)
     }
     name = "b"
     name = "c"
@@ -35,7 +35,7 @@ fn main() {
     run(fn() {
         let mut mine = own
         fill(&mut mine)
-        fmt.println(mine.len)
+        fmt.println(mine.length)
     })
     show()
 }

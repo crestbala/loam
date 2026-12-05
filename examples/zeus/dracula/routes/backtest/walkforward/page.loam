@@ -45,15 +45,15 @@ fn paint_walk(v_in: WalkView) {
         return
     }
     let note = v.note
-    if note.len > 0 {
+    if note.length > 0 {
         zeus.Text(note, style = Style(wrap = true))
     }
     let cells = take(v.folds)
-    if cells.len == 0 {
+    if cells.length == 0 {
         return
     }
     zui.TableCols(spec())
-    let rows = cells.len / present.walk_cols()
+    let rows = cells.length / present.walk_cols()
     let mut r = 0
     while r < rows {
         zui.TableRowCols(present.row_at(&cells, present.walk_cols(), r), spec(), zebra = true)

@@ -1,7 +1,7 @@
 // gRPC 5-byte framing. Bytes are 0..255 in `[]int`. The varint codec is
 // `http.put_varint` / `http.get_varint`.
 
-/** *Decoded varint and the index after it. */
+// Decoded varint and the index after it.
 struct Varint {
     val: int,
     next: int,
@@ -14,24 +14,24 @@ fn push_u32be(out: &mut []int, n: int) {
     out.push(n % 256)
 }
 
-/** *gRPC data frame: 1-byte compressed flag (0) + 4-byte big-endian length + payload. */
+// gRPC data frame: 1-byte compressed flag (0) + 4-byte big-endian length + payload.
 fn frame(payload: &[]int) -> []int {
     let mut out = []int {}
     out.push(0)
-    push_u32be(out, payload.len)
-    for i in 0..payload.len {
+    push_u32be(out, payload.length)
+    for i in 0..payload.length {
         out.push(payload[i])
     }
     return out
 }
 
-/** *Strip a gRPC data frame header. Short input yields an empty buffer. The length */
-/** *comes off the wire, so a frame claiming more than arrived stops at what did. */
+// Strip a gRPC data frame header. Short input yields an empty buffer. The length
+// comes off the wire, so a frame claiming more than arrived stops at what did.
 fn unframe(buf: &[]int) -> []int {
     let mut out = []int {}
-    if buf.len >= 5 {
+    if buf.length >= 5 {
         let n = i64(buf[1]) * 16777216 + i64(buf[2] * 65536 + buf[3] * 256 + buf[4])
-        let end = if n < i64(buf.len - 5) { 5 + int(n) } else { buf.len }
+        let end = if n < i64(buf.length - 5) { 5 + int(n) } else { buf.length }
         for i in 5..end {
             out.push(buf[i])
         }

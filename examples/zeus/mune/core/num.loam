@@ -92,25 +92,25 @@ fn roundi(x: f64) -> int {
     return i32(math.floor(x + 0.5))
 }
 
-/** *Frequency ratio of `semis` semitones (12 is 2.0). */
+// Frequency ratio of `semis` semitones (12 is 2.0).
 fn semitone_ratio(semis: f64) -> f64 {
     return math.pow(2.0, semis / 12.0)
 }
 
-/** *Equal-temperament frequency of MIDI note `m` (69 is A4, 440 Hz). */
+// Equal-temperament frequency of MIDI note `m` (69 is A4, 440 Hz).
 fn midi_hz(m: int) -> f64 {
     return 440.0 * semitone_ratio(f64(m - 69))
 }
 
 fn pad_left(s: string, width: int) -> string {
     let mut out = s
-    while out.len < width {
+    while out.length < width {
         out = "0{{out}}"
     }
     return out
 }
 
-/** *`x` as plain decimal text with `digits` places: fixed(1.5, 3) is "1.500". */
+// `x` as plain decimal text with `digits` places: fixed(1.5, 3) is "1.500".
 fn fixed(x: f64, digits: int) -> string {
     let mut scale: i64 = i64(1)
     let mut d = 0
@@ -137,7 +137,7 @@ fn fixed(x: f64, digits: int) -> string {
     return "{{sign}}{{whole}}.{{ft}}"
 }
 
-/** *Six places, enough for a filter time or a gain. */
+// Six places, enough for a filter time or a gain.
 fn f6(x: f64) -> string {
     return fixed(x, 6)
 }
@@ -146,13 +146,13 @@ fn f3(x: f64) -> string {
     return fixed(x, 3)
 }
 
-/** *Linear gain for `db` decibels. */
+// Linear gain for `db` decibels.
 fn db_gain(db: f64) -> f64 {
     return math.pow(10.0, db / 20.0)
 }
 
-/** *A deterministic hash in 0..1000002, for seeded choices (melodies, */
-/** *phrase order). Arithmetic only, so it never overflows. */
+// A deterministic hash in 0..1000002, for seeded choices (melodies,
+// phrase order). Arithmetic only, so it never overflows.
 fn hash(a: int, b: int) -> int {
     let p: i64 = i64(1000003)
     let mut h: i64 = (i64(absi(a)) * i64(7919) + i64(absi(b)) * i64(104729) + i64(12345)) % p
@@ -162,34 +162,34 @@ fn hash(a: int, b: int) -> int {
 }
 
 fn mean_i(xs: []int) -> int {
-    if xs.len == 0 {
+    if xs.length == 0 {
         return 0
     }
     let mut s: i64 = i64(0)
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         s = s + i64(xs[i])
     }
-    return i32(s / i64(xs.len))
+    return i32(s / i64(xs.length))
 }
 
-/** *The `pct` percentile (0..100) of `xs`, by a sorted copy. */
+// The `pct` percentile (0..100) of `xs`, by a sorted copy.
 fn percentile(xs: &[]int, pct: int) -> int {
-    if xs.len == 0 {
+    if xs.length == 0 {
         return 0
     }
     let mut s = []int {}
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         push(s, xs[i])
     }
     sort_ints(s)
-    let mut at = (s.len - 1) * pct / 100
-    at = clampi(at, 0, s.len - 1)
+    let mut at = (s.length - 1) * pct / 100
+    at = clampi(at, 0, s.length - 1)
     return s[at]
 }
 
-/** *Shell sort; the arrays here are a few thousand long at most. */
+// Shell sort; the arrays here are a few thousand long at most.
 fn sort_ints(xs: &mut []int) {
-    let n = xs.len
+    let n = xs.length
     let mut gap = n / 2
     while gap > 0 {
         let mut i = gap
@@ -207,17 +207,17 @@ fn sort_ints(xs: &mut []int) {
     }
 }
 
-/** *An independent copy of `xs`, for a second owner. */
+// An independent copy of `xs`, for a second owner.
 fn ints(xs: &[]int) -> []int {
     let mut out = []int {}
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         push(out, xs[i])
     }
     return out
 }
 
 fn index_of(xs: &[]int, v: int) -> int {
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         if xs[i] == v {
             return i
         }

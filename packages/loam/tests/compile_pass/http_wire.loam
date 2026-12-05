@@ -10,17 +10,17 @@ fn must(ok: bool) {
 
 fn main() {
     let a = http.put_varint(0)
-    must(a.len == 1)
+    must(a.length == 1)
     must(a[0] == 0)
     let b = http.put_varint(127)
-    must(b.len == 1)
+    must(b.length == 1)
     must(b[0] == 127)
     let c = http.put_varint(128)
-    must(c.len == 2)
+    must(c.length == 2)
     must(c[0] == 128)
     must(c[1] == 1)
     let d = http.put_varint(300)
-    must(d.len == 2)
+    must(d.length == 2)
     must(d[0] == 172)
     must(d[1] == 2)
     let g = http.get_varint(d, 0)
@@ -32,20 +32,20 @@ fn main() {
     must(http.get_varint(foreign, 0).next == 10)
     must(http.get_varint(http.put_varint(-1000), 0).val == -1000)
     let framed = http.frame(d)
-    must(framed.len == 7)
+    must(framed.length == 7)
     must(framed[0] == 0)
     must(framed[4] == 2)
     let payload = http.unframe(framed)
-    must(payload.len == 2)
+    must(payload.length == 2)
     must(payload[0] == 172)
 
     // The length comes from the client. A claim past the end stops at what arrived,
     // at once, and the top byte must not overflow.
     let liar = []int { 0, 127, 255, 255, 255, 9 }
-    must(http.unframe(liar).len == 1)
+    must(http.unframe(liar).length == 1)
     let huge = []int { 0, 255, 255, 255, 255, 9 }
-    must(http.unframe(huge).len == 1)
+    must(http.unframe(huge).length == 1)
     let trailing = []int { 0, 0, 0, 0, 1, 9, 8 }
-    must(http.unframe(trailing).len == 1)
-    fmt.println(g.val, payload.len)
+    must(http.unframe(trailing).length == 1)
+    fmt.println(g.val, payload.length)
 }

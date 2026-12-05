@@ -42,10 +42,10 @@ fn main() {
     expect(a.scale == 1.5, "float default")
     expect(a.on, "bool default")
     expect(a.label == "a \"b\"\n", "escaped string default")
-    expect(a.label.len == 6, "string default length")
+    expect(a.label.length == 6, "string default length")
     expect(!result.is_some(a.hint), "none default")
     expect(!result.is_some(a.pick), "none fn default")
-    expect(a.tags.len == 0, "call default")
+    expect(a.tags.length == 0, "call default")
 
     let b = make(Props { size: 9, hint: result.some("h"), pick: result.some(fn() -> int { return 4 }) })
     expect(b.size == 9, "override number")

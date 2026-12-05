@@ -1,0 +1,5 @@
+struct body 3 4
+expr body 7
+typed body 8
+block body 9
+multi-line body 10 20

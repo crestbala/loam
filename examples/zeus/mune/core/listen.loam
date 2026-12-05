@@ -30,32 +30,32 @@ import "std:str"
 import "num.loam" as num
 import "time.loam" as time
 
-/** *Analysis stops here. A phrase is never cut from audio we did not hear. */
+// Analysis stops here. A phrase is never cut from audio we did not hear.
 const MAX_ENV: int = 48000
 
 const KIND_GROOVE: int = 0
 const KIND_TEXTURE: int = 1
 
-/** *A window is voice-free below this confidence (0..100). */
+// A window is voice-free below this confidence (0..100).
 const VOICE_FREE: int = 12
 
-/** *Candidates kept per recording. */
+// Candidates kept per recording.
 const MAX_PHRASES: int = 44
 
-/** *One recording, heard. Phrase columns are parallel; times are samples at */
-/** *48 kHz in the decoded file. */
+// One recording, heard. Phrase columns are parallel; times are samples at
+// 48 kHz in the decoded file.
 struct Heard {
     dur_ms: int,
-    /** *Centi-BPM (12000 is 120 BPM). 0 is free time. */
+    // Centi-BPM (12000 is 120 BPM). 0 is free time.
     bpm_c: int,
-    /** *0..100, how clearly the pulse stands out. */
+    // 0..100, how clearly the pulse stands out.
     pulse: int,
     onsets: int,
-    /** *First bar line, in samples. */
+    // First bar line, in samples.
     bar0_s: int,
-    /** *Bar length in samples at the recording's own tempo. */
+    // Bar length in samples at the recording's own tempo.
     bar_s: int,
-    /** *Total voice-free time, ms. -1 when there is no voice map. */
+    // Total voice-free time, ms. -1 when there is no voice map.
     free_ms: int,
     ph_start: []int,
     ph_len: []int,
@@ -63,27 +63,27 @@ struct Heard {
     ph_kind: []int,
     ph_score: []int,
     ph_voice: []int,
-    /** *Brightness, 0..100: the share of the mid and high bands. */
+    // Brightness, 0..100: the share of the mid and high bands.
     ph_bright: []int,
-    /** *Level, 0..100 against the recording's loudest phrase. */
+    // Level, 0..100 against the recording's loudest phrase.
     ph_level: []int,
-    /** *Share of the low band, 0..100: bass and kick. */
+    // Share of the low band, 0..100: bass and kick.
     ph_low: []int,
-    /** *Onset density: the onset curve's mean over the phrase, ×1000. */
+    // Onset density: the onset curve's mean over the phrase, ×1000.
     ph_dense: []int,
-    /** *Four blocks of twelve pitch classes per phrase (`key.phrase_chroma`). */
-    /** *`hear` leaves it empty; the analysis fills it from the PCM copy. */
+    // Four blocks of twelve pitch classes per phrase (`key.phrase_chroma`).
+    // `hear` leaves it empty; the analysis fills it from the PCM copy.
     ph_chroma: []int,
-    /** *Four chords per phrase, one per block, decoded as a sequence over */
-    /** *the whole recording (`key.phrase_chords`), −1 where none holds. */
-    /** *Empty when only the chroma is known. */
+    // Four chords per phrase, one per block, decoded as a sequence over
+    // the whole recording (`key.phrase_chords`), −1 where none holds.
+    // Empty when only the chroma is known.
     ph_chord: []int,
 }
 
 struct Grid {
     bpm_c: int,
     pulse: int,
-    /** *Beat phase and period in envelope samples (10 ms). */
+    // Beat phase and period in envelope samples (10 ms).
     phase: f64,
     period: f64,
     downbeat: int,
@@ -98,16 +98,16 @@ fn no_heard() -> Heard {
     }
 }
 
-/** *Brightness, level, low share, and onset density of each phrase, from */
-/** *the three-band envelope and the onset curve. Columns `[bright, level, */
-/** *low, dense]`, parallel to `starts`. */
+// Brightness, level, low share, and onset density of each phrase, from
+// the three-band envelope and the onset curve. Columns `[bright, level,
+// low, dense]`, parallel to `starts`.
 fn timbre(bands: &[][]int, on: &[]f64, starts: &[]int, lens: &[]int) -> [][]int {
     let mut bright = []int {}
     let mut low = []int {}
     let mut dense = []int {}
     let mut raw = []int {}
     let mut top = 1
-    for p in 0..starts.len {
+    for p in 0..starts.length {
         let a = starts[p] / 480
         let b = (starts[p] + lens[p]) / 480
         let lo = mean_range(bands[0], a, b)
@@ -123,20 +123,20 @@ fn timbre(bands: &[][]int, on: &[]f64, starts: &[]int, lens: &[]int) -> [][]int 
         }
     }
     let mut level = []int {}
-    for p in 0..raw.len {
+    for p in 0..raw.length {
         push(level, raw[p] * 100 / top)
     }
     return [][]int { bright, level, low, dense }
 }
 
-/** *Little-endian s16 frames of `channels` → one array per channel, absolute. */
+// Little-endian s16 frames of `channels` → one array per channel, absolute.
 fn parse_bands(b: &string, channels: int) -> [][]int {
     let mut out = [][]int {}
     let ch = if channels < 1 { 1 } else { channels }
     for c in 0..ch {
         push(out, []int {})
     }
-    let mut n = b.len / (2 * ch)
+    let mut n = b.length / (2 * ch)
     if n > MAX_ENV {
         n = MAX_ENV
     }
@@ -154,17 +154,17 @@ fn parse_bands(b: &string, channels: int) -> [][]int {
     return out
 }
 
-/** *The three-band envelope summed into one level curve. */
+// The three-band envelope summed into one level curve.
 fn level_curve(bands: &[][]int) -> []int {
     let mut out = []int {}
-    if bands.len == 0 {
+    if bands.length == 0 {
         return out
     }
-    let n = bands[0].len
+    let n = bands[0].length
     for i in 0..n {
         let mut s = 0
-        for c in 0..bands.len {
-            if i < bands[c].len {
+        for c in 0..bands.length {
+            if i < bands[c].length {
                 s = s + bands[c][i]
             }
         }
@@ -176,7 +176,7 @@ fn level_curve(bands: &[][]int) -> []int {
 fn band_flux(env: &[]int) -> []f64 {
     let mut out = []f64 {}
     let mut prev: f64 = 0.0
-    for i in 0..env.len {
+    for i in 0..env.length {
         let c = math.ln(1.0 + f64(env[i]) / 64.0)
         let mut d = c - prev
         if i == 0 || d < 0.0 {
@@ -188,21 +188,21 @@ fn band_flux(env: &[]int) -> []f64 {
     return out
 }
 
-/** *The onset curve: band fluxes summed, local mean removed, rectified. */
+// The onset curve: band fluxes summed, local mean removed, rectified.
 fn onset_curve(bands: &[][]int) -> []f64 {
     let mut raw = []f64 {}
-    if bands.len == 0 {
+    if bands.length == 0 {
         return raw
     }
-    let n = bands[0].len
+    let n = bands[0].length
     for i in 0..n {
         push(raw, f64(0))
     }
-    for c in 0..bands.len {
+    for c in 0..bands.length {
         let w: f64 = if c == 2 { 0.8 } else { 1.0 }
         let f = band_flux(bands[c])
         for i in 0..n {
-            if i < f.len {
+            if i < f.length {
                 raw[i] = raw[i] + w * f[i]
             }
         }
@@ -211,7 +211,7 @@ fn onset_curve(bands: &[][]int) -> []f64 {
 }
 
 fn minus_local_mean(x: []f64, half: int) -> []f64 {
-    let n = x.len
+    let n = x.length
     let mut prefix = []f64 {}
     let mut acc: f64 = 0.0
     push(prefix, f64(0))
@@ -236,16 +236,16 @@ fn minus_local_mean(x: []f64, half: int) -> []f64 {
     return out
 }
 
-/** *Low band flux alone, for the downbeat. */
+// Low band flux alone, for the downbeat.
 fn low_curve(bands: &[][]int) -> []f64 {
-    if bands.len == 0 {
+    if bands.length == 0 {
         return []f64 {}
     }
     return minus_local_mean(band_flux(bands[0]), 15)
 }
 
 fn acf(on: &[]f64, lag: int) -> f64 {
-    let n = on.len - lag
+    let n = on.length - lag
     if n <= 0 || lag <= 0 {
         return 0.0
     }
@@ -256,20 +256,20 @@ fn acf(on: &[]f64, lag: int) -> f64 {
     return acc / f64(n)
 }
 
-/** *Preference for tempos near 120 BPM, one octave wide. */
+// Preference for tempos near 120 BPM, one octave wide.
 fn tempo_prior(bpm: f64) -> f64 {
     let o = math.ln(bpm / 120.0) / math.LOG2 / 0.9
     return math.exp(-0.5 * o * o)
 }
 
-/** *Rough tempo in BPM from the autocorrelation, and its clarity (peak over */
-/** *mean). 0 when there is no pulse. */
+// Rough tempo in BPM from the autocorrelation, and its clarity (peak over
+// mean). 0 when there is no pulse.
 fn coarse_tempo(on: &[]f64) -> []f64 {
     let fs = f64(time.ENV_HZ)
     let lo = i32(fs * 60.0 / 180.0)
     let hi = i32(fs * 60.0 / 60.0)
     let none = []f64 { 0.0, 0.0 }
-    if on.len < hi * 6 {
+    if on.length < hi * 6 {
         return none
     }
     let mut raw = []f64 {}
@@ -316,15 +316,15 @@ fn coarse_tempo(on: &[]f64) -> []f64 {
     return []f64 { fs * 60.0 / period, clarity }
 }
 
-/** *Fold the onset curve onto one beat of `period` samples. Returns the */
-/** *peak bin's share over the mean (sharpness) and the phase in samples. */
+// Fold the onset curve onto one beat of `period` samples. Returns the
+// peak bin's share over the mean (sharpness) and the phase in samples.
 fn fold(on: &[]f64, period: f64) -> []f64 {
     let bins = 48
     let mut h = []f64 {}
     for b in 0..bins {
         push(h, f64(0))
     }
-    for i in 0..on.len {
+    for i in 0..on.length {
         if on[i] > 0.0 {
             let ph = f64(i) / period
             let frac = ph - math.floor(ph)
@@ -350,20 +350,20 @@ fn fold(on: &[]f64, period: f64) -> []f64 {
     return []f64 { sharp, (f64(best) + 0.5) * period / f64(bins) }
 }
 
-/** *Linear-interpolated value of `x` at fractional index `at`. */
+// Linear-interpolated value of `x` at fractional index `at`.
 fn at_f(x: &[]f64, at: f64) -> f64 {
     if at < 0.0 {
         return 0.0
     }
     let i = i32(math.floor(at))
-    if i + 1 >= x.len {
+    if i + 1 >= x.length {
         return 0.0
     }
     let t = at - f64(i)
     return x[i] * (1.0 - t) + x[i + 1] * t
 }
 
-/** *Tempo, phase, and downbeat for the curve. bpm_c 0 is free time. */
+// Tempo, phase, and downbeat for the curve. bpm_c 0 is free time.
 fn find_grid(on: &[]f64, low: []f64) -> Grid {
     let free = Grid { bpm_c: 0, pulse: 0, phase: 0.0, period: 0.0, downbeat: 0 }
     let coarse = coarse_tempo(on)
@@ -404,7 +404,7 @@ fn find_grid(on: &[]f64, low: []f64) -> Grid {
     for o in 0..4 {
         let mut s: f64 = 0.0
         let mut at = best_phase + f64(o) * period
-        while at < f64(low.len) {
+        while at < f64(low.length) {
             s = s + at_f(low, at) + 0.3 * at_f(on, at)
             at = at + 4.0 * period
         }
@@ -423,14 +423,14 @@ fn find_grid(on: &[]f64, low: []f64) -> Grid {
     }
 }
 
-/** *Median fold sharpness over 20 s windows, each folded on its own and at */
-/** *its own tempo (within 2% of `period`), so a band that drifts or */
-/** *breathes is not blurred by the stretches around it. */
+// Median fold sharpness over 20 s windows, each folded on its own and at
+// its own tempo (within 2% of `period`), so a band that drifts or
+// breathes is not blurred by the stretches around it.
 fn windowed_sharpness(on: &[]f64, period: f64) -> f64 {
     let w = 20 * time.ENV_HZ
     let mut vals = []int {}
     let mut a = 0
-    while a + w <= on.len {
+    while a + w <= on.length {
         let mut seg = []f64 {}
         for i in a..(a + w) {
             push(seg, on[i])
@@ -445,14 +445,14 @@ fn windowed_sharpness(on: &[]f64, period: f64) -> f64 {
         push(vals, i32(best * 1000.0))
         a = a + w / 2
     }
-    if vals.len < 2 {
+    if vals.length < 2 {
         return 0.0
     }
     return f64(num.percentile(vals, 50)) / 1000.0
 }
 
-/** *How well beats land at `at`, `at + period`, … for `beats` beats: the */
-/** *onset curve there, the bar line counting a little more. */
+// How well beats land at `at`, `at + period`, … for `beats` beats: the
+// onset curve there, the bar line counting a little more.
 fn beat_fit(on: &[]f64, at: f64, period: f64, beats: int) -> f64 {
     let mut s: f64 = 0.0
     for q in 0..beats {
@@ -463,15 +463,15 @@ fn beat_fit(on: &[]f64, at: f64, period: f64, beats: int) -> f64 {
     return s
 }
 
-/** *Bar lines in envelope samples from the first downbeat to the end, one */
-/** *more than there are whole bars (the last is the end of the last bar). */
-/** *Each line is predicted a bar on from the one before and pulled halfway */
-/** *to the offset (up to ±60 ms) where the next two bars' beats land best. */
+// Bar lines in envelope samples from the first downbeat to the end, one
+// more than there are whole bars (the last is the end of the last bar).
+// Each line is predicted a bar on from the one before and pulled halfway
+// to the offset (up to ±60 ms) where the next two bars' beats land best.
 fn track_bars(g: Grid, on: &[]f64) -> []f64 {
     let bar = g.period * 4.0
     let mut out = []f64 {}
     let mut at = g.phase + f64(g.downbeat) * g.period
-    let n = f64(on.len)
+    let n = f64(on.length)
     while at + bar <= n {
         push(out, at)
         let pred = at + bar
@@ -486,7 +486,7 @@ fn track_bars(g: Grid, on: &[]f64) -> []f64 {
         }
         at = pred + 0.5 * f64(best_d)
     }
-    if out.len > 0 {
+    if out.length > 0 {
         push(out, at)
     }
     return out
@@ -494,16 +494,16 @@ fn track_bars(g: Grid, on: &[]f64) -> []f64 {
 
 fn count_onsets(on: &[]f64) -> int {
     let mut sum: f64 = 0.0
-    for i in 0..on.len {
+    for i in 0..on.length {
         sum = sum + on[i]
     }
-    if on.len < 3 {
+    if on.length < 3 {
         return 0
     }
-    let thresh = 3.0 * sum / f64(on.len)
+    let thresh = 3.0 * sum / f64(on.length)
     let mut n = 0
     let mut last = -100
-    for i in 1..(on.len - 1) {
+    for i in 1..(on.length - 1) {
         if on[i] > thresh && on[i] >= on[i - 1] && on[i] > on[i + 1] && i - last >= 8 {
             n = n + 1
             last = i
@@ -512,7 +512,7 @@ fn count_onsets(on: &[]f64) -> int {
     return n
 }
 
-/** *Voice map text (`start_ms end_ms voice` per line) → columns. */
+// Voice map text (`start_ms end_ms voice` per line) → columns.
 struct VoiceMap {
     start: []int,
     end: []int,
@@ -522,9 +522,9 @@ struct VoiceMap {
 fn parse_voice(text: &string) -> VoiceMap {
     let mut m = VoiceMap { start: []int {}, end: []int {}, voice: []int {} }
     let lines = str.split(text, "\n")
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let parts = str.split(str.trim(lines[i]), " ")
-        if parts.len >= 3 {
+        if parts.length >= 3 {
             push(m.start, int_of(parts[0]))
             push(m.end, int_of(parts[1]))
             push(m.voice, int_of(parts[2]))
@@ -537,7 +537,7 @@ fn int_of(s: &string) -> int {
     let t = str.trim(s)
     let mut v = 0
     let mut neg = false
-    for i in 0..t.len {
+    for i in 0..t.length {
         let c = t[i]
         if i == 0 && c == 45 {
             neg = true
@@ -553,15 +553,15 @@ fn int_of(s: &string) -> int {
     return v
 }
 
-/** *Highest voice confidence in `a_ms..b_ms`, widened by a guard so a reverb */
-/** *tail counts as voice too. -1 when there is no map. */
+// Highest voice confidence in `a_ms..b_ms`, widened by a guard so a reverb
+// tail counts as voice too. -1 when there is no map.
 fn voice_in(m: &VoiceMap, a_ms: int, b_ms: int) -> int {
-    if m.start.len == 0 {
+    if m.start.length == 0 {
         return -1
     }
     let guard = 400
     let mut v = 0
-    for i in 0..m.start.len {
+    for i in 0..m.start.length {
         if m.end[i] > a_ms - guard && m.start[i] < b_ms + guard {
             if m.voice[i] > v {
                 v = m.voice[i]
@@ -572,12 +572,12 @@ fn voice_in(m: &VoiceMap, a_ms: int, b_ms: int) -> int {
 }
 
 fn free_time(m: VoiceMap, dur_ms: int) -> int {
-    if m.start.len == 0 {
+    if m.start.length == 0 {
         return -1
     }
     // Windows overlap by half; count each hop once.
     let mut total = 0
-    for i in 0..m.start.len {
+    for i in 0..m.start.length {
         if m.voice[i] < VOICE_FREE && m.start[i] < dur_ms {
             total = total + (m.end[i] - m.start[i]) / 2
         }
@@ -586,8 +586,8 @@ fn free_time(m: VoiceMap, dur_ms: int) -> int {
 }
 
 fn mean_range(x: &[]int, a: int, b: int) -> int {
-    let lo = num.clampi(a, 0, x.len)
-    let hi = num.clampi(b, 0, x.len)
+    let lo = num.clampi(a, 0, x.length)
+    let hi = num.clampi(b, 0, x.length)
     if hi <= lo {
         return 0
     }
@@ -599,8 +599,8 @@ fn mean_range(x: &[]int, a: int, b: int) -> int {
 }
 
 fn sum_range(x: &[]f64, a: int, b: int) -> f64 {
-    let lo = num.clampi(a, 0, x.len)
-    let hi = num.clampi(b, 0, x.len)
+    let lo = num.clampi(a, 0, x.length)
+    let hi = num.clampi(b, 0, x.length)
     let mut s: f64 = 0.0
     for i in lo..hi {
         s = s + x[i]
@@ -608,9 +608,9 @@ fn sum_range(x: &[]f64, a: int, b: int) -> f64 {
     return s
 }
 
-/** *Correlation of two equal-length stretches of the onset curve. */
+// Correlation of two equal-length stretches of the onset curve.
 fn likeness(on: &[]f64, a: int, b: int, n: int) -> f64 {
-    if n <= 1 || a < 0 || b < 0 || a + n > on.len || b + n > on.len {
+    if n <= 1 || a < 0 || b < 0 || a + n > on.length || b + n > on.length {
         return 0.0
     }
     let mut ma: f64 = 0.0
@@ -637,10 +637,10 @@ fn likeness(on: &[]f64, a: int, b: int, n: int) -> f64 {
     return num_v / math.sqrt(da * db)
 }
 
-/** *A voiced phrase ranks below every voice-free one. Hearing is shared by */
-/** *both voice choices, so a phrase's `ph_score` leaves this out; the pool */
-/** *keeps the best voice-free phrases with it and the best overall without, */
-/** *and the arranger takes it off only when voices are removed. */
+// A voiced phrase ranks below every voice-free one. Hearing is shared by
+// both voice choices, so a phrase's `ph_score` leaves this out; the pool
+// keeps the best voice-free phrases with it and the best overall without,
+// and the arranger takes it off only when voices are removed.
 fn voice_penalty(voice: int) -> int {
     if voice < VOICE_FREE {
         return if voice > 0 { voice / 2 } else { 0 }
@@ -650,7 +650,7 @@ fn voice_penalty(voice: int) -> int {
 
 struct Pool {
     start: []int,
-    len: []int,
+    length: []int,
     bars: []int,
     kind: []int,
     score: []int,
@@ -660,7 +660,7 @@ struct Pool {
 fn empty_pool() -> Pool {
     return Pool {
         start: []int {},
-        len: []int {},
+        length: []int {},
         bars: []int {},
         kind: []int {},
         score: []int {},
@@ -669,30 +669,30 @@ fn empty_pool() -> Pool {
 }
 
 fn overlaps(p: &Pool, s: int, len: int) -> bool {
-    for i in 0..p.start.len {
+    for i in 0..p.start.length {
         let a = p.start[i]
-        let b = a + p.len[i]
+        let b = a + p.length[i]
         // Half a phrase of overlap is fine; the same phrase twice is not.
-        if s < b - p.len[i] / 2 && s + len > a + p.len[i] / 2 {
+        if s < b - p.length[i] / 2 && s + len > a + p.length[i] / 2 {
             return true
         }
     }
     return false
 }
 
-/** *Pick the best-scored candidates, at most `cap`, without near-duplicates */
-/** *of each other or of what `into` already holds. `voiceless` ranks by the */
-/** *score less `voice_penalty`, so voice-free phrases come first. */
+// Pick the best-scored candidates, at most `cap`, without near-duplicates
+// of each other or of what `into` already holds. `voiceless` ranks by the
+// score less `voice_penalty`, so voice-free phrases come first.
 fn keep_best(c: &Pool, cap: int, voiceless: bool, into: &mut Pool) {
     let mut order = []int {}
     let mut rank = []int {}
-    for i in 0..c.score.len {
+    for i in 0..c.score.length {
         push(order, i)
         push(rank, if voiceless { c.score[i] - voice_penalty(c.voice[i]) } else { c.score[i] })
     }
     // Highest rank first. Insertion sort on a few hundred entries.
     let mut i = 1
-    while i < order.len {
+    while i < order.length {
         let v = order[i]
         let mut j = i
         while j > 0 && rank[order[j - 1]] < rank[v] {
@@ -703,14 +703,14 @@ fn keep_best(c: &Pool, cap: int, voiceless: bool, into: &mut Pool) {
         i = i + 1
     }
     let mut kept = 0
-    for k in 0..order.len {
+    for k in 0..order.length {
         if kept >= cap {
             return
         }
         let at = order[k]
-        if !overlaps(into, c.start[at], c.len[at]) {
+        if !overlaps(into, c.start[at], c.length[at]) {
             push(into.start, c.start[at])
-            push(into.len, c.len[at])
+            push(into.length, c.length[at])
             push(into.bars, c.bars[at])
             push(into.kind, c.kind[at])
             push(into.score, c.score[at])
@@ -720,18 +720,18 @@ fn keep_best(c: &Pool, cap: int, voiceless: bool, into: &mut Pool) {
     }
 }
 
-/** *Bar-aligned candidates for a recording with a pulse. */
+// Bar-aligned candidates for a recording with a pulse.
 fn pulse_phrases(g: Grid, on: &[]f64, level: &[]int, vm: &VoiceMap, dur_ms: int) -> Pool {
     // Bar lines in envelope samples (`bars`, for features) and exact audio
     // samples at 48 kHz (`bars_s`, for the cut). One more line than bars.
     let lines = track_bars(g, on)
     let mut bars = []int {}
     let mut bars_s = []int {}
-    for k in 0..lines.len {
+    for k in 0..lines.length {
         push(bars, i32(math.floor(lines[k] + 0.5)))
         push(bars_s, i32(math.floor(lines[k] * 480.0 + 0.5)))
     }
-    let nb = bars.len - 1
+    let nb = bars.length - 1
     if nb < 2 {
         return empty_pool()
     }
@@ -749,7 +749,7 @@ fn pulse_phrases(g: Grid, on: &[]f64, level: &[]int, vm: &VoiceMap, dur_ms: int)
     // one-bar loops crowd out the longer phrases that overlap them.
     let mut out = empty_pool()
     let lens = []int { 1, 2, 4 }
-    for li in 0..lens.len {
+    for li in 0..lens.length {
         let l = lens[li]
         let mut cands = empty_pool()
         let mut j = 0
@@ -785,7 +785,7 @@ fn pulse_phrases(g: Grid, on: &[]f64, level: &[]int, vm: &VoiceMap, dur_ms: int)
                 let score = i32(num.clampf(seam, -1.0, 1.0) * 40.0) + loud * 30 / 100 +
                     num.clampi(steady, 0, 100) * 20 / 100
                 push(cands.start, bars_s[j])
-                push(cands.len, bars_s[j + l] - bars_s[j])
+                push(cands.length, bars_s[j + l] - bars_s[j])
                 push(cands.bars, l)
                 push(cands.kind, kind)
                 push(cands.score, score)
@@ -796,9 +796,9 @@ fn pulse_phrases(g: Grid, on: &[]f64, level: &[]int, vm: &VoiceMap, dur_ms: int)
         let mut kept = empty_pool()
         keep_best(cands, MAX_PHRASES / 3, true, kept)
         keep_best(cands, MAX_PHRASES / 6, false, kept)
-        for k in 0..kept.start.len {
+        for k in 0..kept.start.length {
             push(out.start, kept.start[k])
-            push(out.len, kept.len[k])
+            push(out.length, kept.length[k])
             push(out.bars, kept.bars[k])
             push(out.kind, kept.kind[k])
             push(out.score, kept.score[k])
@@ -808,14 +808,14 @@ fn pulse_phrases(g: Grid, on: &[]f64, level: &[]int, vm: &VoiceMap, dur_ms: int)
     return out
 }
 
-/** *Windows for free time: four and eight seconds of steady sound. */
+// Windows for free time: four and eight seconds of steady sound.
 fn free_phrases(level: &[]int, vm: &VoiceMap) -> Pool {
     let mut cands = empty_pool()
-    let n = level.len
+    let n = level.length
     let floor_e = num.percentile(level, 50) * 35 / 100
     let max_e = num.percentile(level, 95)
     let spans = []int { 400, 800 }
-    for si in 0..spans.len {
+    for si in 0..spans.length {
         let w = spans[si]
         let mut a = 0
         while a + w <= n {
@@ -828,7 +828,7 @@ fn free_phrases(level: &[]int, vm: &VoiceMap) -> Pool {
                 let score = num.clampi(e * 100 / (max_e + 1), 0, 100) * 40 / 100 +
                     num.clampi(steady, 0, 100) * 40 / 100
                 push(cands.start, a * 480)
-                push(cands.len, w * 480)
+                push(cands.length, w * 480)
                 push(cands.bars, 0)
                 push(cands.kind, KIND_TEXTURE)
                 push(cands.score, score)
@@ -843,16 +843,16 @@ fn free_phrases(level: &[]int, vm: &VoiceMap) -> Pool {
     return out
 }
 
-/** *Everything about one recording the arranger needs. */
-/** *`env` is the three-band envelope bytes, `voice_text` the voice map (or */
-/** *empty), `probed_ms` the decoded length. */
+// Everything about one recording the arranger needs.
+// `env` is the three-band envelope bytes, `voice_text` the voice map (or
+// empty), `probed_ms` the decoded length.
 fn hear(env: &string, voice_text: &string, probed_ms: int) -> Heard {
     let bands = parse_bands(env, 3)
-    if bands.len == 0 || bands[0].len < 50 {
+    if bands.length == 0 || bands[0].length < 50 {
         return no_heard()
     }
     let level = level_curve(bands)
-    let mut dur = level.len * 10
+    let mut dur = level.length * 10
     if probed_ms > 0 && probed_ms < dur {
         dur = probed_ms
     }
@@ -864,12 +864,12 @@ fn hear(env: &string, voice_text: &string, probed_ms: int) -> Heard {
     if g.bpm_c > 0 {
         pool = pulse_phrases(g, on, level, vm, dur)
     }
-    if pool.start.len < 4 {
+    if pool.start.length < 4 {
         let extra = free_phrases(level, vm)
-        for i in 0..extra.start.len {
-            if !overlaps(pool, extra.start[i], extra.len[i]) {
+        for i in 0..extra.start.length {
+            if !overlaps(pool, extra.start[i], extra.length[i]) {
                 push(pool.start, extra.start[i])
-                push(pool.len, extra.len[i])
+                push(pool.length, extra.length[i])
                 push(pool.bars, extra.bars[i])
                 push(pool.kind, extra.kind[i])
                 push(pool.score, extra.score[i])
@@ -877,7 +877,7 @@ fn hear(env: &string, voice_text: &string, probed_ms: int) -> Heard {
             }
         }
     }
-    let mut tb = timbre(bands, on, pool.start, pool.len)
+    let mut tb = timbre(bands, on, pool.start, pool.length)
     let mut bar0 = 0
     let mut bar_s = 0
     if g.bpm_c > 0 {
@@ -893,7 +893,7 @@ fn hear(env: &string, voice_text: &string, probed_ms: int) -> Heard {
         bar_s: bar_s,
         free_ms: free_time(vm, dur),
         ph_start: take(pool.start),
-        ph_len: take(pool.len),
+        ph_len: take(pool.length),
         ph_bars: take(pool.bars),
         ph_kind: take(pool.kind),
         ph_score: take(pool.score),

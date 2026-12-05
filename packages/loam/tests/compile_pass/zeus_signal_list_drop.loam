@@ -21,7 +21,7 @@ fn big(n: int) -> []int {
 fn rss_mb() -> int {
     let t = str.trim(sys.exec("ps -o rss= -p $PPID"))
     let mut n = 0
-    for i in 0..t.len {
+    for i in 0..t.length {
         let c = t[i]
         if c >= 48 && c <= 57 {
             n = n * 10 + (c - 48)
@@ -48,6 +48,6 @@ fn main() {
         fmt.println("signal lists leaked: +{{d}} MB")
         sys.exit(1)
     } else {
-        fmt.println("signal lists ok {{rows.peek().len}} {{names.peek().len}}")
+        fmt.println("signal lists ok {{rows.peek().length}} {{names.peek().length}}")
     }
 }

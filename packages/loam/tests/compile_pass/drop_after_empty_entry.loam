@@ -19,7 +19,7 @@ fn big(n: int) -> []int {
 fn rss_mb() -> int {
     let t = str.trim(sys.exec("ps -o rss= -p $PPID"))
     let mut n = 0
-    for i in 0..t.len {
+    for i in 0..t.length {
         let c = t[i]
         if c >= 48 && c <= 57 {
             n = n * 10 + (c - 48)
@@ -32,12 +32,12 @@ fn never() -> bool {
     return false
 }
 
-/** *Starts with a loop: its entry block is a bare jump to the loop head. */
+// Starts with a loop: its entry block is a bare jump to the loop head.
 fn loop_first() -> int {
     while never() {
     }
     let v = big(250000)
-    return v.len
+    return v.length
 }
 
 fn main() {

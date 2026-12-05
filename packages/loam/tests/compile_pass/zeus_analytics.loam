@@ -16,7 +16,7 @@ fn fail(what: string) {
 let mut seen: []string = []string {}
 
 fn saw(name: string) -> bool {
-    for i in 0..seen.len {
+    for i in 0..seen.length {
         if fmt.eq(seen[i], name) {
             return true
         }
@@ -42,18 +42,18 @@ fn main() {
         analytics.event("signed_up", "pro")
         zeus.watch_clicks(fn(name: string, link: string) {
             push(seen, name)
-            if link.len > 0 {
+            if link.length > 0 {
                 push(seen, link)
             }
         })
         return zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Button("Save", on_click = fn() => hits.set(hits.get() + 1))
+            zui.Button("Save", on_click = fn() -> hits.set(hits.get() + 1))
             let door = zeus.Box(style = Style(width = px(100), height = px(30)), label = "Open door")
-            zeus.on_click(door, fn() => hits.set(hits.get() + 1))
+            zeus.on_click(door, fn() -> hits.set(hits.get() + 1))
             let row = zeus.Box(style = Style(direction = Direction.Row)) {
                 zeus.Text("Nested name")
             }
-            zeus.on_click(row, fn() => hits.set(hits.get() + 1))
+            zeus.on_click(row, fn() -> hits.set(hits.get() + 1))
             zeus.Text("Not a control")
         }
     })

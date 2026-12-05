@@ -33,17 +33,17 @@ struct Master {
     audios: []Audio,
 }
 
-/** *A media playlist rewritten for local files. `urls[i]` downloads to */
-/** *`names[i]`; `local` is the playlist text that points at those names. */
+// A media playlist rewritten for local files. `urls[i]` downloads to
+// `names[i]`; `local` is the playlist text that points at those names.
 struct Local {
     local: string,
     urls: []string,
     names: []string,
     segments: int,
     duration: int,
-    /** *No `#EXT-X-ENDLIST`: a live stream, which only ffmpeg can follow. */
+    // No `#EXT-X-ENDLIST`: a live stream, which only ffmpeg can follow.
     live: bool,
-    /** *`#EXT-X-BYTERANGE` segments share a file; left to ffmpeg too. */
+    // `#EXT-X-BYTERANGE` segments share a file; left to ffmpeg too.
     byterange: bool,
 }
 
@@ -55,7 +55,7 @@ fn is_master(body: &string) -> bool {
     return str.contains(body, "#EXT-X-STREAM-INF")
 }
 
-/** *The value of `key` in an attribute list (`KEY=v` or `KEY="v"`), or "". */
+// The value of `key` in an attribute list (`KEY=v` or `KEY="v"`), or "".
 fn attr(line: &string, key: &string) -> string {
     let mut from = 0
     while true {
@@ -68,16 +68,16 @@ fn attr(line: &string, key: &string) -> string {
         if at > 0 && line[at - 1] != 58 && line[at - 1] != 44 {
             continue
         }
-        let v = at + key.len + 1
-        if v < line.len && line[v] == 34 {
+        let v = at + key.length + 1
+        if v < line.length && line[v] == 34 {
             let end = str.index_from(line, "\"", v + 1)
             if end < 0 {
-                return str.slice(line, v + 1, line.len)
+                return str.slice(line, v + 1, line.length)
             }
             return str.slice(line, v + 1, end)
         }
         let mut end = v
-        while end < line.len && line[end] != 44 {
+        while end < line.length && line[end] != 44 {
             end += 1
         }
         return str.slice(line, v, end)
@@ -85,7 +85,7 @@ fn attr(line: &string, key: &string) -> string {
     return ""
 }
 
-/** *`640x360` -> (640, 360); -1s when absent. */
+// `640x360` -> (640, 360); -1s when absent.
 fn res_w(r: &string) -> int {
     let x = str.index_of(r, "x")
     if x < 0 {
@@ -99,7 +99,7 @@ fn res_h(r: &string) -> int {
     if x < 0 {
         return -1
     }
-    return values.to_int(str.slice(r, x + 1, r.len))
+    return values.to_int(str.slice(r, x + 1, r.length))
 }
 
 fn parse_master(body: &string, base: &string) -> Master {
@@ -107,16 +107,16 @@ fn parse_master(body: &string, base: &string) -> Master {
     let mut vs = []Variant {}
     let mut auds = []Audio {}
     let mut i = 0
-    while i < ls.len {
+    while i < ls.length {
         let l = str.trim(ls[i])
         if str.starts_with(l, "#EXT-X-STREAM-INF:") {
             // The URI is the next line that is not a tag or blank.
             let mut k = i + 1
-            while k < ls.len &&
+            while k < ls.length &&
                 (str.trim(ls[k]) == "" || str.starts_with(str.trim(ls[k]), "#")) {
                 k += 1
             }
-            if k < ls.len {
+            if k < ls.length {
                 let r = attr(l, "RESOLUTION")
                 push(vs, Variant {
                     url: extract.resolve(base, str.trim(ls[k])),
@@ -142,10 +142,10 @@ fn parse_master(body: &string, base: &string) -> Master {
         i += 1
     }
     // Best first: by bandwidth, high to low (selection sort; a handful).
-    for a in 0..vs.len {
+    for a in 0..vs.length {
         let mut best = a
         let next = a + 1
-        for b in next..vs.len {
+        for b in next..vs.length {
             if vs[b].bandwidth > vs[best].bandwidth {
                 best = b
             }
@@ -159,14 +159,14 @@ fn parse_master(body: &string, base: &string) -> Master {
     return Master { variants: vs, audios: auds }
 }
 
-/** *The audio rendition a variant names (its group's default, else the */
-/** *group's first), or "" when the variant carries its own audio. */
+// The audio rendition a variant names (its group's default, else the
+// group's first), or "" when the variant carries its own audio.
 fn audio_for(m: &Master, v: &Variant) -> string {
     if v.audio == "" {
         return ""
     }
     let mut first = ""
-    for i in 0..m.audios.len {
+    for i in 0..m.audios.length {
         let a = &m.audios[i]
         if a.group == v.audio {
             if a.is_default {
@@ -180,7 +180,7 @@ fn audio_for(m: &Master, v: &Variant) -> string {
     return first
 }
 
-/** *`URI="…"` in `line` replaced by `URI="name"`. */
+// `URI="…"` in `line` replaced by `URI="name"`.
 fn swap_uri(line: string, name: &string) -> string {
     let a = str.index_of(line, "URI=\"")
     if a < 0 {
@@ -190,10 +190,10 @@ fn swap_uri(line: string, name: &string) -> string {
     if end < 0 {
         return line
     }
-    return "{{str.slice(line, 0, a + 5)}}{{name}}{{str.slice(line, end, line.len)}}"
+    return "{{str.slice(line, 0, a + 5)}}{{name}}{{str.slice(line, end, line.length)}}"
 }
 
-/** *Zero-padded `n` (5 digits), so segment names sort in playlist order. */
+// Zero-padded `n` (5 digits), so segment names sort in playlist order.
 fn pad5(n: int) -> string {
     if n < 10 {
         return "0000{{n}}"
@@ -210,7 +210,7 @@ fn pad5(n: int) -> string {
     return "{{n}}"
 }
 
-/** *The extension a segment keeps locally (ffmpeg's HLS demuxer checks it). */
+// The extension a segment keeps locally (ffmpeg's HLS demuxer checks it).
 fn seg_ext(url: &string) -> string {
     let e = values.url_ext(url)
     if e == "ts" ||
@@ -225,8 +225,8 @@ fn seg_ext(url: &string) -> string {
     return "ts"
 }
 
-/** *Rewrite media playlist `body` (fetched from `base`) to local names with */
-/** *prefix `tag` (`v` video, `a` audio) so two playlists share one directory. */
+// Rewrite media playlist `body` (fetched from `base`) to local names with
+// prefix `tag` (`v` video, `a` audio) so two playlists share one directory.
 fn localize(body: &string, base: &string, tag: &string) -> Local {
     let ls = str.lines(body)
     let mut out = []string {}
@@ -238,7 +238,7 @@ fn localize(body: &string, base: &string, tag: &string) -> Local {
     let mut dur_ms = 0
     let mut live = true
     let mut byterange = false
-    for i in 0..ls.len {
+    for i in 0..ls.length {
         let l = str.trim(ls[i])
         if l == "" {
             continue
@@ -252,7 +252,7 @@ fn localize(body: &string, base: &string, tag: &string) -> Local {
             }
             if str.starts_with(l, "#EXTINF:") {
                 let comma = str.index_of(l, ",")
-                let mut end = l.len
+                let mut end = l.length
                 if comma > 0 {
                     end = comma
                 }
@@ -262,7 +262,7 @@ fn localize(body: &string, base: &string, tag: &string) -> Local {
                 let mut frac = 0
                 if dot >= 0 {
                     whole = str.slice(secs, 0, dot)
-                    if dot + 1 < secs.len {
+                    if dot + 1 < secs.length {
                         frac = secs[dot + 1] - 48
                     }
                 }
@@ -299,9 +299,9 @@ fn localize(body: &string, base: &string, tag: &string) -> Local {
     }
     let mut body_out = ""
     let mut b = []int {}
-    for i in 0..out.len {
+    for i in 0..out.length {
         let s = &out[i]
-        for k in 0..s.len {
+        for k in 0..s.length {
             push(b, s[k])
         }
         push(b, 10)
@@ -313,31 +313,31 @@ fn localize(body: &string, base: &string, tag: &string) -> Local {
     }
 }
 
-/** *aria2c input-file text: each URL, then its indented `out=` option. */
+// aria2c input-file text: each URL, then its indented `out=` option.
 fn aria2_list(urls: &[]string, names: &[]string) -> string {
     let mut b = []int {}
-    for i in 0..urls.len {
+    for i in 0..urls.length {
         let line = "{{urls[i]}}\n  out={{names[i]}}\n"
-        for k in 0..line.len {
+        for k in 0..line.length {
             push(b, line[k])
         }
     }
     return string_from_bytes(b)
 }
 
-/** *`xargs -n 2` input for the curl fallback: `name url` per line. */
+// `xargs -n 2` input for the curl fallback: `name url` per line.
 fn curl_list(urls: &[]string, names: &[]string) -> string {
     let mut b = []int {}
-    for i in 0..urls.len {
+    for i in 0..urls.length {
         let line = "{{names[i]}} {{urls[i]}}\n"
-        for k in 0..line.len {
+        for k in 0..line.length {
             push(b, line[k])
         }
     }
     return string_from_bytes(b)
 }
 
-/** *"1080p · 5.2 Mbps · avc1" for a variant. */
+// "1080p · 5.2 Mbps · avc1" for a variant.
 fn variant_label(v: &Variant) -> string {
     let mut l = ""
     if v.height > 0 {

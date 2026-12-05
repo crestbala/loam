@@ -21,7 +21,7 @@ import "../tests/tape_tests.loam" as tape_tests
 fn navs_text(navs: &[]i64) -> []string {
     let mut out = []string {}
     let mut i = 0
-    while i < navs.len {
+    while i < navs.length {
         push(out, store.i64_str(navs[i]))
         i = i + 1
     }
@@ -152,14 +152,14 @@ fn main() {
         let mut last_navs = []string {}
         let mut dormant = []int {}
         let mut i = 0
-        while i < page.len {
+        while i < page.length {
             let at = page[i]
             let code = "{{cat.codes[at]}}"
             let ser = store.series(root, code)
             push(codes, code)
             push(names, "{{cat.names[at]}}")
             push(dormant, cat.dormant[at])
-            let n = ser.dates.len
+            let n = ser.dates.length
             if n > 0 {
                 push(last_dates, ser.dates[n - 1])
                 push(last_navs, store.i64_str(ser.navs[n - 1]))
@@ -171,7 +171,7 @@ fn main() {
         }
         api.encode_CatalogResp(CatalogResp {
             live: 1,
-            total: hits.len,
+            total: hits.length,
             codes: codes,
             names: names,
             last_dates: last_dates,
@@ -190,7 +190,7 @@ fn main() {
         let mut last_dates = []int {}
         let mut last_closes = []string {}
         let mut i = 0
-        while i < page.len {
+        while i < page.length {
             let at = page[i]
             push(symbols, "{{ix.symbols[at]}}")
             push(names, "{{ix.names[at]}}")
@@ -200,7 +200,7 @@ fn main() {
         }
         api.encode_StockSearchResp(StockSearchResp {
             live: 1,
-            total: hits.len,
+            total: hits.length,
             symbols: symbols,
             names: names,
             last_dates: last_dates,
@@ -216,7 +216,7 @@ fn main() {
         let mut name = ""
         let mut isin = ""
         let mut i = 0
-        while i < ix.symbols.len {
+        while i < ix.symbols.length {
             if ix.symbols[i] == req.symbol {
                 found = 1
                 name = "{{ix.names[i]}}"
@@ -270,7 +270,7 @@ fn main() {
         let mut accepted = 0
         let mut rejected = 0
         let mut warnings = 0
-        if f.len >= 7 {
+        if f.length >= 7 {
             found = 1
             id = store.parse_int(f[0])
             stamp = "{{f[1]}}"
@@ -290,7 +290,7 @@ fn main() {
             accepted: accepted,
             rejected: rejected,
             warnings: warnings,
-            symbols: ix.symbols.len,
+            symbols: ix.symbols.length,
             rejects: tape.rejects_for(root, id, 20),
         })
     })

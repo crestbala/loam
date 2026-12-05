@@ -25,7 +25,7 @@
 //     one line when it fits; an `if` / `else` chain fits or breaks as a whole.
 //   - A long `&&` / `||` chain breaks after the operator: the parser ends a
 //     statement at an operator that starts a line.
-//   - One space around binary operators, `=`, `->`, `=>`, and after `,` and
+//   - One space around binary operators, `=`, `->`, `->`, and after `,` and
 //     `:`. None inside `()` / `[]`, around `.`, `::`, `..`, after a unary
 //     operator, or inside generics and closure pipes. `{ x }` keeps a space
 //     inside each brace.
@@ -56,30 +56,30 @@ const K_BCOM: int = 7
 
 struct FTok {
     k: int,
-    /** *Byte span in the source it was lexed from. */
+    // Byte span in the source it was lexed from.
     start: int,
-    len: int,
-    /** *Newlines between the previous token and this one. */
+    length: int,
+    // Newlines between the previous token and this one.
     nl: int,
-    /** *Any whitespace before it in the source. */
+    // Any whitespace before it in the source.
     sp: bool,
-    /** *The matching bracket, or -1. */
+    // The matching bracket, or -1.
     mate: int,
-    /** *`-` `*` `&` `!` `~` as a prefix. */
+    // `-` `*` `&` `!` `~` as a prefix.
     unary: bool,
-    /** *`<` `>` `>>` as generic angles. */
+    // `<` `>` `>>` as generic angles.
     gen: bool,
-    /** *Closure `|`: 1 opens params, 2 closes them, 3 is `||`. */
+    // Closure `|`: 1 opens params, 2 closes them, 3 is `||`.
     pipe: int,
-    /** *Display columns; `INF` if it spans lines. */
+    // Display columns; `INF` if it spans lines.
     width: int,
-    /** *Bracket depth it sits at. */
+    // Bracket depth it sits at.
     depth: int,
-    /** *A word that is a keyword. */
+    // A word that is a keyword.
     kw: bool,
 }
 
-/** *A lexed source: its tokens, or the reason it could not be lexed. */
+// A lexed source: its tokens, or the reason it could not be lexed.
 struct Lexed {
     src: string,
     toks: []FTok,
@@ -87,7 +87,7 @@ struct Lexed {
 }
 
 fn die(msg: &string, arg: &string) {
-    if arg.len > 0 {
+    if arg.length > 0 {
         fmt.ewrite("loam-fmt: {{msg}}: {{arg}}\n")
     } else {
         fmt.ewrite("loam-fmt: {{msg}}\n")
@@ -95,9 +95,9 @@ fn die(msg: &string, arg: &string) {
     sys.exit(2)
 }
 
-/** *The byte at `i`, or 0 past the end (C's NUL). */
+// The byte at `i`, or 0 past the end (C's NUL).
 fn at(s: &string, i: int) -> int {
-    if i >= 0 && i < s.len {
+    if i >= 0 && i < s.length {
         return s[i]
     }
     return 0
@@ -136,9 +136,9 @@ fn text_width(s: &string, a: int, b: int) -> int {
     return w
 }
 
-/** *Display width of a token. One byte is one column, or none for a stray */
-/** *UTF-8 continuation byte (no token is a lone newline); longer ones are */
-/** *measured. */
+// Display width of a token. One byte is one column, or none for a stray
+// UTF-8 continuation byte (no token is a lone newline); longer ones are
+// measured.
 fn tok_width(src: &string, start: int, len: int) -> int {
     if len == 1 {
         return if (src[start] & 192) == 128 { 0 } else { 1 }
@@ -150,7 +150,7 @@ fn add_tok(ts: &mut []FTok, src: &string, k: int, start: int, len: int, nl: int,
     push(ts, FTok {
         k: k,
         start: start,
-        len: len,
+        length: len,
         nl: nl,
         sp: sp,
         mate: -1,
@@ -163,9 +163,9 @@ fn add_tok(ts: &mut []FTok, src: &string, k: int, start: int, len: int, nl: int,
     })
 }
 
-/** *The two-byte operators, each as `first * 256 + second`. The three-byte */
-/** *ones (`<<=`, `>>=`) are tried first, so `>>=` is not read as `>>` then */
-/** *`=`. */
+// The two-byte operators, each as `first * 256 + second`. The three-byte
+// ones (`<<=`, `>>=`) are tried first, so `>>=` is not read as `>>` then
+// `=`.
 let OPS2: []int = []int {
     ':' * 256 + ':', '-' * 256 + '>', '=' * 256 + '>', '=' * 256 + '=', '!' * 256 + '=',
     '<' * 256 + '=', '>' * 256 + '=', '&' * 256 + '&', '|' * 256 + '|', '+' * 256 + '=',
@@ -174,14 +174,14 @@ let OPS2: []int = []int {
     '>' * 256 + '>', '.' * 256 + '.',
 }
 
-/** *Length of the operator at `p`, whose first byte is `c`: 3, 2, or 1. */
+// Length of the operator at `p`, whose first byte is `c`: 3, 2, or 1.
 fn op_len(src: &string, p: int, c: int) -> int {
     let d = at(src, p + 1)
     if (c == '<' || c == '>') && d == c && at(src, p + 2) == '=' {
         return 3
     }
     let pair = c * 256 + d
-    for i in 0..OPS2.len {
+    for i in 0..OPS2.length {
         if OPS2[i] == pair {
             return 2
         }
@@ -189,13 +189,13 @@ fn op_len(src: &string, p: int, c: int) -> int {
     return 1
 }
 
-/** *The word at `s` is `w` (its length already matched). */
+// The word at `s` is `w` (its length already matched).
 fn word_at(src: &string, s: int, w: &string) -> bool {
     return src[s] == w[0] && str.has_at(src, w, s)
 }
 
-/** *Whether the word `src[s, s+len)` is a keyword, */
-/** *picked by length first: this runs once per word. */
+// Whether the word `src[s, s+len)` is a keyword,
+// picked by length first: this runs once per word.
 fn word_is_kw(src: &string, s: int, len: int) -> bool {
     switch len {
         case 2:
@@ -221,16 +221,16 @@ fn word_is_kw(src: &string, s: int, len: int) -> bool {
     return false
 }
 
-/** *A byte of a word: a letter, digit, `_`, or any non-ASCII byte. */
+// A byte of a word: a letter, digit, `_`, or any non-ASCII byte.
 fn is_word_byte(c: int) -> bool {
     return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c >= 128
 }
 
-/** *Scan `src` into tokens and match the brackets. `src` holds no NUL: the */
-/** *callers cut it at the first one (`c_text`), as C reads a file. */
+// Scan `src` into tokens and match the brackets. `src` holds no NUL: the
+// callers cut it at the first one (`c_text`), as C reads a file.
 fn lex(src: string) -> Lexed {
     let mut ts = []FTok {}
-    let n = src.len
+    let n = src.length
     let mut p = 0
     let mut nl = 0
     let mut sp = false
@@ -344,12 +344,12 @@ fn lex(src: string) -> Lexed {
     }
     // Match brackets.
     let mut stack = []int {}
-    for i in 0..ts.len {
-        ts[i].depth = stack.len
+    for i in 0..ts.length {
+        ts[i].depth = stack.length
         if ts[i].k == K_OPEN {
             push(stack, i)
         } else if ts[i].k == K_CLOSE {
-            if stack.len == 0 {
+            if stack.length == 0 {
                 return Lexed { src: src, toks: ts, err: "unbalanced closing bracket" }
             }
             let o = pop(stack)
@@ -360,10 +360,10 @@ fn lex(src: string) -> Lexed {
             }
             ts[o].mate = i
             ts[i].mate = o
-            ts[i].depth = stack.len
+            ts[i].depth = stack.length
         }
     }
-    if stack.len > 0 {
+    if stack.length > 0 {
         return Lexed { src: src, toks: ts, err: "unclosed bracket" }
     }
     return Lexed { src: src, toks: ts, err: "" }
@@ -371,20 +371,20 @@ fn lex(src: string) -> Lexed {
 
 // --- classification -------------------------------------------------------------
 
-/** *The source being formatted and its tokens. */
+// The source being formatted and its tokens.
 let mut SRC: string = ""
 let mut T: []FTok = []FTok {}
 
 fn is(i: int, s: &string) -> bool {
-    return T[i].len == s.len && SRC[T[i].start] == s[0] && str.has_at(SRC, s, T[i].start)
+    return T[i].length == s.length && SRC[T[i].start] == s[0] && str.has_at(SRC, s, T[i].start)
 }
 
-/** *Token `i` is the one byte `c`. */
+// Token `i` is the one byte `c`.
 fn is1(i: int, c: int) -> bool {
-    return T[i].len == 1 && SRC[T[i].start] == c
+    return T[i].length == 1 && SRC[T[i].start] == c
 }
 
-/** *The first byte of token `i`. */
+// The first byte of token `i`.
 fn ch(i: int) -> int {
     return SRC[T[i].start]
 }
@@ -393,7 +393,7 @@ fn is_kw(i: int) -> bool {
     return T[i].kw
 }
 
-/** *Ends an operand: what precedes a binary (not a unary) operator. */
+// Ends an operand: what precedes a binary (not a unary) operator.
 fn ends_operand(i: int) -> bool {
     let k = T[i].k
     if k == K_WORD {
@@ -437,7 +437,7 @@ fn looks_like_type(i: int) -> bool {
     if is_upper(ch(i)) {
         return true
     }
-    for k in 0..PRIMS.len {
+    for k in 0..PRIMS.length {
         if is(i, PRIMS[k]) {
             return true
         }
@@ -447,7 +447,7 @@ fn looks_like_type(i: int) -> bool {
 
 fn classify() {
     let mut gdepth = 0
-    let nt = T.len
+    let nt = T.length
     let mut i = 0
     while i < nt {
         let pi = prev_code(i)
@@ -497,7 +497,7 @@ fn classify() {
     }
 }
 
-/** *One space between tokens `a` and `b` when they share a line? */
+// One space between tokens `a` and `b` when they share a line?
 fn space(a: int, b: int) -> bool {
     let pk = T[a].k
     let nk = T[b].k
@@ -574,14 +574,14 @@ fn space(a: int, b: int) -> bool {
 // --- printing -------------------------------------------------------------------
 
 let mut OUT: []u8 = []u8 {}
-/** *Column of the next byte. */
+// Column of the next byte.
 let mut COL: int = 0
-/** *Last token written, -1 at the start of a line. */
+// Last token written, -1 at the start of a line.
 let mut LAST: int = -1
-/** *Per `{`: print as a block (forced, or written across lines). */
+// Per `{`: print as a block (forced, or written across lines).
 let mut BLOCK: []bool = []bool {}
-/** *Items of the groups being broken, as C's fixed 4096-slot stack counts */
-/** *them: past it the nesting is too deep. */
+// Items of the groups being broken, as C's fixed 4096-slot stack counts
+// them: past it the nesting is too deep.
 let mut USED: int = 0
 
 fn is_open(i: int, c: int) -> bool {
@@ -589,7 +589,7 @@ fn is_open(i: int, c: int) -> bool {
 }
 
 fn newline(ind: int) {
-    while OUT.len > 0 && OUT[OUT.len - 1] == u8(' ') {
+    while OUT.length > 0 && OUT[OUT.length - 1] == u8(' ') {
         pop(OUT)
     }
     push(OUT, u8('\n'))
@@ -606,7 +606,7 @@ fn put(i: int) {
         COL += 1
     }
     let s = T[i].start
-    let e = s + T[i].len
+    let e = s + T[i].length
     for q in s..e {
         push(OUT, u8(SRC[q]))
     }
@@ -624,15 +624,15 @@ fn put(i: int) {
 
 fn put_text(s: &string) {
     buf.push_str(&mut OUT, s)
-    COL += s.len
+    COL += s.length
 }
 
-/** *A `{` that prints as a block: written across lines, or forced. */
+// A `{` that prints as a block: written across lines, or forced.
 fn is_block(i: int) -> bool {
     return is_open(i, '{') && BLOCK[i]
 }
 
-/** *Width of `[a, b)` on one line, `INF` if something in it must break. */
+// Width of `[a, b)` on one line, `INF` if something in it must break.
 fn flat_w(a: int, b: int) -> int {
     let mut w = 0
     for i in a..b {
@@ -656,8 +656,8 @@ fn flat_w(a: int, b: int) -> int {
     return w
 }
 
-/** *Width from `k` up to the next place a line can break: through the next */
-/** *opener, or to `b`. `all` says the run reached `b`. */
+// Width from `k` up to the next place a line can break: through the next
+// opener, or to `b`. `all` says the run reached `b`.
 struct RestW {
     w: int,
     all: bool,
@@ -680,8 +680,8 @@ fn rest_w(k: int, b: int) -> RestW {
     return RestW { w: w, all: true }
 }
 
-/** *One line. A trailing comma (`g(1, 2,)`) only belongs to a broken list, */
-/** *and only `{ }` and call lists shed it: the same ones `list_comma` allows. */
+// One line. A trailing comma (`g(1, 2,)`) only belongs to a broken list,
+// and only `{ }` and call lists shed it: the same ones `list_comma` allows.
 fn emit_flat(a: int, b: int) {
     for i in a..b {
         if T[i].k == K_OP && is1(i, ',') && i + 1 < b && T[i + 1].k == K_CLOSE &&
@@ -692,15 +692,15 @@ fn emit_flat(a: int, b: int) {
     }
 }
 
-/** *One item of a group: tokens `[s, e)`, the comma after it (or -1). */
+// One item of a group: tokens `[s, e)`, the comma after it (or -1).
 struct Item {
     s: int,
     e: int,
     comma: int,
 }
 
-/** *The items of group `(i, mate)`, split at commas at its own level; at */
-/** *most `max`. */
+// The items of group `(i, mate)`, split at commas at its own level; at
+// most `max`.
 fn split_items(i: int, max: int) -> []Item {
     let j = T[i].mate
     let mut items = []Item {}
@@ -722,7 +722,7 @@ fn split_items(i: int, max: int) -> []Item {
             depth -= 1
         }
         if depth <= 0 && T[k].k == K_OP && is1(k, ',') {
-            if items.len < max {
+            if items.length < max {
                 push(items, Item { s: s, e: k, comma: k })
             }
             s = k + 1
@@ -730,13 +730,13 @@ fn split_items(i: int, max: int) -> []Item {
         }
         k += 1
     }
-    if s < j && items.len < max {
+    if s < j && items.length < max {
         push(items, Item { s: s, e: j, comma: -1 })
     }
     return items
 }
 
-/** *A `fn` parameter list, which takes no trailing comma. */
+// A `fn` parameter list, which takes no trailing comma.
 fn is_params(i: int) -> bool {
     let mut p = prev_code(i)
     if p < 0 {
@@ -760,8 +760,8 @@ fn is_params(i: int) -> bool {
     return q >= 0 && T[q].k == K_WORD && is(q, "fn")
 }
 
-/** *A call's argument list: `(` right after the callee. Any other `(` groups */
-/** *an expression or makes a tuple, where a trailing comma changes meaning. */
+// A call's argument list: `(` right after the callee. Any other `(` groups
+// an expression or makes a tuple, where a trailing comma changes meaning.
 fn is_call(i: int) -> bool {
     if !is_open(i, '(') {
         return false
@@ -770,7 +770,7 @@ fn is_call(i: int) -> bool {
     return p >= 0 && ends_operand(p) && !T[i].sp
 }
 
-/** *A line comment among the items of a group, not inside one of them. */
+// A line comment among the items of a group, not inside one of them.
 fn has_comment(a: int, b: int) -> bool {
     let mut k = a
     while k < b {
@@ -784,14 +784,14 @@ fn has_comment(a: int, b: int) -> bool {
     return false
 }
 
-/** *Print a group that does not fit on the line. */
+// Print a group that does not fit on the line.
 fn emit_broken(i: int, ind: int) {
     let j = T[i].mate
     if USED + 512 > 4096 {
         die("groups nested too deeply", "")
     }
     let mut items = split_items(i, 512)
-    let n = items.len
+    let n = items.length
     USED += n
     let brace = is_open(i, '{')
 
@@ -879,9 +879,9 @@ fn emit_broken(i: int, ind: int) {
     USED -= n
 }
 
-/** *Last `}` of an `if` / `else` chain whose first block opens at `i`. */
+// Last `}` of an `if` / `else` chain whose first block opens at `i`.
 fn chain_end(i: int) -> int {
-    let nt = T.len
+    let nt = T.length
     let mut k = T[i].mate
     while k + 1 < nt && T[k + 1].k == K_WORD && is(k + 1, "else") {
         let mut m = k + 2
@@ -899,9 +899,9 @@ fn chain_end(i: int) -> int {
     return k
 }
 
-/** *Rank of an operator a long line may break after, loosest first: `||`, */
-/** *`&&`, a pattern's `|`, then `+` / `-`, then a list row's `,`. 0 for */
-/** *anything else. */
+// Rank of an operator a long line may break after, loosest first: `||`,
+// `&&`, a pattern's `|`, then `+` / `-`, then a list row's `,`. 0 for
+// anything else.
 fn chain_rank(k: int) -> int {
     if T[k].k != K_OP || T[k].pipe != 0 || T[k].unary {
         return 0
@@ -925,8 +925,8 @@ fn chain_rank(k: int) -> int {
     return 0
 }
 
-/** *Break a long chain after each of its loosest operators: `a &&` / */
-/** *`b &&` / `c`. True if it did. */
+// Break a long chain after each of its loosest operators: `a &&` /
+// `b &&` / `c`. True if it did.
 fn emit_chain(a: int, b: int, ind: int, tail: int) -> bool {
     // Only the part before the first `{` is the chain: an `if` / `else` body
     // breaks on its own before the condition does.
@@ -1007,8 +1007,8 @@ fn emit_chain(a: int, b: int, ind: int, tail: int) -> bool {
     return true
 }
 
-/** *Print tokens `[a, b)` from the current column. `ind` is the indent of */
-/** *the line they started on; `tail` is what must still fit after them. */
+// Print tokens `[a, b)` from the current column. `ind` is the indent of
+// the line they started on; `tail` is what must still fit after them.
 fn emit_range(a: int, b: int, ind: int, tail: int) {
     if emit_chain(a, b, ind, tail) {
         return
@@ -1069,8 +1069,8 @@ fn emit_range(a: int, b: int, ind: int, tail: int) {
     }
 }
 
-/** *Does the token at `k` (a line start inside a block) continue the */
-/** *statement before it rather than begin one? */
+// Does the token at `k` (a line start inside a block) continue the
+// statement before it rather than begin one?
 fn continues(k: int, a: int) -> bool {
     if k <= a {
         return false
@@ -1096,9 +1096,9 @@ fn is_case_label(k: int) -> bool {
     return T[k].k == K_WORD && (is(k, "case") || is(k, "default"))
 }
 
-/** *Statements of `[a, b)`, one per line at `ind`. `top` is the file level. */
-/** *In a switch body, `case` / `default` sit at `ind` and the statements */
-/** *under each sit one level in. */
+// Statements of `[a, b)`, one per line at `ind`. `top` is the file level.
+// In a switch body, `case` / `default` sit at `ind` and the statements
+// under each sit one level in.
 fn emit_stmts(a: int, b: int, ind: int, top: bool) {
     let mut s = a
     let mut first = true
@@ -1158,13 +1158,13 @@ fn emit_block(i: int, ind: int) {
 // --- driver ---------------------------------------------------------------------
 
 fn tok_is(x: &Lexed, i: int, s: &string) -> bool {
-    return x.toks[i].len == s.len && x.src[x.toks[i].start] == s[0] && str.has_at(x.src, s, x.toks[i].start)
+    return x.toks[i].length == s.length && x.src[x.toks[i].start] == s[0] && str.has_at(x.src, s, x.toks[i].start)
 }
 
-/** *A comma right before `}` or a call's `)`: the one a broken list adds or */
-/** *a flat one drops. Grouping parens and `[...]` never take one. */
+// A comma right before `}` or a call's `)`: the one a broken list adds or
+// a flat one drops. Grouping parens and `[...]` never take one.
 fn list_comma(x: &Lexed, i: int) -> bool {
-    if x.toks[i].len != 1 || x.src[x.toks[i].start] != ',' || i + 1 >= x.toks.len || x.toks[i + 1].k != K_CLOSE {
+    if x.toks[i].length != 1 || x.src[x.toks[i].start] != ',' || i + 1 >= x.toks.length || x.toks[i + 1].k != K_CLOSE {
         return false
     }
     let c = x.src[x.toks[i + 1].start]
@@ -1187,26 +1187,26 @@ fn list_comma(x: &Lexed, i: int) -> bool {
     return pk == K_CLOSE || (pk == K_OP && tok_is(x, p, ">"))
 }
 
-/** *Tokens equal, ignoring trailing list commas. */
+// Tokens equal, ignoring trailing list commas.
 fn same_tokens(x: &Lexed, y: &Lexed) -> bool {
     let mut i = 0
     let mut j = 0
     while true {
-        while i < x.toks.len && list_comma(x, i) {
+        while i < x.toks.length && list_comma(x, i) {
             i += 1
         }
-        while j < y.toks.len && list_comma(y, j) {
+        while j < y.toks.length && list_comma(y, j) {
             j += 1
         }
-        if i >= x.toks.len || j >= y.toks.len {
-            return i >= x.toks.len && j >= y.toks.len
+        if i >= x.toks.length || j >= y.toks.length {
+            return i >= x.toks.length && j >= y.toks.length
         }
         let a = x.toks[i]
         let b = y.toks[j]
-        if a.k != b.k || a.len != b.len {
+        if a.k != b.k || a.length != b.length {
             return false
         }
-        for q in 0..a.len {
+        for q in 0..a.length {
             if x.src[a.start + q] != y.src[b.start + q] {
                 return false
             }
@@ -1217,7 +1217,7 @@ fn same_tokens(x: &Lexed, y: &Lexed) -> bool {
     return false
 }
 
-/** *A formatted source, or why it could not be formatted. */
+// A formatted source, or why it could not be formatted.
 struct Formatted {
     ok: bool,
     text: string,
@@ -1226,12 +1226,12 @@ struct Formatted {
 
 fn format_source(src: &string) -> Formatted {
     let mut lx = lex("{{src}}")
-    if lx.err.len > 0 {
+    if lx.err.length > 0 {
         return Formatted { ok: false, text: "", err: lx.err }
     }
     SRC = take(lx.src)
     T = take(lx.toks)
-    let nt = T.len
+    let nt = T.length
     BLOCK = []bool {}
     for i in 0..nt + 1 {
         push(BLOCK, false)
@@ -1254,7 +1254,7 @@ fn format_source(src: &string) -> Formatted {
     USED = 0
     if nt > 0 {
         emit_stmts(0, nt, 0, true)
-        while OUT.len > 0 && OUT[OUT.len - 1] == u8(' ') {
+        while OUT.length > 0 && OUT[OUT.length - 1] == u8(' ') {
             pop(OUT)
         }
         push(OUT, u8('\n'))
@@ -1263,26 +1263,26 @@ fn format_source(src: &string) -> Formatted {
     // The source and tokens lent for formatting come back for the check.
     lx.src = take(SRC)
     lx.toks = take(T)
-    if back.err.len > 0 || !same_tokens(&lx, &back) {
+    if back.err.length > 0 || !same_tokens(&lx, &back) {
         return Formatted { ok: false, text: "", err: "internal error: output does not match the input's tokens (file left as is)" }
     }
     return Formatted { ok: true, text: back.src, err: "" }
 }
 
-/** *All of stdin. */
+// All of stdin.
 fn read_all_stdin() -> string {
     let mut b = []u8 {}
     while true {
         let chunk = sys.read_stdin(65536)
         buf.push_str(&mut b, chunk)
-        if chunk.len < 65536 {
+        if chunk.length < 65536 {
             break
         }
     }
     return buf.to_string(&b)
 }
 
-/** *The file at `path`; exits when it cannot be read. */
+// The file at `path`; exits when it cannot be read.
 fn read_source(path: &string) -> string {
     let r = sys.read(path)
     if r.tag == ResultTag.Err {
@@ -1291,7 +1291,7 @@ fn read_source(path: &string) -> string {
     return r.val
 }
 
-/** *Text up to its first NUL, as C compares and prints it. */
+// Text up to its first NUL, as C compares and prints it.
 fn c_text(s: string) -> string {
     let z = str.index_of_byte(s, 0)
     if z >= 0 {
@@ -1311,7 +1311,7 @@ fn main() {
             write_back = true
         } else if a == "--check" {
             check = true
-        } else if a.len > 1 && a[0] == '-' {
+        } else if a.length > 1 && a[0] == '-' {
             die("unknown option", a)
         } else {
             nfiles += 1
@@ -1331,7 +1331,7 @@ fn main() {
     let mut status = 0
     for i in 1..argc {
         let path = sys.arg(i)
-        if path.len > 1 && path[0] == '-' {
+        if path.length > 1 && path[0] == '-' {
             continue
         }
         let src = c_text(read_source(path))

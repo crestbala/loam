@@ -21,7 +21,7 @@ fn run(f: fn() -> int) -> int {
 }
 
 fn size_a(a: &A) -> int {
-    return a.x + a.s.len
+    return a.x + a.s.length
 }
 
 fn size_b(b: &B) -> int {

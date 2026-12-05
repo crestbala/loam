@@ -18,70 +18,70 @@
 
 import "std:decimal"
 
-/** *Write `s` to stdout (`write(2)`). Uses `s.len` bytes; no trailing NUL. */
-/** */
-/** *Example: */
-/** *``` */
-/** *fmt.write("hi") */
-/** *``` */
+// Write `s` to stdout (`write(2)`). Uses `s.length` bytes; no trailing NUL.
+// /
+// Example:
+// ```
+// fmt.write("hi")
+// ```
 fn write(s: &string) {}
 
-/** *Write integer `n` in decimal. */
-/** */
-/** *Example: */
-/** *``` */
-/** *fmt.write_int(42) */
-/** *``` */
+// Write integer `n` in decimal.
+// /
+// Example:
+// ```
+// fmt.write_int(42)
+// ```
 fn write_int(n: int) {
     decimal.write_int(i64(n))
 }
 
-/** *Write `true` or `false` (no quotes). */
+// Write `true` or `false` (no quotes).
 fn write_bool(b: bool) {
     write(if b { "true" } else { "false" })
 }
 
-/** *Write a single newline. */
+// Write a single newline.
 fn writeln() {
     write("\n")
 }
 
-/** *Print the arguments and a newline. Accepts mixed `string` / `int` / `bool` / `float`. */
-/** */
-/** *Example: */
-/** *``` */
-/** *fmt.println("count:", 3, true) */
-/** *``` */
+// Print the arguments and a newline. Accepts mixed `string` / `int` / `bool` / `float`.
+// /
+// Example:
+// ```
+// fmt.println("count:", 3, true)
+// ```
 fn println() {}
 
-/** *Write `s` to stderr. Diagnostics go here, so they never mix with what a */
-/** *program prints to stdout. */
+// Write `s` to stderr. Diagnostics go here, so they never mix with what a
+// program prints to stdout.
 fn ewrite(s: &string) {}
 
-/** *`write_bool` to stderr. */
+// `write_bool` to stderr.
 fn ewrite_bool(b: bool) {
     ewrite(if b { "true" } else { "false" })
 }
 
-/** *`writeln` to stderr. */
+// `writeln` to stderr.
 fn ewriteln() {
     ewrite("\n")
 }
 
-/** *`println` to stderr: the same mix of `string` / `int` / `bool` / `float`. */
-/** */
-/** *Example: */
-/** *``` */
-/** *fmt.eprintln("error:", path, "not found") */
-/** *``` */
+// `println` to stderr: the same mix of `string` / `int` / `bool` / `float`.
+// /
+// Example:
+// ```
+// fmt.eprintln("error:", path, "not found")
+// ```
 fn eprintln() {}
 
-/** *Length-based string equality. Loam strings are not C `strcmp` / NUL-terminated. */
-/** */
-/** *Example: */
-/** *``` */
-/** *if fmt.eq(name, "ok") { */
-/** *fmt.println("yes") */
-/** *} */
-/** *``` */
+// Length-based string equality. Loam strings are not C `strcmp` / NUL-terminated.
+// /
+// Example:
+// ```
+// if fmt.eq(name, "ok") {
+// fmt.println("yes")
+// }
+// ```
 fn eq(a: &string, b: &string) -> bool {}

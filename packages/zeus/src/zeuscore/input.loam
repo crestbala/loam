@@ -9,22 +9,22 @@ struct Click {
     setv: int,
 }
 
-/** *1 while a hit walk runs inside a floater (`hit_one_floater`): nested */
-/** *floaters are then part of the walk. Outside it, the tree walk skips every */
-/** *floater — `hit_floaters` already tested them, above the page, in z order, */
-/** *exactly as paint stacks them. */
+// 1 while a hit walk runs inside a floater (`hit_one_floater`): nested
+// floaters are then part of the walk. Outside it, the tree walk skips every
+// floater — `hit_floaters` already tested them, above the page, in z order,
+// exactly as paint stacks them.
 let mut hit_in_floater: int = 0
 
-/** *Which thumb the last hit walk landed on: 1 vertical, 2 horizontal, 0 none. */
-/** *Recorded where the test ran, in the scroller's own parent coordinates — a */
-/** *nested scroller under a scrolled page cannot be re-tested with the window */
-/** *point, which is what `click` used to do (and missed by the page's offset). */
+// Which thumb the last hit walk landed on: 1 vertical, 2 horizontal, 0 none.
+// Recorded where the test ran, in the scroller's own parent coordinates — a
+// nested scroller under a scrolled page cannot be re-tested with the window
+// point, which is what `click` used to do (and missed by the page's offset).
 let mut hit_bar: int = 0
 
-/** *The floater the last `scroll_target` stopped in, 0 for none. */
+// The floater the last `scroll_target` stopped in, 0 for none.
 let mut scroll_stop: int = 0
 
-/** *Key codes `key_scroll` answers (`KeyEvent.key`), and an arrow's distance. */
+// Key codes `key_scroll` answers (`KeyEvent.key`), and an arrow's distance.
 const KEY_SPACE: int = 32
 
 const KEY_UP: int = 1002
@@ -41,8 +41,8 @@ const KEY_END: int = 1007
 
 const KEY_LINE: int = 64
 
-/** *The point a child walk should test `c` with: window coordinates for an */
-/** *overlay or anchored popup, the parent's content coordinates otherwise. */
+// The point a child walk should test `c` with: window coordinates for an
+// overlay or anchored popup, the parent's content coordinates otherwise.
 fn kid_px(c: int, cx: int) -> int {
     if nodes.is_window_floater(c) != 0 {
         return arena.ptr_x
@@ -57,30 +57,30 @@ fn kid_py(c: int, cy: int) -> int {
     return cy
 }
 
-/** *The input whose first edit has been recorded. One line per visit to a field: */
-/** *a keystroke is not an event worth a line, and its text is never written. */
+// The input whose first edit has been recorded. One line per visit to a field:
+// a keystroke is not an event worth a line, and its text is never written.
 let mut edited_id: int = 0
 
-/** *The first text at or under `id`, depth first, or "". */
+// The first text at or under `id`, depth first, or "".
 fn text_under(id: int) -> string {
-    if nodes.ui[id].a11y_label.len > 0 {
+    if nodes.ui[id].a11y_label.length > 0 {
         return "{{nodes.ui[id].a11y_label}}"
     }
-    if nodes.look[id].text.len > 0 {
+    if nodes.look[id].text.length > 0 {
         return "{{nodes.look[id].text}}"
     }
     let kids = &nodes.tree[id].kids
-    for i in 0..kids.len {
+    for i in 0..kids.length {
         let t = text_under(kids[i])
-        if t.len > 0 {
+        if t.length > 0 {
             return t
         }
     }
     return ""
 }
 
-/** *What a log line calls node `id`: its label or text in quotes, else its role. */
-/** *An input is named by its label alone, so what was typed stays out of the log. */
+// What a log line calls node `id`: its label or text in quotes, else its role.
+// An input is named by its label alone, so what was typed stays out of the log.
 fn node_name(id: int) -> string {
     let mut t = ""
     if int(nodes.tree[id].kind) == 10 {
@@ -88,10 +88,10 @@ fn node_name(id: int) -> string {
     } else {
         t = text_under(id)
     }
-    if t.len > 0 {
+    if t.length > 0 {
         return "\"{{t}}\""
     }
-    if nodes.ui[id].a11y_role.len > 0 {
+    if nodes.ui[id].a11y_role.length > 0 {
         return "{{nodes.ui[id].a11y_role}}"
     }
     return if int(nodes.tree[id].kind) == 10 { "input" } else { "element" }
@@ -104,7 +104,7 @@ fn note_event(verb: &string, id: int) {
     }
 }
 
-/** *An overlay's click handler is its dismissal. */
+// An overlay's click handler is its dismissal.
 fn log_click(id: int) {
     note_event(if int(nodes.tree[id].kind) == 9 { "dismiss" } else { "click" }, id)
 }
@@ -118,21 +118,21 @@ fn note_edit(id: int) {
     }
 }
 
-/** *The scrollers a touch gesture holds, one per axis, 0 for none. Content slides */
-/** *under a resting finger, so asking again each frame would hand the gesture to */
-/** *whatever scroller passed beneath it. */
+// The scrollers a touch gesture holds, one per axis, 0 for none. Content slides
+// under a resting finger, so asking again each frame would hand the gesture to
+// whatever scroller passed beneath it.
 let mut latch_y: int = 0
 
 let mut latch_x: int = 0
 
-/** *The held scroller on an axis, or 0. A page swapped mid-gesture can leave the */
-/** *id naming another kind of node, or none. */
+// The held scroller on an axis, or 0. A page swapped mid-gesture can leave the
+// id naming another kind of node, or none.
 fn latched(horiz: int) -> int {
     let mut s = latch_y
     if horiz != 0 {
         s = latch_x
     }
-    if s <= 0 || s >= nodes.tree.len {
+    if s <= 0 || s >= nodes.tree.length {
         return 0
     }
     if int(nodes.tree[s].kind) != 11 {
@@ -141,14 +141,14 @@ fn latched(horiz: int) -> int {
     return s
 }
 
-/** *Installed by the router. Empty until a `Router` is mounted, so a hover in */
-/** *an app with no routes does nothing. */
+// Installed by the router. Empty until a `Router` is mounted, so a hover in
+// an app with no routes does nothing.
 let mut href_preload: fn(&string) = fn(path: &string) {}
 
 let mut href_preload_on: int = 0
 
-/** *The `href` the pointer is resting on. A move inside that same link does not */
-/** *ask again, so it cannot keep resetting the web host's wait. */
+// The `href` the pointer is resting on. A move inside that same link does not
+// ask again, so it cannot keep resetting the web host's wait.
 let mut href_hot: string = ""
 
 fn set_href_preload(f: fn(&string)) {
@@ -156,14 +156,14 @@ fn set_href_preload(f: fn(&string)) {
     href_preload_on = 1
 }
 
-/** *The topmost shown node under the pointer that carries an `href`, or -1. */
-/** *Later nodes win, the same order `cursor_at` uses, so a link inside a link */
-/** *is the one asked for. */
+// The topmost shown node under the pointer that carries an `href`, or -1.
+// Later nodes win, the same order `cursor_at` uses, so a link inside a link
+// is the one asked for.
 fn href_under_pointer() -> int {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         let id = n - i
-        if nodes.tree[id].href.len == 0 {
+        if nodes.tree[id].href.length == 0 {
             continue
         }
         if arena.ptr_in(id) == 0 {
@@ -174,9 +174,9 @@ fn href_under_pointer() -> int {
     return -1
 }
 
-/** *Ask for the route under the pointer once, as the pointer enters its link. */
-/** *The fetch itself is web-only: `plat_chunks_preload` does nothing on desktop */
-/** *and mobile. A node with no `href` is not a route link. */
+// Ask for the route under the pointer once, as the pointer enters its link.
+// The fetch itself is web-only: `plat_chunks_preload` does nothing on desktop
+// and mobile. A node with no `href` is not a route link.
 fn note_href_hover() {
     if href_preload_on == 0 {
         return
@@ -194,13 +194,13 @@ fn note_href_hover() {
     href_preload(href)
 }
 
-/** *Pointer affordance: the host shows a hand cursor while the pointer is */
-/** *inside an interactive node. This is decoupled from the hover wash */
-/** *(`is_hot`, which `Box.hover_off` now silences by default): clickable */
-/** *boxes and native thumbs claim the hand, while full-surface click */
-/** *swallows (dialogs, picker panels) keep the arrow. */
+// Pointer affordance: the host shows a hand cursor while the pointer is
+// inside an interactive node. This is decoupled from the hover wash
+// (`is_hot`, which `Box.hover_off` now silences by default): clickable
+// boxes and native thumbs claim the hand, while full-surface click
+// swallows (dialogs, picker panels) keep the arrow.
 fn over_button() -> int {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if arena.want_show(i) == 0 {
             continue
@@ -235,14 +235,14 @@ fn over_button() -> int {
     return 0
 }
 
-/** *The node under the pointer whose `cursor` (a CSS name) applies, or -1. Nodes */
-/** *with an explicit cursor win; later-created nodes outrank earlier ones, so */
-/** *children override parents. */
+// The node under the pointer whose `cursor` (a CSS name) applies, or -1. Nodes
+// with an explicit cursor win; later-created nodes outrank earlier ones, so
+// children override parents.
 fn cursor_node() -> int {
     if platform.plat_overlay_scroll() != 0 {
         return -1
     }
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         let id = n - i
         if arena.want_show(id) == 0 {
@@ -258,7 +258,7 @@ fn cursor_node() -> int {
         if k == 11 {
             continue
         }
-        if nodes.look[id].cursor.len > 0 {
+        if nodes.look[id].cursor.length > 0 {
             return id
         }
     }

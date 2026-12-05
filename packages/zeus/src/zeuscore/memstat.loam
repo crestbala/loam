@@ -7,65 +7,65 @@ import "nodes.loam"
 import "arena.loam"
 import "std:fmt"
 
-/** *Peak live node count over the sampled frames (0 until the first sample). */
+// Peak live node count over the sampled frames (0 until the first sample).
 let mut mem_peak_nodes: int = 0
 
-/** *Peak arena bytes over the sampled frames. */
+// Peak arena bytes over the sampled frames.
 let mut mem_peak_bytes: i64 = 0
 
-/** *Layouts sampled since boot. */
+// Layouts sampled since boot.
 let mut mem_frames: int = 0
 
-/** *1 when the host says arena stats are on (`-DZEUS_MEM_STATS` or env). */
+// 1 when the host says arena stats are on (`-DZEUS_MEM_STATS` or env).
 fn mem_stats_on() -> int {
     return runtime.mem_stats()
 }
 
-/** *Bytes held by the signal table. */
+// Bytes held by the signal table.
 fn mem_sig_bytes() -> i64 {
-    return i64(arena.sigs.len) * i64(__sizeof(nodes.ui[0].bind_sig))
+    return i64(arena.sigs.length) * i64(__sizeof(nodes.ui[0].bind_sig))
 }
 
-/** *Bytes held by the rebuild-scope / keyed-`Each` interning tables. */
+// Bytes held by the rebuild-scope / keyed-`Each` interning tables.
 fn mem_intern_bytes() -> i64 {
     let sz = i64(__sizeof(nodes.tree[0].node_id))
     let ssz = i64(__sizeof(nodes.look[0].text))
-    let ints = arena.r_key.len * 6 + arena.sig_rec.len + arena.fn_rec.len + arena.own_node.len + arena.own_eff.len + arena.own_tok.len +
-        arena.kt_used.len * 7 + arena.key_head.len * 2
-    return i64(ints) * sz + i64(arena.kt_key.len) * ssz
+    let ints = arena.r_key.length * 6 + arena.sig_rec.length + arena.fn_rec.length + arena.own_node.length + arena.own_eff.length + arena.own_tok.length +
+        arena.kt_used.length * 7 + arena.key_head.length * 2
+    return i64(ints) * sz + i64(arena.kt_key.length) * ssz
 }
 
-/** *Bytes held by the animation tables (tracks, their free list, and the paint */
-/** * / layout anim side lists). */
+// Bytes held by the animation tables (tracks, their free list, and the paint
+// / layout anim side lists).
 fn mem_anim_bytes() -> i64 {
     let sz = i64(__sizeof(nodes.tree[0].node_id))
-    let ints = arena.track_free.len + arena.sig_paint.len + arena.sig_anim.len
-    let a = i64(arena.tracks.len) * i64(__sizeof(arena.tracks[0]))
-    let b = i64(arena.layout_anims.len) * i64(__sizeof(arena.layout_anims[0]))
+    let ints = arena.track_free.length + arena.sig_paint.length + arena.sig_anim.length
+    let a = i64(arena.tracks.length) * i64(__sizeof(arena.tracks[0]))
+    let b = i64(arena.layout_anims.length) * i64(__sizeof(arena.layout_anims[0]))
     return a + b + i64(ints) * sz
 }
 
-/** *Bytes held by the remaining small arena vectors: theme slots, focus chains, */
-/** *scroll snapshots, floater stacks, dirty lists, and free lists. Phase 2 splits */
-/** *these between the persistent and scratch arenas; Phase 0 only measures them. */
+// Bytes held by the remaining small arena vectors: theme slots, focus chains,
+// scroll snapshots, floater stacks, dirty lists, and free lists. Phase 2 splits
+// these between the persistent and scratch arenas; Phase 0 only measures them.
 fn mem_misc_bytes() -> i64 {
     let sz = i64(__sizeof(nodes.tree[0].node_id))
-    let mut ints = arena.theme_l.len + arena.theme_d.len + arena.size_buffer.len + arena.size_layout.len
-    ints = ints + arena.chain_nodes.len + arena.chain_ctxs.len + arena.focus_ring.len
-    ints = ints + arena.free_nodes.len + arena.drop_pool.len + arena.dirty_paint.len
-    ints = ints + arena.floater_id.len + arena.floater_z.len + arena.floater_screen_x.len + arena.floater_screen_y.len
-    ints = ints + arena.scroll_save.len + arena.scroll_save_x.len
-    return i64(ints) * sz + i64(arena.damage.len) * i64(__sizeof(arena.damage[0]))
+    let mut ints = arena.theme_l.length + arena.theme_d.length + arena.size_buffer.length + arena.size_layout.length
+    ints = ints + arena.chain_nodes.length + arena.chain_ctxs.length + arena.focus_ring.length
+    ints = ints + arena.free_nodes.length + arena.drop_pool.length + arena.dirty_paint.length
+    ints = ints + arena.floater_id.length + arena.floater_z.length + arena.floater_screen_x.length + arena.floater_screen_y.length
+    ints = ints + arena.scroll_save.length + arena.scroll_save_x.length
+    return i64(ints) * sz + i64(arena.damage.length) * i64(__sizeof(arena.damage[0]))
 }
 
-/** *Arena bytes across every bucket above (the draw list lives in `scene`; the */
-/** *software rasterizer's atlas and image cache report through `zeus:zeusraster`). */
+// Arena bytes across every bucket above (the draw list lives in `scene`; the
+// software rasterizer's atlas and image cache report through `zeus:zeusraster`).
 fn mem_total_bytes() -> i64 {
     return nodes.mem_tree_bytes() + mem_sig_bytes() + mem_intern_bytes() + mem_anim_bytes() +
         mem_misc_bytes()
 }
 
-/** *Update the high-water marks. Called once per layout while stats are on. */
+// Update the high-water marks. Called once per layout while stats are on.
 fn mem_sample() {
     mem_frames = mem_frames + 1
     let ln = nodes.mem_live_nodes()
@@ -78,15 +78,15 @@ fn mem_sample() {
     }
 }
 
-/** *Print the arena side of the Phase 0 report. The caller prints the draw list */
-/** *and the host footprint. One line per bucket so the */
-/** *report can be quoted verbatim. */
+// Print the arena side of the Phase 0 report. The caller prints the draw list
+// and the host footprint. One line per bucket so the
+// report can be quoted verbatim.
 fn mem_report() {
     fmt.println(
         "ZEUS_MEM live_nodes=",
         nodes.mem_live_nodes(),
         " node_slots=",
-        nodes.tree.len,
+        nodes.tree.length,
         " frames=",
         mem_frames,
     )

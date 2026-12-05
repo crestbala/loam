@@ -11,11 +11,11 @@ import "zeus:router"
 let mut log: []string = []string {}
 
 fn eq(a: &string, b: &string) -> bool {
-    if a.len != b.len {
+    if a.length != b.length {
         return false
     }
     let mut i = 0
-    while i < a.len {
+    while i < a.length {
         if a[i] != b[i] {
             return false
         }
@@ -27,12 +27,12 @@ fn eq(a: &string, b: &string) -> bool {
 fn cat(a: &string, b: &string) -> string {
     let mut out = []int {}
     let mut i = 0
-    while i < a.len {
+    while i < a.length {
         push(out, a[i])
         i = i + 1
     }
     i = 0
-    while i < b.len {
+    while i < b.length {
         push(out, b[i])
         i = i + 1
     }
@@ -90,12 +90,12 @@ fn main() {
     })
 
     // The initial route ("/") has no loaders.
-    must(log.len == 0, "no loaders on initial route")
+    must(log.length == 0, "no loaders on initial route")
 
     // Two loaders, in order, then the build — loaders run before paint.
     router.navigate("/post/hello")
     zeus.engine_layout(240, 160)
-    must(log.len == 3, "both loaders plus build")
+    must(log.length == 3, "both loaders plus build")
     must(eq(log[0], "a:hello"), "loader a first")
     must(eq(log[1], "b:hello"), "loader b second")
     must(eq(log[2], "build:hello"), "build after loaders")
@@ -106,14 +106,14 @@ fn main() {
     // A different route runs only its own loader.
     router.navigate("/other")
     zeus.engine_layout(240, 160)
-    must(log.len == 5, "other loader plus build")
+    must(log.length == 5, "other loader plus build")
     must(eq(log[3], "c"), "other loader")
     must(eq(log[4], "otherbuild"), "other build")
 
     // New params re-fire the loaders.
     router.navigate("/post/world")
     zeus.engine_layout(240, 160)
-    must(log.len == 8, "loaders re-fire on param change")
+    must(log.length == 8, "loaders re-fire on param change")
     must(eq(log[5], "a:world"), "loader a world")
     must(eq(log[6], "b:world"), "loader b world")
     must(eq(log[7], "build:world"), "build world")
@@ -124,10 +124,10 @@ fn main() {
     must(eq(log[8], "c"), "back starts other loader")
 
     // A loader-free route adds nothing.
-    let before = log.len
+    let before = log.length
     router.navigate("/")
     zeus.engine_layout(240, 160)
-    must(log.len == before, "no loaders on loader-free route")
+    must(log.length == before, "no loaders on loader-free route")
 
     fmt.println("router loaders ok")
 }

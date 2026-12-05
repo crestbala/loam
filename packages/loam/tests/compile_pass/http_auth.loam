@@ -59,7 +59,7 @@ fn main() {
     // Anonymous call: handler skipped, grpc-status 16, empty body.
     http.set_token("")
     let out2 = roundtrip(app, "hi")
-    must(out2.len == 0, "anon call rejected")
+    must(out2.length == 0, "anon call rejected")
     must(http.last_rpc_status() == 16, "rejected status")
 
     fmt.println("auth ok")

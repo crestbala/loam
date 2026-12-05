@@ -23,7 +23,7 @@ fn id(s: &string) -> string {
 
 fn joined(xs: &[]string) -> string {
     let mut out = ""
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         if i > 0 {
             out = "{{out}} | {{xs[i]}}"
         } else {
@@ -41,7 +41,7 @@ fn sorted(xs: &[]string, desc: bool) -> string {
 // sort back to `want`, and descending must be its exact reverse (empties
 // excepted, which stay last).
 fn check(name: &string, want: []string) {
-    let n = want.len
+    let n = want.length
     let mut rev = []string {}
     for i in 0..n {
         push(rev, "{{want[n - 1 - i]}}")
@@ -71,18 +71,18 @@ fn check(name: &string, want: []string) {
     let mut empties = []string {}
     for i in 0..n {
         let v = "{{want[n - 1 - i]}}"
-        if v.len == 0 {
+        if v.length == 0 {
             push(empties, v)
         } else {
             push(desc_list, v)
         }
     }
-    for i in 0..empties.len {
+    for i in 0..empties.length {
         push(desc_list, "{{empties[i]}}")
     }
     let desc = joined(&desc_list)
     push(starts, want)
-    for k in 0..starts.len {
+    for k in 0..starts.length {
         let got = sorted(&starts[k], false)
         if !fmt.eq(got, asc) {
             fmt.println("  want", asc)

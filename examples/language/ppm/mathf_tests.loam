@@ -12,7 +12,7 @@ fn near(got: float, want: float, eps: float) -> bool {
     return mathf.abs(got - want) <= eps
 }
 
-/** *Relative comparison, for values whose magnitude differs from 1. */
+// Relative comparison, for values whose magnitude differs from 1.
 fn near_rel(got: float, want: float, eps: float) -> bool {
     return mathf.abs(got - want) <= mathf.abs(want) * eps
 }

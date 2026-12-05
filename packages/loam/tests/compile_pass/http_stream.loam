@@ -34,7 +34,7 @@ fn counter_app() -> App {
 
 fn text_int(s: &string) -> int {
     let mut v = 0
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] >= 48 && s[i] <= 57 {
             v = v * 10 + s[i] - 48
         }
@@ -46,8 +46,8 @@ let mut msgs: []string = []string {}
 let mut ended: int = 0
 let mut pong: string = ""
 
-/** *Step the server (unless stopped) and the client's async work until */
-/** *`done()` or `ms` pass. */
+// Step the server (unless stopped) and the client's async work until
+// `done()` or `ms` pass.
 fn pump(srv: &mut Server, ms: int, done: fn() -> bool) -> bool {
     let mut left = ms
     while left > 0 {
@@ -72,7 +72,7 @@ fn main() {
     let c = http.client("127.0.0.1:{{srv.port}}")
     c.watch("T.Count", "", fn(m) { push(msgs, m) }, || { ended = 1 })
 
-    if !pump(&mut srv, 3000, || { msgs.len > 0 }) {
+    if !pump(&mut srv, 3000, || { msgs.length > 0 }) {
         fail("no first message")
     }
     if async.busy() != 0 {
@@ -88,10 +88,10 @@ fn main() {
         fail("unary reply {{pong}}")
     }
 
-    if !pump(&mut srv, 6000, || { msgs.len > 0 && msgs[msgs.len - 1] == "n5" }) {
-        fail("stream did not reach n5 (got {{msgs.len}} messages)")
+    if !pump(&mut srv, 6000, || { msgs.length > 0 && msgs[msgs.length - 1] == "n5" }) {
+        fail("stream did not reach n5 (got {{msgs.length}} messages)")
     }
-    for i in 1..msgs.len {
+    for i in 1..msgs.length {
         if msgs[i] == msgs[i - 1] {
             fail("an unchanged value was pushed twice: {{msgs[i]}}")
         }
@@ -107,5 +107,5 @@ fn main() {
     if !pump(&mut srv, 3000, || { ended == 1 }) {
         fail("stream did not end when the server stopped")
     }
-    fmt.println("http stream ok · {{msgs.len}} messages")
+    fmt.println("http stream ok · {{msgs.length}} messages")
 }

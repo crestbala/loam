@@ -13,10 +13,10 @@ fn theme_grow(slot: int) {
         return
     }
     let need = slot + 1
-    if need <= arena.theme_l.len {
+    if need <= arena.theme_l.length {
         return
     }
-    let n = need - arena.theme_l.len
+    let n = need - arena.theme_l.length
     for i in 0..n {
         push(arena.theme_l, 0)
         push(arena.theme_d, 0)
@@ -26,7 +26,7 @@ fn theme_grow(slot: int) {
 let mut dens_scoped: int = 0
 
 fn set_scheme(id: int, s: int) {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return
     }
     nodes.tree[id].scheme = nodes.tree[id].scheme / 4 * 4 + s
@@ -34,20 +34,20 @@ fn set_scheme(id: int, s: int) {
     arena.mark_paint()
 }
 
-/** *A new, empty role palette; returns its id. */
+// A new, empty role palette; returns its id.
 fn palette_new() -> int {
     push(arena.pal_slot, []int {})
     push(arena.pal_l, []int {})
     push(arena.pal_d, []int {})
-    return arena.pal_slot.len - 1
+    return arena.pal_slot.length - 1
 }
 
-/** *Palette `p` paints role `slot` as `light` / `dark` (packed rgb). */
+// Palette `p` paints role `slot` as `light` / `dark` (packed rgb).
 fn palette_set(p: int, slot: int, light: int, dark: int) {
-    if p <= 0 || p >= arena.pal_slot.len {
+    if p <= 0 || p >= arena.pal_slot.length {
         return
     }
-    let n = arena.pal_slot[p].len
+    let n = arena.pal_slot[p].length
     for i in 0..n {
         if arena.pal_slot[p][i] == slot {
             arena.pal_l[p][i] = light
@@ -62,9 +62,9 @@ fn palette_set(p: int, slot: int, light: int, dark: int) {
     arena.mark_paint()
 }
 
-/** *`id`'s subtree paints its roles from palette `p` (0 clears it). */
+// `id`'s subtree paints its roles from palette `p` (0 clears it).
 fn set_palette(id: int, p: int) {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return
     }
     nodes.tree[id].scheme = nodes.tree[id].scheme % 4 + p * 4
@@ -73,16 +73,16 @@ fn set_palette(id: int, p: int) {
 }
 
 fn set_density_scope(id: int, sid: int) {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return
     }
     nodes.tree[id].dens_sid = sid
     dens_scoped = 1
 }
 
-/** *The density signal for a node: the nearest scoped one at or above `node`, */
-/** *continuing from `slot` (its build parent) when `node` is not attached yet — */
-/** *a style effect first runs before its node joins the tree. 0 = the global. */
+// The density signal for a node: the nearest scoped one at or above `node`,
+// continuing from `slot` (its build parent) when `node` is not attached yet —
+// a style effect first runs before its node joins the tree. 0 = the global.
 fn density_at(node: int, slot: int) -> int {
     if dens_scoped == 0 {
         return 0
@@ -94,7 +94,7 @@ fn density_at(node: int, slot: int) -> int {
         next_slot = 0
     }
     let mut hops = 0
-    while c > 0 && c < nodes.tree.len && hops < 4096 {
+    while c > 0 && c < nodes.tree.length && hops < 4096 {
         if nodes.tree[c].dens_sid > 0 {
             return nodes.tree[c].dens_sid
         }

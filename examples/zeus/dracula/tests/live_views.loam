@@ -30,7 +30,7 @@ fn view(state: int, name: string) -> StockView {
     return StockView { state: state, sym: "ACME", name: name, isin: "INE000A01001", decimals: 2 }
 }
 
-/** *Publish a view and its chart and stat lists, as a reply would. */
+// Publish a view and its chart and stat lists, as a reply would.
 fn publish(state: int, name: string, vals: []int, stats: []string) {
     stocks.set_lists(
         ChartData {

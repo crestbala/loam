@@ -23,7 +23,7 @@ const FAILED: int = 3
 const SIGN_IN_W: int = 380
 const CHART_H: int = 216
 
-/** *One table row: up to four cells, by value (a Copy row needs no heap). */
+// One table row: up to four cells, by value (a Copy row needs no heap).
 struct Line {
     cells: [4]string,
     n: int,
@@ -78,7 +78,7 @@ let clicks = zeus.signal([]Line {})
 let events = zeus.signal([]Line {})
 let referrers = zeus.signal([]Line {})
 
-/** *Replies to an older request are dropped: the range can change mid-flight. */
+// Replies to an older request are dropped: the range can change mid-flight.
 let mut asked = 0
 
 fn range_days(i: int) -> int {
@@ -106,10 +106,10 @@ fn percent(part: int, whole: int) -> string {
     return "{{part * 100 / whole}}%"
 }
 
-/** *Rows of a name and a count. */
+// Rows of a name and a count.
 fn ranked(names: &[]string, counts: &[]int) -> []Line {
     let mut out = []Line {}
-    for i in 0..names.len {
+    for i in 0..names.length {
         push(out, line2("{{names[i]}}", "{{counts[i]}}"))
     }
     return out
@@ -119,10 +119,10 @@ fn show_report(resp: StatsResp) {
     let mut r = resp
     let mut days = []string {}
     let mut daily = []int {}
-    for i in 0..r.daily_days.len {
+    for i in 0..r.daily_days.length {
         // Month and day of YYYY-MM-DD.
         let name = &r.daily_days[i]
-        push(days, str.slice(name, 5, name.len))
+        push(days, str.slice(name, 5, name.length))
         push(daily, r.daily_page_views[i])
         push(daily, r.daily_visitors[i])
     }
@@ -147,7 +147,7 @@ fn show_report(resp: StatsResp) {
         vals: take(r.leaving),
     })
     let mut page_rows = []Line {}
-    for i in 0..r.page_paths.len {
+    for i in 0..r.page_paths.length {
         let views = "{{r.page_view_counts[i]}}"
         let people = "{{r.page_visitors[i]}}"
         push(page_rows, Line { cells: [4]string { "{{r.page_paths[i]}}", views, people, duration(r.page_avg_ms[i]) }, n: 4 })
@@ -157,7 +157,7 @@ fn show_report(resp: StatsResp) {
     exits.set(ranked(r.exit_paths, r.exit_sessions))
     clicks.set(ranked(r.click_names, r.click_counts))
     let mut event_rows = []Line {}
-    for i in 0..r.event_names.len {
+    for i in 0..r.event_names.length {
         push(event_rows, Line { cells: [4]string { "{{r.event_names[i]}}", "{{r.event_data[i]}}", "{{r.event_counts[i]}}", "" }, n: 3 })
     }
     events.set(event_rows)
@@ -241,7 +241,7 @@ fn SignIn() -> Node {
         zui.FormField("Password") {
             zui.PasswordInput(password, placeholder = "Password", on_submit = fn(text: string) { sign_in() })
         }
-        zui.Show(when = sign_in_error.get().len > 0) {
+        zui.Show(when = sign_in_error.get().length > 0) {
             zui.Alert("Could not sign in", sign_in_error.get(), tint = zeus.Tint.Danger)
         }
         zui.Button("Sign in", loading = busy, on_click = sign_in)
@@ -258,15 +258,15 @@ fn line_cells(line: &Line) -> []string {
 
 fn Ranking(title: &string, cols: []string, rows: Signal<[]Line>) -> Node {
     let mut spec = []TableCol {}
-    for i in 0..cols.len {
+    for i in 0..cols.length {
         push(spec, TableCol { title: "{{cols[i]}}", width: 0 })
     }
     return zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = pct(100))) {
         zui.Title(title)
-        zui.Show(when = rows.get().len > 0) {
+        zui.Show(when = rows.get().length > 0) {
             zui.Table(spec, rows, line_cells)
         }
-        zui.Show(when = rows.get().len == 0) {
+        zui.Show(when = rows.get().length == 0) {
             zeus.Text("None yet.", style = Style(font = spacing.FONT_CONTROL, color = colors.mute()))
         }
     }

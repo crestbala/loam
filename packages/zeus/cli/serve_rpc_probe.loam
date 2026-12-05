@@ -52,7 +52,7 @@ fn main() {
             continue
         }
         let body = "GRPCWEB-BODY"
-        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/grpc-web+proto\r\nContent-Length: {{body.len}}\r\nConnection: close\r\n\r\n"
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: application/grpc-web+proto\r\nContent-Length: {{body.length}}\r\nConnection: close\r\n\r\n"
         net.tcp_write(fd, cat(head, body))
         net.tcp_close(fd)
     }

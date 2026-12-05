@@ -16,11 +16,11 @@ import "store.loam"
 
 fn fetch_problem(err: &string) -> bool {
     let w = "fetch failed"
-    if err.len < w.len {
+    if err.length < w.length {
         return false
     }
     let mut i = 0
-    while i < w.len {
+    while i < w.length {
         if err[i] != w[i] {
             return false
         }
@@ -29,8 +29,8 @@ fn fetch_problem(err: &string) -> bool {
     return true
 }
 
-/** *One slow week is not a reason to stop a multi-year load. A refused row */
-/** *or a file the reader cannot take is returned on the first try. */
+// One slow week is not a reason to stop a multi-year load. A refused row
+// or a file the reader cannot take is returned on the first try.
 fn fetch_window(a: &string, b: &string) -> Report {
     let mut last = ingest.backfill_live("{{a}}", "{{b}}")
     let mut n = 1
@@ -58,7 +58,7 @@ fn main() {
         fmt.println("rollback {{ok}}")
     }
     let w = ingest.windows(from_ymd, to_ymd, 7)
-    let n = w.frm.len
+    let n = w.frm.length
     if n == 0 {
         fmt.println("bad date")
         sys.exit(1)

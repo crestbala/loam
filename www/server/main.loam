@@ -24,11 +24,11 @@ import "auth.loam" as auth
 import "db.loam" as db
 
 fn text_int(s: &string, fallback: int) -> int {
-    if s.len == 0 || s.len > 5 {
+    if s.length == 0 || s.length > 5 {
         return fallback
     }
     let mut v = 0
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] < 48 || s[i] > 57 {
             return fallback
         }
@@ -38,7 +38,7 @@ fn text_int(s: &string, fallback: int) -> int {
 }
 
 fn or_default(s: string, fallback: string) -> string {
-    return if s.len > 0 { s } else { fallback }
+    return if s.length > 0 { s } else { fallback }
 }
 
 fn main() {

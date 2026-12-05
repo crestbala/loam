@@ -8,7 +8,7 @@ let mut GS: S = S { a: [3]int { 0, 0, 0 } }
 fn sum(a: [3]int) -> int { return a[0] + a[1] + a[2] }
 fn main() {
     let labels = [3]string { "a", "b", "c" }
-    let f = fn(i: int) => fmt.println(labels[i])
+    let f = fn(i: int) -> fmt.println(labels[i])
     f(1)
     f(2)
     let mut s = S { a: [3]int { 1, 2, 3 } }

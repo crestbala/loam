@@ -37,9 +37,9 @@ fn exts() -> []string {
     return e
 }
 
-/** *Trim trailing whitespace/newline bytes off the key file read. */
+// Trim trailing whitespace/newline bytes off the key file read.
 fn trim_tail(s: &string) -> string {
-    let mut n = s.len
+    let mut n = s.length
     while n > 0 {
         let c = s[n - 1]
         if c == 10 || c == 13 || c == 32 || c == 9 {
@@ -82,11 +82,11 @@ fn main() {
     // asks a local Ollama; without either the agent answers offline.
     let key = trim_tail(sys.read_file(KEY_FILE))
     let mut p = agent.grok_pipeline("{{key}}")
-    if key.len > 0 {
+    if key.length > 0 {
         fmt.println("grok key loaded from", KEY_FILE, "- questions go to api.x.ai")
     } else {
         let local_model = trim_tail(sys.read_file(MODEL_FILE))
-        if local_model.len > 0 {
+        if local_model.length > 0 {
             p = agent.ollama_pipeline("{{local_model}}")
             fmt.println(
                 "local model",
@@ -101,7 +101,7 @@ fn main() {
     }
 
     let mut qi = 0
-    while qi < queries.len {
+    while qi < queries.length {
         let q = &queries[qi]
         fmt.println("")
         fmt.println("prompt:", q)
@@ -112,7 +112,7 @@ fn main() {
         fmt.println("knn over", engine.engine_rows(), "chunks:", us, "us")
 
         let mut hi = 0
-        while hi < hits.len {
+        while hi < hits.length {
             let r = hits[hi]
             let pct = (r.score * 100.0) as int
             fmt.println("  ", pct, "%", watcher.watch_label(r.id))

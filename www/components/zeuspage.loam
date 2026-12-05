@@ -23,7 +23,7 @@ fn ZeusPage() -> Node {
             prose.CodeBlock([]string {
                 "let count = signal(0)",
                 "",
-                "Button(\"Save\", on_click = fn() => count.set(count.get() + 1))",
+                "Button(\"Save\", on_click = fn() -> count.set(count.get() + 1))",
                 "Text(fn() -> string {",
                 "    let n = count.get()",
                 prose.join3("    return \"saved ", "{{", "n}}\""),
@@ -94,7 +94,7 @@ fn Signals() -> Node {
             prose.CodeBlock([]string {
                 "let count = signal(0)",
                 "",
-                "Button(\"Save\", on_click = fn() => count.set(count.get() + 1))",
+                "Button(\"Save\", on_click = fn() -> count.set(count.get() + 1))",
                 "Text(fn() -> string {",
                 "    let n = count.get()",
                 prose.join3("    return \"saved ", "{{", "n}}\""),

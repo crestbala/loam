@@ -44,7 +44,7 @@ fn hit_floaters(id: int, px: int, py: int) -> int {
     arena.floater_clear()
     arena.floater_collect(id, 0, 0, 0)
     arena.floater_sort(1)
-    let n = arena.floater_id.len
+    let n = arena.floater_id.length
     for i in 0..n {
         let h = hit_one_floater(
             arena.floater_id[i],
@@ -143,7 +143,7 @@ fn hit_node(id: int, px: int, py: int) -> int {
         cx = px + nodes.scrl[id].scroll_x
         cy = py + nodes.scrl[id].scroll_y
     }
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     for j in 0..nk {
         let c = nodes.tree[id].kids[nk - 1 - j]
         if input.hit_in_floater == 0 && nodes.is_floater(c) != 0 {
@@ -175,7 +175,7 @@ fn hit_node(id: int, px: int, py: int) -> int {
         return id
     }
     // So is one with a context-menu or drag hook (a region, a track).
-    if signals.hook_node.len > 0 {
+    if signals.hook_node.length > 0 {
         if signals.hook_of(id, arena.HOOK_CONTEXT) > 0 || signals.hook_of(id, arena.HOOK_DRAG) > 0 {
             return id
         }
@@ -210,15 +210,15 @@ fn hit_node(id: int, px: int, py: int) -> int {
     return 0
 }
 
-/** *Secondary click at (`px`, `py`): the nearest ancestor of the hit node with */
-/** *an `on_context_menu` handler runs, with the point in `current_mouse()` */
-/** *(`button` 2). Returns 1 when a handler ran, so the host suppresses its own */
-/** *menu. */
+// Secondary click at (`px`, `py`): the nearest ancestor of the hit node with
+// an `on_context_menu` handler runs, with the point in `current_mouse()`
+// (`button` 2). Returns 1 when a handler ran, so the host suppresses its own
+// menu.
 fn context_click(px: int, py: int) -> int {
     arena.ensure()
     arena.ptr_x = px
     arena.ptr_y = py
-    if arena.root_id <= 0 || signals.hook_node.len == 0 {
+    if arena.root_id <= 0 || signals.hook_node.length == 0 {
         return 0
     }
     let mut hit = hit_floaters(arena.root_id, px, py)
@@ -253,10 +253,10 @@ fn context_click(px: int, py: int) -> int {
     return 1
 }
 
-/** *What a finger at (`px`, `py`) grabs, without pressing it. */
-/** *1 = a slider or a scrollbar thumb: the gesture must not scroll the page. */
-/** *2 = an `on_drag` region (a text selection): a vertical pan may still scroll. */
-/** *0 = an ordinary control, or empty space. */
+// What a finger at (`px`, `py`) grabs, without pressing it.
+// 1 = a slider or a scrollbar thumb: the gesture must not scroll the page.
+// 2 = an `on_drag` region (a text selection): a vertical pan may still scroll.
+// 0 = an ordinary control, or empty space.
 fn grab(px: int, py: int) -> int {
     arena.ensure()
     arena.ptr_x = px
@@ -414,7 +414,7 @@ fn apply_click(c: Click) {
     if c.signal_id <= 0 {
         return
     }
-    if c.signal_id >= arena.sigs.len {
+    if c.signal_id >= arena.sigs.length {
         return
     }
     let mut next = arena.sigs[c.signal_id]
@@ -450,7 +450,7 @@ fn find_scroll_axis(id: int, px: int, py: int, horiz: int) -> int {
         cy = py + nodes.scrl[id].scroll_y
         cx = px + nodes.scrl[id].scroll_x
     }
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     for j in 0..nk {
         let c = nodes.tree[id].kids[nk - 1 - j]
         if input.hit_in_floater == 0 && nodes.is_floater(c) != 0 {
@@ -479,10 +479,10 @@ fn find_scroll_axis(id: int, px: int, py: int, horiz: int) -> int {
     return 0
 }
 
-/** *The scroller a wheel at the pointer drives: one inside the topmost floater */
-/** *under the pointer first (a long Select list over a scrolled page), else one */
-/** *in the page. A capturing floater with no scroller of its own takes the */
-/** *wheel and drives nothing, so the page under a popup does not slide. */
+// The scroller a wheel at the pointer drives: one inside the topmost floater
+// under the pointer first (a long Select list over a scrolled page), else one
+// in the page. A capturing floater with no scroller of its own takes the
+// wheel and drives nothing, so the page under a popup does not slide.
 fn scroll_target(px: int, py: int, horiz: int) -> int {
     arena.ptr_x = px
     arena.ptr_y = py
@@ -519,14 +519,14 @@ fn scroll_in_floater(f: int, sx: int, sy: int, px: int, py: int, horiz: int) -> 
     return s
 }
 
-/** *Next overflowing scroller above `id` on the same axis (nested chaining). */
-/** *The chain ends at the floater `scroll_target` resolved in (`scroll_stop`): a */
-/** *list at its bound inside a Drawer or Dialog must not slide the page behind. */
+// Next overflowing scroller above `id` on the same axis (nested chaining).
+// The chain ends at the floater `scroll_target` resolved in (`scroll_stop`): a
+// list at its bound inside a Drawer or Dialog must not slide the page behind.
 fn parent_scroll(id: int, horiz: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     if id == input.scroll_stop {
@@ -534,7 +534,7 @@ fn parent_scroll(id: int, horiz: int) -> int {
     }
     let mut p = nodes.tree[id].parent
     while p > 0 {
-        if p >= nodes.tree.len {
+        if p >= nodes.tree.length {
             return 0
         }
         if int(nodes.tree[p].kind) == 11 {
@@ -558,8 +558,8 @@ fn parent_scroll(id: int, horiz: int) -> int {
     return 0
 }
 
-/** *Hold the scrollers under (`px`, `py`) for the gesture starting there. A */
-/** *negative point lets go. */
+// Hold the scrollers under (`px`, `py`) for the gesture starting there. A
+// negative point lets go.
 fn scroll_latch(px: int, py: int) {
     input.latch_y = 0
     input.latch_x = 0
@@ -571,10 +571,10 @@ fn scroll_latch(px: int, py: int) {
     input.latch_x = scroll_target(px, py, 1)
 }
 
-/** *Apply `delta` to the held scroller, or else the innermost overflowing one */
-/** *under the pointer, then any leftover at a bound to each ancestor. Returns 1 */
-/** *if anything moved. `scroll_target` runs either way, because it settles the */
-/** *floater that ends the chain. */
+// Apply `delta` to the held scroller, or else the innermost overflowing one
+// under the pointer, then any leftover at a bound to each ancestor. Returns 1
+// if anything moved. `scroll_target` runs either way, because it settles the
+// floater that ends the chain.
 fn chain_axis(px: int, py: int, delta: int, horiz: int, momentum: int) -> int {
     if delta == 0 {
         return 0
@@ -618,8 +618,8 @@ fn chain_axis(px: int, py: int, delta: int, horiz: int, momentum: int) -> int {
     return changed
 }
 
-/** *Pan / precise-wheel scroll with momentum: the delta is applied now and */
-/** *becomes the velocity the physics coast decays from (touch, trackpads). */
+// Pan / precise-wheel scroll with momentum: the delta is applied now and
+// becomes the velocity the physics coast decays from (touch, trackpads).
 fn scroll(px: int, py: int, dx: int, dy: int) -> int {
     arena.ensure()
     if arena.root_id <= 0 {
@@ -640,10 +640,10 @@ fn scroll(px: int, py: int, dx: int, dy: int) -> int {
     return changed
 }
 
-/** *Mouse-wheel notch with the browser feel: the delta moves a target and the */
-/** *position eases to it (`physics_step`), retargeting on the next notch, which */
-/** *reaches further for coming while the last is landing. Chains to the parent scroller when this one is at its edge. */
-/** *Under reduced motion it is a plain step. */
+// Mouse-wheel notch with the browser feel: the delta moves a target and the
+// position eases to it (`physics_step`), retargeting on the next notch, which
+// reaches further for coming while the last is landing. Chains to the parent scroller when this one is at its edge.
+// Under reduced motion it is a plain step.
 fn scroll_smooth(px: int, py: int, dx: int, dy: int) -> int {
     arena.ensure()
     if arena.root_id <= 0 {
@@ -696,9 +696,9 @@ fn scroll_smooth(px: int, py: int, dx: int, dy: int) -> int {
     return changed
 }
 
-/** *Discrete wheel click (mouse notches, web line/page wheels): the delta is */
-/** *applied exactly and no velocity is stored, so the scroller never coasts */
-/** *past where the user clicked. */
+// Discrete wheel click (mouse notches, web line/page wheels): the delta is
+// applied exactly and no velocity is stored, so the scroller never coasts
+// past where the user clicked.
 fn scroll_step(px: int, py: int, dx: int, dy: int) -> int {
     arena.ensure()
     if arena.root_id <= 0 {
@@ -723,7 +723,7 @@ fn drag(px: int, py: int) -> int {
     if arena.drag_id <= 0 {
         return 0
     }
-    if arena.drag_id >= nodes.tree.len {
+    if arena.drag_id >= nodes.tree.length {
         arena.drag_id = 0
         arena.drag_bar = 0
         return 0
@@ -802,7 +802,7 @@ fn mouseup() {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if nodes.ui[id].up_fn > 0 {
@@ -811,15 +811,15 @@ fn mouseup() {
     }
 }
 
-/** *Report a press to the click hook when `id` has a click action to run. */
+// Report a press to the click hook when `id` has a click action to run.
 fn note_click(id: int) {
     if nodes.ui[id].click_sig > 0 || nodes.ui[id].click2_sig > 0 || nodes.ui[id].click_fn > 0 {
         signals.note_click(id)
     }
 }
 
-/** *Deliver a key to the focused node's `on_key_down` / `on_key_press` */
-/** *handlers. Returns 1 if a handler ran, so the host repaints. */
+// Deliver a key to the focused node's `on_key_down` / `on_key_press`
+// handlers. Returns 1 if a handler ran, so the host repaints.
 /** Keyboard activation of the focused control (Enter / Space): the same
  *  click dispatch a pointer press runs, minus hit-testing and pointer-only
  *  handlers. Returns 1 when the control consumed the key. Text fields never
@@ -829,7 +829,7 @@ fn press_focused() -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     if arena.want_show(id) == 0 {
@@ -876,7 +876,7 @@ fn key_handlers(k: int, mods: int, up: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     arena.ev_key = k
@@ -900,14 +900,14 @@ fn key_handlers(k: int, mods: int, up: int) -> int {
     return ran
 }
 
-/** *The scroller keys drive: the one under the pointer, or the first in the */
-/** *tree that has anywhere to go (a phone or a keyboard user has no pointer). */
+// The scroller keys drive: the one under the pointer, or the first in the
+// tree that has anywhere to go (a phone or a keyboard user has no pointer).
 fn key_scroller() -> int {
     let s = scroll_target(arena.ptr_x, arena.ptr_y, 0)
     if s > 0 {
         return s
     }
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if int(nodes.tree[i].kind) == 11 && arena.shown_in_tree(i) != 0 {
             if arena.scroll_max(i) > 0 {
@@ -918,9 +918,9 @@ fn key_scroller() -> int {
     return 0
 }
 
-/** *The keys that move a page: PageUp / PageDown and Space (Shift+Space back) by */
-/** *most of a screen, Home / End to the ends, the arrows by a few lines. Unclaimed */
-/** *keys only: a focused control keeps what it uses, and the arrows need no focus. */
+// The keys that move a page: PageUp / PageDown and Space (Shift+Space back) by
+// most of a screen, Home / End to the ends, the arrows by a few lines. Unclaimed
+// keys only: a focused control keeps what it uses, and the arrows need no focus.
 fn key_scroll(k: int) -> int {
     let page = k == input.KEY_PAGE_UP || k == input.KEY_PAGE_DOWN || k == input.KEY_SPACE
     let end = k == input.KEY_HOME || k == input.KEY_END
@@ -950,13 +950,13 @@ fn key_scroll(k: int) -> int {
     return if scroll.apply_smooth_y(s, d) != 0 { 1 } else { 0 }
 }
 
-/** *The innermost scroller from `s` up whose live bar strip is under the */
-/** *pointer, on either axis (0 = none). Walking up is what lets the page's bar */
-/** *answer while the pointer sits over a nested table that is not scrolling. */
+// The innermost scroller from `s` up whose live bar strip is under the
+// pointer, on either axis (0 = none). Walking up is what lets the page's bar
+// answer while the pointer sits over a nested table that is not scrolling.
 fn bar_strip_chain(s: int, px: int, py: int) -> int {
     let mut c = s
     let mut guard = 0
-    while c > 0 && c < nodes.tree.len && guard < 64 {
+    while c > 0 && c < nodes.tree.length && guard < 64 {
         if int(nodes.tree[c].kind) == 11 {
             if scroll.bar_strip_at(c, px, py) != 0 {
                 return c
@@ -968,9 +968,9 @@ fn bar_strip_chain(s: int, px: int, py: int) -> int {
     return 0
 }
 
-/** *The pointer is on a shown scrollbar's edge strip: make that bar hot (wider */
-/** *thumb, visible track, no fade while it stays there). Desktop only. A bar */
-/** *that is yielding to its chain's lead is never made hot. */
+// The pointer is on a shown scrollbar's edge strip: make that bar hot (wider
+// thumb, visible track, no fade while it stays there). Desktop only. A bar
+// that is yielding to its chain's lead is never made hot.
 fn bar_hover(px: int, py: int) {
     if platform.plat_overlay_scroll() != 0 {
         return
@@ -1003,7 +1003,7 @@ fn hover(px: int, py: int) -> int {
     let mut overs = []int {}
     let mut changed = []int {}
     let mut dirty = 0
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         let signal_id = nodes.ui[i].hover_sig
         let hot = arena.is_hot(i)
@@ -1013,7 +1013,7 @@ fn hover(px: int, py: int) -> int {
         let over = arena.ptr_in(i)
         if signal_id > 0 {
             let mut at = -1
-            for k in 0..sids.len {
+            for k in 0..sids.length {
                 if sids[k] == signal_id {
                     at = k
                 }
@@ -1035,7 +1035,7 @@ fn hover(px: int, py: int) -> int {
             }
         }
     }
-    for k in 0..sids.len {
+    for k in 0..sids.length {
         if arena.sig_val(sids[k]) != overs[k] {
             signals.store_sig(sids[k], overs[k])
             dirty = 1
@@ -1043,7 +1043,7 @@ fn hover(px: int, py: int) -> int {
     }
     // Retarget just the nodes whose hover changed: a pointer move moves no
     // box, so nothing else in the interaction-state pass can have changed.
-    for k in 0..changed.len {
+    for k in 0..changed.length {
         arena.mark_chrome_id(changed[k])
     }
     input.note_href_hover()
@@ -1062,7 +1062,7 @@ fn key(k: int) -> int {
             changed = 1
             arena.mark_paint()
         }
-        let n = nodes.tree.len
+        let n = nodes.tree.length
         for i in 1..n {
             if int(nodes.tree[i].kind) == 9 {
                 let signal_id = nodes.tree[i].show_sig
@@ -1093,7 +1093,7 @@ fn key(k: int) -> int {
         if focus.focus_captures_text() != 0 {
             let focus_node_id = arena.focus_id
             if focus_node_id > 0 {
-                if focus_node_id < nodes.tree.len {
+                if focus_node_id < nodes.tree.length {
                     if int(nodes.tree[focus_node_id].kind) == 10 {
                         if int(nodes.lay[focus_node_id].wrap) != 0 {
                             insert = 1
@@ -1220,13 +1220,13 @@ fn insert_text(s: &string) -> int {
     let id = arena.focus_id
     // A box with `capture_text` that is not an input (a code editor) owns its
     // buffer: the text reaches its key handler as one KEY_TEXT (2000) event.
-    if id > 0 && id < nodes.tree.len && int(nodes.tree[id].kind) != 10 {
-        if nodes.ui[id].kdown_fn <= 0 || s.len == 0 {
+    if id > 0 && id < nodes.tree.length && int(nodes.tree[id].kind) != 10 {
+        if nodes.ui[id].kdown_fn <= 0 || s.length == 0 {
             return 0
         }
         // A copy: `s` may be a view of the host's buffer, and the handler
         // may keep `ev_text`.
-        arena.ev_text = str.slice(s, 0, s.len)
+        arena.ev_text = str.slice(s, 0, s.length)
         arena.ev_key = 2000
         arena.ev_mods = 0
         tree.invoke_handler(nodes.ui[id].kdown_fn, id)
@@ -1249,7 +1249,7 @@ fn insert_text(s: &string) -> int {
     // kdown handler, so replay a printable key after the insert.
     if nodes.ui[id].kdown_fn > 0 {
         let mut k = 32
-        if s.len > 0 {
+        if s.length > 0 {
             k = s[0]
         }
         arena.ev_key = k
@@ -1271,10 +1271,10 @@ fn mark_text(s: &string) -> int {
     return runtime.edit_mark(slot, s)
 }
 
-/** *Move the caret one extended grapheme cluster. `dir` < 0 = left, > 0 = */
-/** *right. Boundaries come from `std:unicode`, so a Tamil akshara or an emoji */
-/** *ZWJ sequence moves as one unit instead of one code point (`docs/loam_zeus_v2.md` */
-/** *§1.4, Phase 13). */
+// Move the caret one extended grapheme cluster. `dir` < 0 = left, > 0 =
+// right. Boundaries come from `std:unicode`, so a Tamil akshara or an emoji
+// ZWJ sequence moves as one unit instead of one code point (`docs/loam_zeus_v2.md`
+// §1.4, Phase 13).
 fn edit_move_grapheme(slot: int, dir: int, extend: int) -> int {
     if !runtime.edit_ok(slot) {
         return 1
@@ -1293,7 +1293,7 @@ fn edit_move_grapheme(slot: int, dir: int, extend: int) -> int {
     return 1
 }
 
-/** *Backspace one grapheme cluster, or the current selection. */
+// Backspace one grapheme cluster, or the current selection.
 fn edit_back_grapheme(slot: int) -> int {
     let caret = runtime.edit_caret(slot)
     if runtime.edit_anchor(slot) != caret {
@@ -1306,13 +1306,13 @@ fn edit_back_grapheme(slot: int) -> int {
     return runtime.edit_back(slot)
 }
 
-/** *Delete forward one grapheme cluster, or the current selection. */
+// Delete forward one grapheme cluster, or the current selection.
 fn edit_del_grapheme(slot: int) -> int {
     let caret = runtime.edit_caret(slot)
     if runtime.edit_anchor(slot) != caret {
         return runtime.edit_del(slot)
     }
-    if !runtime.edit_ok(slot) || caret >= runtime.edit_texts[slot].len {
+    if !runtime.edit_ok(slot) || caret >= runtime.edit_texts[slot].length {
         return 0
     }
     runtime.edit_set_anchor(slot, unicode.next_grapheme(runtime.edit_texts[slot], caret))

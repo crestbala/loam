@@ -564,7 +564,7 @@ writes is one the compiler accepts.
 - A one-line `{ ... }` keeps the space its author wrote after the brace on both
   sides: `{ x, y }`, never `{ x, y}`.
 - At most one blank line; one trailing newline.
-- Comments (`//`, `/* */`, `/** *text */`, including every continuation
+- Comments (`//`, `/* */`, including every continuation
   line) and string literals are copied verbatim — it scans rather than using the
   parser, because the parser discards comments.
 

@@ -4,7 +4,7 @@ import "std:fmt"
 fn main() {
     let mut xs = []int { 1, 2, 3 }
     let mut total = 0
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         pop(xs)
         total += xs[i]
     }

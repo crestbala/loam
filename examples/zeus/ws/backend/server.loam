@@ -18,7 +18,7 @@ fn tick_msg(n: int) -> string {
 fn serve(c: int) {
     let head = http.read_head(c)
     let key = http.ws_header(head, "sec-websocket-key")
-    if key.len == 0 {
+    if key.length == 0 {
         net.tcp_close(c)
         return
     }
@@ -44,7 +44,7 @@ fn serve(c: int) {
         // is gone.
         if net.tcp_poll(c, 1, 0) != 0 {
             let b = net.tcp_read(c, 1)
-            if b.len == 0 {
+            if b.length == 0 {
                 live = 0
             } else {
                 // Stray bytes (a ping or partial frame): drain, keep ticking.

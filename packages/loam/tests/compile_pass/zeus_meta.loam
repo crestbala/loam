@@ -7,11 +7,11 @@ import "zeus"
 import "zeus:router"
 
 fn eq(a: string, b: string) -> bool {
-    if a.len != b.len {
+    if a.length != b.length {
         return false
     }
     let mut i = 0
-    while i < a.len {
+    while i < a.length {
         if a[i] != b[i] {
             return false
         }

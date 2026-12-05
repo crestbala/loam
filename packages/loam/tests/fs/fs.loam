@@ -6,7 +6,7 @@ import "std:sys"
 
 fn main() {
     let root = sys.arg(1)
-    if root.len == 0 {
+    if root.length == 0 {
         fmt.println("usage: fs <scratch-dir>")
         return
     }
@@ -17,7 +17,7 @@ fn main() {
     // `/`), which is all a tool joining paths onto it needs.
     let cwd = sys.cwd()
     let mut cwd_absolute = false
-    if cwd.len > 0 {
+    if cwd.length > 0 {
         cwd_absolute = cwd[0] == 47 /* / */
     }
     fmt.println("cwd exists =", sys.exists(cwd))
@@ -36,11 +36,11 @@ fn main() {
 
     // Sorted by name, `.`/`..` never listed, directory-ness told per entry.
     let names = sys.list_dir(root)
-    fmt.println("entries =", names.len)
-    for i in 0..names.len {
+    fmt.println("entries =", names.length)
+    for i in 0..names.length {
         fmt.println(i, names[i], sys.is_dir("{{root}}/{{names[i]}}"))
     }
-    fmt.println("nested =", sys.list_dir("{{root}}/a").len)
+    fmt.println("nested =", sys.list_dir("{{root}}/a").length)
     fmt.println("not a dir counts 0 =", sys.dir_count("{{root}}/zeta.txt"))
     fmt.println("out of range = [", sys.dir_entry(root, 99), "]")
 

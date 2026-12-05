@@ -7,7 +7,7 @@ import "zui:spacing"
 import "zui"
 import "std:str"
 
-/** *Font size of code, in the editor and in code blocks. */
+// Font size of code, in the editor and in code blocks.
 const CODE_FONT: int = 13
 
 const MARK_TEXT: int = 116
@@ -69,38 +69,38 @@ fn pack(kind: int, text: &string) -> string {
     return "{{m}}{{text}}"
 }
 
-/** *Tokens of one line. An empty line is a single space so the row has height. */
+// Tokens of one line. An empty line is a single space so the row has height.
 fn spans(line: &string) -> []string {
     let mut out = []string {}
-    if line.len == 0 {
+    if line.length == 0 {
         push(out, pack(MARK_TEXT, " "))
         return out
     }
     let mut i = 0
-    while i < line.len {
+    while i < line.length {
         let c = line[i]
         if c == 32 || c == 9 {
             let start = i
-            while i < line.len && (line[i] == 32 || line[i] == 9) {
+            while i < line.length && (line[i] == 32 || line[i] == 9) {
                 i = i + 1
             }
             push(out, pack(MARK_TEXT, str.slice(line, start, i)))
             continue
         }
-        if c == 47 && i + 1 < line.len && line[i + 1] == 47 {
-            push(out, pack(MARK_CMT, str.slice(line, i, line.len)))
+        if c == 47 && i + 1 < line.length && line[i + 1] == 47 {
+            push(out, pack(MARK_CMT, str.slice(line, i, line.length)))
             return out
         }
-        if c == 47 && i + 1 < line.len && line[i + 1] == 42 {
+        if c == 47 && i + 1 < line.length && line[i + 1] == 42 {
             let start = i
             i = i + 2
-            while i + 1 < line.len && !(line[i] == 42 && line[i + 1] == 47) {
+            while i + 1 < line.length && !(line[i] == 42 && line[i + 1] == 47) {
                 i = i + 1
             }
-            if i + 1 < line.len {
+            if i + 1 < line.length {
                 i = i + 2
             } else {
-                i = line.len
+                i = line.length
             }
             push(out, pack(MARK_CMT, str.slice(line, start, i)))
             continue
@@ -108,14 +108,14 @@ fn spans(line: &string) -> []string {
         if c == 34 {
             let start = i
             i = i + 1
-            while i < line.len && line[i] != 34 {
-                if line[i] == 92 && i + 1 < line.len {
+            while i < line.length && line[i] != 34 {
+                if line[i] == 92 && i + 1 < line.length {
                     i = i + 2
                 } else {
                     i = i + 1
                 }
             }
-            if i < line.len {
+            if i < line.length {
                 i = i + 1
             }
             push(out, pack(MARK_STR, str.slice(line, start, i)))
@@ -123,18 +123,18 @@ fn spans(line: &string) -> []string {
         }
         if is_digit(c) {
             let start = i
-            if c == 48 && i + 1 < line.len && (line[i + 1] == 120 || line[i + 1] == 88) {
+            if c == 48 && i + 1 < line.length && (line[i + 1] == 120 || line[i + 1] == 88) {
                 i = i + 2
-                while i < line.len && is_hex(line[i]) {
+                while i < line.length && is_hex(line[i]) {
                     i = i + 1
                 }
             } else {
-                while i < line.len && is_digit(line[i]) {
+                while i < line.length && is_digit(line[i]) {
                     i = i + 1
                 }
-                if i + 1 < line.len && line[i] == 46 && is_digit(line[i + 1]) {
+                if i + 1 < line.length && line[i] == 46 && is_digit(line[i + 1]) {
                     i = i + 1
-                    while i < line.len && is_digit(line[i]) {
+                    while i < line.length && is_digit(line[i]) {
                         i = i + 1
                     }
                 }
@@ -145,7 +145,7 @@ fn spans(line: &string) -> []string {
         if is_alpha(c) {
             let start = i
             i = i + 1
-            while i < line.len && is_ident(line[i]) {
+            while i < line.length && is_ident(line[i]) {
                 i = i + 1
             }
             let w = str.slice(line, start, i)
@@ -154,7 +154,7 @@ fn spans(line: &string) -> []string {
             continue
         }
         let mut n = 1
-        if i + 1 < line.len {
+        if i + 1 < line.length {
             let d = line[i + 1]
             if (c == 61 && d == 61) ||
                 (c == 33 && d == 61) ||
@@ -171,7 +171,7 @@ fn spans(line: &string) -> []string {
         push(out, pack(MARK_PUN, str.slice(line, i, i + n)))
         i = i + n
     }
-    if out.len == 0 {
+    if out.length == 0 {
         push(out, pack(MARK_TEXT, " "))
     }
     return out
@@ -199,10 +199,10 @@ fn tone(kind: int) -> string {
 fn SpanNode(span: &string) -> Node {
     let mut kind = MARK_TEXT
     let mut body = " "
-    if span.len > 0 {
+    if span.length > 0 {
         kind = span[0]
-        if span.len > 1 {
-            body = str.slice(span, 1, span.len)
+        if span.length > 1 {
+            body = str.slice(span, 1, span.length)
         }
     }
     return zeus.Text(body, style = Style(font = CODE_FONT, color = tone(kind)))
@@ -225,7 +225,7 @@ fn Block(lines: []string) -> Node {
     return BlockOf(zeus.signal(lines))
 }
 
-/** *`Block` over lines one signal owns, read in place. */
+// `Block` over lines one signal owns, read in place.
 fn BlockOf(items: Signal<[]string>) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Column,

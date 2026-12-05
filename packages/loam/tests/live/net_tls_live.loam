@@ -18,7 +18,7 @@ fn fail(what: string) {
     sys.exit(1)
 }
 
-/** *A refused certificate fails the connect; a stale handle stays refused. */
+// A refused certificate fails the connect; a stale handle stays refused.
 fn refused(host: string) {
     let fd = net.tls_connect(host, 443)
     if fd >= 0 {
@@ -27,13 +27,13 @@ fn refused(host: string) {
     }
 }
 
-/** *Everything `fd` sends until it closes (non-blocking aware). */
+// Everything `fd` sends until it closes (non-blocking aware).
 fn read_all(fd: int) -> string {
     let mut acc = ""
     let mut rounds = 0
     while rounds < 4000 {
         let chunk = net.tcp_read(fd, 65536)
-        if chunk.len > 0 {
+        if chunk.length > 0 {
             acc = "{{acc}}{{chunk}}"
         } else if net.tcp_wouldblock() == 1 {
             net.tcp_poll(fd, 1, 25)
@@ -49,7 +49,7 @@ fn request() -> string {
     return "GET / HTTP/1.1\r\nHost: example.com\r\nUser-Agent: loam-tls\r\nConnection: close\r\n\r\n"
 }
 
-/** *A blocking connect, retried twice: some links mangle a first handshake. */
+// A blocking connect, retried twice: some links mangle a first handshake.
 fn blocking_get() -> string {
     let mut fd = -1
     for k in 0..3 {
@@ -63,13 +63,13 @@ fn blocking_get() -> string {
     if net.tcp_so_error(fd) != 0 {
         fail("a connected handle reports an error")
     }
-    if net.tcp_write(fd, request()) != request().len {
+    if net.tcp_write(fd, request()) != request().length {
         fail("blocking write")
     }
     let reply = read_all(fd)
     net.tcp_close(fd)
     net.tcp_close(fd)
-    if net.tcp_read(fd, 10).len != 0 || net.tcp_write(fd, "x") != -1 {
+    if net.tcp_read(fd, 10).length != 0 || net.tcp_write(fd, "x") != -1 {
         fail("a closed handle still works")
     }
     return reply
@@ -95,7 +95,7 @@ fn nonblocking_get() -> string {
     let req = request()
     let mut off = 0
     rounds = 0
-    while off < req.len && rounds < 2000 {
+    while off < req.length && rounds < 2000 {
         let n = net.tcp_send(fd, req, off)
         if n < 0 {
             fail("non-blocking send")
@@ -113,7 +113,7 @@ fn nonblocking_get() -> string {
 
 fn main() {
     let blocking = blocking_get()
-    if blocking.len == 0 {
+    if blocking.length == 0 {
         fmt.println("tls offline: skipped")
         return
     }

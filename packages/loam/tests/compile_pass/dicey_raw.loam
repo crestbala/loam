@@ -20,7 +20,7 @@ fn expect(good: bool) {
     }
 }
 
-/** *The first byte, read in `dicey` so the caller stays safe. */
+// The first byte, read in `dicey` so the caller stays safe.
 fn read_first(buf: &[]u8) -> u8 {
     let mut b = u8(0)
     dicey {

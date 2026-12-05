@@ -22,7 +22,7 @@ fn frame() {
     zeus.engine_paint()
 }
 
-/** *The visible 6x6 dots, left to right. */
+// The visible 6x6 dots, left to right.
 fn dots() -> []int {
     let mut out = []int {}
     for id in 1..zeus.arena_nodes() {
@@ -30,7 +30,7 @@ fn dots() -> []int {
             push(out, id)
         }
     }
-    for i in 1..out.len {
+    for i in 1..out.length {
         let mut k = i
         while k > 0 && zeus.node_x(out[k - 1]) > zeus.node_x(out[k]) {
             let t = out[k - 1]
@@ -61,7 +61,7 @@ fn main() {
     zeus.pump_frame()
     frame()
     let d0 = dots()
-    must(d0.len == 4, "four dots")
+    must(d0.length == 4, "four dots")
     let y_last0 = zeus.node_y(d0[3])
     must(zeus.engine_find_text("40") != 0, "the top tick reads the max")
 
@@ -75,7 +75,7 @@ fn main() {
     })
     frame()
     let d1 = dots()
-    must(d1.len == 4, "still four dots")
+    must(d1.length == 4, "still four dots")
     must(d1[0] == d0[0] && d1[3] == d0[3], "the same dot nodes")
     must(zeus.node_y(d1[3]) > y_last0, "the last dot moved down with its value")
     must(zeus.arena_nodes() == nodes0, "no node built")
@@ -115,7 +115,7 @@ fn main() {
         vals: []int { 1, 2, 3, 4, 5 },
     })
     frame()
-    must(dots().len == 5, "a new shape rebuilds with five dots")
+    must(dots().length == 5, "a new shape rebuilds with five dots")
 
     fmt.println("chart data ok")
 }

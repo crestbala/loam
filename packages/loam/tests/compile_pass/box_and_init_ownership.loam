@@ -26,7 +26,7 @@ fn make_ints() -> []int {
 
 let mut INTS: []int = make_ints()
 let mut LIT: []int = []int { 1, 2, 3 }
-let mut WORD: string = "w{{LIT.len}}"
+let mut WORD: string = "w{{LIT.length}}"
 
 struct Holder {
     b: Box<Node>,
@@ -65,13 +65,13 @@ fn walk(l: &Option<Box<List>>) -> string {
     return "end"
 }
 
-/** *Moved on one path only: the other paths (the `else` arm, the early */
-/** *return) still own `b` and `buf`, and drop them. */
+// Moved on one path only: the other paths (the `else` arm, the early
+// return) still own `b` and `buf`, and drop them.
 fn moved_on_one_path(take: bool) -> int {
     let b = mk(9)
     let buf = make_ints()
     if !take {
-        return buf.len
+        return buf.length
     }
     let n = if take {
         let t = b
@@ -80,7 +80,7 @@ fn moved_on_one_path(take: bool) -> int {
         b.v
     }
     let kept = buf
-    return n + kept.len
+    return n + kept.length
 }
 
 // A generic is checked with `T` Copy. At a `T` that is not Copy (a
@@ -134,15 +134,15 @@ fn mk_ints(n: int) -> []int {
 }
 
 fn len_ints(v: &[]int) -> int {
-    return v.len
+    return v.length
 }
 
 fn len_text(s: &string) -> int {
-    return s.len
+    return s.length
 }
 
 fn len_slot(s: &Slot<[]int>) -> int {
-    return s.tag.len + s.v.len
+    return s.tag.length + s.v.length
 }
 
 fn read_int(b: &int) -> int {
@@ -165,7 +165,7 @@ fn borrowed_temporaries() -> int {
         total = total + len_ints(Box::new(mk_ints(i))) + len_ints(&*Box::new(mk_ints(i + 1)))
         let a = "{{tag}}"
         let b = "{{tag}}"
-        total = total + call_ref(&fn() -> int { return a.len }) + call_ref(fn() -> int { return b.len + 1 })
+        total = total + call_ref(&fn() -> int { return a.length }) + call_ref(fn() -> int { return b.length + 1 })
     }
     return total
 }
@@ -175,7 +175,7 @@ fn main() {
     fmt.println(b.name)
 
     let names = mk_names(3)
-    fmt.println("{{names.len}} {{names[0]}} {{names[2]}}")
+    fmt.println("{{names.length}} {{names[0]}} {{names[2]}}")
 
     // A named local moves into its box.
     let local = Node { v: 7, name: "local{{b.v}}" }
@@ -201,11 +201,11 @@ fn main() {
 
     fmt.println("{{moved_on_one_path(true)}} {{moved_on_one_path(false)}}")
 
-    fmt.println("{{INTS.len}} {{LIT.len}} {{WORD}}")
+    fmt.println("{{INTS.length}} {{LIT.length}} {{WORD}}")
     INTS = []int {}
     LIT = []int {}
     WORD = "x"
-    fmt.println("{{INTS.len}} {{LIT.len}} {{WORD}}")
+    fmt.println("{{INTS.length}} {{LIT.length}} {{WORD}}")
 
     // A capturing closure owns its env. The loop drops one per pass. A bare
     // fn pointer allocates nothing and is called twice.

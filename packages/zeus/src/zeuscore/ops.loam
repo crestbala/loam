@@ -5,7 +5,7 @@
 // One plain record for every primitive, so the draw list is one uniform vec of
 // Copy values; `text` is 0 for all but text, SVG and image ops.
 struct Draw {
-    /** *Its text, SVG markup or image source: a slot of `texts` (0 is ""). */
+    // Its text, SVG markup or image source: a slot of `texts` (0 is "").
     text: int,
     kind: int,
     x: int,
@@ -31,14 +31,14 @@ let mut texts: []string = []string { "" }
 
 let mut texts_used: int = 1
 
-/** *A slot for an op's `s`. */
+// A slot for an op's `s`.
 fn text_slot(s: &string) -> int {
-    if s.len == 0 {
+    if s.length == 0 {
         return 0
     }
     let slot = texts_used
     texts_used = texts_used + 1
-    if slot >= texts.len {
+    if slot >= texts.length {
         push(texts, "{{s}}")
     } else if texts[slot] != s {
         texts[slot] = "{{s}}"
@@ -83,17 +83,17 @@ fn fill_alpha(x: int, y: int, w: int, h: int, rgb: int, radius: int, alpha: int)
     }
 }
 
-/** *Vertical (`axis` 0) or horizontal (`axis` 1) linear gradient, rounded by */
-/** *`radius`. `axis` rides in `font` and the second color in `value`, so the */
-/** *record keeps one shape for every primitive. */
+// Vertical (`axis` 0) or horizontal (`axis` 1) linear gradient, rounded by
+// `radius`. `axis` rides in `font` and the second color in `value`, so the
+// record keeps one shape for every primitive.
 fn fill_g(x: int, y: int, w: int, h: int, c0: int, c1: int, axis: int, radius: int, alpha: int) {
     emit(11, x, y, w, h, c0, radius, alpha, axis, 0, c1)
 }
 
-/** *Soft drop shadow under a rounded rect. `blur`, `dx`, and `dy` ride in */
-/** *`font`, `value`, and `radius`'s high bits would be ambiguous, so the */
-/** *offsets are packed into `value` as `(dy + 128) * 256 + (dx + 128)` — */
-/** *both are small signed dp offsets, and packing keeps `Draw` at one shape. */
+// Soft drop shadow under a rounded rect. `blur`, `dx`, and `dy` ride in
+// `font`, `value`, and `radius`'s high bits would be ambiguous, so the
+// offsets are packed into `value` as `(dy + 128) * 256 + (dx + 128)` —
+// both are small signed dp offsets, and packing keeps `Draw` at one shape.
 fn shadow(
     x: int,
     y: int,
@@ -109,24 +109,24 @@ fn shadow(
     emit(12, x, y, w, h, rgb, radius, alpha, blur, 0, (dy + 128) * 256 + (dx + 128))
 }
 
-/** *Anti-aliased ring stroke inside the rect. Stroke width rides in `font`. */
+// Anti-aliased ring stroke inside the rect. Stroke width rides in `font`.
 fn stroke(x: int, y: int, w: int, h: int, rgb: int, radius: int, width: int, alpha: int) {
     emit(13, x, y, w, h, rgb, radius, alpha, width, 0, 0)
 }
 
-/** *Per-corner radius fill, clockwise from the top-left. The four radii ride */
-/** *in two fields as 16-bit lanes — `tl | tr << 16` and `br | bl << 16` — so a */
-/** *`RAD_FULL` (999) pill corner survives the trip (hosts clamp each to half */
-/** *the smaller extent). `radius` carries the first pair and `value` the */
-/** *second; both are free for this kind. */
+// Per-corner radius fill, clockwise from the top-left. The four radii ride
+// in two fields as 16-bit lanes — `tl | tr << 16` and `br | bl << 16` — so a
+// `RAD_FULL` (999) pill corner survives the trip (hosts clamp each to half
+// the smaller extent). `radius` carries the first pair and `value` the
+// second; both are free for this kind.
 fn fill4(x: int, y: int, w: int, h: int, rgb: int, alpha: int, tl: int, tr: int, br: int, bl: int) {
     emit(14, x, y, w, h, rgb, tl | (tr << 16), alpha, 0, 0, br | (bl << 16))
 }
 
-/** *Translate, then scale and rotate about an origin. Paint-space only: this */
-/** *never touches layout, which is what makes a move or a scale a PAINT-dirty */
-/** *change rather than a LAYOUT-dirty one. `dx` / `dy` are 1/16 dp and `scale` */
-/** *permille, so hosts draw the positions between whole dp a slow spring ends on. */
+// Translate, then scale and rotate about an origin. Paint-space only: this
+// never touches layout, which is what makes a move or a scale a PAINT-dirty
+// change rather than a LAYOUT-dirty one. `dx` / `dy` are 1/16 dp and `scale`
+// permille, so hosts draw the positions between whole dp a slow spring ends on.
 fn xform(dx: int, dy: int, scale: int, rotation_degrees: int, ox: int, oy: int) {
     emit(15, dx, dy, ox, oy, 0, scale, 255, rotation_degrees, 0, 0)
 }
@@ -135,8 +135,8 @@ fn text(x: int, y: int, s: &string, rgb: int, font: int, alpha: int) {
     emit(2, x, y, 0, 0, rgb, 0, alpha, font, text_slot(s), 0)
 }
 
-/** *Rotated text: `deg` is clockwise on screen, pivoted around the top-left */
-/** *of the (unrotated) line box — the same anchor as `text`. */
+// Rotated text: `deg` is clockwise on screen, pivoted around the top-left
+// of the (unrotated) line box — the same anchor as `text`.
 fn text_rot(x: int, y: int, s: &string, rgb: int, font: int, deg: int, alpha: int) {
     emit(9, x, y, deg, 0, rgb, 0, alpha, font, text_slot(s), 0)
 }
@@ -161,7 +161,7 @@ fn save() {
     emit(6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 }
 
-/** *Clip to a rect, rounded when `radius` > 0. */
+// Clip to a rect, rounded when `radius` > 0.
 fn clip(x: int, y: int, w: int, h: int, radius: int) {
     emit(7, x, y, w, h, 0, radius, 0, 0, 0, 0)
 }

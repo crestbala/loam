@@ -6,7 +6,7 @@ import "std:test"
 
 fn sum(xs: []int) -> int {
     let mut s = 0
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         s = s + xs[i]
     }
     return s
@@ -26,7 +26,7 @@ fn test_sum_values() {
 #[test]
 fn test_string_len() {
     let s = "hello"
-    test.assert(s.len == 5)
+    test.assert(s.length == 5)
 }
 
 #[test]

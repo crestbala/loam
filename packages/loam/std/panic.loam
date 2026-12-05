@@ -19,9 +19,9 @@
 import "std:decimal"
 import "std:fmt"
 
-/** *Panic at `file:line` with `msg`: flush stdout, print */
-/** *`file:line: panic: msg` on stderr, then wind back to the innermost */
-/** *recoverable arm, or abort when there is none. Never returns. */
+// Panic at `file:line` with `msg`: flush stdout, print
+// `file:line: panic: msg` on stderr, then wind back to the innermost
+// recoverable arm, or abort when there is none. Never returns.
 fn report(file: &string, line: i32, msg: &string) {
     flush_output()
     fmt.ewrite(file)
@@ -35,8 +35,8 @@ fn report(file: &string, line: i32, msg: &string) {
     stop()
 }
 
-/** *`line` in decimal on stderr. `decimal.fill` without its sign: a line is */
-/** *never negative, and every step here is proven, so nothing can panic. */
+// `line` in decimal on stderr. `decimal.fill` without its sign: a line is
+// never negative, and every step here is proven, so nothing can panic.
 fn write_line_number(line: i32) {
     let mut out = [20]u8 { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
     let mut rest = wrapping_u64(line)
@@ -52,22 +52,22 @@ fn write_line_number(line: i32) {
     decimal.write_digits(&out, first, true)
 }
 
-/** *A web release's panic (`LOAM_NO_TRAP_LOC`): call sites carry no file */
-/** *or line, nothing is printed, and the host reads the message back. */
+// A web release's panic (`LOAM_NO_TRAP_LOC`): call sites carry no file
+// or line, nothing is printed, and the host reads the message back.
 fn trap(msg: &string) {
     record(msg)
     stop()
 }
 
-/** *Keep `msg` (up to 511 bytes) where a recoverable arm and the hosts read it. */
+// Keep `msg` (up to 511 bytes) where a recoverable arm and the hosts read it.
 fn record(msg: &string) {}
 
-/** *Run `build` under a recoverable arm: "" when it returned, else the message */
-/** *it panicked with. Arms nest; the innermost catches. On wasm there is no */
-/** *`setjmp`: the body runs unprotected, and a panic unwinds to the host. */
-/** *A caught panic jumps over the frames between it and the arm, so what */
-/** *they owned is not dropped: a recovery leaks those frames' heap, once per */
-/** *panic. Running drops on the way out would put cleanup in every frame. */
+// Run `build` under a recoverable arm: "" when it returned, else the message
+// it panicked with. Arms nest; the innermost catches. On wasm there is no
+// `setjmp`: the body runs unprotected, and a panic unwinds to the host.
+// A caught panic jumps over the frames between it and the arm, so what
+// they owned is not dropped: a recovery leaks those frames' heap, once per
+// panic. Running drops on the way out would put cleanup in every frame.
 fn guard(build: &fn()) -> string {
     if arm(build) == 0 {
         return ""
@@ -75,24 +75,24 @@ fn guard(build: &fn()) -> string {
     return message()
 }
 
-/** *Run `build` on a fresh arm: 0 when it returned, 1 when it panicked. */
-/** *`build` is borrowed. The caller still owns it when `arm` returns. */
+// Run `build` on a fresh arm: 0 when it returned, 1 when it panicked.
+// `build` is borrowed. The caller still owns it when `arm` returns.
 fn arm(build: &fn()) -> int {}
 
-/** *The last panic's message, "" before any. A copy: the next panic does not */
-/** *change it. */
+// The last panic's message, "" before any. A copy: the next panic does not
+// change it.
 fn message() -> string {}
 
-/** *Jump to the innermost recoverable arm, if one is installed. */
+// Jump to the innermost recoverable arm, if one is installed.
 fn unwind() {}
 
-/** *Write out what stdio still holds, so it comes before the panic. */
+// Write out what stdio still holds, so it comes before the panic.
 #[os("posix", "windows")]
 fn flush_output() {
     c_fflush(0)
 }
 
-/** *wasm's stdio holds nothing: every write goes straight to the host. */
+// wasm's stdio holds nothing: every write goes straight to the host.
 #[os("wasm")]
 fn flush_output() {
     return
@@ -103,13 +103,13 @@ fn stop() {
     c_abort()
 }
 
-/** *wasm binds no libc: its `abort` traps to the host. */
+// wasm binds no libc: its `abort` traps to the host.
 #[os("wasm")]
 fn stop() {
     wasm_abort()
 }
 
-/** *`fflush(NULL)`: every output stream. */
+// `fflush(NULL)`: every output stream.
 #[os("posix", "windows")]
 #[c("fflush")]
 fn c_fflush(stream: i64) -> i32 {}

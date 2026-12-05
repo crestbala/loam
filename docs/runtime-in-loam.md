@@ -293,7 +293,7 @@ lines in 14 files (`loam_rt.h` 2,762, `zeus_plat.c` 2,973, `net.c` 1,295,
       `&arr` on a fixed array decays to an element pointer. The new `ranges`
       pass (464 lines) also proves unsigned `x % k` in `[0, k - 1]`,
       unsigned `x / k` with `k > 0` never traps, borrowed `&[N]T` indices,
-      and `C[C.len - 1 - i]` inside `for i in 0..C.len`. Safety fix: `.len`
+      and `C[C.length - 1 - i]` inside `for i in 0..C.length`. Safety fix: `.len`
       is an `i32`, so `loam_str_owned` and `loam_vec_grown_cap` now panic
       past `INT32_MAX` (`LOAM_LEN_MAX`), and capacity clamps there.
       `loam_panic` / `loam_panic_str` are `LOAM_COLD` (noinline, noreturn,
@@ -355,7 +355,7 @@ lines in 14 files (`loam_rt.h` 2,762, `zeus_plat.c` 2,973, `net.c` 1,295,
       and exposed `conv.parse_int` returning `Result<i32>` under
       `--int64-compat` (fixed: `int(r.val)`). Module ranks stay a
       permutation with the entry last. Speed against HEAD (median M
-      cycles): `"S{{s.len}}:{{s}}"` 22.3 vs 72.7 (−69%, 132 vs 434 M
+      cycles): `"S{{s.length}}:{{s}}"` 22.3 vs 72.7 (−69%, 132 vs 434 M
       instructions; the C key was 22.7), one-part `"{{n}}"` 182.8 vs
       182.0 (same lowering), string keys 4.5 vs 22.7, struct/vec keys
       248.1 vs 453.9 (−45%); self-emit 151.8 ms vs 168.4 ms (−10%); a
@@ -2188,7 +2188,7 @@ with R6.2).
       changed: its runtime C now names the `host_*` roots, so the planner
       keeps those leaves in the primary module. The 13 chunks lose 243 KB
       raw, 495,048 → 450,357 bytes Brotli. Follow-up: the compiler does not
-      yet prove that indexes 0–3 are in bounds after `if out.len < 4 {
+      yet prove that indexes 0–3 are in bounds after `if out.length < 4 {
       return }`. With that proof, out-param copies like the old
       `plat_inset_get` would lose their per-element checks.
       **Checks:** a native probe drives every moved path from Loam and, via

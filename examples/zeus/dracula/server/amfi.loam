@@ -31,9 +31,9 @@ import "std:date"
 import "../core/csvx.loam"
 import "validate.loam"
 
-/** *One file, flattened. Row `i` is `codes[i]` / `names[i]` / `dates[i]` / */
-/** *`navs[i]`. `navs[i]` is `-1` and `dates[i]` is `0` when that cell did not */
-/** *parse; `review` turns those into reject reasons. */
+// One file, flattened. Row `i` is `codes[i]` / `names[i]` / `dates[i]` /
+// `navs[i]`. `navs[i]` is `-1` and `dates[i]` is `0` when that cell did not
+// parse; `review` turns those into reject reasons.
 struct Sheet {
     codes: []string,
     names: []string,
@@ -45,7 +45,7 @@ struct Sheet {
     sections: []string,
     bad_lines: []int,
     bad_reasons: []string,
-    /** *`daily` or `history`. Empty when the file had no header. */
+    // `daily` or `history`. Empty when the file had no header.
     kind: string,
 }
 
@@ -66,15 +66,15 @@ fn empty_sheet() -> Sheet {
 }
 
 fn contains(s: &string, w: &string) -> bool {
-    if w.len == 0 || w.len > s.len {
+    if w.length == 0 || w.length > s.length {
         return false
     }
     let mut i = 0
-    let last = s.len - w.len
+    let last = s.length - w.length
     while i <= last {
         let mut k = 0
         let mut same = true
-        while k < w.len {
+        while k < w.length {
             if s[i + k] != w[k] {
                 same = false
                 break
@@ -95,7 +95,7 @@ fn eq_field(a: &string, b: &string) -> bool {
 
 fn find_field(cols: &[]string, name: &string) -> int {
     let mut i = 0
-    while i < cols.len {
+    while i < cols.length {
         if eq_field(cols[i], name) {
             return i
         }
@@ -106,7 +106,7 @@ fn find_field(cols: &[]string, name: &string) -> int {
 
 fn find_isin(cols: &[]string, growth: bool) -> int {
     let mut i = 0
-    while i < cols.len {
+    while i < cols.length {
         if contains(cols[i], "ISIN") {
             if growth && contains(cols[i], "Growth") {
                 return i
@@ -121,18 +121,18 @@ fn find_isin(cols: &[]string, growth: bool) -> int {
 }
 
 fn cell(cols: &[]string, at: int) -> string {
-    if at < 0 || at >= cols.len {
+    if at < 0 || at >= cols.length {
         return ""
     }
     return "{{cols[at]}}"
 }
 
 fn digits_only(s: &string) -> bool {
-    if s.len == 0 || s.len > 12 {
+    if s.length == 0 || s.length > 12 {
         return false
     }
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c < 48 || c > 57 {
             return false
@@ -142,7 +142,7 @@ fn digits_only(s: &string) -> bool {
     return true
 }
 
-/** *`"-"` is how AMFI writes a missing ISIN. Store that as empty. */
+// `"-"` is how AMFI writes a missing ISIN. Store that as empty.
 fn clean_isin(s: string) -> string {
     if s == "-" {
         return ""
@@ -150,10 +150,10 @@ fn clean_isin(s: string) -> string {
     return s
 }
 
-/** *Equity-oriented category. `Equity Schemes` contains `Equity Scheme`, so */
-/** *the plural header AMFI also writes is covered. Index equity funds and */
-/** *equity ETFs use a different heading and are included on purpose. Hybrid */
-/** *"Equity Savings" does not match either phrase. */
+// Equity-oriented category. `Equity Schemes` contains `Equity Scheme`, so
+// the plural header AMFI also writes is covered. Index equity funds and
+// equity ETFs use a different heading and are included on purpose. Hybrid
+// "Equity Savings" does not match either phrase.
 fn equity_section(section: &string) -> bool {
     if contains(section, "Equity Scheme") {
         return true
@@ -167,30 +167,30 @@ fn equity_section(section: &string) -> bool {
     return false
 }
 
-/** *`scheme`, plus plan and option when the file split them into columns. */
-/** *Empty pieces are left out, so an older file whose name already contains */
-/** *the plan is stored unchanged. */
+// `scheme`, plus plan and option when the file split them into columns.
+// Empty pieces are left out, so an older file whose name already contains
+// the plan is stored unchanged.
 fn join_name(scheme: string, plan: &string, option: &string) -> string {
-    if plan.len == 0 && option.len == 0 {
+    if plan.length == 0 && option.length == 0 {
         return scheme
     }
-    if plan.len == 0 {
+    if plan.length == 0 {
         return "{{scheme}} - {{option}}"
     }
-    if option.len == 0 {
+    if option.length == 0 {
         return "{{scheme}} - {{plan}}"
     }
     return "{{scheme}} - {{plan}} - {{option}}"
 }
 
-/** *Whether this row belongs in the tracked universe. */
-/** */
-/** *A scheme we already cache is always tracked: a direct plan that AMFI */
-/** *relabels as regular has to stay, so the jump can be flagged instead of */
-/** *the scheme silently vanishing. A new scheme from the daily file must sit */
-/** *under an equity category and be a Direct plan. A history file with a */
-/** *category line uses that same equity test. One with no category line, the */
-/** *older report, keeps every new Direct plan. */
+// Whether this row belongs in the tracked universe.
+// /
+// A scheme we already cache is always tracked: a direct plan that AMFI
+// relabels as regular has to stay, so the jump can be flagged instead of
+// the scheme silently vanishing. A new scheme from the daily file must sit
+// under an equity category and be a Direct plan. A history file with a
+// category line uses that same equity test. One with no category line, the
+// older report, keeps every new Direct plan.
 fn track(kind: &string, section: &string, name: &string, known: bool) -> bool {
     if known {
         return true
@@ -201,13 +201,13 @@ fn track(kind: &string, section: &string, name: &string, known: bool) -> bool {
     if kind == "daily" && !equity_section(section) {
         return false
     }
-    if kind == "history" && section.len > 0 && !equity_section(section) {
+    if kind == "history" && section.length > 0 && !equity_section(section) {
         return false
     }
     return true
 }
 
-/** *Walk `text`. Category lines that contain `Scheme` stick until the next one. */
+// Walk `text`. Category lines that contain `Scheme` stick until the next one.
 fn parse(text: &string) -> Sheet {
     let mut sh = empty_sheet()
     let mut section = ""
@@ -223,11 +223,11 @@ fn parse(text: &string) -> Sheet {
     let mut have_header = false
     let parts = csvx.split_lines(text)
     let mut li = 0
-    while li < parts.len {
+    while li < parts.length {
         let line_no = li + 1
         let raw = &parts[li]
         let trimmed = csvx.trim(raw)
-        if trimmed.len == 0 {
+        if trimmed.length == 0 {
             li = li + 1
             continue
         }
@@ -239,7 +239,7 @@ fn parse(text: &string) -> Sheet {
             continue
         }
         let cols = csvx.split_fields(raw)
-        if cols.len > 0 && cols[0] == "Scheme Code" {
+        if cols.length > 0 && cols[0] == "Scheme Code" {
             code_at = 0
             let mut from_nav = 0
             name_at = find_field(cols, "Scheme Name")
@@ -285,7 +285,7 @@ fn parse(text: &string) -> Sheet {
         if nav_at > need {
             need = nav_at
         }
-        if cols.len <= need {
+        if cols.length <= need {
             push(sh.bad_lines, line_no)
             push(sh.bad_reasons, "short row")
             li = li + 1

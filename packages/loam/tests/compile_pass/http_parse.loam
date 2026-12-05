@@ -51,7 +51,7 @@ fn main() {
     let post = http.parse_http11("POST /S/M HTTP/1.1\r\nHost: x\r\nContent-Type: application/grpc-web+proto\r\nContent-Length: 2\r\n\r\nab")
     must(post.err == 0)
     must(http.eq(post.path, "/S/M"))
-    must(post.body.len == 2)
+    must(post.body.length == 2)
     must(post.body[0] == 97)
     fmt.println(ok.path, post.err)
 }

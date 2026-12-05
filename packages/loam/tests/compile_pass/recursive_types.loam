@@ -47,7 +47,7 @@ struct B {
 
 fn count(n: &Node) -> int {
     let mut c = 1
-    for i in 0..n.kids.len {
+    for i in 0..n.kids.length {
         c = c + count(&n.kids[i])
     }
     return c
@@ -103,5 +103,5 @@ fn main() {
     fmt.println(list_sum(&l))
 
     let a = A { n: 5, b: some(Box::new(B { xs: []A {} })) }
-    fmt.println(a.n, (*a.b.val).xs.len)
+    fmt.println(a.n, (*a.b.val).xs.length)
 }

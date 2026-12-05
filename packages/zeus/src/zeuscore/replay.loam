@@ -35,16 +35,16 @@ const CAP_FILL4: int = 8192
 const CAP_XFORM: int = 16384
 const CAP_PATH: int = 32768
 const CAP_SINK: int = 65536
-/** *The trace host's table: every callback. */
+// The trace host's table: every callback.
 const CAP_ALL: int = 65535
 
 const STRIDE: int = 11
 const RGB_MASK: int = 16777215
 
-/** *1 while the trace host is bound. */
+// 1 while the trace host is bound.
 let mut tracing: int = 0
 
-/** *Bind (1) or unbind (0) the trace host. */
+// Bind (1) or unbind (0) the trace host.
 fn trace_draw(on: int) {
     tracing = if on != 0 { 1 } else { 0 }
 }
@@ -54,8 +54,8 @@ fn trace_draw(on: int) {
 fn draw_caps() -> int {}
 fn draw_fill(x: int, y: int, w: int, h: int, rgb: int, radius: int) {}
 fn draw_fill_a(x: int, y: int, w: int, h: int, rgb: int, radius: int, alpha: int) {}
-/** *The text ops take the frame's string table and an index (-1 = ""), */
-/** *checked in C, so handing a string over costs no refcount. */
+// The text ops take the frame's string table and an index (-1 = ""),
+// checked in C, so handing a string over costs no refcount.
 fn draw_text(x: int, y: int, strs: &[]string, si: int, rgb: int, font: int) {}
 fn draw_text_rot(x: int, y: int, strs: &[]string, si: int, rgb: int, font: int, deg: int) {}
 fn draw_save() {}
@@ -110,18 +110,18 @@ fn draw_fill4(
     bl: int
 ) {}
 fn draw_xform(dx: int, dy: int, scale: int, rot: int, ox: int, oy: int) {}
-/** *`n` ints of `path` from `start`; the caller has checked the range. */
+// `n` ints of `path` from `start`; the caller has checked the range.
 fn draw_path(path: &[]int, start: int, n: int, rgb: int, alpha: int, width: int, style: int) {}
 
-/** *Present one frame: `head` is magic, version, stride, op count, string */
-/** *count, path length; the vectors may hold more than this frame uses. */
+// Present one frame: `head` is magic, version, stride, op count, string
+// count, path length; the vectors may hold more than this frame uses.
 fn present(head: &[]int, ops: &[]int, strs: &[]string, path: &[]int) {
-    if head.len < 6 || head[2] != STRIDE {
+    if head.length < 6 || head[2] != STRIDE {
         return
     }
     let mut n = head[3]
-    if n > ops.len / STRIDE {
-        n = ops.len / STRIDE
+    if n > ops.length / STRIDE {
+        n = ops.length / STRIDE
     }
     if n <= 0 {
         return
@@ -135,32 +135,32 @@ fn present(head: &[]int, ops: &[]int, strs: &[]string, path: &[]int) {
         return
     }
     let mut ns = head[4]
-    if ns > strs.len {
-        ns = strs.len
+    if ns > strs.length {
+        ns = strs.length
     }
     let mut np = head[5]
-    if np > path.len {
-        np = path.len
+    if np > path.length {
+        np = path.length
     }
     for i in 0..n {
         op(caps, ops, i * STRIDE, strs, ns, path, np)
     }
 }
 
-/** *An op's string index, or -1 (`""`) when it names none of the `ns`. */
+// An op's string index, or -1 (`""`) when it names none of the `ns`.
 fn str_index(si: int, ns: int) -> int {
     return if si >= 0 && si < ns { si } else { -1 }
 }
 
-/** *String `si` of the frame (the trace host's copy). */
+// String `si` of the frame (the trace host's copy).
 fn str_at(strs: &[]string, si: int) -> string {
-    return if si >= 0 && si < strs.len { "{{strs[si]}}" } else { "" }
+    return if si >= 0 && si < strs.length { "{{strs[si]}}" } else { "" }
 }
 
-/** *The op at `o` (`kind x y w h rgb radius alpha font value str`), with the */
-/** *fallback for each callback the host left NULL. Each kind reads only the */
-/** *fields it uses, and only a text or image op touches its string, so an op */
-/** *costs no refcount traffic. Every host takes `rgb` as 24 bits. */
+// The op at `o` (`kind x y w h rgb radius alpha font value str`), with the
+// fallback for each callback the host left NULL. Each kind reads only the
+// fields it uses, and only a text or image op touches its string, so an op
+// costs no refcount traffic. Every host takes `rgb` as 24 bits.
 fn op(caps: int, ops: &[]int, o: int, strs: &[]string, ns: int, path: &[]int, np: int) {
     switch ops[o] {
         case 0:
@@ -367,8 +367,8 @@ fn fill_a_or_fill(caps: int, x: int, y: int, w: int, h: int, rgb: int, radius: i
     }
 }
 
-/** *Ring stroke. Without one, four `fill_a` edges: square corners, but the */
-/** *border stays visible and the node needs no background. */
+// Ring stroke. Without one, four `fill_a` edges: square corners, but the
+// border stays visible and the node needs no background.
 fn stroke_op(
     caps: int,
     x: int,
@@ -403,7 +403,7 @@ fn stroke_op(
     fill_a(x + w - width, y + width, width, h - width * 2, rgb, 0, alpha)
 }
 
-/** *Per-corner fill. Without one, a fill at the largest of the four radii. */
+// Per-corner fill. Without one, a fill at the largest of the four radii.
 fn fill4_op(
     caps: int,
     x: int,
@@ -578,9 +578,9 @@ fn shadow(
 
 let mut shadow_direct_cfg: int = -1
 
-/** *Template geometry for a cached drop shadow (`inset`, `margin`, `side`, */
-/** *`tscale`). Returns 1 when the rect is large enough to nine-slice at */
-/** *integer `scale` and `ZEUS_SHADOW_DIRECT` is not set; 0 to draw direct. */
+// Template geometry for a cached drop shadow (`inset`, `margin`, `side`,
+// `tscale`). Returns 1 when the rect is large enough to nine-slice at
+// integer `scale` and `ZEUS_SHADOW_DIRECT` is not set; 0 to draw direct.
 fn shadow_geom(
     w: int,
     h: int,
@@ -596,7 +596,7 @@ fn shadow_geom(
 ) -> int {
     if shadow_direct_cfg < 0 {
         let e = sys.env("ZEUS_SHADOW_DIRECT")
-        shadow_direct_cfg = if e.len > 0 && e != "0" { 1 } else { 0 }
+        shadow_direct_cfg = if e.length > 0 && e != "0" { 1 } else { 0 }
     }
     if shadow_direct_cfg != 0 || blur <= 0 || scale < 1 {
         return 0
@@ -622,8 +622,8 @@ fn shadow_geom(
     return 1
 }
 
-/** *Destination box for an image of `iw` x `ih` inside `(x, y, w, h)` under */
-/** *`fit` (0 stretch, 1 contain, 2 cover, 3 none). */
+// Destination box for an image of `iw` x `ih` inside `(x, y, w, h)` under
+// `fit` (0 stretch, 1 contain, 2 cover, 3 none).
 fn image_fit(
     x: int,
     y: int,
@@ -690,9 +690,9 @@ fn xform(dx: int, dy: int, scale: int, rot: int, ox: int, oy: int) {
     draw_xform(dx, dy, scale, rot, ox, oy)
 }
 
-/** *One trace host line: `T name` and the first `n` of up to ten values. */
-/** *One formatter for every kind, called with plain ints, so the trace host */
-/** *costs a program little code. */
+// One trace host line: `T name` and the first `n` of up to ten values.
+// One formatter for every kind, called with plain ints, so the trace host
+// costs a program little code.
 fn trace_vals(
     name: &string,
     n: int,
@@ -710,7 +710,7 @@ fn trace_vals(
     fmt.println(trace_ints(name, n, []int { a, b, c, d, e, f, g, h, i, j }))
 }
 
-/** *A text line: the values, then the text (even empty, as C's `%s` was). */
+// A text line: the values, then the text (even empty, as C's `%s` was).
 fn trace_text(name: &string, n: int, a: int, b: int, c: int, d: int, e: int, text: &string) {
     fmt.println("{{trace_ints(name, n, []int { a, b, c, d, e })}} {{text}}")
 }
@@ -723,8 +723,8 @@ fn trace_ints(name: &string, n: int, vals: &[]int) -> string {
     return line
 }
 
-/** *A path as the trace host sees it: its op count, first point and a hash */
-/** *of its coordinates, so a golden pins the geometry in one short line. */
+// A path as the trace host sees it: its op count, first point and a hash
+// of its coordinates, so a golden pins the geometry in one short line.
 fn trace_path(path: &[]int, start: int, n: int, rgb: int, alpha: int, width: int, style: int) {
     let mut sum: i64 = 0
     let mut count = 0
@@ -749,20 +749,20 @@ fn trace_path(path: &[]int, start: int, n: int, rgb: int, alpha: int, width: int
     )
 }
 
-/** *How many bytes a host sees of `s`: C text ends at the first NUL. */
+// How many bytes a host sees of `s`: C text ends at the first NUL.
 fn c_len(s: &string) -> int {
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] == 0 {
             return i
         }
     }
-    return s.len
+    return s.length
 }
 
-/** *`s` as a host's C string reads it. */
+// `s` as a host's C string reads it.
 fn c_text(s: &string) -> string {
     let n = c_len(s)
-    if n == s.len {
+    if n == s.length {
         return "{{s}}"
     }
     return str.slice(s, 0, n)

@@ -13,7 +13,7 @@ fn call(f: fn(int) -> int, x: int) -> int {
 fn call_each<T>(x: T, fs: []fn(int) -> int) -> int {
     let mut total = 0
     let twice = 10
-    for i in 0..fs.len {
+    for i in 0..fs.length {
         total = total + fs[i](twice)
     }
     return total + call(one.twice, twice)

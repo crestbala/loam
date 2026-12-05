@@ -74,7 +74,7 @@ fn main() {
         // The gallery's upload: append the picked file, then clear the slot.
         zeus.effect(fn() {
             let src = "{{picked.get()}}"
-            if src.len == 0 {
+            if src.length == 0 {
                 return
             }
             zui.push_item(slides, src)
@@ -152,7 +152,7 @@ fn main() {
     settle()
     picked.set("/tmp/d.png")
     settle()
-    must(slides.peek().len == 2, "an upload effect appends once per pick")
+    must(slides.peek().length == 2, "an upload effect appends once per pick")
     must(zeus.text_visible("1 / 2"), "a file added twice is two slides")
     must(slide_x(2) - slide_x(1) == w, "the repeat sits one frame over")
 

@@ -176,7 +176,7 @@ planned, because six cannot hold 176 fields at that size: layout owns three.
 `arena.nodes[id].f` became `arena.<table>[id].f` at all ~1,800 sites. The
 rewrite was mechanical, and the compiler checks it, because each field exists
 on exactly one record. `push_blank` / `blank_at` / `pop_slot` keep the tables
-the same length, and `tree.len` is the node count. All draw and box goldens
+the same length, and `tree.length` is the node count. All draw and box goldens
 are unchanged. Accessor functions were skipped: table-qualified access gives
 the same compiler guarantee without a call per field.
 

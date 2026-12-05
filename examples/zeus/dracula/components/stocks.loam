@@ -14,17 +14,17 @@ import "../core/series.loam"
 import "present.loam" as present
 
 let mut gen: Signal<int> = Signal { id: 0 }
-/** *The focused stock as one value: the page binds to it (`MatchBy` on the */
-/** *state), and every field it shows updates in place when this is written. */
+// The focused stock as one value: the page binds to it (`MatchBy` on the
+// state), and every field it shows updates in place when this is written.
 let mut focus_view: Signal<StockView> = Signal { id: 0 }
-/** *The focused stock's lists, each its one owner: the close chart and the */
-/** *stat card triples. */
+// The focused stock's lists, each its one owner: the close chart and the
+// stat card triples.
 let mut focus_chart: Signal<ChartData> = Signal { id: 0 }
 let mut focus_stats: Signal<[]string> = Signal { id: 0 }
 let mut range_sel: Signal<int> = Signal { id: 0 }
 let mut search_input: Signal<string> = Signal { id: 0 }
 let mut search_gen: Signal<int> = Signal { id: 0 }
-/** *The search as one value (see `StockSearch`). */
+// The search as one value (see `StockSearch`).
 let mut search_view: Signal<StockSearch> = Signal { id: 0 }
 let mut data_gen: Signal<int> = Signal { id: 0 }
 let mut from_input: Signal<string> = Signal { id: 0 }
@@ -63,8 +63,8 @@ let mut walk_days = []int {}
 let mut walk_cached = 0
 let mut progress = ""
 
-/** *What the stock page shows. `state`: 0 loading, 1 loaded, 2 not cached, */
-/** *3 server down. */
+// What the stock page shows. `state`: 0 loading, 1 loaded, 2 not cached,
+// 3 server down.
 struct StockView {
     state: int,
     sym: string,
@@ -77,8 +77,8 @@ fn view() -> Signal<StockView> {
     return focus_view
 }
 
-/** *Publish the focus globals as the view value. A write of an equal value is */
-/** *no change, so a bump that moved nothing the page shows re-runs nothing. */
+// Publish the focus globals as the view value. A write of an equal value is
+// no change, so a bump that moved nothing the page shows re-runs nothing.
 fn publish_view() {
     if focus_view.id == 0 {
         return
@@ -96,12 +96,12 @@ fn chart() -> Signal<ChartData> {
     return focus_chart
 }
 
-/** *Label, value, caption triples for the stat cards. */
+// Label, value, caption triples for the stat cards.
 fn stats() -> Signal<[]string> {
     return focus_stats
 }
 
-/** *Hand the focused stock's new lists to their signals. */
+// Hand the focused stock's new lists to their signals.
 fn set_lists(chart: ChartData, stats: []string) {
     if focus_chart.id == 0 {
         return
@@ -158,14 +158,14 @@ fn bump_search() {
     publish_search()
 }
 
-/** *One search result row: the symbol it opens and its table cells. */
+// One search result row: the symbol it opens and its table cells.
 struct StockHit {
     sym: string,
     cells: []string,
 }
 
-/** *What the stock search shows. `state`: 0 no query, 1 asking, 2 answered, */
-/** *3 server down. */
+// What the stock search shows. `state`: 0 no query, 1 asking, 2 answered,
+// 3 server down.
 struct StockSearch {
     state: int,
     query: string,
@@ -182,7 +182,7 @@ fn publish_search() {
         return
     }
     let mut hits = []StockHit {}
-    let n = hit_syms.len
+    let n = hit_syms.length
     for i in 0..n {
         push(hits, StockHit { sym: "{{hit_syms[i]}}", cells: hit_cells(i) })
     }
@@ -204,7 +204,7 @@ fn bump_data() {
 fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         push(out, "{{xs[i]}}")
         i = i + 1
     }
@@ -213,7 +213,7 @@ fn copy_strs(xs: &[]string) -> []string {
 
 fn copy_i64s(xs: &[]i64) -> []i64 {
     let mut out = []i64 {}
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         push(out, xs[i])
     }
     return out
@@ -222,7 +222,7 @@ fn copy_i64s(xs: &[]i64) -> []i64 {
 fn copy_ints(xs: &[]int) -> []int {
     let mut out = []int {}
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         push(out, xs[i])
         i = i + 1
     }
@@ -239,7 +239,7 @@ fn clear_hits() {
     hit_closes = []string {}
 }
 
-/** *Runs in an effect on the search field. */
+// Runs in an effect on the search field.
 fn search_tick() {
     if search_input.id == 0 {
         return
@@ -249,7 +249,7 @@ fn search_tick() {
         return
     }
     asked_query = "{{q}}"
-    if q.len == 0 {
+    if q.length == 0 {
         search_state = 0
         clear_hits()
         bump_search()
@@ -268,7 +268,7 @@ fn got_search(q: &string, raw: &string) {
         return
     }
     let reply = api.decode_StockSearchResp(raw)
-    if raw.len == 0 || reply.live == 0 {
+    if raw.length == 0 || reply.live == 0 {
         search_state = 3
         clear_hits()
         bump_search()
@@ -292,13 +292,13 @@ fn search_query() -> string {
     return "{{asked_query}}"
 }
 
-/** *`0` no query, `1` asking, `2` answered, `3` the server did not answer. */
+// `0` no query, `1` asking, `2` answered, `3` the server did not answer.
 fn search_status() -> int {
     return search_state
 }
 
 fn hit_count() -> int {
-    return hit_syms.len
+    return hit_syms.length
 }
 
 fn hit_total_count() -> int {
@@ -306,22 +306,22 @@ fn hit_total_count() -> int {
 }
 
 fn hit_symbol(i: int) -> string {
-    if i < 0 || i >= hit_syms.len {
+    if i < 0 || i >= hit_syms.length {
         return ""
     }
     return "{{hit_syms[i]}}"
 }
 
-/** *Name, symbol, last close, as of. */
+// Name, symbol, last close, as of.
 fn hit_cells(i: int) -> []string {
     let mut row = []string {}
-    if i < 0 || i >= hit_syms.len {
+    if i < 0 || i >= hit_syms.length {
         return row
     }
     push(row, "{{hit_names[i]}}")
     push(row, "{{hit_syms[i]}}")
     let mut px = ""
-    if i < hit_closes.len {
+    if i < hit_closes.length {
         let p = present.parse_i64(hit_closes[i])
         if p > i64(0) {
             px = present.rupees(p)
@@ -329,7 +329,7 @@ fn hit_cells(i: int) -> []string {
     }
     push(row, px)
     let mut day = ""
-    if i < hit_dates.len && date.is_valid(hit_dates[i]) {
+    if i < hit_dates.length && date.is_valid(hit_dates[i]) {
         day = date.fmt_iso(hit_dates[i])
     }
     push(row, day)
@@ -343,9 +343,9 @@ fn clear_chart() {
     set_lists(ChartData { labels: []string {}, names: []string {}, vals: []int {} }, []string {})
 }
 
-/** *The stock page. `0` loading, `1` loaded, `2` not cached, `3` server down. */
+// The stock page. `0` loading, `1` loaded, `2` not cached, `3` server down.
 fn focus(sym: string) {
-    if gen.id == 0 || sym.len == 0 {
+    if gen.id == 0 || sym.length == 0 {
         return
     }
     if sym == focus_sym && focus_state != 0 {
@@ -380,7 +380,7 @@ fn got_stock(sym: &string, raw: &string) {
         return
     }
     let reply = api.decode_StockResp(raw)
-    if raw.len == 0 || reply.live == 0 {
+    if raw.length == 0 || reply.live == 0 {
         focus_state = 3
         clear_chart()
         bump()
@@ -416,7 +416,7 @@ fn publish() {
         which = range_sel.get()
     }
     focus_range = which
-    let bars = series.len(s)
+    let bars = series.length(s)
     let mut last = 0
     if bars > 0 {
         last = s.dates[bars - 1]
@@ -430,7 +430,7 @@ fn publish() {
     bump()
 }
 
-/** *Runs in an effect on the range control. */
+// Runs in an effect on the range control.
 fn range_tick() {
     if range_sel.id == 0 {
         return
@@ -506,7 +506,7 @@ fn fetch_status() {
         api.encode_StockStatusReq(StockStatusReq {}),
         fn(raw) {
             let reply = api.decode_StockStatusResp(raw)
-            if raw.len == 0 || reply.live == 0 {
+            if raw.length == 0 || reply.live == 0 {
                 status_state = 3
                 status_line = ""
                 status_cells = []string {}
@@ -560,8 +560,8 @@ fn walk_step() {
     if walking == 0 {
         return
     }
-    if walk_i < 0 || walk_i >= walk_days.len {
-        let n = walk_days.len
+    if walk_i < 0 || walk_i >= walk_days.length {
+        let n = walk_days.length
         let cached = walk_cached
         stop_walk()
         progress = "Walked {{n}} days. {{cached}} closes cached."
@@ -571,7 +571,7 @@ fn walk_step() {
     let ymd = walk_days[walk_i]
     let day = date.fmt_iso(ymd)
     let n = walk_i + 1
-    let total = walk_days.len
+    let total = walk_days.length
     progress = "Loading {{day}}. {{n}} of {{total}}."
     bump_data()
     http.client().call_async(
@@ -588,11 +588,11 @@ fn on_day(day: &string, raw: &string) {
         return
     }
     let reply = api.decode_StockDayResp(raw)
-    if raw.len == 0 || reply.live == 0 || reply.ok == 0 {
+    if raw.length == 0 || reply.live == 0 || reply.ok == 0 {
         let mut msg = reply.err
-        if raw.len == 0 {
+        if raw.length == 0 {
             msg = "The data server did not answer."
-        } else if msg.len == 0 {
+        } else if msg.length == 0 {
             msg = "The day did not finish."
         }
         stop_walk()
@@ -606,8 +606,8 @@ fn on_day(day: &string, raw: &string) {
     walk_step()
 }
 
-/** *Walk the typed range one trading day at a time, oldest first. A weekend */
-/** *or holiday answers "closed" and the walk moves on. */
+// Walk the typed range one trading day at a time, oldest first. A weekend
+// or holiday answers "closed" and the walk moves on.
 fn load_history() {
     if data_gen.id == 0 || walking == 1 {
         return
@@ -620,7 +620,7 @@ fn load_history() {
         return
     }
     let days = present.day_list(frm, to)
-    if days.len == 0 {
+    if days.length == 0 {
         walk_err = "The from date is after the to date."
         bump_data()
         return

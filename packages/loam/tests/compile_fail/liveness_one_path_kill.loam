@@ -6,7 +6,7 @@ fn main() {
     v.push(1)
     let y = 2
     let mut s = &v[0]
-    if v.len > 5 {
+    if v.length > 5 {
         s = &y
     }
     v.push(2)

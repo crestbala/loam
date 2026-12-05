@@ -69,7 +69,7 @@ fn main() {
         },
                  place = zui.Place.PlaceBelow,
                  style = Style(width = px(180)),
-                 on_select = fn(i: int) => hits.set(hits.get() + i))
+                 on_select = fn(i: int) -> hits.set(hits.get() + i))
     })
     zeus.pump_frame()
     layout()

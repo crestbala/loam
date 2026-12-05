@@ -62,7 +62,7 @@ fn main() {
     let mut kept = 0
     zeus.snapshot(320, 240, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.MatchKeep(tab, fn(t) => "{{t}}", fn(t: int) {
+            zui.MatchKeep(tab, fn(t) -> "{{t}}", fn(t: int) {
                 if t == 0 {
                     // Arm state survives a switch.
                     kept = kept + 1

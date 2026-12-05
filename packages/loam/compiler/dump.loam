@@ -4,21 +4,21 @@ import "std:buf"
 import "std:fmt"
 import "ast.loam"
 
-/** *Module paths, by `Loc.file`: where a diagnostic or a declaration lives. */
+// Module paths, by `Loc.file`: where a diagnostic or a declaration lives.
 let mut PATHS: []string = []string {}
 
 fn path_of(file: int) -> string {
-    if file >= 0 && file < PATHS.len {
+    if file >= 0 && file < PATHS.length {
         return "{{PATHS[file]}}"
     }
     return "-"
 }
 
-/** *Every diagnostic, in order: `file:line:col: error: msg`, the message cut */
-/** *at 1023 bytes as C's 1024-byte buffer does. */
+// Every diagnostic, in order: `file:line:col: error: msg`, the message cut
+// at 1023 bytes as C's 1024-byte buffer does.
 fn diags_text() -> string {
     let mut e = []u8 {}
-    for k in 0..ast.DIAGS.len {
+    for k in 0..ast.DIAGS.length {
         let g = &ast.DIAGS[k]
         buf.push_str(&mut e, path_of(g.loc.file))
         push(e, u8(':'))
@@ -27,7 +27,7 @@ fn diags_text() -> string {
         buf.push_int(&mut e, g.loc.col)
         buf.push_str(&mut e, ": error: ")
         let m = &g.msg
-        if m.len > 1023 {
+        if m.length > 1023 {
             for i in 0..1023 {
                 push(e, u8(m[i]))
             }
@@ -39,15 +39,15 @@ fn diags_text() -> string {
     return buf.to_string(&e)
 }
 
-/** *Every diagnostic, in order, on stderr (`diags_text`). */
+// Every diagnostic, in order, on stderr (`diags_text`).
 fn print_diags() {
     let e = diags_text()
-    if e.len > 0 {
+    if e.length > 0 {
         fmt.ewrite(e)
     }
 }
 
-/** *Forget the module paths (see `ast.reset`). */
+// Forget the module paths (see `ast.reset`).
 fn reset() {
     PATHS = []string {}
 }

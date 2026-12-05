@@ -18,15 +18,15 @@ fn main() {
     let buf = encode_Msg(m)
     let d = decode_Msg(buf)
     must(d.n == 42)
-    must(d.s.len == 2)
+    must(d.s.length == 2)
     let z = Msg { n: 0, s: "" }
     let zbuf = encode_Msg(z)
-    must(zbuf.len == 0)
+    must(zbuf.length == 0)
     let zd = decode_Msg(zbuf)
     must(zd.n == 0)
     let neg = Msg { n: -1, s: "" }
     let nb = encode_Msg(neg)
     let nd = decode_Msg(nb)
     must(nd.n == -1)
-    fmt.println(d.n, d.s.len, nd.n)
+    fmt.println(d.n, d.s.length, nd.n)
 }

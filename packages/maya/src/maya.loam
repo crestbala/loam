@@ -39,37 +39,37 @@ import "mayacore/scene.loam"
 import "std:async"
 import "std:sys"
 
-/** *Integer 3D vector. Unit 1024 = 1.0 world. */
+// Integer 3D vector. Unit 1024 = 1.0 world.
 struct Vec3 {
     x: int,
     y: int,
     z: int,
 }
 
-/** *A mesh asset (analytic sphere). Copy handle. */
+// A mesh asset (analytic sphere). Copy handle.
 struct Mesh {
     id: int,
 }
 
-/** *An instance of a mesh in the scene. Chain `.pos` / `.scale` / `.tint`. */
+// An instance of a mesh in the scene. Chain `.pos` / `.scale` / `.tint`.
 struct Body {
     id: int,
 }
 
 // --- host ------------------------------------------------------------------
 
-/** *Open the Cocoa window (`hosts/mac.m`). */
+// Open the Cocoa window (`hosts/mac.m`).
 #[os("macos")]
 #[c("maya_mac_window")]
 fn plat_window(title: &string, w: int, h: int) {}
 
-/** *No window host off macOS: such a build is always headless. */
+// No window host off macOS: such a build is always headless.
 #[os("ios", "linux", "android", "windows", "wasm", "other")]
 fn plat_window(title: &string, w: int, h: int) {
     return
 }
 
-/** *Run the Cocoa event loop until the window closes. */
+// Run the Cocoa event loop until the window closes.
 #[os("macos")]
 #[c("maya_mac_run")]
 fn plat_run() {}
@@ -110,8 +110,8 @@ let mut host_mouse_x: int = 0
 let mut host_mouse_y: int = 0
 let mut host_have_mouse: int = 0
 
-/** *Draw the current frame through the Cocoa host: the 2D map (stars, orbit */
-/** *rings around the sun, discs, names) or the traced 3D frame, then the HUD. */
+// Draw the current frame through the Cocoa host: the 2D map (stars, orbit
+// rings around the sun, discs, names) or the traced 3D frame, then the HUD.
 #[os("macos")]
 fn engine_present() {
     if scene.is_map() != 0 {
@@ -129,7 +129,7 @@ fn engine_present() {
     host_hud(scene.hud)
 }
 
-/** *No window host off macOS, so nothing to present. */
+// No window host off macOS, so nothing to present.
 #[os("ios", "linux", "android", "windows", "wasm", "other")]
 fn engine_present() {
     return
@@ -169,7 +169,7 @@ fn present_map() {
         let r = scene.sprite_r(i)
         host_disc(x, y, r, scene.sprite_rgb(i), scene.sprite_is_sun(i))
         let label = scene.sprite_name(i)
-        if label.len > 0 {
+        if label.length > 0 {
             host_label(label, x, y, r)
         }
     }
@@ -180,14 +180,14 @@ fn present_map() {
     return
 }
 
-/** *An environment flag set to `1`. */
+// An environment flag set to `1`.
 fn env_on(name: &string) -> bool {
     let v = sys.env(name)
-    return v.len > 0 && v[0] == '1'
+    return v.length > 0 && v[0] == '1'
 }
 
-/** *1 when no window opens: `MAYA_HEADLESS`, `ZEUS_HEADLESS` or */
-/** *`LOAM_HEADLESS` is `1`. */
+// 1 when no window opens: `MAYA_HEADLESS`, `ZEUS_HEADLESS` or
+// `LOAM_HEADLESS` is `1`.
 #[os("macos")]
 fn plat_headless() -> int {
     if env_on("MAYA_HEADLESS") || env_on("ZEUS_HEADLESS") || env_on("LOAM_HEADLESS") {
@@ -196,49 +196,49 @@ fn plat_headless() -> int {
     return 0
 }
 
-/** *Every other target has no window host. */
+// Every other target has no window host.
 #[os("ios", "linux", "android", "windows", "wasm", "other")]
 fn plat_headless() -> int {
     return 1
 }
 
-/** *Monotonic milliseconds. */
+// Monotonic milliseconds.
 fn plat_now_ms() -> i64 {
     return async.now_ms()
 }
 
-/** *Build a `Vec3`. */
+// Build a `Vec3`.
 fn vec3(x: int, y: int, z: int) -> Vec3 {
     return Vec3 { x: x, y: y, z: z }
 }
 
-/** *Pack 0..255 channels into an RGB int (`r*65536 + g*256 + b`). */
+// Pack 0..255 channels into an RGB int (`r*65536 + g*256 + b`).
 fn rgb(r: int, g: int, b: int) -> int {
     return r * 65536 + g * 256 + b
 }
 
-/** *Sine. `turns` is 1024 = 360°. Result is -1024..1024. */
+// Sine. `turns` is 1024 = 360°. Result is -1024..1024.
 fn sin(turns: int) -> int {
     return math.sin_turns(turns)
 }
 
-/** *Cosine. Same units as `sin`. `cos(t) = sin(t + 256)`. */
+// Cosine. Same units as `sin`. `cos(t) = sin(t + 256)`.
 fn cos(turns: int) -> int {
     return math.cos_turns(turns)
 }
 
-/** *Initialize the engine. Call once before `window`. */
+// Initialize the engine. Call once before `window`.
 fn init() {
     scene.do_init(plat_now_ms())
 }
 
-/** *Open a window. Sizes are pixels. */
+// Open a window. Sizes are pixels.
 fn window(title: string, width: int, height: int) {
     init()
     scene.do_window(title, width, height)
 }
 
-/** *Unit sphere mesh. `segments` is a quality hint (unused for analytic spheres). */
+// Unit sphere mesh. `segments` is a quality hint (unused for analytic spheres).
 fn sphere(segments: int) -> Mesh {
     if segments < 0 {
         return Mesh { id: 0 }
@@ -246,7 +246,7 @@ fn sphere(segments: int) -> Mesh {
     return Mesh { id: 1 }
 }
 
-/** *Place `mesh` in the scene. Returns a `Body` to position and color. */
+// Place `mesh` in the scene. Returns a `Body` to position and color.
 fn add(mesh: Mesh) -> Body {
     if mesh.id < 0 {
         return Body { id: 0 }
@@ -254,70 +254,70 @@ fn add(mesh: Mesh) -> Body {
     return Body { id: scene.do_add() }
 }
 
-/** *Set world position (unit 1024 = 1.0). */
+// Set world position (unit 1024 = 1.0).
 fn pos(body: Body, x: int, y: int, z: int) -> Body {
     scene.do_pos(body.id, x, y, z)
     return body
 }
 
-/** *Uniform scale (unit 1024 = 1.0). */
+// Uniform scale (unit 1024 = 1.0).
 fn scale(body: Body, s: int) -> Body {
     scene.do_scale(body.id, s)
     return body
 }
 
-/** *Diffuse color (`maya.rgb`). */
+// Diffuse color (`maya.rgb`).
 fn tint(body: Body, rgb: int) -> Body {
     scene.do_tint(body.id, rgb)
     return body
 }
 
-/** *0..256. 256 = the body emits light (the sun) and lights others. */
+// 0..256. 256 = the body emits light (the sun) and lights others.
 fn glow(body: Body, amount: int) -> Body {
     scene.do_glow(body.id, amount)
     return body
 }
 
-/** *Circle in the XZ plane around `around` (or world origin if `around.id` is 0). */
-/** *`period_ms` is one revolution. */
+// Circle in the XZ plane around `around` (or world origin if `around.id` is 0).
+// `period_ms` is one revolution.
 fn orbit(body: Body, around: Body, radius: int, period_ms: int) -> Body {
     scene.do_orbit(body.id, around.id, radius, period_ms)
     return body
 }
 
-/** *Place the camera: eye `(ex,ey,ez)` looks at `(tx,ty,tz)`. */
+// Place the camera: eye `(ex,ey,ez)` looks at `(tx,ty,tz)`.
 fn look(ex: int, ey: int, ez: int, tx: int, ty: int, tz: int) {
     scene.do_look(ex, ey, ez, tx, ty, tz)
 }
 
-/** *Field of view in millidegrees. */
+// Field of view in millidegrees.
 fn fov(milli_deg: int) {
     scene.do_fov(milli_deg)
 }
 
-/** *Ambient light color. */
+// Ambient light color.
 fn ambient(rgb: int) {
     scene.do_ambient(rgb)
 }
 
-/** *Background clear color. */
+// Background clear color.
 fn clear(rgb: int) {
     scene.do_clear(rgb)
 }
 
-/** *Top-down 2D discs. No lighting. Planet data belongs in the app. */
+// Top-down 2D discs. No lighting. Planet data belongs in the app.
 fn flat() {
     init()
     scene.do_flat()
 }
 
-/** *Label a body (2D overlay). */
+// Label a body (2D overlay).
 fn name(body: Body, label: string) -> Body {
     scene.do_name(body.id, label)
     return body
 }
 
-/** *Event loop + vsync present. Returns after the window closes. */
+// Event loop + vsync present. Returns after the window closes.
 fn run() {
     init()
     if plat_headless() != 0 {

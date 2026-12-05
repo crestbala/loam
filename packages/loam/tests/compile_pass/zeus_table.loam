@@ -25,11 +25,11 @@ fn main() {
     zeus.root(zui.Column(0) {
         zui.TableCols(spec, sort = sort)
         zui.TableRowCols([]string { "Ada", "12", "Active" }, spec, zebra = true,
-                          on_click = fn() => picked.set("Ada"))
+                          on_click = fn() -> picked.set("Ada"))
         zui.TableRowCols([]string { "Bea", "7", "Away" }, spec, zebra = true,
-                          on_click = fn() => picked.set("Bea"))
+                          on_click = fn() -> picked.set("Bea"))
         zui.TableRowCols([]string { "Cal", "30", "Active" }, spec, zebra = true,
-                          on_click = fn() => picked.set("Cal"))
+                          on_click = fn() -> picked.set("Cal"))
     })
     zeus.pump_frame()
 
