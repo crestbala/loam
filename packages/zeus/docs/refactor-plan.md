@@ -540,17 +540,17 @@ open measure is the core size, in the measures table.
 
 ### Phase 5: portability
 
-**Status (2026-12-05): the library part is done; the example and the GUI host
-are not.** Done: `zeuscore/zcore.loam` declares a tree and reads the render
-commands with no `zeus` import (fixture `compile_pass/zcore_tree`, which
-passes); the seam is split, so `hosts/common/zeus_engine.c` holds the one engine
-call (`zeus_paint`) and only Zeus programs link it; the compiler links the seam
-for any program that uses the core. The host contract for a core-only program is
-in `host-contract.md`. Not done: `examples/zcore-hello` on the Canvas2D and
-macOS hosts. Those hosts call 68 `loam_zeus_*` symbols, so a core-only program
-needs a host ABI that does not name the engine. That changes every host and is
-a decision (see the status in Zeus-Goals). The optional C header for the command
-list is not done.
+**Status (2026-12-05): the library and the macOS example are done; Canvas2D and
+input are not.** Done: `zeuscore/zcore.loam` declares a tree, lays it out and
+reads the render commands with no `zeus` import (fixture `compile_pass/zcore_tree`).
+`examples/zcore-hello` runs in a macOS window and in the snapshot. The engine
+call is split from the seam: `hosts/common/zeus_engine.c` holds `zeus_paint` for
+Zeus programs, and `hosts/common/zcore_engine.c` maps the 19 host calls the Cocoa
+host makes onto zcore. The compiler picks the glue by program (`zeus_engine`,
+`zcore_engine`, or none for a headless core-only program), and the DCE roots for
+`zcore` keep its entries alive. Not done: input and accessibility for a core-only
+window (the glue answers "nothing"); the Canvas2D (web) glue; the optional C header
+for the command list.
 
 - `zcore` builds on its own: a test program declares a tree and reads render
   commands with no `zeus` import.
