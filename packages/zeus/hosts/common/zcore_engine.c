@@ -13,6 +13,9 @@ int32_t loam_zcore_engine_window_h(void);
 int32_t loam_zcore_engine_press(int32_t x, int32_t y);
 int32_t loam_zcore_engine_move(int32_t x, int32_t y);
 int32_t loam_zcore_engine_wheel(int32_t x, int32_t y, int32_t dy);
+int32_t loam_zcore_engine_a11y_count(void);
+loam_str loam_zcore_engine_a11y_item(int32_t idx, int32_t *x, int32_t *y, int32_t *w, int32_t *h,
+                                     int32_t *role_id);
 void loam_zcore_engine_release(void);
 
 void zeus_paint(void *ctx, ZeusDraw draw) {
@@ -40,12 +43,11 @@ void loam_zeus_engine_snapshot_paint(int32_t w, int32_t h) {
 
 int32_t loam_zeus_engine_next_ms(void) { return 0; }
 
-int32_t loam_zeus_engine_a11y_count(void) { return 0; }
+int32_t loam_zeus_engine_a11y_count(void) { return loam_zcore_engine_a11y_count(); }
 
 loam_str loam_zeus_engine_a11y_item(int32_t idx, int32_t *x, int32_t *y, int32_t *w, int32_t *h,
                                     int32_t *role_id) {
-    (void)idx; *x = 0; *y = 0; *w = 0; *h = 0; *role_id = 0;
-    return (loam_str){"", 0, 0};
+    return loam_zcore_engine_a11y_item(idx, x, y, w, h, role_id);
 }
 
 int32_t loam_zeus_engine_context_click(int32_t x, int32_t y) { (void)x; (void)y; return 0; }

@@ -83,7 +83,9 @@ clamped to its content. Build one with `zcore.scroller(parent, gap, pad, fill,
 height)`. The core clips and offsets its children.
 
 Keys are not part of `zcore`. It has no focus model, and the element layer owns
-keys. Timers, media and accessibility answer "nothing" for now.
+keys. Accessibility: each text label is one item (generic text, its box, its text),
+read through `engine_a11y_count` and `engine_a11y_item`, which the macOS glue
+forwards. Timers and media answer "nothing" for now.
 
 The clock: a core-only web program imports `now_ms` (an i64, so a BigInt on the
 web). The loader provides it.
