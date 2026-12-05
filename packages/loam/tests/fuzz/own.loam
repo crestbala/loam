@@ -883,7 +883,7 @@ fn violation() -> string {
         "let a = [2]string { mk(1), mk(2) }\nlet b = a\neat_pair(a)",
         "let a = [2]string { mk(1), mk(2) }\nlet x = a[0]",
         "let x = mk(1)\nlet p = &x\neat(*p)",
-        "let v = []string { mk(1) }\nthread.spawn(fn() { eat(v.len) })",
+        "let v = []string { mk(1) }\nthread.spawn(fn() { eat(v.len) })\neat(v)",
         "let x = mk(1)\nlet p = &x\nthread.spawn(fn() { want(0, p, \"\") })",
         "thread.spawn(fn() { G = mk(1) })",
         "let x = mk(1)\nthread.spawn(fn() { want(0, x, \"\") })\nwant(0, x, \"\")",
