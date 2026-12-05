@@ -5,6 +5,7 @@
 
 import "runtime.loam"
 import "arena.loam"
+import "signals.loam"
 
 // The language already provides the pair that makes this possible without the
 // engine ever naming a type:
@@ -22,7 +23,7 @@ import "arena.loam"
 // left for the engine is only the bookkeeping that is *not* typed.
 //
 // The bytes themselves live in `sigcells.loam`, a `[]u8` arena with S0's
-// typed cells (R4.1b); the free-list of reusable ids is `arena.free_sigs`.
+// typed cells (R4.1b); the free-list of reusable ids is `signals.free_sigs`.
 // No C is left under a cell.
 
 /** *A signal's storage, as the engine sees it: the id of the cell holding the */
@@ -292,7 +293,7 @@ fn cell_drop(c: &mut Cell) {
     if c.id == 0 {
         return
     }
-    arena.sig_free_cell(c.id)
+    signals.sig_free_cell(c.id)
     c.id = 0
     c.n = 0
     c.gen = 0

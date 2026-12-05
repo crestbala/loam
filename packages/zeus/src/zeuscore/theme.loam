@@ -1,0 +1,245 @@
+// theme — the extra for colour: palettes, light and dark schemes, density scopes,
+// and the role-to-colour resolution the paint walk calls (`paint_rgb`, `fg_of`,
+// `hover_rgb`, `paint_scheme_enter` / `paint_scheme_leave`). Hooks in: the element
+// layer sets schemes and palettes (`set_scheme`, `set_palette`,
+// `set_density_scope`), which mark paint. Hooks out: none; it reads only `arena`.
+
+import "nodes.loam"
+import "arena.loam"
+
+fn theme_grow(slot: int) {
+    if slot < 0 {
+        return
+    }
+    let need = slot + 1
+    if need <= arena.theme_l.len {
+        return
+    }
+    let n = need - arena.theme_l.len
+    for i in 0..n {
+        push(arena.theme_l, 0)
+        push(arena.theme_d, 0)
+    }
+}
+
+/** *1 once any node has set `scheme`; 1 once any has set `dens_sid`. */
+let mut scheme_scoped: int = 0
+
+let mut dens_scoped: int = 0
+
+/** *The scheme paint is resolving against: -1 = follow `appearance()`, 0 light, */
+/** *1 dark. */
+let mut paint_dark: int = -1
+
+/** *The scoped role palette paint is resolving against (0 = none). */
+let mut paint_pal: int = 0
+
+// Scoped role palettes, by id (index 0 unused): each is a short list of role
+// slots with the light / dark rgb that replaces the app-wide one inside a
+// subtree that names it (`zui.Scope(accent = ...)`).
+let mut pal_slot: [][]int = [][]int { []int {} }
+
+let mut pal_l: [][]int = [][]int { []int {} }
+
+let mut pal_d: [][]int = [][]int { []int {} }
+
+fn set_scheme(id: int, s: int) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    nodes.tree[id].scheme = nodes.tree[id].scheme / 4 * 4 + s
+    scheme_scoped = 1
+    arena.mark_paint()
+}
+
+/** *A new, empty role palette; returns its id. */
+fn palette_new() -> int {
+    push(pal_slot, []int {})
+    push(pal_l, []int {})
+    push(pal_d, []int {})
+    return pal_slot.len - 1
+}
+
+/** *Palette `p` paints role `slot` as `light` / `dark` (packed rgb). */
+fn palette_set(p: int, slot: int, light: int, dark: int) {
+    if p <= 0 || p >= pal_slot.len {
+        return
+    }
+    let n = pal_slot[p].len
+    for i in 0..n {
+        if pal_slot[p][i] == slot {
+            pal_l[p][i] = light
+            pal_d[p][i] = dark
+            arena.mark_paint()
+            return
+        }
+    }
+    push(pal_slot[p], slot)
+    push(pal_l[p], light)
+    push(pal_d[p], dark)
+    arena.mark_paint()
+}
+
+/** *`id`'s subtree paints its roles from palette `p` (0 clears it). */
+fn set_palette(id: int, p: int) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    nodes.tree[id].scheme = nodes.tree[id].scheme % 4 + p * 4
+    scheme_scoped = 1
+    arena.mark_paint()
+}
+
+/** *The palette `id` paints with: its own or the nearest ancestor's, 0 none. */
+fn palette_of(id: int) -> int {
+    let mut c = id
+    let mut hops = 0
+    while c > 0 && c < nodes.tree.len && hops < 4096 {
+        let p = nodes.tree[c].scheme / 4
+        if p > 0 {
+            return p
+        }
+        c = nodes.tree[c].parent
+        hops = hops + 1
+    }
+    return 0
+}
+
+fn set_density_scope(id: int, sid: int) {
+    if id <= 0 || id >= nodes.tree.len {
+        return
+    }
+    nodes.tree[id].dens_sid = sid
+    dens_scoped = 1
+}
+
+/** *The scheme `id` paints with: its own override or the nearest ancestor's, */
+/** *-1 when none sets one. */
+fn scheme_of(id: int) -> int {
+    let mut c = id
+    let mut hops = 0
+    while c > 0 && c < nodes.tree.len && hops < 4096 {
+        let s = nodes.tree[c].scheme % 4
+        if s == 1 {
+            return 0
+        }
+        if s == 2 {
+            return 1
+        }
+        c = nodes.tree[c].parent
+        hops = hops + 1
+    }
+    return -1
+}
+
+/** *The painter is entering node `id`: resolve against its scheme. Returns the */
+/** *value to hand back to `paint_scheme_leave` after its subtree. */
+fn paint_scheme_enter(id: int) -> int {
+    let prev = paint_dark + 1 + paint_pal * 4
+    if scheme_scoped != 0 {
+        paint_dark = scheme_of(id)
+        paint_pal = palette_of(id)
+    }
+    return prev
+}
+
+fn paint_scheme_leave(prev: int) {
+    paint_dark = prev % 4 - 1
+    paint_pal = prev / 4
+}
+
+/** *The density signal for a node: the nearest scoped one at or above `node`, */
+/** *continuing from `slot` (its build parent) when `node` is not attached yet — */
+/** *a style effect first runs before its node joins the tree. 0 = the global. */
+fn density_at(node: int, slot: int) -> int {
+    if dens_scoped == 0 {
+        return 0
+    }
+    let mut c = node
+    let mut next_slot = slot
+    if c <= 0 {
+        c = next_slot
+        next_slot = 0
+    }
+    let mut hops = 0
+    while c > 0 && c < nodes.tree.len && hops < 4096 {
+        if nodes.tree[c].dens_sid > 0 {
+            return nodes.tree[c].dens_sid
+        }
+        let p = nodes.tree[c].parent
+        if p > 0 {
+            c = p
+        } else {
+            c = next_slot
+            next_slot = 0
+        }
+        hops = hops + 1
+    }
+    return 0
+}
+
+/** *Paint-time color. The app registers light/dark RGB per slot; paint */
+/** *resolves against appearance(), or against the scheme a scoped subtree */
+/** *set (`paint_scheme_enter`). */
+fn paint_rgb(c: int) -> int {
+    if c < 0 {
+        return 0
+    }
+    if c < 2130706432 {
+        return c
+    }
+    let slot = c - 2130706432
+    if slot < 0 {
+        return 0
+    }
+    let mut dark = 0
+    if paint_dark >= 0 {
+        dark = paint_dark
+    } else if arena.appearance_sid > 0 {
+        if arena.appearance_sid < arena.sigs.len {
+            dark = arena.sigs[arena.appearance_sid]
+        }
+    }
+    if paint_pal > 0 && paint_pal < pal_slot.len {
+        let ps = &pal_slot[paint_pal]
+        let pn = ps.len
+        for i in 0..pn {
+            if ps[i] == slot {
+                if dark != 0 {
+                    return pal_d[paint_pal][i]
+                }
+                return pal_l[paint_pal][i]
+            }
+        }
+    }
+    if dark != 0 {
+        if slot < arena.theme_d.len {
+            return arena.theme_d[slot]
+        }
+        return 0
+    }
+    if slot < arena.theme_l.len {
+        return arena.theme_l[slot]
+    }
+    return 0
+}
+
+fn hover_rgb() -> int {
+    let mut dark = 0
+    if arena.appearance_sid > 0 {
+        if arena.appearance_sid < arena.sigs.len {
+            dark = arena.sigs[arena.appearance_sid]
+        }
+    }
+    if dark != 0 {
+        return 16777215
+    }
+    return 0
+}
+
+fn fg_of(id: int) -> int {
+    if nodes.look[id].fg >= 0 {
+        return paint_rgb(nodes.look[id].fg)
+    }
+    return 0
+}

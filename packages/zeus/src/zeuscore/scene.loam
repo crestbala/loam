@@ -6,6 +6,10 @@ import "ops.loam"
 import "render.loam"
 import "frame.loam"
 import "arena.loam"
+import "anim.loam"
+import "focus.loam"
+import "scroll.loam"
+import "theme.loam"
 import "nodes.loam"
 import "geometry.loam"
 import "platform.loam"
@@ -150,10 +154,10 @@ fn paint_node_shaped(id: int) {
     // A spinning progress bar (kind 6) sweeps instead of rotating: the
     // flag only keeps the frame loop alive for it.
     if int(nodes.look[id].spin) != 0 && int(nodes.tree[id].kind) != 6 {
-        if arena.anim_reduced() == 0 {
+        if anim.anim_reduced() == 0 {
             let per = int(nodes.look[id].spin_ms)
             if per > 0 {
-                rotation_degrees = (arena.now_ms % per) * 360 / per
+                rotation_degrees = (anim.now_ms % per) * 360 / per
             }
         }
     }
@@ -198,9 +202,9 @@ fn paint_node_shaped(id: int) {
 /** *Paint `id` and its subtree under its effective scheme (a scoped light / */
 /** *dark subtree), restoring the parent's for whatever it paints after. */
 fn paint_node_body(id: int) {
-    let prev = arena.paint_scheme_enter(id)
+    let prev = theme.paint_scheme_enter(id)
     paint_node_body_in(id)
-    arena.paint_scheme_leave(prev)
+    theme.paint_scheme_leave(prev)
 }
 
 fn paint_node_body_in(id: int) {
@@ -225,7 +229,7 @@ fn paint_node_body_in(id: int) {
     arena.damage_visit(id, x, y, w, h)
     if k == 9 {
         if nodes.look[id].bg >= 0 {
-            ops.fill_a(x, y, w, h, arena.paint_rgb(nodes.look[id].bg), 0, arena.paint_alpha(id))
+            ops.fill_a(x, y, w, h, theme.paint_rgb(nodes.look[id].bg), 0, arena.paint_alpha(id))
         }
         let nk = nodes.tree[id].kids.len
         for i in 0..nk {
@@ -235,7 +239,7 @@ fn paint_node_body_in(id: int) {
     }
     if k == 11 {
         if nodes.look[id].bg >= 0 {
-            ops.fill(x, y, w, h, arena.paint_rgb(nodes.look[id].bg), i32(nodes.look[id].radius))
+            ops.fill(x, y, w, h, theme.paint_rgb(nodes.look[id].bg), i32(nodes.look[id].radius))
         }
         ops.save()
         ops.clip(x, y, w, h, 0)
@@ -341,7 +345,7 @@ fn paint_node_body_in(id: int) {
                 ring = 0
             }
             if ring != 0 {
-                let c = arena.focus_ring_rgb()
+                let c = focus.focus_ring_rgb()
                 let a = arena.paint_alpha(id)
                 ops.fill_alpha(x - 2, y - 2, w + 4, 2, c, 0, a)
                 ops.fill_alpha(x - 2, y + h, w + 4, 2, c, 0, a)
@@ -459,7 +463,7 @@ fn paint() {
     arena.damage_frame_begin()
     // The first paint completes the first frame: tracks scheduled before it have
     // already settled to their final value (cold boot, audit §10).
-    arena.anim_booted = 1
+    anim.anim_booted = 1
     if arena.paint_dirty == 0 {
         // Nothing changed since the last frame: the draw list is still correct.
         // Re-present it — every host blits the whole surface — but skip the tree
@@ -486,22 +490,22 @@ fn paint() {
 
 fn step(delta_ms: int) -> int {
     arena.ensure()
-    arena.now_ms = arena.now_ms + delta_ms
-    let mut live = arena.anim_tick(delta_ms)
-    if arena.bar_expire() != 0 {
+    anim.now_ms = anim.now_ms + delta_ms
+    let mut live = anim.anim_tick(delta_ms)
+    if scroll.bar_expire() != 0 {
         arena.mark_paint()
     }
-    if arena.bar_fading() != 0 {
+    if scroll.bar_fading() != 0 {
         // The fade is time-based (paint reads the two stamps), so it only needs
         // a dirty frame per step, not a live track. `bar_next_ms` returns 16
         // while it is in flight, so hosts still wake for it.
         arena.mark_paint()
     }
-    if arena.pulse_live() != 0 {
+    if anim.pulse_live() != 0 {
         arena.mark_paint()
         live = 1
     }
-    if arena.spin_live() != 0 {
+    if anim.spin_live() != 0 {
         arena.mark_paint()
         live = 1
     }

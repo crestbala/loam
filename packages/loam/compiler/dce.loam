@@ -249,24 +249,24 @@ fn walk(n: int) {
         // one `memcpy` per access: keep the fns the generated C names.
         let sig_op = ast.EXTRA[ast.ex(n)].sig
         if sig_op == 1 {
-            mark_cname("loam_arena_sig_reserve")
-            mark_cname("loam_arena_sig_new_int")
-            mark_cname("loam_arena_sig_new_zero")
+            mark_cname("loam_signals_sig_reserve")
+            mark_cname("loam_signals_sig_new_int")
+            mark_cname("loam_signals_sig_new_zero")
         }
         if sig_op != 0 {
             mark_cname("loam_sigcells_bind_at")
             mark_cname("loam_sigcells_load_at")
             mark_cname("loam_sigcells_cmp_at")
-            mark_cname("loam_arena_store_sig")
-            mark_cname("loam_arena_note_write")
+            mark_cname("loam_signals_store_sig")
+            mark_cname("loam_signals_note_write")
         }
     }
     // Captured-`let mut` state signals lower to calls of these `arena` fns.
     if x.kind == Kind.Var && (ast.NODES[n].flags & typecheck.ASTF_STATE) != 0 {
-        mark_cname("loam_arena_sig_reserve")
-        mark_cname("loam_arena_sig_new_int")
-        mark_cname("loam_arena_state_get")
-        mark_cname("loam_arena_store_sig")
+        mark_cname("loam_signals_sig_reserve")
+        mark_cname("loam_signals_sig_new_int")
+        mark_cname("loam_signals_state_get")
+        mark_cname("loam_signals_store_sig")
     }
     switch x.kind {
         case Kind.Ident:

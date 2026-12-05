@@ -1,0 +1,1308 @@
+// anim — the extra for motion: the track pool (`anim_*`, `trk_*`), easings and
+// springs, layout-driving tweens (`layout_anim_*`), pulse and spin, the enter and
+// exit motion of surfaces, and the selection indicator. Hooks in: `anim_tick(dt)`
+// writes paint fields and marks paint; the paint walk reads the current values
+// through `anim_scale`, `anim_translate_*`, `anim_rotate`, `anim_opacity`,
+// `anim_radius`. Hooks out: `anim_drop_sig` when a signal is freed, `anim_reset` on
+// teardown, `anim_ensure` once at start-up (from `tree.install_hooks`).
+
+import "geometry.loam"
+import "nodes.loam"
+import "arena.loam"
+import "signals.loam"
+
+/** *Monotonic frame clock in ms, advanced by the host-supplied delta. */
+let mut now_ms: int = 0
+
+/** *Tracks with `pulse` (skeleton shimmer) currently alive. */
+let mut pulse_count: int = 0
+
+/** *Nodes with an indeterminate spin (`Spinner`) currently alive. */
+let mut spin_count: int = 0
+
+/** *1 = reduced motion from the host. Animations jump to their final value. */
+let mut reduced: int = 0
+
+/** *Thumb size of slider `id`. */
+fn slider_knob(id: int) -> int {
+    return geometry.min2(16, nodes.box[id].h)
+}
+
+/** *Put slider `id`'s thumb under `px`. The bound value is a whole percent; */
+/** *`tween` keeps the same place in 1/100 percent, so a drag does not paint in */
+/** *steps of 1% of the track. */
+fn slider_seek(id: int, px: int) {
+    let kd = slider_knob(id)
+    let travel = geometry.max2(nodes.box[id].w - kd, 1)
+    let rel = geometry.min2(geometry.max2(px - nodes.box[id].x - kd / 2, 0), travel)
+    let fine = (rel * 10000 + travel / 2) / travel
+    nodes.anim[id].tween = fine
+    signals.store_sig_paint(nodes.ui[id].bind_sig, (fine + 50) / 100)
+    arena.mark_paint_id(id)
+}
+
+/** *Thumb offset along `travel`. The drag's place stands only while it still */
+/** *rounds to the value: a key, a write or a coarse `step` moved it otherwise. */
+fn slider_x(id: int, travel: int) -> int {
+    let pct = arena.bind_pct(id)
+    let fine = nodes.anim[id].tween
+    if fine >= 0 && (fine + 50) / 100 == pct {
+        return (travel * fine + 5000) / 10000
+    }
+    return travel * pct / 100
+}
+
+let TRACK_CAP = 512
+
+let mut anim_active: int = 0
+
+let mut anim_booted: int = 0
+
+let mut live_layout_anims: int = 0
+
+let mut in_anim_bind: int = 0
+
+let mut anim_bind_sid: int = 0
+
+let mut layout_anim_moved: int = 0
+
+fn anim_ensure() {
+    if arena.tracks.len != 0 {
+        return
+    }
+    for i in 0..TRACK_CAP {
+        push(arena.tracks, Track {
+            node: 0,
+            prop: 0,
+            from: 0,
+            to: 0,
+            current_value: 0,
+            elapsed: 0,
+            dur: 0,
+            easing: 0,
+            state: 0,
+            pos: 0,
+            vel: 0, fresh: 0,
+        })
+    }
+    let mut i = 0
+    while i < TRACK_CAP {
+        push(arena.track_free, TRACK_CAP - 1 - i)
+        i = i + 1
+    }
+}
+
+// Easing codes, kept in step with `zeus.EASE`. arena cannot import zeus (the
+// dependency runs the other way), so the values are repeated here as the
+// numbers the shaper matches on.
+fn ease_linear() -> int { return 0 }
+
+fn ease_standard() -> int { return 1 }
+
+fn ease_emphasized() -> int { return 2 }
+
+fn ease_spring() -> int { return 3 }
+
+// The physical springs and the exit curve, in step with `zeus.EASE`.
+fn ease_snap() -> int { return 4 }
+
+fn ease_pop() -> int { return 5 }
+
+fn ease_bounce() -> int { return 6 }
+
+fn ease_glide() -> int { return 7 }
+
+fn ease_exit() -> int { return 8 }
+
+// Durations in ms, in step with `zeus.Motion`.
+fn motion_fast() -> int { return 70 }
+
+fn motion_base() -> int { return 120 }
+
+fn motion_slow() -> int { return 180 }
+
+// Spring constants for unit mass: stiffness in 1/s², damping in 1/s. A
+// spring has no duration: it stops when it has stopped, and `dur` is ignored.
+// All three the library uses are a little under critical damping, which gets
+// there sooner than critical does: 90% of the way in about 70 ms (Snap), 90 ms
+// (Pop) and 120 ms (Glide).
+fn spring_k(easing: int) -> int {
+    if easing == ease_snap() { return 2400 }
+    if easing == ease_pop() { return 1100 }
+    if easing == ease_bounce() { return 1200 }
+    return 800
+}
+
+fn spring_c(easing: int) -> int {
+    if easing == ease_snap() { return 88 }
+    if easing == ease_pop() { return 54 }
+    if easing == ease_bounce() { return 38 }
+    return 50
+}
+
+fn is_spring(easing: int) -> bool {
+    return easing >= ease_snap() && easing <= ease_glide()
+}
+
+/** *At rest, in 1/256 of a track's unit: closer than the eye can tell (half a */
+/** *percent or degree, 1/8 dp, 0.1% of a scale), and all but stopped. */
+fn spring_near(prop: int) -> int {
+    if prop == APROP.ScalePct {
+        return 256
+    }
+    if prop == APROP.XlateX || prop == APROP.XlateY || prop == APROP.IndX || prop == APROP.IndW {
+        return 512
+    }
+    return 128
+}
+
+/** *Sub-units a track runs in, for paint values that would stair-step in */
+/** *whole units: a percent of a 440dp panel is more than 4dp a step. */
+fn prop_unit(prop: int) -> int {
+    if prop == APROP.ScalePct {
+        return 10
+    }
+    if prop == APROP.XlateX || prop == APROP.XlateY || prop == APROP.IndX || prop == APROP.IndW {
+        return 16
+    }
+    return 1
+}
+
+/** *Cubic Bézier component at parameter `u` (0..1000): P0 = 0, P3 = 1000, */
+/** *P1 = `c1`, P2 = `c2` (all permille; `c1`/`c2` may exceed 1000 for Spring). */
+/** *i64 intermediates: 3 · 1000³ · ~2000 overflows i32. */
+fn bezier_comp(u: int, c1: int, c2: int) -> int {
+    let s = 1000 - u
+    let uu = i64(u)
+    let ss = i64(s)
+    let a = i64(3) * ss * ss * uu * i64(c1)
+    let b = i64(3) * ss * uu * uu * i64(c2)
+    let c = uu * uu * uu * i64(1000)
+    return i32((a + b + c) / i64(1000000000))
+}
+
+/** *`y` of cubic-bezier(x1, y1, x2, y2) at linear time `t`. Control points */
+/** *and `t`/`y` are permille. Binary-searches the parameter so x(u) ≈ t. */
+fn bezier_at(t: int, x1: int, y1: int, x2: int, y2: int) -> int {
+    let mut lo = 0
+    let mut hi = 1000
+    let mut i = 0
+    while i < 16 {
+        let mid = (lo + hi) / 2
+        if bezier_comp(mid, x1, x2) < t {
+            lo = mid
+        } else {
+            hi = mid
+        }
+        i = i + 1
+    }
+    return bezier_comp(hi, y1, y2)
+}
+
+/** *One integration step of `dt` ms (semi-implicit Euler, stable at these */
+/** *stiffnesses). i64: k × 1000dp in 1/256 overflows i32. */
+fn spring_accel(easing: int, x: int, v: int, to: int) -> i64 {
+    let k = i64(spring_k(easing))
+    let c = i64(spring_c(easing))
+    return (i64(to) - i64(x)) * k - i64(v) * c
+}
+
+/** *A spring's response at permille `t` of a nominal 500 ms, for `anim_ease` */
+/** *callers that drive a value themselves. Tracks integrate directly. */
+fn spring_shape(easing: int, t: int) -> int {
+    let mut x = 0
+    let mut v = 0
+    let goal = 256000
+    let steps = t * 500 / 1000 / arena.SPRING_STEP
+    let mut i = 0
+    while i < steps {
+        v = v + i32(spring_accel(easing, x, v, goal) * i64(arena.SPRING_STEP) / i64(1000))
+        x = x + v * arena.SPRING_STEP / 1000
+        i = i + 1
+    }
+    return x / 256
+}
+
+/** *Shape a linear 0..1000 progress into an eased 0..1000 (Spring may overshoot */
+/** *mid-curve; the settled frame is always 1000). The first four `EASE` tokens */
+/** *are CSS cubic-béziers of the named curves they stood for as polynomials. */
+fn anim_ease(easing: int, t: int) -> int {
+    if t <= 0 {
+        return 0
+    }
+    if t >= 1000 {
+        return 1000
+    }
+    if easing == ease_linear() {
+        return t
+    }
+    if easing == ease_exit() {
+        // cubic-bezier(0.30, 0.60, 0.60, 1.00): moves on the frame after the
+        // input and lands inside the time, so the host hiding it at the end
+        // cuts nothing off.
+        return bezier_at(t, 300, 600, 600, 1000)
+    }
+    if is_spring(easing) {
+        return spring_shape(easing, t)
+    }
+    if easing == ease_emphasized() {
+        // cubic-bezier(0.23, 1.00, 0.32, 1.00) — ease-out quint
+        return bezier_at(t, 230, 1000, 320, 1000)
+    }
+    if easing == ease_spring() {
+        // cubic-bezier(0.34, 1.56, 0.64, 1.00) — ease-out-back
+        return bezier_at(t, 340, 1560, 640, 1000)
+    }
+    // Standard: cubic-bezier(0.215, 0.61, 0.355, 1.00) — ease-out cubic
+    return bezier_at(t, 215, 610, 355, 1000)
+}
+
+// Live tracks per key, so `anim_find` answers "none" without scanning the
+// pool. The chrome pass schedules hover / press for every hot target on every
+// layout frame, and almost none of them is animating. A `SigVal` track is keyed
+// by signal id, every other prop by node id, so the two counts are kept apart.
+let mut trk_node: []int = []int {}
+
+let mut trk_sig: []int = []int {}
+
+fn trk_inc(node: int, prop: int) {
+    if node < 0 {
+        return
+    }
+    if prop == APROP.SigVal {
+        while trk_sig.len <= node {
+            push(trk_sig, 0)
+        }
+        trk_sig[node] = trk_sig[node] + 1
+    } else {
+        while trk_node.len <= node {
+            push(trk_node, 0)
+        }
+        trk_node[node] = trk_node[node] + 1
+    }
+}
+
+fn trk_dec(node: int, prop: int) {
+    if node < 0 {
+        return
+    }
+    if prop == APROP.SigVal {
+        if node < trk_sig.len && trk_sig[node] > 0 {
+            trk_sig[node] = trk_sig[node] - 1
+        }
+    } else if node < trk_node.len && trk_node[node] > 0 {
+        trk_node[node] = trk_node[node] - 1
+    }
+}
+
+fn trk_live(node: int, prop: int) -> int {
+    if node < 0 {
+        return 0
+    }
+    if prop == APROP.SigVal {
+        if node < trk_sig.len {
+            return trk_sig[node]
+        }
+        return 0
+    }
+    if node < trk_node.len {
+        return trk_node[node]
+    }
+    return 0
+}
+
+/** *1 while `id`'s hover wash has a live track. */
+fn hover_easing(id: int) -> int {
+    if trk_live(id, APROP.HoverAmt) == 0 {
+        return 0
+    }
+    if anim_find(id, APROP.HoverAmt) >= 0 {
+        return 1
+    }
+    return 0
+}
+
+fn anim_find(node: int, prop: int) -> int {
+    if trk_live(node, prop) == 0 {
+        return -1
+    }
+    let mut i = 0
+    while i < arena.tracks.len {
+        if arena.tracks[i].state == 1 {
+            if arena.tracks[i].node == node {
+                if arena.tracks[i].prop == prop {
+                    return i
+                }
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn anim_alloc() -> int {
+    if arena.track_free.len == 0 {
+        return -1
+    }
+    let slot = arena.track_free[arena.track_free.len - 1]
+    pop(arena.track_free)
+    return slot
+}
+
+fn anim_clamp100(v: int) -> int {
+    if v < 0 {
+        return 0
+    }
+    if v > 100 {
+        return 100
+    }
+    return v
+}
+
+/** *Current paint value a track on (`node`, `prop`) is at. */
+fn anim_read(node: int, prop: int) -> int {
+    if prop == APROP.HoverAmt {
+        return int(nodes.anim[node].hover_amt)
+    }
+    if prop == APROP.PressAmt {
+        return int(nodes.anim[node].press_amt)
+    }
+    if prop == APROP.SwitchTween {
+        if nodes.anim[node].tween == arena.TWEEN_UNSET {
+            return 0
+        }
+        return nodes.anim[node].tween
+    }
+    if prop == APROP.EnterFade {
+        return int(nodes.anim[node].show_amt)
+    }
+    if prop == APROP.SigVal {
+        if node < arena.sig_paint.len {
+            return arena.sig_paint[node]
+        }
+        return 0
+    }
+    if prop == APROP.ScalePct {
+        return int(nodes.anim[node].an_scale)
+    }
+    if prop == APROP.XlateX {
+        return int(nodes.anim[node].an_tx)
+    }
+    if prop == APROP.XlateY {
+        return int(nodes.anim[node].an_ty)
+    }
+    if prop == APROP.RotDeg {
+        return int(nodes.anim[node].an_rot)
+    }
+    if prop == APROP.OpacityAmt {
+        return int(nodes.look[node].opacity)
+    }
+    if prop == APROP.RadiusPx {
+        return int(nodes.look[node].radius)
+    }
+    if prop == APROP.RevealAmt {
+        return int(nodes.anim[node].an_reveal)
+    }
+    if prop == APROP.IndX {
+        return nodes.anim[node].ind_x
+    }
+    if prop == APROP.IndW {
+        return nodes.anim[node].ind_w
+    }
+    return 0
+}
+
+/** *Write a paint value (the track tick's only side effect on the tree). */
+fn anim_store(node: int, prop: int, v: int) {
+    if prop == APROP.HoverAmt {
+        nodes.anim[node].hover_amt = u8(anim_clamp100(v))
+    } else if prop == APROP.PressAmt {
+        nodes.anim[node].press_amt = u8(anim_clamp100(v))
+    } else if prop == APROP.SwitchTween {
+        // A spring dips below 0 on the way back; -1 stays the "unset" mark.
+        nodes.anim[node].tween = if v == arena.TWEEN_UNSET { 0 } else { v }
+    } else if prop == APROP.EnterFade {
+        nodes.anim[node].show_amt = u8(anim_clamp100(v))
+    } else if prop == APROP.SigVal {
+        sig_paint_fit()
+        if node < arena.sig_paint.len {
+            arena.sig_paint[node] = v
+            if node < arena.sigs.len {
+                if v == arena.sigs[node] {
+                    arena.sig_anim[node] = 0
+                } else {
+                    arena.sig_anim[node] = 1
+                }
+            }
+        }
+    } else if prop == APROP.ScalePct {
+        // Permille. A track passes through here at sub-unit precision.
+        let mut s = v
+        if s < 1 {
+            s = 1
+        }
+        if s > 10000 {
+            s = 10000
+        }
+        nodes.anim[node].an_scale = u16(s)
+    } else if prop == APROP.XlateX {
+        nodes.anim[node].an_tx = v
+    } else if prop == APROP.XlateY {
+        nodes.anim[node].an_ty = v
+    } else if prop == APROP.RotDeg {
+        let mut r = v % 360
+        if r < 0 {
+            r = r + 360
+        }
+        nodes.anim[node].an_rot = u16(r)
+    } else if prop == APROP.OpacityAmt {
+        nodes.look[node].opacity = i16(anim_clamp100(v))
+    } else if prop == APROP.RadiusPx {
+        let mut r = v
+        if r < 0 {
+            r = 0
+        }
+        nodes.look[node].radius = u16(r)
+    } else if prop == APROP.RevealAmt {
+        nodes.anim[node].an_reveal = u8(anim_clamp100(v))
+    } else if prop == APROP.IndX {
+        nodes.anim[node].ind_x = v
+    } else if prop == APROP.IndW {
+        nodes.anim[node].ind_w = v
+    }
+}
+
+fn sig_paint_fit() {
+    while arena.sig_paint.len < arena.sigs.len {
+        push(arena.sig_paint, 0)
+        push(arena.sig_anim, 0)
+    }
+}
+
+fn anim_reduced() -> int {
+    return reduced
+}
+
+/** *Retarget or start a track toward `to`. Retargeting keeps the current value */
+/** *as the new `from`, so an interrupted transition never pops or restarts. */
+/** *Before the first frame, and under reduced motion, the final value is written */
+/** *once instead. */
+/** */
+/** *A spring retarget keeps its velocity too: reversed mid-flight, the value */
+/** *carries on, slows and comes back, like anything with mass. `dur` is ignored */
+/** *for a spring, except that zero still jumps. */
+fn anim_schedule(node: int, prop: int, to_units: int, dur: int, easing: int) {
+    // An empty ref (an effect's first run, before its element mounts).
+    if node <= 0 {
+        return
+    }
+    anim_ensure()
+    let to = to_units * prop_unit(prop)
+    let current_value = anim_read(node, prop)
+    let i = anim_find(node, prop)
+    // Jump instead of animating before the first frame completes (cold boot),
+    // for a zero duration, or under reduced motion.
+    let mut jump = 0
+    if anim_booted == 0 {
+        jump = 1
+    }
+    if dur <= 0 {
+        jump = 1
+    }
+    if anim_reduced() != 0 {
+        jump = 1
+    }
+    if jump != 0 {
+        if i >= 0 {
+            arena.tracks[i].state = 0
+            anim_active = anim_active - 1
+            trk_dec(arena.tracks[i].node, arena.tracks[i].prop)
+            push(arena.track_free, i)
+        }
+        anim_store(node, prop, to)
+        if prop == APROP.SigVal {
+            if node < arena.sig_anim.len {
+                arena.sig_anim[node] = 0
+            }
+        }
+        arena.mark_paint_id(node)
+        return
+    }
+    if i >= 0 {
+        if arena.tracks[i].to == to {
+            return
+        }
+        // A track already on a spring keeps its exact place and speed; anything
+        // else starts the spring from where it was painted, at rest.
+        if !is_spring(arena.tracks[i].easing) || !is_spring(easing) {
+            arena.tracks[i].pos = current_value * 256
+            arena.tracks[i].vel = 0
+        }
+        arena.tracks[i].from = current_value
+        arena.tracks[i].current_value = current_value
+        arena.tracks[i].to = to
+        arena.tracks[i].elapsed = 0
+        arena.tracks[i].dur = dur
+        arena.tracks[i].easing = easing
+        return
+    }
+    if current_value == to {
+        return
+    }
+    let slot = anim_alloc()
+    if slot < 0 {
+        anim_store(node, prop, to)
+        arena.mark_paint_id(node)
+        return
+    }
+    arena.tracks[slot].node = node
+    arena.tracks[slot].prop = prop
+    arena.tracks[slot].from = current_value
+    arena.tracks[slot].current_value = current_value
+    arena.tracks[slot].to = to
+    arena.tracks[slot].elapsed = 0
+    arena.tracks[slot].dur = dur
+    arena.tracks[slot].easing = easing
+    arena.tracks[slot].state = 1
+    arena.tracks[slot].pos = current_value * 256
+    arena.tracks[slot].vel = 0
+    arena.tracks[slot].fresh = 1
+    anim_active = anim_active + 1
+    trk_inc(node, prop)
+}
+
+/** *A paint transform: scale percent toward `to` (100 = identity). */
+fn anim_scale(node: int, to: int, ms: int, easing: int = 1) {
+    anim_schedule(node, APROP.ScalePct, to, ms, easing)
+}
+
+fn anim_translate_x(node: int, to: int, ms: int, easing: int = 1) {
+    anim_schedule(node, APROP.XlateX, to, ms, easing)
+}
+
+fn anim_translate_y(node: int, to: int, ms: int, easing: int = 1) {
+    anim_schedule(node, APROP.XlateY, to, ms, easing)
+}
+
+fn anim_rotate(node: int, to: int, ms: int, easing: int = 1) {
+    anim_schedule(node, APROP.RotDeg, to, ms, easing)
+}
+
+fn anim_opacity(node: int, to: int, ms: int, easing: int = 1) {
+    anim_schedule(node, APROP.OpacityAmt, to, ms, easing)
+}
+
+fn anim_radius(node: int, to: int, ms: int) {
+    anim_schedule(node, APROP.RadiusPx, to, ms, ease_standard())
+}
+
+fn anim_bind_begin(signal_id: int) {
+    in_anim_bind = 1
+    anim_bind_sid = signal_id
+}
+
+fn anim_bind_end() {
+    in_anim_bind = 0
+    anim_bind_sid = 0
+}
+
+fn anim_bind_on() -> int {
+    return in_anim_bind
+}
+
+fn layout_anim_ensure() {
+    if arena.layout_anims.len != 0 {
+        return
+    }
+    let mut i = 0
+    while i < arena.LAYOUT_ANIM_CAP {
+        push(arena.layout_anims, LayoutAnim {
+            node_id: 0, setter: 0, from: 0, to: 0, current_value: 0, signal_id: 0, live: 0, done: 0,
+        })
+        i = i + 1
+    }
+}
+
+/** *Record a layout prop that an in-flight `animate` just wrote. Keeps the */
+/** *node at `from` and tweens toward `to` on the signal's track. Returns 1 */
+/** *when the write was intercepted (caller must not apply `to` this frame). */
+fn layout_anim_push(node_id: int, setter: int, from: int, to: int) -> int {
+    if in_anim_bind == 0 {
+        return 0
+    }
+    if from == to {
+        return 0
+    }
+    layout_anim_ensure()
+    let signal_id = anim_bind_sid
+    let mut i = 0
+    while i < arena.layout_anims.len {
+        if arena.layout_anims[i].live != 0 {
+            if arena.layout_anims[i].node_id == node_id {
+                if arena.layout_anims[i].setter == setter {
+                    arena.layout_anims[i].from = arena.layout_anims[i].current_value
+                    arena.layout_anims[i].to = to
+                    arena.layout_anims[i].signal_id = signal_id
+                    arena.layout_anims[i].done = 0
+                    return 1
+                }
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < arena.layout_anims.len {
+        if arena.layout_anims[i].live == 0 {
+            arena.layout_anims[i].node_id = node_id
+            arena.layout_anims[i].setter = setter
+            arena.layout_anims[i].from = from
+            arena.layout_anims[i].to = to
+            arena.layout_anims[i].current_value = from
+            arena.layout_anims[i].signal_id = signal_id
+            arena.layout_anims[i].live = 1
+            arena.layout_anims[i].done = 0
+            live_layout_anims = live_layout_anims + 1
+            return 1
+        }
+        i = i + 1
+    }
+    return 0
+}
+
+fn layout_anim_advance(signal_id: int, shaped: int) {
+    if live_layout_anims == 0 {
+        return
+    }
+    let mut i = 0
+    while i < arena.layout_anims.len {
+        if arena.layout_anims[i].live != 0 {
+            if arena.layout_anims[i].signal_id == signal_id {
+                let a = arena.layout_anims[i]
+                let mut current_value = a.from + (a.to - a.from) * shaped / 1000
+                let mut done = 0
+                if shaped >= 1000 {
+                    current_value = a.to
+                    done = 1
+                }
+                arena.layout_anims[i].current_value = current_value
+                arena.layout_anims[i].done = done
+                layout_anim_moved = 1
+                arena.mark_layout()
+            }
+        }
+        i = i + 1
+    }
+}
+
+fn layout_anim_len() -> int {
+    return arena.layout_anims.len
+}
+
+fn layout_anim_get(i: int) -> LayoutAnim {
+    return arena.layout_anims[i]
+}
+
+fn layout_anim_reap() {
+    let mut i = 0
+    while i < arena.layout_anims.len {
+        if arena.layout_anims[i].live != 0 {
+            if arena.layout_anims[i].done != 0 {
+                arena.layout_anims[i].live = 0
+                live_layout_anims = live_layout_anims - 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+fn take_layout_anim_moved() -> int {
+    let v = layout_anim_moved
+    layout_anim_moved = 0
+    return v
+}
+
+fn live_layout_anims_count() -> int {
+    return live_layout_anims
+}
+
+/** *`colors.animate`: move a signal's *state* to `to` once (effects run once), */
+/** *then interpolate its paint value on the track pool. A layout prop that */
+/** *the same write lands on (width / height / a pin) stays at `from` and */
+/** *tweens toward `to` on this track, reflowing each frame until it lands. */
+fn anim_signal(signal_id: int, to: int, ms: int) {
+    if signal_id <= 0 {
+        return
+    }
+    if signal_id >= arena.sigs.len {
+        return
+    }
+    let from = arena.sig_val(signal_id)
+    let mut jump = 0
+    if anim_booted == 0 {
+        jump = 1
+    }
+    if ms <= 0 {
+        jump = 1
+    }
+    if anim_reduced() != 0 {
+        jump = 1
+    }
+    if jump == 0 {
+        anim_bind_begin(signal_id)
+    }
+    signals.store_sig(signal_id, to)
+    anim_bind_end()
+    if from == to {
+        return
+    }
+    sig_paint_fit()
+    if signal_id < arena.sig_paint.len {
+        arena.sig_paint[signal_id] = from
+        arena.sig_anim[signal_id] = 1
+    }
+    anim_schedule(signal_id, APROP.SigVal, to, ms, ease_standard())
+    // Pool full or a jump inside `anim_schedule`: land layout props now.
+    if anim_find(signal_id, APROP.SigVal) < 0 {
+        layout_anim_advance(signal_id, 1000)
+    }
+}
+
+/** *1 while any track is active (keeps the frame loop alive). */
+fn anim_live() -> int {
+    return anim_active
+}
+
+fn anim_live_count() -> int {
+    return anim_active
+}
+
+/** *Advance every active track by `delta_ms` ms. Returns 1 when any track ran this */
+/** *frame (including the frame a track settles on, so its final value is drawn). */
+fn anim_tick(delta_ms: int) -> int {
+    anim_ensure()
+    if anim_active == 0 {
+        return 0
+    }
+    signals.in_anim_tick = 1
+    let mut i = 0
+    while i < arena.tracks.len {
+        if arena.tracks[i].state == 1 {
+            let a = arena.tracks[i]
+            let mut dur = a.dur
+            if dur <= 0 {
+                dur = 1
+            }
+            // The delta after an idle spell measures the idle, not the motion.
+            let d = if a.fresh != 0 { geometry.min2(delta_ms, arena.FIRST_STEP_MS) } else { delta_ms }
+            arena.tracks[i].fresh = 0
+            let e = a.elapsed + d
+            let is_sig = a.prop == APROP.SigVal
+            if is_spring(a.easing) {
+                spring_tick(i, a, d, is_sig)
+            } else if e >= dur {
+                arena.tracks[i].current_value = a.to
+                arena.tracks[i].elapsed = dur
+                arena.tracks[i].state = 0
+                anim_active = anim_active - 1
+                trk_dec(arena.tracks[i].node, arena.tracks[i].prop)
+                push(arena.track_free, i)
+                anim_store(a.node, a.prop, a.to)
+                if is_sig {
+                    layout_anim_advance(a.node, 1000)
+                }
+            } else {
+                arena.tracks[i].elapsed = e
+                let shaped = anim_ease(a.easing, e * 1000 / dur)
+                arena.tracks[i].current_value = a.from + (a.to - a.from) * shaped / 1000
+                anim_store(a.node, a.prop, arena.tracks[i].current_value)
+                if is_sig {
+                    layout_anim_advance(a.node, shaped)
+                }
+            }
+            if is_sig {
+                arena.mark_paint()
+            } else {
+                arena.mark_paint_id(a.node)
+            }
+        }
+        i = i + 1
+    }
+    signals.in_anim_tick = 0
+    return 1
+}
+
+/** *Advance spring track `i` by `delta_ms`. `elapsed` carries the part of a */
+/** *frame too short for a step, so 7 ms and 16 ms frames trace the same curve. */
+fn spring_tick(i: int, a: Track, delta_ms: int, is_sig: bool) {
+    let goal = a.to * 256
+    let mut x = a.pos
+    let mut v = a.vel
+    let mut budget = a.elapsed + delta_ms
+    let near = spring_near(a.prop)
+    let mut done = 0
+    while done == 0 && budget >= arena.SPRING_STEP {
+        budget = budget - arena.SPRING_STEP
+        v = v + i32(spring_accel(a.easing, x, v, goal) * i64(arena.SPRING_STEP) / i64(1000))
+        x = x + v * arena.SPRING_STEP / 1000
+        let d = if x > goal { x - goal } else { goal - x }
+        let sp = if v > 0 { v } else { 0 - v }
+        if d < near && sp < near * arena.SPRING_SLOW {
+            done = 1
+        }
+    }
+    if done != 0 {
+        arena.tracks[i].current_value = a.to
+        arena.tracks[i].pos = goal
+        arena.tracks[i].vel = 0
+        arena.tracks[i].state = 0
+        anim_active = anim_active - 1
+        trk_dec(a.node, a.prop)
+        push(arena.track_free, i)
+        anim_store(a.node, a.prop, a.to)
+        if is_sig {
+            layout_anim_advance(a.node, 1000)
+        }
+        return
+    }
+    arena.tracks[i].elapsed = budget
+    arena.tracks[i].pos = x
+    arena.tracks[i].vel = v
+    let cur = if x >= 0 { (x + 128) / 256 } else { 0 - (128 - x) / 256 }
+    arena.tracks[i].current_value = cur
+    anim_store(a.node, a.prop, cur)
+    if is_sig {
+        let span = a.to - a.from
+        let shaped = if span != 0 {
+            i32(i64(cur - a.from) * i64(1000) / i64(span))
+        } else {
+            1000
+        }
+        // Overshoot stays on the paint overlay: a layout prop never over-reaches.
+        layout_anim_advance(a.node, if shaped >= 1000 { 999 } else { shaped })
+    }
+}
+
+/** *Drop tracks owned by a batched set of freed nodes (one sweep per subtree). */
+fn anim_free_pool(ids: &[]int) {
+    if ids.len == 0 {
+        return
+    }
+    let mut i = 0
+    while i < arena.tracks.len {
+        if arena.tracks[i].state == 1 {
+            if arena.tracks[i].prop != APROP.SigVal {
+                if member(arena.tracks[i].node, ids) != 0 {
+                    arena.tracks[i].state = 0
+                    anim_active = anim_active - 1
+                    trk_dec(arena.tracks[i].node, arena.tracks[i].prop)
+                    push(arena.track_free, i)
+                }
+            }
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < arena.layout_anims.len {
+        if arena.layout_anims[i].live != 0 {
+            if member(arena.layout_anims[i].node_id, ids) != 0 {
+                arena.layout_anims[i].live = 0
+                live_layout_anims = live_layout_anims - 1
+            }
+        }
+        i = i + 1
+    }
+}
+
+/** *Drop the paint overlay for a signal that is being freed. */
+fn anim_drop_sig(signal_id: int) {
+    if signal_id <= 0 {
+        return
+    }
+    if signal_id < arena.sig_anim.len {
+        arena.sig_anim[signal_id] = 0
+        arena.sig_paint[signal_id] = 0
+    }
+    let mut i = 0
+    while i < arena.tracks.len {
+        if arena.tracks[i].state == 1 {
+            if arena.tracks[i].prop == APROP.SigVal {
+                if arena.tracks[i].node == signal_id {
+                    arena.tracks[i].state = 0
+                    anim_active = anim_active - 1
+                    trk_dec(arena.tracks[i].node, arena.tracks[i].prop)
+                    push(arena.track_free, i)
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+/** *Drop tracks for nodes at or above `n` (Boundary rollback trims the arena). */
+fn anim_drop_above(n: int) {
+    let mut i = 0
+    while i < arena.tracks.len {
+        if arena.tracks[i].state == 1 {
+            if arena.tracks[i].prop != APROP.SigVal {
+                if arena.tracks[i].node >= n {
+                    arena.tracks[i].state = 0
+                    anim_active = anim_active - 1
+                    trk_dec(arena.tracks[i].node, arena.tracks[i].prop)
+                    push(arena.track_free, i)
+                }
+            }
+        }
+        i = i + 1
+    }
+}
+
+/** *Reset all tracks (view-mode rebuild drops the whole tree). Buffers are */
+/** *reused, not dropped, so a per-frame rebuild does not reallocate them. */
+fn anim_reset() {
+    anim_ensure()
+    let mut i = 0
+    while i < arena.tracks.len {
+        arena.tracks[i].state = 0
+        i = i + 1
+    }
+    for k in 0..trk_node.len {
+        trk_node[k] = 0
+    }
+    for k in 0..trk_sig.len {
+        trk_sig[k] = 0
+    }
+    while arena.track_free.len > 0 {
+        pop(arena.track_free)
+    }
+    i = 0
+    while i < TRACK_CAP {
+        push(arena.track_free, TRACK_CAP - 1 - i)
+        i = i + 1
+    }
+    anim_active = 0
+    while arena.sig_paint.len > 0 {
+        pop(arena.sig_paint)
+    }
+    while arena.sig_anim.len > 0 {
+        pop(arena.sig_anim)
+    }
+    while arena.dirty_paint.len > 0 {
+        pop(arena.dirty_paint)
+    }
+    signals.in_anim_tick = 0
+}
+
+/** *The child of `id` a selection of `index` lands on, or 0. An `Each` puts its */
+/** *rows here too, after its hidden marker, so the marker does not count. */
+fn ind_target(id: int, index: int) -> int {
+    if index < 0 {
+        return 0
+    }
+    let mut at = 0
+    let n = nodes.tree[id].kids.len
+    for i in 0..n {
+        let c = nodes.tree[id].kids[i]
+        if nodes.tree[c].frag_of != -1 && nodes.tree[c].exiting == 0 {
+            if at == index {
+                return c
+            }
+            at = at + 1
+        }
+    }
+    return 0
+}
+
+/** *Point the indicator at the selected child. A new selection travels on a */
+/** *spring; a resize or a reflow follows at once, because nothing was chosen. */
+fn indicator_sync(id: int) {
+    let sel = arena.sig_val(nodes.anim[id].ind_sig)
+    let t = ind_target(id, sel)
+    if t <= 0 || nodes.box[t].w <= 0 {
+        return
+    }
+    let x = nodes.box[t].x - nodes.box[id].x
+    let w = nodes.box[t].w
+    let seen = nodes.anim[id].ind_at
+    let travel = (seen >= 0 && seen != sel) || anim_find(id, APROP.IndX) >= 0
+    nodes.anim[id].ind_at = sel
+    let ms = if travel { motion_fast() } else { 0 }
+    anim_schedule(id, APROP.IndX, x, ms, ease_snap())
+    anim_schedule(id, APROP.IndW, w, ms, ease_snap())
+}
+
+/** *A surface with entrance motion is about to appear from nothing: put it */
+/** *where it starts. Jumped, because it is not on screen yet. */
+fn enter_motion_begin(id: int) {
+    let fx = int(nodes.anim[id].enter_fx)
+    if fx == 0 || anim_reduced() != 0 {
+        return
+    }
+    if (fx & arena.ENTER_POP) != 0 {
+        anim_schedule(id, APROP.ScalePct, arena.POP_FROM, 0, 0)
+    }
+    if (fx & arena.ENTER_RISE) != 0 {
+        anim_schedule(id, APROP.XlateY, arena.RISE_DP, 0, 0)
+    }
+    if (fx & arena.ENTER_DROP) != 0 {
+        anim_schedule(id, APROP.XlateY, 0 - arena.RISE_DP, 0, 0)
+    }
+}
+
+/** *Spring to rest. From a closing surface this reverses with whatever speed */
+/** *it had. */
+fn enter_motion_settle(id: int) {
+    let fx = int(nodes.anim[id].enter_fx)
+    if fx == 0 {
+        return
+    }
+    if (fx & arena.ENTER_POP) != 0 {
+        anim_schedule(id, APROP.ScalePct, 100, motion_base(), ease_pop())
+    }
+    if (fx & (arena.ENTER_RISE | arena.ENTER_DROP)) != 0 {
+        anim_schedule(id, APROP.XlateY, 0, motion_base(), ease_pop())
+    }
+}
+
+/** *Fall away while the fade runs, at once. A short way: it is already going, */
+/** *and the eye has moved on. */
+fn enter_motion_leave(id: int) {
+    let fx = int(nodes.anim[id].enter_fx)
+    // A surface that never came, or is already gone, has nowhere to leave from.
+    if fx == 0 || int(nodes.anim[id].show_amt) == 0 {
+        return
+    }
+    if (fx & arena.ENTER_POP) != 0 {
+        anim_schedule(id, APROP.ScalePct, arena.POP_TO, arena.EXIT_FADE_MS, ease_exit())
+    }
+    if (fx & arena.ENTER_RISE) != 0 {
+        anim_schedule(id, APROP.XlateY, arena.SINK_DP, arena.EXIT_FADE_MS, ease_exit())
+    }
+    if (fx & arena.ENTER_DROP) != 0 {
+        anim_schedule(id, APROP.XlateY, 0 - arena.SINK_DP, arena.EXIT_FADE_MS, ease_exit())
+    }
+}
+
+/** *Mark a node's skeleton shimmer alive so the frame loop keeps running while */
+/** *it is visible (the case that reaches `paint_alpha`). */
+fn note_pulse(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if int(nodes.look[id].pulse) == 0 {
+        pulse_count = pulse_count + 1
+    }
+    nodes.look[id].pulse = u8(1)
+    arena.mark_paint()
+}
+
+fn shimmer_phase(id: int) -> int {
+    if reduced != 0 {
+        return 333
+    }
+    return ((now_ms + nodes.tree[id].node_id * 120) % arena.SHIMMER_MS) * 1000 / arena.SHIMMER_MS
+}
+
+fn pulse_live() -> int {
+    if reduced != 0 {
+        return 0
+    }
+    if pulse_count == 0 {
+        return 0
+    }
+    let n = nodes.tree.len
+    for i in 1..n {
+        if int(nodes.look[i].pulse) != 0 && arena.shown_in_tree(i) != 0 {
+            return 1
+        }
+    }
+    return 0
+}
+
+/** *Mark a node's spinner alive: paint rotates it from the frame clock, and the */
+/** *frame loop keeps running while it is visible. Reduced motion stops it. */
+fn note_spin(id: int, period: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if int(nodes.look[id].spin) == 0 {
+        spin_count = spin_count + 1
+    }
+    nodes.look[id].spin = u8(1)
+    let mut d = period
+    if d < 60 {
+        d = 60
+    }
+    if d > 65535 {
+        d = 65535
+    }
+    nodes.look[id].spin_ms = u16(d)
+    arena.mark_paint()
+}
+
+/** *Undo `note_spin`: the node stops keeping the frame loop alive. */
+fn clear_spin(id: int) {
+    if id <= 0 {
+        return
+    }
+    if id >= nodes.tree.len {
+        return
+    }
+    if int(nodes.look[id].spin) != 0 {
+        if spin_count > 0 {
+            spin_count = spin_count - 1
+        }
+    }
+    nodes.look[id].spin = u8(0)
+    arena.mark_paint()
+}
+
+/** *Tween a bound signal's *paint* value from `from` to its current state */
+/** *over `ms`, without writing the signal. `Progress` uses it so a plain */
+/** *`value.set(80)` eases instead of jumping; an in-flight tween retargets */
+/** *from where it is. */
+fn anim_paint_from(signal_id: int, from: int, ms: int) {
+    if signal_id <= 0 {
+        return
+    }
+    if signal_id >= arena.sigs.len {
+        return
+    }
+    let to = arena.sigs[signal_id]
+    let mut jump = 0
+    if anim_booted == 0 {
+        jump = 1
+    }
+    if ms <= 0 {
+        jump = 1
+    }
+    if anim_reduced() != 0 {
+        jump = 1
+    }
+    if jump != 0 {
+        return
+    }
+    sig_paint_fit()
+    if signal_id >= arena.sig_paint.len {
+        return
+    }
+    let mut f = from
+    if arena.sig_anim[signal_id] != 0 {
+        f = arena.sig_paint[signal_id]
+    }
+    if f == to {
+        return
+    }
+    arena.sig_paint[signal_id] = f
+    arena.sig_anim[signal_id] = 1
+    anim_schedule(signal_id, APROP.SigVal, to, ms, ease_glide())
+}
+
+fn spin_live() -> int {
+    if reduced != 0 {
+        return 0
+    }
+    if spin_count == 0 {
+        return 0
+    }
+    // A hidden one keeps nothing alive: a non-lazy `Show` builds its spinner
+    // up front, and that must not repaint the window every frame. Showing it
+    // writes a signal, which wakes the host and brings this back to 1.
+    let n = nodes.tree.len
+    for i in 1..n {
+        if int(nodes.look[i].spin) != 0 && arena.shown_in_tree(i) != 0 {
+            return 1
+        }
+    }
+    return 0
+}
+
+/** *Shadow for a node right now: its resting level, blended toward `lift` */
+/** *by the eased hover amount. */
+fn elev_hover(id: int) -> Elev {
+    let base = arena.elev_now(int(nodes.look[id].elev))
+    let lift = int(nodes.look[id].lift)
+    if lift <= int(nodes.look[id].elev) {
+        return base
+    }
+    let t = hover_paint(id)
+    if t <= 0 {
+        return base
+    }
+    let top = arena.elev_now(lift)
+    return Elev(
+        alpha = base.alpha + (top.alpha - base.alpha) * t / 100,
+        amb_alpha = base.amb_alpha + (top.amb_alpha - base.amb_alpha) * t / 100,
+        amb_blur = base.amb_blur + (top.amb_blur - base.amb_blur) * t / 100,
+        amb_dy = base.amb_dy + (top.amb_dy - base.amb_dy) * t / 100,
+        blur = base.blur + (top.blur - base.blur) * t / 100,
+        dx = base.dx + (top.dx - base.dx) * t / 100,
+        dy = base.dy + (top.dy - base.dy) * t / 100,
+    )
+}
+
+/** *Jump this node's exit fade — and every other enter_fade node that shares */
+/** *its hide signal — to 0. A Menu pick must drop the panel in the same frame */
+/** *(`on_select`); a scheduled Fast fade would leave labels over the heading. */
+fn snap_exit(id: int) {
+    if id <= 0 {
+        return
+    }
+    let mut current_value = id
+    let mut host = 0
+    let mut guard = 0
+    while current_value > 0 {
+        if current_value >= nodes.tree.len {
+            break
+        }
+        if int(nodes.anim[current_value].enter_fade) != 0 {
+            host = current_value
+            break
+        }
+        current_value = nodes.tree[current_value].parent
+        guard = guard + 1
+        if guard > 64 {
+            break
+        }
+    }
+    if host == 0 {
+        return
+    }
+    anim_schedule(host, APROP.EnterFade, 0, 0, 0)
+    // The Menu scrim is a sibling Overlay, not an ancestor. Snap every
+    // enter_fade sibling so a pick does not leave a fading scrim running.
+    let par = nodes.tree[host].parent
+    let n = nodes.tree.len
+    for i in 1..n {
+        if i != host {
+            if nodes.tree[i].parent == par {
+                if int(nodes.anim[i].enter_fade) != 0 {
+                    anim_schedule(i, APROP.EnterFade, 0, 0, 0)
+                }
+            }
+        }
+    }
+}
+
+fn ease_out(t: int) -> int {
+    if t <= 0 {
+        return 0
+    }
+    if t >= 100 {
+        return 100
+    }
+    let u = 100 - t
+    return 100 - u * u / 100
+}
+
+fn hover_paint(id: int) -> int {
+    if arena.state_watched(id) != 0 {
+        return 0
+    }
+    return ease_out(int(nodes.anim[id].hover_amt))
+}
