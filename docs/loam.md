@@ -229,7 +229,6 @@ Useful flags:
 ./bin/loamc app.loam -o app          # binary
 ./bin/loamc app.loam --emit-c -o a.c # C99
 ./bin/loamc app.loam --emit-ir -o a.ir
-./bin/loamc app.loam --emit-asm -o a.s # ARM64 macOS (v3: int/bool fns, structs, switch)
 ./bin/loamc app.loam --run           # compile and run
 ./bin/loamc app.loam --target wasm -o app.wasm  # Canvas2D .wasm (clang wasm32)
 ./bin/loamc --target=ios --run examples/zeus/dashboard/dashboard.loam  # Simulator
