@@ -469,6 +469,10 @@ fn prepaint() {
     arena.paint_sx = 0
 }
 
+/** *The element layer's painter for widget bodies (`widgetpaint.paint_widget`). */
+/** *Installed before each paint; returns 1 when it painted the node's body. */
+let mut widget_paint: fn(int) -> int = fn(id: int) -> int { return 0 }
+
 fn paint_hover_wash(id: int) {
     if platform.plat_overlay_scroll() != 0 {
         return
@@ -713,59 +717,6 @@ fn paint_between(id: int) {
     }
 }
 
-fn paint_input(id: int) {
-    let x = arena.draw_x(id)
-    let y = arena.draw_y(id)
-    let w = nodes.box[id].w
-    let h = nodes.box[id].h
-    let tx = x + i32(nodes.lay[id].pad_l) + i32(nodes.lay[id].border_w)
-    let ty = y + i32(nodes.lay[id].pad_t) + i32(nodes.lay[id].border_w)
-    let fg = arena.fg_of(id)
-    let shown_slot = arena.input_shown_slot(id)
-    let inner = arena.inner_w(id)
-    let slot = nodes.ui[id].edit_slot
-    save()
-    clip(x, y, w, h, 0)
-    if slot >= 0 {
-        let mut font = i32(nodes.look[id].font)
-        if font < 8 {
-            font = 14
-        }
-        runtime.edit_metrics(slot, arena.input_inner_w(id), font)
-        let a = runtime.edit_anchor(slot)
-        let c = runtime.edit_caret(slot)
-        if a != c {
-            let sel = 11053224
-            let lh = runtime.edit_line_h(slot)
-            let cx = tx + runtime.edit_caret_x(slot)
-            let cy = ty + runtime.edit_caret_y(slot)
-            fill(tx, cy, inner, lh, sel, 0)
-            fill(cx, cy, 1, lh, sel, 0)
-        }
-    }
-    let mut ta = arena.paint_alpha(id)
-    // The placeholder shares the field's ink; at half alpha it reads as a
-    // hint, not a typed value, in either appearance.
-    if arena.input_is_placeholder(id) != 0 {
-        ta = ta * 50 / 100
-    }
-    let shown = if shown_slot >= 0 { &runtime.edit_shown_cache[shown_slot] } else { &nodes.look[id].text }
-    if inner > 0 {
-        text_wrap(tx, ty, shown, fg, i32(nodes.look[id].font), inner, ta)
-    } else {
-        text(tx, ty, shown, fg, i32(nodes.look[id].font), ta)
-    }
-    if arena.focus_id == id {
-        if slot >= 0 {
-            let lh = runtime.edit_line_h(slot)
-            let cx = tx + runtime.edit_caret_x(slot)
-            let cy = ty + runtime.edit_caret_y(slot)
-            fill(cx, cy, 1, lh, fg, 0)
-        }
-    }
-    restore()
-}
-
 /** *`textAlign` shift for a single line `tw` wide in content width `inner`. */
 fn align_dx(id: int, inner: int, tw: int) -> int {
     let al = int(nodes.look[id].t_align)
@@ -863,31 +814,6 @@ fn paint_label(id: int) {
         i32(nodes.look[id].font),
         a,
     )
-}
-
-fn paint_button(id: int) {
-    let a = arena.paint_alpha(id)
-    if nodes.look[id].bg >= 0 {
-        fill_alpha(
-            arena.draw_x(id),
-            arena.draw_y(id),
-            nodes.box[id].w,
-            nodes.box[id].h,
-            arena.paint_rgb(nodes.look[id].bg),
-            i32(nodes.look[id].radius),
-            a,
-        )
-    }
-    let text_width = nodes.box[id].text_width
-    let text_height = nodes.box[id].text_height
-    let tx = arena.draw_x(id) + geometry.max2(nodes.box[id].w - text_width, 0) / 2
-    let ty = arena.draw_y(id) + geometry.max2(nodes.box[id].h - text_height, 0) / 2
-    if nodes.has_bound_num(id) != 0 {
-        text_int(tx, ty, arena.bound_num(id), arena.fg_of(id), i32(nodes.look[id].font), a)
-    } else {
-        text(tx, ty, nodes.look[id].text, arena.fg_of(id), i32(nodes.look[id].font), a)
-    }
-    paint_hover_wash(id)
 }
 
 fn paint_scrollbar(id: int) {
@@ -1187,128 +1113,8 @@ fn paint_node_body_in(id: int) {
         arena.paint_sx = prev_x
         return
     }
-    if k == 4 {
-        paint_button(id)
-    } else if k == 6 {
-        let mut track = 0
-        if nodes.look[id].bg >= 0 {
-            track = arena.paint_rgb(nodes.look[id].bg)
-        }
-        fill(x, y, w, h, track, i32(nodes.look[id].radius))
-        if int(nodes.look[id].spin) != 0 {
-            // Indeterminate: a 30% segment sweeps left to right on the
-            // frame clock (`spin_ms` per pass), clipped to the track. Reduced
-            // motion parks it a third of the way in.
-            let seg = w * 3 / 10
-            let mut sx = x + (w - seg) / 3
-            if arena.anim_reduced() == 0 {
-                let per = int(nodes.look[id].spin_ms)
-                if per > 0 {
-                    sx = x - seg + (w + seg) * (arena.now_ms % per) / per
-                }
-            }
-            save()
-            clip(x, y, w, h, i32(nodes.look[id].radius))
-            fill(sx, y, seg, h, arena.fg_of(id), i32(nodes.look[id].radius))
-            restore()
-        } else {
-            let fw = w * arena.bind_pct(id) / 100
-            if fw > 0 {
-                fill(x, y, fw, h, arena.fg_of(id), i32(nodes.look[id].radius))
-            }
-        }
-        paint_hover_wash(id)
-    } else if k == 13 {
-        let mut text_height = 4
-        if text_height > h {
-            text_height = h
-        }
-        let ty = y + (h - text_height) / 2
-        let kd = geometry.min2(16, h)
-        let travel = geometry.max2(w - kd, 0)
-        let kx = x + arena.slider_x(id, travel)
-        let mut track = 0
-        if nodes.look[id].bg >= 0 {
-            track = arena.paint_rgb(nodes.look[id].bg)
-        }
-        fill(x, ty, w, text_height, track, 1)
-        let fw = kx + kd / 2 - x
-        if fw > 0 {
-            fill(x, ty, fw, text_height, arena.fg_of(id), 1)
-        }
-        let mut knob = arena.fg_of(id)
-        if nodes.look[id].border_c >= 0 {
-            knob = arena.paint_rgb(nodes.look[id].border_c)
-        }
-        // A ringed circle on the track: an ink ring around the surface tone,
-        // so the thumb reads on a white card without a shadow. No size
-        // change: hover is a wash.
-        let kyy = y + (h - kd) / 2
-        fill(kx, kyy, kd, kd, arena.fg_of(id), kd / 2)
-        fill(kx + 2, kyy + 2, kd - 4, kd - 4, knob, (kd - 4) / 2)
-        let ha = int(nodes.anim[id].hover_amt)
-        if ha > 0 {
-            fill_a(kx, kyy, kd, kd, arena.hover_rgb(), kd / 2, ha * 16 / 100)
-        }
-    } else if k == 7 {
-        let mut on = nodes.anim[id].tween
-        if on == arena.TWEEN_UNSET {
-            on = 0
-            if arena.bind_pct(id) > 0 {
-                on = 100
-            }
-        }
-        // One motion: the track's colour moves with the thumb.
-        let mut track = 0
-        if nodes.look[id].bg >= 0 {
-            track = arena.paint_rgb(nodes.look[id].bg)
-        }
-        if nodes.look[id].fg >= 0 {
-            track = mix_rgb(track, arena.paint_rgb(nodes.look[id].fg), on)
-        }
-        fill(x, y, w, h, track, i32(nodes.look[id].radius))
-        let pad = geometry.max2(h / 6, 1)
-        let text_height = geometry.max2(h - pad * 2, 1)
-        let t0 = x + pad
-        let mut t1 = x + w - text_height - pad
-        if t1 < t0 {
-            t1 = t0
-        }
-        let tx = t0 + (t1 - t0) * on / 100
-        let mut knob = 0
-        if nodes.look[id].border_c >= 0 {
-            knob = arena.paint_rgb(nodes.look[id].border_c)
-        }
-        fill(tx, y + (h - text_height) / 2, text_height, text_height, knob, text_height / 2)
-        paint_hover_wash(id)
-    } else if k == 8 {
-        let mut fillc = 0
-        if nodes.look[id].bg >= 0 {
-            fillc = arena.paint_rgb(nodes.look[id].bg)
-        }
-        let mut twn = nodes.anim[id].tween
-        if twn == arena.TWEEN_UNSET {
-            twn = 0
-            if arena.sig_val(nodes.ui[id].bind_sig) != 0 {
-                twn = 100
-            }
-        }
-        if twn > 50 {
-            fillc = arena.fg_of(id)
-        }
-        fill(x, y, w, h, fillc, i32(nodes.look[id].radius))
-        if twn > 0 {
-            svg(
-                x,
-                y,
-                w,
-                h,
-                nodes.look[id].text,
-                arena.paint_rgb(nodes.look[id].border_c),
-                arena.paint_alpha(id) * twn / 100,
-            )
-        }
-        paint_hover_wash(id)
+    if int(nodes.look[id].own_paint) != 0 && widget_paint(id) != 0 {
+        // The element layer painted the body (`widgetpaint.paint_widget`).
     } else if k == 12 {
         svg(x, y, w, h, nodes.look[id].text, arena.fg_of(id), arena.paint_alpha(id))
     } else if k == 14 {
@@ -1342,20 +1148,13 @@ fn paint_node_body_in(id: int) {
             )
         }
     } else {
-        // Text inputs paint flat: no hover/press wash, so clicking never
-        // greys the field — we keep the surface clear and the outline
-        // is the only affordance. Focus is drawn at paint time by the host
-        // theme (border_c was never reset, so no sticky mutation here).
-        paint_fill_box(id, if k == 10 { 0 } else { 1 })
+        paint_fill_box(id, 1)
         if int(nodes.anim[id].ind_kind) != 0 {
             paint_indicator(id)
         }
     }
     if k == 3 {
         paint_label(id)
-    }
-    if k == 10 {
-        paint_input(id)
     }
     if k != 9 {
         if k != 11 {

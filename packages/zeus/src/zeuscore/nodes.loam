@@ -230,6 +230,9 @@ struct LookRec {
     ellipsis: u8,
     pulse: u8,
     spin: u8,
+    /** *1 when the element layer paints this node's body (`widget_paint`), so the */
+    /** *core paint walk asks it only for those nodes. */
+    own_paint: u8,
     /** *Elevation 0..4. `elev_c` holds the shadow color's role sentinel so the */
     /** *paint pass resolves it per appearance (like every other role). */
     elev: u8,
@@ -431,7 +434,7 @@ fn blank_look() -> LookRec {
         bg: -1, bg2: -1, fg: -1, border_c: -1, radius: 0, rad_tl: 65535, rad_tr: 65535,
         rad_br: 65535, rad_bl: 65535, bd_t: 0, bd_r: 0, bd_b: 0, bd_l: 0,
         bd_between: 0, elev: 0, elev_c: -1, lift: 0, opacity: 100, text: "", font: 0,
-        text_rot: 0, t_align: 0, ellipsis: 0, pulse: 0, spin: 0, spin_ms: 900,
+        text_rot: 0, t_align: 0, ellipsis: 0, pulse: 0, spin: 0, own_paint: 0, spin_ms: 900,
         cursor: "",
     }
 }
