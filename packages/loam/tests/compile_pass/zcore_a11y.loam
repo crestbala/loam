@@ -1,0 +1,36 @@
+// zcore: each text label is one accessible item, read at its box, with its text as
+// the name. A box is not an item. No zeus import.
+import "std:fmt"
+import "std:sys"
+import "zeus:zeuscore/zcore"
+import "zeus:zeuscore/nodes"
+
+fn must(ok: bool, what: string) {
+    if ok {
+        return
+    }
+    fmt.println("FAIL", what)
+    sys.exit(1)
+}
+
+fn main() {
+    let root = zcore.begin(200, 100)
+    let card = zcore.box(root, 1, 4, 10, 0xffffff)
+    zcore.text(card, "Save", 0x202020, 14)
+    zcore.text(card, "Open", 0x202020, 14)
+    zcore.frame()
+
+    must(zcore.engine_a11y_count() == 2, "two labels, two items")
+    let mut x = 0
+    let mut y = 0
+    let mut w = 0
+    let mut h = 0
+    let mut role = 9
+    let name = zcore.engine_a11y_item(1, &mut x, &mut y, &mut w, &mut h, &mut role)
+    must(name == "Open", "item 1 is named by its label ({{name}})")
+    must(role == 0, "a label is generic text")
+    must(w > 0 && h > 0, "item 1 has a box")
+    let open_label = nodes.tree[nodes.tree[root].kids[0]].kids[1]
+    must(x == nodes.box[open_label].x && y == nodes.box[open_label].y, "item 1 sits at its label's box")
+    fmt.println("zcore a11y ok")
+}
