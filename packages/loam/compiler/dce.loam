@@ -71,7 +71,7 @@ fn c_roots(module_name: &string) -> []string {
         // The C glue for a core-only GUI program (hosts/common/zcore_engine.c).
         return []string {
             "engine_mac_frame", "engine_paint", "engine_window_w", "engine_window_h",
-            "engine_wasm_paint", "engine_press", "engine_release", "engine_move",
+            "engine_wasm_paint", "engine_press", "engine_release", "engine_move", "engine_wheel",
         }
     }
     if module_name == "maya" {
