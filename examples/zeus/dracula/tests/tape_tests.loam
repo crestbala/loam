@@ -18,7 +18,7 @@ fn row(day: &string, sym: &string, srs: &string, name: &string, close: &string) 
 fn file(day: &string, rows: &[]string) -> string {
     let mut s = head()
     let mut i = 0
-    while i < rows.len {
+    while i < rows.length {
         let r = &rows[i]
         s = "{{s}}\n{{r}}"
         i = i + 1
@@ -41,11 +41,11 @@ fn parse_keeps_eq_and_reads_paise() {
     push(rows, row("2026-09-25", "BADCO", "EQ", "BAD CO", "0.00"))
     let b = nse.parse(file("2026-09-25", rows), 20260925)
     test.assert_eq_int(b.ok, 1)
-    test.assert_eq_int(b.symbols.len, 2)
+    test.assert_eq_int(b.symbols.length, 2)
     test.assert_eq_str(b.symbols[1], "M&M")
     test.assert(b.closes[0] == i64(122600))
     test.assert(b.closes[1] == i64(310055))
-    test.assert_eq_int(b.bad_lines.len, 1)
+    test.assert_eq_int(b.bad_lines.length, 1)
     test.assert_eq_str(b.bad_reasons[0], "bad close")
     test.assert_eq_int(b.bad_lines[0], 5)
 }
@@ -57,10 +57,10 @@ fn a_trailing_comma_on_the_header_is_not_a_field() {
     let text = file("2024-01-02", rows)
     let b = nse.parse("{{head()}},\n{{rows[0]}}\n", 20240102)
     test.assert_eq_int(b.ok, 1)
-    test.assert_eq_int(b.symbols.len, 1)
+    test.assert_eq_int(b.symbols.length, 1)
     test.assert(b.closes[0] == i64(258725))
-    test.assert_eq_int(b.bad_lines.len, 0)
-    test.assert_eq_int(nse.parse(text, 20240102).symbols.len, 1)
+    test.assert_eq_int(b.bad_lines.length, 0)
+    test.assert_eq_int(nse.parse(text, 20240102).symbols.length, 1)
 }
 
 #[test]
@@ -68,8 +68,8 @@ fn a_comma_in_a_name_shifts_fields_and_is_rejected() {
     let mut rows = []string {}
     push(rows, row("2026-09-25", "ODD", "EQ", "ODD, LTD", "10.00"))
     let b = nse.parse(file("2026-09-25", rows), 20260925)
-    test.assert_eq_int(b.symbols.len, 0)
-    test.assert_eq_int(b.bad_lines.len, 1)
+    test.assert_eq_int(b.symbols.length, 0)
+    test.assert_eq_int(b.bad_lines.length, 1)
     test.assert_eq_str(b.bad_reasons[0], "field count")
 }
 
@@ -118,17 +118,17 @@ fn the_cache_is_append_only_in_date_order() {
     test.assert_eq_int(r4.accepted, 0)
     test.assert_eq_int(r4.rejected, 2)
     let why = tape.rejects_for(root, r4.fetch_id, 20)
-    test.assert_eq_int(why.len, 2)
+    test.assert_eq_int(why.length, 2)
     test.assert_eq_str(why[0], "2;RELIANCE;20260924;out of sequence")
 
     let c = tape.closes(root, "RELIANCE")
-    test.assert_eq_int(c.dates.len, 2)
+    test.assert_eq_int(c.dates.length, 2)
     test.assert_eq_int(c.dates[0], 20260924)
     test.assert_eq_int(c.dates[1], 20260925)
     test.assert(c.paise[1] == i64(122600))
 
     let ix = tape.read_index(root)
-    test.assert_eq_int(ix.symbols.len, 2)
+    test.assert_eq_int(ix.symbols.length, 2)
     test.assert_eq_int(ix.last_dates[1], 20260925)
     test.assert(ix.last_paise[1] == i64(150000))
     test.assert_eq_int(ix.bars[0], 2)
@@ -149,7 +149,7 @@ fn a_price_file_ahead_of_the_index_is_not_written_twice() {
     let r = tape.apply(root, nse.parse(file("2026-09-25", d2), 20260925), "u2", "s2")
     test.assert_eq_int(r.accepted, 0)
     test.assert_eq_int(r.rejected, 1)
-    test.assert_eq_int(tape.closes(root, "INFY").dates.len, 2)
+    test.assert_eq_int(tape.closes(root, "INFY").dates.length, 2)
 }
 
 #[test]
@@ -163,10 +163,10 @@ fn stock_search_matches_symbol_start_or_name() {
     push(syms, "M&M")
     push(names, "MAHINDRA & MAHINDRA LTD")
     let a = catalog.search_rows(syms, names, "infy")
-    test.assert_eq_int(a.len, 1)
+    test.assert_eq_int(a.length, 1)
     test.assert_eq_int(a[0], 1)
     let b = catalog.search_rows(syms, names, "mahindra")
-    test.assert_eq_int(b.len, 1)
+    test.assert_eq_int(b.length, 1)
     test.assert_eq_int(b[0], 2)
     test.assert_eq_int(catalog.search_rows(syms, names, "m&m")[0], 2)
 }

@@ -51,7 +51,7 @@ fn main() {
                 zui.Button("b1", style = Style(height = px(20)), on_click = fn() {})
                 zui.Button("b2", style = Style(height = px(20)), on_click = fn() {})
             }
-            zui.Button("open", style = Style(width = px(60), height = px(24)), on_click = fn() => open.set(true))
+            zui.Button("open", style = Style(width = px(60), height = px(24)), on_click = fn() -> open.set(true))
             zui.Dialog(open, title = "Golden") {
                 zui.Body("Fixed 440 wide card, centered over the dim.")
             }

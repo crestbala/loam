@@ -37,16 +37,16 @@ fn main() {
         sys.mtime("/nope"),
     )
     let r = sys.read("loam_std_buf_conv_test.out")
-    fmt.println(r.tag == ResultTag.Ok, r.val.len)
+    fmt.println(r.tag == ResultTag.Ok, r.val.length)
     let r2 = sys.read("loam_std_buf_conv_test.missing")
     fmt.println(r2.tag == ResultTag.Err, r2.err)
     sys.write_file("loam_std_buf_conv_test.empty", "")
     let r3 = sys.read("loam_std_buf_conv_test.empty")
-    fmt.println(r3.tag == ResultTag.Ok, r3.val.len)
+    fmt.println(r3.tag == ResultTag.Ok, r3.val.length)
 
     fmt.println(
         conv.u64_to_radix(u64(255), 16),
-        conv.u64_to_radix(big, 2).len,
+        conv.u64_to_radix(big, 2).length,
         conv.i64_to_radix(i64(-255), 16),
         conv.int_to_str(-7),
     )

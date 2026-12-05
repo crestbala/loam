@@ -27,7 +27,7 @@ fn paint_result(v_in: BacktestView) {
     let note = v.note
     let score = v.score
     if !v.have {
-        if note.len > 0 {
+        if note.length > 0 {
             zeus.Text(note, style = Style(wrap = true))
         } else {
             zeus.Text("Run a rule once a scheme has loaded.")
@@ -39,7 +39,7 @@ fn paint_result(v_in: BacktestView) {
     zeus.Text(score, style = Style(wrap = true))
     zeus.Text(note, style = Style(wrap = true))
     let names = lab.equity_names()
-    if v.labels.len > 0 && v.vals.len == v.labels.len * names.len {
+    if v.labels.length > 0 && v.vals.length == v.labels.length * names.length {
         let chart = zeus.signal(ChartData { labels: take(v.labels), names: names, vals: take(v.vals) })
         let decimals = v.decimals
         zui.Card(
@@ -58,13 +58,13 @@ fn paint_result(v_in: BacktestView) {
         }
     }
     let cells = take(v.trades)
-    if cells.len == 0 {
+    if cells.length == 0 {
         zeus.Text("No fill.")
         return
     }
     zui.Title("Fills")
     zui.TableCols(spec())
-    let rows = cells.len / present.ledger_cols()
+    let rows = cells.length / present.ledger_cols()
     let mut r = 0
     while r < rows {
         zui.TableRowCols(present.row_at(&cells, present.ledger_cols(), r), spec(), zebra = true)

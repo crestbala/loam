@@ -33,7 +33,7 @@ fn dots() -> []int {
             push(out, id)
         }
     }
-    for i in 1..out.len {
+    for i in 1..out.length {
         let mut k = i
         while k > 0 && zeus.node_x(out[k - 1]) > zeus.node_x(out[k]) {
             let t = out[k - 1]
@@ -49,7 +49,7 @@ fn dots() -> []int {
 fn dots_right() -> int {
     let d = dots()
     let mut r = 0
-    for i in 0..d.len {
+    for i in 0..d.length {
         let e = zeus.node_x(d[i]) + zeus.node_width(d[i])
         if e > r {
             r = e
@@ -81,7 +81,7 @@ fn main() {
     })
     zeus.pump_frame()
     layout(W)
-    must(dots().len == 6, "six dots")
+    must(dots().length == 6, "six dots")
     let wide_right = dots_right()
     must(wide_right > 700, "wide plot spans the card")
 
@@ -93,10 +93,10 @@ fn main() {
     let rows0 = zeus.reactive_rows()
     layout(320)
     let ids1 = dots()
-    let mut same = ids1.len == ids0.len
-    for i in 0..ids1.len {
+    let mut same = ids1.length == ids0.length
+    for i in 0..ids1.length {
         let mut hit = false
-        for k in 0..ids0.len {
+        for k in 0..ids0.length {
             if ids0[k] == ids1[i] {
                 hit = true
             }
@@ -108,7 +108,7 @@ fn main() {
     must(zeus.reactive_rows() == rows0, "and no effect")
     let narrow_right = dots_right()
     must(narrow_right < 320 - 32, "narrow plot fits inside the page padding")
-    must(dots().len == 6, "still six dots after the shrink")
+    must(dots().length == 6, "still six dots after the shrink")
 
     // Grow again: the width signal follows a second resize too.
     layout(W)

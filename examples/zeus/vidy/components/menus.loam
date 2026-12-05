@@ -8,7 +8,7 @@ import "../lib/aspect.loam" as ar
 import "icons.loam"
 import { WHITE, SOFT, FAINT, GLASS, ACCENT } "../theme.loam"
 
-/** *A glass list panel pinned above the control panel's right side. */
+// A glass list panel pinned above the control panel's right side.
 fn Popover(which: int, title: &string, right: int, build: fn()) -> Node {
     return zeus.Box(
         style = Style(
@@ -34,7 +34,7 @@ fn Popover(which: int, title: &string, right: int, build: fn()) -> Node {
     }
 }
 
-/** *One row of a popover list, with a check when it is the current pick. */
+// One row of a popover list, with a check when it is the current pick.
 fn Choice(text: &string, picked: Signal<bool>, run: fn()) -> Node {
     return zeus.Box(
         style = Style(
@@ -67,7 +67,7 @@ fn Choice(text: &string, picked: Signal<bool>, run: fn()) -> Node {
 fn SpeedMenu() -> Node {
     return Popover(player.MENU_SPEED, "Playback speed", 150, fn() {
         let ss = player.speeds()
-        for i in 0..ss.len {
+        for i in 0..ss.length {
             let s = ss[i]
             Choice(
                 if s == 100 { "Normal" } else { timecode.rate_label(s) },
@@ -81,7 +81,7 @@ fn SpeedMenu() -> Node {
 fn AspectMenu() -> Node {
     return Popover(player.MENU_ASPECT, "Aspect ratio", 80, fn() {
         let ls = ar.labels()
-        for i in 0..ls.len {
+        for i in 0..ls.length {
             let a = i
             Choice(ls[i], fn() -> bool { return player.aspect.get() == a }, fn() {
                 player.set_aspect(a)

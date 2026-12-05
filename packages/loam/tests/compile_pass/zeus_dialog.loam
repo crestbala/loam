@@ -43,7 +43,7 @@ fn main() {
     let value = zeus.signal(0)
     let tree = zui.Page() {
         zui.Button("Open", look = zeus.Look.Solid, size = zeus.Size.Md,
-                    on_click = fn() => open.set(true))
+                    on_click = fn() -> open.set(true))
         zui.Button("Outside", look = zeus.Look.Outline, size = zeus.Size.Md)
         zui.Dialog(open, title = "Confirm") {
             zui.Button("Inside", look = zeus.Look.Outline, size = zeus.Size.Md)

@@ -24,8 +24,8 @@ Verified by reading `packages/loam/std/`, `packages/zeus/src/`,
 
 | Need | Where |
 |---|---|
-| `[]T` growable vector, `push` / `pop` / `.len` | language |
-| `string` as bytes, `s[i]`, `s.len`, `string_from_bytes([]int)` | language |
+| `[]T` growable vector, `push` / `pop` / `.length` | language |
+| `string` as bytes, `s[i]`, `s.length`, `string_from_bytes([]int)` | language |
 | `map`, `json`, `result`, `test`, `unicode`, `font` | `std:` |
 | File seam: `read_file`, `write_file`, `mkdir`, `rename`, `exists`, `list_dir`, `remove_path` | `std:sys` |
 | Shell seam: `exec` (captures stdout), `exec_status` | `std:sys` |

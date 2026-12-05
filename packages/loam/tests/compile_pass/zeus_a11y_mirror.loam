@@ -19,7 +19,7 @@ fn must(ok: bool, what: &string) {
 fn split(s: &string, sep: int) -> []string {
     let mut out = []string {}
     let mut cur = []int {}
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] == sep {
             push(out, string_from_bytes(cur))
             cur = []int {}
@@ -33,7 +33,7 @@ fn split(s: &string, sep: int) -> []string {
 
 fn to_int(s: &string) -> int {
     let mut v = 0
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] >= 48 && s[i] <= 57 {
             v = v * 10 + (s[i] - 48)
         }
@@ -45,9 +45,9 @@ fn to_int(s: &string) -> int {
 // ("" when there is none).
 fn field(dump: &string, role: &string, label: &string, col: int) -> string {
     let lines = split(dump, 10)
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let parts = split(lines[i], 9)
-        if parts.len >= 9 && fmt.eq(parts[1], role) && fmt.eq(parts[2], label) {
+        if parts.length >= 9 && fmt.eq(parts[1], role) && fmt.eq(parts[2], label) {
             return "{{parts[col]}}"
         }
     }
@@ -57,9 +57,9 @@ fn field(dump: &string, role: &string, label: &string, col: int) -> string {
 fn count(dump: &string, role: &string, label: &string) -> int {
     let lines = split(dump, 10)
     let mut n = 0
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let parts = split(lines[i], 9)
-        if parts.len >= 3 && fmt.eq(parts[1], role) && fmt.eq(parts[2], label) {
+        if parts.length >= 3 && fmt.eq(parts[1], role) && fmt.eq(parts[2], label) {
             n = n + 1
         }
     }
@@ -88,7 +88,7 @@ fn main() {
 
     let mut dump = zeus.engine_a11y_dump()
     let lines = split(dump, 10)
-    must(split(lines[0], 9).len == 9, "nine columns per line")
+    must(split(lines[0], 9).length == 9, "nine columns per line")
 
     // Checked state: bit 2 = has a state, bit 4 = on.
     must((state("checkbox", "Remember me") & 6) == 2, "checkbox starts unchecked")

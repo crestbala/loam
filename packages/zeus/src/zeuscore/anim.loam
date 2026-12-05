@@ -14,20 +14,20 @@ import "arena.loam"
 
 import "signals.loam"
 
-/** *Tracks with `pulse` (skeleton shimmer) currently alive. */
+// Tracks with `pulse` (skeleton shimmer) currently alive.
 let mut pulse_count: int = 0
 
-/** *Nodes with an indeterminate spin (`Spinner`) currently alive. */
+// Nodes with an indeterminate spin (`Spinner`) currently alive.
 let mut spin_count: int = 0
 
-/** *Thumb size of slider `id`. */
+// Thumb size of slider `id`.
 fn slider_knob(id: int) -> int {
     return geometry.min2(16, nodes.box[id].h)
 }
 
-/** *Put slider `id`'s thumb under `px`. The bound value is a whole percent; */
-/** *`tween` keeps the same place in 1/100 percent, so a drag does not paint in */
-/** *steps of 1% of the track. */
+// Put slider `id`'s thumb under `px`. The bound value is a whole percent;
+// `tween` keeps the same place in 1/100 percent, so a drag does not paint in
+// steps of 1% of the track.
 fn slider_seek(id: int, px: int) {
     let kd = slider_knob(id)
     let travel = geometry.max2(nodes.box[id].w - kd, 1)
@@ -38,8 +38,8 @@ fn slider_seek(id: int, px: int) {
     arena.mark_paint_id(id)
 }
 
-/** *Thumb offset along `travel`. The drag's place stands only while it still */
-/** *rounds to the value: a key, a write or a coarse `step` moved it otherwise. */
+// Thumb offset along `travel`. The drag's place stands only while it still
+// rounds to the value: a key, a write or a coarse `step` moved it otherwise.
 fn slider_x(id: int, travel: int) -> int {
     let pct = arena.bind_pct(id)
     let fine = nodes.anim[id].tween
@@ -63,7 +63,7 @@ let mut anim_bind_sid: int = 0
 let mut layout_anim_moved: int = 0
 
 fn anim_ensure() {
-    if arena.tracks.len != 0 {
+    if arena.tracks.length != 0 {
         return
     }
     for i in 0..TRACK_CAP {
@@ -140,8 +140,8 @@ fn is_spring(easing: int) -> bool {
     return easing >= ease_snap() && easing <= ease_glide()
 }
 
-/** *At rest, in 1/256 of a track's unit: closer than the eye can tell (half a */
-/** *percent or degree, 1/8 dp, 0.1% of a scale), and all but stopped. */
+// At rest, in 1/256 of a track's unit: closer than the eye can tell (half a
+// percent or degree, 1/8 dp, 0.1% of a scale), and all but stopped.
 fn spring_near(prop: int) -> int {
     if prop == APROP.ScalePct {
         return 256
@@ -152,8 +152,8 @@ fn spring_near(prop: int) -> int {
     return 128
 }
 
-/** *Sub-units a track runs in, for paint values that would stair-step in */
-/** *whole units: a percent of a 440dp panel is more than 4dp a step. */
+// Sub-units a track runs in, for paint values that would stair-step in
+// whole units: a percent of a 440dp panel is more than 4dp a step.
 fn prop_unit(prop: int) -> int {
     if prop == APROP.ScalePct {
         return 10
@@ -164,9 +164,9 @@ fn prop_unit(prop: int) -> int {
     return 1
 }
 
-/** *Cubic Bézier component at parameter `u` (0..1000): P0 = 0, P3 = 1000, */
-/** *P1 = `c1`, P2 = `c2` (all permille; `c1`/`c2` may exceed 1000 for Spring). */
-/** *i64 intermediates: 3 · 1000³ · ~2000 overflows i32. */
+// Cubic Bézier component at parameter `u` (0..1000): P0 = 0, P3 = 1000,
+// P1 = `c1`, P2 = `c2` (all permille; `c1`/`c2` may exceed 1000 for Spring).
+// i64 intermediates: 3 · 1000³ · ~2000 overflows i32.
 fn bezier_comp(u: int, c1: int, c2: int) -> int {
     let s = 1000 - u
     let uu = i64(u)
@@ -177,8 +177,8 @@ fn bezier_comp(u: int, c1: int, c2: int) -> int {
     return i32((a + b + c) / i64(1000000000))
 }
 
-/** *`y` of cubic-bezier(x1, y1, x2, y2) at linear time `t`. Control points */
-/** *and `t`/`y` are permille. Binary-searches the parameter so x(u) ≈ t. */
+// `y` of cubic-bezier(x1, y1, x2, y2) at linear time `t`. Control points
+// and `t`/`y` are permille. Binary-searches the parameter so x(u) ≈ t.
 fn bezier_at(t: int, x1: int, y1: int, x2: int, y2: int) -> int {
     let mut lo = 0
     let mut hi = 1000
@@ -195,16 +195,16 @@ fn bezier_at(t: int, x1: int, y1: int, x2: int, y2: int) -> int {
     return bezier_comp(hi, y1, y2)
 }
 
-/** *One integration step of `dt` ms (semi-implicit Euler, stable at these */
-/** *stiffnesses). i64: k × 1000dp in 1/256 overflows i32. */
+// One integration step of `dt` ms (semi-implicit Euler, stable at these
+// stiffnesses). i64: k × 1000dp in 1/256 overflows i32.
 fn spring_accel(easing: int, x: int, v: int, to: int) -> i64 {
     let k = i64(spring_k(easing))
     let c = i64(spring_c(easing))
     return (i64(to) - i64(x)) * k - i64(v) * c
 }
 
-/** *A spring's response at permille `t` of a nominal 500 ms, for `anim_ease` */
-/** *callers that drive a value themselves. Tracks integrate directly. */
+// A spring's response at permille `t` of a nominal 500 ms, for `anim_ease`
+// callers that drive a value themselves. Tracks integrate directly.
 fn spring_shape(easing: int, t: int) -> int {
     let mut x = 0
     let mut v = 0
@@ -219,9 +219,9 @@ fn spring_shape(easing: int, t: int) -> int {
     return x / 256
 }
 
-/** *Shape a linear 0..1000 progress into an eased 0..1000 (Spring may overshoot */
-/** *mid-curve; the settled frame is always 1000). The first four `EASE` tokens */
-/** *are CSS cubic-béziers of the named curves they stood for as polynomials. */
+// Shape a linear 0..1000 progress into an eased 0..1000 (Spring may overshoot
+// mid-curve; the settled frame is always 1000). The first four `EASE` tokens
+// are CSS cubic-béziers of the named curves they stood for as polynomials.
 fn anim_ease(easing: int, t: int) -> int {
     if t <= 0 {
         return 0
@@ -266,12 +266,12 @@ fn trk_inc(node: int, prop: int) {
         return
     }
     if prop == APROP.SigVal {
-        while trk_sig.len <= node {
+        while trk_sig.length <= node {
             push(trk_sig, 0)
         }
         trk_sig[node] = trk_sig[node] + 1
     } else {
-        while trk_node.len <= node {
+        while trk_node.length <= node {
             push(trk_node, 0)
         }
         trk_node[node] = trk_node[node] + 1
@@ -283,10 +283,10 @@ fn trk_dec(node: int, prop: int) {
         return
     }
     if prop == APROP.SigVal {
-        if node < trk_sig.len && trk_sig[node] > 0 {
+        if node < trk_sig.length && trk_sig[node] > 0 {
             trk_sig[node] = trk_sig[node] - 1
         }
-    } else if node < trk_node.len && trk_node[node] > 0 {
+    } else if node < trk_node.length && trk_node[node] > 0 {
         trk_node[node] = trk_node[node] - 1
     }
 }
@@ -296,18 +296,18 @@ fn trk_live(node: int, prop: int) -> int {
         return 0
     }
     if prop == APROP.SigVal {
-        if node < trk_sig.len {
+        if node < trk_sig.length {
             return trk_sig[node]
         }
         return 0
     }
-    if node < trk_node.len {
+    if node < trk_node.length {
         return trk_node[node]
     }
     return 0
 }
 
-/** *1 while `id`'s hover wash has a live track. */
+// 1 while `id`'s hover wash has a live track.
 fn hover_easing(id: int) -> int {
     if trk_live(id, APROP.HoverAmt) == 0 {
         return 0
@@ -323,7 +323,7 @@ fn anim_find(node: int, prop: int) -> int {
         return -1
     }
     let mut i = 0
-    while i < arena.tracks.len {
+    while i < arena.tracks.length {
         if arena.tracks[i].state == 1 {
             if arena.tracks[i].node == node {
                 if arena.tracks[i].prop == prop {
@@ -337,10 +337,10 @@ fn anim_find(node: int, prop: int) -> int {
 }
 
 fn anim_alloc() -> int {
-    if arena.track_free.len == 0 {
+    if arena.track_free.length == 0 {
         return -1
     }
-    let slot = arena.track_free[arena.track_free.len - 1]
+    let slot = arena.track_free[arena.track_free.length - 1]
     pop(arena.track_free)
     return slot
 }
@@ -355,7 +355,7 @@ fn anim_clamp100(v: int) -> int {
     return v
 }
 
-/** *Current paint value a track on (`node`, `prop`) is at. */
+// Current paint value a track on (`node`, `prop`) is at.
 fn anim_read(node: int, prop: int) -> int {
     if prop == APROP.HoverAmt {
         return int(nodes.anim[node].hover_amt)
@@ -373,7 +373,7 @@ fn anim_read(node: int, prop: int) -> int {
         return int(nodes.anim[node].show_amt)
     }
     if prop == APROP.SigVal {
-        if node < arena.sig_paint.len {
+        if node < arena.sig_paint.length {
             return arena.sig_paint[node]
         }
         return 0
@@ -408,7 +408,7 @@ fn anim_read(node: int, prop: int) -> int {
     return 0
 }
 
-/** *Write a paint value (the track tick's only side effect on the tree). */
+// Write a paint value (the track tick's only side effect on the tree).
 fn anim_store(node: int, prop: int, v: int) {
     if prop == APROP.HoverAmt {
         nodes.anim[node].hover_amt = u8(anim_clamp100(v))
@@ -421,9 +421,9 @@ fn anim_store(node: int, prop: int, v: int) {
         nodes.anim[node].show_amt = u8(anim_clamp100(v))
     } else if prop == APROP.SigVal {
         sig_paint_fit()
-        if node < arena.sig_paint.len {
+        if node < arena.sig_paint.length {
             arena.sig_paint[node] = v
-            if node < arena.sigs.len {
+            if node < arena.sigs.length {
                 if v == arena.sigs[node] {
                     arena.sig_anim[node] = 0
                 } else {
@@ -469,20 +469,20 @@ fn anim_store(node: int, prop: int, v: int) {
 }
 
 fn sig_paint_fit() {
-    while arena.sig_paint.len < arena.sigs.len {
+    while arena.sig_paint.length < arena.sigs.length {
         push(arena.sig_paint, 0)
         push(arena.sig_anim, 0)
     }
 }
 
-/** *Retarget or start a track toward `to`. Retargeting keeps the current value */
-/** *as the new `from`, so an interrupted transition never pops or restarts. */
-/** *Before the first frame, and under reduced motion, the final value is written */
-/** *once instead. */
-/** */
-/** *A spring retarget keeps its velocity too: reversed mid-flight, the value */
-/** *carries on, slows and comes back, like anything with mass. `dur` is ignored */
-/** *for a spring, except that zero still jumps. */
+// Retarget or start a track toward `to`. Retargeting keeps the current value
+// as the new `from`, so an interrupted transition never pops or restarts.
+// Before the first frame, and under reduced motion, the final value is written
+// once instead.
+// /
+// A spring retarget keeps its velocity too: reversed mid-flight, the value
+// carries on, slows and comes back, like anything with mass. `dur` is ignored
+// for a spring, except that zero still jumps.
 fn anim_schedule(node: int, prop: int, to_units: int, dur: int, easing: int) {
     // An empty ref (an effect's first run, before its element mounts).
     if node <= 0 {
@@ -513,7 +513,7 @@ fn anim_schedule(node: int, prop: int, to_units: int, dur: int, easing: int) {
         }
         anim_store(node, prop, to)
         if prop == APROP.SigVal {
-            if node < arena.sig_anim.len {
+            if node < arena.sig_anim.length {
                 arena.sig_anim[node] = 0
             }
         }
@@ -563,7 +563,7 @@ fn anim_schedule(node: int, prop: int, to_units: int, dur: int, easing: int) {
     trk_inc(node, prop)
 }
 
-/** *A paint transform: scale percent toward `to` (100 = identity). */
+// A paint transform: scale percent toward `to` (100 = identity).
 fn anim_scale(node: int, to: int, ms: int, easing: int = 1) {
     anim_schedule(node, APROP.ScalePct, to, ms, easing)
 }
@@ -603,7 +603,7 @@ fn anim_bind_on() -> int {
 }
 
 fn layout_anim_ensure() {
-    if arena.layout_anims.len != 0 {
+    if arena.layout_anims.length != 0 {
         return
     }
     let mut i = 0
@@ -615,9 +615,9 @@ fn layout_anim_ensure() {
     }
 }
 
-/** *Record a layout prop that an in-flight `animate` just wrote. Keeps the */
-/** *node at `from` and tweens toward `to` on the signal's track. Returns 1 */
-/** *when the write was intercepted (caller must not apply `to` this frame). */
+// Record a layout prop that an in-flight `animate` just wrote. Keeps the
+// node at `from` and tweens toward `to` on the signal's track. Returns 1
+// when the write was intercepted (caller must not apply `to` this frame).
 fn layout_anim_push(node_id: int, setter: int, from: int, to: int) -> int {
     if in_anim_bind == 0 {
         return 0
@@ -628,7 +628,7 @@ fn layout_anim_push(node_id: int, setter: int, from: int, to: int) -> int {
     layout_anim_ensure()
     let signal_id = anim_bind_sid
     let mut i = 0
-    while i < arena.layout_anims.len {
+    while i < arena.layout_anims.length {
         if arena.layout_anims[i].live != 0 {
             if arena.layout_anims[i].node_id == node_id {
                 if arena.layout_anims[i].setter == setter {
@@ -643,7 +643,7 @@ fn layout_anim_push(node_id: int, setter: int, from: int, to: int) -> int {
         i = i + 1
     }
     i = 0
-    while i < arena.layout_anims.len {
+    while i < arena.layout_anims.length {
         if arena.layout_anims[i].live == 0 {
             arena.layout_anims[i].node_id = node_id
             arena.layout_anims[i].setter = setter
@@ -666,7 +666,7 @@ fn layout_anim_advance(signal_id: int, shaped: int) {
         return
     }
     let mut i = 0
-    while i < arena.layout_anims.len {
+    while i < arena.layout_anims.length {
         if arena.layout_anims[i].live != 0 {
             if arena.layout_anims[i].signal_id == signal_id {
                 let a = arena.layout_anims[i]
@@ -687,7 +687,7 @@ fn layout_anim_advance(signal_id: int, shaped: int) {
 }
 
 fn layout_anim_len() -> int {
-    return arena.layout_anims.len
+    return arena.layout_anims.length
 }
 
 fn layout_anim_get(i: int) -> LayoutAnim {
@@ -696,7 +696,7 @@ fn layout_anim_get(i: int) -> LayoutAnim {
 
 fn layout_anim_reap() {
     let mut i = 0
-    while i < arena.layout_anims.len {
+    while i < arena.layout_anims.length {
         if arena.layout_anims[i].live != 0 {
             if arena.layout_anims[i].done != 0 {
                 arena.layout_anims[i].live = 0
@@ -717,15 +717,15 @@ fn live_layout_anims_count() -> int {
     return live_layout_anims
 }
 
-/** *`colors.animate`: move a signal's *state* to `to` once (effects run once), */
-/** *then interpolate its paint value on the track pool. A layout prop that */
-/** *the same write lands on (width / height / a pin) stays at `from` and */
-/** *tweens toward `to` on this track, reflowing each frame until it lands. */
+// `colors.animate`: move a signal's *state* to `to` once (effects run once),
+// then interpolate its paint value on the track pool. A layout prop that
+// the same write lands on (width / height / a pin) stays at `from` and
+// tweens toward `to` on this track, reflowing each frame until it lands.
 fn anim_signal(signal_id: int, to: int, ms: int) {
     if signal_id <= 0 {
         return
     }
-    if signal_id >= arena.sigs.len {
+    if signal_id >= arena.sigs.length {
         return
     }
     let from = arena.sig_val(signal_id)
@@ -748,7 +748,7 @@ fn anim_signal(signal_id: int, to: int, ms: int) {
         return
     }
     sig_paint_fit()
-    if signal_id < arena.sig_paint.len {
+    if signal_id < arena.sig_paint.length {
         arena.sig_paint[signal_id] = from
         arena.sig_anim[signal_id] = 1
     }
@@ -759,7 +759,7 @@ fn anim_signal(signal_id: int, to: int, ms: int) {
     }
 }
 
-/** *1 while any track is active (keeps the frame loop alive). */
+// 1 while any track is active (keeps the frame loop alive).
 fn anim_live() -> int {
     return anim_active
 }
@@ -768,8 +768,8 @@ fn anim_live_count() -> int {
     return anim_active
 }
 
-/** *Advance every active track by `delta_ms` ms. Returns 1 when any track ran this */
-/** *frame (including the frame a track settles on, so its final value is drawn). */
+// Advance every active track by `delta_ms` ms. Returns 1 when any track ran this
+// frame (including the frame a track settles on, so its final value is drawn).
 fn anim_tick(delta_ms: int) -> int {
     anim_ensure()
     if anim_active == 0 {
@@ -777,7 +777,7 @@ fn anim_tick(delta_ms: int) -> int {
     }
     signals.in_anim_tick = 1
     let mut i = 0
-    while i < arena.tracks.len {
+    while i < arena.tracks.length {
         if arena.tracks[i].state == 1 {
             let a = arena.tracks[i]
             let mut dur = a.dur
@@ -823,8 +823,8 @@ fn anim_tick(delta_ms: int) -> int {
     return 1
 }
 
-/** *Advance spring track `i` by `delta_ms`. `elapsed` carries the part of a */
-/** *frame too short for a step, so 7 ms and 16 ms frames trace the same curve. */
+// Advance spring track `i` by `delta_ms`. `elapsed` carries the part of a
+// frame too short for a step, so 7 ms and 16 ms frames trace the same curve.
 fn spring_tick(i: int, a: Track, delta_ms: int, is_sig: bool) {
     let goal = a.to * 256
     let mut x = a.pos
@@ -874,13 +874,13 @@ fn spring_tick(i: int, a: Track, delta_ms: int, is_sig: bool) {
     }
 }
 
-/** *Drop tracks owned by a batched set of freed nodes (one sweep per subtree). */
+// Drop tracks owned by a batched set of freed nodes (one sweep per subtree).
 fn anim_free_pool(ids: &[]int) {
-    if ids.len == 0 {
+    if ids.length == 0 {
         return
     }
     let mut i = 0
-    while i < arena.tracks.len {
+    while i < arena.tracks.length {
         if arena.tracks[i].state == 1 {
             if arena.tracks[i].prop != APROP.SigVal {
                 if member(arena.tracks[i].node, ids) != 0 {
@@ -894,7 +894,7 @@ fn anim_free_pool(ids: &[]int) {
         i = i + 1
     }
     i = 0
-    while i < arena.layout_anims.len {
+    while i < arena.layout_anims.length {
         if arena.layout_anims[i].live != 0 {
             if member(arena.layout_anims[i].node_id, ids) != 0 {
                 arena.layout_anims[i].live = 0
@@ -905,17 +905,17 @@ fn anim_free_pool(ids: &[]int) {
     }
 }
 
-/** *Drop the paint overlay for a signal that is being freed. */
+// Drop the paint overlay for a signal that is being freed.
 fn anim_drop_sig(signal_id: int) {
     if signal_id <= 0 {
         return
     }
-    if signal_id < arena.sig_anim.len {
+    if signal_id < arena.sig_anim.length {
         arena.sig_anim[signal_id] = 0
         arena.sig_paint[signal_id] = 0
     }
     let mut i = 0
-    while i < arena.tracks.len {
+    while i < arena.tracks.length {
         if arena.tracks[i].state == 1 {
             if arena.tracks[i].prop == APROP.SigVal {
                 if arena.tracks[i].node == signal_id {
@@ -930,10 +930,10 @@ fn anim_drop_sig(signal_id: int) {
     }
 }
 
-/** *Drop tracks for nodes at or above `n` (Boundary rollback trims the arena). */
+// Drop tracks for nodes at or above `n` (Boundary rollback trims the arena).
 fn anim_drop_above(n: int) {
     let mut i = 0
-    while i < arena.tracks.len {
+    while i < arena.tracks.length {
         if arena.tracks[i].state == 1 {
             if arena.tracks[i].prop != APROP.SigVal {
                 if arena.tracks[i].node >= n {
@@ -948,22 +948,22 @@ fn anim_drop_above(n: int) {
     }
 }
 
-/** *Reset all tracks (view-mode rebuild drops the whole tree). Buffers are */
-/** *reused, not dropped, so a per-frame rebuild does not reallocate them. */
+// Reset all tracks (view-mode rebuild drops the whole tree). Buffers are
+// reused, not dropped, so a per-frame rebuild does not reallocate them.
 fn anim_reset() {
     anim_ensure()
     let mut i = 0
-    while i < arena.tracks.len {
+    while i < arena.tracks.length {
         arena.tracks[i].state = 0
         i = i + 1
     }
-    for k in 0..trk_node.len {
+    for k in 0..trk_node.length {
         trk_node[k] = 0
     }
-    for k in 0..trk_sig.len {
+    for k in 0..trk_sig.length {
         trk_sig[k] = 0
     }
-    while arena.track_free.len > 0 {
+    while arena.track_free.length > 0 {
         pop(arena.track_free)
     }
     i = 0
@@ -972,20 +972,20 @@ fn anim_reset() {
         i = i + 1
     }
     anim_active = 0
-    while arena.sig_paint.len > 0 {
+    while arena.sig_paint.length > 0 {
         pop(arena.sig_paint)
     }
-    while arena.sig_anim.len > 0 {
+    while arena.sig_anim.length > 0 {
         pop(arena.sig_anim)
     }
-    while arena.dirty_paint.len > 0 {
+    while arena.dirty_paint.length > 0 {
         pop(arena.dirty_paint)
     }
     signals.in_anim_tick = 0
 }
 
-/** *Point the indicator at the selected child. A new selection travels on a */
-/** *spring; a resize or a reflow follows at once, because nothing was chosen. */
+// Point the indicator at the selected child. A new selection travels on a
+// spring; a resize or a reflow follows at once, because nothing was chosen.
 fn indicator_sync(id: int) {
     let sel = arena.sig_val(nodes.anim[id].ind_sig)
     let t = arena.ind_target(id, sel)
@@ -1002,8 +1002,8 @@ fn indicator_sync(id: int) {
     anim_schedule(id, APROP.IndW, w, ms, ease_snap())
 }
 
-/** *A surface with entrance motion is about to appear from nothing: put it */
-/** *where it starts. Jumped, because it is not on screen yet. */
+// A surface with entrance motion is about to appear from nothing: put it
+// where it starts. Jumped, because it is not on screen yet.
 fn enter_motion_begin(id: int) {
     let fx = int(nodes.anim[id].enter_fx)
     if fx == 0 || arena.anim_reduced() != 0 {
@@ -1020,8 +1020,8 @@ fn enter_motion_begin(id: int) {
     }
 }
 
-/** *Spring to rest. From a closing surface this reverses with whatever speed */
-/** *it had. */
+// Spring to rest. From a closing surface this reverses with whatever speed
+// it had.
 fn enter_motion_settle(id: int) {
     let fx = int(nodes.anim[id].enter_fx)
     if fx == 0 {
@@ -1035,8 +1035,8 @@ fn enter_motion_settle(id: int) {
     }
 }
 
-/** *Fall away while the fade runs, at once. A short way: it is already going, */
-/** *and the eye has moved on. */
+// Fall away while the fade runs, at once. A short way: it is already going,
+// and the eye has moved on.
 fn enter_motion_leave(id: int) {
     let fx = int(nodes.anim[id].enter_fx)
     // A surface that never came, or is already gone, has nowhere to leave from.
@@ -1054,13 +1054,13 @@ fn enter_motion_leave(id: int) {
     }
 }
 
-/** *Mark a node's skeleton shimmer alive so the frame loop keeps running while */
-/** *it is visible (the case that reaches `paint_alpha`). */
+// Mark a node's skeleton shimmer alive so the frame loop keeps running while
+// it is visible (the case that reaches `paint_alpha`).
 fn note_pulse(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if int(nodes.look[id].pulse) == 0 {
@@ -1077,7 +1077,7 @@ fn pulse_live() -> int {
     if pulse_count == 0 {
         return 0
     }
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if int(nodes.look[i].pulse) != 0 && arena.shown_in_tree(i) != 0 {
             return 1
@@ -1086,13 +1086,13 @@ fn pulse_live() -> int {
     return 0
 }
 
-/** *Mark a node's spinner alive: paint rotates it from the frame clock, and the */
-/** *frame loop keeps running while it is visible. Reduced motion stops it. */
+// Mark a node's spinner alive: paint rotates it from the frame clock, and the
+// frame loop keeps running while it is visible. Reduced motion stops it.
 fn note_spin(id: int, period: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if int(nodes.look[id].spin) == 0 {
@@ -1110,12 +1110,12 @@ fn note_spin(id: int, period: int) {
     arena.mark_paint()
 }
 
-/** *Undo `note_spin`: the node stops keeping the frame loop alive. */
+// Undo `note_spin`: the node stops keeping the frame loop alive.
 fn clear_spin(id: int) {
     if id <= 0 {
         return
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return
     }
     if int(nodes.look[id].spin) != 0 {
@@ -1127,15 +1127,15 @@ fn clear_spin(id: int) {
     arena.mark_paint()
 }
 
-/** *Tween a bound signal's *paint* value from `from` to its current state */
-/** *over `ms`, without writing the signal. `Progress` uses it so a plain */
-/** *`value.set(80)` eases instead of jumping; an in-flight tween retargets */
-/** *from where it is. */
+// Tween a bound signal's *paint* value from `from` to its current state
+// over `ms`, without writing the signal. `Progress` uses it so a plain
+// `value.set(80)` eases instead of jumping; an in-flight tween retargets
+// from where it is.
 fn anim_paint_from(signal_id: int, from: int, ms: int) {
     if signal_id <= 0 {
         return
     }
-    if signal_id >= arena.sigs.len {
+    if signal_id >= arena.sigs.length {
         return
     }
     let to = arena.sigs[signal_id]
@@ -1153,7 +1153,7 @@ fn anim_paint_from(signal_id: int, from: int, ms: int) {
         return
     }
     sig_paint_fit()
-    if signal_id >= arena.sig_paint.len {
+    if signal_id >= arena.sig_paint.length {
         return
     }
     let mut f = from
@@ -1178,7 +1178,7 @@ fn spin_live() -> int {
     // A hidden one keeps nothing alive: a non-lazy `Show` builds its spinner
     // up front, and that must not repaint the window every frame. Showing it
     // writes a signal, which wakes the host and brings this back to 1.
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if int(nodes.look[i].spin) != 0 && arena.shown_in_tree(i) != 0 {
             return 1
@@ -1187,9 +1187,9 @@ fn spin_live() -> int {
     return 0
 }
 
-/** *Jump this node's exit fade — and every other enter_fade node that shares */
-/** *its hide signal — to 0. A Menu pick must drop the panel in the same frame */
-/** *(`on_select`); a scheduled Fast fade would leave labels over the heading. */
+// Jump this node's exit fade — and every other enter_fade node that shares
+// its hide signal — to 0. A Menu pick must drop the panel in the same frame
+// (`on_select`); a scheduled Fast fade would leave labels over the heading.
 fn snap_exit(id: int) {
     if id <= 0 {
         return
@@ -1198,7 +1198,7 @@ fn snap_exit(id: int) {
     let mut host = 0
     let mut guard = 0
     while current_value > 0 {
-        if current_value >= nodes.tree.len {
+        if current_value >= nodes.tree.length {
             break
         }
         if int(nodes.anim[current_value].enter_fade) != 0 {
@@ -1218,7 +1218,7 @@ fn snap_exit(id: int) {
     // The Menu scrim is a sibling Overlay, not an ancestor. Snap every
     // enter_fade sibling so a pick does not leave a fading scrim running.
     let par = nodes.tree[host].parent
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if i != host {
             if nodes.tree[i].parent == par {

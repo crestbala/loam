@@ -15,10 +15,10 @@ fn main() {
     b.push(65)
     b.push(66)
     let t = string_from_bytes(b)
-    must(t.len == 2)
+    must(t.length == 2)
     must(t[0] == 65)
     must(t[1] == 66)
     let z = string_from_bytes([]int {})
-    must(z.len == 0)
-    fmt.println(s[0], t[1], z.len)
+    must(z.length == 0)
+    fmt.println(s[0], t[1], z.length)
 }

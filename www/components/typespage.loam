@@ -195,7 +195,7 @@ fn Text() -> Node {
             )
             zui.DescriptionList(
                 []DescItem {
-                    DescItem { term: "s.len", detail: "Byte length. Not a display width." },
+                    DescItem { term: "s.length", detail: "Byte length. Not a display width." },
                     DescItem { term: "s[i]", detail: "The byte at i, as an int." },
                     DescItem {
                         term: "std:str",

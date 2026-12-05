@@ -52,10 +52,10 @@ fn empty_book_plan() -> BookPlan {
     return BookPlan { orders: backtest.empty_orders(), flows: backtest.empty_flows() }
 }
 
-/** *Buy when the NAV is above its `n`-bar average, sell when it is below, */
-/** *but not until the filled lot is older than `min_hold` days. `min_hold` */
-/** *of 365 is what keeps the exit on the far side of the exit load. The */
-/** *200-day rule is `sma_200`. */
+// Buy when the NAV is above its `n`-bar average, sell when it is below,
+// but not until the filled lot is older than `min_hold` days. `min_hold`
+// of 365 is what keeps the exit on the far side of the exit load. The
+// 200-day rule is `sma_200`.
 fn sma_orders(s: &NavSeries, n: int, min_hold: int, ack: int) -> Orders {
     let line = indicators.sma(s, n, ack)
     let mut dates = []int {}
@@ -65,13 +65,13 @@ fn sma_orders(s: &NavSeries, n: int, min_hold: int, ack: int) -> Orders {
     let mut pending = 0
     let mut entry = 0
     let mut i = 0
-    while i < series.len(s) {
+    while i < series.length(s) {
         if !held && pending != 0 && s.dates[i] > pending {
             held = true
             entry = s.dates[i]
             pending = 0
         }
-        if i < line.ready.len && line.ready[i] == 1 {
+        if i < line.ready.length && line.ready[i] == 1 {
             let px = f64(s.navs[i])
             if !held && pending == 0 && px > line.v[i] {
                 push(dates, s.dates[i])
@@ -93,18 +93,18 @@ fn sma_orders(s: &NavSeries, n: int, min_hold: int, ack: int) -> Orders {
     return Orders { dates: dates, sides: sides, amounts: amounts }
 }
 
-/** *The v1 trend rule. Two hundred daily bars, and the lot is held past the */
-/** *exit load before a close is allowed. */
+// The v1 trend rule. Two hundred daily bars, and the lot is held past the
+// exit load before a close is allowed.
 fn sma_200(s: &NavSeries, ack: int) -> Orders {
     return sma_orders(s, 200, 365, ack)
 }
 
-/** *One buy on the first bar, for all free cash. The fill is the next NAV. */
+// One buy on the first bar, for all free cash. The fill is the next NAV.
 fn buy_hold(s: &NavSeries) -> Orders {
     let mut dates = []int {}
     let mut sides = []int {}
     let mut amounts = []i64 {}
-    if series.len(s) > 0 {
+    if series.length(s) > 0 {
         push(dates, s.dates[0])
         push(sides, 1)
         push(amounts, i64(0))
@@ -115,7 +115,7 @@ fn buy_hold(s: &NavSeries) -> Orders {
 fn month_breaks(dates: &[]int) -> []int {
     let mut out = []int {}
     let mut i = 0
-    while i < dates.len {
+    while i < dates.length {
         if i == 0 || dates[i] / 100 != dates[i - 1] / 100 {
             push(out, i)
         }
@@ -131,7 +131,7 @@ fn plan_of(dates: &[]int, amounts: &[]i64) -> SipPlan {
     let mut fd = []int {}
     let mut fa = []i64 {}
     let mut i = 0
-    while i < dates.len && i < amounts.len {
+    while i < dates.length && i < amounts.length {
         if amounts[i] > 0 {
             push(od, dates[i])
             push(os, 1)
@@ -147,8 +147,8 @@ fn plan_of(dates: &[]int, amounts: &[]i64) -> SipPlan {
     }
 }
 
-/** *Fixed `amount` paise on the first published bar of each month. The cash */
-/** *arrives that day; the units are allotted at the next NAV. */
+// Fixed `amount` paise on the first published bar of each month. The cash
+// arrives that day; the units are allotted at the next NAV.
 fn monthly_sip(s: &NavSeries, amount: i64) -> SipPlan {
     if amount <= 0 {
         return empty_sip()
@@ -157,7 +157,7 @@ fn monthly_sip(s: &NavSeries, amount: i64) -> SipPlan {
     let mut dates = []int {}
     let mut amounts = []i64 {}
     let mut i = 0
-    while i < at.len {
+    while i < at.length {
         push(dates, s.dates[at[i]])
         push(amounts, amount)
         i = i + 1
@@ -165,17 +165,17 @@ fn monthly_sip(s: &NavSeries, amount: i64) -> SipPlan {
     return plan_of(dates, amounts)
 }
 
-/** *The same paise as a lump sum, split across the months in the window. */
-/** *The last month takes the remainder so the contributions add up. */
+// The same paise as a lump sum, split across the months in the window.
+// The last month takes the remainder so the contributions add up.
 fn capital_sip(s: &NavSeries, capital: i64) -> SipPlan {
     if capital <= 0 {
         return empty_sip()
     }
     let at = month_breaks(s.dates)
-    if at.len == 0 {
+    if at.length == 0 {
         return empty_sip()
     }
-    let n = at.len
+    let n = at.length
     let base = capital / i64(n)
     let rem = capital - base * i64(n)
     let mut dates = []int {}
@@ -196,15 +196,15 @@ fn capital_sip(s: &NavSeries, capital: i64) -> SipPlan {
 fn contributed(flows: &Flows) -> i64 {
     let mut s = i64(0)
     let mut i = 0
-    while i < flows.amounts.len {
+    while i < flows.amounts.length {
         s = s + flows.amounts[i]
         i = i + 1
     }
     return s
 }
 
-/** *The rule, a lump-sum buy-and-hold, and a monthly SIP. All three deploy */
-/** *`start_cash` plus whatever `flows` add, on `s`, at `c`. */
+// The rule, a lump-sum buy-and-hold, and a monthly SIP. All three deploy
+// `start_cash` plus whatever `flows` add, on `s`, at `c`.
 fn compare_flows(
     s: &NavSeries,
     orders: &Orders,
@@ -224,10 +224,10 @@ fn compare(s: &NavSeries, orders: &Orders, c: Costs, start_cash: i64) -> Compare
     return compare_flows(s, orders, backtest.empty_flows(), c, start_cash)
 }
 
-/** *Equal paise in each scheme, signaled on that scheme's first bar. */
-/** *The last scheme takes the remainder. */
+// Equal paise in each scheme, signaled on that scheme's first bar.
+// The last scheme takes the remainder.
 fn buy_hold_book(p: &Panel, capital: i64) -> BookOrders {
-    let ns = p.codes.len
+    let ns = p.codes.length
     if ns == 0 || capital <= 0 {
         return backtest.empty_orders()
     }
@@ -239,7 +239,7 @@ fn buy_hold_book(p: &Panel, capital: i64) -> BookOrders {
     let mut scheme = []int {}
     let mut s = 0
     while s < ns {
-        if s + 1 < p.starts.len && p.starts[s] < p.starts[s + 1] {
+        if s + 1 < p.starts.length && p.starts[s] < p.starts[s + 1] {
             let mut amt = share
             if s == ns - 1 {
                 amt = amt + rem
@@ -256,19 +256,19 @@ fn buy_hold_book(p: &Panel, capital: i64) -> BookOrders {
     return BookOrders { dates: dates, sides: sides, amounts: amounts, scheme: scheme }
 }
 
-/** *`capital` split across the months of the merged calendar, and each */
-/** *month split across the schemes. One deposit per month. */
+// `capital` split across the months of the merged calendar, and each
+// month split across the schemes. One deposit per month.
 fn sip_book(p: &Panel, capital: i64) -> BookPlan {
-    let ns = p.codes.len
+    let ns = p.codes.length
     if ns == 0 || capital <= 0 {
         return empty_book_plan()
     }
     let udates = backtest.union_dates(p)
     let at = month_breaks(udates)
-    if at.len == 0 {
+    if at.length == 0 {
         return empty_book_plan()
     }
-    let n = at.len
+    let n = at.length
     let base = capital / i64(n)
     let rem = capital - base * i64(n)
     let mut dates = []int {}
@@ -320,7 +320,7 @@ fn compare_book(p: &Panel, orders: &BookOrders, c: Costs, start_cash: i64) -> Co
 }
 
 fn last_offset(p: &Panel, s: int, ymd: int) -> int {
-    if s < 0 || s + 1 >= p.starts.len {
+    if s < 0 || s + 1 >= p.starts.length {
         return -1
     }
     let mut found = -1
@@ -339,11 +339,11 @@ fn last_offset(p: &Panel, s: int, ymd: int) -> int {
     return found
 }
 
-/** *Higher score first. An equal score keeps the smaller scheme index first, */
-/** *which is the order the schemes were added, so a tie does not flip. */
+// Higher score first. An equal score keeps the smaller scheme index first,
+// which is the order the schemes were added, so a tie does not flip.
 fn rank(idx: &mut []int, sc: &mut []f64) {
     let mut i = 1
-    while i < idx.len && i < sc.len {
+    while i < idx.length && i < sc.length {
         let id = idx[i]
         let v = sc[i]
         let mut j = i
@@ -364,31 +364,31 @@ fn rank(idx: &mut []int, sc: &mut []f64) {
     }
 }
 
-/** *Month-end membership of the top `top_n` by `months`-month momentum. */
-/** *A month in which nothing is ready is skipped, so the warm-up does not */
-/** *sell the book into cash. `acks` is one entry per scheme, in panel order. */
-/** *A missing entry is unacknowledged, so that series does not carry an */
-/** *indicator across a gap. */
+// Month-end membership of the top `top_n` by `months`-month momentum.
+// A month in which nothing is ready is skipped, so the warm-up does not
+// sell the book into cash. `acks` is one entry per scheme, in panel order.
+// A missing entry is unacknowledged, so that series does not carry an
+// indicator across a gap.
 fn momentum_targets_each(p: &Panel, months: int, top_n: int, acks: &[]int) -> Targets {
     let mut ready = []int {}
     let mut score = []f64 {}
     let mut line_at = []int {}
     push(line_at, 0)
     let mut s = 0
-    while s < p.codes.len {
+    while s < p.codes.length {
         let ser = backtest.scheme_series(p, s)
         let mut ack = 0
-        if s < acks.len {
+        if s < acks.length {
             ack = acks[s]
         }
         let line = indicators.momentum(ser, months, ack)
         let mut i = 0
-        while i < line.ready.len && i < line.v.len {
+        while i < line.ready.length && i < line.v.length {
             push(ready, line.ready[i])
             push(score, line.v[i])
             i = i + 1
         }
-        push(line_at, ready.len)
+        push(line_at, ready.length)
         s = s + 1
     }
     let udates = backtest.union_dates(p)
@@ -397,32 +397,32 @@ fn momentum_targets_each(p: &Panel, months: int, top_n: int, acks: &[]int) -> Ta
     push(off, 0)
     let mut scheme = []int {}
     let mut u = 0
-    while u < udates.len {
+    while u < udates.length {
         let ymd = udates[u]
-        let mut month_end = u + 1 == udates.len
-        if u + 1 < udates.len {
+        let mut month_end = u + 1 == udates.length
+        if u + 1 < udates.length {
             month_end = ymd / 100 != udates[u + 1] / 100
         }
         if month_end && top_n > 0 {
             let mut idx = []int {}
             let mut sc = []f64 {}
             s = 0
-            while s < p.codes.len {
+            while s < p.codes.length {
                 let bar = last_offset(p, s, ymd)
-                if bar >= 0 && s + 1 < line_at.len {
+                if bar >= 0 && s + 1 < line_at.length {
                     let at = line_at[s] + bar
-                    if at < ready.len && ready[at] == 1 {
+                    if at < ready.length && ready[at] == 1 {
                         push(idx, s)
                         push(sc, score[at])
                     }
                 }
                 s = s + 1
             }
-            if idx.len > 0 {
+            if idx.length > 0 {
                 rank(idx, sc)
                 let mut take = top_n
-                if take > idx.len {
-                    take = idx.len
+                if take > idx.length {
+                    take = idx.length
                 }
                 let mut t = 0
                 while t < take {
@@ -430,7 +430,7 @@ fn momentum_targets_each(p: &Panel, months: int, top_n: int, acks: &[]int) -> Ta
                     t = t + 1
                 }
                 push(dates, ymd)
-                push(off, scheme.len)
+                push(off, scheme.length)
             }
         }
         u = u + 1
@@ -448,19 +448,19 @@ fn repeat_ack(n: int, ack: int) -> []int {
     return a
 }
 
-/** *The same acknowledgement on every scheme. */
+// The same acknowledgement on every scheme.
 fn momentum_targets(p: &Panel, months: int, top_n: int, ack: int) -> Targets {
-    return momentum_targets_each(p, months, top_n, repeat_ack(p.codes.len, ack))
+    return momentum_targets_each(p, months, top_n, repeat_ack(p.codes.length, ack))
 }
 
-/** *How many names the screen holds. A shorter watchlist holds every name */
-/** *that is ready. */
+// How many names the screen holds. A shorter watchlist holds every name
+// that is ready.
 fn momentum_top() -> int {
     return 5
 }
 
-/** *Rank, rebalance, and fill. The orders on the result are the ones the */
-/** *book actually tried to trade. `acks` follows the panel, one per scheme. */
+// Rank, rebalance, and fill. The orders on the result are the ones the
+// book actually tried to trade. `acks` follows the panel, one per scheme.
 fn momentum_book_each(
     p: &Panel,
     months: int,
@@ -481,5 +481,5 @@ fn momentum_book(
     c: Costs,
     start_cash: i64
 ) -> BookRun {
-    return momentum_book_each(p, months, top_n, repeat_ack(p.codes.len, ack), c, start_cash)
+    return momentum_book_each(p, months, top_n, repeat_ack(p.codes.length, ack), c, start_cash)
 }

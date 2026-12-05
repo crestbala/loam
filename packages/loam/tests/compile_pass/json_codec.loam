@@ -17,7 +17,7 @@ fn main() {
     if bad.ok != 0 {
         fail("malformed accepted")
     }
-    if bad.err.len == 0 {
+    if bad.err.length == 0 {
         fail("malformed has no message")
     }
 

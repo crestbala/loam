@@ -38,7 +38,7 @@ fn tap(label: string) {
     frame()
 }
 
-/** *True when some text draw of the last paint equals `s`. */
+// True when some text draw of the last paint equals `s`.
 fn drawn(s: string) -> bool {
     zeus.engine_paint()
     for i in 0..zeus.draw_count() {
@@ -125,7 +125,7 @@ fn main() {
     key(K_ENTER)
     must(fmt.eq(searched.get(), "lamp"), "enter submits")
     key(K_ESC)
-    must(query.get().len == 0, "escape clears")
+    must(query.get().length == 0, "escape clears")
 
     // PasswordInput: bullets until revealed.
     must(zeus.engine_click_text("Secret") != 0, "focus password")

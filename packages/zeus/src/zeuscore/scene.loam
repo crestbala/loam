@@ -9,11 +9,11 @@ import "arena.loam"
 import "nodes.loam"
 import "geometry.loam"
 
-/** *1 once a scroller root has painted its floaters inline, so the section is empty. */
+// 1 once a scroller root has painted its floaters inline, so the section is empty.
 let mut root_floaters_inline: int = 0
 
-/** *Frames recorded, every one in full: the draw list is rebuilt from the */
-/** *tree whenever paint is dirty. */
+// Frames recorded, every one in full: the draw list is rebuilt from the
+// tree whenever paint is dirty.
 let mut full_frames: int = 0
 
 fn paint_full_frames() -> int {
@@ -25,15 +25,15 @@ fn prepaint() {
     arena.paint_sx = 0
 }
 
-/** *The element layer's painter for widget bodies (`widgetpaint.paint_widget`). */
-/** *Installed before each paint; returns 1 when it painted the node's body. */
+// The element layer's painter for widget bodies (`widgetpaint.paint_widget`).
+// Installed before each paint; returns 1 when it painted the node's body.
 let mut widget_paint: fn(int) -> int = fn(id: int) -> int { return 0 }
 
-/** *Slack around the clip rect, in dp: shadows, focus rings and anti-aliasing */
-/** *paint a little outside a node's box. */
+// Slack around the clip rect, in dp: shadows, focus rings and anti-aliasing
+// paint a little outside a node's box.
 const CULL_PAD: int = 48
 
-/** *The active cull rect in draw space; `cull_on` 0 = no clip above. */
+// The active cull rect in draw space; `cull_on` 0 = no clip above.
 let mut cull_on: int = 0
 
 let mut cull_x0: int = 0
@@ -44,15 +44,15 @@ let mut cull_x1: int = 0
 
 let mut cull_y1: int = 0
 
-/** *Nodes skipped by culling this session (diagnostics). */
+// Nodes skipped by culling this session (diagnostics).
 let mut culled_count: int = 0
 
 fn paint_culled_count() -> int {
     return culled_count
 }
 
-/** *Narrow the cull rect to (`x`, `y`, `w`, `h`). The caller saved the five */
-/** *fields first and restores them after the subtree. */
+// Narrow the cull rect to (`x`, `y`, `w`, `h`). The caller saved the five
+// fields first and restores them after the subtree.
 fn cull_enter(x: int, y: int, w: int, h: int) {
     if cull_on == 0 {
         cull_on = 1
@@ -68,8 +68,8 @@ fn cull_enter(x: int, y: int, w: int, h: int) {
     cull_y1 = geometry.min2(cull_y1, y + h)
 }
 
-/** *1 when a node paints away from its laid-out box (an animated transform), */
-/** *so neither it nor its subtree can be culled by box. */
+// 1 when a node paints away from its laid-out box (an animated transform),
+// so neither it nor its subtree can be culled by box.
 fn moves_off_box(id: int) -> int {
     if int(nodes.anim[id].an_scale) != arena.SCALE_ONE ||
         int(nodes.anim[id].an_tx) != 0 ||
@@ -81,8 +81,8 @@ fn moves_off_box(id: int) -> int {
     return 0
 }
 
-/** *1 when `id`, at the current scroll offsets, lies wholly outside the active */
-/** *cull rect. Floaters paint in their own pass and are never culled here. */
+// 1 when `id`, at the current scroll offsets, lies wholly outside the active
+// cull rect. Floaters paint in their own pass and are never culled here.
 fn node_culled(id: int) -> int {
     if cull_on == 0 {
         return 0
@@ -197,8 +197,8 @@ fn paint_node_shaped(id: int) {
     }
 }
 
-/** *Paint `id` and its subtree under its effective scheme (a scoped light / */
-/** *dark subtree), restoring the parent's for whatever it paints after. */
+// Paint `id` and its subtree under its effective scheme (a scoped light /
+// dark subtree), restoring the parent's for whatever it paints after.
 fn paint_node_body(id: int) {
     let prev = arena.paint_scheme_enter(id)
     paint_node_body_in(id)
@@ -259,7 +259,7 @@ fn paint_node_body_in(id: int) {
         ops.clip(x, y, w, h, 0)
         cull_enter(x, y, w, h)
     }
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     for i in 0..nk {
         paint_node(nodes.tree[id].kids[i])
     }
@@ -289,8 +289,8 @@ fn paint_node_body_in(id: int) {
     }
 }
 
-/** *A scroller (`own_paint` 3): its fill, then its children clipped to the box and */
-/** *moved by the scroll offset, then its scroll bar, then the floaters it hosts. */
+// A scroller (`own_paint` 3): its fill, then its children clipped to the box and
+// moved by the scroll offset, then its scroll bar, then the floaters it hosts.
 fn paint_scroll_body(id: int) {
     let x = arena.draw_x(id)
     let y = arena.draw_y(id)
@@ -311,7 +311,7 @@ fn paint_scroll_body(id: int) {
     let prev_x = arena.paint_sx
     arena.paint_sy = arena.paint_sy + nodes.scrl[id].scroll_y
     arena.paint_sx = arena.paint_sx + nodes.scrl[id].scroll_x
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     for i in 0..nk {
         paint_node(nodes.tree[id].kids[i])
     }
@@ -390,19 +390,19 @@ fn paint_floaters(id: int) {
     paint_floaters_paint()
 }
 
-/** *Paint the floaters `floater_collect` already gathered, in z order. */
+// Paint the floaters `floater_collect` already gathered, in z order.
 fn paint_floaters_paint() {
-    let n = arena.floater_id.len
+    let n = arena.floater_id.length
     for i in 0..n {
         paint_one_floater(arena.floater_id[i], arena.floater_screen_x[i], arena.floater_screen_y[i])
     }
 }
 
-/** *Record the whole draw list from the tree, in paint order. */
+// Record the whole draw list from the tree, in paint order.
 fn record_frame() {
     full_frames = full_frames + 1
     root_floaters_inline = 0
-    let n = ops.draws.len
+    let n = ops.draws.length
     for i in 0..n {
         pop(ops.draws)
     }
@@ -415,13 +415,13 @@ fn record_frame() {
     arena.paint_skip_z = 0
     paint_floaters_section()
     // What the last record needed and this one did not.
-    while ops.texts.len > ops.texts_used {
+    while ops.texts.length > ops.texts_used {
         pop(ops.texts)
     }
 }
 
-/** *Gather the floaters and paint them as the frame's tail. A scroller root paints */
-/** *its floaters inline instead, so its section is empty. */
+// Gather the floaters and paint them as the frame's tail. A scroller root paints
+// its floaters inline instead, so its section is empty.
 fn paint_floaters_section() {
     if arena.root_id > 0 && root_floaters_inline == 0 {
         collect_floaters(arena.root_id)
@@ -429,7 +429,7 @@ fn paint_floaters_section() {
     }
 }
 
-/** *Collect the visible floaters of `root` in z order. */
+// Collect the visible floaters of `root` in z order.
 fn collect_floaters(root: int) {
     arena.floater_clear()
     arena.fc_skip_window = 0

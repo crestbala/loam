@@ -21,7 +21,7 @@ import "scene.loam"
 import "ops.loam"
 import "platform.loam"
 
-/** *Start the tree: a `width` by `height` window and its root box. Returns the root. */
+// Start the tree: a `width` by `height` window and its root box. Returns the root.
 fn begin(width: int, height: int) -> int {
     arena.ensure()
     arena.win_w = width
@@ -32,8 +32,8 @@ fn begin(width: int, height: int) -> int {
     return root
 }
 
-/** *A box under `parent`: its direction, the gap between its children, its padding */
-/** *on every side, and its fill (0xRRGGBB). Returns the new node. */
+// A box under `parent`: its direction, the gap between its children, its padding
+// on every side, and its fill (0xRRGGBB). Returns the new node.
 fn box(parent: int, dir: int, gap: int, pad: int, fill: int) -> int {
     let id = arena.alloc_node(1)
     nodes.lay[id].dir = u8(dir)
@@ -47,7 +47,7 @@ fn box(parent: int, dir: int, gap: int, pad: int, fill: int) -> int {
     return id
 }
 
-/** *A label under `parent`: its text, its colour (0xRRGGBB) and its font size. */
+// A label under `parent`: its text, its colour (0xRRGGBB) and its font size.
 fn text(parent: int, s: string, rgb: int, size: int) -> int {
     let id = arena.alloc_node(3)
     nodes.look[id].own_paint = 2
@@ -58,39 +58,39 @@ fn text(parent: int, s: string, rgb: int, size: int) -> int {
     return id
 }
 
-/** *Lay the tree out in the window and paint it. The render commands are then in */
-/** *`command_count` / `command`. */
+// Lay the tree out in the window and paint it. The render commands are then in
+// `command_count` / `command`.
 fn frame() {
     arena.mark_layout()
     layout.layout(arena.win_w, arena.win_h)
     scene.paint()
 }
 
-/** *The number of render commands the last `frame` recorded. */
+// The number of render commands the last `frame` recorded.
 fn command_count() -> int {
-    return ops.draws.len
+    return ops.draws.length
 }
 
-/** *Render command `i`, in paint order: a fill, a border, a text, an image. */
+// Render command `i`, in paint order: a fill, a border, a text, an image.
 fn command(i: int) -> Draw {
     return ops.draws[i]
 }
 
-/** *Boxes that show a second fill while pressed: the node, its press fill, and */
-/** *the fill it rests on. `pressed` is the index of the box under the pointer. */
+// Boxes that show a second fill while pressed: the node, its press fill, and
+// the fill it rests on. `pressed` is the index of the box under the pointer.
 let mut press_ids: []int = []int {}
 let mut press_fills: []int = []int {}
 let mut press_rest: []int = []int {}
 let mut pressed: int = -1
 
-/** *Make box `id` show `rgb` while it is pressed. */
+// Make box `id` show `rgb` while it is pressed.
 fn press_fill(id: int, rgb: int) {
     push(press_ids, id)
     push(press_fills, rgb)
     push(press_rest, 0)
 }
 
-/** *The topmost node under (x, y), or 0. Searched front to back in paint order. */
+// The topmost node under (x, y), or 0. Searched front to back in paint order.
 fn hit(x: int, y: int) -> int {
     arena.ptr_x = x
     arena.ptr_y = y
@@ -98,7 +98,7 @@ fn hit(x: int, y: int) -> int {
 }
 
 fn hit_in(id: int) -> int {
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     let mut i = nk
     while i > 0 {
         i = i - 1
@@ -113,11 +113,11 @@ fn hit_in(id: int) -> int {
     return 0
 }
 
-/** *A pointer press at (x, y): a pressable box under it shows its press fill. */
-/** *Returns the box, or 0 when none was pressed. */
+// A pointer press at (x, y): a pressable box under it shows its press fill.
+// Returns the box, or 0 when none was pressed.
 fn press(x: int, y: int) -> int {
     let h = hit(x, y)
-    for i in 0..press_ids.len {
+    for i in 0..press_ids.length {
         if press_ids[i] == h && h != 0 {
             press_rest[i] = nodes.look[h].bg
             nodes.look[h].bg = press_fills[i]
@@ -129,7 +129,7 @@ fn press(x: int, y: int) -> int {
     return 0
 }
 
-/** *The pointer is released: a pressed box goes back to its rest fill. */
+// The pointer is released: a pressed box goes back to its rest fill.
 fn release() {
     if pressed >= 0 {
         nodes.look[press_ids[pressed]].bg = press_rest[pressed]
@@ -139,7 +139,7 @@ fn release() {
     }
 }
 
-/** *Boxes that show a fill while the pointer is over them (not while pressed). */
+// Boxes that show a fill while the pointer is over them (not while pressed).
 let mut hover_ids: []int = []int {}
 let mut hover_fills: []int = []int {}
 let mut hover_rest: []int = []int {}
@@ -147,15 +147,15 @@ let mut hovered: int = -1
 let mut pointer_x: int = 0
 let mut pointer_y: int = 0
 
-/** *Make box `id` show `rgb` while the pointer is over it. */
+// Make box `id` show `rgb` while the pointer is over it.
 fn hover_fill(id: int, rgb: int) {
     push(hover_ids, id)
     push(hover_fills, rgb)
     push(hover_rest, 0)
 }
 
-/** *The pointer is at (x, y): the box under it shows its hover fill, and the box */
-/** *it left goes back to its rest fill. Nothing changes while a press is held. */
+// The pointer is at (x, y): the box under it shows its hover fill, and the box
+// it left goes back to its rest fill. Nothing changes while a press is held.
 fn move(x: int, y: int) -> int {
     pointer_x = x
     pointer_y = y
@@ -164,7 +164,7 @@ fn move(x: int, y: int) -> int {
     }
     let h = hit(x, y)
     let mut next = -1
-    for i in 0..hover_ids.len {
+    for i in 0..hover_ids.length {
         if h != 0 && hover_ids[i] == h {
             next = i
         }
@@ -184,12 +184,12 @@ fn move(x: int, y: int) -> int {
     return h
 }
 
-/** *Boxes whose children scroll. The wheel moves them; the core clips and offsets */
-/** *what they show (`own_paint` 3). */
+// Boxes whose children scroll. The wheel moves them; the core clips and offsets
+// what they show (`own_paint` 3).
 let mut scroll_ids: []int = []int {}
 
-/** *A scroller under `parent`: a column `height` dp tall, with gap, padding and */
-/** *fill as for `box`. Its children past the bottom scroll into view. */
+// A scroller under `parent`: a column `height` dp tall, with gap, padding and
+// fill as for `box`. Its children past the bottom scroll into view.
 fn scroller(parent: int, gap: int, pad: int, fill: int, height: int) -> int {
     let id = arena.alloc_node(11)
     nodes.look[id].own_paint = 3
@@ -207,12 +207,12 @@ fn scroller(parent: int, gap: int, pad: int, fill: int, height: int) -> int {
     return id
 }
 
-/** *A wheel turn of `dy` dp over (x, y): the scroller under the pointer moves by */
-/** *`dy`, clamped to its content. Returns the scroller, or 0 when none is under it. */
+// A wheel turn of `dy` dp over (x, y): the scroller under the pointer moves by
+// `dy`, clamped to its content. Returns the scroller, or 0 when none is under it.
 fn wheel(x: int, y: int, dy: int) -> int {
     let mut p = hit(x, y)
     while p > 0 {
-        for i in 0..scroll_ids.len {
+        for i in 0..scroll_ids.length {
             if scroll_ids[i] == p {
                 let most = arena.scroll_max(p)
                 let mut at = nodes.scrl[p].scroll_y + dy
@@ -232,15 +232,15 @@ fn wheel(x: int, y: int, dy: int) -> int {
     return 0
 }
 
-/** *Add `child` as the last child of `parent`, and mark the tree changed. */
+// Add `child` as the last child of `parent`, and mark the tree changed.
 fn attach(parent: int, child: int) {
     nodes.tree[child].parent = parent
     push(nodes.tree[parent].kids, child)
     arena.mark_tree_at(parent)
 }
 
-/** *Open the window and run the host's event loop. Returns when the window closes. */
-/** *A headless run lays out and paints once. Call after the tree is built. */
+// Open the window and run the host's event loop. Returns when the window closes.
+// A headless run lays out and paints once. Call after the tree is built.
 fn run(title: &string, width: int, height: int) {
     arena.win_w = width
     arena.win_h = height
@@ -252,8 +252,8 @@ fn run(title: &string, width: int, height: int) {
     platform.plat_run()
 }
 
-/** *Host entry, per frame (macOS): size the frame, lay out and paint. */
-/** *Returns 1 while another frame is needed. A tree that is not animated needs none. */
+// Host entry, per frame (macOS): size the frame, lay out and paint.
+// Returns 1 while another frame is needed. A tree that is not animated needs none.
 fn engine_mac_frame(vw: int, vh: int) -> int {
     if vw != arena.win_w || vh != arena.win_h {
         arena.win_w = vw
@@ -263,39 +263,39 @@ fn engine_mac_frame(vw: int, vh: int) -> int {
     return 0
 }
 
-/** *Host entry: lay out and paint the tree into the host's bitmap (the snapshot). */
+// Host entry: lay out and paint the tree into the host's bitmap (the snapshot).
 fn engine_paint() {
     frame()
 }
 
-/** *Accessibility, for a core-only window: each text label is one item, read as */
-/** *generic text (role 0) at its box. The label's text is the item's name. */
+// Accessibility, for a core-only window: each text label is one item, read as
+// generic text (role 0) at its box. The label's text is the item's name.
 let mut a11y_ids: []int = []int {}
 
 fn a11y_walk(id: int) {
     if int(nodes.tree[id].kind) == 3 {
         push(a11y_ids, id)
     }
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     for i in 0..nk {
         a11y_walk(nodes.tree[id].kids[i])
     }
 }
 
-/** *Host entry: the number of accessible items in the last frame's tree. */
+// Host entry: the number of accessible items in the last frame's tree.
 fn engine_a11y_count() -> int {
-    while a11y_ids.len > 0 {
+    while a11y_ids.length > 0 {
         pop(a11y_ids)
     }
     if arena.root_id > 0 {
         a11y_walk(arena.root_id)
     }
-    return a11y_ids.len
+    return a11y_ids.length
 }
 
-/** *Host entry: item `idx`: its box, its role (0, generic text), and its name. */
+// Host entry: item `idx`: its box, its role (0, generic text), and its name.
 fn engine_a11y_item(idx: int, x: &mut int, y: &mut int, w: &mut int, h: &mut int, role_id: &mut int) -> string {
-    if idx < 0 || idx >= a11y_ids.len {
+    if idx < 0 || idx >= a11y_ids.length {
         *x = 0
         *y = 0
         *w = 0
@@ -312,12 +312,12 @@ fn engine_a11y_item(idx: int, x: &mut int, y: &mut int, w: &mut int, h: &mut int
     return "{{nodes.look[i].text}}"
 }
 
-/** *Host entry: a wheel turn over (x, y). */
+// Host entry: a wheel turn over (x, y).
 fn engine_wheel(x: int, y: int, dy: int) -> int {
     return wheel(x, y, dy)
 }
 
-/** *Host entry: a pointer move, a press and its release (the glue calls these). */
+// Host entry: a pointer move, a press and its release (the glue calls these).
 fn engine_move(x: int, y: int) -> int {
     return move(x, y)
 }
@@ -331,14 +331,14 @@ fn engine_release() {
     release()
 }
 
-/** *Host entry (web): lay out and paint one frame. The browser calls it each */
-/** *animation frame. Returns 0: a tree that is not animated needs no more frames. */
+// Host entry (web): lay out and paint one frame. The browser calls it each
+// animation frame. Returns 0: a tree that is not animated needs no more frames.
 fn engine_wasm_paint() -> int {
     frame()
     return 0
 }
 
-/** *Host entry: the window size the frame is laid out in. */
+// Host entry: the window size the frame is laid out in.
 fn engine_window_w() -> int {
     return arena.win_w
 }

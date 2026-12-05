@@ -135,8 +135,7 @@ Call imported items as `foo.bar(...)`.
 | `std:net` | TCP connect / listen / read / write. Used by `http`; not an app-level import. |
 | `std:sys` | `env_set` / `exit`. Language-level seam into `loam_rt`. |
 
-Document items with `/** *text */`. A single-line comment is `//` and a block
-comment is `/* */`. Hover in the editor shows the doc plus the type.
+Document items with `//` lines directly above them. A block comment is `/* */`. Hover in the editor shows the doc plus the type.
 
 ### Zeus
 
@@ -155,8 +154,8 @@ fn main() {
             zeus.Text("Count", style = Style(font = 22))
             zeus.Text("{{n.get()}}", style = Style(font = 28))
             zeus.Box(style = Style(direction = Direction.Row, gap = 8)) {
-                zui.Button("-", on_click = fn() => n.set(n.get() - 1))
-                zui.Button("+", on_click = fn() => n.set(n.get() + 1))
+                zui.Button("-", on_click = fn() -> n.set(n.get() - 1))
+                zui.Button("+", on_click = fn() -> n.set(n.get() + 1))
             }
         }
     })

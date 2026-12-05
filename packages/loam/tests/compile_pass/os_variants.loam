@@ -44,5 +44,5 @@ fn kernel() -> string {
 
 fn main() {
     let f = family
-    fmt.println(family(), f(), c_pid() > 0, kernel().len > 0)
+    fmt.println(family(), f(), c_pid() > 0, kernel().length > 0)
 }

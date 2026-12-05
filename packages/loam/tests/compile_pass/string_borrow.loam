@@ -38,7 +38,7 @@ fn same(a: &string, b: &string) -> bool {
 }
 
 fn first_byte(s: &string) -> int {
-    return if s.len > 0 { s[0] } else { -1 }
+    return if s.length > 0 { s[0] } else { -1 }
 }
 
 fn shout(s: &string) -> string {
@@ -57,7 +57,7 @@ fn unit_of(n: int) -> &string {
 }
 
 fn keep(s: string) -> int {
-    return s.len
+    return s.length
 }
 
 fn main() {
@@ -77,7 +77,7 @@ fn main() {
 
     draft = "draft {{n}}"
     let taken = take(draft)
-    expect(taken == "draft 7" && draft == "" && draft.len == 0, "take")
+    expect(taken == "draft 7" && draft == "" && draft.length == 0, "take")
     let mut note = Note { text: "t{{n}}", tags: []string { "a{{n}}", "b" } }
     let text = take(note.text)
     let tag = take(note.tags[0])
@@ -87,11 +87,11 @@ fn main() {
     async.resolve(words, []string { "one {{n}}" })
     async.resolve(words, []string { "two {{n}}", "three" })
     let got = async.await_value(words)
-    expect(got.len == 2 && got[0] == "two 7", "future of a list")
+    expect(got.length == 2 && got[0] == "two 7", "future of a list")
     let reply = async.future("")
     async.resolve(reply, "reply {{n}}, long enough to leave the first block")
     let other = "other {{n}}, long enough to reuse a block that was freed"
     expect(async.await_value(reply) == "reply 7, long enough to leave the first block", "future of a string")
-    expect(other.len > 0, "other")
+    expect(other.length > 0, "other")
     fmt.println("string_borrow ok")
 }

@@ -11,9 +11,9 @@ fn main() {
     let lines = str.split(sys.read_file(sys.args()[1]), "\n")
     let mut checks = 0
     let mut bad = 0
-    for i in 0..lines.len {
+    for i in 0..lines.length {
         let parts = str.split(lines[i], " ")
-        if parts.len == 20 && parts[0] == "F" {
+        if parts.length == 20 && parts[0] == "F" {
             let v = floattext.of_bits(conv.parse_u64(parts[1]).val)
             for p in 1..18 {
                 checks += 1
@@ -33,7 +33,7 @@ fn main() {
                     fmt.println("shortest", parts[1], "libc", parts[19], "loam", got)
                 }
             }
-        } else if parts.len == 3 && parts[0] == "P" {
+        } else if parts.length == 3 && parts[0] == "P" {
             checks += 1
             let got = floattext.bits_of(floattext.parse(parts[1]))
             let want = conv.parse_u64(parts[2]).val

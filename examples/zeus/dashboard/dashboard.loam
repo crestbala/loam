@@ -29,13 +29,13 @@ fn Header(title: &string, ticks: Signal<int>, open: Signal<bool>) -> Node {
             label = "Ticks",
             look = zeus.Look.Solid,
             size = zeus.Size.Md,
-            on_click = fn() => ticks.set(ticks.get() + 1),
+            on_click = fn() -> ticks.set(ticks.get() + 1),
         )
         zui.Button(
             label = "Dialog",
             look = zeus.Look.Solid,
             size = zeus.Size.Md,
-            on_click = fn() => open.set(true),
+            on_click = fn() -> open.set(true),
         )
     }
 }
@@ -70,13 +70,13 @@ fn Load(load: Signal<int>) -> Node {
             label = "+10",
             look = zeus.Look.Soft,
             size = zeus.Size.Md,
-            on_click = fn() => load.set(clamp(load.get() + 10)),
+            on_click = fn() -> load.set(clamp(load.get() + 10)),
         )
         zui.Button(
             label = "-10",
             look = zeus.Look.Soft,
             size = zeus.Size.Md,
-            on_click = fn() => load.set(clamp(load.get() - 10)),
+            on_click = fn() -> load.set(clamp(load.get() - 10)),
         )
     }
 }
@@ -115,7 +115,7 @@ fn Feed() -> Node {
     }
 }
 
-/** *The chart's hours, built where the chart takes them. */
+// The chart's hours, built where the chart takes them.
 fn hour_labels() -> []string {
     return []string {
         "00",
@@ -145,7 +145,7 @@ fn hour_labels() -> []string {
     }
 }
 
-/** *Requests per hour, last 24 hours. */
+// Requests per hour, last 24 hours.
 fn hour_requests() -> []int {
     return []int {
         18,
@@ -227,13 +227,13 @@ fn Dashboard() -> Node {
                         label = "Cancel",
                         look = zeus.Look.Ghost,
                         size = zeus.Size.Md,
-                        on_click = fn() => open.set(false),
+                        on_click = fn() -> open.set(false),
                     )
                     zui.Button(
                         label = "Discard",
                         look = zeus.Look.Danger,
                         size = zeus.Size.Md,
-                        on_click = fn() => open.set(false),
+                        on_click = fn() -> open.set(false),
                     )
                 }
             }

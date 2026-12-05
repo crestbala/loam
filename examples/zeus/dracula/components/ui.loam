@@ -8,9 +8,9 @@ import "zeus"
 import "zui"
 import "std:result"
 
-/** *Label, value, caption triples as stat cards that wrap across the row. */
+// Label, value, caption triples as stat cards that wrap across the row.
 fn StatGrid(cells: []string) -> Node {
-    let n = cells.len / 3
+    let n = cells.length / 3
     return zui.RowWrap(Space.Sm) {
         let mut i = 0
         while i < n {
@@ -25,27 +25,27 @@ fn StatGrid(cells: []string) -> Node {
     }
 }
 
-/** *`StatGrid` over live cells: a write that keeps the number of cards moves */
-/** *their text in place; only a different count rebuilds the grid. The cells */
-/** *stay in `cells` (one owner). The count is a Copy key, so the arm switch */
-/** *does not copy the list. */
+// `StatGrid` over live cells: a write that keeps the number of cards moves
+// their text in place; only a different count rebuilds the grid. The cells
+// stay in `cells` (one owner). The count is a Copy key, so the arm switch
+// does not copy the list.
 fn StatGridOf(cells: Signal<[]string>) -> Node {
-    let n = zeus.computed(fn() -> int { return cells.get().len / 3 })
+    let n = zeus.computed(fn() -> int { return cells.get().length / 3 })
     return zui.Match(n, fn(_count: int) -> Node {
         return stat_grid_live(cells)
     })
 }
 
-/** *The text of cell `at`; "" while a shorter list waits for its new arm. */
+// The text of cell `at`; "" while a shorter list waits for its new arm.
 fn live_cell(p: Signal<[]string>, at: int) -> string {
-    if at >= p.get().len {
+    if at >= p.get().length {
         return ""
     }
     return "{{p.get()[at]}}"
 }
 
 fn stat_grid_live(p: Signal<[]string>) -> Node {
-    let n = p.peek().len / 3
+    let n = p.peek().length / 3
     return zui.RowWrap(Space.Sm) {
         let mut i = 0
         while i < n {
@@ -63,7 +63,7 @@ fn stat_grid_live(p: Signal<[]string>) -> Node {
     }
 }
 
-/** *What a dead RPC looks like on a page, with the way out. */
+// What a dead RPC looks like on a page, with the way out.
 fn ServerDown(retry: fn()) -> Node {
     // The block may run again, so it reads the handler by its Copy id.
     let retry_id = zeus.share_handler(result.some(retry))
@@ -76,7 +76,7 @@ fn ServerDown(retry: fn()) -> Node {
     }
 }
 
-/** *Header for a table whose rows carry an action at the right end. */
+// Header for a table whose rows carry an action at the right end.
 fn HeadWithAction(spec: []TableCol) -> Node {
     return zui.Row(Space.Sm) {
         let head = zui.Column(0) {
@@ -87,14 +87,14 @@ fn HeadWithAction(spec: []TableCol) -> Node {
     }
 }
 
-/** *A row that opens `href` on click, with `action` at the right end, kept */
-/** *out of the row so the click on it does not navigate. `cells` is moved */
-/** *into a signal before the row closure; the cells are read when they paint. */
+// A row that opens `href` on click, with `action` at the right end, kept
+// out of the row so the click on it does not navigate. `cells` is moved
+// into a signal before the row closure; the cells are read when they paint.
 fn LinkRowWithAction(cells: []string, spec: []TableCol, href: string, action: fn()) -> Node {
     let items = zeus.signal(cells)
     let mut ws = []int {}
     let mut als = []int {}
-    for i in 0..spec.len {
+    for i in 0..spec.length {
         push(ws, spec[i].width)
         push(als, spec[i].align)
     }
@@ -104,7 +104,7 @@ fn LinkRowWithAction(cells: []string, spec: []TableCol, href: string, action: fn
     return zui.Row(Space.Sm) {
         let body = zui.Column(0) {
             zui.TableRowFrom(fn(i: int) -> string {
-                if i < 0 || i >= items.get().len {
+                if i < 0 || i >= items.get().length {
                     return ""
                 }
                 return "{{items.get()[i]}}"
@@ -117,13 +117,13 @@ fn LinkRowWithAction(cells: []string, spec: []TableCol, href: string, action: fn
     }
 }
 
-/** *`LinkRowWithAction` for a list that stays inside some other signal. */
-/** *`cell(i)` reads column `i` in place when the cell paints. `href` is read */
-/** *on click. Nothing is copied out of the owner. */
+// `LinkRowWithAction` for a list that stays inside some other signal.
+// `cell(i)` reads column `i` in place when the cell paints. `href` is read
+// on click. Nothing is copied out of the owner.
 fn LinkRowRead(cell: fn(int) -> string, spec: &[]TableCol, href: fn() -> string, action: fn()) -> Node {
     let mut ws = []int {}
     let mut als = []int {}
-    for i in 0..spec.len {
+    for i in 0..spec.length {
         push(ws, spec[i].width)
         push(als, spec[i].align)
     }

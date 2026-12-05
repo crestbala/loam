@@ -8,7 +8,7 @@ import "../mod/global_consts.loam" as consts
 let start: int = consts.START
 let doubled = consts.START * 2
 let label = consts.LABEL
-let n = consts.table.len
+let n = consts.table.length
 
 fn main() {
     fmt.println(start)

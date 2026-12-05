@@ -30,7 +30,7 @@ fn draw_sum() -> int {
         s = (s * 31 + zeus.draw_font(i)) % 1000003
         s = (s * 31 + zeus.draw_value(i)) % 1000003
         let t = zeus.draw_text(i)
-        s = (s * 31 + t.len) % 1000003
+        s = (s * 31 + t.length) % 1000003
     }
     return s
 }

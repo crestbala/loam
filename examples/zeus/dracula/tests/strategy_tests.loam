@@ -29,7 +29,7 @@ fn ramp(n: int, start: i64, step: i64) -> NavSeries {
 fn count_side(o: &Orders, side: int) -> int {
     let mut n = 0
     let mut i = 0
-    while i < o.sides.len {
+    while i < o.sides.length {
         if o.sides[i] == side {
             n = n + 1
         }
@@ -56,10 +56,10 @@ fn sma_buys_above_the_average_and_sells_below_it() {
     let o = strategy.sma_orders(s, 3, 0, 0)
     test.assert(count_side(o, 1) >= 1)
     test.assert(count_side(o, -1) >= 1)
-    test.assert(o.dates[0] < o.dates[o.dates.len - 1])
+    test.assert(o.dates[0] < o.dates[o.dates.length - 1])
     let r = backtest.run(s, o, costs.equity(), i64(1000000))
     let mut k = 0
-    while k < r.ledger.fill_dates.len {
+    while k < r.ledger.fill_dates.length {
         test.assert(r.ledger.fill_dates[k] > r.ledger.signal_dates[k])
         k = k + 1
     }
@@ -87,7 +87,7 @@ fn sma_will_not_exit_until_the_lot_is_past_the_load() {
     test.assert_eq_int(count_side(o, 1), 1)
     test.assert_eq_int(count_side(o, -1), 1)
     let ran = backtest.run(s, o, costs.equity(), i64(1000000))
-    test.assert_eq_int(ran.ledger.sides.len, 2)
+    test.assert_eq_int(ran.ledger.sides.length, 2)
     let held = date.days_between(ran.ledger.fill_dates[0], o.dates[1])
     test.assert(held > 365)
     test.assert(ran.ledger.load[1] == i64(0))
@@ -103,7 +103,7 @@ fn sma_will_not_exit_until_the_lot_is_past_the_load() {
 fn a_200_day_average_has_no_order_during_warmup() {
     let s = ramp(20, i64(1000), i64(10))
     let o = strategy.sma_200(s, 0)
-    test.assert_eq_int(o.dates.len, 0)
+    test.assert_eq_int(o.dates.length, 0)
 }
 
 #[test]
@@ -126,17 +126,17 @@ fn orders_up_to_t_do_not_depend_on_later_bars() {
     let b = strategy.sma_orders(cut, 3, 0, 0)
     let mut i2 = 0
     let mut seen = 0
-    while i2 < a.dates.len {
-        if a.dates[i2] <= cut.dates[cut.dates.len - 1] {
-            test.assert(seen < b.dates.len)
+    while i2 < a.dates.length {
+        if a.dates[i2] <= cut.dates[cut.dates.length - 1] {
+            test.assert(seen < b.dates.length)
             test.assert_eq_int(a.dates[i2], b.dates[seen])
             test.assert_eq_int(a.sides[i2], b.sides[seen])
             seen = seen + 1
         }
         i2 = i2 + 1
     }
-    test.assert_eq_int(seen, b.dates.len)
-    test.assert(a.dates.len > b.dates.len)
+    test.assert_eq_int(seen, b.dates.length)
+    test.assert(a.dates.length > b.dates.length)
 }
 
 #[test]
@@ -153,13 +153,13 @@ fn monthly_sip_buys_once_per_month_with_that_cash() {
     push(navs, i64(10000))
     let s = series.build("1001", dates, navs)
     let plan = strategy.monthly_sip(s, i64(100000))
-    test.assert_eq_int(plan.orders.dates.len, 2)
+    test.assert_eq_int(plan.orders.dates.length, 2)
     test.assert_eq_int(plan.orders.dates[0], 20260105)
     test.assert_eq_int(plan.orders.dates[1], 20260202)
     test.assert(plan.orders.amounts[0] == i64(100000))
-    test.assert_eq_int(plan.flows.dates.len, 2)
+    test.assert_eq_int(plan.flows.dates.length, 2)
     let r = backtest.run_flows(s, plan.orders, plan.flows, costs.equity(), i64(0))
-    test.assert_eq_int(r.ledger.sides.len, 2)
+    test.assert_eq_int(r.ledger.sides.length, 2)
     test.assert_eq_int(r.ledger.sides[0], 1)
     test.assert_eq_int(r.ledger.sides[1], 1)
     test.assert(r.ledger.fill_dates[0] > r.ledger.signal_dates[0])
@@ -184,8 +184,8 @@ fn buy_and_hold_beats_a_sip_when_the_rise_is_early() {
     let c = strategy.compare(s, strategy.buy_hold(s), costs.equity(), i64(1000000))
     test.assert(c.rule.end_equity == c.buy_hold.end_equity)
     test.assert(c.buy_hold.end_equity > c.sip.end_equity)
-    test.assert(c.buy_hold.ledger.sides.len >= 1)
-    test.assert(c.sip.ledger.sides.len >= 2)
+    test.assert(c.buy_hold.ledger.sides.length >= 1)
+    test.assert(c.sip.ledger.sides.length >= 2)
 }
 
 fn panel_two() -> Panel {
@@ -235,14 +235,14 @@ fn momentum_holds_the_name_that_led_and_switches_when_it_stops() {
     let p = panel_two()
     let ran = strategy.momentum_book(p, 1, 1, 1, costs.equity(), i64(1000000))
     let o = &ran.orders
-    test.assert(o.dates.len >= 1)
+    test.assert(o.dates.length >= 1)
     test.assert_eq_int(o.dates[0], 20250201)
     test.assert_eq_int(o.scheme[0], 1)
     test.assert_eq_int(o.sides[0], 1)
     let mut sold_b = false
     let mut bought_a = false
     let mut i = 0
-    while i < o.dates.len {
+    while i < o.dates.length {
         test.assert(o.dates[i] != 20250101)
         if o.dates[i] == 20250401 && o.scheme[i] == 1 && o.sides[i] < 0 {
             sold_b = true
@@ -255,7 +255,7 @@ fn momentum_holds_the_name_that_led_and_switches_when_it_stops() {
     test.assert(sold_b)
     test.assert(bought_a)
     let mut f = 0
-    while f < ran.report.ledger.fill_dates.len {
+    while f < ran.report.ledger.fill_dates.length {
         test.assert(ran.report.ledger.fill_dates[f] > ran.report.ledger.signal_dates[f])
         f = f + 1
     }
@@ -267,9 +267,9 @@ fn momentum_orders_up_to_t_ignore_the_bars_after_t() {
     let cut = strategy.momentum_book(panel_until(20250301), 1, 1, 1, costs.equity(), i64(1000000))
     let mut seen = 0
     let mut i = 0
-    while i < full.orders.dates.len {
+    while i < full.orders.dates.length {
         if full.orders.dates[i] <= 20250301 {
-            test.assert(seen < cut.orders.dates.len)
+            test.assert(seen < cut.orders.dates.length)
             test.assert_eq_int(full.orders.dates[i], cut.orders.dates[seen])
             test.assert_eq_int(full.orders.sides[i], cut.orders.sides[seen])
             test.assert_eq_int(full.orders.scheme[i], cut.orders.scheme[seen])
@@ -278,8 +278,8 @@ fn momentum_orders_up_to_t_ignore_the_bars_after_t() {
         }
         i = i + 1
     }
-    test.assert_eq_int(seen, cut.orders.dates.len)
-    test.assert(full.orders.dates.len > cut.orders.dates.len)
+    test.assert_eq_int(seen, cut.orders.dates.length)
+    test.assert(full.orders.dates.length > cut.orders.dates.length)
 }
 
 #[test]
@@ -288,8 +288,8 @@ fn a_book_report_carries_both_benchmarks() {
     let ran = strategy.momentum_book(p, 1, 1, 1, costs.equity(), i64(1000000))
     let c = strategy.compare_book(p, ran.orders, costs.equity(), i64(1000000))
     test.assert(c.rule.end_equity == ran.report.end_equity)
-    test.assert(c.buy_hold.ledger.sides.len >= 2)
-    test.assert(c.sip.ledger.sides.len >= 2)
+    test.assert(c.buy_hold.ledger.sides.length >= 2)
+    test.assert(c.sip.ledger.sides.length >= 2)
     test.assert(c.buy_hold.end_equity > i64(0))
     test.assert(c.sip.end_equity > i64(0))
 }
@@ -306,9 +306,9 @@ fn one_ack_and_each_ack_place_the_same_orders() {
     let p = panel_two()
     let one = strategy.momentum_book(p, 1, 1, 1, costs.equity(), i64(1000000))
     let each = strategy.momentum_book_each(p, 1, 1, ack_pair(1, 1), costs.equity(), i64(1000000))
-    test.assert_eq_int(one.orders.dates.len, each.orders.dates.len)
+    test.assert_eq_int(one.orders.dates.length, each.orders.dates.length)
     let mut i = 0
-    while i < one.orders.dates.len && i < each.orders.dates.len {
+    while i < one.orders.dates.length && i < each.orders.dates.length {
         test.assert_eq_int(one.orders.dates[i], each.orders.dates[i])
         test.assert_eq_int(one.orders.scheme[i], each.orders.scheme[i])
         test.assert_eq_int(one.orders.sides[i], each.orders.sides[i])
@@ -320,9 +320,9 @@ fn one_ack_and_each_ack_place_the_same_orders() {
 fn an_unacknowledged_name_is_left_out_of_the_rank() {
     let p = panel_two()
     let ran = strategy.momentum_book_each(p, 1, 1, ack_pair(0, 1), costs.equity(), i64(1000000))
-    test.assert(ran.orders.dates.len >= 1)
+    test.assert(ran.orders.dates.length >= 1)
     let mut i = 0
-    while i < ran.orders.scheme.len {
+    while i < ran.orders.scheme.length {
         test.assert_eq_int(ran.orders.scheme[i], 1)
         i = i + 1
     }
@@ -334,7 +334,7 @@ fn a_fill_names_its_scheme() {
     let ran = strategy.momentum_book(p, 1, 1, 1, costs.equity(), i64(1000000))
     let cells = present.ledger_cells(ran.report.ledger, p.codes)
     let cols = present.ledger_cols()
-    test.assert(cells.len >= cols)
-    test.assert_eq_int(cells.len - (cells.len / cols) * cols, 0)
+    test.assert(cells.length >= cols)
+    test.assert_eq_int(cells.length - (cells.length / cols) * cols, 0)
     test.assert_eq_str(cells[3], "B")
 }

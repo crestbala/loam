@@ -13,10 +13,10 @@ import "kit.loam" as kit
 
 let wave_ref = zeus.ref()
 
-/** *The longest form has nine sections; the strip keeps a slot for each. */
+// The longest form has nine sections; the strip keeps a slot for each.
 const MAX_SECTIONS: int = 9
 
-/** *Columns in the pitch path strip. */
+// Columns in the pitch path strip.
 const PATH_COLS: int = 60
 
 fn PlayerBar() -> Node {
@@ -42,7 +42,7 @@ fn PlayerBar() -> Node {
                 zeus.Text(
                     fn() -> string {
                         let l = store.take_line.get()
-                        if l.len == 0 {
+                        if l.length == 0 {
                             return "No piece yet"
                         }
                         return "{{l}}"
@@ -94,8 +94,8 @@ fn PlayButton() -> Node {
     }
 }
 
-/** *Bars of the take's level over a strip of its sections. Press or drag to */
-/** *move the playhead. */
+// Bars of the take's level over a strip of its sections. Press or drag to
+// move the playhead.
 fn Waveform() -> Node {
     zeus.on_mount(fn() {
         zeus.on_drag(wave_ref, fn() { seek_to(zeus.current_mouse().x) })
@@ -140,14 +140,14 @@ fn Bar(k: int) -> Node {
 
 fn bar_height(k: int) -> int {
     let ps = store.peaks.get()
-    if k < 0 || k >= ps.len {
+    if k < 0 || k >= ps.length {
         return 3
     }
     return 3 + ps[k] * 40 / 100
 }
 
 fn bar_color(k: int) -> string {
-    if store.peaks.get().len == 0 {
+    if store.peaks.get().length == 0 {
         return theme.TILE_HI
     }
     if k * 1000 / store.WAVE_BARS < store.position_permille() {
@@ -156,7 +156,7 @@ fn bar_color(k: int) -> string {
     return theme.WAVE_IDLE
 }
 
-/** *One section on the strip, as wide as its share of the piece. */
+// One section on the strip, as wide as its share of the piece.
 fn SectionMark(k: int) -> Node {
     return zeus.Box(
         visible = mark_share(k) > 0,
@@ -173,18 +173,18 @@ fn SectionMark(k: int) -> Node {
 fn mark_kind(k: int) -> int {
     let s = store.sections.get()
     let at = k * 3
-    return if at < s.len { s[at] } else { 0 }
+    return if at < s.length { s[at] } else { 0 }
 }
 
 fn mark_share(k: int) -> int {
     let s = store.sections.get()
     let at = k * 3 + 2
-    return if at < s.len { s[at] } else { 0 }
+    return if at < s.length { s[at] } else { 0 }
 }
 
-/** *How full the phrases are across the take: one column per slice, as */
-/** *tall as the energy of the phrase heard there. Before the first take it */
-/** *shows the arc the chain will aim for, faint. */
+// How full the phrases are across the take: one column per slice, as
+// tall as the energy of the phrase heard there. Before the first take it
+// shows the arc the chain will aim for, faint.
 fn EnergyArc() -> Node {
     return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 10)) {
         zeus.Box(style = Style(
@@ -216,7 +216,7 @@ fn PathCol(k: int) -> Node {
         grow = 1,
         height = px(2 + path_value(k) * 16 / 1000),
         radius = 1,
-        background = if store.path_heard.get().len > 0 && path_value(k) >= 0 {
+        background = if store.path_heard.get().length > 0 && path_value(k) >= 0 {
             theme.path_color(path_value(k))
         } else {
             theme.TILE_HI
@@ -224,11 +224,11 @@ fn PathCol(k: int) -> Node {
     ))
 }
 
-/** *Energy 0..1000 at column `k`: what was heard, or a typical arc. */
+// Energy 0..1000 at column `k`: what was heard, or a typical arc.
 fn path_value(k: int) -> int {
     let heard = store.path_heard.get()
-    if heard.len > 0 {
-        let h = heard[k * heard.len / PATH_COLS]
+    if heard.length > 0 {
+        let h = heard[k * heard.length / PATH_COLS]
         return if h < 0 { 0 } else { h }
     }
     let plan = arrange.sketch(PATH_COLS)
@@ -250,8 +250,8 @@ fn seek_to(x: int) {
     store.seek(p)
 }
 
-/** *Progress while working; otherwise the last error, a notice, or where the */
-/** *piece was saved. */
+// Progress while working; otherwise the last error, a notice, or where the
+// piece was saved.
 fn StatusLine() -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
@@ -277,13 +277,13 @@ fn StatusLine() -> Node {
         ) {
             zeus.Text(
                 fn() -> string {
-                    if store.error.get().len > 0 {
+                    if store.error.get().length > 0 {
                         return "{{store.error.get()}}"
                     }
-                    if store.notice.get().len > 0 {
+                    if store.notice.get().length > 0 {
                         return "{{store.notice.get()}}"
                     }
-                    if store.saved.get().len > 0 {
+                    if store.saved.get().length > 0 {
                         return "Saved to {{files.short(store.saved.get())}}"
                     }
                     if store.has_take() {
@@ -292,9 +292,9 @@ fn StatusLine() -> Node {
                     return "Add recordings, pick a style, and Generate."
                 },
                 style = Style(font = 12, ellipsis = true, grow = 1, color = if store.error.get(
-                ).len > 0 {
+                ).length > 0 {
                     theme.WARN
-                } else if store.saved.get().len > 0 {
+                } else if store.saved.get().length > 0 {
                     theme.OK
                 } else {
                     theme.FAINT
@@ -304,8 +304,8 @@ fn StatusLine() -> Node {
     }
 }
 
-/** *`zui.Button` reads `enabled` when it builds, so each action is two */
-/** *buttons, an enabled and a disabled one, and only one is shown. */
+// `zui.Button` reads `enabled` when it builds, so each action is two
+// buttons, an enabled and a disabled one, and only one is shown.
 fn Gate(on: Signal<bool>, live: fn(), dead: fn()) -> Node {
     return zeus.Box(style = Style(direction = Direction.Row, grow = 1)) {
         zeus.Box(visible = on.get(), style = Style(direction = Direction.Row, grow = 1)) {

@@ -51,7 +51,7 @@ struct SyncLog {
 
 fn add_str(b: &mut []int, s: &string) {
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         push(b, s[i])
         i = i + 1
     }
@@ -81,7 +81,7 @@ fn i64_str(n: i64) -> string {
     if neg {
         push(b, 45)
     }
-    let mut i = digits.len - 1
+    let mut i = digits.length - 1
     while i >= 0 {
         push(b, digits[i])
         i = i - 1
@@ -90,12 +90,12 @@ fn i64_str(n: i64) -> string {
 }
 
 fn parse_int(s: &string) -> int {
-    if s.len == 0 {
+    if s.length == 0 {
         return 0
     }
     let mut n = 0
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c < 48 || c > 57 {
             return 0
@@ -109,10 +109,10 @@ fn parse_int(s: &string) -> int {
 fn parse_i64(s: &string) -> i64 {
     let mut n: i64 = 0
     let mut i = 0
-    if s.len == 0 {
+    if s.length == 0 {
         return i64(-1)
     }
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c < 48 || c > 57 {
             return i64(-1)
@@ -138,11 +138,11 @@ fn write_atomic(path: &string, body: &string) -> int {
     return 0
 }
 
-/** *`~/Library/Application Support/dracula/nav`, or under `LOAM_KV_DIR`. */
-/** *Empty when there is no home directory. */
+// `~/Library/Application Support/dracula/nav`, or under `LOAM_KV_DIR`.
+// Empty when there is no home directory.
 fn nav_root() -> string {
     let d = kv.data_dir("dracula")
-    if d.len == 0 {
+    if d.length == 0 {
         return ""
     }
     sys.mkdir(d)
@@ -182,9 +182,9 @@ fn series(root: &string, code: &string) -> Series {
     let mut out = empty_series()
     let lines = csvx.split_lines(text)
     let mut i = 0
-    while i < lines.len {
+    while i < lines.length {
         let cols = csvx.split_fields(lines[i])
-        if cols.len >= 3 {
+        if cols.length >= 3 {
             let ymd = parse_int(cols[0])
             let nav = parse_i64(cols[1])
             let sid = parse_int(cols[2])
@@ -201,7 +201,7 @@ fn series(root: &string, code: &string) -> Series {
 
 fn write_series(root: &string, code: &string, ser: &Series) -> int {
     let path = "{{root}}/nav/{{code}}.csv"
-    if ser.dates.len == 0 {
+    if ser.dates.length == 0 {
         if sys.exists(path) != 0 {
             sys.remove_path(path)
         }
@@ -209,7 +209,7 @@ fn write_series(root: &string, code: &string, ser: &Series) -> int {
     }
     let mut b = []int {}
     let mut i = 0
-    while i < ser.dates.len {
+    while i < ser.dates.length {
         add_int(b, ser.dates[i])
         add_str(b, ";")
         add_str(b, i64_str(ser.navs[i]))
@@ -226,9 +226,9 @@ fn read_catalog(root: &string) -> Catalog {
     let mut cat = empty_catalog()
     let lines = csvx.split_lines(text)
     let mut i = 0
-    while i < lines.len {
+    while i < lines.length {
         let cols = csvx.split_fields(lines[i])
-        if cols.len >= 8 && cols[0].len > 0 {
+        if cols.length >= 8 && cols[0].length > 0 {
             push(cat.codes, "{{cols[0]}}")
             push(cat.names, "{{cols[1]}}")
             push(cat.isin_g, "{{cols[2]}}")
@@ -246,7 +246,7 @@ fn read_catalog(root: &string) -> Catalog {
 fn write_catalog(root: &string, cat: &Catalog) -> int {
     let mut b = []int {}
     let mut i = 0
-    while i < cat.codes.len {
+    while i < cat.codes.length {
         add_str(b, cat.codes[i])
         add_str(b, ";")
         add_str(b, cat.names[i])
@@ -268,7 +268,7 @@ fn write_catalog(root: &string, cat: &Catalog) -> int {
     return write_atomic("{{root}}/schemes.txt", finish(b))
 }
 
-/** *Copy the current catalog aside so the latest sync can be undone. */
+// Copy the current catalog aside so the latest sync can be undone.
 fn snapshot(root: &string) -> int {
     let cur = sys.read_file("{{root}}/schemes.txt")
     return write_atomic("{{root}}/schemes.bak", cur)
@@ -293,9 +293,9 @@ fn read_syncs(root: &string) -> SyncLog {
     }
     let lines = csvx.split_lines(text)
     let mut i = 0
-    while i < lines.len {
+    while i < lines.length {
         let cols = csvx.split_fields(lines[i])
-        if cols.len >= 8 {
+        if cols.length >= 8 {
             push(log.ids, parse_int(cols[0]))
             push(log.stamps, "{{cols[1]}}")
             push(log.urls, "{{cols[2]}}")
@@ -313,7 +313,7 @@ fn read_syncs(root: &string) -> SyncLog {
 fn write_syncs(root: &string, log: &SyncLog) -> int {
     let mut b = []int {}
     let mut i = 0
-    while i < log.ids.len {
+    while i < log.ids.length {
         add_int(b, log.ids[i])
         add_str(b, ";")
         add_str(b, log.stamps[i])
@@ -339,7 +339,7 @@ fn next_id(root: &string) -> int {
     let log = read_syncs(root)
     let mut m = 0
     let mut i = 0
-    while i < log.ids.len {
+    while i < log.ids.length {
         if log.ids[i] > m {
             m = log.ids[i]
         }
@@ -348,9 +348,9 @@ fn next_id(root: &string) -> int {
     return m + 1
 }
 
-/** *Index of the latest sync that has not been rolled back, or `-1`. */
+// Index of the latest sync that has not been rolled back, or `-1`.
 fn latest_open(log: &SyncLog) -> int {
-    let mut i = log.ids.len - 1
+    let mut i = log.ids.length - 1
     while i >= 0 {
         if log.rolled[i] == 0 {
             return i
@@ -386,7 +386,7 @@ fn append_note(path: &string, id: int, line: int, code: &string, ymd: int, reaso
     let prev = sys.read_file(path)
     let mut b = []int {}
     add_str(b, prev)
-    if prev.len > 0 && prev[prev.len - 1] != 10 {
+    if prev.length > 0 && prev[prev.length - 1] != 10 {
         add_str(b, "\n")
     }
     add_int(b, id)
@@ -410,15 +410,15 @@ fn add_warning(root: &string, id: int, line: int, code: &string, ymd: int, reaso
     return append_note("{{root}}/warnings.txt", id, line, code, ymd, reason)
 }
 
-/** *Lines `line;code;date;reason` for one sync, from `rejects.txt` or `warnings.txt`. */
+// Lines `line;code;date;reason` for one sync, from `rejects.txt` or `warnings.txt`.
 fn notes(path: &string, id: int) -> []string {
     let text = sys.read_file(path)
     let mut out = []string {}
     let lines = csvx.split_lines(text)
     let mut i = 0
-    while i < lines.len {
+    while i < lines.length {
         let cols = csvx.split_fields(lines[i])
-        if cols.len >= 5 && parse_int(cols[0]) == id {
+        if cols.length >= 5 && parse_int(cols[0]) == id {
             push(out, "{{cols[1]}};{{cols[2]}};{{cols[3]}};{{cols[4]}}")
         }
         i = i + 1
@@ -436,7 +436,7 @@ fn warnings_for(root: &string, id: int) -> []string {
 
 fn find_code(cat: &Catalog, code: &string) -> int {
     let mut i = 0
-    while i < cat.codes.len {
+    while i < cat.codes.length {
         if cat.codes[i] == code {
             return i
         }
@@ -445,7 +445,7 @@ fn find_code(cat: &Catalog, code: &string) -> int {
     return -1
 }
 
-/** *Acknowledge the open gap on `code`. Returns 1 when there was one. */
+// Acknowledge the open gap on `code`. Returns 1 when there was one.
 fn ack_gap(root: &string, code: &string) -> int {
     let mut cat = read_catalog(root)
     let at = find_code(cat, code)
@@ -462,7 +462,7 @@ fn ack_gap(root: &string, code: &string) -> int {
 fn dormant_count(cat: &Catalog) -> int {
     let mut n = 0
     let mut i = 0
-    while i < cat.dormant.len {
+    while i < cat.dormant.length {
         if cat.dormant[i] != 0 {
             n = n + 1
         }
@@ -474,7 +474,7 @@ fn dormant_count(cat: &Catalog) -> int {
 fn open_gaps(cat: &Catalog) -> int {
     let mut n = 0
     let mut i = 0
-    while i < cat.gap_from.len {
+    while i < cat.gap_from.length {
         if cat.gap_from[i] != 0 && cat.gap_ack[i] == 0 {
             n = n + 1
         }
@@ -483,15 +483,15 @@ fn open_gaps(cat: &Catalog) -> int {
     return n
 }
 
-/** *Drop NAV rows from sync `id` in every scheme file. An emptied file is removed. */
+// Drop NAV rows from sync `id` in every scheme file. An emptied file is removed.
 fn strip_sync(root: &string, id: int) -> int {
     let dir = "{{root}}/nav"
     let names = sys.list_dir(dir)
     let mut i = 0
-    while i < names.len {
+    while i < names.length {
         let name = &names[i]
-        if name.len > 4 {
-            let tail = name.len - 4
+        if name.length > 4 {
+            let tail = name.length - 4
             let mut csv = true
             if name[tail] != 46 ||
                 name[tail + 1] != 99 ||
@@ -510,7 +510,7 @@ fn strip_sync(root: &string, id: int) -> int {
                 let ser = series(root, code_s)
                 let mut kept = empty_series()
                 let mut j = 0
-                while j < ser.dates.len {
+                while j < ser.dates.length {
                     if ser.syncs[j] != id {
                         push(kept.dates, ser.dates[j])
                         push(kept.navs, ser.navs[j])
@@ -528,7 +528,7 @@ fn strip_sync(root: &string, id: int) -> int {
     return 0
 }
 
-/** *Undo the latest sync that is still applied. Returns 1 on success. */
+// Undo the latest sync that is still applied. Returns 1 on success.
 fn rollback(root: &string) -> int {
     let mut log = read_syncs(root)
     let at = latest_open(log)

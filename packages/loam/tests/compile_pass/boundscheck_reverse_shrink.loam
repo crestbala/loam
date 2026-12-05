@@ -4,8 +4,8 @@ import "std:fmt"
 fn main() {
     let mut xs = []int { 1, 2, 3, 4 }
     let mut total = 0
-    for i in 0..xs.len {
-        total += xs[xs.len - 1 - i]
+    for i in 0..xs.length {
+        total += xs[xs.length - 1 - i]
         pop(xs)
         pop(xs)
     }

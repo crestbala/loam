@@ -29,7 +29,7 @@ fn main() {
     }
     let text = str.repeat("abcdefghijklmnopqrstuvwxyz", 3)
     let lens = []int { 0, 1, 3, 4, 7, 8, 15, 63 }
-    for i in 0..lens.len {
+    for i in 0..lens.length {
         fmt.println(lens[i], map.half_sip(str.slice(text, 0, lens[i]), u32(50462976), u32(117835012)))
     }
     fmt.println(words_found(2000))
@@ -43,5 +43,5 @@ fn main() {
     let self = []string { sys.arg(0), "key" }
     let first = sys.run_output(&self).unwrap_or("first")
     let second = sys.run_output(&self).unwrap_or("second")
-    fmt.println(same, first.len > 0 && first != second)
+    fmt.println(same, first.length > 0 && first != second)
 }

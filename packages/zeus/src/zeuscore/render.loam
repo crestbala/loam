@@ -35,9 +35,9 @@ fn paint_hover_wash(id: int) {
     }
 }
 
-/** *Skeleton shimmer: a highlight band (fill → plate → fill, two gradient */
-/** *halves) 40% of the box wide, sweeping left to right on the frame clock, */
-/** *clipped to the rounded box. Directional, unlike the old alpha sawtooth. */
+// Skeleton shimmer: a highlight band (fill → plate → fill, two gradient
+// halves) 40% of the box wide, sweeping left to right on the frame clock,
+// clipped to the rounded box. Directional, unlike the old alpha sawtooth.
 fn paint_shimmer(id: int, x: int, y: int, w: int, h: int, r: int, a: int) {
     if w <= 0 {
         return
@@ -59,11 +59,11 @@ fn paint_shimmer(id: int, x: int, y: int, w: int, h: int, r: int, a: int) {
     ops.restore()
 }
 
-/** *A shadow's alpha under a surface at alpha `a`. It goes faster than the */
-/** *surface: hosts leave the middle of a cached shadow undrawn, because an */
-/** *opaque surface covers it, and a shadow as strong as a half-faded surface */
-/** *shows that hole as a hard-edged frame. In 16 steps, because a host keeps a */
-/** *template per alpha and a fade must not build one a frame. */
+// A shadow's alpha under a surface at alpha `a`. It goes faster than the
+// surface: hosts leave the middle of a cached shadow undrawn, because an
+// opaque surface covers it, and a shadow as strong as a half-faded surface
+// shows that hole as a hard-edged frame. In 16 steps, because a host keeps a
+// template per alpha and a fade must not build one a frame.
 fn shadow_fade(alpha: int, a: int) -> int {
     if a >= 255 {
         return alpha
@@ -171,8 +171,8 @@ fn paint_fill_box(id: int, wash: int) {
     }
 }
 
-/** *The selection indicator, under the children: a pill the size of the selected */
-/** *child, or a line along its foot. Before its first sync it sits on the child. */
+// The selection indicator, under the children: a pill the size of the selected
+// child, or a line along its foot. Before its first sync it sits on the child.
 fn paint_indicator(id: int) {
     let sel = arena.sig_val(nodes.anim[id].ind_sig)
     let t = arena.ind_target(id, sel)
@@ -193,7 +193,7 @@ fn paint_indicator(id: int) {
     }
 }
 
-/** *Side borders: per-side widths drawn inside the box (no layout space). */
+// Side borders: per-side widths drawn inside the box (no layout space).
 fn paint_side_borders(id: int, x: int, y: int, w: int, h: int, a: int) {
     if nodes.look[id].border_c < 0 {
         return
@@ -220,8 +220,8 @@ fn paint_side_borders(id: int, x: int, y: int, w: int, h: int, a: int) {
     }
 }
 
-/** *`Border.between`: a rule centred in the gap between consecutive flow */
-/** *children, across the content box. Painted over the children. */
+// `Border.between`: a rule centred in the gap between consecutive flow
+// children, across the content box. Painted over the children.
 fn paint_between(id: int) {
     let bw = int(nodes.look[id].bd_between)
     if bw <= 0 || nodes.look[id].border_c < 0 {
@@ -235,7 +235,7 @@ fn paint_between(id: int) {
     let iw = arena.inner_w(id)
     let ih = arena.inner_h(id)
     let mut prev = 0
-    let nk = nodes.tree[id].kids.len
+    let nk = nodes.tree[id].kids.length
     for i in 0..nk {
         let k = nodes.tree[id].kids[i]
         if arena.skip_flow(k) != 0 {
@@ -254,7 +254,7 @@ fn paint_between(id: int) {
     }
 }
 
-/** *`textAlign` shift for a single line `tw` wide in content width `inner`. */
+// `textAlign` shift for a single line `tw` wide in content width `inner`.
 fn align_dx(id: int, inner: int, tw: int) -> int {
     let al = int(nodes.look[id].t_align)
     if al == 0 || inner <= tw {
@@ -388,7 +388,7 @@ fn paint_scrollbar(id: int) {
     }
 }
 
-/** *`a` moved `pct` percent of the way to `b`, per channel. */
+// `a` moved `pct` percent of the way to `b`, per channel.
 fn mix_rgb(a: int, b: int, pct: int) -> int {
     let mut out = 0
     let mut shift = 1
@@ -401,8 +401,8 @@ fn mix_rgb(a: int, b: int, pct: int) -> int {
     return out
 }
 
-/** *A text node: its box, its indicator, then its text. Core text, painted without an */
-/** *element-layer painter (`own_paint` 2). */
+// A text node: its box, its indicator, then its text. Core text, painted without an
+// element-layer painter (`own_paint` 2).
 fn paint_text_node(id: int) {
     paint_fill_box(id, 1)
     if int(nodes.anim[id].ind_kind) != 0 {

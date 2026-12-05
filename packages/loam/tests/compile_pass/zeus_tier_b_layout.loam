@@ -63,7 +63,7 @@ fn main() {
                 return
             }
             let mut next = []TreeItem {}
-            for j in 0..rows.peek().len {
+            for j in 0..rows.peek().length {
                 push(next, TreeItem(label = "{{rows.peek()[j].label}}", parent = rows.peek()[j].parent, folder = rows.peek()[j].folder))
             }
             push(next, TreeItem(label = "util.loam", parent = 2))
@@ -132,7 +132,7 @@ fn main() {
     must(!zeus.text_visible("util.loam"), "lazy child not loaded yet")
     tap("Expand lib")
     must(zeus.text_visible("util.loam"), "opening a folder appends its child")
-    must(rows.get().len == 4, "tree grew by one row")
+    must(rows.get().length == 4, "tree grew by one row")
 
     // SplitPane: dragging the handle to the right widens the first pane.
     let pane = zeus.engine_find_text("First pane")
@@ -181,8 +181,8 @@ fn main() {
 
     // Dismiss moves the notice into history.
     tap("Dismiss Build finished")
-    must(live.get().len == 0, "notice left the live stack")
-    must(past.get().len == 1, "notice landed in history")
+    must(live.get().length == 0, "notice left the live stack")
+    must(past.get().length == 1, "notice landed in history")
     must(!zeus.text_visible("Build finished"), "dismissed title hides")
     tap("History")
     must(zeus.text_visible("Build finished"), "history shows the title")

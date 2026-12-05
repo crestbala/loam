@@ -24,7 +24,7 @@ fn main() {
         }) {
             zeus.Text("Body")
         }
-        zui.Card(interactive = true, on_click = fn() => clicks.set(clicks.get() + 1)) {
+        zui.Card(interactive = true, on_click = fn() -> clicks.set(clicks.get() + 1)) {
             zeus.Text("Tap")
         }
         zui.Card(media = "x.png") {

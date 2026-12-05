@@ -17,7 +17,7 @@ fn fail(what: &string) {
     sys.exit(1)
 }
 
-/** *Pump frames until `label` paints, for up to `ms`. */
+// Pump frames until `label` paints, for up to `ms`.
 fn wait_for(label: &string, ms: int) -> bool {
     let mut left = ms
     while left > 0 {

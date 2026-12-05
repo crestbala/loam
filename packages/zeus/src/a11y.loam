@@ -13,7 +13,7 @@ let mut A11Y_out: []int = []int {}
 
 fn a11y_push(s: &string) {
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         // Tabs and newlines are the line format's separators: a label that
         // carries one must not split its line.
         let c = s[i]
@@ -26,8 +26,8 @@ fn a11y_push(s: &string) {
     }
 }
 
-/** *Roles a user operates: their own label is what assistive tech announces, */
-/** *so the text drawn inside them is not listed again. */
+// Roles a user operates: their own label is what assistive tech announces,
+// so the text drawn inside them is not listed again.
 fn a11y_control(role: &string) -> bool {
     return fmt.eq(role, "button") ||
         fmt.eq(role, "checkbox") ||
@@ -42,13 +42,13 @@ fn a11y_control(role: &string) -> bool {
         fmt.eq(role, "listitem")
 }
 
-/** *true when `i` is plain text inside a labelled control (within three */
-/** *levels): the control's label already says it. */
+// true when `i` is plain text inside a labelled control (within three
+// levels): the control's label already says it.
 fn a11y_redundant(i: int) -> bool {
     let mut p = nodes.tree[i].parent
     let mut up = 0
     while p > 0 && up < 3 {
-        if nodes.ui[p].a11y_label.len > 0 && a11y_control(nodes.ui[p].a11y_role) {
+        if nodes.ui[p].a11y_label.length > 0 && a11y_control(nodes.ui[p].a11y_role) {
             return true
         }
         p = nodes.tree[p].parent
@@ -57,9 +57,9 @@ fn a11y_redundant(i: int) -> bool {
     return false
 }
 
-/** *The state column: 1 focusable, 2 has an on/off state, 4 on, 8 disabled, */
-/** *16 focused. On/off comes from the `checked` prop, else from a bound */
-/** *toggle (a switch's signal). */
+// The state column: 1 focusable, 2 has an on/off state, 4 on, 8 disabled,
+// 16 focused. On/off comes from the `checked` prop, else from a bound
+// toggle (a switch's signal).
 fn a11y_state_bits(i: int) -> int {
     let mut b = 0
     if focus.is_focusable(i) != 0 {
@@ -101,7 +101,7 @@ fn a11y_num(v: int) {
         push(digits, 48 + x % 10)
         x = x / 10
     }
-    let mut k = digits.len
+    let mut k = digits.length
     while k > 0 {
         k = k - 1
         push(A11Y_out, digits[k])
@@ -115,13 +115,13 @@ fn a11y_keep(i: int) -> bool {
     let role = &nodes.ui[i].a11y_role
     let label = &nodes.ui[i].a11y_label
     let txt = &nodes.look[i].text
-    if role.len == 0 && label.len == 0 && txt.len == 0 {
+    if role.length == 0 && label.length == 0 && txt.length == 0 {
         return false
     }
     if fmt.eq(role, "presentation") {
         return false
     }
-    if role.len == 0 && label.len == 0 && a11y_redundant(i) {
+    if role.length == 0 && label.length == 0 && a11y_redundant(i) {
         return false
     }
     return true
@@ -155,18 +155,18 @@ fn a11y_role_id(role: &string) -> int {
 let mut a11y_ids: []int = []int {}
 
 fn a11y_build() {
-    while A11Y_out.len > 0 {
+    while A11Y_out.length > 0 {
         pop(A11Y_out)
     }
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     let mut i = 1
     while i < n {
         if a11y_keep(i) {
             let role = &nodes.ui[i].a11y_role
             let label = &nodes.ui[i].a11y_label
             let txt = &nodes.look[i].text
-            let r = if role.len > 0 { role } else { &"text" }
-            let l = if label.len > 0 { label } else { txt }
+            let r = if role.length > 0 { role } else { &"text" }
+            let l = if label.length > 0 { label } else { txt }
             let mut d = 0
             let mut p = nodes.tree[i].parent
             while p > 0 {
@@ -200,18 +200,18 @@ let mut a11y_last_gen: int = -1
 
 let mut sync_buf: []u8 = []u8 {}
 
-/** *`A11Y_out` as a string (the bytes, without `fill_u8_from_ints`'s NUL). */
+// `A11Y_out` as a string (the bytes, without `fill_u8_from_ints`'s NUL).
 fn a11y_text() -> string {
     let mut b = []u8 {}
     fill_u8_from_ints(&mut b, &A11Y_out)
-    return buf.prefix_to_string(&b, b.len - 1)
+    return buf.prefix_to_string(&b, b.length - 1)
 }
 
 fn fill_u8_from_ints(dst: &mut []u8, src: &[]int) {
-    while dst.len > 0 {
+    while dst.length > 0 {
         pop(*dst)
     }
-    for i in 0..src.len {
+    for i in 0..src.length {
         push(*dst, u8(src[i] & 255))
     }
     push(*dst, u8(0))

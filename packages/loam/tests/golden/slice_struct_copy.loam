@@ -23,8 +23,8 @@ fn build() -> []Node {
 
 fn total(ns: &[]Node) -> int {
     let mut t = 0
-    for i in 0..ns.len {
-        t = t + ns[i].kind + ns[i].kids.len
+    for i in 0..ns.length {
+        t = t + ns[i].kind + ns[i].kids.length
     }
     return t
 }
@@ -34,5 +34,5 @@ fn main() {
     fmt.println(total(a))
     let b = a
     fmt.println(total(b))
-    fmt.println(b.len)
+    fmt.println(b.length)
 }

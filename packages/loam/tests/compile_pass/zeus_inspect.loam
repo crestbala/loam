@@ -14,18 +14,18 @@ fn must(ok: bool, what: &string) {
 }
 
 fn has(hay: &string, needle: &string) -> int {
-    if needle.len == 0 {
+    if needle.length == 0 {
         return 1
     }
-    if hay.len < needle.len {
+    if hay.length < needle.length {
         return 0
     }
-    let last = hay.len - needle.len
+    let last = hay.length - needle.length
     let mut i = 0
     while i <= last {
         let mut ok = 1
         let mut j = 0
-        while j < needle.len {
+        while j < needle.length {
             if hay[i + j] != needle[j] {
                 ok = 0
             }

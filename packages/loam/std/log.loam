@@ -34,7 +34,7 @@ import "std:async"
 import "std:fmt"
 import "std:sys"
 
-/** *One log record. `ms` is milliseconds since the first record. */
+// One log record. `ms` is milliseconds since the first record.
 struct Record {
     seq: int,
     ms: int,
@@ -43,7 +43,7 @@ struct Record {
     msg: string,
 }
 
-/** *Records kept in memory for `count` / `record`. */
+// Records kept in memory for `count` / `record`.
 const KEEP: int = 500
 
 const L_DEBUG: int = 0
@@ -62,7 +62,7 @@ let mut sinks: []fn(&Record) = []fn(&Record) {}
 let mut printing: bool = true
 let mut color: bool = false
 
-/** *Level number for `name` (`"debug"` … `"off"`), or -1. */
+// Level number for `name` (`"debug"` … `"off"`), or -1.
 fn level_of(name: &string) -> int {
     if fmt.eq(name, "debug") {
         return L_DEBUG
@@ -85,7 +85,7 @@ fn level_of(name: &string) -> int {
     return -1
 }
 
-/** *`"DEBUG"`, `"INFO"`, `"OK"`, `"WARN"`, `"ERROR"` for a record's `level`. */
+// `"DEBUG"`, `"INFO"`, `"OK"`, `"WARN"`, `"ERROR"` for a record's `level`.
 fn level_name(level: int) -> string {
     if level == L_DEBUG {
         return "DEBUG"
@@ -131,9 +131,9 @@ fn configure() {
     }
 }
 
-/** *Lowest level written: `"debug"`, `"info"`, `"success"`, `"warn"`, `"error"` */
-/** *or `"off"`. */
-/** *Overrides `LOAM_LOG`. An unknown name is ignored. */
+// Lowest level written: `"debug"`, `"info"`, `"success"`, `"warn"`, `"error"`
+// or `"off"`.
+// Overrides `LOAM_LOG`. An unknown name is ignored.
 fn set_level(name: &string) {
     configure()
     let l = level_of(name)
@@ -142,15 +142,15 @@ fn set_level(name: &string) {
     }
 }
 
-/** *Whether a record at `name`'s level would be written — check before */
-/** *building an expensive message. */
+// Whether a record at `name`'s level would be written — check before
+// building an expensive message.
 fn enabled(name: &string) -> bool {
     configure()
     let l = level_of(name)
     return l >= 0 && l >= threshold && threshold < L_OFF
 }
 
-/** *Stop (or resume) printing; records are still kept and sent to listeners. */
+// Stop (or resume) printing; records are still kept and sent to listeners.
 fn set_print(on: bool) {
     printing = on
 }
@@ -175,7 +175,7 @@ fn error(scope: &string, msg: &string) {
     write(L_ERROR, scope, msg)
 }
 
-/** *Write one record at `level` (0 debug, 1 info, 2 success, 3 warn, 4 error). */
+// Write one record at `level` (0 debug, 1 info, 2 success, 3 warn, 4 error).
 fn write(level: int, scope: &string, msg: &string) {
     configure()
     if level < threshold || threshold >= L_OFF {
@@ -189,31 +189,31 @@ fn write(level: int, scope: &string, msg: &string) {
         fmt.write(if sys.stdout_tty() != 0 && color { paint(line(r)) } else { line(r) })
         fmt.writeln()
     }
-    for i in 0..sinks.len {
+    for i in 0..sinks.length {
         // The sink stays in the table. The call borrows it.
         sinks[i](&r)
     }
     push(kept, r)
     // Trim in batches so a busy log is not a move per record.
-    if kept.len >= KEEP * 2 {
+    if kept.length >= KEEP * 2 {
         let mut keep = []Record {}
-        for i in kept.len - KEEP..kept.len {
+        for i in kept.length - KEEP..kept.length {
             push(keep, take(kept[i]))
         }
         kept = keep
     }
 }
 
-/** *`+12.345s INFO  scope  msg`. */
+// `+12.345s INFO  scope  msg`.
 fn line(r: &Record) -> string {
     let mut name = level_name(r.level)
-    while name.len < 5 {
+    while name.length < 5 {
         name = "{{name}} "
     }
     return "{{stamp(r.ms)}} {{name}} {{r.scope}}  {{r.msg}}"
 }
 
-/** *The ANSI color of a level's word in a `line`, or "" when `word` is not one. */
+// The ANSI color of a level's word in a `line`, or "" when `word` is not one.
 fn level_color(word: &string) -> string {
     if fmt.eq(word, "DEBUG") {
         return "2"
@@ -241,87 +241,87 @@ fn part(s: &string, a: int, b: int) -> string {
     return string_from_bytes(out)
 }
 
-/** *A `line` in ANSI color: the level by its color, the time and scope dim, and */
-/** *a warning's or error's message in its level's color. Any other text comes */
-/** *back unchanged, so a tool can pass an app's whole output through this. */
+// A `line` in ANSI color: the level by its color, the time and scope dim, and
+// a warning's or error's message in its level's color. Any other text comes
+// back unchanged, so a tool can pass an app's whole output through this.
 fn paint(text: &string) -> string {
-    if text.len == 0 || text[0] != 43 /* + */ {
+    if text.length == 0 || text[0] != 43 /* + */ {
         return "{{text}}"
     }
     let mut at = 0
-    while at < text.len && text[at] != 32 {
+    while at < text.length && text[at] != 32 {
         at += 1
     }
     let level_at = at + 1
     let mut level_end = level_at
-    while level_end < text.len && text[level_end] != 32 {
+    while level_end < text.length && text[level_end] != 32 {
         level_end += 1
     }
-    if level_end >= text.len {
+    if level_end >= text.length {
         return "{{text}}"
     }
     let word = part(text, level_at, level_end)
     let color = level_color(word)
-    if color.len == 0 {
+    if color.length == 0 {
         return "{{text}}"
     }
     let mut scope_at = level_end
-    while scope_at < text.len && text[scope_at] == 32 {
+    while scope_at < text.length && text[scope_at] == 32 {
         scope_at += 1
     }
     let mut scope_end = scope_at
-    while scope_end < text.len && !(text[scope_end] == 32 && scope_end + 1 < text.len && text[scope_end + 1] == 32) {
+    while scope_end < text.length && !(text[scope_end] == 32 && scope_end + 1 < text.length && text[scope_end + 1] == 32) {
         scope_end += 1
     }
     let esc = string_from_bytes([]int { 27 })
     let stamp_part = part(text, 0, at)
     let pad = part(text, level_end, scope_at)
     let scope = part(text, scope_at, scope_end)
-    let msg = part(text, scope_end, text.len)
+    let msg = part(text, scope_end, text.length)
     let loud = fmt.eq(word, "WARN") || fmt.eq(word, "ERROR")
     let body = if loud { "{{esc}}[{{color}}m{{msg}}{{esc}}[0m" } else { msg }
     return "{{esc}}[2m{{stamp_part}}{{esc}}[0m {{esc}}[1;{{color}}m{{word}}{{esc}}[0m{{pad}}{{esc}}[2m{{scope}}{{esc}}[0m{{body}}"
 }
 
-/** *`+12.345s` for `ms` since the first record. */
+// `+12.345s` for `ms` since the first record.
 fn stamp(ms: int) -> string {
     let frac = ms % 1000
     let mut f = "{{frac}}"
-    while f.len < 3 {
+    while f.length < 3 {
         f = "0{{f}}"
     }
     return "+{{ms / 1000}}.{{f}}s"
 }
 
-/** *How many recent records `record` reads (at most `KEEP`). */
+// How many recent records `record` reads (at most `KEEP`).
 fn count() -> int {
-    if kept.len < KEEP {
-        return kept.len
+    if kept.length < KEEP {
+        return kept.length
     }
     return KEEP
 }
 
-/** *A copy of recent record `i`, oldest first, for `i` in `0..count()`. */
+// A copy of recent record `i`, oldest first, for `i` in `0..count()`.
 fn record(i: int) -> Record {
     let n = count()
     if i < 0 || i >= n {
         panic("log.record index out of range")
     }
-    let r = &kept[kept.len - n + i]
+    let r = &kept[kept.length - n + i]
     return Record { seq: r.seq, ms: r.ms, level: r.level, scope: "{{r.scope}}", msg: "{{r.msg}}" }
 }
 
-/** *Drop the kept records (listeners and the level are unchanged). */
+// Drop the kept records (listeners and the level are unchanged).
 fn clear() {
     kept = []Record {}
 }
 
-/** *Call `cb` with every record written from now on. */
+// Call `cb` with every record written from now on.
 fn listen(cb: fn(&Record)) {
     push(sinks, cb)
 }
 
-/** *`n` bytes as `512 B`, `3.4 KB`, `1.2 MB`. */
+// `n` bytes as `512 B`, `3.4 KB`, `1.2 MB`.
 fn bytes(n: int) -> string {
     if n < 1024 {
         return "{{n}} B"

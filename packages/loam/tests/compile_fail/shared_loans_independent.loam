@@ -6,7 +6,7 @@ fn main() {
     v.push(1)
     let a = &v
     let b = &v
-    fmt.println(a.len)
+    fmt.println(a.length)
     v.push(2)
-    fmt.println(b.len)
+    fmt.println(b.length)
 }

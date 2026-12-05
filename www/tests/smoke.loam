@@ -68,7 +68,7 @@ fn structs_and_methods() {
 #[test]
 fn values_copy_on_let() {
     ok_out(
-        "import \"std:fmt\"\nlet mut a = []int { 1 }\nlet b = a\na.push(2)\nfmt.println(a.len, b.len)",
+        "import \"std:fmt\"\nlet mut a = []int { 1 }\nlet b = a\na.push(2)\nfmt.println(a.length, b.length)",
         "2 1\n",
     )
 }

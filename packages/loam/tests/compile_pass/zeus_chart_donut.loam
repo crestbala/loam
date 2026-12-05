@@ -33,17 +33,17 @@ fn main() {
     expect(zui.donut_sweep(zvals, 1) == 0, "a zero slice is no angle")
     expect(zui.donut_sweep(zvals, 0) == 360, "a lone slice is the whole circle")
     // Zero slices still leave a path string empty (nothing to draw).
-    expect(zui.donut_path(zvals, 1, 6).len == 0, "a zero slice draws nothing")
+    expect(zui.donut_path(zvals, 1, 6).length == 0, "a zero slice draws nothing")
 
     // The ring is hollow: the path returns along the inner radius, so it names
     // more than one radius. A pie (hole 0) would collapse the inner edge to a
     // point; the doughnut must not.
     let ring = zui.donut_path(vals, 0, 6)
-    expect(ring.len > 0, "a slice has a path")
-    expect(ring[ring.len - 1] == 90, "the slice path is closed (Z)")
+    expect(ring.length > 0, "a slice has a path")
+    expect(ring[ring.length - 1] == 90, "the slice path is closed (Z)")
     // A single swept point on the inner radius: for r = 6 the inner points are
     // within 6 units of centre, so the path carries a coordinate under ~6.
-    expect(ring.len > 40, "the annulus path walks both edges")
+    expect(ring.length > 40, "the annulus path walks both edges")
 
     // --- the component, in a real tree ---
     zeus.snapshot(320, 320, fn() -> Node {

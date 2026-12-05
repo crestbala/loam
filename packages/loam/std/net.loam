@@ -15,86 +15,86 @@
 
 import "std:buf"
 
-/** *Connect to `host`:`port` (an IPv4 address or `localhost`). Returns a */
-/** *fd, or `-1`. */
+// Connect to `host`:`port` (an IPv4 address or `localhost`). Returns a
+// fd, or `-1`.
 fn tcp_connect(host: &string, port: int) -> int {
     return tcp_connect_os(host, port)
 }
 
-/** *Connect to `host`:`port` over TLS and verify the server certificate */
-/** *against `host` (SecureTransport on Apple, OpenSSL on Linux, SChannel on */
-/** *Windows, Java's SSLEngine on Android). Returns a TLS fd that `tcp_write` */
-/** *`tcp_read` / `tcp_close` handle like any socket, or `-1` when TLS is */
-/** *unavailable (wasm keeps browser TLS) or the handshake / certificate */
-/** *check fails. */
+// Connect to `host`:`port` over TLS and verify the server certificate
+// against `host` (SecureTransport on Apple, OpenSSL on Linux, SChannel on
+// Windows, Java's SSLEngine on Android). Returns a TLS fd that `tcp_write`
+// `tcp_read` / `tcp_close` handle like any socket, or `-1` when TLS is
+// unavailable (wasm keeps browser TLS) or the handshake / certificate
+// check fails.
 fn tls_connect(host: &string, port: int) -> int {
     return tls_connect_os(host, port)
 }
 
-/** *Non-blocking TLS connect (Apple, Linux, Windows, Android). Returns a TLS handle */
-/** *immediately; poll `tls_nb_ready` until 1. `-1` when TLS is unavailable. */
+// Non-blocking TLS connect (Apple, Linux, Windows, Android). Returns a TLS handle
+// immediately; poll `tls_nb_ready` until 1. `-1` when TLS is unavailable.
 fn tls_nb_connect(host: &string, port: int) -> int {
     return tls_nb_connect_os(host, port)
 }
 
-/** *1 = handshake done, 0 = still in progress, `-1` = failed. No-op / `-1` */
-/** *when `fd` is not a TLS handle. */
+// 1 = handshake done, 0 = still in progress, `-1` = failed. No-op / `-1`
+// when `fd` is not a TLS handle.
 fn tls_nb_ready(fd: int) -> int {
     return tls_nb_ready_os(fd)
 }
 
-/** *1 if the last `tcp_read` or `tcp_send` would have blocked: empty did not mean EOF. */
+// 1 if the last `tcp_read` or `tcp_send` would have blocked: empty did not mean EOF.
 fn tcp_wouldblock() -> int {
     return if last_would_block { 1 } else { 0 }
 }
 
-/** *Non-blocking connect for the async transport: returns a non-blocking fd */
-/** *that is connected or connecting in the background, or `-1` on immediate */
-/** *failure. Poll it writable, then `tcp_so_error` says whether it connected. */
+// Non-blocking connect for the async transport: returns a non-blocking fd
+// that is connected or connecting in the background, or `-1` on immediate
+// failure. Poll it writable, then `tcp_so_error` says whether it connected.
 fn tcp_nb_connect(host: &string, port: int) -> int {
     return tcp_nb_connect_os(host, port)
 }
 
-/** *Poll one fd. `want`: 1 = readable, 2 = writable. `ms`: timeout, `0` = */
-/** *immediate. Returns 1 when ready (EOF and failed connects included), 0 on */
-/** *timeout, `-1` on error. */
+// Poll one fd. `want`: 1 = readable, 2 = writable. `ms`: timeout, `0` =
+// immediate. Returns 1 when ready (EOF and failed connects included), 0 on
+// timeout, `-1` on error.
 fn tcp_poll(fd: int, want: int, ms: int) -> int {
     return tcp_poll_os(fd, want, ms)
 }
 
-/** *One non-blocking send of `data[off..]`: bytes written (> 0), `0` when the */
-/** *socket would block (poll writable, then resume), `-1` on error. */
+// One non-blocking send of `data[off..]`: bytes written (> 0), `0` when the
+// socket would block (poll writable, then resume), `-1` on error.
 fn tcp_send(fd: int, data: &string, off: int) -> int {
     return tcp_send_os(fd, data, off)
 }
 
-/** *Socket error after a non-blocking connect polled writable: 0 = connected. */
+// Socket error after a non-blocking connect polled writable: 0 = connected.
 fn tcp_so_error(fd: int) -> int {
     return tcp_so_error_os(fd)
 }
 
-/** *Write `data`. Returns bytes written, or `-1`. */
+// Write `data`. Returns bytes written, or `-1`.
 fn tcp_write(fd: int, data: &string) -> int {
     return tcp_write_os(fd, data)
 }
 
-/** *Read up to `max` bytes (at most 64 KiB). Empty means EOF or error. */
+// Read up to `max` bytes (at most 64 KiB). Empty means EOF or error.
 fn tcp_read(fd: int, max: int) -> string {
     return tcp_read_os(fd, max)
 }
 
-/** *Close `fd`. No-op if `fd < 0`. */
+// Close `fd`. No-op if `fd < 0`.
 fn tcp_close(fd: int) {
     tcp_close_os(fd)
 }
 
-/** *Bind 127.0.0.1:`port` and listen. `port == 0` picks an ephemeral port. */
-/** *Returns a fd, or `-1`. */
+// Bind 127.0.0.1:`port` and listen. `port == 0` picks an ephemeral port.
+// Returns a fd, or `-1`.
 fn tcp_listen(port: int) -> int {
     return listen_at(LOOPBACK, port)
 }
 
-/** *Bind `host`, an IPv4 address such as "0.0.0.0", and listen. Returns a fd, or `-1`. */
+// Bind `host`, an IPv4 address such as "0.0.0.0", and listen. Returns a fd, or `-1`.
 fn tcp_listen_on(host: &string, port: int) -> int {
     let addr = ipv4_of(host)
     if addr < i64(0) {
@@ -103,28 +103,28 @@ fn tcp_listen_on(host: &string, port: int) -> int {
     return listen_at(addr, port)
 }
 
-/** *Make reads, sends, and accepts on `fd` return at once. `-1` on failure. */
+// Make reads, sends, and accepts on `fd` return at once. `-1` on failure.
 fn tcp_nonblock(fd: int) -> int {
     return tcp_nonblock_os(fd)
 }
 
-/** *Start a new set of sockets to wait on. One set per process. */
+// Start a new set of sockets to wait on. One set per process.
 fn tcp_poll_clear() {
     poll_count = 0
 }
 
-/** *Add `fd` to the set. `want`: 1 = readable, 2 = writable. Returns its index. */
+// Add `fd` to the set. `want`: 1 = readable, 2 = writable. Returns its index.
 fn tcp_poll_add(fd: int, want: int) -> int {
     return tcp_poll_add_os(fd, want)
 }
 
-/** *Wait until a socket in the set is ready, up to `ms`, at most 60 s. Returns how */
-/** *many are ready, `0` on timeout, `-1` on error. */
+// Wait until a socket in the set is ready, up to `ms`, at most 60 s. Returns how
+// many are ready, `0` on timeout, `-1` on error.
 fn tcp_poll_wait(ms: int) -> int {
     return tcp_poll_wait_os(ms)
 }
 
-/** *1 if the socket at index `i` is ready, EOF and errors included. */
+// 1 if the socket at index `i` is ready, EOF and errors included.
 fn tcp_poll_ready(i: int) -> int {
     if i < 0 || i >= poll_count {
         return 0
@@ -132,24 +132,24 @@ fn tcp_poll_ready(i: int) -> int {
     return if (poll_set[i * 2 + 1] >> 16) != 0 { 1 } else { 0 }
 }
 
-/** *Accept one client. Returns a fd, or `-1`. */
+// Accept one client. Returns a fd, or `-1`.
 fn tcp_accept(fd: int) -> int {
     return tcp_accept_os(fd)
 }
 
-/** *Bound port of `fd` (after `tcp_listen`). `0` on failure. */
+// Bound port of `fd` (after `tcp_listen`). `0` on failure.
 fn tcp_bound_port(fd: int) -> int {
     return tcp_bound_port_os(fd)
 }
 
-/** *No more writes on `fd`: the peer reads what was sent, then EOF, while */
-/** *`fd` can still read (a server's lingering close). No-op for a TLS handle. */
+// No more writes on `fd`: the peer reads what was sent, then EOF, while
+// `fd` can still read (a server's lingering close). No-op for a TLS handle.
 fn tcp_shutdown(fd: int) {
     tcp_shutdown_os(fd)
 }
 
-/** *Peek up to `max` bytes (at most 64 KiB) without consuming them. Empty */
-/** *means EOF or error. */
+// Peek up to `max` bytes (at most 64 KiB) without consuming them. Empty
+// means EOF or error.
 fn tcp_peek(fd: int, max: int) -> string {
     return tcp_peek_os(fd, max)
 }
@@ -165,20 +165,20 @@ fn tcp_peek(fd: int, max: int) -> string {
 const FETCH_SLOTS: int = 4
 const WS_SLOTS: int = 4
 const STREAM_SLOTS: int = 4
-/** *Most bytes one `ws_copy` or `stream_take` moves. */
+// Most bytes one `ws_copy` or `stream_take` moves.
 const BRIDGE_CAP: int = 65535
-/** *`host_fetch_state` while the reply is still on its way. */
+// `host_fetch_state` while the reply is still on its way.
 const FETCH_PENDING: int = -2
-/** *Fetch handles count up to this, then start again at 1. */
+// Fetch handles count up to this, then start again at 1.
 const FETCH_HANDLE_MAX: int = 1073741824
 
-/** *By fetch slot: the host's handle for its request, 0 when free. */
+// By fetch slot: the host's handle for its request, 0 when free.
 let mut fetch_handles: [4]int = [4]int { 0, 0, 0, 0 }
 let mut last_fetch_handle: int = 0
 let mut ws_live: [4]bool = [4]bool { false, false, false, false }
 let mut stream_live: [4]bool = [4]bool { false, false, false, false }
-/** *Where the host copies a WebSocket message or stream bytes: synchronous, */
-/** *so one buffer serves every slot. */
+// Where the host copies a WebSocket message or stream bytes: synchronous,
+// so one buffer serves every slot.
 let mut bridge_scratch: []u8 = []u8 {}
 
 fn next_fetch_handle() -> int {
@@ -190,8 +190,8 @@ fn fetch_live(slot: int) -> bool {
     return slot >= 0 && slot < FETCH_SLOTS && fetch_handles[slot] != 0
 }
 
-/** *A done reply's body (empty for a failure or an empty body); the host */
-/** *forgets the request. */
+// A done reply's body (empty for a failure or an empty body); the host
+// forgets the request.
 fn fetch_finish(handle: int) -> string {
     let size = host_fetch_state(handle)
     let body = if size > 0 { host_fetch_take(handle, size) } else { "" }
@@ -199,10 +199,10 @@ fn fetch_finish(handle: int) -> string {
     return body
 }
 
-/** *Same-origin gRPC-Web POST, blocking until the reply is in (wasm). Native */
-/** *returns empty. */
+// Same-origin gRPC-Web POST, blocking until the reply is in (wasm). Native
+// returns empty.
 fn fetch_rpc(path: &string, body: &string) -> string {
-    if path.len <= 0 {
+    if path.length <= 0 {
         return ""
     }
     let handle = next_fetch_handle()
@@ -212,14 +212,14 @@ fn fetch_rpc(path: &string, body: &string) -> string {
     return fetch_finish(handle)
 }
 
-/** *Start a gRPC-Web POST in a fetch slot (wasm; native returns `-1`) and */
-/** *return the slot. `sync` 0 is a real async XHR: the page keeps running and */
-/** *the reply lands on a later frame. `sync` 1 blocks until the reply is in, */
-/** *for `await` (its pump loop never yields to the JS event loop). At most four */
-/** *in flight; `-1` when busy or native. Poll `fetch_slot_done(slot)`, then */
-/** *`fetch_slot_take(slot)`. */
+// Start a gRPC-Web POST in a fetch slot (wasm; native returns `-1`) and
+// return the slot. `sync` 0 is a real async XHR: the page keeps running and
+// the reply lands on a later frame. `sync` 1 blocks until the reply is in,
+// for `await` (its pump loop never yields to the JS event loop). At most four
+// in flight; `-1` when busy or native. Poll `fetch_slot_done(slot)`, then
+// `fetch_slot_take(slot)`.
 fn fetch_start(path: &string, body: &string, sync: int) -> int {
-    if path.len <= 0 {
+    if path.length <= 0 {
         return -1
     }
     for slot in 0..FETCH_SLOTS {
@@ -235,7 +235,7 @@ fn fetch_start(path: &string, body: &string, sync: int) -> int {
     return -1
 }
 
-/** *1 once slot `slot` has its reply (or its failure), else 0. */
+// 1 once slot `slot` has its reply (or its failure), else 0.
 fn fetch_slot_done(slot: int) -> int {
     if fetch_live(slot) && host_fetch_state(fetch_handles[slot]) != FETCH_PENDING {
         return 1
@@ -243,8 +243,8 @@ fn fetch_slot_done(slot: int) -> int {
     return 0
 }
 
-/** *HTTP status of a done slot: 200, the error status, or 0 when no response */
-/** *came back at all (network error, server down behind no proxy). */
+// HTTP status of a done slot: 200, the error status, or 0 when no response
+// came back at all (network error, server down behind no proxy).
 fn fetch_slot_status(slot: int) -> int {
     if !fetch_live(slot) {
         return 0
@@ -262,7 +262,7 @@ fn fetch_slot_status(slot: int) -> int {
     return 0
 }
 
-/** *Take slot `slot`'s reply (empty on failure) and free the slot. */
+// Take slot `slot`'s reply (empty on failure) and free the slot.
 fn fetch_slot_take(slot: int) -> string {
     if fetch_slot_done(slot) == 0 {
         return ""
@@ -272,8 +272,8 @@ fn fetch_slot_take(slot: int) -> string {
     return fetch_finish(handle)
 }
 
-/** *Give up on slot `slot` (a timeout). The slot is free at once; the host */
-/** *drops the reply whenever it arrives. */
+// Give up on slot `slot` (a timeout). The slot is free at once; the host
+// drops the reply whenever it arrives.
 fn fetch_slot_drop(slot: int) {
     if !fetch_live(slot) {
         return
@@ -282,12 +282,12 @@ fn fetch_slot_drop(slot: int) {
     fetch_handles[slot] = 0
 }
 
-/** *`fetch_start(path, body, 1)`, kept for single-fetch callers. */
+// `fetch_start(path, body, 1)`, kept for single-fetch callers.
 fn fetch_issue(path: &string, body: &string) -> int {
     return fetch_start(path, body, 1)
 }
 
-/** *Number of completed fetches waiting (wasm; native 0). */
+// Number of completed fetches waiting (wasm; native 0).
 fn fetch_ready() -> int {
     let mut count = 0
     for slot in 0..FETCH_SLOTS {
@@ -296,8 +296,8 @@ fn fetch_ready() -> int {
     return count
 }
 
-/** *Take any one completed response. Only safe with a single fetch in flight; */
-/** *per-call code uses `fetch_slot_take`. */
+// Take any one completed response. Only safe with a single fetch in flight;
+// per-call code uses `fetch_slot_take`.
 fn fetch_take() -> string {
     for slot in 0..FETCH_SLOTS {
         if fetch_slot_done(slot) != 0 {
@@ -307,20 +307,20 @@ fn fetch_take() -> string {
     return ""
 }
 
-/** *`max` clamped to what one copy out of the host may move, with the */
-/** *scratch buffer at least that long. */
+// `max` clamped to what one copy out of the host may move, with the
+// scratch buffer at least that long.
 fn bridge_room(max: int) -> int {
     let cap = if max < 1 { 1 } else if max > BRIDGE_CAP { BRIDGE_CAP } else { max }
-    if bridge_scratch.len < cap {
+    if bridge_scratch.length < cap {
         bridge_scratch = buf.with_len(cap)
     }
     return cap
 }
 
-/** *Open a same-origin WebSocket over the browser bridge (wasm; native */
-/** *returns -1). Returns a slot handle to poll with the ws_* calls. */
+// Open a same-origin WebSocket over the browser bridge (wasm; native
+// returns -1). Returns a slot handle to poll with the ws_* calls.
 fn ws_issue(url: &string) -> int {
-    if url.len <= 0 {
+    if url.length <= 0 {
         return -1
     }
     for slot in 0..WS_SLOTS {
@@ -339,7 +339,7 @@ fn ws_open_slot(slot: int) -> bool {
     return slot >= 0 && slot < WS_SLOTS && ws_live[slot]
 }
 
-/** *WebSocket state of `slot`: 0 = open, 1 = closed/error (wasm; native 1). */
+// WebSocket state of `slot`: 0 = open, 1 = closed/error (wasm; native 1).
 fn ws_state(slot: int) -> int {
     if !ws_open_slot(slot) {
         return 1
@@ -347,7 +347,7 @@ fn ws_state(slot: int) -> int {
     return host_ws_state(slot)
 }
 
-/** *Pending inbound messages on `slot` (wasm; native 0). */
+// Pending inbound messages on `slot` (wasm; native 0).
 fn ws_count(slot: int) -> int {
     if !ws_open_slot(slot) {
         return 0
@@ -355,8 +355,8 @@ fn ws_count(slot: int) -> int {
     return host_ws_count(slot)
 }
 
-/** *Take the next inbound message of `slot` (ownership moves). Empty when */
-/** *none is pending. */
+// Take the next inbound message of `slot` (ownership moves). Empty when
+// none is pending.
 fn ws_copy(slot: int, max: int) -> string {
     if !ws_open_slot(slot) {
         return ""
@@ -364,7 +364,7 @@ fn ws_copy(slot: int, max: int) -> string {
     return host_ws_take(slot, bridge_room(max))
 }
 
-/** *Close the socket and free `slot`. */
+// Close the socket and free `slot`.
 fn ws_close(slot: int) {
     if !ws_open_slot(slot) {
         return
@@ -373,10 +373,10 @@ fn ws_close(slot: int) {
     ws_live[slot] = false
 }
 
-/** *Open a same-origin streaming gRPC-Web POST over the browser bridge (wasm; */
-/** *native returns -1). The reply stays open; drain it with `stream_take`. */
+// Open a same-origin streaming gRPC-Web POST over the browser bridge (wasm;
+// native returns -1). The reply stays open; drain it with `stream_take`.
 fn stream_open(path: &string, body: &string) -> int {
-    if path.len <= 0 {
+    if path.length <= 0 {
         return -1
     }
     for slot in 0..STREAM_SLOTS {
@@ -395,7 +395,7 @@ fn stream_open_slot(slot: int) -> bool {
     return slot >= 0 && slot < STREAM_SLOTS && stream_live[slot]
 }
 
-/** *State of stream `slot`: 0 = open, 1 = ended, 2 = failed (wasm; native 2). */
+// State of stream `slot`: 0 = open, 1 = ended, 2 = failed (wasm; native 2).
 fn stream_state(slot: int) -> int {
     if !stream_open_slot(slot) {
         return 2
@@ -403,8 +403,8 @@ fn stream_state(slot: int) -> int {
     return host_stream_state(slot)
 }
 
-/** *The reply bytes that arrived since the last take, up to `max`. Empty when */
-/** *nothing new has come in. */
+// The reply bytes that arrived since the last take, up to `max`. Empty when
+// nothing new has come in.
 fn stream_take(slot: int, max: int) -> string {
     if !stream_open_slot(slot) {
         return ""
@@ -412,7 +412,7 @@ fn stream_take(slot: int, max: int) -> string {
     return host_stream_take(slot, bridge_room(max))
 }
 
-/** *Abort the request and free `slot`. */
+// Abort the request and free `slot`.
 fn stream_close(slot: int) {
     if !stream_open_slot(slot) {
         return
@@ -424,8 +424,8 @@ fn stream_close(slot: int) {
 // The host side of the bridges. On wasm each is a web-host import; natively
 // there is no browser, so each answers what "nothing there" means.
 
-/** *Ask the host to POST `body` to `path` as request `handle`; `sync` 1 */
-/** *blocks until the reply is in. 0, or -1 when it could not start. */
+// Ask the host to POST `body` to `path` as request `handle`; `sync` 1
+// blocks until the reply is in. 0, or -1 when it could not start.
 #[os("wasm")]
 fn host_fetch_start(path: &string, body: &string, handle: int, sync: int) -> int {
     return js_fetch_start(path, body, handle, sync)
@@ -436,8 +436,8 @@ fn host_fetch_start(path: &string, body: &string, handle: int, sync: int) -> int
     return -1
 }
 
-/** *Request `handle`: `FETCH_PENDING`, the byte count of a 200 reply, -1 for */
-/** *no response, or -(1000 + status). */
+// Request `handle`: `FETCH_PENDING`, the byte count of a 200 reply, -1 for
+// no response, or -(1000 + status).
 #[os("wasm")]
 fn host_fetch_state(handle: int) -> int {
     return js_fetch_state(handle)
@@ -448,11 +448,11 @@ fn host_fetch_state(handle: int) -> int {
     return -1
 }
 
-/** *The `size` bytes of request `handle`'s reply. */
+// The `size` bytes of request `handle`'s reply.
 #[os("wasm")]
 fn host_fetch_take(handle: int, size: int) -> string {
     let mut reply = buf.with_len(size)
-    let copied = js_fetch_copy(handle, &mut reply, reply.len)
+    let copied = js_fetch_copy(handle, &mut reply, reply.length)
     return buf.prefix_to_string(&reply, copied)
 }
 
@@ -501,8 +501,8 @@ fn host_ws_count(slot: int) -> int {
     return 0
 }
 
-/** *The next message of `slot`, at most `cap` bytes (`bridge_room` sized the */
-/** *scratch buffer for it). */
+// The next message of `slot`, at most `cap` bytes (`bridge_room` sized the
+// scratch buffer for it).
 #[os("wasm")]
 fn host_ws_take(slot: int, cap: int) -> string {
     let copied = js_ws_copy(slot, &mut bridge_scratch, cap)
@@ -637,13 +637,13 @@ fn js_rs_close(slot: int) {}
 // `revents` in the high half, little-endian); an `int` option is an `[]i32`
 // cell and a `struct timeval` two `i64`s.
 
-/** *127.0.0.1 as a host-order address. */
+// 127.0.0.1 as a host-order address.
 const LOOPBACK: i64 = 2130706433
-/** *Reads and peeks are capped here, as the C was. */
+// Reads and peeks are capped here, as the C was.
 const READ_MAX: int = 65536
-/** *TLS handles start here, far above any fd. */
+// TLS handles start here, far above any fd.
 const TLS_BASE: int = 1073741824
-/** *A wait is capped at 60 s. */
+// A wait is capped at 60 s.
 const POLL_MAX_MS: int = 60000
 
 const AF_INET: i32 = 2
@@ -658,33 +658,33 @@ const POLLIN: i32 = 1
 const POLLOUT: i32 = 4
 const EINTR: i32 = 4
 
-/** *1 when the last read or send would have blocked. */
+// 1 when the last read or send would have blocked.
 let mut last_would_block: bool = false
-/** *The reused read buffer: the kernel fills its front, and only those */
-/** *bytes are copied out. Made on the first read. */
+// The reused read buffer: the kernel fills its front, and only those
+// bytes are copied out. Made on the first read.
 let mut read_cell: []u8 = []u8 {}
-/** *Reused option, address, length and single-poll cells, so a call */
-/** *allocates nothing. Every cell starts empty and is made on first use */
-/** *(`ensure_cells`), so a program that imports `net` and never opens a */
-/** *socket allocates nothing at start-up. */
+// Reused option, address, length and single-poll cells, so a call
+// allocates nothing. Every cell starts empty and is made on first use
+// (`ensure_cells`), so a program that imports `net` and never opens a
+// socket allocates nothing at start-up.
 let mut int_cell: []i32 = []i32 {}
 let mut len_cell: []u32 = []u32 {}
 let mut addr_cell: []u8 = []u8 {}
 let mut one_poll: []i32 = []i32 {}
-/** *The poll set: two `i32`s per socket, `poll_count` of them in use. */
+// The poll set: two `i32`s per socket, `poll_count` of them in use.
 let mut poll_set: []i32 = []i32 {}
 let mut poll_count: int = 0
 
-/** *How the TCP calls reach a handle at or above `TLS_BASE`. Until the */
-/** *first TLS connect installs the client (`install_tls`), they answer as */
-/** *for a closed handle, and a program that never connects over TLS */
-/** *keeps none of the TLS code or its library. */
+// How the TCP calls reach a handle at or above `TLS_BASE`. Until the
+// first TLS connect installs the client (`install_tls`), they answer as
+// for a closed handle, and a program that never connects over TLS
+// keeps none of the TLS code or its library.
 let mut tls_send_hook: fn(int, &string, int) -> int = no_tls_send
 let mut tls_read_hook: fn(int, int) -> string = no_tls_read
 let mut tls_info_hook: fn(int, int) -> int = no_tls_info
 let mut tls_close_hook: fn(int) = no_tls_close
-/** *What `tls_info_hook` answers: the socket (`-1` if none); 1 while still */
-/** *connecting or shaking hands; 1 when decrypted bytes wait. */
+// What `tls_info_hook` answers: the socket (`-1` if none); 1 while still
+// connecting or shaking hands; 1 when decrypted bytes wait.
 const TLS_INFO_SOCKET: int = 0
 const TLS_INFO_SHAKING: int = 1
 const TLS_INFO_BUFFERED: int = 2
@@ -707,18 +707,18 @@ fn no_tls_close(fd: int) {
     return
 }
 
-/** *The IPv4 address in `text` as a host-order `i64`, or `-1`. Dotted */
-/** *decimal only, as `inet_pton` reads it: four parts of 0..255, no leading */
-/** *zeros, nothing else. */
+// The IPv4 address in `text` as a host-order `i64`, or `-1`. Dotted
+// decimal only, as `inet_pton` reads it: four parts of 0..255, no leading
+// zeros, nothing else.
 fn ipv4_of(text: &string) -> i64 {
-    if text.len < 7 || text.len > 15 {
+    if text.length < 7 || text.length > 15 {
         return -1
     }
     let mut addr = i64(0)
     let mut part = 0
     let mut digits = 0
     let mut parts = 0
-    for i in 0..text.len {
+    for i in 0..text.length {
         let c = text[i]
         if c == '.' {
             if digits == 0 || parts == 3 {
@@ -747,10 +747,10 @@ fn ipv4_of(text: &string) -> i64 {
     return addr * i64(256) + i64(part)
 }
 
-/** *`addr_cell` as a `struct sockaddr_in` for `addr`:`port`. The cell's */
-/** *length and family bytes and its zero padding are written when it is */
-/** *made, and `getsockname` writes them back the same, so a call only stores */
-/** *the port and the address, in network order. */
+// `addr_cell` as a `struct sockaddr_in` for `addr`:`port`. The cell's
+// length and family bytes and its zero padding are written when it is
+// made, and `getsockname` writes them back the same, so a call only stores
+// the port and the address, in network order.
 fn fill_sockaddr(addr: i64, port: int) {
     ensure_addr_cell()
     addr_cell[2] = u8((port >> 8) & 255)
@@ -761,29 +761,29 @@ fn fill_sockaddr(addr: i64, port: int) {
     addr_cell[7] = u8(addr & i64(255))
 }
 
-/** *A zeroed `struct sockaddr_in` with its family set: Apple's begins with */
-/** *its length byte, then the family byte. */
+// A zeroed `struct sockaddr_in` with its family set: Apple's begins with
+// its length byte, then the family byte.
 #[os("apple")]
 fn ensure_addr_cell() {
-    if addr_cell.len == 0 {
+    if addr_cell.length == 0 {
         addr_cell = buf.with_len(16)
         addr_cell[0] = 16
         addr_cell[1] = u8(AF_INET)
     }
 }
 
-/** *Linux's and Windows' family is a little-endian `u16`. */
+// Linux's and Windows' family is a little-endian `u16`.
 #[os("linux", "android", "other", "windows", "wasm")]
 fn ensure_addr_cell() {
-    if addr_cell.len == 0 {
+    if addr_cell.length == 0 {
         addr_cell = buf.with_len(16)
         addr_cell[0] = u8(AF_INET)
     }
 }
 
-/** *The small cells, made on the first socket call. */
+// The small cells, made on the first socket call.
 fn ensure_cells() {
-    if int_cell.len == 0 {
+    if int_cell.length == 0 {
         int_cell.push(0)
         len_cell.push(u32(0))
         one_poll.push(0)
@@ -791,8 +791,8 @@ fn ensure_cells() {
     }
 }
 
-/** *Close-on-exec: a child the program spawns (a downloader, a shell) must */
-/** *not inherit the socket, or a port stays bound after the server exits. */
+// Close-on-exec: a child the program spawns (a downloader, a shell) must
+// not inherit the socket, or a port stays bound after the server exits.
 #[os("posix")]
 fn set_cloexec(fd: i32) {
     let flags = c_fcntl_get(fd, F_GETFD)
@@ -801,7 +801,7 @@ fn set_cloexec(fd: i32) {
     }
 }
 
-/** *`O_NONBLOCK` on: `0`, or `-1`. */
+// `O_NONBLOCK` on: `0`, or `-1`.
 #[os("posix")]
 fn set_nonblock(fd: i32) -> int {
     let flags = c_fcntl_get(fd, F_GETFL)
@@ -811,7 +811,7 @@ fn set_nonblock(fd: i32) -> int {
     return 0
 }
 
-/** *An `int` socket option set to `value` (failures ignored, as the C did). */
+// An `int` socket option set to `value` (failures ignored, as the C did).
 #[os("posix", "windows")]
 fn set_int_option(fd: i32, level: i32, name: i32, value: i32) {
     ensure_cells()
@@ -819,7 +819,7 @@ fn set_int_option(fd: i32, level: i32, name: i32, value: i32) {
     c_setsockopt(fd, level, name, int_cell, u32(4))
 }
 
-/** *A new close-on-exec TCP socket, or `-1`. */
+// A new close-on-exec TCP socket, or `-1`.
 #[os("posix", "windows")]
 fn new_socket() -> i32 {
     let fd = c_socket(AF_INET, SOCK_STREAM, 0)
@@ -829,16 +829,16 @@ fn new_socket() -> i32 {
     return fd
 }
 
-/** *A host and port C may connect to: the address, or `-1`. A connect */
-/** *also takes `localhost` (a listen takes only an address). */
+// A host and port C may connect to: the address, or `-1`. A connect
+// also takes `localhost` (a listen takes only an address).
 fn connect_target(host: &string, port: int) -> i64 {
-    if port <= 0 || port > 65535 || host.len == 0 || host.len >= 256 {
+    if port <= 0 || port > 65535 || host.length == 0 || host.length >= 256 {
         return -1
     }
     return if host == "localhost" { LOOPBACK } else { ipv4_of(host) }
 }
 
-/** *Native `tcp_connect`: one blocking connect, `SIGPIPE` off. */
+// Native `tcp_connect`: one blocking connect, `SIGPIPE` off.
 #[os("posix", "windows")]
 fn tcp_connect_os(host: &string, port: int) -> int {
     let addr = connect_target(host, port)
@@ -863,8 +863,8 @@ fn tcp_connect_os(host: &string, port: int) -> int {
     return -1
 }
 
-/** *Native `tcp_nb_connect`: non-blocking, then `connect` either finishes */
-/** *or is in progress; any other error fails at once. */
+// Native `tcp_nb_connect`: non-blocking, then `connect` either finishes
+// or is in progress; any other error fails at once.
 #[os("posix", "windows")]
 fn tcp_nb_connect_os(host: &string, port: int) -> int {
     let addr = connect_target(host, port)
@@ -896,7 +896,7 @@ fn tcp_nb_connect_os(host: &string, port: int) -> int {
     return -1
 }
 
-/** *`poll` over `fds`, retried on `EINTR`; `ms` clamped to 0..60 s. */
+// `poll` over `fds`, retried on `EINTR`; `ms` clamped to 0..60 s.
 #[os("posix", "windows")]
 fn poll_retry(fds: &mut []i32, n: int, ms: int) -> int {
     let wait = if ms < 0 { 0 } else if ms > POLL_MAX_MS { POLL_MAX_MS } else { ms }
@@ -945,7 +945,7 @@ fn tcp_poll_os(fd: int, want: int, ms: int) -> int {
 #[os("posix", "windows")]
 fn tcp_poll_add_os(fd: int, want: int) -> int {
     let at = poll_count * 2
-    if at == poll_set.len {
+    if at == poll_set.length {
         poll_set.push(0)
         poll_set.push(0)
     }
@@ -974,8 +974,8 @@ fn tcp_poll_wait_os(ms: int) -> int {
     return -1
 }
 
-/** *One `send` of `data[off..]`, retried on `EINTR`: bytes sent, `0` when it */
-/** *would block, `-1` on error. */
+// One `send` of `data[off..]`, retried on `EINTR`: bytes sent, `0` when it
+// would block, `-1` on error.
 #[os("posix", "windows")]
 fn send_once(fd: int, data: &string, off: int) -> int {
     last_would_block = false
@@ -999,10 +999,10 @@ fn send_once(fd: int, data: &string, off: int) -> int {
 
 #[os("posix", "windows")]
 fn tcp_send_os(fd: int, data: &string, off: int) -> int {
-    if fd < 0 || off < 0 || off > data.len {
+    if fd < 0 || off < 0 || off > data.length {
         return -1
     }
-    if off == data.len {
+    if off == data.length {
         return 0
     }
     if fd >= TLS_BASE {
@@ -1016,12 +1016,12 @@ fn tcp_send_os(fd: int, data: &string, off: int) -> int {
     return -1
 }
 
-/** *The socket under `fd`: itself, or a TLS handle's TCP socket. */
+// The socket under `fd`: itself, or a TLS handle's TCP socket.
 fn socket_of(fd: int) -> int {
     return if fd >= TLS_BASE { tls_info_hook(fd, TLS_INFO_SOCKET) } else { fd }
 }
 
-/** *`SO_ERROR` of a socket: 0 = connected, else the errno; 1 if unreadable. */
+// `SO_ERROR` of a socket: 0 = connected, else the errno; 1 if unreadable.
 #[os("posix", "windows")]
 fn socket_error(fd: int) -> int {
     ensure_cells()
@@ -1054,11 +1054,11 @@ fn tcp_so_error_os(fd: int) -> int {
     return 1
 }
 
-/** *Every byte of `data` through blocking `send`s, or `-1`. */
+// Every byte of `data` through blocking `send`s, or `-1`.
 #[os("posix", "windows")]
 fn write_all(fd: int, data: &string) -> int {
     let mut off = 0
-    while off < data.len {
+    while off < data.length {
         let n = send_bytes(fd, data, off)
         if n <= 0 {
             return -1
@@ -1079,14 +1079,14 @@ fn tcp_write_os(fd: int, data: &string) -> int {
     return write_all(fd, data)
 }
 
-/** *Every byte of `data` through TLS sends on a blocking socket, or `-1`. */
-/** *A send that would block (the 10 s timeout ran out) fails the write; */
-/** *`tcp_wouldblock` is left as it was. */
+// Every byte of `data` through TLS sends on a blocking socket, or `-1`.
+// A send that would block (the 10 s timeout ran out) fails the write;
+// `tcp_wouldblock` is left as it was.
 #[os("posix", "windows")]
 fn tls_write_all(fd: int, data: &string) -> int {
     let blocked = last_would_block
     let mut off = 0
-    while off < data.len {
+    while off < data.length {
         let n = tls_send_hook(fd, data, off)
         if n <= 0 {
             last_would_block = blocked
@@ -1103,11 +1103,11 @@ fn tcp_write_os(fd: int, data: &string) -> int {
     return -1
 }
 
-/** *One `recv` of up to `max` bytes (clamped to 64 KiB) as a string; `""` */
-/** *on EOF or error. A plain read notes whether it would have blocked. */
+// One `recv` of up to `max` bytes (clamped to 64 KiB) as a string; `""`
+// on EOF or error. A plain read notes whether it would have blocked.
 #[os("posix", "windows")]
 fn recv_text(fd: int, max: int, flags: i32, notes_block: bool) -> string {
-    if read_cell.len == 0 {
+    if read_cell.length == 0 {
         read_cell = buf.with_len(READ_MAX)
     }
     let want = if max > READ_MAX { READ_MAX } else { max }
@@ -1150,7 +1150,7 @@ fn tcp_peek_os(fd: int, max: int) -> string {
     return ""
 }
 
-/** *`SHUT_WR` (POSIX) and `SD_SEND` (Winsock) are both 1. */
+// `SHUT_WR` (POSIX) and `SD_SEND` (Winsock) are both 1.
 const SHUT_WR: i32 = 1
 
 #[os("posix", "windows")]
@@ -1183,7 +1183,7 @@ fn tcp_close_os(fd: int) {
     return
 }
 
-/** *A listening socket on `addr`:`port` (port 0 = ephemeral), or `-1`. */
+// A listening socket on `addr`:`port` (port 0 = ephemeral), or `-1`.
 #[os("posix", "windows")]
 fn listen_at(addr: i64, port: int) -> int {
     let fd = new_socket()
@@ -1217,7 +1217,7 @@ fn tcp_nonblock_os(fd: int) -> int {
     return -1
 }
 
-/** *Native `tcp_accept`: close-on-exec, a 5 s read timeout, `SIGPIPE` off. */
+// Native `tcp_accept`: close-on-exec, a 5 s read timeout, `SIGPIPE` off.
 #[os("posix", "windows")]
 fn tcp_accept_os(fd: int) -> int {
     dicey {
@@ -1262,7 +1262,7 @@ fn tcp_bound_port_os(fd: int) -> int {
 
 // --- per-OS constants -------------------------------------------------------------------
 
-/** *`SO_NOSIGPIPE` on Apple; Linux has `MSG_NOSIGNAL` per send instead. */
+// `SO_NOSIGPIPE` on Apple; Linux has `MSG_NOSIGNAL` per send instead.
 #[os("apple")]
 fn no_sigpipe(fd: i32) {
     set_int_option(fd, sol_socket(), 4130, 1)
@@ -1288,10 +1288,10 @@ fn sol_socket() -> i32 {
     return 65535
 }
 
-/** *`SO_REUSEADDR`, so a restarted server binds its port while old */
-/** *connections sit in `TIME_WAIT`. Not on Windows, where it would let */
-/** *another process bind the same port: Windows binds over `TIME_WAIT` */
-/** *without it. */
+// `SO_REUSEADDR`, so a restarted server binds its port while old
+// connections sit in `TIME_WAIT`. Not on Windows, where it would let
+// another process bind the same port: Windows binds over `TIME_WAIT`
+// without it.
 #[os("posix")]
 fn reuse_address(fd: i32) {
     set_int_option(fd, sol_socket(), so_reuseaddr(), 1)
@@ -1412,16 +1412,16 @@ fn e_already() -> i32 {
     return 10037
 }
 
-/** *Bind 127.0.0.1:`port` and listen, with `SO_REUSEPORT` so sibling processes */
-/** *bind the same port and the kernel shares accepts between them (T4). */
-/** *`port == 0` picks an ephemeral port. Returns a fd, or `-1`. Windows has */
-/** *no shared-socket primitive, so this is `tcp_listen` there; wasm is `-1`. */
+// Bind 127.0.0.1:`port` and listen, with `SO_REUSEPORT` so sibling processes
+// bind the same port and the kernel shares accepts between them (T4).
+// `port == 0` picks an ephemeral port. Returns a fd, or `-1`. Windows has
+// no shared-socket primitive, so this is `tcp_listen` there; wasm is `-1`.
 fn tcp_listen_reuse(port: int) -> int {
     return reuse_at(LOOPBACK, port)
 }
 
-/** *Bind `host` and listen with `SO_REUSEPORT` (T4). Windows is `tcp_listen_on`; */
-/** *wasm is `-1`. */
+// Bind `host` and listen with `SO_REUSEPORT` (T4). Windows is `tcp_listen_on`;
+// wasm is `-1`.
 fn tcp_listen_reuse_on(host: &string, port: int) -> int {
     let addr = ipv4_of(host)
     if addr < i64(0) {
@@ -1430,7 +1430,7 @@ fn tcp_listen_reuse_on(host: &string, port: int) -> int {
     return reuse_at(addr, port)
 }
 
-/** *A listening socket on `addr`:`port` with `SO_REUSEPORT`, or `-1`. */
+// A listening socket on `addr`:`port` with `SO_REUSEPORT`, or `-1`.
 #[os("posix")]
 fn reuse_at(addr: i64, port: int) -> int {
     let fd = new_socket()
@@ -1457,20 +1457,20 @@ fn reuse_at(addr: i64, port: int) -> int {
     return -1
 }
 
-/** *`SO_REUSEPORT`: sibling processes bind one port; the kernel shares accepts. */
-/** *`(0x0200 on Apple, 15 on Linux/Android; ignored where absent). */
+// `SO_REUSEPORT`: sibling processes bind one port; the kernel shares accepts.
+// `(0x0200 on Apple, 15 on Linux/Android; ignored where absent).
 #[os("posix")]
 fn reuse_port(fd: i32) {
     set_int_option(fd, sol_socket(), so_reuseport(), 1)
 }
 
-/** *`SO_REUSEPORT` has no address on Linux: `SO_REUSEPORT = 15`. */
+// `SO_REUSEPORT` has no address on Linux: `SO_REUSEPORT = 15`.
 #[os("linux", "android", "other")]
 fn so_reuseport() -> i32 {
     return 15
 }
 
-/** *`SO_REUSEPORT = 0x0200` on Apple. */
+// `SO_REUSEPORT = 0x0200` on Apple.
 #[os("apple")]
 fn so_reuseport() -> i32 {
     return 512
@@ -1479,11 +1479,11 @@ fn so_reuseport() -> i32 {
 // --- the C below Loam ---------------------------------------------------------------------
 
 
-/** *One `send` of `data[off..]` (`off < data.len`): bytes sent or `-1`. */
+// One `send` of `data[off..]` (`off < data.length`): bytes sent or `-1`.
 #[os("posix", "windows")]
 fn send_bytes(fd: int, data: &string, off: int) -> int {
     dicey {
-        return int(c_send_at(i32(fd), raw_addr(data) + i64(off), i64(data.len - off), msg_nosignal()))
+        return int(c_send_at(i32(fd), raw_addr(data) + i64(off), i64(data.length - off), msg_nosignal()))
     }
 }
 
@@ -1511,7 +1511,7 @@ fn c_listen(fd: i32, backlog: i32) -> i32 {}
 #[c("shutdown")]
 fn c_shutdown(fd: i32, how: i32) -> i32 {}
 
-/** *`accept(fd, NULL, NULL)`: the two `0`s are null pointers. */
+// `accept(fd, NULL, NULL)`: the two `0`s are null pointers.
 #[os("posix")]
 #[c("accept")]
 dicey fn c_accept(fd: i32, addr: i64, len: i64) -> i32 {}
@@ -1524,7 +1524,7 @@ fn c_getsockname(fd: i32, addr: &mut []u8, len: &mut []u32) -> i32 {}
 #[c("setsockopt")]
 fn c_setsockopt(fd: i32, level: i32, name: i32, value: &[]i32, len: u32) -> i32 {}
 
-/** *`setsockopt` with a `struct timeval` (two `i64` words). */
+// `setsockopt` with a `struct timeval` (two `i64` words).
 #[os("posix")]
 #[c("setsockopt")]
 fn c_setsockopt_time(fd: i32, level: i32, name: i32, value: &[]i64, len: u32) -> i32 {}
@@ -1533,12 +1533,12 @@ fn c_setsockopt_time(fd: i32, level: i32, name: i32, value: &[]i64, len: u32) ->
 #[c("getsockopt")]
 fn c_getsockopt(fd: i32, level: i32, name: i32, value: &mut []i32, len: &mut []u32) -> i32 {}
 
-/** *`fcntl(fd, cmd)`: a get. `fcntl` is variadic in C. */
+// `fcntl(fd, cmd)`: a get. `fcntl` is variadic in C.
 #[os("posix")]
 #[c("fcntl", "variadic after 2")]
 fn c_fcntl_get(fd: i32, cmd: i32) -> i32 {}
 
-/** *`fcntl(fd, cmd, arg)`: a set, its `arg` passed as C's `...` reads it. */
+// `fcntl(fd, cmd, arg)`: a set, its `arg` passed as C's `...` reads it.
 #[os("posix")]
 #[c("fcntl", "variadic after 2")]
 fn c_fcntl_set(fd: i32, cmd: i32, arg: i32) -> i32 {}
@@ -1547,19 +1547,19 @@ fn c_fcntl_set(fd: i32, cmd: i32, arg: i32) -> i32 {}
 #[c("recv")]
 fn c_recv(fd: i32, into: &mut []u8, len: i64, flags: i32) -> i64 {}
 
-/** *`poll(fds, n, ms)`: `nfds_t` is an `unsigned int` on Apple. */
+// `poll(fds, n, ms)`: `nfds_t` is an `unsigned int` on Apple.
 #[os("apple")]
 fn c_poll(fds: &mut []i32, n: int, ms: i32) -> i32 {
     return c_poll_apple(fds, u32(n), ms)
 }
 
-/** *`nfds_t` is an `unsigned long` on Linux. */
+// `nfds_t` is an `unsigned long` on Linux.
 #[os("linux", "other")]
 fn c_poll(fds: &mut []i32, n: int, ms: i32) -> i32 {
     return c_poll_linux(fds, u64(n), ms)
 }
 
-/** *`nfds_t` is an `unsigned int` on Android, as on Apple. */
+// `nfds_t` is an `unsigned int` on Android, as on Apple.
 #[os("android")]
 fn c_poll(fds: &mut []i32, n: int, ms: i32) -> i32 {
     return c_poll_android(fds, u32(n), ms)
@@ -1603,14 +1603,14 @@ fn c_errno() -> i32 {}
 // Winsock starts on the first socket. Layouts and constants are checked by
 // `nob integration c_layouts` (zig, `x86_64-windows-gnu`).
 
-/** *Winsock 2.2, as `WSAStartup` asks for it. */
+// Winsock 2.2, as `WSAStartup` asks for it.
 const WINSOCK_2_2: u16 = 514
-/** *`WSADATA` is 408 bytes on 64-bit Windows; this cell has room. */
+// `WSADATA` is 408 bytes on 64-bit Windows; this cell has room.
 const WSADATA_BYTES: int = 512
 const WSAEINTR: i32 = 10004
-/** *The most one Winsock `send` is offered (see `c_send_at`). */
+// The most one Winsock `send` is offered (see `c_send_at`).
 const WINSOCK_SEND_MAX: int = 65536
-/** *`FIONBIO` as the `long` `ioctlsocket` takes. */
+// `FIONBIO` as the `long` `ioctlsocket` takes.
 const FIONBIO: i32 = -2147195266
 const HANDLE_FLAG_INHERIT: u32 = 1
 const POLLRDNORM: i32 = 256
@@ -1619,19 +1619,19 @@ const POLLWRNORM: i32 = 16
 const WSA_POLLERR: i32 = 1
 const WSA_POLLHUP: i32 = 2
 const WSA_POLLNVAL: i32 = 4
-/** *POSIX `revents` bits the shared code reads (any nonzero is ready). */
+// POSIX `revents` bits the shared code reads (any nonzero is ready).
 const POLLERR: i32 = 8
 const POLLHUP: i32 = 16
 const POLLNVAL: i32 = 32
 
-/** *Winsock started (once a process). */
+// Winsock started (once a process).
 let mut winsock_started: bool = false
-/** *`ioctlsocket`'s `u_long` argument. */
+// `ioctlsocket`'s `u_long` argument.
 let mut ulong_cell: []u32 = []u32 {}
-/** *The `WSAPOLLFD` set `c_poll` hands Winsock: two words a socket. */
+// The `WSAPOLLFD` set `c_poll` hands Winsock: two words a socket.
 let mut wsa_poll_set: []i64 = []i64 {}
 
-/** *`WSAStartup` on the first socket; `false` when Winsock will not start. */
+// `WSAStartup` on the first socket; `false` when Winsock will not start.
 #[os("windows")]
 fn start_winsock() -> bool {
     if !winsock_started {
@@ -1644,8 +1644,8 @@ fn start_winsock() -> bool {
     return true
 }
 
-/** *A Winsock `SOCKET` as a handle: `-1` (and closed) unless it fits below */
-/** *`TLS_BASE`. */
+// A Winsock `SOCKET` as a handle: `-1` (and closed) unless it fits below
+// `TLS_BASE`.
 #[os("windows")]
 fn socket_handle(sock: i64) -> i32 {
     if sock < i64(0) {
@@ -1658,17 +1658,17 @@ fn socket_handle(sock: i64) -> i32 {
     return i32(sock)
 }
 
-/** *Not inherited: a child the program spawns must not hold the socket, */
-/** *or a port stays bound after the server exits (POSIX close-on-exec). */
+// Not inherited: a child the program spawns must not hold the socket,
+// or a port stays bound after the server exits (POSIX close-on-exec).
 #[os("windows")]
 fn set_cloexec(fd: i32) {
     c_set_handle_information(i64(fd), HANDLE_FLAG_INHERIT, u32(0))
 }
 
-/** *Non-blocking through `ioctlsocket(FIONBIO)`: `0`, or `-1`. */
+// Non-blocking through `ioctlsocket(FIONBIO)`: `0`, or `-1`.
 #[os("windows")]
 fn set_nonblock(fd: i32) -> int {
-    if ulong_cell.len == 0 {
+    if ulong_cell.length == 0 {
         ulong_cell.push(u32(0))
     }
     ulong_cell[0] = u32(1)
@@ -1713,7 +1713,7 @@ fn c_setsockopt(fd: i32, level: i32, name: i32, value: &[]i32, len: u32) -> i32 
     return c_wsa_setsockopt(i64(fd), level, name, value, i32(len))
 }
 
-/** *A `struct timeval` option as Winsock's `DWORD` of milliseconds. */
+// A `struct timeval` option as Winsock's `DWORD` of milliseconds.
 #[os("windows")]
 fn c_setsockopt_time(fd: i32, level: i32, name: i32, value: &[]i64, len: u32) -> i32 {
     let ms = []i32 { i32(value[0] * i64(1000) + value[1] / i64(1000)) }
@@ -1725,18 +1725,18 @@ fn c_getsockopt(fd: i32, level: i32, name: i32, value: &mut []i32, len: &mut []u
     return c_wsa_getsockopt(i64(fd), level, name, value, len)
 }
 
-/** *One `recv`; Winsock takes an `int` length. */
+// One `recv`; Winsock takes an `int` length.
 #[os("windows")]
 fn c_recv(fd: i32, into: &mut []u8, len: i64, flags: i32) -> i64 {
     return i64(c_wsa_recv(i64(fd), into, i32(len), flags))
 }
 
-/** *One `send` of at most 64 KiB; the caller sends the rest. A non-blocking */
-/** *Winsock `send` takes a buffer of any size whenever the send buffer has */
-/** *room (it overcommits), so an uncapped send would park a whole reply in */
-/** *the kernel: a reader that stalls could never be noticed or dropped, and */
-/** *each socket could pin megabytes. Capped, it takes about what fits, as */
-/** *POSIX does. */
+// One `send` of at most 64 KiB; the caller sends the rest. A non-blocking
+// Winsock `send` takes a buffer of any size whenever the send buffer has
+// room (it overcommits), so an uncapped send would park a whole reply in
+// the kernel: a reader that stalls could never be noticed or dropped, and
+// each socket could pin megabytes. Capped, it takes about what fits, as
+// POSIX does.
 #[os("windows")]
 dicey fn c_send_at(fd: i32, bytes: i64, len: i64, flags: i32) -> i64 {
     let part = if len > i64(WINSOCK_SEND_MAX) { i64(WINSOCK_SEND_MAX) } else { len }
@@ -1753,23 +1753,23 @@ fn c_close(fd: i32) -> i32 {
     return c_closesocket(i64(fd))
 }
 
-/** *The last Winsock error, `WSAEINTR` as `EINTR` for the shared retries. */
+// The last Winsock error, `WSAEINTR` as `EINTR` for the shared retries.
 #[os("windows")]
 fn c_errno() -> i32 {
     let e = c_wsa_get_last_error()
     return if e == WSAEINTR { EINTR } else { e }
 }
 
-/** *`poll` over `WSAPoll`: each `pollfd` (fd, then `events` and `revents` */
-/** *as halves of one word) is copied to a `WSAPOLLFD` and its results */
-/** *back. An empty set sleeps, as `poll` does (`WSAPoll` rejects it). */
+// `poll` over `WSAPoll`: each `pollfd` (fd, then `events` and `revents`
+// as halves of one word) is copied to a `WSAPOLLFD` and its results
+// back. An empty set sleeps, as `poll` does (`WSAPoll` rejects it).
 #[os("windows")]
 fn c_poll(fds: &mut []i32, n: int, ms: i32) -> i32 {
     if n == 0 {
         c_sleep(u32(if ms > 0 { ms } else { 0 }))
         return 0
     }
-    while wsa_poll_set.len < n * 2 {
+    while wsa_poll_set.length < n * 2 {
         wsa_poll_set.push(i64(0))
     }
     for i in 0..n {
@@ -1816,7 +1816,7 @@ fn c_wsa_startup(version: u16, data: &mut []u8) -> i32 {}
 #[c("WSAGetLastError", "link -lws2_32")]
 fn c_wsa_get_last_error() -> i32 {}
 
-/** *`socket`: a `SOCKET`, `INVALID_SOCKET` (`-1` here) on failure. */
+// `socket`: a `SOCKET`, `INVALID_SOCKET` (`-1` here) on failure.
 #[os("windows")]
 #[c("socket", "link -lws2_32")]
 fn c_wsa_socket(domain: i32, kind: i32, protocol: i32) -> i64 {}
@@ -1833,7 +1833,7 @@ fn c_wsa_bind(sock: i64, addr: &[]u8, len: i32) -> i32 {}
 #[c("listen", "link -lws2_32")]
 fn c_wsa_listen(sock: i64, backlog: i32) -> i32 {}
 
-/** *`accept(sock, NULL, NULL)`: the two `0`s are null pointers. */
+// `accept(sock, NULL, NULL)`: the two `0`s are null pointers.
 #[os("windows")]
 #[c("accept", "link -lws2_32")]
 dicey fn c_wsa_accept(sock: i64, addr: i64, len: i64) -> i64 {}
@@ -1870,13 +1870,13 @@ fn c_closesocket(sock: i64) -> i32 {}
 #[c("ioctlsocket", "link -lws2_32")]
 fn c_ioctlsocket(sock: i64, cmd: i32, arg: &mut []u32) -> i32 {}
 
-/** *`WSAPoll(fds, n, ms)`: a `WSAPOLLFD` is the `SOCKET` word, then */
-/** *`events` and `revents` in the low half of the next. */
+// `WSAPoll(fds, n, ms)`: a `WSAPOLLFD` is the `SOCKET` word, then
+// `events` and `revents` in the low half of the next.
 #[os("windows")]
 #[c("WSAPoll", "link -lws2_32")]
 fn c_wsa_poll(fds: &mut []i64, n: u32, ms: i32) -> i32 {}
 
-/** *kernel32, which every Windows program links. */
+// kernel32, which every Windows program links.
 #[os("windows")]
 #[c("SetHandleInformation")]
 fn c_set_handle_information(handle: i64, mask: u32, flags: u32) -> i32 {}
@@ -1898,33 +1898,33 @@ fn c_sleep(ms: u32) {}
 // Java's SSLEngine. Layouts and constants are checked by `nob integration c_layouts`.
 
 const TLS_SLOTS: int = 8
-/** *Slot states: free, ready, TCP still connecting, TLS handshake running. */
+// Slot states: free, ready, TCP still connecting, TLS handshake running.
 const TLS_FREE: i32 = -1
 const TLS_READY: i32 = 0
 const TLS_CONNECTING: i32 = 1
 const TLS_SHAKING: i32 = 2
-/** *What `tls_put` and `tls_get` answer when the socket would block. */
+// What `tls_put` and `tls_get` answer when the socket would block.
 const TLS_WOULD_BLOCK: int = -2
 
-/** *Per slot: state, socket and the backend's context (an opaque address, */
-/** *never read by Loam). Made on the first TLS connect. */
+// Per slot: state, socket and the backend's context (an opaque address,
+// never read by Loam). Made on the first TLS connect.
 let mut tls_state: []i32 = []i32 {}
 let mut tls_socket_fd: []i32 = []i32 {}
 let mut tls_context: []i64 = []i64 {}
-/** *`size_t` out-cells: SecureTransport's processed count, and the length */
-/** *word the I/O callbacks read and write through C's pointer. */
+// `size_t` out-cells: SecureTransport's processed count, and the length
+// word the I/O callbacks read and write through C's pointer.
 let mut processed_cell: []u64 = []u64 {}
 let mut io_word: []u64 = []u64 {}
-/** *One `struct addrinfo` (48 bytes) copied out of `getaddrinfo`'s list. */
+// One `struct addrinfo` (48 bytes) copied out of `getaddrinfo`'s list.
 let mut addrinfo_cell: []i64 = []i64 {}
-/** *The port of the TLS connect in progress. Android's engine takes it with */
-/** *the host; `tls_new` does not, and a non-blocking socket is not connected */
-/** *yet, so `getpeername` cannot supply it. */
+// The port of the TLS connect in progress. Android's engine takes it with
+// the host; `tls_new` does not, and a non-blocking socket is not connected
+// yet, so `getpeername` cannot supply it.
 let mut jt_port: int = 0
 
 #[os("apple", "linux", "windows", "android")]
 fn ensure_tls_slots() {
-    if tls_state.len == 0 {
+    if tls_state.length == 0 {
         for i in 0..TLS_SLOTS {
             tls_state.push(TLS_FREE)
             tls_socket_fd.push(-1)
@@ -1938,11 +1938,11 @@ fn ensure_tls_slots() {
     }
 }
 
-/** *The slot of a live TLS handle, or `-1`. */
+// The slot of a live TLS handle, or `-1`.
 #[os("apple", "linux", "windows", "android")]
 fn tls_slot_of(fd: int) -> int {
     let slot = fd - TLS_BASE
-    if fd < TLS_BASE || slot >= TLS_SLOTS || tls_state.len == 0 {
+    if fd < TLS_BASE || slot >= TLS_SLOTS || tls_state.length == 0 {
         return -1
     }
     return if tls_state[slot] != TLS_FREE { slot } else { -1 }
@@ -1960,7 +1960,7 @@ fn free_tls_slot() -> int {
     return -1
 }
 
-/** *Free a slot: its context released and its socket closed. */
+// Free a slot: its context released and its socket closed.
 #[os("apple", "linux", "windows", "android")]
 fn drop_tls_slot(slot: int) {
     tls_state[slot] = TLS_FREE
@@ -1972,8 +1972,8 @@ fn drop_tls_slot(slot: int) {
     tls_socket_fd[slot] = -1
 }
 
-/** *`getaddrinfo` for `host`:`port`, then each address in order until one */
-/** *gives a socket; `-1` when none does. `family` 0 is any. */
+// `getaddrinfo` for `host`:`port`, then each address in order until one
+// gives a socket; `-1` when none does. `family` 0 is any.
 #[os("apple", "linux", "windows", "android")]
 fn connect_by_name(host: &string, port: int, family: i32, blocking: bool) -> i32 {
     let hints = []i32 { 0, family, SOCK_STREAM, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
@@ -2007,7 +2007,7 @@ fn connect_by_name(host: &string, port: int, family: i32, blocking: bool) -> i32
     return fd
 }
 
-/** *The `struct addrinfo` word that holds `ai_addr`. */
+// The `struct addrinfo` word that holds `ai_addr`.
 #[os("apple")]
 fn ai_addr_word() -> int {
     return 4
@@ -2018,19 +2018,19 @@ fn ai_addr_word() -> int {
     return 3
 }
 
-/** *Windows: `ai_addrlen` is a `size_t`, then `ai_canonname`, `ai_addr`. */
+// Windows: `ai_addrlen` is a `size_t`, then `ai_canonname`, `ai_addr`.
 #[os("windows")]
 fn ai_addr_word() -> int {
     return 4
 }
 
-/** *Bionic matches Apple: `ai_canonname`, then `ai_addr` at word 4. */
+// Bionic matches Apple: `ai_canonname`, then `ai_addr` at word 4.
 #[os("android")]
 fn ai_addr_word() -> int {
     return 4
 }
 
-/** *`SO_SNDTIMEO`. */
+// `SO_SNDTIMEO`.
 #[os("apple")]
 fn so_sndtimeo() -> i32 {
     return 4101
@@ -2041,7 +2041,7 @@ fn so_sndtimeo() -> i32 {
     return 21
 }
 
-/** *`SO_SNDTIMEO` on Android is Linux's 21. `SO_RCVTIMEO` is already 20. */
+// `SO_SNDTIMEO` on Android is Linux's 21. `SO_RCVTIMEO` is already 20.
 #[os("android")]
 fn so_sndtimeo() -> i32 {
     return 21
@@ -2052,8 +2052,8 @@ fn so_sndtimeo() -> i32 {
     return 4101
 }
 
-/** *A connected blocking socket, its reads and writes bounded at 10 s so a */
-/** *silent peer (one that never speaks TLS) cannot block forever; or `-1`. */
+// A connected blocking socket, its reads and writes bounded at 10 s so a
+// silent peer (one that never speaks TLS) cannot block forever; or `-1`.
 #[os("apple", "linux", "windows", "android")]
 fn blocking_socket_to(family: i32, kind: i32, protocol: i32, addr: i64, addrlen: u32) -> i32 {
     dicey {
@@ -2074,7 +2074,7 @@ fn blocking_socket_to(family: i32, kind: i32, protocol: i32, addr: i64, addrlen:
     }
 }
 
-/** *A non-blocking socket whose connect finished or is in progress; `-1`. */
+// A non-blocking socket whose connect finished or is in progress; `-1`.
 #[os("apple", "linux", "windows", "android")]
 fn pending_socket_to(family: i32, kind: i32, protocol: i32, addr: i64, addrlen: u32) -> i32 {
     dicey {
@@ -2099,17 +2099,17 @@ fn pending_socket_to(family: i32, kind: i32, protocol: i32, addr: i64, addrlen: 
     }
 }
 
-/** *Remember `port` for the backend that wants it. */
+// Remember `port` for the backend that wants it.
 fn note_tls_port(port: int) {
     jt_port = port
 }
 
-/** *Native `tls_connect`: TCP, then the handshake to the end. A handshake */
-/** *that would block polls the socket 50 ms at a time and gives up after */
-/** *three idle polls in a row. */
+// Native `tls_connect`: TCP, then the handshake to the end. A handshake
+// that would block polls the socket 50 ms at a time and gives up after
+// three idle polls in a row.
 #[os("apple", "linux", "windows", "android")]
 fn tls_connect_os(host: &string, port: int) -> int {
-    if port <= 0 || port > 65535 || host.len == 0 || host.len >= 256 {
+    if port <= 0 || port > 65535 || host.length == 0 || host.length >= 256 {
         return -1
     }
     let slot = free_tls_slot()
@@ -2158,11 +2158,11 @@ fn tls_connect_os(host: &string, port: int) -> int {
     return -1
 }
 
-/** *Native `tls_nb_connect`: an IPv4 connect started and the context */
-/** *made; `tls_nb_ready` drives the rest. */
+// Native `tls_nb_connect`: an IPv4 connect started and the context
+// made; `tls_nb_ready` drives the rest.
 #[os("apple", "linux", "windows", "android")]
 fn tls_nb_connect_os(host: &string, port: int) -> int {
-    if port <= 0 || port > 65535 || host.len == 0 || host.len >= 256 {
+    if port <= 0 || port > 65535 || host.length == 0 || host.length >= 256 {
         return -1
     }
     let slot = free_tls_slot()
@@ -2190,8 +2190,8 @@ fn tls_nb_connect_os(host: &string, port: int) -> int {
     return -1
 }
 
-/** *One step of a non-blocking connect: the TCP connect, then one */
-/** *handshake round. A failure frees the slot. */
+// One step of a non-blocking connect: the TCP connect, then one
+// handshake round. A failure frees the slot.
 #[os("apple", "linux", "windows", "android")]
 fn tls_nb_ready_os(fd: int) -> int {
     let slot = tls_slot_of(fd)
@@ -2235,8 +2235,8 @@ fn tls_nb_ready_os(fd: int) -> int {
     return -1
 }
 
-/** *One backend write of `data[off..]` (`off < data.len`): bytes taken, */
-/** *`0` when it would block. */
+// One backend write of `data[off..]` (`off < data.length`): bytes taken,
+// `0` when it would block.
 #[os("apple", "linux", "windows", "android")]
 fn tls_send(fd: int, data: &string, off: int) -> int {
     last_would_block = false
@@ -2252,8 +2252,8 @@ fn tls_send(fd: int, data: &string, off: int) -> int {
     return n
 }
 
-/** *One backend read of up to `max` bytes; `""` at the end, on an error, */
-/** *or when it would block (then `tcp_wouldblock` says so). */
+// One backend read of up to `max` bytes; `""` at the end, on an error,
+// or when it would block (then `tcp_wouldblock` says so).
 #[os("apple", "linux", "windows", "android")]
 fn tls_read(fd: int, max: int) -> string {
     last_would_block = false
@@ -2261,7 +2261,7 @@ fn tls_read(fd: int, max: int) -> string {
     if slot < 0 || max <= 0 {
         return ""
     }
-    if read_cell.len == 0 {
+    if read_cell.length == 0 {
         read_cell = buf.with_len(READ_MAX)
     }
     let got = tls_get(tls_context[slot], max)
@@ -2275,7 +2275,7 @@ fn tls_read(fd: int, max: int) -> string {
     return buf.prefix_to_string(&read_cell, got)
 }
 
-/** *Close a TLS handle: a best-effort `close_notify`, then free its slot. */
+// Close a TLS handle: a best-effort `close_notify`, then free its slot.
 #[os("apple", "linux", "windows", "android")]
 fn tls_close(fd: int) {
     let slot = tls_slot_of(fd)
@@ -2286,7 +2286,7 @@ fn tls_close(fd: int) {
     drop_tls_slot(slot)
 }
 
-/** *A TLS handle's socket, handshake state or buffered bytes (`TLS_INFO_*`). */
+// A TLS handle's socket, handshake state or buffered bytes (`TLS_INFO_*`).
 #[os("apple", "linux", "windows", "android")]
 fn tls_info(fd: int, what: int) -> int {
     let slot = tls_slot_of(fd)
@@ -2303,7 +2303,7 @@ fn tls_info(fd: int, what: int) -> int {
     return if ready && tls_buffered(tls_context[slot]) { 1 } else { 0 }
 }
 
-/** *The TLS client behind the TCP calls, from the first TLS connect on. */
+// The TLS client behind the TCP calls, from the first TLS connect on.
 #[os("apple", "linux", "windows", "android")]
 fn install_tls() {
     tls_send_hook = tls_send
@@ -2320,7 +2320,7 @@ fn install_tls() {
 // that never connects over TLS links neither. Its read and write callbacks are Loam fns C calls through plain
 // function pointers.
 
-/** *`OSStatus` results and SecureTransport enums. */
+// `OSStatus` results and SecureTransport enums.
 const NO_ERR: i32 = 0
 const ERR_SSL_WOULD_BLOCK: i32 = -9803
 const ERR_SSL_CLOSED_GRACEFUL: i32 = -9805
@@ -2331,10 +2331,10 @@ const SSL_CLIENT_SIDE: i32 = 1
 const SSL_STREAM_TYPE: i32 = 0
 const TLS_PROTOCOL_12: i32 = 8
 
-/** *A client context for `host` over socket `fd`: TLS 1.2 at least, SNI */
-/** *and the certificate name checked against `host` (SecureTransport */
-/** *validates the chain and the name by default), I/O through the Loam */
-/** *callbacks. `0` when no context could be made. */
+// A client context for `host` over socket `fd`: TLS 1.2 at least, SNI
+// and the certificate name checked against `host` (SecureTransport
+// validates the chain and the name by default), I/O through the Loam
+// callbacks. `0` when no context could be made.
 #[os("apple")]
 fn tls_new(host: &string, fd: i32) -> i64 {
     let ctx = c_ssl_create_context(i64(0), SSL_CLIENT_SIDE, SSL_STREAM_TYPE)
@@ -2343,12 +2343,12 @@ fn tls_new(host: &string, fd: i32) -> i64 {
     }
     c_ssl_set_io_funcs(ctx, tls_io_read, tls_io_write)
     c_ssl_set_connection(ctx, i64(fd))
-    c_ssl_set_peer_domain_name(ctx, host, i64(host.len))
+    c_ssl_set_peer_domain_name(ctx, host, i64(host.length))
     c_ssl_set_protocol_version_min(ctx, TLS_PROTOCOL_12)
     return ctx
 }
 
-/** *One handshake step: 1 done, 0 would block, `-1` failed. */
+// One handshake step: 1 done, 0 would block, `-1` failed.
 #[os("apple")]
 fn tls_shake(ctx: i64) -> int {
     let st = c_ssl_handshake(ctx)
@@ -2358,13 +2358,13 @@ fn tls_shake(ctx: i64) -> int {
     return if st == ERR_SSL_WOULD_BLOCK { 0 } else { -1 }
 }
 
-/** *One `SSLWrite` of `data[off..]`: bytes taken, `TLS_WOULD_BLOCK`, or */
-/** *`-1`. */
+// One `SSLWrite` of `data[off..]`: bytes taken, `TLS_WOULD_BLOCK`, or
+// `-1`.
 #[os("apple")]
 fn tls_put(ctx: i64, data: &string, off: int) -> int {
     dicey {
         processed_cell[0] = u64(0)
-        let st = c_ssl_write(ctx, raw_addr(data) + i64(off), i64(data.len - off), processed_cell)
+        let st = c_ssl_write(ctx, raw_addr(data) + i64(off), i64(data.length - off), processed_cell)
         if st == ERR_SSL_WOULD_BLOCK {
             return TLS_WOULD_BLOCK
         }
@@ -2372,8 +2372,8 @@ fn tls_put(ctx: i64, data: &string, off: int) -> int {
     }
 }
 
-/** *One `SSLRead` of up to `max` bytes into `read_cell`: bytes read (`0` */
-/** *at the end or on an error), or `TLS_WOULD_BLOCK`. */
+// One `SSLRead` of up to `max` bytes into `read_cell`: bytes read (`0`
+// at the end or on an error), or `TLS_WOULD_BLOCK`.
 #[os("apple")]
 fn tls_get(ctx: i64, max: int) -> int {
     processed_cell[0] = u64(0)
@@ -2384,7 +2384,7 @@ fn tls_get(ctx: i64, max: int) -> int {
     return int(processed_cell[0])
 }
 
-/** *SecureTransport holds decrypted bytes the socket no longer has. */
+// SecureTransport holds decrypted bytes the socket no longer has.
 #[os("apple")]
 fn tls_buffered(ctx: i64) -> bool {
     processed_cell[0] = u64(0)
@@ -2402,9 +2402,9 @@ fn tls_free(ctx: i64) {
     c_cf_release(ctx)
 }
 
-/** *SecureTransport's read callback: `recv` into its buffer `data` up to */
-/** *the `size_t` at `len_at`, which then holds what arrived. The socket */
-/** *rides in the connection ref. A clean EOF is a graceful close. */
+// SecureTransport's read callback: `recv` into its buffer `data` up to
+// the `size_t` at `len_at`, which then holds what arrived. The socket
+// rides in the connection ref. A clean EOF is a graceful close.
 #[os("apple")]
 fn tls_io_read(conn: i64, data: i64, len_at: i64) -> i32 {
     dicey {
@@ -2433,8 +2433,8 @@ fn tls_io_read(conn: i64, data: i64, len_at: i64) -> i32 {
     }
 }
 
-/** *SecureTransport's write callback: one `send` of `data`, the count */
-/** *written back through `len_at`. */
+// SecureTransport's write callback: one `send` of `data`, the count
+// written back through `len_at`.
 #[os("apple")]
 fn tls_io_write(conn: i64, data: i64, len_at: i64) -> i32 {
     dicey {
@@ -2460,7 +2460,7 @@ fn tls_io_write(conn: i64, data: i64, len_at: i64) -> i32 {
     }
 }
 
-/** *Write `n` back through `len_at` and answer `status`. */
+// Write `n` back through `len_at` and answer `status`.
 #[os("apple")]
 fn io_done(len_at: i64, n: u64, status: i32) -> i32 {
     dicey {
@@ -2470,9 +2470,9 @@ fn io_done(len_at: i64, n: u64, status: i32) -> i32 {
     }
 }
 
-/** *An I/O `errno` as SecureTransport's status: would-block; a reset or a */
-/** *broken pipe as an aborted close (`ECONNRESET` 54, `EPIPE` 32 on Apple); */
-/** *anything else internal. */
+// An I/O `errno` as SecureTransport's status: would-block; a reset or a
+// broken pipe as an aborted close (`ECONNRESET` 54, `EPIPE` 32 on Apple);
+// anything else internal.
 #[os("apple")]
 fn io_status(e: i32) -> i32 {
     if e == e_again() {
@@ -2488,8 +2488,8 @@ fn io_status(e: i32) -> i32 {
 #[c("SSLCreateContext", "link -framework Security")]
 fn c_ssl_create_context(allocator: i64, side: i32, kind: i32) -> i64 {}
 
-/** *The read and write callbacks: `OSStatus (*)(SSLConnectionRef, void *, */
-/** *size_t *)`, every argument an address-sized `i64`. */
+// The read and write callbacks: `OSStatus (*)(SSLConnectionRef, void *,
+// size_t *)`, every argument an address-sized `i64`.
 #[os("apple")]
 #[c("SSLSetIOFuncs", "link -framework Security")]
 fn c_ssl_set_io_funcs(
@@ -2498,7 +2498,7 @@ fn c_ssl_set_io_funcs(
     write: fn(i64, i64, i64) -> i32
 ) -> i32 {}
 
-/** *The connection ref is the socket itself, as an address-sized value. */
+// The connection ref is the socket itself, as an address-sized value.
 #[os("apple")]
 #[c("SSLSetConnection", "link -framework Security")]
 fn c_ssl_set_connection(ctx: i64, conn: i64) -> i32 {}
@@ -2564,16 +2564,16 @@ const BIO_FLAGS_READ: i32 = 1
 const BIO_FLAGS_WRITE: i32 = 2
 const BIO_FLAGS_RWS: i32 = 7
 const BIO_FLAGS_SHOULD_RETRY: i32 = 8
-/** *`SSL_write` takes an `int` length: a larger write goes in parts. */
+// `SSL_write` takes an `int` length: a larger write goes in parts.
 const SSL_WRITE_MAX: int = 1073741824
 
-/** *The process's client `SSL_CTX` and the socket `BIO_METHOD`, made on */
-/** *the first TLS connect (`0` until then, or when OpenSSL failed). */
+// The process's client `SSL_CTX` and the socket `BIO_METHOD`, made on
+// the first TLS connect (`0` until then, or when OpenSSL failed).
 let mut openssl_ctx: i64 = i64(0)
 let mut socket_bio_method: i64 = i64(0)
 
-/** *The client context and BIO method, made once; `false` when OpenSSL */
-/** *could not make them. */
+// The client context and BIO method, made once; `false` when OpenSSL
+// could not make them.
 #[os("linux")]
 fn openssl_ready() -> bool {
     if openssl_ctx != i64(0) {
@@ -2605,9 +2605,9 @@ fn openssl_ready() -> bool {
     return true
 }
 
-/** *A client `SSL` for `host` over socket `fd`: SNI, the certificate name */
-/** *checked against `host`, I/O through the Loam BIO. `0` when OpenSSL */
-/** *could not make one. */
+// A client `SSL` for `host` over socket `fd`: SNI, the certificate name
+// checked against `host`, I/O through the Loam BIO. `0` when OpenSSL
+// could not make one.
 #[os("linux")]
 fn tls_new(host: &string, fd: i32) -> i64 {
     if !openssl_ready() {
@@ -2635,16 +2635,16 @@ fn tls_new(host: &string, fd: i32) -> i64 {
     return ssl
 }
 
-/** *1 when an OpenSSL call that answered `rc` only has to wait for the */
-/** *socket. The error queue was cleared before the call. */
+// 1 when an OpenSSL call that answered `rc` only has to wait for the
+// socket. The error queue was cleared before the call.
 #[os("linux")]
 fn openssl_would_block(ssl: i64, rc: i32) -> bool {
     let e = c_ssl_get_error(ssl, rc)
     return e == SSL_ERROR_WANT_READ || e == SSL_ERROR_WANT_WRITE
 }
 
-/** *One handshake step: 1 done, 0 would block, `-1` failed (a bad chain */
-/** *or name included). */
+// One handshake step: 1 done, 0 would block, `-1` failed (a bad chain
+// or name included).
 #[os("linux")]
 fn tls_shake(ssl: i64) -> int {
     c_err_clear_error()
@@ -2655,12 +2655,12 @@ fn tls_shake(ssl: i64) -> int {
     return if openssl_would_block(ssl, rc) { 0 } else { -1 }
 }
 
-/** *One `SSL_write` of `data[off..]`: bytes taken, `TLS_WOULD_BLOCK`, or */
-/** *`-1`. */
+// One `SSL_write` of `data[off..]`: bytes taken, `TLS_WOULD_BLOCK`, or
+// `-1`.
 #[os("linux")]
 fn tls_put(ssl: i64, data: &string, off: int) -> int {
     dicey {
-        let rest = data.len - off
+        let rest = data.length - off
         let len = if rest > SSL_WRITE_MAX { SSL_WRITE_MAX } else { rest }
         c_err_clear_error()
         let rc = c_openssl_write(ssl, raw_addr(data) + i64(off), i32(len))
@@ -2671,8 +2671,8 @@ fn tls_put(ssl: i64, data: &string, off: int) -> int {
     }
 }
 
-/** *One `SSL_read` of up to `max` bytes into `read_cell`: bytes read (`0` */
-/** *at the end or on an error), or `TLS_WOULD_BLOCK`. */
+// One `SSL_read` of up to `max` bytes into `read_cell`: bytes read (`0`
+// at the end or on an error), or `TLS_WOULD_BLOCK`.
 #[os("linux")]
 fn tls_get(ssl: i64, max: int) -> int {
     c_err_clear_error()
@@ -2683,13 +2683,13 @@ fn tls_get(ssl: i64, max: int) -> int {
     return if openssl_would_block(ssl, rc) { TLS_WOULD_BLOCK } else { 0 }
 }
 
-/** *OpenSSL holds decrypted bytes the socket no longer has. */
+// OpenSSL holds decrypted bytes the socket no longer has.
 #[os("linux")]
 fn tls_buffered(ssl: i64) -> bool {
     return c_ssl_pending(ssl) > 0
 }
 
-/** *A best-effort `close_notify`; the peer's is not waited for. */
+// A best-effort `close_notify`; the peer's is not waited for.
 #[os("linux")]
 fn tls_end(ssl: i64) {
     c_err_clear_error()
@@ -2701,8 +2701,8 @@ fn tls_free(ssl: i64) {
     c_ssl_free(ssl)
 }
 
-/** *The BIO's write: one `send` of `len` bytes at `data` C handed over, */
-/** *retried on `EINTR`. A full socket asks OpenSSL to retry. */
+// The BIO's write: one `send` of `len` bytes at `data` C handed over,
+// retried on `EINTR`. A full socket asks OpenSSL to retry.
 #[os("linux")]
 fn bio_write(bio: i64, data: i64, len: i32) -> i32 {
     dicey {
@@ -2729,8 +2729,8 @@ fn bio_write(bio: i64, data: i64, len: i32) -> i32 {
     }
 }
 
-/** *The BIO's read: one `recv` of up to `len` bytes into OpenSSL's buffer; */
-/** *`0` at EOF. An empty socket asks OpenSSL to retry. */
+// The BIO's read: one `recv` of up to `len` bytes into OpenSSL's buffer;
+// `0` at EOF. An empty socket asks OpenSSL to retry.
 #[os("linux")]
 fn bio_read(bio: i64, data: i64, len: i32) -> i32 {
     dicey {
@@ -2757,8 +2757,8 @@ fn bio_read(bio: i64, data: i64, len: i32) -> i32 {
     }
 }
 
-/** *The BIO's control: a flush succeeds (every write went straight to the */
-/** *socket); nothing else is supported. */
+// The BIO's control: a flush succeeds (every write went straight to the
+// socket); nothing else is supported.
 #[os("linux")]
 fn bio_ctrl(bio: i64, cmd: i32, larg: i64, parg: i64) -> i64 {
     return if cmd == BIO_CTRL_FLUSH { i64(1) } else { i64(0) }
@@ -2779,7 +2779,7 @@ fn c_ssl_ctx_new(method: i64) -> i64 {}
 #[c("SSL_CTX_free", "link -lssl -lcrypto")]
 fn c_ssl_ctx_free(ctx: i64) {}
 
-/** *The verify callback is always `NULL`: OpenSSL's own chain check. */
+// The verify callback is always `NULL`: OpenSSL's own chain check.
 #[os("linux")]
 #[c("SSL_CTX_set_verify", "link -lssl -lcrypto")]
 fn c_ssl_ctx_set_verify(ctx: i64, mode: i32, callback: i64) {}
@@ -2804,7 +2804,7 @@ fn c_ssl_free(ssl: i64) {}
 #[c("SSL_set_bio", "link -lssl -lcrypto")]
 fn c_ssl_set_bio(ssl: i64, rbio: i64, wbio: i64) {}
 
-/** *`SSL_ctrl` with a NUL-terminated string argument, which OpenSSL copies. */
+// `SSL_ctrl` with a NUL-terminated string argument, which OpenSSL copies.
 #[os("linux")]
 #[c("SSL_ctrl", "link -lssl -lcrypto")]
 fn c_ssl_ctrl_text(ssl: i64, cmd: i32, larg: i64, text: &string) -> i64 {}
@@ -2857,17 +2857,17 @@ fn c_bio_meth_new(kind: i32, name: &string) -> i64 {}
 #[c("BIO_meth_free", "link -lcrypto")]
 fn c_bio_meth_free(method: i64) {}
 
-/** *`int (*)(BIO *, const char *, int)`. */
+// `int (*)(BIO *, const char *, int)`.
 #[os("linux")]
 #[c("BIO_meth_set_write", "link -lcrypto")]
 fn c_bio_meth_set_write(method: i64, write: fn(i64, i64, i32) -> i32) -> i32 {}
 
-/** *`int (*)(BIO *, char *, int)`. */
+// `int (*)(BIO *, char *, int)`.
 #[os("linux")]
 #[c("BIO_meth_set_read", "link -lcrypto")]
 fn c_bio_meth_set_read(method: i64, read: fn(i64, i64, i32) -> i32) -> i32 {}
 
-/** *`long (*)(BIO *, int, long, void *)`. */
+// `long (*)(BIO *, int, long, void *)`.
 #[os("linux")]
 #[c("BIO_meth_set_ctrl", "link -lcrypto")]
 fn c_bio_meth_set_ctrl(method: i64, ctrl: fn(i64, i32, i64, i64) -> i64) -> i32 {}
@@ -2876,7 +2876,7 @@ fn c_bio_meth_set_ctrl(method: i64, ctrl: fn(i64, i32, i64, i64) -> i64) -> i32 
 #[c("BIO_new", "link -lcrypto")]
 fn c_bio_new(method: i64) -> i64 {}
 
-/** *The BIO's data is the socket itself, as an address-sized value. */
+// The BIO's data is the socket itself, as an address-sized value.
 #[os("linux")]
 #[c("BIO_set_data", "link -lcrypto")]
 fn c_bio_set_data(bio: i64, data: i64) {}
@@ -2942,41 +2942,41 @@ const SC_OUT: i64 = 66080
 const SC_OUT_CAP: i64 = 20480
 const SC_BLOCK: i64 = 86560
 
-/** *Block states. */
+// Block states.
 const SC_FIRST: i64 = 0
 const SC_SHAKING: i64 = 1
 const SC_READY: i64 = 2
 const SC_CLOSED: i64 = 3
 const SC_FAILED: i64 = 4
 
-/** *`SECURITY_STATUS` codes. */
+// `SECURITY_STATUS` codes.
 const SEC_E_OK: i32 = 0
 const SEC_I_CONTINUE_NEEDED: i32 = 590610
 const SEC_I_CONTEXT_EXPIRED: i32 = 590615
 const SEC_E_INCOMPLETE_MESSAGE: i32 = -2146893032
-/** *`SecBuffer` types. */
+// `SecBuffer` types.
 const SECBUFFER_EMPTY: i64 = 0
 const SECBUFFER_DATA: i64 = 1
 const SECBUFFER_TOKEN: i64 = 2
 const SECBUFFER_EXTRA: i64 = 5
 const SECBUFFER_STREAM_TRAILER: i64 = 6
 const SECBUFFER_STREAM_HEADER: i64 = 7
-/** *Sequence and replay detection, confidentiality, SSPI-allocated tokens, */
-/** *extended errors, stream mode. */
+// Sequence and replay detection, confidentiality, SSPI-allocated tokens,
+// extended errors, stream mode.
 const SC_ISC_FLAGS: u32 = 49436
 const SECPKG_CRED_OUTBOUND: u32 = 2
 const SECPKG_ATTR_STREAM_SIZES: u32 = 4
 const SCHANNEL_CRED_VERSION: u32 = 4
 const SP_PROT_TLS1_2_CLIENT: u32 = 2048
-/** *`SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_AUTO_CRED_VALIDATION | */
-/** *SCH_USE_STRONG_CRYPTO`. */
+// `SCH_CRED_NO_DEFAULT_CREDS | SCH_CRED_AUTO_CRED_VALIDATION |
+// SCH_USE_STRONG_CRYPTO`.
 const SC_CRED_FLAGS: u32 = 4194352
 const SCHANNEL_SHUTDOWN: u32 = 1
 
-/** *The process's `CredHandle` (a 16-byte C block), `0` until the first */
-/** *connect or when SChannel refused. */
+// The process's `CredHandle` (a 16-byte C block), `0` until the first
+// connect or when SChannel refused.
 let mut schannel_cred: i64 = i64(0)
-/** *One word between C memory and Loam. */
+// One word between C memory and Loam.
 let mut sc_word: []i64 = []i64 {}
 
 #[os("windows")]
@@ -2991,7 +2991,7 @@ dicey fn sc_set(at: i64, value: i64) {
     c_store_words(at, sc_word, 8)
 }
 
-/** *A `SecBuffer` at `at`: its size and type in one word, then the address. */
+// A `SecBuffer` at `at`: its size and type in one word, then the address.
 #[os("windows")]
 dicey fn sc_buffer(at: i64, size: i64, kind: i64, address: i64) {
     sc_set(at, (size & i64(4294967295)) | (kind << 32))
@@ -3008,18 +3008,18 @@ dicey fn sc_buffer_kind(at: i64) -> i64 {
     return (sc_get(at) >> 32) & i64(4294967295)
 }
 
-/** *A `SecBufferDesc` at `at` over `n` buffers at `buffers`. */
+// A `SecBufferDesc` at `at` over `n` buffers at `buffers`.
 #[os("windows")]
 dicey fn sc_desc(at: i64, n: i64, buffers: i64) {
     sc_set(at, n << 32)
     sc_set(at + i64(8), buffers)
 }
 
-/** *The process credential, made once; `false` when SChannel refused. */
+// The process credential, made once; `false` when SChannel refused.
 #[os("windows")]
 fn schannel_ready() -> bool {
     dicey {
-        if sc_word.len == 0 {
+        if sc_word.length == 0 {
             sc_word.push(i64(0))
         }
         if schannel_cred != i64(0) {
@@ -3058,7 +3058,7 @@ fn schannel_ready() -> bool {
     }
 }
 
-/** *A connection block for `host` over socket `fd`, or `0`. */
+// A connection block for `host` over socket `fd`, or `0`.
 #[os("windows")]
 fn tls_new(host: &string, fd: i32) -> i64 {
     dicey {
@@ -3070,15 +3070,15 @@ fn tls_new(host: &string, fd: i32) -> i64 {
             return i64(0)
         }
         sc_set(b + SC_SOCKET, i64(fd))
-        // `host.len < 256` (checked by the caller); the block is zeroed, so the
+        // `host.length < 256` (checked by the caller); the block is zeroed, so the
         // name ends with a NUL.
-        c_copy_at(b + SC_HOST, raw_addr(host), i64(host.len))
+        c_copy_at(b + SC_HOST, raw_addr(host), i64(host.length))
         return b
     }
 }
 
-/** *Send what OUT holds: 1 when it is all out, 0 when the socket is full, */
-/** *`-1` on an error. */
+// Send what OUT holds: 1 when it is all out, 0 when the socket is full,
+// `-1` on an error.
 #[os("windows")]
 fn sc_flush(b: i64) -> int {
     dicey {
@@ -3101,8 +3101,8 @@ fn sc_flush(b: i64) -> int {
     }
 }
 
-/** *Receive into IN after what it holds: bytes read, `0` at EOF or on an */
-/** *error (or IN full), `TLS_WOULD_BLOCK`. */
+// Receive into IN after what it holds: bytes read, `0` at EOF or on an
+// error (or IN full), `TLS_WOULD_BLOCK`.
 #[os("windows")]
 fn sc_receive(b: i64) -> int {
     dicey {
@@ -3129,7 +3129,7 @@ fn sc_receive(b: i64) -> int {
     }
 }
 
-/** *Queue an SSPI-allocated token in OUT and free it; `false` if too big. */
+// Queue an SSPI-allocated token in OUT and free it; `false` if too big.
 #[os("windows")]
 fn sc_queue_token(b: i64) -> bool {
     dicey {
@@ -3149,8 +3149,8 @@ fn sc_queue_token(b: i64) -> bool {
     }
 }
 
-/** *After a call that read IN: keep only the bytes SChannel left over */
-/** *(`SECBUFFER_EXTRA` in input buffer 1), at the front of IN. */
+// After a call that read IN: keep only the bytes SChannel left over
+// (`SECBUFFER_EXTRA` in input buffer 1), at the front of IN.
 #[os("windows")]
 fn sc_keep_extra(b: i64) {
     dicey {
@@ -3165,15 +3165,15 @@ fn sc_keep_extra(b: i64) {
     }
 }
 
-/** *`sc_initialize` modes: the first call (no context, no input), a */
-/** *handshake step (IN as input), the close_notify after a shutdown token */
-/** *(the context, no input). */
+// `sc_initialize` modes: the first call (no context, no input), a
+// handshake step (IN as input), the close_notify after a shutdown token
+// (the context, no input).
 const SC_CALL_FIRST: int = 0
 const SC_CALL_SHAKE: int = 1
 const SC_CALL_CLOSE: int = 2
 
-/** *One `InitializeSecurityContextA` call, its token (if any) in output */
-/** *buffer 0. */
+// One `InitializeSecurityContextA` call, its token (if any) in output
+// buffer 0.
 #[os("windows")]
 fn sc_initialize(b: i64, mode: int) -> i32 {
     dicey {
@@ -3203,8 +3203,8 @@ fn sc_initialize(b: i64, mode: int) -> i32 {
     }
 }
 
-/** *One handshake step: 1 done, 0 would block, `-1` failed (a refused */
-/** *certificate or host name included). */
+// One handshake step: 1 done, 0 would block, `-1` failed (a refused
+// certificate or host name included).
 #[os("windows")]
 fn tls_shake(b: i64) -> int {
     dicey {
@@ -3268,7 +3268,7 @@ fn tls_shake(b: i64) -> int {
     }
 }
 
-/** *`StreamSizes` field `k`: header, trailer, maximum message. */
+// `StreamSizes` field `k`: header, trailer, maximum message.
 #[os("windows")]
 fn sc_size(b: i64, k: int) -> i64 {
     dicey {
@@ -3277,10 +3277,10 @@ fn sc_size(b: i64, k: int) -> i64 {
     }
 }
 
-/** *Encrypt up to one record of `data[off..]` into OUT and send it: bytes */
-/** *taken, `TLS_WOULD_BLOCK`, or `-1`. A record the socket would not take */
-/** *whole is parked, and the caller's retry (the same bytes, as with */
-/** *OpenSSL) finishes it and counts its bytes then. */
+// Encrypt up to one record of `data[off..]` into OUT and send it: bytes
+// taken, `TLS_WOULD_BLOCK`, or `-1`. A record the socket would not take
+// whole is parked, and the caller's retry (the same bytes, as with
+// OpenSSL) finishes it and counts its bytes then.
 #[os("windows")]
 fn tls_put(b: i64, data: &string, off: int) -> int {
     dicey {
@@ -3302,7 +3302,7 @@ fn tls_put(b: i64, data: &string, off: int) -> int {
         let header = sc_size(b, 0)
         let trailer = sc_size(b, 1)
         let most = sc_size(b, 2)
-        let mut take = i64(data.len - off)
+        let mut take = i64(data.length - off)
         if take > most {
             take = most
         }
@@ -3334,8 +3334,8 @@ fn tls_put(b: i64, data: &string, off: int) -> int {
     }
 }
 
-/** *Hand out up to `max` decrypted bytes into `read_cell`; when the last */
-/** *are taken, the leftover ciphertext moves to the front of IN. */
+// Hand out up to `max` decrypted bytes into `read_cell`; when the last
+// are taken, the leftover ciphertext moves to the front of IN.
 #[os("windows")]
 fn sc_take_plain(b: i64, max: int) -> int {
     dicey {
@@ -3352,8 +3352,8 @@ fn sc_take_plain(b: i64, max: int) -> int {
     }
 }
 
-/** *The decrypted record is used up: its leftover ciphertext moves to the */
-/** *front of IN. */
+// The decrypted record is used up: its leftover ciphertext moves to the
+// front of IN.
 #[os("windows")]
 fn sc_drop_record(b: i64) {
     dicey {
@@ -3367,8 +3367,8 @@ fn sc_drop_record(b: i64) {
     }
 }
 
-/** *One read of up to `max` bytes into `read_cell`: bytes read (`0` at the */
-/** *end or on an error), or `TLS_WOULD_BLOCK`. */
+// One read of up to `max` bytes into `read_cell`: bytes read (`0` at the
+// end or on an error), or `TLS_WOULD_BLOCK`.
 #[os("windows")]
 fn tls_get(b: i64, max: int) -> int {
     dicey {
@@ -3429,7 +3429,7 @@ fn tls_get(b: i64, max: int) -> int {
     }
 }
 
-/** *Decrypted bytes wait, or IN holds ciphertext not yet tried. */
+// Decrypted bytes wait, or IN holds ciphertext not yet tried.
 #[os("windows")]
 fn tls_buffered(b: i64) -> bool {
     dicey {
@@ -3438,7 +3438,7 @@ fn tls_buffered(b: i64) -> bool {
     }
 }
 
-/** *A best-effort close_notify: one send attempt, not waited for. */
+// A best-effort close_notify: one send attempt, not waited for.
 #[os("windows")]
 fn tls_end(b: i64) {
     dicey {
@@ -3471,8 +3471,8 @@ fn tls_free(b: i64) {
     }
 }
 
-/** *`AcquireCredentialsHandleA(principal, package, use, logon id, auth data, */
-/** *key fn, key arg, credential, expiry)`. */
+// `AcquireCredentialsHandleA(principal, package, use, logon id, auth data,
+// key fn, key arg, credential, expiry)`.
 #[os("windows")]
 #[c("AcquireCredentialsHandleA", "link -lsecur32")]
 dicey fn c_acquire_credentials_handle(
@@ -3487,8 +3487,8 @@ dicey fn c_acquire_credentials_handle(
     expiry: &mut []i64
 ) -> i32 {}
 
-/** *`InitializeSecurityContextA(credential, context, target, flags, 0, */
-/** *data rep, input, 0, new context, output, attributes, expiry)`. */
+// `InitializeSecurityContextA(credential, context, target, flags, 0,
+// data rep, input, 0, new context, output, attributes, expiry)`.
 #[os("windows")]
 #[c("InitializeSecurityContextA", "link -lsecur32")]
 dicey fn c_initialize_security_context(
@@ -3538,8 +3538,8 @@ dicey fn c_calloc(count: u64, size: u64) -> i64 {}
 #[c("free")]
 dicey fn c_free(block: i64) {}
 
-/** *`memcpy` and `memmove` between addresses in C memory this module made */
-/** *(a connection block) or SSPI handed over, each with its exact size. */
+// `memcpy` and `memmove` between addresses in C memory this module made
+// (a connection block) or SSPI handed over, each with its exact size.
 #[os("windows")]
 #[c("memcpy")]
 dicey fn c_copy_at(dst: i64, src: i64, n: i64) -> i64 {}
@@ -3567,24 +3567,24 @@ dicey fn c_store_words(dst: i64, src: &[]i64, n: i64) -> i64 {}
 // returns are copied into the slot.
 
 const JT_SLOTS: int = 8
-/** *Ciphertext held per connection, and the scratch a binding can see. */
+// Ciphertext held per connection, and the scratch a binding can see.
 const JT_IO: int = 65536
-/** *Outbound records waiting for the socket. One flight can be larger than */
-/** *`JT_IO` because the engine fills the caller's buffer and parks the tail. */
+// Outbound records waiting for the socket. One flight can be larger than
+// `JT_IO` because the engine fills the caller's buffer and parks the tail.
 const JT_OUT: int = 262144
 const JT_PLAIN: int = 65536
-/** *The most plaintext one `tls_put` encrypts. */
+// The most plaintext one `tls_put` encrypts.
 const JT_RECORD: int = 16384
 const JT_SHAKING: int = 1
 const JT_READY: int = 2
 const JT_CLOSED: int = 3
 const JT_FAILED: int = 4
-/** *What `wrap` / `unwrap` answer. A drain did not touch the engine. */
+// What `wrap` / `unwrap` answer. A drain did not touch the engine.
 const JT_OVERFLOW: int = 1
 const JT_UNDERFLOW: int = 2
 const JT_CLOSED_IO: int = 3
 const JT_DRAIN: int = 4
-/** *What `status` answers. */
+// What `status` answers.
 const JT_HS_DONE: int = 0
 const JT_HS_WRAP: int = 1
 const JT_HS_UNWRAP: int = 2
@@ -3604,7 +3604,7 @@ let mut jt_out: []u8 = []u8 {}
 let mut jt_plain: []u8 = []u8 {}
 let mut jt_io_in: []u8 = []u8 {}
 let mut jt_io_out: []u8 = []u8 {}
-/** *consumed, produced, and bytes the engine still has staged. */
+// consumed, produced, and bytes the engine still has staged.
 let mut jt_counts: []i32 = []i32 {}
 
 #[os("android")]
@@ -3635,7 +3635,7 @@ fn jt_ensure() {
 
 #[os("android")]
 fn jt_ix(ctx: i64) -> int {
-    if ctx <= i64(0) || ctx > i64(JT_SLOTS) || jt_state.len == 0 {
+    if ctx <= i64(0) || ctx > i64(JT_SLOTS) || jt_state.length == 0 {
         return -1
     }
     let ix = int(ctx) - 1
@@ -3656,8 +3656,8 @@ fn jt_fail(ix: int) -> int {
     return -1
 }
 
-/** *Send what the slot has queued: 1 when it is all out, 0 when the socket */
-/** *is full, `-1` on an error. */
+// Send what the slot has queued: 1 when it is all out, 0 when the socket
+// is full, `-1` on an error.
 #[os("android")]
 fn jt_flush(ix: int) -> int {
     let base = ix * JT_OUT
@@ -3690,8 +3690,8 @@ fn jt_flush(ix: int) -> int {
     return 1
 }
 
-/** *Receive into the slot after what it holds: bytes read, `0` at the end */
-/** *or on an error, `TLS_WOULD_BLOCK`. */
+// Receive into the slot after what it holds: bytes read, `0` at the end
+// or on an error, `TLS_WOULD_BLOCK`.
 #[os("android")]
 fn jt_receive(ix: int) -> int {
     let base = ix * JT_IO
@@ -3781,10 +3781,10 @@ fn jt_stage_in(ix: int) -> int {
     return n
 }
 
-/** *`wrap` of `jt_io_in[0..n_in]`: bytes of plaintext the engine took, or */
-/** *`-1`. Output is queued. A drain (`4`) retries the same plaintext; a */
-/** *tail that did not fit is pulled with an empty wrap, which does not */
-/** *encrypt again. */
+// `wrap` of `jt_io_in[0..n_in]`: bytes of plaintext the engine took, or
+// `-1`. Output is queued. A drain (`4`) retries the same plaintext; a
+// tail that did not fit is pulled with an empty wrap, which does not
+// encrypt again.
 #[os("android")]
 fn jt_wrap_bytes(ix: int, n_in: int) -> int {
     let mut guard = 0
@@ -3826,8 +3826,8 @@ fn jt_wrap_bytes(ix: int, n_in: int) -> int {
     return -1
 }
 
-/** *`unwrap` of the slot's ciphertext into the plaintext buffer: `0` ok, */
-/** *`JT_UNDERFLOW` need more, `JT_CLOSED_IO` the peer closed, `-1` failed. */
+// `unwrap` of the slot's ciphertext into the plaintext buffer: `0` ok,
+// `JT_UNDERFLOW` need more, `JT_CLOSED_IO` the peer closed, `-1` failed.
 #[os("android")]
 fn jt_unwrap_have(ix: int) -> int {
     let mut n = jt_stage_in(ix)
@@ -3881,8 +3881,8 @@ fn jt_take_plain(ix: int, max: int) -> int {
     let base = ix * JT_PLAIN
     let have = jt_plain_len[ix] - jt_plain_off[ix]
     let mut n = if have > max { max } else { have }
-    if n > read_cell.len {
-        n = read_cell.len
+    if n > read_cell.length {
+        n = read_cell.length
     }
     let off = jt_plain_off[ix]
     for i in 0..n {
@@ -3896,8 +3896,8 @@ fn jt_take_plain(ix: int, max: int) -> int {
     return n
 }
 
-/** *A client engine for `host` over `fd`. The port was stored by */
-/** *`note_tls_port` (the socket may not be connected yet). `0` on failure. */
+// A client engine for `host` over `fd`. The port was stored by
+// `note_tls_port` (the socket may not be connected yet). `0` on failure.
 #[os("android")]
 fn tls_new(host: &string, fd: i32) -> i64 {
     jt_ensure()
@@ -3921,8 +3921,8 @@ fn tls_new(host: &string, fd: i32) -> i64 {
     return i64(h)
 }
 
-/** *One handshake step: 1 done, 0 would block, `-1` failed (a refused */
-/** *certificate or host name included). */
+// One handshake step: 1 done, 0 would block, `-1` failed (a refused
+// certificate or host name included).
 #[os("android")]
 fn tls_shake(ctx: i64) -> int {
     let ix = jt_ix(ctx)
@@ -3989,9 +3989,9 @@ fn tls_shake(ctx: i64) -> int {
     return jt_fail(ix)
 }
 
-/** *Encrypt up to one record of `data[off..]` and send it: bytes taken, */
-/** *`TLS_WOULD_BLOCK`, or `-1`. A record the socket would not take whole is */
-/** *parked, and the caller's retry with the same bytes counts it. */
+// Encrypt up to one record of `data[off..]` and send it: bytes taken,
+// `TLS_WOULD_BLOCK`, or `-1`. A record the socket would not take whole is
+// parked, and the caller's retry with the same bytes counts it.
 #[os("android")]
 fn tls_put(ctx: i64, data: &string, off: int) -> int {
     let ix = jt_ix(ctx)
@@ -4010,7 +4010,7 @@ fn tls_put(ctx: i64, data: &string, off: int) -> int {
         jt_parked[ix] = 0
         return parked
     }
-    let mut take = data.len - off
+    let mut take = data.length - off
     if take > JT_RECORD {
         take = JT_RECORD
     }
@@ -4035,8 +4035,8 @@ fn tls_put(ctx: i64, data: &string, off: int) -> int {
     return taken
 }
 
-/** *One read of up to `max` bytes into `read_cell`: bytes read (`0` at the */
-/** *end or on an error), or `TLS_WOULD_BLOCK`. */
+// One read of up to `max` bytes into `read_cell`: bytes read (`0` at the
+// end or on an error), or `TLS_WOULD_BLOCK`.
 #[os("android")]
 fn tls_get(ctx: i64, max: int) -> int {
     let ix = jt_ix(ctx)
@@ -4082,8 +4082,8 @@ fn tls_get(ctx: i64, max: int) -> int {
     return 0
 }
 
-/** *Decrypted bytes wait, Java still holds plaintext, or ciphertext is */
-/** *here that has not been tried. */
+// Decrypted bytes wait, Java still holds plaintext, or ciphertext is
+// here that has not been tried.
 #[os("android")]
 fn tls_buffered(ctx: i64) -> bool {
     let ix = jt_ix(ctx)
@@ -4099,7 +4099,7 @@ fn tls_buffered(ctx: i64) -> bool {
     return jt_in_len[ix] > 0 && jt_need[ix] == 0
 }
 
-/** *A best-effort close_notify: one send attempt, not waited for. */
+// A best-effort close_notify: one send attempt, not waited for.
 #[os("android")]
 fn tls_end(ctx: i64) {
     let ix = jt_ix(ctx)
@@ -4132,30 +4132,30 @@ fn tls_free(ctx: i64) {
     jt_parked[ix] = 0
 }
 
-/** *`SSLEngine` for `host`:`port`: a handle in `1..8`, or `-1`. */
+// `SSLEngine` for `host`:`port`: a handle in `1..8`, or `-1`.
 #[os("android")]
 #[c("loam_android_tls_open")]
 fn c_jt_open(host: &string, port: i32) -> i32 {}
 
-/** *Handshake status after delegated tasks: 0 done, 1 wrap, 2 unwrap, */
-/** *3 unwrap again, `-1` failed. */
+// Handshake status after delegated tasks: 0 done, 1 wrap, 2 unwrap,
+// 3 unwrap again, `-1` failed.
 #[os("android")]
 #[c("loam_android_tls_status")]
 fn c_jt_status(handle: i32) -> i32 {}
 
-/** *One `wrap`. `counts` is consumed, produced, and bytes still staged. */
-/** *0 ok, 1 overflow, 3 closed, 4 staged bytes only, `-1` failed. */
+// One `wrap`. `counts` is consumed, produced, and bytes still staged.
+// 0 ok, 1 overflow, 3 closed, 4 staged bytes only, `-1` failed.
 #[os("android")]
 #[c("loam_android_tls_wrap")]
 fn c_jt_wrap(handle: i32, src: &[]u8, src_len: i32, dst: &mut []u8, dst_cap: i32, counts: &mut []i32) -> i32 {}
 
-/** *One `unwrap`. Same `counts` and codes as `c_jt_wrap`, plus 2 when the */
-/** *ciphertext is short of a record. */
+// One `unwrap`. Same `counts` and codes as `c_jt_wrap`, plus 2 when the
+// ciphertext is short of a record.
 #[os("android")]
 #[c("loam_android_tls_unwrap")]
 fn c_jt_unwrap(handle: i32, src: &[]u8, src_len: i32, dst: &mut []u8, dst_cap: i32, counts: &mut []i32) -> i32 {}
 
-/** *Plaintext the engine still holds for the caller. */
+// Plaintext the engine still holds for the caller.
 #[os("android")]
 #[c("loam_android_tls_pending")]
 fn c_jt_pending(handle: i32) -> i32 {}
@@ -4168,7 +4168,7 @@ fn c_jt_close(handle: i32) -> i32 {}
 #[c("loam_android_tls_free")]
 fn c_jt_free(handle: i32) {}
 
-/** *`send` of the front of a Loam buffer. `ssize_t` here is 8 bytes. */
+// `send` of the front of a Loam buffer. `ssize_t` here is 8 bytes.
 #[os("android")]
 #[c("send")]
 fn c_send_buf(fd: i32, bytes: &[]u8, len: i64, flags: i32) -> i64 {}
@@ -4184,8 +4184,8 @@ fn c_getaddrinfo(host: &string, service: &string, hints: &[]i32, list: &mut []i6
 #[c("freeaddrinfo")]
 fn c_freeaddrinfo(list: i64) {}
 
-/** *Winsock's `getaddrinfo`, after `WSAStartup` (it may be the first */
-/** *Winsock call). */
+// Winsock's `getaddrinfo`, after `WSAStartup` (it may be the first
+// Winsock call).
 #[os("windows")]
 fn c_getaddrinfo(host: &string, service: &string, hints: &[]i32, list: &mut []i64) -> i32 {
     if !start_winsock() {
@@ -4226,19 +4226,19 @@ dicey fn c_wsa_connect_at(sock: i64, addr: i64, len: i32) -> i32 {}
 #[c("recv", "link -lws2_32")]
 dicey fn c_wsa_recv_at(sock: i64, into: i64, len: i32, flags: i32) -> i32 {}
 
-/** *`connect` to an address C handed over (an `addrinfo`'s `ai_addr`). */
+// `connect` to an address C handed over (an `addrinfo`'s `ai_addr`).
 #[os("apple", "linux", "android")]
 #[c("connect")]
 dicey fn c_connect_at(fd: i32, addr: i64, len: u32) -> i32 {}
 
-/** *`recv` into a buffer C handed over (the backend's own). */
+// `recv` into a buffer C handed over (the backend's own).
 #[os("apple", "linux")]
 #[c("recv")]
 dicey fn c_recv_at(fd: i32, into: i64, len: i64, flags: i32) -> i64 {}
 
-/** *`memcpy` between C's memory and a Loam cell: the `addrinfo` walk and */
-/** *the callbacks' length word. Only this module's wrappers call them, each */
-/** *with an address C just handed over and its exact size. */
+// `memcpy` between C's memory and a Loam cell: the `addrinfo` walk and
+// the callbacks' length word. Only this module's wrappers call them, each
+// with an address C just handed over and its exact size.
 #[os("apple", "linux", "windows", "android")]
 #[c("memcpy")]
 dicey fn c_load_words(dst: &mut []i64, src: i64, n: i64) -> i64 {}

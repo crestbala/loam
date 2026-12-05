@@ -42,13 +42,13 @@ fn push32(b: &mut []int, v: int) {
     push(b, (x / 16777216) % 256)
 }
 
-/** *16-bit mono PCM. `0` when the file was written. */
+// 16-bit mono PCM. `0` when the file was written.
 fn write_mono(path: &string, rate: int, samples: []int) -> int {
     let mut rate_v = rate
     if rate_v <= 0 {
         rate_v = 48000
     }
-    let n = samples.len
+    let n = samples.length
     let data_n = n * 2
     let mut b = []int {}
     push(b, 82)
@@ -85,14 +85,14 @@ fn write_mono(path: &string, rate: int, samples: []int) -> int {
 }
 
 fn u16at(b: &string, i: int) -> int {
-    if i < 0 || i + 1 >= b.len {
+    if i < 0 || i + 1 >= b.length {
         return 0
     }
     return b[i] + b[i + 1] * 256
 }
 
 fn u32at(b: &string, i: int) -> int {
-    if i < 0 || i + 3 >= b.len {
+    if i < 0 || i + 3 >= b.length {
         return 0
     }
     return b[i] + b[i + 1] * 256 + b[i + 2] * 65536 + b[i + 3] * 16777216
@@ -100,7 +100,7 @@ fn u32at(b: &string, i: int) -> int {
 
 fn sample_at(b: &string, i: int, bits: int) -> int {
     if bits == 24 {
-        if i + 2 >= b.len {
+        if i + 2 >= b.length {
             return 0
         }
         let u = b[i] + b[i + 1] * 256 + b[i + 2] * 65536
@@ -116,10 +116,10 @@ fn sample_at(b: &string, i: int, bits: int) -> int {
     return u
 }
 
-/** *Header, rate, channels, bit depth, duration, and mean absolute sample. */
+// Header, rate, channels, bit depth, duration, and mean absolute sample.
 fn inspect(path: &string) -> WavInfo {
     let b = sys.read_file(path)
-    if b.len < 44 {
+    if b.length < 44 {
         return no_wav()
     }
     if b[0] != 82 || b[1] != 73 || b[2] != 70 || b[3] != 70 {
@@ -135,19 +135,19 @@ fn inspect(path: &string) -> WavInfo {
     let mut data_at = -1
     let mut data_n = 0
     let mut i = 12
-    while i + 8 <= b.len {
+    while i + 8 <= b.length {
         let sz = u32at(b, i + 4)
         let body = i + 8
-        if body > b.len {
+        if body > b.length {
             break
         }
         let fmt = b[i] == 102 && b[i + 1] == 109 && b[i + 2] == 116 && b[i + 3] == 32
         let data = b[i] == 100 && b[i + 1] == 97 && b[i + 2] == 116 && b[i + 3] == 97
-        if fmt && body + 16 <= b.len {
+        if fmt && body + 16 <= b.length {
             let format = u16at(b, body)
             let mut pcm = format == 1
             // ffmpeg writes 24-bit stereo as extensible PCM (0xFFFE).
-            if format == 65534 && body + 28 <= b.len {
+            if format == 65534 && body + 28 <= b.length {
                 pcm = b[body + 24] == 1 && b[body + 25] == 0
             }
             if pcm {
@@ -160,8 +160,8 @@ fn inspect(path: &string) -> WavInfo {
         if data {
             data_at = body
             data_n = sz
-            if data_at + data_n > b.len {
-                data_n = b.len - data_at
+            if data_at + data_n > b.length {
+                data_n = b.length - data_at
             }
         }
         let mut step = sz
@@ -190,7 +190,7 @@ fn inspect(path: &string) -> WavInfo {
     let mut n = 0
     let mut p = data_at
     let end = data_at + frames * frame
-    while p + bps <= end && p + bps <= b.len {
+    while p + bps <= end && p + bps <= b.length {
         let v = sample_at(b, p, bits)
         let mut a = v
         if a < 0 {

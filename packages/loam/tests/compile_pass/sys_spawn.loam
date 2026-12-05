@@ -9,7 +9,7 @@ fn child() {
     let rest = sys.read_stdin(5)
     let l2 = sys.read_line()
     let eof = sys.read_line()
-    fmt.println("child:", l1.len, rest, l2.len, eof.len)
+    fmt.println("child:", l1.length, rest, l2.length, eof.length)
 }
 
 fn main() {

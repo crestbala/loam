@@ -29,7 +29,7 @@ fn Counter(name: string) -> Node {
     let c = zeus.signal(0)
     return zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
         zeus.Text(name)
-        zui.Button("inc-{{name}}", on_click = fn() => c.set(c.get() + 1), style = Style(width = px(60)))
+        zui.Button("inc-{{name}}", on_click = fn() -> c.set(c.get() + 1), style = Style(width = px(60)))
         zeus.Text("{{name}}={{c.get()}}")
     }
 }
@@ -42,7 +42,7 @@ fn main() {
     zeus.snapshot(320, 240, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
             zui.Each(names, TwoRoots)
-            zui.MatchKeep(tab, fn(t) => "{{t}}", fn(t: int) {
+            zui.MatchKeep(tab, fn(t) -> "{{t}}", fn(t: int) {
                 if t == 0 {
                     Counter("one")
                 } else {

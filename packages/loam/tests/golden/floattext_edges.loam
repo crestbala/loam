@@ -18,7 +18,7 @@ fn main() {
         9007199254740992.0, 9007199254740993.0, 0.30000000000000004, 299792458.0,
         6.02214076e23, 1.602176634e-19, 3.141592653589793, 2.718281828459045,
     }
-    for i in 0..values.len {
+    for i in 0..values.length {
         show(values[i])
         show(zero - values[i])
     }
@@ -37,7 +37,7 @@ fn main() {
         "2.2250738585072011e-308", "0.1000000000000000055511151231257827021181583404541015625",
         "1.000000000000000111022302462515654042363166809082031251", "1e", "1e+", "12x", "",
     }
-    for i in 0..texts.len {
+    for i in 0..texts.length {
         let r = conv.parse_f64(texts[i])
         fmt.println("[{{texts[i]}}]", conv.f64_to_g17(r.val), r.tag == ResultTag.Ok, conv.f64_to_g17(conv.strtod(texts[i])))
     }

@@ -45,10 +45,10 @@ fn main() {
     // every other assertion in this file and still corrupt a list signal.
     let mut l: Cell = zeus.cell_new_list_int([]int { 1, 2, 3 })
     let back = zeus.cell_get_list_int(l)
-    must(back.len == 3, "a fresh list cell reads back its length")
+    must(back.length == 3, "a fresh list cell reads back its length")
     must(back[0] == 1, "and its first element")
     must(zeus.cell_write_list_int(&mut l, []int { 4, 5 }) == 1, "a moved list writes")
-    must(zeus.cell_get_list_int(l).len == 2, "the list write is visible")
+    must(zeus.cell_get_list_int(l).length == 2, "the list write is visible")
 
     // --- list identity/lifetime ---
     // The dangling case: the caller's buffer dies, the cell must keep it alive.
@@ -56,7 +56,7 @@ fn main() {
     let mut keep: Cell = zeus.cell_new_list_int([]int { 9 })
     zeus.cell_write_list_int(&mut keep, make_list())
     let survived = zeus.cell_get_list_int(keep)
-    must(survived.len == 2, "a written list outlives the caller's buffer")
+    must(survived.length == 2, "a written list outlives the caller's buffer")
     must(survived[1] == 42, "and its contents are intact")
 
     // Re-writing an equal list is a no-op, like an equal string.
@@ -82,8 +82,8 @@ fn must(cond: bool, msg: string) {
     }
 }
 
-/** *A list built and returned from a callee, so its buffer's original owner is */
-/** *gone by the time the cell holds it — the case a signal must survive. */
+// A list built and returned from a callee, so its buffer's original owner is
+// gone by the time the cell holds it — the case a signal must survive.
 fn make_list() -> []int {
     let mut v = []int { 0 }
     push(v, 42)

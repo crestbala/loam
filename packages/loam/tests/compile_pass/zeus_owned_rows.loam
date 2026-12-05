@@ -39,7 +39,7 @@ fn spec() -> []TableCol {
     return []TableCol { TableCol(title = "Id", width = 40, sortable = true), TableCol(title = "Title", width = 0) }
 }
 
-/** *A reference prop, lifted: the thunk copies the field it reads. */
+// A reference prop, lifted: the thunk copies the field it reads.
 fn Badge(t: &Todo) -> Node {
     return zeus.Text(t.title)
 }
@@ -48,16 +48,16 @@ fn App() -> Node {
     let cols = spec()
     return zeus.Box() {
         zui.Each(todos, Row)
-        zui.EachKeyed(todos, fn(t) => "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) -> Node {
+        zui.EachKeyed(todos, fn(t) -> "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) -> Node {
             return zeus.Text("keyed {{i.get()}} {{t.get().title}}")
         })
         zui.Match(name, fn(n) { return zeus.Text("match {{n}}") })
-        zui.MatchBy(name, fn(n) => "{{n.len}}", fn(n: Signal<string>) -> Node {
+        zui.MatchBy(name, fn(n) -> "{{n.length}}", fn(n: Signal<string>) -> Node {
             return zeus.Text("by {{n.get()}}")
         })
-        zui.MatchKeep(name, fn(n) => "{{n}}", fn(n) { return zeus.Text("keep {{n}}") })
+        zui.MatchKeep(name, fn(n) -> "{{n}}", fn(n) { return zeus.Text("keep {{n}}") })
         zui.VirtualList(todos, 20, fn(i, t) { return zeus.Text("virtual {{t.title}}") })
-        zui.VirtualListKeyed(todos, 20, fn(t) => "{{t.id}}", fn(i, t) { return zeus.Text("vkeyed {{t.title}}") })
+        zui.VirtualListKeyed(todos, 20, fn(t) -> "{{t.id}}", fn(i, t) { return zeus.Text("vkeyed {{t.title}}") })
         zui.VirtualListVar(todos, zeus.signal([]int {}), 20, fn(i, t) { return zeus.Text("var {{t.title}}") })
         zui.Table(cols, todos, cells, sort = zeus.signal(0))
         Badge(&todo(9, "badge"))
@@ -130,7 +130,7 @@ fn main() -> int {
     paint()
     bad += want("new arm", has("by long") && has("match long"))
     let base = []Todo { todo(1, "a"), todo(2, "b") }
-    let sorted = zui.sort_by(&base, fn(t) => "{{t.title}}", true)
+    let sorted = zui.sort_by(&base, fn(t) -> "{{t.title}}", true)
     bad += want("sorted copy", sorted[0].title == "b 2" && base[0].title == "a 1")
     if bad == 0 {
         fmt.println("owned rows ok")

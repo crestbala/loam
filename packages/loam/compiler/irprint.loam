@@ -69,7 +69,7 @@ fn put_place(b: &mut []u8, p: int) {
     }
 }
 
-/** *`, %a, %b, …` over an instruction's call arguments, without the first comma. */
+// `, %a, %b, …` over an instruction's call arguments, without the first comma.
 fn put_args(b: &mut []u8, x: &Inst) {
     for k in 0..x.nargs {
         if k > 0 {
@@ -279,9 +279,9 @@ fn put_term(b: &mut []u8, blk: &Block) {
     }
 }
 
-/** *The whole program's IR, as `--emit-ir` writes it. */
+// The whole program's IR, as `--emit-ir` writes it.
 fn print_ir(b: &mut []u8) {
-    for f in 0..ir.FNS.len {
+    for f in 0..ir.FNS.length {
         let fx = &ir.FNS[f]
         buf.push_str(b, "fn ")
         buf.push_str(b, if fx.has_cname { &fx.cname } else { &fx.name })

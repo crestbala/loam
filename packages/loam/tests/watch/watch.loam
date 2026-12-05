@@ -14,9 +14,9 @@
 import "std:fmt"
 import "std:sys"
 
-/** *A directory no reload watches: build output and caches live inside a watched */
-/** *root, so watching them would rebuild forever. The same list `zeli fmt` walks */
-/** *with, which is what keeps "the sources" one idea across the commands. */
+// A directory no reload watches: build output and caches live inside a watched
+// root, so watching them would rebuild forever. The same list `zeli fmt` walks
+// with, which is what keeps "the sources" one idea across the commands.
 fn skip_dir(name: &string) -> bool {
     if name == "build" {
         return true
@@ -31,18 +31,18 @@ fn skip_dir(name: &string) -> bool {
 }
 
 fn is_dot(name: &string) -> bool {
-    if name.len == 0 {
+    if name.length == 0 {
         return false
     }
     return name[0] == 46 /* . */
 }
 
 fn ends_with(s: &string, suffix: &string) -> bool {
-    if suffix.len > s.len {
+    if suffix.length > s.length {
         return false
     }
-    let off = s.len - suffix.len
-    for i in 0..suffix.len {
+    let off = s.length - suffix.length
+    for i in 0..suffix.length {
         if s[i + off] != suffix[i] {
             return false
         }
@@ -54,32 +54,32 @@ fn under(dir: &string, name: &string) -> string {
     return "{{dir}}/{{name}}"
 }
 
-/** *`a` with `b` after it. This probe stands alone — it imports nothing from the */
-/** *CLI — so it carries the one string join it needs. */
+// `a` with `b` after it. This probe stands alone — it imports nothing from the
+// CLI — so it carries the one string join it needs.
 fn cat(a: &string, b: &string) -> string {
     let mut x = []int {}
-    for i in 0..a.len {
+    for i in 0..a.length {
         push(x, a[i])
     }
-    for i in 0..b.len {
+    for i in 0..b.length {
         push(x, b[i])
     }
     return string_from_bytes(x)
 }
 
-/** *Append `s` to `p`: read, join, write. There is no append in `std:sys`, and a */
-/** *probe that needs one can afford the copy. */
+// Append `s` to `p`: read, join, write. There is no append in `std:sys`, and a
+// probe that needs one can afford the copy.
 fn append_file(p: &string, s: &string) {
     sys.write_file(p, cat(sys.read_file(p), s))
 }
 
-/** *The `.loam` files directly in `dir`, skipping what a walk never enters. A */
-/** *directory event names only the directory, so this is what turns one back into */
-/** *the file that appeared or went away — the half a file watch cannot see. */
+// The `.loam` files directly in `dir`, skipping what a walk never enters. A
+// directory event names only the directory, so this is what turns one back into
+// the file that appeared or went away — the half a file watch cannot see.
 fn sources_in(dir: &string) -> []string {
     let mut out = []string {}
     let entries = sys.list_dir(dir)
-    for i in 0..entries.len {
+    for i in 0..entries.length {
         let name = &entries[i]
         if is_dot(name) || skip_dir(name) {
             continue
@@ -94,11 +94,11 @@ fn sources_in(dir: &string) -> []string {
     return out
 }
 
-/** *The path a registration id stands for. The watcher keeps no state, so the */
-/** *id-to-path table is kept here — which is the point of the seam being four */
-/** *syscalls and nothing else. */
+// The path a registration id stands for. The watcher keeps no state, so the
+// id-to-path table is kept here — which is the point of the seam being four
+// syscalls and nothing else.
 fn path_of(id: int, paths: &[]string, ids: &[]int) -> string {
-    for i in 0..ids.len {
+    for i in 0..ids.length {
         if ids[i] == id {
             return "{{paths[i]}}"
         }
@@ -107,7 +107,7 @@ fn path_of(id: int, paths: &[]string, ids: &[]int) -> string {
 }
 
 fn already(hits: &[]string, p: &string) -> int {
-    for i in 0..hits.len {
+    for i in 0..hits.length {
         if hits[i] == p {
             return 1
         }
@@ -115,8 +115,8 @@ fn already(hits: &[]string, p: &string) -> int {
     return 0
 }
 
-/** *What one event means, as paths: the file itself, or — when the kernel named */
-/** *the directory it holds a registration for — the sources now in it. */
+// What one event means, as paths: the file itself, or — when the kernel named
+// the directory it holds a registration for — the sources now in it.
 fn meaning(root_id: int, id: int, paths: &[]string, ids: &[]int) -> []string {
     let mut out = []string {}
     let p = path_of(id, paths, ids)
@@ -130,14 +130,14 @@ fn meaning(root_id: int, id: int, paths: &[]string, ids: &[]int) -> []string {
     return out
 }
 
-/** *Wait for a burst and print what it named. `wait_ms` is bounded rather than */
-/** *zero because the kernel updates the knote, not the write. */
+// Wait for a burst and print what it named. `wait_ms` is bounded rather than
+// zero because the kernel updates the knote, not the write.
 fn report(h: int, root_id: int, paths: &[]string, ids: &[]int, label: &string, wait_ms: int) {
     let mut hits = []string {}
     let mut ev = sys.watch_next(h, wait_ms)
     while ev != 0 {
         let names = meaning(root_id, ev, paths, ids)
-        for i in 0..names.len {
+        for i in 0..names.length {
             if already(hits, names[i]) == 0 {
                 push(hits, "{{names[i]}}")
             }
@@ -145,17 +145,17 @@ fn report(h: int, root_id: int, paths: &[]string, ids: &[]int, label: &string, w
         ev = sys.watch_next(h, 0)
     }
     fmt.println("case", label)
-    if hits.len == 0 {
+    if hits.length == 0 {
         fmt.println("  (none)")
     }
-    for i in 0..hits.len {
+    for i in 0..hits.length {
         fmt.println("  hit", hits[i])
     }
 }
 
 fn main() {
     let root = sys.arg(1)
-    if root.len == 0 {
+    if root.length == 0 {
         fmt.println("usage: watch <scratch-dir>")
         sys.exit(2)
     }
@@ -186,7 +186,7 @@ fn main() {
     let mut paths = []string { "{{root}}" }
     let mut ids = []int { root_id }
     let files = sources_in(root)
-    for i in 0..files.len {
+    for i in 0..files.length {
         let id = sys.watch_add(h, files[i])
         if id == 0 {
             fmt.println("could not watch", files[i])
@@ -195,7 +195,7 @@ fn main() {
         push(paths, "{{files[i]}}")
         push(ids, id)
     }
-    fmt.println("armed", paths.len)
+    fmt.println("armed", paths.length)
 
     /* 1. A content change to a file that already exists, in place. Only a watch
        on the file itself can see this — the directory does not change. */
@@ -214,7 +214,7 @@ fn main() {
     report(h, root_id, paths, ids, "build output and the cache", 500)
 
     sys.watch_close(h)
-    for i in 0..ids.len {
+    for i in 0..ids.length {
         sys.watch_close(ids[i])
     }
     fmt.println("done")

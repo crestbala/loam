@@ -54,7 +54,7 @@ Pipeline, in order:
 | Lex / parse | `compiler/lexer.loam`, `compiler/parser.loam` | Tokens → AST. |
 | Typecheck | `compiler/typecheck.loam` | Names, types, auto-borrow, generics (monomorphized, including nested calls and defaults), `mod.fn` / `mod.global`, method rewrite `n.w(32)` → `zeus.w(n, 32)`. |
 | Borrowck | `compiler/borrowck.loam` | Exclusive vs shared, moves, place paths (`p.a` vs `p.b`). Borrows end when the holder is not read again before being overwritten, along any path (NLL-style). Reference escape: no return into the frame, no read after the source's scope, a returned reference keeps its arguments borrowed ([References](#references)). Enforces `#[must_check]`. |
-| Boundscheck | `compiler/boundscheck.loam` | Proven in-range indexes skip the runtime trap: a literal in `0..N` for `[N]T`, and `for i in 0..C.len { … C[i] … }` (loop var matched by resolution). Overflow traps likewise drop on a foldable literal op literal (`compiler/ir.loam`). |
+| Boundscheck | `compiler/boundscheck.loam` | Proven in-range indexes skip the runtime trap: a literal in `0..N` for `[N]T`, and `for i in 0..C.length { … C[i] … }` (loop var matched by resolution). Overflow traps likewise drop on a foldable literal op literal (`compiler/ir.loam`). |
 | IR | `compiler/ir.loam` | CFG, drops, closures as heap env + fn pointer (`loam_fn`: fn, env, drop). |
 | C | `compiler/codegen.loam` | C99, then `cc`. |
 
@@ -153,8 +153,8 @@ workers off module state — native/iOS/Android only, wasm `spawn` is a no-op).
 `zeus` (UI), `http`, and `maya` (tiny 3D) are packages, imported as
 `import "zeus"`, not `import "zeus"`.
 
-Document them with `/** *text */` above each `fn` / `struct`. A single-line
-comment is `//` and a block comment is `/* */`. Hover in the editor shows the
+Document them with `//` lines directly above each `fn` / `struct`. A block comment is
+`/* */`. Hover in the editor shows the
 doc plus the type.
 
 ### Module resolution
@@ -519,7 +519,7 @@ import "std:fmt"
 
 fn sum(xs: &[]int) -> int {
     let mut s = 0
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         s += xs[i]
     }
     return s
@@ -533,7 +533,7 @@ fn main() {
 }
 ```
 
-`[]T` is a growable vector (`push` / `pop` / `take` / `.len`) with one owner:
+`[]T` is a growable vector (`push` / `pop` / `take` / `.length`) with one owner:
 `{ptr, len, cap}` over a plain heap buffer. It moves, and a read borrows. A push
 is a length check and one store, and only a full buffer calls out of line; a pop
 is a length check; a drop is one `free`. There is no refcount and no hidden copy.
@@ -550,7 +550,7 @@ or a read out through a reference is a compile error, as in code without
 generics.
 
 `[N]T` is a fixed array: one value of `N` elements, held in place. It moves or
-copies whole, `.len` is a constant, and a parameter may borrow it (`&[N]T`). A
+copies whole, `.length` is a constant, and a parameter may borrow it (`&[N]T`). A
 fixed array is not an element, a `Box` content, a type argument or a return
 value: wrap it in a struct there.
 
@@ -732,7 +732,7 @@ LOAM_DEBUG=1 ./bin/loamc app.loam -o app
 
 ### 8. Text, Unicode, and fonts
 
-`string` is bytes: `s[i]` is one byte and `s.len` is a byte count. A heap
+`string` is bytes: `s[i]` is one byte and `s.length` is a byte count. A heap
 string is plain memory with one owner and no refcount, and a literal is static.
 `string_from_bytes` of a `[]u8` it takes keeps that buffer, so nothing is
 copied. Against a C twin with the same checks (`twin_bench.sh str_bench`, median

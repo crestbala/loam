@@ -15,7 +15,7 @@ import "../server/values.loam"
 
 fn main() {
     let argv = sys.args()
-    if argv.len < 3 {
+    if argv.length < 3 {
         fmt.println("usage: engine_cli probe|get <url> [format] [container]")
         sys.exit(2)
     }
@@ -32,7 +32,7 @@ fn main() {
         if r.error != "" {
             fmt.println("error: {{r.error}}")
         }
-        for i in 0..r.formats.len {
+        for i in 0..r.formats.length {
             fmt.println("  [{{r.formats[i]}}] {{r.labels[i]}}")
         }
         if argv[1] == "probe" {
@@ -42,7 +42,7 @@ fn main() {
                 th = engine.thumb(url)
             }
             fmt.println(
-                "thumb: {{int(async.now_ms() - t1)}} ms in background, {{th.thumbnail.len}} bytes, duration {{th.duration}} s",
+                "thumb: {{int(async.now_ms() - t1)}} ms in background, {{th.thumbnail.length}} bytes, duration {{th.duration}} s",
             )
             sys.exit(if r.ok == 1 { 0 } else { 1 })
         }
@@ -50,10 +50,10 @@ fn main() {
     let ts = async.now_ms()
     let mut format = ""
     let mut container = 1
-    if argv.len > 3 {
+    if argv.length > 3 {
         format = "{{argv[3]}}"
     }
-    if argv.len > 4 {
+    if argv.length > 4 {
         container = values.to_int(argv[4])
     }
     let s = engine.start(StartReq {

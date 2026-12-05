@@ -28,7 +28,7 @@ fn main() {
     zeus.window("dialog", 800, 600)
     let open = zeus.signal(false)
     zeus.root(zeus.Box(style = Style(padding = 16)) {
-        zui.Button("Open", on_click = fn() => open.set(true))
+        zui.Button("Open", on_click = fn() -> open.set(true))
         zui.Dialog(open, title = "Confirm") {
             zeus.Text("Inside")
         }

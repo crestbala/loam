@@ -24,7 +24,7 @@ fn PageHead(kicker: &string, title: &string, lead: &string) -> Node {
     }
 }
 
-/** *One section: a header, the live demo, then the code. */
+// One section: a header, the live demo, then the code.
 fn Section(kicker: &string, title: &string, lead: &string, demo: fn(), code: []string) -> Node {
     let lines = zeus.signal(code)
     return zui.Column(prose.BLOCK_GAP) {
@@ -34,7 +34,7 @@ fn Section(kicker: &string, title: &string, lead: &string, demo: fn(), code: []s
     }
 }
 
-/** *A quiet line that reads a signal, so a demo shows its value changing. */
+// A quiet line that reads a signal, so a demo shows its value changing.
 fn Readout(text: fn() -> string) -> Node {
     return zeus.Text(text, style = Style(font = spacing.FONT_BODY, color = colors.mute()))
 }
@@ -44,11 +44,11 @@ fn pad2(n: int) -> string {
 }
 
 fn joined(items: &[]string) -> string {
-    if items.len == 0 {
+    if items.length == 0 {
         return "none"
     }
     let mut out = "{{items[0]}}"
-    for i in 1..items.len {
+    for i in 1..items.length {
         out = "{{out}}, {{items[i]}}"
     }
     return out
@@ -196,15 +196,15 @@ fn Forms() -> Node {
 // Charts
 // ═══════════════════════════════════════════════════════════════════
 
-/** *Two series over six months. Values go row by row: each month's desktop */
-/** *figure, then its mobile figure. */
+// Two series over six months. Values go row by row: each month's desktop
+// figure, then its mobile figure.
 fn visits(shift: int) -> ChartData {
     let a = []int { 186, 305, 237, 173, 209, 214 }
     let b = []int { 80, 200, 120, 190, 130, 140 }
     let mut vals = []int {}
-    for i in 0..a.len {
-        push(vals, a[(i + shift) % a.len])
-        push(vals, b[(i + shift) % b.len])
+    for i in 0..a.length {
+        push(vals, a[(i + shift) % a.length])
+        push(vals, b[(i + shift) % b.length])
     }
     return ChartData {
         labels: []string { "Jan", "Feb", "Mar", "Apr", "May", "Jun" },
@@ -251,7 +251,7 @@ fn Charts() -> Node {
                     spark = spark,
                 )
                 zui.Button("Add a point", look = zeus.Look.Outline, on_click = fn() {
-                    let point = 10 + (spark.peek().len * 7) % 25
+                    let point = 10 + (spark.peek().length * 7) % 25
                     zui.push_item(spark, point)
                 })
             },
@@ -275,7 +275,7 @@ fn Charts() -> Node {
             []string {
                 "let data = zeus.signal(visits(0))",
                 "zui.BarChartOf(data, 760, 216)",
-                "zui.Button(\"Next period\", on_click = fn() => data.set(visits(1)))",
+                "zui.Button(\"Next period\", on_click = fn() -> data.set(visits(1)))",
             },
         )
         Section(
@@ -336,7 +336,7 @@ fn many_builds() -> []Build {
         push(out, Build {
             id: "#{{i + 1}}",
             branch: "feat/{{i % 40}}",
-            status: "{{states[i % states.len]}}",
+            status: "{{states[i % states.length]}}",
         })
     }
     return out
@@ -382,14 +382,14 @@ fn DataDisplay() -> Node {
                     zui.Chip("Stable", zeus.Tint.Ok)
                     zui.Chip("Canvas2D", zeus.Tint.Ink)
                     zui.Show(when = beta.get()) {
-                        zui.Tag("beta", tint = zeus.Tint.Info, on_remove = fn() => beta.set(false))
+                        zui.Tag("beta", tint = zeus.Tint.Info, on_remove = fn() -> beta.set(false))
                     }
                 }
             },
             []string {
                 "zui.User(\"AL\", \"Ada Lovelace\", \"Maintainer\", status = zeus.Tint.Ok)",
                 "zui.AvatarGroup([]string { \"AL\", \"GH\", \"KJ\" }, 32)",
-                "zui.Tag(\"beta\", tint = zeus.Tint.Info, on_remove = fn() => beta.set(false))",
+                "zui.Tag(\"beta\", tint = zeus.Tint.Info, on_remove = fn() -> beta.set(false))",
             },
         )
         Section(
@@ -481,7 +481,7 @@ fn DataDisplay() -> Node {
 // Navigation
 // ═══════════════════════════════════════════════════════════════════
 
-/** *The action menu's rows. Each menu owns its list, so each call builds one. */
+// The action menu's rows. Each menu owns its list, so each call builds one.
 fn action_rows() -> []MenuRow {
     return []MenuRow {
         MenuRow(label = "Duplicate"),
@@ -490,7 +490,7 @@ fn action_rows() -> []MenuRow {
     }
 }
 
-/** *The command palette's entries. */
+// The command palette's entries.
 fn palette_commands() -> []CommandItem {
     return []CommandItem {
         CommandItem(label = "New project", section = "File"),
@@ -500,7 +500,7 @@ fn palette_commands() -> []CommandItem {
     }
 }
 
-/** *The context menu's rows. */
+// The context menu's rows.
 fn context_rows() -> []MenuRow {
     return []MenuRow {
         MenuRow(label = "Rename"),
@@ -562,7 +562,7 @@ fn Navigation() -> Node {
             },
             []string {
                 "zui.Steps(step, []string { \"Account\", \"Plan\", \"Review\" })",
-                "zui.Button(\"Next\", on_click = fn() => step.set(step.get() + 1))",
+                "zui.Button(\"Next\", on_click = fn() -> step.set(step.get() + 1))",
             },
         )
         Section(
@@ -576,7 +576,7 @@ fn Navigation() -> Node {
                         "Deploy",
                         items = action_rows(),
                         on_select = zeus.shared_pick(pick_id),
-                        on_click = fn() => last.set("Deploy"),
+                        on_click = fn() -> last.set("Deploy"),
                     )
                     zui.ButtonGroup([]string { "Day", "Week", "Month" })
                     zui.CopyButton("zeli serve www")
@@ -588,7 +588,7 @@ fn Navigation() -> Node {
             },
             []string {
                 "zui.DropdownMenu(\"Actions\", items = menu, on_select = fn(i: int) { last.set(menu[i].label) })",
-                "zui.SplitButton(\"Deploy\", items = menu, on_click = fn() => deploy())",
+                "zui.SplitButton(\"Deploy\", items = menu, on_click = fn() -> deploy())",
                 "zui.ButtonGroup([]string { \"Day\", \"Week\", \"Month\" })",
                 "zui.CopyButton(\"zeli serve www\")",
             },
@@ -635,7 +635,7 @@ fn Overlays() -> Node {
             "Command palette",
             "Search every action from one box. Rows group by section and the arrow keys move through them.",
             fn() {
-                zui.Button("Open commands", look = zeus.Look.Outline, on_click = fn() => palette.set(true))
+                zui.Button("Open commands", look = zeus.Look.Outline, on_click = fn() -> palette.set(true))
                 Readout(fn() -> string {
                     let what = last.get()
                     return "Last action: {{what}}"
@@ -644,7 +644,7 @@ fn Overlays() -> Node {
             []string {
                 "zui.CommandPalette(open, []CommandItem {",
                 "    CommandItem(label = \"New project\", section = \"File\"),",
-                "}, on_select = fn(i: int) => run(i))",
+                "}, on_select = fn(i: int) -> run(i))",
             },
         )
         Section(
@@ -653,9 +653,9 @@ fn Overlays() -> Node {
             "A bottom sheet for mobile, a popover anchored to its trigger, and a hover card for a quick preview.",
             fn() {
                 zui.RowWrap(Space.Sm) {
-                    zui.Button("Open sheet", look = zeus.Look.Outline, on_click = fn() => sheet.set(true))
+                    zui.Button("Open sheet", look = zeus.Look.Outline, on_click = fn() -> sheet.set(true))
                     zui.Popover(open = pop, style = Style(width = px(220)), trigger = fn() {
-                        zui.Button("Popover", look = zeus.Look.Outline, on_click = fn() => pop.set(true))
+                        zui.Button("Popover", look = zeus.Look.Outline, on_click = fn() -> pop.set(true))
                     }) {
                         zui.Title("Share")
                         zui.Body("Anyone with the link can view.")
@@ -682,7 +682,7 @@ fn Overlays() -> Node {
             "Context menu",
             "Right-click the panel. The same rows as a dropdown, opened at the pointer.",
             fn() {
-                zui.ContextMenu(items = context_rows(), on_select = fn(i: int) => last.set("{{row_labels.peek()[i]}}")) {
+                zui.ContextMenu(items = context_rows(), on_select = fn(i: int) -> last.set("{{row_labels.peek()[i]}}")) {
                     zeus.Box(style = Style(
                         height = px(72),
                         width = pct(100),
@@ -700,7 +700,7 @@ fn Overlays() -> Node {
                 }
             },
             []string {
-                "zui.ContextMenu(items = rows, on_select = fn(i: int) => pick(i)) {",
+                "zui.ContextMenu(items = rows, on_select = fn(i: int) -> pick(i)) {",
                 "    zeus.Box() { zeus.Text(\"Right-click here\") }",
                 "}",
             },
@@ -711,8 +711,8 @@ fn Overlays() -> Node {
             "Dialog presets for the two questions every app asks.",
             fn() {
                 zui.RowWrap(Space.Sm) {
-                    zui.Button("Delete project", look = zeus.Look.Outline, on_click = fn() => confirm.set(true))
-                    zui.Button("Rename", look = zeus.Look.Outline, on_click = fn() => prompt.set(true))
+                    zui.Button("Delete project", look = zeus.Look.Outline, on_click = fn() -> confirm.set(true))
+                    zui.Button("Rename", look = zeus.Look.Outline, on_click = fn() -> prompt.set(true))
                 }
             },
             []string {
@@ -744,7 +744,7 @@ fn Overlays() -> Node {
         zui.CommandPalette(
             palette,
             palette_commands(),
-            on_select = fn(i: int) => last.set("{{command_labels[i]}}"),
+            on_select = fn(i: int) -> last.set("{{command_labels[i]}}"),
         )
         zui.Sheet(sheet, title = "Filters") {
             zui.Body("A bottom sheet with a grip. It slides up from the bottom edge.")

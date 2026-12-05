@@ -1,0 +1,34 @@
+// Closure bodies: an expression after `->`, a typed block, a block after a bare
+// `->` (several lines, no return type), and a struct literal after `->` (which
+// is not a block).
+import "std:fmt"
+
+struct Point {
+    x: int,
+    y: int,
+}
+
+fn run(f: fn()) {
+    f()
+}
+
+fn main() {
+    let make = fn() -> Point { x: 3, y: 4 }
+    let p = make()
+    fmt.println("struct body", p.x, p.y)
+    let add = fn(a: int, b: int) -> a + b
+    fmt.println("expr body", add(2, 5))
+    let typed = fn(n: int) -> int {
+        return n * 2
+    }
+    fmt.println("typed body", typed(4))
+    let show = fn(x: int) {
+        fmt.println("block body", x)
+    }
+    show(9)
+    let handler = fn() -> {
+        let a = 10
+        fmt.println("multi-line body", a, a * 2)
+    }
+    run(handler)
+}

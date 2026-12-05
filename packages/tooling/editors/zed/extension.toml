@@ -7,7 +7,7 @@ description = "Loam language: syntax highlighting and diagnostics via loam-lsp"
 
 [grammars.loam]
 repository = "file:///Users/bala_mani/Documents/loam/out/zed-grammar"
-rev = "285d0a00c69f84b06697db52d308ed650618857b"
+rev = "6049bbbd9c148bdaba347b9cc537651afa13e0bf"
 
 [language_servers.loam-lsp]
 name = "Loam LSP"

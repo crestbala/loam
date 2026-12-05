@@ -6,7 +6,7 @@ import "std:sys"
 
 fn sum_of(xs: &[]int) -> int {
     let mut s = 0
-    let n = xs.len
+    let n = xs.length
     for i in 0..n {
         s = s + xs[i]
     }
@@ -19,13 +19,13 @@ fn main() {
     push(a, 2)
     let mut b = a
     push(b, 3)
-    if b.len != 3 || sum_of(&b) != 6 {
-        fmt.println("FAIL move", b.len)
+    if b.length != 3 || sum_of(&b) != 6 {
+        fmt.println("FAIL move", b.length)
         sys.exit(1)
     }
     a = []int { 4 }
-    if a.len != 1 {
-        fmt.println("FAIL new value", a.len)
+    if a.length != 1 {
+        fmt.println("FAIL new value", a.length)
         sys.exit(1)
     }
     let f = fn() -> int {

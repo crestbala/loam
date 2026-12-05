@@ -16,7 +16,7 @@ fn unequal_columns_keep_the_shared_prefix() {
     push(navs, i64(1100))
     let s = series.build("1001", dates, navs)
     test.assert_eq_str(s.code, "1001")
-    test.assert_eq_int(series.len(s), 2)
+    test.assert_eq_int(series.length(s), 2)
     test.assert_eq_int(s.dates[1], 20260102)
     test.assert(s.navs[1] == i64(1100))
 }

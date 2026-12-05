@@ -10,5 +10,5 @@ fn main() {
     thread.spawn(|| {
         fmt.println("sum", xs[0])
     })
-    fmt.println("len", xs.len)
+    fmt.println("len", xs.length)
 }

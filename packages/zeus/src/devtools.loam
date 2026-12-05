@@ -22,7 +22,7 @@ import "std:async"
 import "std:log"
 import "zeus"
 
-/** *Bytes `s[a..b)` as a string. */
+// Bytes `s[a..b)` as a string.
 fn dv_slice(s: &string, a: int, b: int) -> string {
     let mut out = []int {}
     let mut i = a
@@ -30,8 +30,8 @@ fn dv_slice(s: &string, a: int, b: int) -> string {
         i = 0
     }
     let mut e = b
-    if e > s.len {
-        e = s.len
+    if e > s.length {
+        e = s.length
     }
     while i < e {
         push(out, s[i])
@@ -40,12 +40,12 @@ fn dv_slice(s: &string, a: int, b: int) -> string {
     return string_from_bytes(out)
 }
 
-/** *Split on `\n`, dropping empty lines. */
+// Split on `\n`, dropping empty lines.
 fn dv_lines(s: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         if s[i] == 10 {
             if i > start {
                 push(out, dv_slice(s, start, i))
@@ -54,36 +54,36 @@ fn dv_lines(s: &string) -> []string {
         }
         i = i + 1
     }
-    if start < s.len {
-        push(out, dv_slice(s, start, s.len))
+    if start < s.length {
+        push(out, dv_slice(s, start, s.length))
     }
     return out
 }
 
-/** *Split one dump line on `\t`. */
+// Split one dump line on `\t`.
 fn dv_fields(line: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
     let mut i = 0
-    while i < line.len {
+    while i < line.length {
         if line[i] == 9 {
             push(out, dv_slice(line, start, i))
             start = i + 1
         }
         i = i + 1
     }
-    push(out, dv_slice(line, start, line.len))
+    push(out, dv_slice(line, start, line.length))
     return out
 }
 
-/** *The node tree as display lines: `id role label (x,y wxh)`. */
+// The node tree as display lines: `id role label (x,y wxh)`.
 fn tree_lines() -> []string {
     let rows = dv_lines(zeus.engine_tree_dump())
     let mut out = []string {}
     let mut i = 0
-    while i < rows.len {
+    while i < rows.length {
         let f = dv_fields(rows[i])
-        if f.len >= 8 {
+        if f.length >= 8 {
             push(out, "{{f[0]}} {{f[6]}} {{f[7]}} ({{f[2]}},{{f[3]}} {{f[4]}}x{{f[5]}})")
         }
         i = i + 1
@@ -91,14 +91,14 @@ fn tree_lines() -> []string {
     return out
 }
 
-/** *Live signal values as display lines: `sig id = value`. */
+// Live signal values as display lines: `sig id = value`.
 fn signal_lines() -> []string {
     let rows = dv_lines(zeus.engine_signals_dump())
     let mut out = []string {}
     let mut i = 0
-    while i < rows.len {
+    while i < rows.length {
         let f = dv_fields(rows[i])
-        if f.len >= 2 {
+        if f.length >= 2 {
             push(out, "sig {{f[0]}} = {{f[1]}}")
         }
         i = i + 1
@@ -106,20 +106,20 @@ fn signal_lines() -> []string {
     return out
 }
 
-/** *The inspector panel: the node tree with layout boxes, then signal values. */
-/** *Drop it into a dev build; it repaints with the rest of the tree. */
+// The inspector panel: the node tree with layout boxes, then signal values.
+// Drop it into a dev build; it repaints with the rest of the tree.
 fn Panel() -> Node {
     let root = zeus.raw_scroll()
     zeus.slot(root, fn() {
         zeus.Text("tree")
         let ts = tree_lines()
-        for i in 0..ts.len {
+        for i in 0..ts.length {
             let line = "{{ts[i]}}"
             zeus.Text(line)
         }
         zeus.Text("signals")
         let ss = signal_lines()
-        for i in 0..ss.len {
+        for i in 0..ss.length {
             let line = "{{ss[i]}}"
             zeus.Text(line)
         }
@@ -127,14 +127,14 @@ fn Panel() -> Node {
     return root
 }
 
-/** *Bumped (a tick later, coalesced) after each `std:log` record. */
+// Bumped (a tick later, coalesced) after each `std:log` record.
 let mut log_rev: Signal<int> = Signal { id: 0 }
 let mut log_bump_pending: bool = false
 
-/** *Records shown by `LogPanel`, newest last. */
+// Records shown by `LogPanel`, newest last.
 const LOG_ROWS: int = 200
 
-/** *The log records, oldest first, as display rows. */
+// The log records, oldest first, as display rows.
 fn log_rows() -> []Record {
     let n = log.count()
     let first = if n > LOG_ROWS { n - LOG_ROWS } else { 0 }
@@ -158,15 +158,15 @@ fn log_color(level: int) -> string {
     return zeus.ink()
 }
 
-/** *Named extras for `LogPanel`. */
+// Named extras for `LogPanel`.
 struct LogPanelProps {
-    /** *Height of the scrolling list, in points. */
+    // Height of the scrolling list, in points.
     height: int = 240,
 }
 
-/** *Live log viewer: `devtools.LogPanel(height = 320)`. The listener only */
-/** *schedules a refresh, so a record written while the tree is building does */
-/** *not touch a signal then. */
+// Live log viewer: `devtools.LogPanel(height = 320)`. The listener only
+// schedules a refresh, so a record written while the tree is building does
+// not touch a signal then.
 fn LogPanel(p: LogPanelProps) -> Node {
     if log_rev.id == 0 {
         log_rev = zeus.signal(0)

@@ -18,7 +18,7 @@ fn quarter(n: int) -> Result<int> {
 }
 
 fn find(xs: &[]int, want: int) -> Option<int> {
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         if xs[i] == want {
             return result.some(i)
         }

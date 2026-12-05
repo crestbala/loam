@@ -33,7 +33,7 @@ fn get(path: &string) -> string {
     return "GET {{path}} HTTP/1.1\r\nHost: t\r\n\r\n"
 }
 
-/** *Step the server until `fd` has its whole reply and is closed. */
+// Step the server until `fd` has its whole reply and is closed.
 fn reply(s: &mut Server, fd: int) -> string {
     let mut out = ""
     let start = async.now_ms()
@@ -41,7 +41,7 @@ fn reply(s: &mut Server, fd: int) -> string {
         server_step(s, 5)
         if net.tcp_poll(fd, 1, 0) != 0 {
             let chunk = net.tcp_read(fd, 65536)
-            if chunk.len == 0 {
+            if chunk.length == 0 {
                 net.tcp_close(fd)
                 return out
             }
@@ -68,7 +68,7 @@ fn pump(s: &mut Server, n: int) {
 fn test_app() -> App {
     let app = http.app()
     app.json("/ping", |body| { "{\"pong\":true}" })
-    app.json("/size", |body| { "{{body.len}}" })
+    app.json("/size", |body| { "{{body.length}}" })
     app.json("/big", |body| { str.repeat("0123456789abcdef", 200000) })
     app.json("/who", |body| {
         let sid = http.req_cookie("sid")
@@ -96,7 +96,7 @@ fn stalled_client_blocks_nobody() {
     let stalled = dial(&s)
     expect(net.tcp_write(stalled, "GET /ping HT") > 0, "partial send")
     pump(&mut s, 3)
-    expect(s.conns.len == 1, "stalled client is held")
+    expect(s.conns.length == 1, "stalled client is held")
 
     let mut crowd = []int {}
     for i in 0..20 {
@@ -109,30 +109,30 @@ fn stalled_client_blocks_nobody() {
     for i in 0..10 {
         expect_has(ask(&mut s, "/ping"), "{\"pong\":true}", "served while others stall")
     }
-    expect(s.conns.len == 21, "the stalled are still held")
+    expect(s.conns.length == 21, "the stalled are still held")
 
     // Everyone it waited on can still finish.
     net.tcp_write(stalled, "TP/1.1\r\nHost: t\r\n\r\n")
     expect_has(reply(&mut s, stalled), "200 OK", "stalled client finishes")
-    for i in 0..crowd.len {
+    for i in 0..crowd.length {
         net.tcp_write(crowd[i], "ng HTTP/1.1\r\nHost: t\r\n\r\n")
     }
-    for i in 0..crowd.len {
+    for i in 0..crowd.length {
         expect_has(reply(&mut s, crowd[i]), "pong", "crowd finishes")
     }
     pump(&mut s, 3)
-    expect(s.conns.len == 0, "all closed")
+    expect(s.conns.length == 0, "all closed")
     server_stop(&mut s)
 }
 
 fn requests_arrive_in_pieces() {
     let mut s = server_start(test_app(), 0, ListenProps {})
     let body = str.repeat("x", 30000)
-    let req = "POST /size HTTP/1.1\r\nHost: t\r\nContent-Type: application/json\r\nContent-Length: {{body.len}}\r\n\r\n{{body}}"
+    let req = "POST /size HTTP/1.1\r\nHost: t\r\nContent-Type: application/json\r\nContent-Length: {{body.length}}\r\n\r\n{{body}}"
     let fd = dial(&s)
     let mut at = 0
-    while at < req.len {
-        let end = if at + 7000 < req.len { at + 7000 } else { req.len }
+    while at < req.length {
+        let end = if at + 7000 < req.length { at + 7000 } else { req.length }
         net.tcp_write(fd, str.slice(req, at, end))
         at = end
         pump(&mut s, 2)
@@ -142,7 +142,7 @@ fn requests_arrive_in_pieces() {
     // One byte at a time, past the point it could still be h2c.
     let bytes = dial(&s)
     let text = get("/ping")
-    for i in 0..text.len {
+    for i in 0..text.length {
         net.tcp_write(bytes, str.slice(text, i, i + 1))
         pump(&mut s, 1)
     }
@@ -159,16 +159,16 @@ fn timeouts() {
     expect_has(reply(&mut s, silent), "408", "silent client times out")
     expect_has(reply(&mut s, partial), "408", "partial request times out")
     pump(&mut s, 3)
-    expect(s.conns.len == 0, "timed out sockets close")
+    expect(s.conns.length == 0, "timed out sockets close")
 
     // A client that never reads its reply is dropped too.
     let reader = dial(&s)
     net.tcp_write(reader, get("/big"))
     pump(&mut s, 3)
-    expect(s.conns.len == 1, "a big reply is waiting on its reader")
+    expect(s.conns.length == 1, "a big reply is waiting on its reader")
     async.sleep(90)
     pump(&mut s, 3)
-    expect(s.conns.len == 0, "a reader that stalls is dropped")
+    expect(s.conns.length == 0, "a reader that stalls is dropped")
     net.tcp_close(reader)
     server_stop(&mut s)
 }
@@ -178,10 +178,10 @@ fn gone_client_is_dropped() {
     let fd = dial(&s)
     net.tcp_write(fd, "GET /pi")
     pump(&mut s, 3)
-    expect(s.conns.len == 1, "held")
+    expect(s.conns.length == 1, "held")
     net.tcp_close(fd)
     pump(&mut s, 3)
-    expect(s.conns.len == 0, "a client that left is closed")
+    expect(s.conns.length == 0, "a client that left is closed")
     server_stop(&mut s)
 }
 
@@ -190,10 +190,10 @@ fn slow_reader_blocks_nobody() {
     let reader = dial(&s)
     net.tcp_write(reader, get("/big"))
     pump(&mut s, 3)
-    expect(s.conns.len == 1, "reply waits on the socket")
+    expect(s.conns.length == 1, "reply waits on the socket")
     expect_has(ask(&mut s, "/ping"), "pong", "served during a slow download")
     let whole = reply(&mut s, reader)
-    expect(whole.len > 3200000, "the whole reply arrives")
+    expect(whole.length > 3200000, "the whole reply arrives")
     server_stop(&mut s)
 }
 
@@ -238,7 +238,7 @@ fn connection_cap() {
     net.tcp_write(b, "GET /p")
     net.tcp_write(c, get("/ping"))
     pump(&mut s, 5)
-    expect(s.conns.len == 2, "held at the cap")
+    expect(s.conns.length == 2, "held at the cap")
     expect(net.tcp_poll(c, 1, 0) == 0, "the third waits")
 
     // At the cap the waiting client must not make the loop spin.
@@ -253,7 +253,7 @@ fn connection_cap() {
     server_stop(&mut s)
 }
 
-/** *A request with `count` headers, the first `size` bytes long. */
+// A request with `count` headers, the first `size` bytes long.
 fn with_headers(count: int, size: int) -> string {
     let framed = http.frame_str("hi")
     let long = str.repeat("x", size)
@@ -261,10 +261,10 @@ fn with_headers(count: int, size: int) -> string {
     for i in 1..count {
         head = "{{head}}x-more-{{i}}: 1\r\n"
     }
-    return "POST /Echo/Ping HTTP/1.1\r\nHost: t\r\n{{head}}Content-Type: application/grpc-web+proto\r\nContent-Length: {{framed.len}}\r\n\r\n{{framed}}"
+    return "POST /Echo/Ping HTTP/1.1\r\nHost: t\r\n{{head}}Content-Type: application/grpc-web+proto\r\nContent-Length: {{framed.length}}\r\n\r\n{{framed}}"
 }
 
-/** *A browser sends about 20 headers, and Vercel adds as many, some of them long. */
+// A browser sends about 20 headers, and Vercel adds as many, some of them long.
 fn proxied_requests() {
     let mut s = server_start(test_app(), 0, ListenProps {})
     let busy = dial(&s)
@@ -295,7 +295,7 @@ fn other_protocols() {
     pump(&mut s, 2)
     net.tcp_write(h2, str.slice(raw, 10, 30))
     pump(&mut s, 2)
-    net.tcp_write(h2, str.slice(raw, 30, raw.len))
+    net.tcp_write(h2, str.slice(raw, 30, raw.length))
     pump(&mut s, 5)
     expect(http.eq(http.h2_read_unary(h2), "hi"), "h2c")
     net.tcp_close(h2)
@@ -305,7 +305,7 @@ fn other_protocols() {
     let mut quick = server_start(test_app(), 0, ListenProps { timeout_ms: 40 })
     let idle = dial(&quick)
     net.tcp_write(idle, str.slice(raw, 0, 30))
-    expect(reply(&mut quick, idle).len == 0, "h2c timeout")
+    expect(reply(&mut quick, idle).length == 0, "h2c timeout")
     server_stop(&mut quick)
 }
 

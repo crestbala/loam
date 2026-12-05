@@ -25,11 +25,11 @@ fn must(ok: bool, what: string) {
 
 fn load(name: string) -> string {
     let s = sys.read_file("packages/loam/tests/images/{{name}}")
-    must(s.len > 0, "fixture not loaded")
+    must(s.length > 0, "fixture not loaded")
     return s
 }
 
-/** *Cached slot for a fixture at its own size, so `image_get_px` can be used. */
+// Cached slot for a fixture at its own size, so `image_get_px` can be used.
 fn slot_of(id: int, name: string, w: int, h: int) -> int {
     let s = zeusraster.image_get(id, load(name), w, h)
     must(s >= 0, "image cached")

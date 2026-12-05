@@ -44,7 +44,7 @@
 // signal read inside a style re-applies just the keys that changed. Text is
 // a thunk: write `Text("n = {{n.get()}}")` and the compiler lifts the
 // expression, so a signal read inside it repaints just that label. Closures
-// are for events: `on_click = fn() => ...`.
+// are for events: `on_click = fn() -> ...`.
 // A component's own dynamic props are `Signal<T>` (`label: Signal<string>`).
 // Callers pass a signal or a plain value: a literal becomes `signal(v)`, an
 // expression (`"n = {{n.get()}}"`) becomes `computed(|| expr)`. The body
@@ -76,9 +76,9 @@
 //             zeus.Text("{{n.get()}}", style = Style(font = 28))
 //             zeus.Box(style = Style(direction = Direction.Row, gap = Space.Exs)) {
 //                 zui.Button("-", look = zeus.Look.Ghost, size = zeus.Size.Md,
-//                             on_click = fn() => n.set(n.get() - 1))
+//                             on_click = fn() -> n.set(n.get() - 1))
 //                 zui.Button("+", look = zeus.Look.Solid, size = zeus.Size.Md,
-//                             on_click = fn() => n.set(n.get() + 1))
+//                             on_click = fn() -> n.set(n.get() + 1))
 //             }
 //         }
 //     })
@@ -133,30 +133,30 @@ import "media.loam"
 import "zeus-components:colors"
 import "zeuscore/tree.loam"
 
-/** *Wires the layers together once, before any program code (see `tree.install_hooks`). */
+// Wires the layers together once, before any program code (see `tree.install_hooks`).
 let mut hooks_installed: int = tree.install_hooks()
 
 let mut has_view: int = 0
 let mut view_fn: fn() -> Node = empty_view
-/** *1 while `view_fn` runs, and whether that build read `window_size()`: only */
-/** *then does a resize rebuild the view (layout already follows a resize). */
+// 1 while `view_fn` runs, and whether that build read `window_size()`: only
+// then does a resize rebuild the view (layout already follows a resize).
 let mut view_building: int = 0
 let mut view_reads_size: int = 0
-/** *Times a `view` app rebuilt its tree (diagnostics for tests). */
+// Times a `view` app rebuilt its tree (diagnostics for tests).
 let mut view_builds: int = 0
 
-/** *Open a window and build the tree once. The tree is retained: signals */
-/** *update the props that read them, never a whole subtree. */
-/** *Size comes from the host (`window_size`): on desktop that is the device */
-/** *screen's work area and on iOS/Android the full screen, so an app opens */
-/** *screen-filling. Trailing `width` / `height` pin an exact macOS/wasm window */
-/** *instead (a first size before the view exists, and headless draw tests). */
-/** *The desktop host bounds what a screen-sized window costs with its backing */
-/** *scale (`ZEUS_BACKING_SCALE`), never by shrinking the window. */
-/** *The root is a vertical scroller: children keep their intrinsic height and */
-/** *a bar appears when they overflow. A full-bleed `VirtualList` inside should */
-/** *`grow = 1` so it is the scrolling pane — nested momentum chaining is not */
-/** *this function. */
+// Open a window and build the tree once. The tree is retained: signals
+// update the props that read them, never a whole subtree.
+// Size comes from the host (`window_size`): on desktop that is the device
+// screen's work area and on iOS/Android the full screen, so an app opens
+// screen-filling. Trailing `width` / `height` pin an exact macOS/wasm window
+// instead (a first size before the view exists, and headless draw tests).
+// The desktop host bounds what a screen-sized window costs with its backing
+// scale (`ZEUS_BACKING_SCALE`), never by shrinking the window.
+// The root is a vertical scroller: children keep their intrinsic height and
+// a bar appears when they overflow. A full-bleed `VirtualList` inside should
+// `grow = 1` so it is the scrolling pane — nested momentum chaining is not
+// this function.
 fn App(title: &string, build: fn() -> Node, width: int = 0, height: int = 0) {
     init()
     let mut w = width
@@ -209,16 +209,16 @@ fn raw_run() {
     mem_stats_report()
 }
 
-/** *Phase 0 memory report: arena buckets (arena side), the retained draw list, */
-/** *and the host's process footprint. Printed once, on exit, and only when */
-/** *`ZEUS_MEM_STATS` is on (build `-DZEUS_MEM_STATS`, or the env var). With */
-/** *stats off this is a single host call that returns 0. */
+// Phase 0 memory report: arena buckets (arena side), the retained draw list,
+// and the host's process footprint. Printed once, on exit, and only when
+// `ZEUS_MEM_STATS` is on (build `-DZEUS_MEM_STATS`, or the env var). With
+// stats off this is a single host call that returns 0.
 fn mem_stats_report() {
     if memstat.mem_stats_on() == 0 {
         return
     }
     memstat.mem_report()
-    fmt.println("ZEUS_MEM draw_ops=", ops.draws.len, " draw_bytes=", draw_bytes())
+    fmt.println("ZEUS_MEM draw_ops=", ops.draws.length, " draw_bytes=", draw_bytes())
     fmt.println("ZEUS_MEM process_kb=", memory_kb())
 }
 
@@ -229,14 +229,14 @@ fn init() {
     ensure_role_colors()
 }
 
-/** *Open a native window. Sizes are CSS-like points, not pixels. */
-/** *Prefer `zeus.App(...)` over calling this alone. */
+// Open a native window. Sizes are CSS-like points, not pixels.
+// Prefer `zeus.App(...)` over calling this alone.
 fn window(title: &string, width: int, height: int) {
     init()
     open_window(title, width, height)
 }
 
-/** *Host view size in points: browser canvas, or the native content view. */
+// Host view size in points: browser canvas, or the native content view.
 struct WindowSize {
     width: int,
     height: int,
@@ -252,31 +252,31 @@ fn window_size() -> WindowSize {
     }
 }
 
-/** *Host process memory in KB for diagnostics UI: Apple phys_footprint */
-/** *(Xcode's memory-gauge number), Linux/Android resident set, live wasm */
-/** *heap on the web host (0 = unknown). */
-/** *Window chrome (`window_chrome`): the host's own title bar, or one the app */
-/** *draws with `zui.TitleBar`. */
+// Host process memory in KB for diagnostics UI: Apple phys_footprint
+// (Xcode's memory-gauge number), Linux/Android resident set, live wasm
+// heap on the web host (0 = unknown).
+// Window chrome (`window_chrome`): the host's own title bar, or one the app
+// draws with `zui.TitleBar`.
 const CHROME_SYSTEM: int = 0
 const CHROME_CUSTOM: int = 1
 
-/** *`CHROME_CUSTOM` hands the title bar to the app: on macOS the content runs */
-/** *up under a transparent bar, the system title goes, and the window buttons */
-/** *stay. Draw it with `zui.TitleBar`, which sizes itself from `titlebar()` and */
-/** *moves the window when dragged. Hosts without a title bar (web, iOS, */
-/** *Android) report a zero box, so the same tree is just a header-less page */
-/** *there. Call before `App`, or any time after. */
+// `CHROME_CUSTOM` hands the title bar to the app: on macOS the content runs
+// up under a transparent bar, the system title goes, and the window buttons
+// stay. Draw it with `zui.TitleBar`, which sizes itself from `titlebar()` and
+// moves the window when dragged. Hosts without a title bar (web, iOS,
+// Android) report a zero box, so the same tree is just a header-less page
+// there. Call before `App`, or any time after.
 fn window_chrome(mode: int) {
     platform.plat_set_chrome(mode)
 }
 
-/** *Test hook: the box a desktop host would report (see `titlebar`). */
+// Test hook: the box a desktop host would report (see `titlebar`).
 fn engine_set_titlebar(height: int, lead: int, trail: int) {
     platform.plat_set_titlebar_box(height, lead, trail)
 }
 
-/** *Host call: 1 when a press at (`px`, `py`) should move the window — it is */
-/** *on a `TitleBar` (role "titlebar") and on no control inside it. */
+// Host call: 1 when a press at (`px`, `py`) should move the window — it is
+// on a `TitleBar` (role "titlebar") and on no control inside it.
 fn engine_window_drag_at(px: int, py: int) -> int {
     if arena.root_id <= 0 {
         return 0
@@ -289,7 +289,7 @@ fn engine_window_drag_at(px: int, py: int) -> int {
     if h > 0 && int(nodes.tree[h].kind) != 11 {
         return 0
     }
-    for i in 1..nodes.tree.len {
+    for i in 1..nodes.tree.length {
         if fmt.eq(nodes.ui[i].a11y_role, "titlebar") &&
             arena.shown_in_tree(i) != 0 &&
             arena.in_box(i, px, py) != 0 {
@@ -299,8 +299,8 @@ fn engine_window_drag_at(px: int, py: int) -> int {
     return 0
 }
 
-/** *Enter (true) or leave (false) full screen; returns whether the window is */
-/** *full screen now. On the web the browser may refuse outside a user gesture. */
+// Enter (true) or leave (false) full screen; returns whether the window is
+// full screen now. On the web the browser may refuse outside a user gesture.
 fn fullscreen(on: bool) -> bool {
     return platform.plat_fullscreen(if on { 1 } else { 0 }) != 0
 }
@@ -314,39 +314,39 @@ fn memory_kb() -> int {
     return platform.plat_mem_kb()
 }
 
-/** *Enter the event loop with `node` as the tree root. */
-/** *`ZEUS_HEADLESS=1` layouts once and exits (tests). Prefer `zeus.App`. */
+// Enter the event loop with `node` as the tree root.
+// `ZEUS_HEADLESS=1` layouts once and exits (tests). Prefer `zeus.App`.
 fn run(node: Node) {
     init()
     arena.root_id = node.id
     raw_run()
 }
 
-/** *GPUI-style: each frame rebuilds the element tree from signals. */
-/** */
-/** *The rebuild is conditional. It runs when the tree can actually have changed — */
-/** *a structural or layout frame, or a resize — and is skipped on a frame whose */
-/** *dirt is purely attributable paint (an interaction state, a paint-only prop, a */
-/** *scroll, an animation track). Those frames keep the retained tree, so the */
-/** *effects the previous build created stay alive and update their own nodes: the */
-/** *same fine-grained model a retained `App` tree runs. Omit this and the tree is */
-/** *retained unconditionally (the `App` mode). */
+// GPUI-style: each frame rebuilds the element tree from signals.
+// /
+// The rebuild is conditional. It runs when the tree can actually have changed —
+// a structural or layout frame, or a resize — and is skipped on a frame whose
+// dirt is purely attributable paint (an interaction state, a paint-only prop, a
+// scroll, an animation track). Those frames keep the retained tree, so the
+// effects the previous build created stay alive and update their own nodes: the
+// same fine-grained model a retained `App` tree runs. Omit this and the tree is
+// retained unconditionally (the `App` mode).
 fn view(build: fn() -> Node) {
     init()
     view_fn = build
     has_view = 1
 }
 
-/** *Open a window, install `build` as the per-frame view, and run. */
-/** *Rebuilds the tree only on a frame that can have changed it (see `view`). */
-/** *Prefer `zeus.App` for a retained tree. */
-/** */
-/** *Example: */
-/** *``` */
-/** *zeus.app("Demo", 400, 300, || { */
-/** *zeus.Text("frame") */
-/** *}) */
-/** *``` */
+// Open a window, install `build` as the per-frame view, and run.
+// Rebuilds the tree only on a frame that can have changed it (see `view`).
+// Prefer `zeus.App` for a retained tree.
+// /
+// Example:
+// ```
+// zeus.app("Demo", 400, 300, || {
+// zeus.Text("frame")
+// })
+// ```
 fn app(title: &string, width: int, height: int, build: fn() -> Node) {
     window(title, width, height)
     view(build)
@@ -358,12 +358,12 @@ fn engine_key_apply(signal_id: int, mode: int, value: int, lo: int, hi: int) {
     keymap.apply(signal_id, mode, value, lo, hi)
 }
 
-/** *Run the host refresh hooks this frame needs (`lists.refresh_hosts`): the */
-/** *geometry hosts (refit, windowed lists, `on_resize`) are polled, and each */
-/** *decides for itself whether its window or width moved; the signal hosts */
-/** *(Match, Each) run only when a write to their bound signal queued */
-/** *them. A host that does rebuild marks the tree, which is what the caller keys */
-/** *the follow-up layout on. */
+// Run the host refresh hooks this frame needs (`lists.refresh_hosts`): the
+// geometry hosts (refit, windowed lists, `on_resize`) are polled, and each
+// decides for itself whether its window or width moved; the signal hosts
+// (Match, Each) run only when a write to their bound signal queued
+// them. A host that does rebuild marks the tree, which is what the caller keys
+// the follow-up layout on.
 fn refresh_lists() {
     lists.refresh_hosts()
 }
@@ -378,13 +378,13 @@ fn engine_boot_end() {
     host_booting = 0
 }
 
-/** *Web host: a trap unwound out of an export (wasm has no `setjmp`, so */
-/** *`Boundary` cannot catch it in-process). The innermost boundary that was */
-/** *building, or whose handler / effect / list refresh was running, takes the */
-/** *panic message and shows its fallback on the next frame; the transient state */
-/** *every entry point starts from (build stack, tracking stack, scope) is reset. */
-/** *Returns 1 when a boundary took the trap (2 during `main` startup), 0 when */
-/** *none was at work. */
+// Web host: a trap unwound out of an export (wasm has no `setjmp`, so
+// `Boundary` cannot catch it in-process). The innermost boundary that was
+// building, or whose handler / effect / list refresh was running, takes the
+// panic message and shows its fallback on the next frame; the transient state
+// every entry point starts from (build stack, tracking stack, scope) is reset.
+// Returns 1 when a boundary took the trap (2 during `main` startup), 0 when
+// none was at work.
 fn engine_recover() -> int {
     view_building = 0
     let r = tree.recover_trap(runtime.trap_msg())
@@ -394,14 +394,14 @@ fn engine_recover() -> int {
     return r
 }
 
-/** *Build-order number of the boundary the last `engine_recover` failed in its */
-/** *build, 0 when the trap was not in a boundary's build. The web loader reads */
-/** *it after a trap during startup, re-instantiates, and pre-seeds it. */
+// Build-order number of the boundary the last `engine_recover` failed in its
+// build, 0 when the trap was not in a boundary's build. The web loader reads
+// it after a trap during startup, re-instantiates, and pre-seeds it.
 fn engine_trap_seq() -> int {
     return tree.last_trap_seq
 }
 
-/** *Most refresh-then-layout rounds one frame runs before it paints anyway. */
+// Most refresh-then-layout rounds one frame runs before it paints anyway.
 const HOST_SETTLE_ROUNDS: int = 4
 
 fn engine_layout(width: int, height: int) {
@@ -543,7 +543,7 @@ fn engine_layout(width: int, height: int) {
     // a sidebar widens everything beside it. So the pass repeats until no host
     // rebuilds; `geo_due` keeps it to the hosts whose box really moved, and the
     // round limit stops a hook that fights its own layout.
-    if lay != 0 || arena.virtual_dirty != 0 || lists.host_queue.len > 0 {
+    if lay != 0 || arena.virtual_dirty != 0 || lists.host_queue.length > 0 {
         let mut settle = 0
         while settle < HOST_SETTLE_ROUNDS {
             settle = settle + 1
@@ -603,14 +603,14 @@ fn engine_fill_focus() {
 }
 
 fn engine_focus_depth() -> int {
-    return arena.chain_nodes.len
+    return arena.chain_nodes.length
 }
 
 fn engine_focus_node(i: int) -> int {
     if i < 0 {
         return 0
     }
-    if i >= arena.chain_nodes.len {
+    if i >= arena.chain_nodes.length {
         return 0
     }
     return arena.chain_nodes[i]
@@ -620,7 +620,7 @@ fn engine_focus_ctx(i: int) -> int {
     if i < 0 {
         return 0
     }
-    if i >= arena.chain_ctxs.len {
+    if i >= arena.chain_ctxs.length {
         return 0
     }
     return arena.chain_ctxs[i]
@@ -634,8 +634,8 @@ fn engine_focus_captures_text() -> int {
     return focus.focus_captures_text()
 }
 
-/** *Node id that currently holds focus (0 = none). Stable across a keyed */
-/** *reorder, because the row's node is moved rather than rebuilt. */
+// Node id that currently holds focus (0 = none). Stable across a keyed
+// reorder, because the row's node is moved rather than rebuilt.
 fn engine_focus_id() -> int {
     return arena.focus_id
 }
@@ -644,13 +644,13 @@ fn engine_key(key: int) -> int {
     return events.key(key)
 }
 
-/** *Insert UTF-8 into the focused input (IME commit, paste). Headless tests */
-/** *can call this instead of synthesizing one key per byte. */
+// Insert UTF-8 into the focused input (IME commit, paste). Headless tests
+// can call this instead of synthesizing one key per byte.
 fn engine_insert(text: &string) -> int {
     return events.insert_text(text)
 }
 
-/** *IME composition overlay on the focused input. Empty clears the mark. */
+// IME composition overlay on the focused input. Empty clears the mark.
 fn engine_marked(text: &string) -> int {
     return events.mark_text(text)
 }
@@ -659,8 +659,8 @@ fn engine_set_mods(mods: int) {
     arena.ev_mods = mods
 }
 
-/** *A key with its modifiers, from a host: the keymap first, then the */
-/** *focused node. `1` if it was consumed. */
+// A key with its modifiers, from a host: the keymap first, then the
+// focused node. `1` if it was consumed.
 fn engine_key_ev(key: int, mods: int) -> int {
     arena.ensure()
     arena.ev_mods = mods
@@ -684,18 +684,18 @@ fn engine_key_ev(key: int, mods: int) -> int {
     return engine_key(key)
 }
 
-/** *Key release, from hosts that deliver it. Runs the focused node's */
-/** *`on_key_up`, then `on_key_press` — the down→up cycle. */
+// Key release, from hosts that deliver it. Runs the focused node's
+// `on_key_up`, then `on_key_press` — the down→up cycle.
 fn engine_key_up(key: int, mods: int) -> int {
     arena.ensure()
     return events.key_handlers(key, mods, 1)
 }
 
 // --- engine entry points ---
-/** *Hosts call these directly (`loam_zeus_engine_*`, declared in zeus_host.h). */
-/** *Do not use from app code; use `App`, clicks, and signals instead. */
+// Hosts call these directly (`loam_zeus_engine_*`, declared in zeus_host.h).
+// Do not use from app code; use `App`, clicks, and signals instead.
 
-/** *The element layer's widget painters are installed on the first paint. */
+// The element layer's widget painters are installed on the first paint.
 let mut widget_painters_set: int = 0
 
 fn engine_paint() {
@@ -707,8 +707,8 @@ fn engine_paint() {
     scene.paint()
 }
 
-/** *One frame of the engine clock: animations, scroll physics, pulses and spins. */
-/** *Returns 1 while anything still moves. */
+// One frame of the engine clock: animations, scroll physics, pulses and spins.
+// Returns 1 while anything still moves.
 fn frame_step(delta_ms: int) -> int {
     arena.ensure()
     arena.now_ms = arena.now_ms + delta_ms
@@ -733,9 +733,9 @@ fn frame_step(delta_ms: int) -> int {
     return live
 }
 
-/** *One host frame with its own delta in ms, which each host passes here; */
-/** *the cap keeps a backgrounded app from jumping when it wakes. */
-/** *Tests and headless pumps call `engine_step()` (a nominal 16 ms). */
+// One host frame with its own delta in ms, which each host passes here;
+// the cap keeps a backgrounded app from jumping when it wakes.
+// Tests and headless pumps call `engine_step()` (a nominal 16 ms).
 fn engine_step_dt(dt_ms: int) -> int {
     let mut delta_ms = dt_ms
     if delta_ms <= 0 {
@@ -775,10 +775,10 @@ fn engine_step() -> int {
     return engine_step_dt(16)
 }
 
-/** *Milliseconds until the next async timer is due (0 = none; -1 = a spawn */
-/** *waits). Native hosts that stop drawing when idle use this to schedule the */
-/** *next frame exactly at the deadline. Coasts at ~60 fps while a scroller */
-/** *is in motion. */
+// Milliseconds until the next async timer is due (0 = none; -1 = a spawn
+// waits). Native hosts that stop drawing when idle use this to schedule the
+// next frame exactly at the deadline. Coasts at ~60 fps while a scroller
+// is in motion.
 fn engine_next_ms() -> int {
     if scroll.physics_live() != 0 {
         return 16
@@ -804,9 +804,9 @@ fn engine_next_ms() -> int {
 }
 
 // --- Phase 3 proof harness ------------------------------------------------
-/** *Component-function runs since boot. Flat across an animation. */
-/** *Advance the wall clock `plat_now_ms` reads, so a test can step a wall-clock */
-/** *timeline (the scrollbar's fades) without sleeping through it. */
+// Component-function runs since boot. Flat across an animation.
+// Advance the wall clock `plat_now_ms` reads, so a test can step a wall-clock
+// timeline (the scrollbar's fades) without sleeping through it.
 fn proof_clock_skip(ms: int) {
     platform.plat_clock_skip(ms)
 }
@@ -814,47 +814,47 @@ fn proof_clock_skip(ms: int) {
 fn proof_components() -> int {
     return arena.component_runs
 }
-/** *Reactive-effect runs since boot. Flat across an animation. */
+// Reactive-effect runs since boot. Flat across an animation.
 fn proof_effects() -> int {
     return track.runs
 }
-/** *Signal setters fired from inside the animation tick. Must stay 0. */
+// Signal setters fired from inside the animation tick. Must stay 0.
 fn proof_signal_writes() -> int {
     return signals.anim_signal_writes
 }
-/** *Active animation tracks. */
+// Active animation tracks.
 fn proof_anim_live() -> int {
     return anim.anim_live_count()
 }
-/** *1 while an indeterminate spinner is visible and not reduced-motion-suppressed. */
+// 1 while an indeterminate spinner is visible and not reduced-motion-suppressed.
 fn proof_spin_live() -> int {
     return anim.spin_live()
 }
-/** *Allocations since boot (runtime allocator). A frame that only animates */
-/** *allocates nothing, so this must not move while a track is running. */
+// Allocations since boot (runtime allocator). A frame that only animates
+// allocates nothing, so this must not move while a track is running.
 fn proof_allocs() -> int {
     return runtime.alloc_count()
 }
 
-/** *High-water size of the effect table. A `scope` that re-runs must reuse the */
-/** *rows it disposed, so this stays flat across re-runs; exposed for tests. */
+// High-water size of the effect table. A `scope` that re-runs must reuse the
+// rows it disposed, so this stays flat across re-runs; exposed for tests.
 fn reactive_rows() -> int {
     return track.effect_rows()
 }
-/** *The paint value a bound signal currently resolves to: the interpolated */
-/** *overlay while `animate` runs, else the signal's state. Tests use it to see */
-/** *the animation without a component thunk re-running. */
+// The paint value a bound signal currently resolves to: the interpolated
+// overlay while `animate` runs, else the signal's state. Tests use it to see
+// the animation without a component thunk re-running.
 fn anim_paint(sig: Signal<int>) -> int {
     return arena.sig_val(sig.id)
 }
 
-/** *Shape a 0..1000 linear progress into the named `EASE` curve. Same helper */
-/** *the track pool uses; tests lock samples so a control-point or solver */
-/** *change is visible. */
+// Shape a 0..1000 linear progress into the named `EASE` curve. Same helper
+// the track pool uses; tests lock samples so a control-point or solver
+// change is visible.
 fn anim_ease(easing: int, t: int) -> int {
     return anim.anim_ease(easing, t)
 }
-/** *Host / app reduced-motion preference: animations jump to their final value. */
+// Host / app reduced-motion preference: animations jump to their final value.
 fn set_reduced_motion(on: bool) {
     arena.ensure()
     if on {
@@ -864,41 +864,41 @@ fn set_reduced_motion(on: bool) {
     }
 }
 
-/** *Host trampoline: the OS reports a reduced-motion preference (Cocoa, iOS, */
-/** *web `prefers-reduced-motion`, Android animator scale). */
+// Host trampoline: the OS reports a reduced-motion preference (Cocoa, iOS,
+// web `prefers-reduced-motion`, Android animator scale).
 fn engine_set_reduced_motion(on: int) {
     arena.ensure()
     arena.reduced = on
 }
 
-/** *Host trampoline: the host's text metrics changed under the engine (a web */
-/** *font finished loading after the first frames measured with the fallback). */
-/** *Drops cached text measurements and re-lays out the whole tree. */
+// Host trampoline: the host's text metrics changed under the engine (a web
+// font finished loading after the first frames measured with the fallback).
+// Drops cached text measurements and re-lays out the whole tree.
 fn engine_fonts_changed() {
     arena.ensure()
     metrics.reset_cache()
     arena.mark_layout()
 }
 
-/** *Host trampoline and test hook: set the safe-area insets the next layout */
-/** *pass will read (`plat_inset_*`). iOS / Android already call the C setter */
-/** *from the view; tests use this so a notched viewport is deterministic. */
+// Host trampoline and test hook: set the safe-area insets the next layout
+// pass will read (`plat_inset_*`). iOS / Android already call the C setter
+// from the view; tests use this so a notched viewport is deterministic.
 fn engine_set_insets(top: int, right: int, bottom: int, left: int) {
     arena.ensure()
     platform.plat_set_insets(top, right, bottom, left)
     arena.mark_layout()
 }
 
-/** *Test hook: 1 = treat this process as an overlay-scroll (touch) host. */
-/** *iOS / Android already compile that way; desktop tests use this so a */
-/** *44dp hit target can be asserted without a device. */
+// Test hook: 1 = treat this process as an overlay-scroll (touch) host.
+// iOS / Android already compile that way; desktop tests use this so a
+// 44dp hit target can be asserted without a device.
 fn engine_set_overlay_scroll(on: int) {
     arena.ensure()
     platform.plat_set_overlay_scroll(on)
 }
 
-/** *One headless host frame: async tick, rebuild + layout, then paint. Tests */
-/** *use this instead of calling `engine_layout` by hand. */
+// One headless host frame: async tick, rebuild + layout, then paint. Tests
+// use this instead of calling `engine_layout` by hand.
 fn pump_frame() {
     engine_layout(arena.win_w, arena.win_h)
     engine_paint()
@@ -908,18 +908,18 @@ fn engine_click(px: int, py: int) -> int {
     return events.click(px, py)
 }
 
-/** *What a finger at (`px`, `py`) grabs, without pressing it. The web host */
-/** *uses this so a pan can scroll and a tap can still click on release. */
-/** *1 = slider or scrollbar thumb, 2 = `on_drag`, 0 = anything else. */
+// What a finger at (`px`, `py`) grabs, without pressing it. The web host
+// uses this so a pan can scroll and a tap can still click on release.
+// 1 = slider or scrollbar thumb, 2 = `on_drag`, 0 = anything else.
 fn engine_grab(px: int, py: int) -> int {
     return events.grab(px, py)
 }
 
-/** *The node a press at (`px`, `py`) would land on, without pressing: floaters */
-/** *first, top `zIndex` first, then the page — the order paint stacks them. */
-/** *Anchored popups that share a z-index and sit near each other break that */
-/** *tie by open order: the one opened later is on top. A popup far from them */
-/** *keeps tree order. 0 when nothing hit-testable is there. */
+// The node a press at (`px`, `py`) would land on, without pressing: floaters
+// first, top `zIndex` first, then the page — the order paint stacks them.
+// Anchored popups that share a z-index and sit near each other break that
+// tie by open order: the one opened later is on top. A popup far from them
+// keeps tree order. 0 when nothing hit-testable is there.
 fn engine_hit(px: int, py: int) -> int {
     if arena.root_id <= 0 {
         return 0
@@ -933,48 +933,48 @@ fn engine_hit(px: int, py: int) -> int {
     return events.hit_node(arena.root_id, px, py)
 }
 
-/** *1 while the pointer is over node `id`: inside its box and every clip above */
-/** *it, and not covered by a floater outside its subtree. */
+// 1 while the pointer is over node `id`: inside its box and every clip above
+// it, and not covered by a floater outside its subtree.
 fn pointer_over(id: int) -> int {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return 0
     }
     return arena.ptr_in(id)
 }
 
-/** *Node `id`'s on-screen position: its laid-out box minus every scroll above */
-/** *it. `node_x` / `node_y` are content */
-/** *coordinates; floaters and overlays are already in window space. */
+// Node `id`'s on-screen position: its laid-out box minus every scroll above
+// it. `node_x` / `node_y` are content
+// coordinates; floaters and overlays are already in window space.
 fn screen_x(id: int) -> int {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return 0
     }
     return layout.screen_origin(id).x
 }
 
 fn screen_y(id: int) -> int {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return 0
     }
     return layout.screen_origin(id).y
 }
 
-/** *1 when node `id` is `top` or one of its descendants. */
+// 1 when node `id` is `top` or one of its descendants.
 fn is_under(id: int, top: int) -> int {
-    if id <= 0 || top <= 0 || id >= nodes.tree.len {
+    if id <= 0 || top <= 0 || id >= nodes.tree.length {
         return 0
     }
     return nodes.is_or_under(id, top)
 }
 
-/** *Secondary click (right button / ctrl-click): runs the nearest */
-/** *`on_context_menu` handler. The hosts call it; tests drive it directly. */
+// Secondary click (right button / ctrl-click): runs the nearest
+// `on_context_menu` handler. The hosts call it; tests drive it directly.
 fn engine_context_click(px: int, py: int) -> int {
     return events.context_click(px, py)
 }
 
-/** *Width in pixels of one line of `s` at font size `px`, as the host draws */
-/** *it. A code editor places its caret and maps clicks to columns with this. */
+// Width in pixels of one line of `s` at font size `px`, as the host draws
+// it. A code editor places its caret and maps clicks to columns with this.
 fn text_width(s: &string, px: int) -> int {
     let mut w = 0
     let mut h = 0
@@ -982,7 +982,7 @@ fn text_width(s: &string, px: int) -> int {
     return w
 }
 
-/** *The text the last `copy_text` put on the clipboard. */
+// The text the last `copy_text` put on the clipboard.
 fn clipboard_last() -> string {
     return platform.plat_clipboard_last()
 }
@@ -998,14 +998,14 @@ fn click_id(id: int) -> int {
     return click_node(id)
 }
 
-/** *Click the centre of `id`, in *window* coordinates: `box[id].x/y` are */
-/** *content coordinates, so a scrolled node needs its scrollers' offsets */
-/** *removed or the point lands off screen. */
+// Click the centre of `id`, in *window* coordinates: `box[id].x/y` are
+// content coordinates, so a scrolled node needs its scrollers' offsets
+// removed or the point lands off screen.
 fn click_node(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     let o = layout.screen_origin(id)
@@ -1014,10 +1014,10 @@ fn click_node(id: int) -> int {
     return events.click(x, y)
 }
 
-/** *Node id whose `text` or `a11y_label` equals `label` (tests, headless */
-/** *hosts). 0 when nothing visible matches. Hidden nodes are skipped. */
+// Node id whose `text` or `a11y_label` equals `label` (tests, headless
+// hosts). 0 when nothing visible matches. Hidden nodes are skipped.
 fn engine_find_text(label: &string) -> int {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if arena.want_show(i) == 0 {
             continue
@@ -1032,11 +1032,11 @@ fn engine_find_text(label: &string) -> int {
     return 0
 }
 
-/** *Ancestor-aware text presence for tests: 1 when a node whose ancestors are */
-/** *all visible carries `label`. `engine_find_text` only checks the node's own */
-/** *visibility, so it cannot see a child of a hidden container. */
+// Ancestor-aware text presence for tests: 1 when a node whose ancestors are
+// all visible carries `label`. `engine_find_text` only checks the node's own
+// visibility, so it cannot see a child of a hidden container.
 fn text_visible(label: &string) -> bool {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if arena.shown_in_tree(i) == 0 {
             continue
@@ -1051,10 +1051,10 @@ fn text_visible(label: &string) -> bool {
     return false
 }
 
-/** *Node id whose `a11y_role` equals `role` (tests, headless hosts); the */
-/** *first match in tree order, 0 when none is visible. */
+// Node id whose `a11y_role` equals `role` (tests, headless hosts); the
+// first match in tree order, 0 when none is visible.
 fn engine_find_role(role: &string) -> int {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if arena.want_show(i) == 0 {
             continue
@@ -1072,14 +1072,14 @@ fn engine_find_role(role: &string) -> int {
 
 
 
-/** *Counts layout passes. A host that mirrors the semantic tree (`engine_a11y_dump`) */
-/** *polls this and only re-dumps when it moved: the dump builds a fresh string */
-/** *every call and strings are never freed, so dumping per paint frame leaked */
-/** *~16 KB a frame on the web host. */
+// Counts layout passes. A host that mirrors the semantic tree (`engine_a11y_dump`)
+// polls this and only re-dumps when it moved: the dump builds a fresh string
+// every call and strings are never freed, so dumping per paint frame leaked
+// ~16 KB a frame on the web host.
 let mut layout_gen: int = 0
-/** *1 when the last `engine_layout` was untargeted (solved and repainted the */
-/** *whole surface), 0 when it repainted only what moved. Exposed for tests as */
-/** *`layout_was_full`. */
+// 1 when the last `engine_layout` was untargeted (solved and repainted the
+// whole surface), 0 when it repainted only what moved. Exposed for tests as
+// `layout_was_full`.
 let mut last_whole: int = 1
 
 fn engine_layout_gen() -> int {
@@ -1090,61 +1090,61 @@ fn layout_was_full() -> int {
     return last_whole
 }
 
-/** *Untargeted layout frames over the session: a resize, or a structural or */
-/** *frame-wide mark. They repaint the whole surface. A targeted write (one */
-/** *that names its nodes) never counts here, and a scroll runs no layout at */
-/** *all. A patch test holds this flat across its targeted writes */
-/** *(diagnostics). */
+// Untargeted layout frames over the session: a resize, or a structural or
+// frame-wide mark. They repaint the whole surface. A targeted write (one
+// that names its nodes) never counts here, and a scroll runs no layout at
+// all. A patch test holds this flat across its targeted writes
+// (diagnostics).
 let mut full_layouts: int = 0
 
 fn full_layouts_count() -> int {
     return full_layouts
 }
 
-/** *Targeted layout frames: solved from the root, but clean subtrees keep their */
-/** *measure and paint re-records only the nodes whose box moved. */
+// Targeted layout frames: solved from the root, but clean subtrees keep their
+// measure and paint re-records only the nodes whose box moved.
 fn root_relayouts() -> int {
     return layout.root_relayouts
 }
 
-/** *Always 0: the subtree re-solve that climbed past boundaries is gone */
-/** *(kept for the frozen API). */
+// Always 0: the subtree re-solve that climbed past boundaries is gone
+// (kept for the frozen API).
 fn relayout_climbs() -> int {
     return layout.relayout_climbs
 }
 
-/** *`layout_node` calls over the session (perf probes: a whole-tree layout */
-/** *stays within two visits per node). */
+// `layout_node` calls over the session (perf probes: a whole-tree layout
+// stays within two visits per node).
 fn layout_visits() -> int {
     return layout.layout_visits
 }
 
-/** *Nodes the measure pass measured over the session; cached subtrees it */
-/** *skipped are not counted. */
+// Nodes the measure pass measured over the session; cached subtrees it
+// skipped are not counted.
 fn measure_visits() -> int {
     return layout.measure_visits
 }
 
-/** *Nodes the last interaction-state (chrome) pass visited, then reset. A write */
-/** *that names the nodes it touched visits only them; a pointer / layout frame */
-/** *visits all of them. Exposed for tests. */
+// Nodes the last interaction-state (chrome) pass visited, then reset. A write
+// that names the nodes it touched visits only them; a pointer / layout frame
+// visits all of them. Exposed for tests.
 fn chrome_sync_count() -> int {
     return tree.take_chrome_sync_count()
 }
 
-/** *Serialize the visible **semantic tree** for an accessibility mirror (§2.3): */
-/** *one `depth<TAB>role<TAB>label<TAB>x<TAB>y<TAB>w<TAB>h<TAB>id<TAB>state` line */
-/** *per node carrying a role, a label, or visible text (`state`: see */
-/** *`a11y_state_bits`; `id` is what `engine_a11y_activate` / `_focus` take). */
-/** *Decorative (`presentation`) nodes and the text inside a labelled control */
-/** *are left out — the control's label already says it. Geometry lets a native host */
-/** *place accessible frames; the web mirror uses role and label only. The UI */
-/** *stays canvas — hosts relay this to a visually-hidden DOM on web, or to */
-/** *`NSAccessibility` on native. A node with a label but no role is a `text` */
-/** *node; the label falls back to its visible text. */
-/** */
-/** *Builds a fresh string: a host that polls (the web mirror) reads */
-/** *`engine_a11y_sync`'s buffer in place instead. */
+// Serialize the visible **semantic tree** for an accessibility mirror (§2.3):
+// one `depth<TAB>role<TAB>label<TAB>x<TAB>y<TAB>w<TAB>h<TAB>id<TAB>state` line
+// per node carrying a role, a label, or visible text (`state`: see
+// `a11y_state_bits`; `id` is what `engine_a11y_activate` / `_focus` take).
+// Decorative (`presentation`) nodes and the text inside a labelled control
+// are left out — the control's label already says it. Geometry lets a native host
+// place accessible frames; the web mirror uses role and label only. The UI
+// stays canvas — hosts relay this to a visually-hidden DOM on web, or to
+// `NSAccessibility` on native. A node with a label but no role is a `text`
+// node; the label falls back to its visible text.
+// /
+// Builds a fresh string: a host that polls (the web mirror) reads
+// `engine_a11y_sync`'s buffer in place instead.
 fn engine_a11y_dump() -> string {
     a11y.a11y_build()
     return a11y.a11y_text()
@@ -1154,16 +1154,16 @@ fn engine_a11y_dump() -> string {
 
 
 fn engine_a11y_count() -> int {
-    while a11y.a11y_ids.len > 0 {
+    while a11y.a11y_ids.length > 0 {
         pop(a11y.a11y_ids)
     }
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if a11y.a11y_keep(i) {
             push(a11y.a11y_ids, i)
         }
     }
-    return a11y.a11y_ids.len
+    return a11y.a11y_ids.length
 }
 
 fn engine_a11y_item(
@@ -1174,7 +1174,7 @@ fn engine_a11y_item(
     h: &mut int,
     role_id: &mut int
 ) -> string {
-    if idx < 0 || idx >= a11y.a11y_ids.len {
+    if idx < 0 || idx >= a11y.a11y_ids.length {
         *x = 0
         *y = 0
         *w = 0
@@ -1192,11 +1192,11 @@ fn engine_a11y_item(
 }
 
 
-/** *The nearest `href` at or above node `id`, or "". */
+// The nearest `href` at or above node `id`, or "".
 fn link_of(id: int) -> string {
     let mut p = id
     while p > 0 {
-        if nodes.tree[p].href.len > 0 {
+        if nodes.tree[p].href.length > 0 {
             return "{{nodes.tree[p].href}}"
         }
         p = nodes.tree[p].parent
@@ -1204,50 +1204,50 @@ fn link_of(id: int) -> string {
     return ""
 }
 
-/** *The first text under `id`, depth first. Stops at input fields: what a user */
-/** *typed is not a control's name. */
+// The first text under `id`, depth first. Stops at input fields: what a user
+// typed is not a control's name.
 fn click_text(id: int) -> string {
     let k = int(nodes.tree[id].kind)
     if k == 10 {
         return ""
     }
-    if (k == 3 || k == 4) && nodes.look[id].text.len > 0 {
+    if (k == 3 || k == 4) && nodes.look[id].text.length > 0 {
         return "{{nodes.look[id].text}}"
     }
     let kids = &nodes.tree[id].kids
-    for i in 0..kids.len {
+    for i in 0..kids.length {
         let t = click_text(kids[i])
-        if t.len > 0 {
+        if t.length > 0 {
             return t
         }
     }
     return ""
 }
 
-/** *What to call control `id` in a report: its accessible label, else its text. */
+// What to call control `id` in a report: its accessible label, else its text.
 fn click_name(id: int) -> string {
-    if nodes.ui[id].a11y_label.len > 0 {
+    if nodes.ui[id].a11y_label.length > 0 {
         return "{{nodes.ui[id].a11y_label}}"
     }
     return click_text(id)
 }
 
-/** *Run `watch(name, link)` for every click or key press on a control, before */
-/** *the control's own handler. `name` is `click_name`, `link` its `href` or "". */
+// Run `watch(name, link)` for every click or key press on a control, before
+// the control's own handler. `name` is `click_name`, `link` its `href` or "".
 fn watch_clicks(watch: fn(string, string)) {
     signals.set_click_hook(fn(id: int) {
         watch(click_name(id), link_of(id))
     })
 }
 
-/** *The text on the page, one `font<TAB>x<TAB>y<TAB>width<TAB>href<TAB>text` line */
-/** *per text node. `zeli build` turns it into the markup a page shows before its */
-/** *wasm arrives. */
+// The text on the page, one `font<TAB>x<TAB>y<TAB>width<TAB>href<TAB>text` line
+// per text node. `zeli build` turns it into the markup a page shows before its
+// wasm arrives.
 fn engine_text_outline() -> string {
     a11y.A11Y_out = []int {}
-    for i in 1..nodes.tree.len {
+    for i in 1..nodes.tree.length {
         let txt = &nodes.look[i].text
-        if txt.len == 0 || arena.shown_in_tree(i) == 0 {
+        if txt.length == 0 || arena.shown_in_tree(i) == 0 {
             continue
         }
         a11y.a11y_num(int(nodes.look[i].font))
@@ -1266,10 +1266,10 @@ fn engine_text_outline() -> string {
     return a11y.a11y_text()
 }
 
-/** *Assistive tech activated node `id` (a screen reader's "press"): focus it */
-/** *and run what Enter would. Returns 1 when something ran. */
+// Assistive tech activated node `id` (a screen reader's "press"): focus it
+// and run what Enter would. Returns 1 when something ran.
 fn engine_a11y_activate(id: int) -> int {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return 0
     }
     if arena.want_show(id) == 0 {
@@ -1284,10 +1284,10 @@ fn engine_a11y_activate(id: int) -> int {
     return events.press_focused()
 }
 
-/** *Assistive tech moved focus to node `id`: follow it, so keys and the */
-/** *focus ring land where the screen reader is. */
+// Assistive tech moved focus to node `id`: follow it, so keys and the
+// focus ring land where the screen reader is.
 fn engine_a11y_focus(id: int) {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return
     }
     if arena.want_show(id) == 0 {
@@ -1298,12 +1298,12 @@ fn engine_a11y_focus(id: int) {
     arena.mark_paint()
 }
 
-/** *Inspector dump of the retained tree (devtools §2.4): one */
-/** *`id<TAB>parent<TAB>x<TAB>y<TAB>w<TAB>h<TAB>role<TAB>label` line per visible */
-/** *node, in tree order. Geometry is what the last layout pass produced. */
+// Inspector dump of the retained tree (devtools §2.4): one
+// `id<TAB>parent<TAB>x<TAB>y<TAB>w<TAB>h<TAB>role<TAB>label` line per visible
+// node, in tree order. Geometry is what the last layout pass produced.
 fn engine_tree_dump() -> string {
     a11y.A11Y_out = []int {}
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     let mut i = 1
     while i < n {
         if arena.want_show(i) != 0 {
@@ -1322,7 +1322,7 @@ fn engine_tree_dump() -> string {
             a11y.a11y_push(nodes.ui[i].a11y_role)
             push(a11y.A11Y_out, 9)
             let l = &nodes.ui[i].a11y_label
-            if l.len > 0 {
+            if l.length > 0 {
                 a11y.a11y_push(l)
             } else {
                 a11y.a11y_push(nodes.look[i].text)
@@ -1334,11 +1334,11 @@ fn engine_tree_dump() -> string {
     return a11y.a11y_text()
 }
 
-/** *Inspector dump of live signal values (devtools §2.4): one `id<TAB>value` */
-/** *line per int-mirrored signal slot. */
+// Inspector dump of live signal values (devtools §2.4): one `id<TAB>value`
+// line per int-mirrored signal slot.
 fn engine_signals_dump() -> string {
     a11y.A11Y_out = []int {}
-    let n = arena.sigs.len
+    let n = arena.sigs.length
     let mut i = 0
     while i < n {
         a11y.a11y_num(i)
@@ -1350,17 +1350,17 @@ fn engine_signals_dump() -> string {
     return a11y.a11y_text()
 }
 
-/** *Restore signal values from an `engine_signals_dump()` snapshot. Returns how */
-/** *many slots were applied. This is the hot-reload primitive (§2.5): save the */
-/** *arena before a rebuild, restore after. Ids are positional, so the dev loop */
-/** *should only restore when the new build's signal set still lines up. */
+// Restore signal values from an `engine_signals_dump()` snapshot. Returns how
+// many slots were applied. This is the hot-reload primitive (§2.5): save the
+// arena before a rebuild, restore after. Ids are positional, so the dev loop
+// should only restore when the new build's signal set still lines up.
 fn engine_state_load(s: &string) -> int {
     let mut i = 0
     let mut applied = 0
-    while i < s.len {
+    while i < s.length {
         let mut id = 0
         let mut have_id = 0
-        while i < s.len {
+        while i < s.length {
             let b = s[i]
             i = i + 1
             if b == 9 {
@@ -1379,7 +1379,7 @@ fn engine_state_load(s: &string) -> int {
         let mut v = 0
         let mut vhave = 0
         let mut neg = 0
-        while i < s.len {
+        while i < s.length {
             let b = s[i]
             if b == 10 {
                 i = i + 1
@@ -1408,20 +1408,20 @@ fn engine_state_load(s: &string) -> int {
     return applied
 }
 
-/** *Whether a node is currently shown by its own show binding (tests). */
-/** *Hidden ancestors still hide it from paint and hit tests. */
+// Whether a node is currently shown by its own show binding (tests).
+// Hidden ancestors still hide it from paint and hit tests.
 fn node_visible(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     return arena.want_show(id)
 }
 
-/** *Click the control whose label or `a11y_label` is `label`. Tests use this */
-/** *instead of pixel coordinates. */
+// Click the control whose label or `a11y_label` is `label`. Tests use this
+// instead of pixel coordinates.
 fn engine_click_text(label: &string) -> int {
     let id = engine_find_text(label)
     if id <= 0 {
@@ -1430,14 +1430,14 @@ fn engine_click_text(label: &string) -> int {
     return click_id(id)
 }
 
-/** *What theme role `slot` paints right now, as packed rgb. `zeli build` reads */
-/** *the page colour here so the HTML can match it before the wasm arrives. */
+// What theme role `slot` paints right now, as packed rgb. `zeli build` reads
+// the page colour here so the HTML can match it before the wasm arrives.
 fn engine_role_rgb(slot: int) -> int {
     ensure_role_colors()
     return arena.paint_rgb(role_color(slot))
 }
 
-/** *What role `slot` paints in light (0) or dark (1), whichever is showing. */
+// What role `slot` paints in light (0) or dark (1), whichever is showing.
 fn engine_role_rgb_in(slot: int, dark: int) -> int {
     let was = arena.paint_dark
     arena.paint_dark = dark
@@ -1450,20 +1450,20 @@ fn engine_scroll(px: int, py: int, dx: int, dy: int) -> int {
     return events.scroll(px, py, dx, dy)
 }
 
-/** *Discrete scroll step (mouse wheel notch / web line wheel): applies the */
-/** *delta with no momentum. Tests and hosts use this for input that must stop */
-/** *exactly where it lands. */
+// Discrete scroll step (mouse wheel notch / web line wheel): applies the
+// delta with no momentum. Tests and hosts use this for input that must stop
+// exactly where it lands.
 fn engine_scroll_step(px: int, py: int, dx: int, dy: int) -> int {
     return events.scroll_step(px, py, dx, dy)
 }
 
-/** *Hold the scrollers under (`px`, `py`) for a touch gesture, so its pan and */
-/** *fling stay on them as content slides by. A negative point lets go. */
+// Hold the scrollers under (`px`, `py`) for a touch gesture, so its pan and
+// fling stay on them as content slides by. A negative point lets go.
 fn engine_scroll_latch(px: int, py: int) {
     events.scroll_latch(px, py)
 }
 
-/** *Mouse-wheel notch: eases to the target over ~150 ms (browser feel). */
+// Mouse-wheel notch: eases to the target over ~150 ms (browser feel).
 fn engine_scroll_smooth(px: int, py: int, dx: int, dy: int) -> int {
     return events.scroll_smooth(px, py, dx, dy)
 }
@@ -1480,8 +1480,8 @@ fn engine_hover(px: int, py: int) -> int {
     return events.hover(px, py)
 }
 
-/** *Last pointer position the host reported (hover, press or drag), in dp. */
-/** *A player polls it to wake its controls on any mouse movement. */
+// Last pointer position the host reported (hover, press or drag), in dp.
+// A player polls it to wake its controls on any mouse movement.
 fn pointer_x() -> int {
     return arena.ptr_x
 }
@@ -1494,163 +1494,163 @@ fn engine_over_button() -> int {
     return input.over_button()
 }
 
-/** *CSS cursor name under the pointer: the most recently created node with an */
-/** *explicit `cursor` wins (children outrank parents). "" = default arrow. */
+// CSS cursor name under the pointer: the most recently created node with an
+// explicit `cursor` wins (children outrank parents). "" = default arrow.
 fn engine_cursor() -> string {
     let id = input.cursor_node()
     return if id >= 0 { "{{nodes.look[id].cursor}}" } else { "" }
 }
 
-/** *Set a cursor name directly on any node (native thumbs have no props). */
+// Set a cursor name directly on any node (native thumbs have no props).
 fn cursor(n: Node, s: string) -> Node {
     nodes.look[n.id].cursor = s
     return n
 }
 
 fn draw_count() -> int {
-    return ops.draws.len
+    return ops.draws.length
 }
 
-/** *Clip-container children the paint pass skipped as wholly outside their */
-/** *clip, over the session (tests, perf checks). */
+// Clip-container children the paint pass skipped as wholly outside their
+// clip, over the session (tests, perf checks).
 fn culled_count() -> int {
     return scene.paint_culled_count()
 }
 
-/** *Op kind of draw `i` (tests): 1 fill, 2 text, 7 clip, 11 gradient, 12 shadow. */
+// Op kind of draw `i` (tests): 1 fill, 2 text, 7 clip, 11 gradient, 12 shadow.
 fn draw_op(i: int) -> int {
     return ops.draws[i].kind
 }
-/** *Left edge of draw `i` (tests). */
+// Left edge of draw `i` (tests).
 fn draw_x(i: int) -> int {
     return ops.draws[i].x
 }
-/** *Top edge of draw `i` (tests). */
+// Top edge of draw `i` (tests).
 fn draw_y(i: int) -> int {
     return ops.draws[i].y
 }
-/** *Width of draw `i` (tests). */
+// Width of draw `i` (tests).
 fn draw_w(i: int) -> int {
     return ops.draws[i].w
 }
-/** *Height of draw `i` (tests). */
+// Height of draw `i` (tests).
 fn draw_h(i: int) -> int {
     return ops.draws[i].h
 }
-/** *Colour of draw `i` (tests). */
+// Colour of draw `i` (tests).
 fn draw_rgb(i: int) -> int {
     return ops.draws[i].rgb
 }
-/** *Corner radius of draw `i` (tests). */
+// Corner radius of draw `i` (tests).
 fn draw_radius(i: int) -> int {
     return ops.draws[i].radius
 }
-/** *Alpha of draw `i` (tests). */
+// Alpha of draw `i` (tests).
 fn draw_alpha(i: int) -> int {
     return ops.draws[i].alpha
 }
-/** *The `font` field of draw `i`: pixel size for text, stroke width for a */
-/** *stroke, blur for a shadow, gradient axis for a gradient (tests). */
+// The `font` field of draw `i`: pixel size for text, stroke width for a
+// stroke, blur for a shadow, gradient axis for a gradient (tests).
 fn draw_font(i: int) -> int {
     return ops.draws[i].font
 }
-/** *The `value` field of draw `i` (tests). */
+// The `value` field of draw `i` (tests).
 fn draw_value(i: int) -> int {
     return ops.draws[i].value
 }
-/** *The `text` field of draw `i` (tests). */
+// The `text` field of draw `i` (tests).
 fn draw_text(i: int) -> string {
     return "{{ops.texts[ops.draws[i].text]}}"
 }
 
-/** *Layout results for tests: the box of the node that matched */
-/** *`engine_find_text`. Positions are window-space after the last layout. */
+// Layout results for tests: the box of the node that matched
+// `engine_find_text`. Positions are window-space after the last layout.
 fn node_x(id: int) -> int {
     return nodes.box[id].x
 }
 
-/** *A node's fill as the paint pass sees it: a stored role token resolved */
-/** *against the current appearance. Tests use it to prove a theme switch */
-/** *repaints without re-running any prop. */
+// A node's fill as the paint pass sees it: a stored role token resolved
+// against the current appearance. Tests use it to prove a theme switch
+// repaints without re-running any prop.
 fn node_background_rgb(id: int) -> int {
     arena.ensure()
     return arena.paint_rgb(nodes.look[id].bg)
 }
 
-/** *A node's accessible label (or its text when it has none), for tests. */
+// A node's accessible label (or its text when it has none), for tests.
 fn node_label(id: int) -> string {
-    if nodes.ui[id].a11y_label.len > 0 {
+    if nodes.ui[id].a11y_label.length > 0 {
         return "{{nodes.ui[id].a11y_label}}"
     }
     return "{{nodes.look[id].text}}"
 }
 
-/** *Resolved foreground (text / icon tint) of a node id, as `node_background_rgb`. */
+// Resolved foreground (text / icon tint) of a node id, as `node_background_rgb`.
 fn node_color_rgb(id: int) -> int {
     arena.ensure()
     return arena.fg_of(id)
 }
 
-/** *Laid-out top edge of a node id. The id-based accessors exist for tests */
-/** *and engine code that hold an id rather than a `Node`. */
+// Laid-out top edge of a node id. The id-based accessors exist for tests
+// and engine code that hold an id rather than a `Node`.
 fn node_y(id: int) -> int {
     return nodes.box[id].y
 }
 
-/** *Laid-out width of a node id; see `node_y`. */
+// Laid-out width of a node id; see `node_y`.
 fn node_width(id: int) -> int {
     return nodes.box[id].w
 }
 
-/** *Laid-out height of a node id; see `node_y`. */
+// Laid-out height of a node id; see `node_y`.
 fn node_height(id: int) -> int {
     return nodes.box[id].h
 }
 
-/** *Parent id in the retained tree (0 = root). Tests walk scroll chains with this. */
+// Parent id in the retained tree (0 = root). Tests walk scroll chains with this.
 fn node_parent(id: int) -> int {
     return nodes.tree[id].parent
 }
 
-/** *Engine kind: 11 is a scroll pane. */
+// Engine kind: 11 is a scroll pane.
 fn node_kind(id: int) -> int {
     return int(nodes.tree[id].kind)
 }
 
-/** *Current vertical scroll offset of node `id` (tests, `scroll_to`). */
+// Current vertical scroll offset of node `id` (tests, `scroll_to`).
 fn node_scroll_y(id: int) -> int {
     return nodes.scrl[id].scroll_y
 }
 
-/** *Current horizontal scroll offset of node `id`. */
+// Current horizontal scroll offset of node `id`.
 fn node_scroll_x(id: int) -> int {
     return nodes.scrl[id].scroll_x
 }
 
-/** *Max vertical scroll of node `id` (`content - viewport`, 0 if no overflow). */
+// Max vertical scroll of node `id` (`content - viewport`, 0 if no overflow).
 fn node_scroll_max(id: int) -> int {
     return arena.scroll_max(id)
 }
 
-/** *Live slot counts (diagnostics for tests). `nodes` includes dead slots */
-/** *waiting to be recycled; `sigs` is the same for signals. A streaming `Each` */
-/** *that rebuilds without growing the tree keeps both constant. */
+// Live slot counts (diagnostics for tests). `nodes` includes dead slots
+// waiting to be recycled; `sigs` is the same for signals. A streaming `Each`
+// that rebuilds without growing the tree keeps both constant.
 fn arena_nodes() -> int {
-    return nodes.tree.len
+    return nodes.tree.length
 }
 
 fn arena_sigs() -> int {
-    return arena.sigs.len
+    return arena.sigs.length
 }
 
-/** *Live rows in the shared interned-handler table (diagnostics for tests). A */
-/** *streaming `Each` or a re-running `scope` recycles handlers, so this stays flat. */
+// Live rows in the shared interned-handler table (diagnostics for tests). A
+// streaming `Each` or a re-running `scope` recycles handlers, so this stays flat.
 fn intern_count() -> int {
     return runtime.intern_live_count()
 }
 
-/** *Polled host hooks run, and geometry-host hooks skipped because their box, */
-/** *scroll and bound signals held (diagnostics). */
+// Polled host hooks run, and geometry-host hooks skipped because their box,
+// scroll and bound signals held (diagnostics).
 fn poll_runs() -> int {
     return lists.poll_runs
 }
@@ -1659,109 +1659,109 @@ fn geo_skips() -> int {
     return lists.geo_skips
 }
 
-/** *Effect runs that reported no node, and so left no dirt (diagnostics). */
+// Effect runs that reported no node, and so left no dirt (diagnostics).
 fn silent_runs() -> int {
     return signals.silent_runs
 }
 
-/** *Signal writes that fell back to a frame-wide mark: nothing consumed them */
-/** *(no effect, bound node or host), or layout reads the signal directly. A */
-/** *test that expects targeted updates holds this flat (diagnostics). */
+// Signal writes that fell back to a frame-wide mark: nothing consumed them
+// (no effect, bound node or host), or layout reads the signal directly. A
+// test that expects targeted updates holds this flat (diagnostics).
 fn frame_wide_writes() -> int {
     return signals.frame_wide_writes
 }
 
-/** *Effect ids `silent_runs_of` can be asked about. */
+// Effect ids `silent_runs_of` can be asked about.
 fn silent_effects() -> int {
-    return track.silent_of.len
+    return track.silent_of.length
 }
 
-/** *The runs of effect `eid` that reported no node (`track.silent_of`): the dev */
-/** *counter for finding an effect that touches the arena without reporting. */
-/** *Pair with `effect_owner_node` to find where it was created. */
+// The runs of effect `eid` that reported no node (`track.silent_of`): the dev
+// counter for finding an effect that touches the arena without reporting.
+// Pair with `effect_owner_node` to find where it was created.
 fn silent_runs_of(eid: int) -> int {
-    if eid < 0 || eid >= track.silent_of.len {
+    if eid < 0 || eid >= track.silent_of.length {
         return 0
     }
     return track.silent_of[eid]
 }
 
-/** *The node an effect id is owned by (0 for a top-level effect). */
+// The node an effect id is owned by (0 for a top-level effect).
 fn effect_owner_node(eid: int) -> int {
-    if eid <= 0 || eid >= track.node_ids.len {
+    if eid <= 0 || eid >= track.node_ids.length {
         return 0
     }
     return track.node_ids[eid]
 }
 
-/** *Times a `view` app rebuilt its tree and reset the graph (diagnostics for */
-/** *tests): a frame whose dirt the retained tree follows leaves it flat. */
+// Times a `view` app rebuilt its tree and reset the graph (diagnostics for
+// tests): a frame whose dirt the retained tree follows leaves it flat.
 fn view_rebuilds() -> int {
     return view_builds
 }
 
-/** *Frames whose paint re-recorded the whole draw list (diagnostics for tests). */
+// Frames whose paint re-recorded the whole draw list (diagnostics for tests).
 fn paint_full_frames() -> int {
     return scene.paint_full_frames()
 }
 
-/** *Make the next paint re-record the draw list. Test / diagnostics only. */
+// Make the next paint re-record the draw list. Test / diagnostics only.
 fn paint_force_full() {
     arena.mark_paint()
 }
 
-/** *Byte size of one arena node record (diagnostics for the Phase 11 layout */
-/** *steps). */
+// Byte size of one arena node record (diagnostics for the Phase 11 layout
+// steps).
 fn node_bytes() -> int {
-    if nodes.tree.len == 0 {
+    if nodes.tree.length == 0 {
         return 0
     }
     return nodes.node_record_bytes()
 }
 
-/** *Total bytes held by live arena node records. */
+// Total bytes held by live arena node records.
 fn arena_bytes() -> i64 {
-    if nodes.tree.len == 0 {
+    if nodes.tree.length == 0 {
         return 0
     }
-    return i64(nodes.tree.len) * i64(nodes.node_record_bytes())
+    return i64(nodes.tree.length) * i64(nodes.node_record_bytes())
 }
 
-/** *Phase 0 diagnostics: live (non-recycled) node count. Additive; no */
-/** *allocation behavior reads it. */
+// Phase 0 diagnostics: live (non-recycled) node count. Additive; no
+// allocation behavior reads it.
 fn mem_live_nodes() -> int {
     return nodes.mem_live_nodes()
 }
 
-/** *Phase 0 diagnostics: total arena bytes across every bucket (nodes, signals, */
-/** *interning, animation, misc). Additive; no allocation behavior reads it. */
+// Phase 0 diagnostics: total arena bytes across every bucket (nodes, signals,
+// interning, animation, misc). Additive; no allocation behavior reads it.
 fn mem_bytes() -> i64 {
     return memstat.mem_total_bytes()
 }
 
-/** *Phase 0 diagnostics: print the full arena bucket report on demand. Same */
-/** *lines the on-exit report prints; for tests and probes that need to see which */
-/** *bucket moved between frames. */
+// Phase 0 diagnostics: print the full arena bucket report on demand. Same
+// lines the on-exit report prints; for tests and probes that need to see which
+// bucket moved between frames.
 fn mem_dump() {
     memstat.mem_report()
 }
 
-/** *Phase 1 damage diagnostics: 1 when the last frame repainted the whole */
-/** *surface (layout, tree rebuild, resize, or an unmarked global change). */
-/** *Additive; no paint behavior reads these. */
+// Phase 1 damage diagnostics: 1 when the last frame repainted the whole
+// surface (layout, tree rebuild, resize, or an unmarked global change).
+// Additive; no paint behavior reads these.
 fn damage_full() -> int {
     return arena.damage_full
 }
 
-/** *Phase 1 damage diagnostics: rects contributed by the last frame's paint. */
-/** *Empty when `damage_full()` is 1. Additive. */
+// Phase 1 damage diagnostics: rects contributed by the last frame's paint.
+// Empty when `damage_full()` is 1. Additive.
 fn damage_count() -> int {
-    return arena.damage.len
+    return arena.damage.length
 }
 
-/** *Phase 2 node-arena ceiling (see `arena.alloc_node`). Default 65535, the */
-/** *`u16` id maximum. Additive diagnostics; `engine_set_node_cap` is a tuning / */
-/** *test hook. */
+// Phase 2 node-arena ceiling (see `arena.alloc_node`). Default 65535, the
+// `u16` id maximum. Additive diagnostics; `engine_set_node_cap` is a tuning /
+// test hook.
 fn node_cap() -> int {
     return arena.node_cap_get()
 }
@@ -1790,27 +1790,27 @@ fn damage_h(i: int) -> int {
     return arena.damage[i].h
 }
 
-/** *Byte size of one draw-list record (diagnostics for the Phase 11 layout */
-/** *steps). */
+// Byte size of one draw-list record (diagnostics for the Phase 11 layout
+// steps).
 fn draw_op_bytes() -> int {
-    if ops.draws.len == 0 {
+    if ops.draws.length == 0 {
         return 0
     }
     return __sizeof(ops.draws[0])
 }
 
-/** *Total bytes held by the draw list at paint time. */
+// Total bytes held by the draw list at paint time.
 fn draw_bytes() -> i64 {
-    if ops.draws.len == 0 {
+    if ops.draws.length == 0 {
         return 0
     }
-    return i64(ops.draws.len) * i64(__sizeof(ops.draws[0]))
+    return i64(ops.draws.length) * i64(__sizeof(ops.draws[0]))
 }
 
-/** *Print the current draw list. The DRAW goldens diff this text, which is */
-/** *why the format is stable and why paint order is deterministic. */
+// Print the current draw list. The DRAW goldens diff this text, which is
+// why the format is stable and why paint order is deterministic.
 fn dump_draw_list() {
-    let n = ops.draws.len
+    let n = ops.draws.length
     fmt.println("DRAW", n)
     for i in 0..n {
         let d = ops.draws[i]
@@ -1874,8 +1874,8 @@ fn dump_draw_list() {
     }
 }
 
-/** *1 when `id` is live, it and every ancestor is shown, and the chain reaches */
-/** *the root (a built but unmounted subtree is not on screen). */
+// 1 when `id` is live, it and every ancestor is shown, and the chain reaches
+// the root (a built but unmounted subtree is not on screen).
 fn box_shown(id: int) -> bool {
     let mut cur = id
     let mut guard = 0
@@ -1892,11 +1892,11 @@ fn box_shown(id: int) -> bool {
     return false
 }
 
-/** *Print each shown node's box after layout, one `id x y w h` line per node in */
-/** *id order. The box goldens diff this text, so layout refactors can prove */
-/** *they place every node where today's solver does. */
+// Print each shown node's box after layout, one `id x y w h` line per node in
+// id order. The box goldens diff this text, so layout refactors can prove
+// they place every node where today's solver does.
 fn dump_boxes() {
-    let n = nodes.tree.len
+    let n = nodes.tree.length
     for i in 1..n {
         if box_shown(i) {
             fmt.println(i, nodes.box[i].x, nodes.box[i].y, nodes.box[i].w, nodes.box[i].h)
@@ -1913,12 +1913,12 @@ fn snapshot(width: int, height: int, build: fn() -> Node) {
     dump_draw_list()
 }
 
-/** *Host async completion for `pick_image` (file input, photo library). */
-/** *`src` may be a view of the host's buffer, so the signal keeps a copy. */
+// Host async completion for `pick_image` (file input, photo library).
+// `src` may be a view of the host's buffer, so the signal keeps a copy.
 fn engine_picked_image(src: &string, w: int, h: int) {
     if pick_dest.id > 0 {
-        if src.len > 0 {
-            set(pick_dest, str.slice(src, 0, src.len))
+        if src.length > 0 {
+            set(pick_dest, str.slice(src, 0, src.length))
             if pick_w.id > 0 {
                 set(pick_w, w)
             }
@@ -1933,8 +1933,8 @@ fn engine_picked_image(src: &string, w: int, h: int) {
     mediastate.host_redraw()
 }
 
-/** *A picker or a drop produced one file. The queue and the redraw live in */
-/** *`mediastate`. */
+// A picker or a drop produced one file. The queue and the redraw live in
+// `mediastate`.
 fn engine_media_picked(name: &string, src: &string) {
     mediastate.picked(name, src)
 }
@@ -1944,8 +1944,8 @@ fn engine_media_picked(name: &string, src: &string) {
 let mut host_last_ms: int = 0
 let mut host_rm_done: int = 0
 
-/** *Elapsed ms since the previous host frame, clamped to `1..=64` (17 on the */
-/** *first frame or when the clock has not moved). */
+// Elapsed ms since the previous host frame, clamped to `1..=64` (17 on the
+// first frame or when the clock has not moved).
 fn host_frame_dt_ms() -> int {
     let now = platform.plat_now_ms()
     let mut dt = if host_last_ms > 0 { now - host_last_ms } else { 0 }
@@ -1959,8 +1959,8 @@ fn host_frame_dt_ms() -> int {
     return dt
 }
 
-/** *One web-host frame (`zeus_paint`): layout, step, paint, then return 0 when */
-/** *idle, 1 when another frame is due now, or the ms until the next timer. */
+// One web-host frame (`zeus_paint`): layout, step, paint, then return 0 when
+// idle, 1 when another frame is due now, or the ms until the next timer.
 fn engine_wasm_paint() -> int {
     let dt = host_frame_dt_ms()
     engine_layout(platform.host_window_width(), platform.host_window_height())
@@ -1976,7 +1976,7 @@ fn engine_wasm_paint() -> int {
     return due
 }
 
-/** *One native host frame at the stored window size (Android `nativePaint`). */
+// One native host frame at the stored window size (Android `nativePaint`).
 fn engine_host_frame() -> int {
     let dt = host_frame_dt_ms()
     engine_layout(platform.host_window_width(), platform.host_window_height())
@@ -1985,7 +1985,7 @@ fn engine_host_frame() -> int {
     return more
 }
 
-/** *Resize and safe-area insets together (Android `nativeResize`). */
+// Resize and safe-area insets together (Android `nativeResize`).
 fn engine_host_resize(w: int, h: int, top: int, right: int, bottom: int, left: int) {
     platform.host_set_window_size(w, h)
     platform.plat_set_insets(top, right, bottom, left)
@@ -1994,8 +1994,8 @@ fn engine_host_resize(w: int, h: int, top: int, right: int, bottom: int, left: i
     }
 }
 
-/** *One iOS `drawRect:` pass: safe-area insets, one-time reduced-motion sync, */
-/** *display-link delta clamping, layout, step and paint. */
+// One iOS `drawRect:` pass: safe-area insets, one-time reduced-motion sync,
+// display-link delta clamping, layout, step and paint.
 fn engine_ios_frame(
     w: int,
     h: int,
@@ -2017,21 +2017,21 @@ fn engine_ios_frame(
     engine_paint()
 }
 
-/** *Layout and paint at the current window size (Linux X11). */
+// Layout and paint at the current window size (Linux X11).
 fn engine_host_paint() {
     engine_layout(platform.host_window_width(), platform.host_window_height())
     engine_paint()
 }
 
-/** *`poll` timeout in ms for an event-loop host: -1 when idle, 0 when a frame */
-/** *is due immediately, else the timer delay. */
+// `poll` timeout in ms for an event-loop host: -1 when idle, 0 when a frame
+// is due immediately, else the timer delay.
 fn engine_poll_timeout_ms() -> int {
     let due = engine_next_ms()
     return if due == 0 { -1 } else if due < 0 { 0 } else { due }
 }
 
-/** *X11 `ButtonPress`: wheel notches (4/5) smooth-scroll, anything else clicks, */
-/** *then repaint. */
+// X11 `ButtonPress`: wheel notches (4/5) smooth-scroll, anything else clicks,
+// then repaint.
 fn engine_x11_button(button: int, x: int, y: int) {
     if button == 4 {
         engine_scroll_smooth(x, y, 0, -100)
@@ -2043,7 +2043,7 @@ fn engine_x11_button(button: int, x: int, y: int) {
     engine_host_paint()
 }
 
-/** *X11 `KeyPress`: map `KeySym` to a Zeus key code, dispatch, then repaint. */
+// X11 `KeyPress`: map `KeySym` to a Zeus key code, dispatch, then repaint.
 fn engine_x11_key(ks: int) {
     let mut key = 0
     if ks == 65293 {
@@ -2063,7 +2063,7 @@ fn engine_x11_key(ks: int) {
     engine_host_paint()
 }
 
-/** *Pointer move with optional scroll delta (web, Android, macOS drag). */
+// Pointer move with optional scroll delta (web, Android, macOS drag).
 fn engine_pointer_move(x: int, y: int, dx: int, dy: int) -> int {
     let mut dirty = engine_drag(x, y)
     if engine_hover(x, y) != 0 {
@@ -2143,8 +2143,8 @@ fn engine_touch_ended() {
     engine_mouseup()
 }
 
-/** *UIKeyInput `insertText:`: a newline submits as Return (13), anything else */
-/** *inserts into the focused input. */
+// UIKeyInput `insertText:`: a newline submits as Return (13), anything else
+// inserts into the focused input.
 fn engine_ios_insert(text: &string) -> int {
     if text == "\n" {
         return engine_key_ev(13, 0)
@@ -2164,9 +2164,9 @@ let mut host_text_buf: []u8 = []u8 {}
 
 
 
-/** *Re-dump the semantic tree into `a11y.sync_buf` when a layout ran since the */
-/** *last call or `force` is non-zero. Returns the bytes written, 0 when */
-/** *unchanged; the host reads the buffer in place. */
+// Re-dump the semantic tree into `a11y.sync_buf` when a layout ran since the
+// last call or `force` is non-zero. Returns the bytes written, 0 when
+// unchanged; the host reads the buffer in place.
 fn engine_a11y_sync(force: int) -> int {
     if layout_gen == a11y.a11y_last_gen && force == 0 {
         return 0
@@ -2174,16 +2174,16 @@ fn engine_a11y_sync(force: int) -> int {
     a11y.a11y_last_gen = layout_gen
     a11y.a11y_build()
     a11y.fill_u8_from_ints(&mut a11y.sync_buf, &a11y.A11Y_out)
-    return a11y.sync_buf.len
+    return a11y.sync_buf.length
 }
 
-/** *Signal snapshot as NUL-terminated UTF-8 bytes in `state_snap_buf`, read */
-/** *in place by the host. Returns the bytes written. */
+// Signal snapshot as NUL-terminated UTF-8 bytes in `state_snap_buf`, read
+// in place by the host. Returns the bytes written.
 fn engine_state_snapshot() -> int {
-    while a11y.A11Y_out.len > 0 {
+    while a11y.A11Y_out.length > 0 {
         pop(a11y.A11Y_out)
     }
-    let n = arena.sigs.len
+    let n = arena.sigs.length
     for i in 0..n {
         a11y.a11y_num(i)
         push(a11y.A11Y_out, 9)
@@ -2191,30 +2191,30 @@ fn engine_state_snapshot() -> int {
         push(a11y.A11Y_out, 10)
     }
     a11y.fill_u8_from_ints(&mut state_snap_buf, &a11y.A11Y_out)
-    return state_snap_buf.len
+    return state_snap_buf.length
 }
 
-/** *Current CSS cursor name as NUL-terminated UTF-8 bytes in `cursor_sync_buf`, */
-/** *read in place by the host. Returns the bytes written. */
+// Current CSS cursor name as NUL-terminated UTF-8 bytes in `cursor_sync_buf`,
+// read in place by the host. Returns the bytes written.
 fn engine_cursor_sync() -> int {
     let id = input.cursor_node()
-    while cursor_sync_buf.len > 0 {
+    while cursor_sync_buf.length > 0 {
         pop(cursor_sync_buf)
     }
     if id >= 0 {
         buf.push_str(&mut cursor_sync_buf, nodes.look[id].cursor)
     }
     push(cursor_sync_buf, u8(0))
-    return cursor_sync_buf.len
+    return cursor_sync_buf.length
 }
 
-/** *Make `host_text_buf` hold `HOST_TEXT_CAP` bytes; the host writes typed */
-/** *text into it in place. Returns its length. */
+// Make `host_text_buf` hold `HOST_TEXT_CAP` bytes; the host writes typed
+// text into it in place. Returns its length.
 fn engine_text_buf() -> int {
-    if host_text_buf.len < HOST_TEXT_CAP {
+    if host_text_buf.length < HOST_TEXT_CAP {
         host_text_buf = buf.with_len(HOST_TEXT_CAP)
     }
-    return host_text_buf.len
+    return host_text_buf.length
 }
 
 fn engine_text_buf_cap() -> int {
@@ -2242,9 +2242,9 @@ fn engine_picked_commit(n: int, w: int, h: int) {
     engine_picked_image(host_text_prefix(n), w, h)
 }
 
-/** *AppKit / desktop cursor id for the current CSS cursor name: */
-/** *0 arrow, 1 pointer, 2 text, 3 crosshair, 4 not-allowed, 5 grab, */
-/** *6 grabbing, 7 ew-resize, 8 ns-resize. */
+// AppKit / desktop cursor id for the current CSS cursor name:
+// 0 arrow, 1 pointer, 2 text, 3 crosshair, 4 not-allowed, 5 grab,
+// 6 grabbing, 7 ew-resize, 8 ns-resize.
 fn engine_cursor_id() -> int {
     let id = input.cursor_node()
     if id < 0 {
@@ -2281,9 +2281,9 @@ fn engine_cursor_id() -> int {
 let mut wheel_rem_x256: int = 0
 let mut wheel_rem_y256: int = 0
 
-/** *Desktop `scrollWheel:` routing: `dx256`/`dy256` are scrolling deltas in */
-/** *1/256 point (or 1/256 line when `precise == 0`), `shift` swaps vertical */
-/** *onto horizontal, `reset` clears the sub-point remainder on gesture start. */
+// Desktop `scrollWheel:` routing: `dx256`/`dy256` are scrolling deltas in
+// 1/256 point (or 1/256 line when `precise == 0`), `shift` swaps vertical
+// onto horizontal, `reset` clears the sub-point remainder on gesture start.
 fn engine_wheel(
     x: int,
     y: int,
@@ -2324,8 +2324,8 @@ fn engine_wheel(
     return engine_scroll_smooth(x, y, 0 - ix, 0 - iy)
 }
 
-/** *macOS `mouseDown:` routing: 1 = redraw, 2 = title-bar window drag, */
-/** *0 = nothing changed. */
+// macOS `mouseDown:` routing: 1 = redraw, 2 = title-bar window drag,
+// 0 = nothing changed.
 fn engine_mac_mouse_down(x: int, y: int, ctrl: int) -> int {
     if ctrl != 0 && engine_context_click(x, y) != 0 {
         return 1
@@ -2378,8 +2378,8 @@ fn mac_keycode_to_key(code: int, ch: int, raw_ch: int, mods: int, is_up: int) ->
     return key
 }
 
-/** *macOS `keyDown:` routing: 3 = paste (`Cmd+V`), 2 = hand to */
-/** *`interpretKeyEvents:`, 1 = handled (redraw), 0 = unhandled (`super`). */
+// macOS `keyDown:` routing: 3 = paste (`Cmd+V`), 2 = hand to
+// `interpretKeyEvents:`, 1 = handled (redraw), 0 = unhandled (`super`).
 fn engine_mac_key_down(code: int, ch: int, raw_ch: int, mods: int) -> int {
     if (mods & 8) != 0 && code == 9 {
         return 3
@@ -2394,13 +2394,13 @@ fn engine_mac_key_down(code: int, ch: int, raw_ch: int, mods: int) -> int {
     return 0
 }
 
-/** *macOS `keyUp:` routing: 1 = handled (redraw), 0 = unhandled (`super`). */
+// macOS `keyUp:` routing: 1 = handled (redraw), 0 = unhandled (`super`).
 fn engine_mac_key_up(code: int, raw_ch: int, mods: int) -> int {
     let key = mac_keycode_to_key(code, 0, raw_ch, mods, 1)
     return if key != 0 && engine_key_up(key, mods) != 0 { 1 } else { 0 }
 }
 
-/** *macOS `mac_frame`: one-time reduced-motion sync, layout, step and paint. */
+// macOS `mac_frame`: one-time reduced-motion sync, layout, step and paint.
 fn engine_mac_frame(vw: int, vh: int, reduce_motion: int, media_live: int) -> int {
     if host_rm_done == 0 {
         host_rm_done = 1
@@ -2417,7 +2417,7 @@ fn engine_mac_frame(vw: int, vh: int, reduce_motion: int, media_live: int) -> in
     return more
 }
 
-/** *Parse `ZEUS_SNAPSHOT_SIZE=WxH` (if set) and return the snapshot size. */
+// Parse `ZEUS_SNAPSHOT_SIZE=WxH` (if set) and return the snapshot size.
 fn engine_snapshot_prepare(w: &mut int, h: &mut int) {
     let mut rw = platform.host_window_width()
     let mut rh = platform.host_window_height()
@@ -2425,13 +2425,13 @@ fn engine_snapshot_prepare(w: &mut int, h: &mut int) {
     let mut i = 0
     let mut sw = 0
     let mut sh = 0
-    while i < sz.len && sz[i] >= 48 && sz[i] <= 57 {
+    while i < sz.length && sz[i] >= 48 && sz[i] <= 57 {
         sw = sw * 10 + int(sz[i] - 48)
         i = i + 1
     }
-    if i < sz.len && (sz[i] == 120 || sz[i] == 88) {
+    if i < sz.length && (sz[i] == 120 || sz[i] == 88) {
         i = i + 1
-        while i < sz.len && sz[i] >= 48 && sz[i] <= 57 {
+        while i < sz.length && sz[i] >= 48 && sz[i] <= 57 {
             sh = sh * 10 + int(sz[i] - 48)
             i = i + 1
         }
@@ -2445,7 +2445,7 @@ fn engine_snapshot_prepare(w: &mut int, h: &mut int) {
     *h = rh
 }
 
-/** *Settle animations (60 frames at 17 ms) and paint the snapshot frame. */
+// Settle animations (60 frames at 17 ms) and paint the snapshot frame.
 fn engine_snapshot_paint(w: int, h: int) {
     engine_layout(w, h)
     for _ in 0..60 {

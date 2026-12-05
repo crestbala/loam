@@ -23,7 +23,7 @@ fn main() {
     let ch = thread.chan(2, []int {})
     thread.spawn(|| {
         let got = ch.recv()
-        if got.len != 3 || got[0] != 1 || got[2] != 3 {
+        if got.length != 3 || got[0] != 1 || got[2] != 3 {
             ch.send([]int {})
             return
         }
@@ -31,19 +31,19 @@ fn main() {
     })
     let mut xs = []int { 1, 2, 3 }
     ch.send(take(xs))
-    must(xs.len == 0, "sender's copy left empty")
+    must(xs.length == 0, "sender's copy left empty")
     while thread.running() != 0 {
         async.sleep(1)
     }
     must(ch.ready() == 1, "echo came back")
     let back = ch.try_recv()
-    must(back.len == 3 && back[1] == 2, "echo intact")
+    must(back.length == 3 && back[1] == 2, "echo intact")
 
     // A struct holding a vec round-trips.
     let bs = thread.chan(2, Batch { tag: 0, vals: []int {} })
     thread.spawn(|| {
         let b = bs.recv()
-        if b.tag != 7 || b.vals.len != 2 {
+        if b.tag != 7 || b.vals.length != 2 {
             bs.send(Batch { tag: -1, vals: []int {} })
             return
         }
@@ -51,7 +51,7 @@ fn main() {
     })
     let mut b0 = Batch { tag: 7, vals: []int { 8, 9 } }
     bs.send(take(b0))
-    must(b0.vals.len == 0, "struct vec left empty")
+    must(b0.vals.length == 0, "struct vec left empty")
     while thread.running() != 0 {
         async.sleep(1)
     }

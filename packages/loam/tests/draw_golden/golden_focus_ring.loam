@@ -13,7 +13,7 @@ fn main() {
     zeus.root(zui.Page() {
         zui.Row(Space.Sm) {
             zui.Button("Save", look = zeus.Look.Solid, size = zeus.Size.Md,
-                        on_click = fn() => on.set(1))
+                        on_click = fn() -> on.set(1))
         }
     })
     zeus.engine_layout(360, 200)

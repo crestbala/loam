@@ -33,7 +33,7 @@ fn main() {
     must(r.n == 4)
     must(http.last_rpc_status() == 0)
     let miss = http.dispatch(app, "Nope.Missing", buf)
-    must(miss.len == 0)
+    must(miss.length == 0)
     must(http.last_rpc_status() == 12)
     fmt.println(r.n)
 }

@@ -14,7 +14,7 @@ fn either<T>(a: T, b: T, left: bool) -> T {
 
 // A list of `T` with `T = int` is fine; the reference is to the list.
 fn count<T>(xs: &[]T) -> int {
-    return xs.len
+    return xs.length
 }
 
 fn main() {

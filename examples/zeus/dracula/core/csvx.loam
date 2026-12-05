@@ -31,26 +31,26 @@
 // `counts[row]` is how many fields it has, and those fields sit in `fields`
 // starting at `starts[row]`. `field` reads one of them.
 
-/** *One parse. `lines`, `counts`, and `starts` are parallel and the same length. */
+// One parse. `lines`, `counts`, and `starts` are parallel and the same length.
 struct Csv {
-    /** *1-based source line of each accepted row. */
+    // 1-based source line of each accepted row.
     lines: []int,
-    /** *How many fields that row contributed. */
+    // How many fields that row contributed.
     counts: []int,
-    /** *Index into `fields` where the row starts. */
+    // Index into `fields` where the row starts.
     starts: []int,
-    /** *Every accepted field, row after row. */
+    // Every accepted field, row after row.
     fields: []string,
-    /** *1-based line numbers of delimited rows that were too short. */
+    // 1-based line numbers of delimited rows that were too short.
     bad_lines: []int,
 }
 
-/** *The bytes of `s` in `[from, to)`, as a fresh string. */
+// The bytes of `s` in `[from, to)`, as a fresh string.
 fn slice(s: &string, from: int, to: int) -> string {
     let mut b = []int {}
     let mut i = from
     while i < to {
-        if i >= s.len {
+        if i >= s.length {
             break
         }
         push(b, s[i])
@@ -59,10 +59,10 @@ fn slice(s: &string, from: int, to: int) -> string {
     return string_from_bytes(b)
 }
 
-/** *`s` without leading or trailing space, tab, CR, or LF. */
+// `s` without leading or trailing space, tab, CR, or LF.
 fn trim(s: &string) -> string {
     let mut a = 0
-    while a < s.len {
+    while a < s.length {
         let c = s[a]
         if c == 32 || c == 9 || c == 13 || c == 10 {
             a = a + 1
@@ -70,7 +70,7 @@ fn trim(s: &string) -> string {
             break
         }
     }
-    let mut b = s.len
+    let mut b = s.length
     while b > a {
         let c = s[b - 1]
         if c == 32 || c == 9 || c == 13 || c == 10 {
@@ -82,28 +82,28 @@ fn trim(s: &string) -> string {
     return slice(s, a, b)
 }
 
-/** *`s` split on `\n`. A trailing newline does not produce a final empty line. */
+// `s` split on `\n`. A trailing newline does not produce a final empty line.
 fn split_lines(s: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         if s[i] == 10 {
             push(out, slice(s, start, i))
             start = i + 1
         }
         i = i + 1
     }
-    if start < s.len {
-        push(out, slice(s, start, s.len))
+    if start < s.length {
+        push(out, slice(s, start, s.length))
     }
     return out
 }
 
-/** *True when `s` contains a `;`. */
+// True when `s` contains a `;`.
 fn has_semi(s: &string) -> bool {
     let mut i = 0
-    while i < s.len {
+    while i < s.length {
         if s[i] == 59 {
             return true
         }
@@ -112,25 +112,25 @@ fn has_semi(s: &string) -> bool {
     return false
 }
 
-/** *Split one line on `;`, trimming each field. Empty fields are kept: `a;;b` */
-/** *is three fields, and the middle one is empty. */
+// Split one line on `;`, trimming each field. Empty fields are kept: `a;;b`
+// is three fields, and the middle one is empty.
 fn split_fields(line: &string) -> []string {
     let mut out = []string {}
     let mut start = 0
     let mut i = 0
-    while i < line.len {
+    while i < line.length {
         if line[i] == 59 {
             push(out, trim(slice(line, start, i)))
             start = i + 1
         }
         i = i + 1
     }
-    push(out, trim(slice(line, start, line.len)))
+    push(out, trim(slice(line, start, line.length)))
     return out
 }
 
-/** *Split `text`. `min_fields` below 1 is treated as 1, so a caller cannot */
-/** *accidentally accept every delimited line by passing 0. */
+// Split `text`. `min_fields` below 1 is treated as 1, so a caller cannot
+// accidentally accept every delimited line by passing 0.
 fn parse(text: &string, min_fields: int) -> Csv {
     let mut need = min_fields
     if need < 1 {
@@ -143,10 +143,10 @@ fn parse(text: &string, min_fields: int) -> Csv {
     let mut bad = []int {}
     let parts = split_lines(text)
     let mut li = 0
-    while li < parts.len {
+    while li < parts.length {
         let line_no = li + 1
         let raw = &parts[li]
-        if trim(raw).len == 0 {
+        if trim(raw).length == 0 {
             li = li + 1
             continue
         }
@@ -155,16 +155,16 @@ fn parse(text: &string, min_fields: int) -> Csv {
             continue
         }
         let cols = split_fields(raw)
-        if cols.len < need {
+        if cols.length < need {
             push(bad, line_no)
             li = li + 1
             continue
         }
         push(lines, line_no)
-        push(starts, fields.len)
-        push(counts, cols.len)
+        push(starts, fields.length)
+        push(counts, cols.length)
         let mut c = 0
-        while c < cols.len {
+        while c < cols.length {
             push(fields, "{{cols[c]}}")
             c = c + 1
         }
@@ -179,9 +179,9 @@ fn parse(text: &string, min_fields: int) -> Csv {
     }
 }
 
-/** *Field `col` of accepted row `row`, or `""` when either index is out of range. */
+// Field `col` of accepted row `row`, or `""` when either index is out of range.
 fn field(doc: &Csv, row: int, col: int) -> string {
-    if row < 0 || row >= doc.lines.len {
+    if row < 0 || row >= doc.lines.length {
         return ""
     }
     if col < 0 || col >= doc.counts[row] {

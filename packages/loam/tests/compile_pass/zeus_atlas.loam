@@ -46,7 +46,7 @@ fn main() {
 
     // --- interning the fixture font's glyphs -------------------------------
     let s = sys.read_file("packages/loam/tests/fonts/tiny.ttf")
-    must(s.len > 0, "font loaded")
+    must(s.length > 0, "font loaded")
     let upm = font.units_per_em(s)
     let a = font.glyph_outline(s, font.glyph_index(s, 65))
     let c = font.glyph_outline(s, font.glyph_index(s, 67))

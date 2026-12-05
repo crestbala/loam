@@ -10,12 +10,12 @@ fn main() {
     fmt.println(sys.exec_status())
     let out = sys.exec("echo hi")
     fmt.println(str.trim(out), sys.exec_status())
-    fmt.println(sys.exec("exit 3").len, sys.exec_status())
-    fmt.println(sys.exec("exit 0").len, sys.exec_status())
-    fmt.println(sys.exec("").len, sys.exec_status())
+    fmt.println(sys.exec("exit 3").length, sys.exec_status())
+    fmt.println(sys.exec("exit 0").length, sys.exec_status())
+    fmt.println(sys.exec("").length, sys.exec_status())
     let mut long = "echo "
-    while long.len < 8191 {
+    while long.length < 8191 {
         long = "{{long}}x"
     }
-    fmt.println(sys.exec(long).len, sys.exec_status())
+    fmt.println(sys.exec(long).length, sys.exec_status())
 }

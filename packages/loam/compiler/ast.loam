@@ -13,7 +13,7 @@
 // `NONE` (-1) is an absent child. A parse error yields an `Error` node, never
 // an invalid index, so the parser can keep going without checking every slot.
 
-/** *An absent child. */
+// An absent child.
 const NONE: int = -1
 
 enum Kind {
@@ -68,15 +68,15 @@ enum Kind {
 // `flags`, as C's ast.h.
 const F_AWAIT: int = 32
 const F_WRAPPED_LIT: int = 128
-/** *Import: injected by the loader for a lowering (`std:decimal`, `std:key`); */
-/** *codegen calls it by C name, so its alias is no name in the program. */
+// Import: injected by the loader for a lowering (`std:decimal`, `std:key`);
+// codegen calls it by C name, so its alias is no name in the program.
 const F_IMPLICIT: int = 1024
-/** *Block: `dicey { ... }`. */
+// Block: `dicey { ... }`.
 const F_DICEY: int = 2048
 
-/** *A source span: the module it is in (an index into the session's module */
-/** *list; C's `SourceLoc.file`), and 1-based line and byte column, start and */
-/** *end. */
+// A source span: the module it is in (an index into the session's module
+// list; C's `SourceLoc.file`), and 1-based line and byte column, start and
+// end.
 struct Loc {
     file: int,
     line: int,
@@ -85,51 +85,51 @@ struct Loc {
     end_col: int,
 }
 
-/** *One node. What the slots hold, by kind (anything unlisted is unused): */
-/** * */
-/** *- Program: `kids` the `CDir`s, `Import`s and decls in source order (their */
-/** *  kinds tell them apart), `text` the module doc. */
-/** *- Import: `name` alias, `text` path, `kids` `ImportName`s. */
-/** *- ImportName: `name` source name, `text` local name. */
-/** *- Fn / Closure: `name` (fn only), `strs` type params, `kids` `Param`s, */
-/** *  `a` return type, `b` body, `text` C symbol; `op` bits 1 async, 2 test, */
-/** *  4 server; `cbuiltin` a `#[c]` binding's libraries (`-lssl -lcrypto`). */
-/** *- Param: `name`, `a` type, `b` default. */
-/** *- Struct: `name`, `strs` type params, `kids` `FieldDecl`s; `op` bits 1 */
-/** *  proto, 2 json, 4 must_check, 8 no_send. */
-/** *- FieldDecl: `name`, `a` type, `b` default, doc. */
-/** *- Enum: `name`, `kids` `Variant`s. Variant: `name`, `num` value. */
-/** *- Var: `name`, `op` mut, `a` type, `b` init. */
-/** *- Block: `kids` statements. */
-/** *- If / While: `a` cond, `b` then, `c` else. For: `name` var, `a` iter, */
-/** *  `b` body. */
-/** *- Switch: `a` scrutinee, `kids` cases. Case: `op` default, `kids` */
-/** *  labels, `a` body. */
-/** *- Return / ExprStmt / Try: `a` expr. */
-/** *- Assign / Binary: `op` token kind, `a` left, `b` right. Unary: `op`, `a`. */
-/** *- Cast: `a` expr, `b` type. Call: `a` callee, `kids` args. */
-/** *- Index: `a` target, `b` index. Field: `name`, `op` via `::`, `a` target. */
-/** *- Deref: `a`. Addr: `op` mut, `a`. */
-/** *- Ident: `name`. Number: `num`. Float: `fnum`. String: `text`. Bool: `op`. */
-/** *- StructLit: `name` (absent for named arguments), `kids2` type args, */
-/** *  `kids` the field values, `c` their names' list in `LIT_NAMES` (same */
-/** *  order). */
-/** *- ArrayLit: `num` length (-1 for `[]T`), `a` element type, `kids` elems. */
-/** *  Tuple: `kids` elems. */
-/** *- Type: `op` tag (0 `&T`, 1 `&mut T`, 2 named, 3 array, 4 `Box<T>`, 5 */
-/** *  `fn(...)`), `name` when named, `num` array length, `a` element / return */
-/** *  type, `kids` fn params, `kids2` type args. */
-/** *- IncDec: `op` dec, `aux` post, `a` operand. */
-/** *- CDir: `op` link, `strs` args. */
-/** *A whole node as it is built (`node`, then fields set) and as `full` */
-/** *reassembles one; `add` stores it split into `NODES` and `INFO`. */
+// One node. What the slots hold, by kind (anything unlisted is unused):
+//
+// - Program: `kids` the `CDir`s, `Import`s and decls in source order (their
+//  kinds tell them apart), `text` the module doc.
+// - Import: `name` alias, `text` path, `kids` `ImportName`s.
+// - ImportName: `name` source name, `text` local name.
+// - Fn / Closure: `name` (fn only), `strs` type params, `kids` `Param`s,
+//  `a` return type, `b` body, `text` C symbol; `op` bits 1 async, 2 test,
+//  4 server; `cbuiltin` a `#[c]` binding's libraries (`-lssl -lcrypto`).
+// - Param: `name`, `a` type, `b` default.
+// - Struct: `name`, `strs` type params, `kids` `FieldDecl`s; `op` bits 1
+//  proto, 2 json, 4 must_check, 8 no_send.
+// - FieldDecl: `name`, `a` type, `b` default, doc.
+// - Enum: `name`, `kids` `Variant`s. Variant: `name`, `num` value.
+// - Var: `name`, `op` mut, `a` type, `b` init.
+// - Block: `kids` statements.
+// - If / While: `a` cond, `b` then, `c` else. For: `name` var, `a` iter,
+//  `b` body.
+// - Switch: `a` scrutinee, `kids` cases. Case: `op` default, `kids`
+//  labels, `a` body.
+// - Return / ExprStmt / Try: `a` expr.
+// - Assign / Binary: `op` token kind, `a` left, `b` right. Unary: `op`, `a`.
+// - Cast: `a` expr, `b` type. Call: `a` callee, `kids` args.
+// - Index: `a` target, `b` index. Field: `name`, `op` via `::`, `a` target.
+// - Deref: `a`. Addr: `op` mut, `a`.
+// - Ident: `name`. Number: `num`. Float: `fnum`. String: `text`. Bool: `op`.
+// - StructLit: `name` (absent for named arguments), `kids2` type args,
+//  `kids` the field values, `c` their names' list in `LIT_NAMES` (same
+//  order).
+// - ArrayLit: `num` length (-1 for `[]T`), `a` element type, `kids` elems.
+//  Tuple: `kids` elems.
+// - Type: `op` tag (0 `&T`, 1 `&mut T`, 2 named, 3 array, 4 `Box<T>`, 5
+//  `fn(...)`), `name` when named, `num` array length, `a` element / return
+//  type, `kids` fn params, `kids2` type args.
+// - IncDec: `op` dec, `aux` post, `a` operand.
+// - CDir: `op` link, `strs` args.
+// A whole node as it is built (`node`, then fields set) and as `full`
+// reassembles one; `add` stores it split into `NODES` and `INFO`.
 struct NodeBuild {
     kind: int,
     loc: Loc,
     flags: int,
     op: int,
     aux: int,
-    /** *Whether `name` / `text` / `doc` are present (C's non-NULL). */
+    // Whether `name` / `text` / `doc` are present (C's non-NULL).
     has_name: bool,
     has_text: bool,
     has_doc: bool,
@@ -145,44 +145,44 @@ struct NodeBuild {
     kids2: []int,
     strs: []string,
     // What typecheck sets (C's ast.h fields of the same names).
-    /** *The node's type, an index into `types.TYPES`, or -1. */
+    // The node's type, an index into `types.TYPES`, or -1.
     ty: int,
     place_mut: int,
-    /** *The declaration a name or field resolved to, or `NONE`. */
+    // The declaration a name or field resolved to, or `NONE`.
     res: int,
-    /** *Ident: where the definition is (`def_loc`), 0 when unknown. */
+    // Ident: where the definition is (`def_loc`), 0 when unknown.
     def_line: int,
     def_col: int,
-    /** *Fn / Closure: C name. Program: module name. Import: resolved path. */
-    /** *Try: the fn's return type name. Call: the resolved callee's C name. */
+    // Fn / Closure: C name. Program: module name. Import: resolved path.
+    // Try: the fn's return type name. Call: the resolved callee's C name.
     sname: string,
     has_sname: bool,
-    /** *Call: the C symbol a builtin emits. */
+    // Call: the C symbol a builtin emits.
     cbuiltin: string,
     has_cbuiltin: bool,
-    /** *`M_*` bits below. */
+    // `M_*` bits below.
     marks: int,
-    /** *Call: `NumericBuiltin`, signal / future / channel cell ops. */
+    // Call: `NumericBuiltin`, signal / future / channel cell ops.
     numb: int,
     sig: int,
     fut: int,
     ch: int,
-    /** *Closure id; Cast conversion mode. */
+    // Closure id; Cast conversion mode.
     clos_id: int,
     conv: int,
-    /** *Closure captures: names and types. */
+    // Closure captures: names and types.
     caps: []string,
     cap_types: []int,
 }
 
-/** *What `full` returns: a node's scalar fields, without its text and lists. */
+// What `full` returns: a node's scalar fields, without its text and lists.
 struct NodeView {
     kind: int,
     loc: Loc,
     flags: int,
     op: int,
     aux: int,
-    /** *Whether `name` / `text` / `doc` are present in the arena. */
+    // Whether `name` / `text` / `doc` are present in the arena.
     has_name: bool,
     has_text: bool,
     has_doc: bool,
@@ -192,31 +192,31 @@ struct NodeView {
     b: int,
     c: int,
     // What typecheck sets (C's ast.h fields of the same names).
-    /** *The node's type, an index into `types.TYPES`, or -1. */
+    // The node's type, an index into `types.TYPES`, or -1.
     ty: int,
     place_mut: int,
-    /** *The declaration a name or field resolved to, or `NONE`. */
+    // The declaration a name or field resolved to, or `NONE`.
     res: int,
-    /** *Ident: where the definition is (`def_loc`), 0 when unknown. */
+    // Ident: where the definition is (`def_loc`), 0 when unknown.
     def_line: int,
     def_col: int,
     has_sname: bool,
     has_cbuiltin: bool,
-    /** *`M_*` bits below. */
+    // `M_*` bits below.
     marks: int,
-    /** *Call: `NumericBuiltin`, signal / future / channel cell ops. */
+    // Call: `NumericBuiltin`, signal / future / channel cell ops.
     numb: int,
     sig: int,
     fut: int,
     ch: int,
-    /** *Closure id; Cast conversion mode. */
+    // Closure id; Cast conversion mode.
     clos_id: int,
     conv: int,
 }
 
-/** *The part of a node every pass walks: kind, children, resolution, type. */
-/** *Kept to 56 bytes so a walk touches one cache line per node; the rest of */
-/** *the node is `NodeInfo` in `INFO`, at the same index (see `add`). */
+// The part of a node every pass walks: kind, children, resolution, type.
+// Kept to 56 bytes so a walk touches one cache line per node; the rest of
+// the node is `NodeInfo` in `INFO`, at the same index (see `add`).
 struct Node {
     kind: int,
     flags: int,
@@ -224,35 +224,35 @@ struct Node {
     b: int,
     c: int,
     // What typecheck sets (C's ast.h fields of the same names).
-    /** *The node's type, an index into `types.TYPES`, or -1. */
+    // The node's type, an index into `types.TYPES`, or -1.
     ty: int,
-    /** *The declaration a name or field resolved to, or `NONE`. */
+    // The declaration a name or field resolved to, or `NONE`.
     res: int,
     op: int,
     kids: []int,
 }
 
-/** *The rest of a node: location, text, names, and what only some kinds use. */
+// The rest of a node: location, text, names, and what only some kinds use.
 struct NodeInfo {
     loc: Loc,
     aux: int,
-    /** *Whether `name` / `text` / `doc` are present (C's non-NULL). */
+    // Whether `name` / `text` / `doc` are present (C's non-NULL).
     has_name: bool,
     name: string,
     num: i64,
     place_mut: int,
-    /** *Ident: where the definition is (`def_loc`), 0 when unknown. */
+    // Ident: where the definition is (`def_loc`), 0 when unknown.
     def_line: int,
     def_col: int,
-    /** *`M_*` bits below. */
+    // `M_*` bits below.
     marks: int,
-    /** *Index of this node's `NodeExtra` in `EXTRA`; 0 (the shared empty */
-    /** *one) when it sets none of those fields. */
+    // Index of this node's `NodeExtra` in `EXTRA`; 0 (the shared empty
+    // one) when it sets none of those fields.
     extra: int,
 }
 
-/** *The fields only some kinds set (text, docs, C names, call cells, */
-/** *captures): stored only for a node that sets one, so the rest pay 4 bytes. */
+// The fields only some kinds set (text, docs, C names, call cells,
+// captures): stored only for a node that sets one, so the rest pay 4 bytes.
 struct NodeExtra {
     has_text: bool,
     has_doc: bool,
@@ -261,22 +261,22 @@ struct NodeExtra {
     fnum: f64,
     kids2: []int,
     strs: []string,
-    /** *Fn / Closure: C name. Program: module name. Import: resolved path. */
-    /** *Try: the fn's return type name. Call: the resolved callee's C name. */
+    // Fn / Closure: C name. Program: module name. Import: resolved path.
+    // Try: the fn's return type name. Call: the resolved callee's C name.
     sname: string,
     has_sname: bool,
-    /** *Call: the C symbol a builtin emits. */
+    // Call: the C symbol a builtin emits.
     cbuiltin: string,
     has_cbuiltin: bool,
-    /** *Call: `NumericBuiltin`, signal / future / channel cell ops. */
+    // Call: `NumericBuiltin`, signal / future / channel cell ops.
     numb: int,
     sig: int,
     fut: int,
     ch: int,
-    /** *Closure id; Cast conversion mode. */
+    // Closure id; Cast conversion mode.
     clos_id: int,
     conv: int,
-    /** *Closure captures: names and types. */
+    // Closure captures: names and types.
     caps: []string,
     cap_types: []int,
 }
@@ -293,41 +293,41 @@ const M_VALUE_KEY: int = 128
 const M_INTRINSIC: int = 256
 const M_AS_VALUE: int = 512
 const M_ZERO_REST: int = 1024
-/** *With `M_PRINTLN`: `fmt.eprintln` (C's `is_println == 2`). */
+// With `M_PRINTLN`: `fmt.eprintln` (C's `is_println == 2`).
 const M_EPRINTLN: int = 2048
-/** *On a module `let`: it is in typecheck's `GVARS` (static storage, never */
-/** *captured). A mark, so the test is one load, not a scan of every global. */
+// On a module `let`: it is in typecheck's `GVARS` (static storage, never
+// captured). A mark, so the test is one load, not a scan of every global.
 const M_GLOBAL_VAR: int = 4096
-/** *On a module `let` (`#[thread_local]`): one copy per thread (`_Thread_local` */
-/** *in C). A worker may read and write it; the main thread's copy is untouched. */
+// On a module `let` (`#[thread_local]`): one copy per thread (`_Thread_local`
+// in C). A worker may read and write it; the main thread's copy is untouched.
 const M_THREAD_LOCAL: int = 8192
-/** *On a call rewritten from `recv.f(...)`: `kids[0]` is a call receiver the */
-/** *checker already typed. Checking it again would refill the default props */
-/** *of the receiver's own call, with no expected type left for their `none`s. */
+// On a call rewritten from `recv.f(...)`: `kids[0]` is a call receiver the
+// checker already typed. Checking it again would refill the default props
+// of the receiver's own call, with no expected type left for their `none`s.
 const M_RECV_TYPED: int = 8192
-/** *`take(place)`: the value moves out and the place keeps its empty value. */
+// `take(place)`: the value moves out and the place keeps its empty value.
 const M_TAKE: int = 16384
 
-/** *On a Fn's `op`, above the `FN_*` bits: a variadic `#[c]` binding's */
-/** *count of fixed parameters, plus one (`#[c("sym", "variadic after N")]`). */
+// On a Fn's `op`, above the `FN_*` bits: a variadic `#[c]` binding's
+// count of fixed parameters, plus one (`#[c("sym", "variadic after N")]`).
 const FN_C_FIXED_SHIFT: int = 8
-/** *On a Fn's `op`: `dicey fn` (parser.loam sets it). */
+// On a Fn's `op`: `dicey fn` (parser.loam sets it).
 const FN_DICEY: int = 16
 
-/** *How many leading parameters of a variadic `#[c]` binding C declares; */
-/** *`-1` when the binding is not variadic. */
+// How many leading parameters of a variadic `#[c]` binding C declares;
+// `-1` when the binding is not variadic.
 fn c_variadic_fixed(d: int) -> int {
     return (NODES[d].op >> FN_C_FIXED_SHIFT) - 1
 }
 
-/** *A fn with no body: `{}` holds no statement. */
+// A fn with no body: `{}` holds no statement.
 fn is_bodyless(d: int) -> bool {
     let body = NODES[d].b
-    return body == NONE || (NODES[body].kind == Kind.Block && NODES[body].kids.len == 0)
+    return body == NONE || (NODES[body].kind == Kind.Block && NODES[body].kids.length == 0)
 }
 
-/** *Declaration `d`, outside the language std, is C the compiler trusts: a */
-/** *`#![c_source]`, a `#![c_link]`, a `#[c]` binding or a bodyless C hook. */
+// Declaration `d`, outside the language std, is C the compiler trusts: a
+// `#![c_source]`, a `#![c_link]`, a `#[c]` binding or a bodyless C hook.
 fn is_ffi(d: int) -> bool {
     if NODES[d].kind == Kind.CDir {
         return true
@@ -341,65 +341,65 @@ fn is_ffi(d: int) -> bool {
     return is_bodyless(d) && INFO[d].name != "main" && (NODES[d].op & FN_DICEY) == 0
 }
 
-/** *`#[os(...)]` bits (on a Fn's `numb`): which targets a variant is for. */
+// `#[os(...)]` bits (on a Fn's `numb`): which targets a variant is for.
 const OS_MACOS: int = 1
 const OS_LINUX: int = 2
 const OS_WINDOWS: int = 4
 const OS_WASM: int = 8
-/** *Any other Unix (BSD, ...): not Apple, Linux, Windows or wasm. */
+// Any other Unix (BSD, ...): not Apple, Linux, Windows or wasm.
 const OS_OTHER: int = 16
 const OS_IOS: int = 32
 const OS_ANDROID: int = 64
-/** *Every OS bit: a mask with none of them is for every OS. */
+// Every OS bit: a mask with none of them is for every OS.
 const OS_ALL: int = 127
 
-/** *`#[arch(...)]` bits, above the OS bits in the same `numb`. */
+// `#[arch(...)]` bits, above the OS bits in the same `numb`.
 const ARCH_X86_64: int = 128
 const ARCH_AARCH64: int = 256
 const ARCH_WASM32: int = 512
-/** *Any other CPU. */
+// Any other CPU.
 const ARCH_OTHER: int = 1024
-/** *Every arch bit: a mask with none of them is for every CPU. */
+// Every arch bit: a mask with none of them is for every CPU.
 const ARCH_ALL: int = 1920
 
-/** *A mask's OS bits; none set means every OS. */
+// A mask's OS bits; none set means every OS.
 fn target_os(mask: int) -> int {
     let os = mask & OS_ALL
     return if os != 0 { os } else { OS_ALL }
 }
 
-/** *A mask's arch bits; none set means every CPU. */
+// A mask's arch bits; none set means every CPU.
 fn target_arch(mask: int) -> int {
     let arch = mask & ARCH_ALL
     return if arch != 0 { arch } else { ARCH_ALL }
 }
 
-/** *Two variant masks share a target: some OS and some CPU in both. */
+// Two variant masks share a target: some OS and some CPU in both.
 fn targets_overlap(a: int, b: int) -> bool {
     return (target_os(a) & target_os(b)) != 0 && (target_arch(a) & target_arch(b)) != 0
 }
 
-/** *A diagnostic: where, and what. */
+// A diagnostic: where, and what.
 struct Diag {
     loc: Loc,
     msg: string,
 }
 
-/** *Every node of the session, all modules: the walked part, and the rest at */
-/** *the same index. */
+// Every node of the session, all modules: the walked part, and the rest at
+// the same index.
 let mut NODES: []Node = []Node {}
 let mut INFO: []NodeInfo = []NodeInfo {}
-/** *`EXTRA[0]` is the empty one every node without extras reads; nothing */
-/** *writes it (`ex_mut` gives a node its own first). */
+// `EXTRA[0]` is the empty one every node without extras reads; nothing
+// writes it (`ex_mut` gives a node its own first).
 let mut EXTRA: []NodeExtra = []NodeExtra { empty_extra() }
-/** *Struct-literal field names, every literal's in one pool: the value */
-/** *`NODES[lit].kids[k]` is named `LIT_NAMES[NODES[lit].c + k]`. A literal's */
-/** *names are contiguous and no two literals share any (`append_inits` moves */
-/** *a literal's names to the end before it appends, `copy_node` gives the */
-/** *copy its own). One pool, not a list per literal: a small `[]string` */
-/** *starts at 8 slots (200 bytes), more than most literals' fields. */
+// Struct-literal field names, every literal's in one pool: the value
+// `NODES[lit].kids[k]` is named `LIT_NAMES[NODES[lit].c + k]`. A literal's
+// names are contiguous and no two literals share any (`append_inits` moves
+// a literal's names to the end before it appends, `copy_node` gives the
+// copy its own). One pool, not a list per literal: a small `[]string`
+// starts at 8 slots (200 bytes), more than most literals' fields.
 let mut LIT_NAMES: []string = []string {}
-/** *Diagnostics in the order they were reported. */
+// Diagnostics in the order they were reported.
 let mut DIAGS: []Diag = []Diag {}
 
 fn node(kind: int, loc: Loc) -> NodeBuild {
@@ -468,21 +468,21 @@ fn empty_extra() -> NodeExtra {
     }
 }
 
-/** *Store a built node; returns its index. */
+// Store a built node; returns its index.
 fn add(n_in: NodeBuild) -> int {
     // Split into the arenas: each list moves to its slot.
     let mut n = n_in
     let mut extra = 0
     if n.has_text ||
         n.has_doc ||
-        n.text.len > 0 ||
-        n.doc.len > 0 ||
+        n.text.length > 0 ||
+        n.doc.length > 0 ||
         n.fnum != 0.0 ||
-        n.kids2.len > 0 ||
-        n.strs.len > 0 ||
-        n.sname.len > 0 ||
+        n.kids2.length > 0 ||
+        n.strs.length > 0 ||
+        n.sname.length > 0 ||
         n.has_sname ||
-        n.cbuiltin.len > 0 ||
+        n.cbuiltin.length > 0 ||
         n.has_cbuiltin ||
         n.numb != 0 ||
         n.sig != 0 ||
@@ -490,8 +490,8 @@ fn add(n_in: NodeBuild) -> int {
         n.ch != 0 ||
         n.clos_id != 0 ||
         n.conv != 0 ||
-        n.caps.len > 0 ||
-        n.cap_types.len > 0 {
+        n.caps.length > 0 ||
+        n.cap_types.length > 0 {
         push(EXTRA, NodeExtra {
             has_text: n.has_text,
             has_doc: n.has_doc,
@@ -513,7 +513,7 @@ fn add(n_in: NodeBuild) -> int {
             caps: take(n.caps),
             cap_types: take(n.cap_types),
         })
-        extra = EXTRA.len - 1
+        extra = EXTRA.length - 1
     }
     push(NODES, Node {
         kind: n.kind,
@@ -538,11 +538,11 @@ fn add(n_in: NodeBuild) -> int {
         marks: n.marks,
         extra: extra,
     })
-    return NODES.len - 1
+    return NODES.length - 1
 }
 
-/** *Store a node that sets none of `NodeExtra`'s fields straight into the */
-/** *arena: it touches only what it stores. The other fields are `node`'s defaults. */
+// Store a node that sets none of `NodeExtra`'s fields straight into the
+// arena: it touches only what it stores. The other fields are `node`'s defaults.
 fn add_plain(kind: int, loc: Loc, flags: int, op: int, a: int, b: int, kids: []int, name: string, has_name: bool, num: i64) -> int {
     push(NODES, Node { kind: kind, flags: flags, a: a, b: b, c: NONE, ty: -1, res: NONE, op: op, kids: kids })
     push(INFO, NodeInfo {
@@ -557,11 +557,11 @@ fn add_plain(kind: int, loc: Loc, flags: int, op: int, a: int, b: int, kids: []i
         marks: 0,
         extra: 0,
     })
-    return NODES.len - 1
+    return NODES.length - 1
 }
 
-/** *`add_plain` for a node with no children, name or number: an operator, */
-/** *up to three child nodes, and `aux`. */
+// `add_plain` for a node with no children, name or number: an operator,
+// up to three child nodes, and `aux`.
 fn add_ops(kind: int, loc: Loc, op: int, a: int, b: int, c: int, aux: int) -> int {
     push(NODES, Node { kind: kind, flags: 0, a: a, b: b, c: c, ty: -1, res: NONE, op: op, kids: []int {} })
     push(INFO, NodeInfo {
@@ -576,26 +576,26 @@ fn add_ops(kind: int, loc: Loc, op: int, a: int, b: int, c: int, aux: int) -> in
         marks: 0,
         extra: 0,
     })
-    return NODES.len - 1
+    return NODES.length - 1
 }
 
-/** *Where node `i`'s rare fields are, for reading (the empty one if none). */
+// Where node `i`'s rare fields are, for reading (the empty one if none).
 fn ex(i: int) -> int {
     return INFO[i].extra
 }
 
-/** *Where node `i`'s rare fields are, for writing: its own, made on first use. */
+// Where node `i`'s rare fields are, for writing: its own, made on first use.
 fn ex_mut(i: int) -> int {
     if INFO[i].extra == 0 {
         push(EXTRA, empty_extra())
-        INFO[i].extra = EXTRA.len - 1
+        INFO[i].extra = EXTRA.length - 1
     }
     return INFO[i].extra
 }
 
-/** *Node `i`'s scalar fields, copied. Its text (`name`, `text`, `doc`, */
-/** *`sname`, `cbuiltin`) and lists (`kids`, `kids2`, `strs`, `caps`, */
-/** *`cap_types`) stay in the arena: borrow them there. */
+// Node `i`'s scalar fields, copied. Its text (`name`, `text`, `doc`,
+// `sname`, `cbuiltin`) and lists (`kids`, `kids2`, `strs`, `caps`,
+// `cap_types`) stay in the arena: borrow them there.
 fn full(i: int) -> NodeView {
     let x = INFO[i].extra
     return NodeView {
@@ -629,8 +629,8 @@ fn full(i: int) -> NodeView {
     }
 }
 
-/** *Node `dst` becomes node `src`: what `src` owns moves to `dst`, so `src` */
-/** *is left empty and must not be read again. */
+// Node `dst` becomes node `src`: what `src` owns moves to `dst`, so `src`
+// is left empty and must not be read again.
 fn move_node(dst: int, src: int) {
     let kids = take(NODES[src].kids)
     NODES[dst] = Node {
@@ -662,50 +662,50 @@ fn move_node(dst: int, src: int) {
 
 fn push_lit_names(names: []string) {
     let mut more = names
-    for k in 0..more.len {
+    for k in 0..more.length {
         push(LIT_NAMES, take(more[k]))
     }
 }
 
-/** *Put a struct literal's field names in the pool; returns what its `c` */
-/** *holds. */
+// Put a struct literal's field names in the pool; returns what its `c`
+// holds.
 fn new_lit_names(names: []string) -> int {
-    let start = LIT_NAMES.len
+    let start = LIT_NAMES.length
     push_lit_names(names)
     return start
 }
 
-/** *Where in `LIT_NAMES` the name of struct literal `lit`'s `k`th field is. */
+// Where in `LIT_NAMES` the name of struct literal `lit`'s `k`th field is.
 fn init_name(lit: int, k: int) -> int {
     return NODES[lit].c + k
 }
 
-/** *A copy of struct literal `lit`'s field names, in order. */
+// A copy of struct literal `lit`'s field names, in order.
 fn lit_names(lit: int) -> []string {
     let mut names = []string {}
     let start = NODES[lit].c
-    for k in 0..NODES[lit].kids.len {
+    for k in 0..NODES[lit].kids.length {
         push(names, "{{LIT_NAMES[start + k]}}")
     }
     return names
 }
 
-/** *Struct literal `lit` becomes `names[k]: values[k]`. */
+// Struct literal `lit` becomes `names[k]: values[k]`.
 fn set_inits(lit: int, names: []string, values: []int) {
     NODES[lit].c = new_lit_names(names)
     NODES[lit].kids = values
 }
 
-/** *Append fields `names[k]: values[k]` to struct literal `lit`. Its names */
-/** *move to the end of the pool first unless they are there already, so */
-/** *append a literal's fields in one call, not one at a time around code */
-/** *that makes other literals (each call would move them again). */
+// Append fields `names[k]: values[k]` to struct literal `lit`. Its names
+// move to the end of the pool first unless they are there already, so
+// append a literal's fields in one call, not one at a time around code
+// that makes other literals (each call would move them again).
 fn append_inits(lit: int, names: []string, values: []int) {
     let start = NODES[lit].c
-    let count = NODES[lit].kids.len
-    if start + count != LIT_NAMES.len {
+    let count = NODES[lit].kids.length
+    if start + count != LIT_NAMES.length {
         // Another literal's names follow these: move these to the end.
-        let moved = LIT_NAMES.len
+        let moved = LIT_NAMES.length
         for k in 0..count {
             let name = take(LIT_NAMES[start + k])
             push(LIT_NAMES, name)
@@ -713,13 +713,13 @@ fn append_inits(lit: int, names: []string, values: []int) {
         NODES[lit].c = moved
     }
     push_lit_names(names)
-    for k in 0..values.len {
+    for k in 0..values.length {
         push(NODES[lit].kids, values[k])
     }
 }
 
-/** *Empty the arena and the diagnostics, for a long-lived process (the */
-/** *language server) that checks a program again. */
+// Empty the arena and the diagnostics, for a long-lived process (the
+// language server) that checks a program again.
 fn reset() {
     NODES = []Node {}
     INFO = []NodeInfo {}

@@ -23,7 +23,7 @@ import "zeus:zeusraster"
 fn main() {
     let argv = sys.args()
     let mut out = "tests/golden/raster_scene.ppm"
-    if argv.len > 1 {
+    if argv.length > 1 {
         out = argv[1]
     }
     if zeusraster.scene_load_font("packages/loam/tests/fonts/tiny.ttf") != 1 {

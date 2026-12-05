@@ -39,43 +39,43 @@ const NO_TYPE: int = -1
 
 let mut OUT: []u8 = []u8 {}
 
-/** *Where `emit_c` writes: `""` is stdout, in pieces; a path gets the whole */
-/** *unit in one write when it is done. */
+// Where `emit_c` writes: `""` is stdout, in pieces; a path gets the whole
+// unit in one write when it is done.
 let mut SINK: string = ""
-/** *`loam test`: the program's `main` is left out and a runner calls every */
-/** *kept `#[test]` fn instead. */
+// `loam test`: the program's `main` is left out and a runner calls every
+// kept `#[test]` fn instead.
 let mut TEST_MODE: bool = false
-/** *`LOAM_SHARD`: the unit is cut into pieces the driver compiles apart, so */
-/** *each definition starts with a marker (`shard_mark`), what one unit defines */
-/** *and others use is `extern` rather than `static`, and the runtime's and */
-/** *the globals' storage sits under `LOAM_SHARD_DEFS` (one unit defines it). */
+// `LOAM_SHARD`: the unit is cut into pieces the driver compiles apart, so
+// each definition starts with a marker (`shard_mark`), what one unit defines
+// and others use is `extern` rather than `static`, and the runtime's and
+// the globals' storage sits under `LOAM_SHARD_DEFS` (one unit defines it).
 let mut SHARD: bool = false
-/** *`LOAM_BATCH`: the program holds many fixtures (`import … as case<N>`) and */
-/** *runs the one `LOAM_CASE` names; only that case's modules initialize. */
+// `LOAM_BATCH`: the program holds many fixtures (`import … as case<N>`) and
+// runs the one `LOAM_CASE` names; only that case's modules initialize.
 let mut BATCH: bool = false
-/** *Client build of a split program (`LOAM_SERVER_SPLIT`, and wasm): a */
-/** *`#[server]` fn keeps its signature but its body is a trap, so the body and */
-/** *its literals never reach the client. */
+// Client build of a split program (`LOAM_SERVER_SPLIT`, and wasm): a
+// `#[server]` fn keeps its signature but its body is a trap, so the body and
+// its literals never reach the client.
 let mut SERVER_SPLIT: bool = false
 
-/** *One definition starts here, for the driver to cut on. The newline keeps */
-/** *the marker at the start of a line, where a string literal cannot put one. */
+// One definition starts here, for the driver to cut on. The newline keeps
+// the marker at the start of a line, where a string literal cannot put one.
 fn shard_mark(name: &string) {
     if SHARD {
         w("\n/*@S {{name}}*/\n")
     }
 }
 
-/** *`static ` in a whole-unit build; nothing when shards share the symbol. */
+// `static ` in a whole-unit build; nothing when shards share the symbol.
 fn unit_static() -> string {
     return if SHARD { "" } else { "static " }
 }
 
-/** *A kept fn of a `std` module (`LOAM_STD_DIR`, not a package's `src`, */
-/** *whose fns separately built hosts and `zeus_plat.c` call) is private to */
-/** *the unit (`static `) when only the unit calls it: a whole-unit build, */
-/** *after DCE, and not one of the module's C roots. Then `cc` may inline it */
-/** *into its callers, as it did the runtime header's `static inline` C. */
+// A kept fn of a `std` module (`LOAM_STD_DIR`, not a package's `src`,
+// whose fns separately built hosts and `zeus_plat.c` call) is private to
+// the unit (`static `) when only the unit calls it: a whole-unit build,
+// after DCE, and not one of the module's C roots. Then `cc` may inline it
+// into its callers, as it did the runtime header's `static inline` C.
 fn fn_linkage(m: int, d: int) -> string {
     if SHARD || !dce.RAN || dce.SKIP || m < 0 || !typecheck.MODS[m].is_std ||
         typecheck.user_seam_mod(typecheck.MODS[m].path) {
@@ -86,7 +86,7 @@ fn fn_linkage(m: int, d: int) -> string {
         return ""
     }
     let roots = dce.c_roots(typecheck.MODS[m].name)
-    for r in 0..roots.len {
+    for r in 0..roots.length {
         if ast.EXTRA[x].sname == "loam_{{typecheck.MODS[m].name}}_{{roots[r]}}" {
             return ""
         }
@@ -110,14 +110,14 @@ fn wl(n: i64) {
     buf.push_i64(&mut OUT, n)
 }
 
-/** *The runtime header, set aside while the rest of the unit is built: the */
-/** *integer helpers, core ops, vec pushes and vec pops go between the two, */
-/** *and which ones is known only at the end (`int_helper_defs`, */
-/** *`core_op_defs`, `vec_op_defs`). */
+// The runtime header, set aside while the rest of the unit is built: the
+// integer helpers, core ops, vec pushes and vec pops go between the two,
+// and which ones is known only at the end (`int_helper_defs`,
+// `core_op_defs`, `vec_op_defs`).
 let mut PRELUDE: []u8 = []u8 {}
 
 fn flush() {
-    if SINK.len == 0 && OUT.len > 0 {
+    if SINK.length == 0 && OUT.length > 0 {
         fmt.write(buf.to_string(&OUT))
         OUT = []u8 {}
     }
@@ -129,7 +129,7 @@ fn indent(n: int) {
     }
 }
 
-/** *Stop with `msg`. The unit is not written: part of one is no C. */
+// Stop with `msg`. The unit is not written: part of one is no C.
 fn fatal(msg: &string) {
     OUT = []u8 {}
     fmt.eprintln("loam: {{msg}}")
@@ -150,10 +150,10 @@ let RESERVED: []string = []string {
 
 let mut RESERVED_SET: Map<int> = map.new(0)
 
-/** *A Loam name as a C identifier: one C reserves gets a `loam_kw_` prefix. */
+// A Loam name as a C identifier: one C reserves gets a `loam_kw_` prefix.
 fn cid(name: &string) -> string {
-    if RESERVED_SET.len == 0 {
-        for i in 0..RESERVED.len {
+    if RESERVED_SET.length == 0 {
+        for i in 0..RESERVED.length {
             map.put(&mut RESERVED_SET, RESERVED[i], 1)
         }
     }
@@ -161,11 +161,11 @@ fn cid(name: &string) -> string {
         return "loam_kw_{{name}}"
     }
     // A capture of one field, `p.f`, is the env field `loam_cap_p__f`.
-    for i in 0..name.len {
+    for i in 0..name.length {
         if name[i] == '.' {
             let mut b = []u8 {}
             buf.push_str(&mut b, "loam_cap_")
-            for j in 0..name.len {
+            for j in 0..name.length {
                 if name[j] == '.' {
                     buf.push_str(&mut b, "__")
                 } else {
@@ -178,47 +178,47 @@ fn cid(name: &string) -> string {
     return "{{name}}"
 }
 
-/** *The bytes C sees of `s`: up to its first NUL. */
+// The bytes C sees of `s`: up to its first NUL.
 fn c_len(s: &string) -> int {
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] == 0 {
             return i
         }
     }
-    return s.len
+    return s.length
 }
 
-/** *Path safe to embed: an absolute path (`/x`, or `C:/x` on Windows) */
-/** *contributes its final component. */
-/** *Wasm is what gets published: a path under this prefix (the directory the */
-/** *compiler ran in) is written relative to it. Empty: no prefix. */
+// Path safe to embed: an absolute path (`/x`, or `C:/x` on Windows)
+// contributes its final component.
+// Wasm is what gets published: a path under this prefix (the directory the
+// compiler ran in) is written relative to it. Empty: no prefix.
 let mut PATH_STRIP: string = ""
 
-/** *A path safe to embed. Under `PATH_STRIP`, the relative tail; any other */
-/** *absolute path, only its final component. */
+// A path safe to embed. Under `PATH_STRIP`, the relative tail; any other
+// absolute path, only its final component.
 fn public_file(file: &string) -> string {
-    if file.len == 0 {
+    if file.length == 0 {
         return "loam"
     }
-    let n = PATH_STRIP.len
-    if n > 0 && file.len >= n && starts_with(file, PATH_STRIP) && (file.len == n || file[n] == '/') {
-        if file.len == n {
+    let n = PATH_STRIP.length
+    if n > 0 && file.length >= n && starts_with(file, PATH_STRIP) && (file.length == n || file[n] == '/') {
+        if file.length == n {
             return "loam"
         }
         let mut tail = []u8 {}
-        for i in n + 1..file.len {
+        for i in n + 1..file.length {
             push(tail, u8(file[i]))
         }
         return buf.to_string(&tail)
     }
     if sys.is_abs(file) {
-        let mut slash = file.len - 1
+        let mut slash = file.length - 1
         while slash >= 0 && file[slash] != '/' && file[slash] != '\\' {
             slash = slash - 1
         }
-        if slash + 1 < file.len {
+        if slash + 1 < file.length {
             let mut b = []u8 {}
-            for i in slash + 1..file.len {
+            for i in slash + 1..file.length {
                 push(b, u8(file[i]))
             }
             return buf.to_string(&b)
@@ -228,7 +228,7 @@ fn public_file(file: &string) -> string {
 }
 
 fn path_of(file: int) -> string {
-    if file < 0 || file >= typecheck.MODS.len {
+    if file < 0 || file >= typecheck.MODS.length {
         return ""
     }
     return "{{typecheck.MODS[file].path}}"
@@ -271,7 +271,7 @@ fn line_directive(file: int, line: int) {
     LINE_NO = line
 }
 
-/** *An integer literal; the most negative value has no C spelling of its own. */
+// An integer literal; the most negative value has no C spelling of its own.
 fn int_lit(v: i64) {
     if v == i64(-9223372036854775807) - i64(1) {
         w("INT64_MIN")
@@ -300,7 +300,7 @@ fn c_string_body(s: &string) {
 }
 
 fn has_byte(s: &string, c: int) -> bool {
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] == c {
             return true
         }
@@ -320,14 +320,14 @@ fn float_lit(f: f64, is_f32: bool) {
     }
 }
 
-/** *A `loam_str` compound literal with its length known at compile time. */
+// A `loam_str` compound literal with its length known at compile time.
 fn str_lit(s: &string) {
     w("((loam_str)")
     str_lit_body(s)
     w(")")
 }
 
-/** *The initializer of a `loam_str` that is literal `s`. */
+// The initializer of a `loam_str` that is literal `s`.
 fn str_lit_body(s: &string) {
     w("{(const char *)\"")
     c_string_body(s)
@@ -349,14 +349,14 @@ fn elem_of(t: int) -> int {
     return types.TYPES[t].elem
 }
 
-/** *The generic instance being emitted, an index into `typecheck.MONOS` (-1 */
-/** *when none): its fn's type parameters and its args are read there. Plus */
-/** *its C name ("" when not an instance). */
+// The generic instance being emitted, an index into `typecheck.MONOS` (-1
+// when none): its fn's type parameters and its args are read there. Plus
+// its C name ("" when not an instance).
 let mut SUBST_MONO: int = -1
 let mut CNAME_OVERRIDE: string = ""
 
-/** *`t` with the instance's parameters substituted. Only a type that names a */
-/** *parameter is rebuilt: substituting any other gives an equal type. */
+// `t` with the instance's parameters substituted. Only a type that names a
+// parameter is rebuilt: substituting any other gives an equal type.
 fn resolve(t: int) -> int {
     if t == NO_TYPE || !subst_active() || !typecheck.type_has_param(t) {
         return t
@@ -364,8 +364,8 @@ fn resolve(t: int) -> int {
     let f = typecheck.MONOS[SUBST_MONO].fn_
     let s = typecheck.subst_type(t, &ast.EXTRA[ast.ex(f)].strs, &typecheck.MONOS[SUBST_MONO].args)
     if s != NO_TYPE && types.TYPES[s].kind == TK.Param && types.TYPES[s].has_name {
-        let nn = ast.EXTRA[ast.ex(f)].strs.len
-        let na = typecheck.MONOS[SUBST_MONO].args.len
+        let nn = ast.EXTRA[ast.ex(f)].strs.length
+        let na = typecheck.MONOS[SUBST_MONO].args.length
         let n = if nn < na { nn } else { na }
         for i in 0..n {
             let arg = typecheck.MONOS[SUBST_MONO].args[i]
@@ -377,13 +377,13 @@ fn resolve(t: int) -> int {
     return s
 }
 
-/** *`&T` / `&mut T` over an already spelled `inner`. A shared ref to a */
-/** *pointer is `T * const *`. */
+// `&T` / `&mut T` over an already spelled `inner`. A shared ref to a
+// pointer is `T * const *`.
 fn ptr_ctype(inner: &string, is_mut: bool) -> string {
     if is_mut {
         return "{{inner}} *"
     }
-    if inner.len > 0 && inner[inner.len - 1] == '*' {
+    if inner.length > 0 && inner[inner.length - 1] == '*' {
         return "{{inner}} const *"
     }
     return "const {{inner}} *"
@@ -393,13 +393,13 @@ fn ptr_ctype(inner: &string, is_mut: bool) -> string {
 let mut CTYPE_MEMO: []string = []string {}
 let mut CTYPE_READY: []bool = []bool {}
 
-/** *The C type of a Loam type (`int32_t`, `loam_str`, `Pair__int`, `T *`). */
+// The C type of a Loam type (`int32_t`, `loam_str`, `Pair__int`, `T *`).
 fn ctype(t0: int) -> string {
     let t = resolve(t0)
     if t == NO_TYPE {
         return "int64_t"
     }
-    if t < CTYPE_READY.len && CTYPE_READY[t] {
+    if t < CTYPE_READY.length && CTYPE_READY[t] {
         return "{{CTYPE_MEMO[t]}}"
     }
     let kind = types.TYPES[t].kind
@@ -442,7 +442,7 @@ fn ctype(t0: int) -> string {
     }
     // Memoized only where no substitution could reach inside it.
     if !subst_active() {
-        while CTYPE_READY.len < types.TYPES.len {
+        while CTYPE_READY.length < types.TYPES.length {
             push(CTYPE_READY, false)
             push(CTYPE_MEMO, "")
         }
@@ -454,7 +454,7 @@ fn ctype(t0: int) -> string {
 
 fn w_ctype(t0: int) {
     let t = resolve(t0)
-    if t != NO_TYPE && t < CTYPE_READY.len && CTYPE_READY[t] {
+    if t != NO_TYPE && t < CTYPE_READY.length && CTYPE_READY[t] {
         w(CTYPE_MEMO[t])
         return
     }
@@ -471,7 +471,7 @@ let mut HKEY_MEMO: []i64 = []i64 {}
 
 fn key_feed(h: i64, s: &string) -> i64 {
     let mut x = h
-    for i in 0..s.len {
+    for i in 0..s.length {
         x = ((x ^ i64(s[i])) * 16777619) & 4294967295
     }
     return x
@@ -482,9 +482,9 @@ fn is_typed_handle(t: int) -> bool {
     return types.TYPES[t].has_name && (n == "Signal" || n == "Future" || n == "Chan")
 }
 
-/** *Walks a resolved type. Its parts are not resolved again: an argument can */
-/** *name a parameter of the same name (`T` bound to `[]T`), and substituting */
-/** *at each level would unroll that forever. */
+// Walks a resolved type. Its parts are not resolved again: an argument can
+// name a parameter of the same name (`T` bound to `[]T`), and substituting
+// at each level would unroll that forever.
 fn key_walk(h0: i64, t: int) -> i64 {
     let kind = tkind(t)
     let mut h = h0
@@ -500,7 +500,7 @@ fn key_walk(h0: i64, t: int) -> i64 {
     if kind == TK.Proc {
         h = key_feed(h, "fn(")
         // Indexed afresh each time: resolving a parameter may grow `TYPES`.
-        let n = types.TYPES[t].params.len
+        let n = types.TYPES[t].params.length
         for i in 0..n {
             if i > 0 {
                 h = key_feed(h, ",")
@@ -515,7 +515,7 @@ fn key_walk(h0: i64, t: int) -> i64 {
         return key_feed(h, "void")
     }
     h = key_feed(h, ctype(t))
-    if kind == TK.Struct && is_typed_handle(t) && types.TYPES[t].params.len > 0 {
+    if kind == TK.Struct && is_typed_handle(t) && types.TYPES[t].params.length > 0 {
         h = key_feed(key_walk(key_feed(h, "<"), types.TYPES[t].params[0]), ">")
     }
     return h
@@ -523,7 +523,7 @@ fn key_walk(h0: i64, t: int) -> i64 {
 
 fn handle_key(t: int) -> i64 {
     let memo = !subst_active() && t >= 0
-    if memo && t < HKEY_MEMO.len && HKEY_MEMO[t] != 0 {
+    if memo && t < HKEY_MEMO.length && HKEY_MEMO[t] != 0 {
         return HKEY_MEMO[t]
     }
     let mut h = key_walk(2166136261, resolve(t))
@@ -531,7 +531,7 @@ fn handle_key(t: int) -> i64 {
         h = 1
     }
     if memo {
-        while HKEY_MEMO.len < types.TYPES.len {
+        while HKEY_MEMO.length < types.TYPES.length {
             push(HKEY_MEMO, i64(0))
         }
         HKEY_MEMO[t] = h
@@ -539,7 +539,7 @@ fn handle_key(t: int) -> i64 {
     return h
 }
 
-/** *`T name`, with `[N]` after the name for a fixed array. */
+// `T name`, with `[N]` after the name for a fixed array.
 fn var_decl(t: int, name: &string) {
     w(ctype(t))
     wc(' ')
@@ -556,14 +556,14 @@ fn is_ptrish(t: int) -> bool {
     return k == TK.Ptr || k == TK.Box
 }
 
-/** *`types.needs_drop`, memoized per type id. */
+// `types.needs_drop`, memoized per type id.
 let mut DROP_MEMO: []int = []int {}
 
 fn needs_drop(t: int) -> bool {
     if t == NO_TYPE {
         return false
     }
-    while DROP_MEMO.len < types.TYPES.len {
+    while DROP_MEMO.length < types.TYPES.length {
         push(DROP_MEMO, 0)
     }
     if DROP_MEMO[t] == 0 {
@@ -572,8 +572,8 @@ fn needs_drop(t: int) -> bool {
     return DROP_MEMO[t] == 2
 }
 
-/** *A type argument names a type parameter anywhere inside it. A fn type is */
-/** *one C handle whatever its signature, so it is not looked inside. */
+// A type argument names a type parameter anywhere inside it. A fn type is
+// one C handle whatever its signature, so it is not looked inside.
 fn targ_concrete(t: int) -> bool {
     if t == NO_TYPE || types.TYPES[t].kind == TK.Param {
         return false
@@ -586,7 +586,7 @@ fn targ_concrete(t: int) -> bool {
         return false
     }
     let ps = &types.TYPES[t].params
-    for i in 0..ps.len {
+    for i in 0..ps.length {
         if !targ_concrete(ps[i]) {
             return false
         }
@@ -599,7 +599,7 @@ fn struct_targs_concrete(t: int) -> bool {
         return false
     }
     let ps = &types.TYPES[t].params
-    for i in 0..ps.len {
+    for i in 0..ps.length {
         if !targ_concrete(ps[i]) {
             return false
         }
@@ -609,8 +609,8 @@ fn struct_targs_concrete(t: int) -> bool {
 
 // --- element hooks ----------------------------------------------------------------------
 
-/** *One release hook per element type that owns something; the */
-/** *prototypes are emitted for every id up front, so the table is fixed. */
+// One release hook per element type that owns something; the
+// prototypes are emitted for every id up front, so the table is fixed.
 const ELEM_HOOK_MAX: int = 256
 let mut ELEM_HOOK_TYPES: []int = []int {}
 
@@ -618,19 +618,19 @@ fn elem_hook_id(t: int) -> int {
     if t == NO_TYPE {
         return 0
     }
-    for i in 0..ELEM_HOOK_TYPES.len {
+    for i in 0..ELEM_HOOK_TYPES.length {
         if types.type_eq(ELEM_HOOK_TYPES[i], t) {
             return i + 1
         }
     }
-    if ELEM_HOOK_TYPES.len >= ELEM_HOOK_MAX {
+    if ELEM_HOOK_TYPES.length >= ELEM_HOOK_MAX {
         fatal("more than {{ELEM_HOOK_MAX}} owning element types in one program")
     }
     push(ELEM_HOOK_TYPES, t)
-    return ELEM_HOOK_TYPES.len
+    return ELEM_HOOK_TYPES.length
 }
 
-/** *The hook id for elements of type `e`, 0 when they own nothing. */
+// The hook id for elements of type `e`, 0 when they own nothing.
 fn elem_hook(e: int) -> int {
     if e != NO_TYPE && needs_drop(e) {
         return elem_hook_id(e)
@@ -638,12 +638,12 @@ fn elem_hook(e: int) -> int {
     return 0
 }
 
-/** *C's pool: every type `type_new` made, after the scalars, at most 4096. */
+// C's pool: every type `type_new` made, after the scalars, at most 4096.
 const SCALAR_COUNT: int = 13
 const POOL_MAX: int = 4096
 
 fn collect_elem_hooks() {
-    let mut end = types.TYPES.len
+    let mut end = types.TYPES.length
     if end > SCALAR_COUNT + POOL_MAX {
         end = SCALAR_COUNT + POOL_MAX
     }
@@ -667,15 +667,15 @@ const SIG_KIND_STR: int = 1
 const SIG_KIND_LIST: int = 2
 const SIG_KIND_OWNED: int = 3
 
-/** *Bind the lvalue `val` (of type `vt`) in signal cell `id`; `kind`, `esz` */
-/** *and `hook` tell the cell what its bytes own, for `sigcells.free`. */
+// Bind the lvalue `val` (of type `vt`) in signal cell `id`; `kind`, `esz`
+// and `hook` tell the cell what its bytes own, for `sigcells.free`.
 fn sig_put(vt: int, id: &string, val: &string, kind: int, esz: &string, hook: int) {
     w("{ int32_t _so = loam_sigcells_bind_at({{id}}, (int32_t)sizeof({{val}}), {{handle_key(vt)}}, {{kind}}, {{esz}}, {{hook}}); ")
     w("if (_so >= 0) memcpy((char *)loam_sigcells_bytes.ptr + _so, &{{val}}, sizeof({{val}})); }")
 }
 
-/** *Load cell `id` into the lvalue `dst` (of type `t`): zeros when the cell */
-/** *holds no such value. The S0 key check is `sigcells.load_at`'s. */
+// Load cell `id` into the lvalue `dst` (of type `t`): zeros when the cell
+// holds no such value. The S0 key check is `sigcells.load_at`'s.
 fn sig_get(t: int, id: &string, dst: &string) {
     w("{ int32_t _so = loam_sigcells_load_at({{id}}, (int32_t)sizeof({{dst}}), {{handle_key(t)}}); ")
     w("if (_so >= 0) memcpy(&{{dst}}, (char *)loam_sigcells_bytes.ptr + _so, sizeof({{dst}})); ")
@@ -692,8 +692,8 @@ fn sig_bind_owned(vt: int, id: &string, val: &string) {
     sig_put(vt, id, val, SIG_KIND_OWNED, "0", elem_hook(vt))
 }
 
-/** *Module binding `gv` is never written and holds a literal number or bool: */
-/** *emitted `const`. */
+// Module binding `gv` is never written and holds a literal number or bool:
+// emitted `const`.
 fn gvar_folds(gv: int) -> bool {
     if ast.NODES[gv].kind != Kind.Var || ast.NODES[gv].op != 0 || !ir.static_data(ast.NODES[gv].b) {
         return false
@@ -702,12 +702,12 @@ fn gvar_folds(gv: int) -> bool {
     return k == TK.Int || k == TK.Float || k == TK.Bool
 }
 
-/** *The program links Zeus's signal store (`sigcells.free` is kept). */
+// The program links Zeus's signal store (`sigcells.free` is kept).
 fn sig_store_linked() -> bool {
     if dce.RAN && !dce.SKIP {
         return dce.kept_cname("loam_sigcells_payload_drop")
     }
-    for m in 0..typecheck.MODS.len {
+    for m in 0..typecheck.MODS.length {
         if typecheck.MODS[m].name == "sigcells" && typecheck.MODS[m].root != NONE {
             return true
         }
@@ -715,10 +715,10 @@ fn sig_store_linked() -> bool {
     return false
 }
 
-/** *The generated half of `sigcells.free`: release an owned payload by its */
-/** *recorded kind and hook id, so no C function pointer is kept in Loam. */
-/** *Emitted after every release hook exists; only a program that keeps the */
-/** *signal store has it. */
+// The generated half of `sigcells.free`: release an owned payload by its
+// recorded kind and hook id, so no C function pointer is kept in Loam.
+// Emitted after every release hook exists; only a program that keeps the
+// signal store has it.
 fn sig_payload_drop_def() {
     if !sig_store_linked() {
         return
@@ -728,7 +728,7 @@ fn sig_payload_drop_def() {
     w("    void *p = (char *)loam_sigcells_bytes.ptr + off;\n")
     w("    loam_elem_fn rel = NULL;\n")
     w("    switch (hook) {\n")
-    for h in 0..ELEM_HOOK_TYPES.len {
+    for h in 0..ELEM_HOOK_TYPES.length {
         w("    case {{h + 1}}: rel = loam_elem_release_{{h + 1}}; break;\n")
     }
     w("    default: break;\n")
@@ -751,7 +751,7 @@ fn vk_resolve(t: int) -> int {
 }
 
 fn vk_seen(t: int) -> bool {
-    for i in 0..VK_STACK.len {
+    for i in 0..VK_STACK.length {
         if VK_STACK[i] == t {
             return true
         }
@@ -764,10 +764,10 @@ fn int_bits(t: int) -> int {
     return if b != 0 { b } else { 64 }
 }
 
-/** *`"a {{n}} b"`: every part's bytes, then one exact allocation they are */
-/** *copied into. An integer's digits go onto the stack through */
-/** *`std:decimal`'s `fill`; a float is a temporary `std:floattext` text, released */
-/** *after the copy; a bool is `true` / `false`. */
+// `"a {{n}} b"`: every part's bytes, then one exact allocation they are
+// copied into. An integer's digits go onto the stack through
+// `std:decimal`'s `fill`; a float is a temporary `std:floattext` text, released
+// after the copy; a bool is `true` / `false`.
 fn interp(x: &Inst) {
     let n = x.nargs
     // A lone bool is a literal (nothing allocated); a lone float its text.
@@ -829,7 +829,7 @@ fn interp(x: &Inst) {
     w("}\n")
 }
 
-/** *Append literal `s` to the key buffer `b`. */
+// Append literal `s` to the key buffer `b`.
 fn vk_lit(b: &string, s: &string) {
     rt_note_name("loam_buf_push_str")
     w("loam_buf_push_str({{b}}, &")
@@ -837,8 +837,8 @@ fn vk_lit(b: &string, s: &string) {
     w("); ")
 }
 
-/** *Statements appending `place`'s key (type `t0`) to the `[]u8` at `b` */
-/** *through `std:key`'s `push_*`: one buffer for the whole key. */
+// Statements appending `place`'s key (type `t0`) to the `[]u8` at `b`
+// through `std:key`'s `push_*`: one buffer for the whole key.
 fn value_key(t0: int, place: &string, b: &string) {
     let t = vk_resolve(t0)
     if t == NO_TYPE {
@@ -847,7 +847,7 @@ fn value_key(t0: int, place: &string, b: &string) {
     }
     let k = types.TYPES[t].kind
     let compound = k == TK.Struct || k == TK.Vec || k == TK.Array
-    if compound && (VK_STACK.len >= 24 || vk_seen(t)) {
+    if compound && (VK_STACK.length >= 24 || vk_seen(t)) {
         vk_lit(b, "~")
         return
     }
@@ -896,8 +896,8 @@ fn value_key(t0: int, place: &string, b: &string) {
             w("loam_key_push_addr({{b}}, (uint64_t)(uintptr_t)({{place}}).fn, 70); ")
             break
         case TK.Struct:
-            vk_lit(b, "R{{types.TYPES[t].field_names.len}}{")
-            for fi in 0..types.TYPES[t].field_names.len {
+            vk_lit(b, "R{{types.TYPES[t].field_names.length}}{")
+            for fi in 0..types.TYPES[t].field_names.length {
                 value_key(types.TYPES[t].field_types[fi], "{{place}}.{{cid(types.TYPES[t].field_names[fi])}}", b)
             }
             vk_lit(b, "}")
@@ -935,8 +935,8 @@ fn value_key(t0: int, place: &string, b: &string) {
     }
 }
 
-/** *Whether equality of `t` must look past its bytes (a string, a vec, or */
-/** *something holding one). */
+// Whether equality of `t` must look past its bytes (a string, a vec, or
+// something holding one).
 fn ve_deep(t0: int) -> bool {
     let t = vk_resolve(t0)
     if t == NO_TYPE {
@@ -956,11 +956,11 @@ fn ve_deep(t0: int) -> bool {
         return r
     }
     if k == TK.Struct {
-        if VK_STACK.len >= 24 {
+        if VK_STACK.length >= 24 {
             return false
         }
         push(VK_STACK, t)
-        for i in 0..types.TYPES[t].field_types.len {
+        for i in 0..types.TYPES[t].field_types.length {
             if ve_deep(types.TYPES[t].field_types[i]) {
                 pop(VK_STACK)
                 return true
@@ -975,10 +975,10 @@ fn memcmp_eq(a: &string, b: &string) {
     w("(memcmp(&({{a}}), &({{b}}), sizeof({{a}})) == 0)")
 }
 
-/** *By-value equality of two lvalues of type `t`, as a C expression. */
+// By-value equality of two lvalues of type `t`, as a C expression.
 fn value_eq(t0: int, a: &string, b: &string) {
     let t = vk_resolve(t0)
-    if t == NO_TYPE || !ve_deep(t) || VK_STACK.len >= 24 || vk_seen(t) {
+    if t == NO_TYPE || !ve_deep(t) || VK_STACK.length >= 24 || vk_seen(t) {
         memcmp_eq(a, b)
         return
     }
@@ -993,7 +993,7 @@ fn value_eq(t0: int, a: &string, b: &string) {
         case TK.Struct:
             push(VK_STACK, t)
             w("(1")
-            for fi in 0..types.TYPES[t].field_names.len {
+            for fi in 0..types.TYPES[t].field_names.length {
                 w(" && ")
                 let f = cid(types.TYPES[t].field_names[fi])
                 value_eq(types.TYPES[t].field_types[fi], "{{a}}.{{f}}", "{{b}}.{{f}}")
@@ -1036,9 +1036,9 @@ fn value_eq(t0: int, a: &string, b: &string) {
     }
 }
 
-/** *1 when writing `val` moves signal `id`: no value of its width is bound, */
-/** *or the bytes differ, refined by value for a type whose bytes name storage */
-/** *(two equal strings in different buffers are the same state). */
+// 1 when writing `val` moves signal `id`: no value of its width is bound,
+// or the bytes differ, refined by value for a type whose bytes name storage
+// (two equal strings in different buffers are the same state).
 fn sig_changed(t: int, id: &string, val: &string) {
     let k = VK_TMP
     VK_TMP = VK_TMP + 1
@@ -1093,12 +1093,12 @@ enum IntHelper {
     Satu = 24,
 }
 const IH_FAMILIES: int = 25
-/** *Widths: i8 i16 i32 i64, then u8 u16 u32 u64. */
+// Widths: i8 i16 i32 i64, then u8 u16 u32 u64.
 const IH_WIDTHS: int = 8
 
-/** *`family * IH_WIDTHS + width`: a call to that helper was written. */
+// `family * IH_WIDTHS + width`: a call to that helper was written.
 let mut INT_HELPER_USED: []bool = []bool {}
-/** *A bounds check (`loam_idx`) was written. */
+// A bounds check (`loam_idx`) was written.
 let mut BOUNDS_HELPER_USED: bool = false
 
 fn int_helpers_reset() {
@@ -1164,18 +1164,18 @@ fn int_family_name(family: int) -> string {
     }
 }
 
-/** *Bits of width `k`. */
+// Bits of width `k`.
 fn int_width_bits(k: int) -> string {
     return if k % 4 == 0 { "8" } else if k % 4 == 1 { "16" } else if k % 4 == 2 { "32" } else { "64" }
 }
 
-/** *Width `k` as `types.int_suffix` names it (`i32`, `u8`). */
+// Width `k` as `types.int_suffix` names it (`i32`, `u8`).
 fn int_width_name(k: int) -> string {
     return if k >= 4 { "u{{int_width_bits(k)}}" } else { "i{{int_width_bits(k)}}" }
 }
 
-/** *The C name of helper `family` at width `sfx` (`loam_add_i32`), noted as */
-/** *used so its definition is written. */
+// The C name of helper `family` at width `sfx` (`loam_add_i32`), noted as
+// used so its definition is written.
 fn int_helper(family: int, sfx: &string) -> string {
     let mut width = -1
     for k in 0..IH_WIDTHS {
@@ -1187,34 +1187,34 @@ fn int_helper(family: int, sfx: &string) -> string {
     if family < 0 || family >= IH_FAMILIES || width < 0 {
         fatal("internal: no integer helper {{family}} for {{sfx}}")
     }
-    if INT_HELPER_USED.len == 0 {
+    if INT_HELPER_USED.length == 0 {
         int_helpers_reset()
     }
     INT_HELPER_USED[family * IH_WIDTHS + width] = true
     return "loam_{{int_family_name(family)}}_{{sfx}}"
 }
 
-/** *A numeric builtin's call, `loam_<family>_<width>` as ir.loam named it. */
+// A numeric builtin's call, `loam_<family>_<width>` as ir.loam named it.
 fn note_numeric_builtin(cname: &string) {
     let cut = str.last_index_of(cname, "_")
     let family = str.slice(cname, 5, cut)
     for f in IntHelper.WrapAdd..IntHelper.Conv {
         if int_family_name(f) == family {
-            int_helper(f, str.slice(cname, cut + 1, cname.len))
+            int_helper(f, str.slice(cname, cut + 1, cname.length))
             return
         }
     }
     fatal("internal: no integer helper {{cname}}")
 }
 
-/** *Write `template` with its placeholders filled in: `@N` the helper's */
-/** *name, `@T` its C type, `@U` the unsigned type of that width, `@L` / `@H` */
-/** *the least and greatest value, `@O` `op` and `@V` `cond`. */
+// Write `template` with its placeholders filled in: `@N` the helper's
+// name, `@T` its C type, `@U` the unsigned type of that width, `@L` / `@H`
+// the least and greatest value, `@O` `op` and `@V` `cond`.
 fn w_int_template(template: &string, name: &string, k: int, op: &string, cond: &string) {
     let bits = int_width_bits(k)
     let mut i = 0
-    while i < template.len {
-        if template[i] != '@' || i + 1 >= template.len {
+    while i < template.length {
+        if template[i] != '@' || i + 1 >= template.length {
             wc(template[i])
             i = i + 1
             continue
@@ -1247,11 +1247,11 @@ fn w_int_template(template: &string, name: &string, k: int, op: &string, cond: &
     }
 }
 
-/** *The definition of helper `family` at width `k`. Overflow is found by */
-/** *`__builtin_*_overflow`, which computes in infinite precision and reports */
-/** *whether the result fits the type exactly, so C's promotions never decide */
-/** *a result. Shifts go through the unsigned type, so a signed left shift is */
-/** *never UB, and a count at or past the width traps. */
+// The definition of helper `family` at width `k`. Overflow is found by
+// `__builtin_*_overflow`, which computes in infinite precision and reports
+// whether the result fits the type exactly, so C's promotions never decide
+// a result. Shifts go through the unsigned type, so a signed left shift is
+// never UB, and a count at or past the width traps.
 fn int_helper_def(family: int, k: int) {
     let name = "loam_{{int_family_name(family)}}_{{int_width_name(k)}}"
     let is_signed = k < 4
@@ -1333,10 +1333,10 @@ fn int_helper_def(family: int, k: int) {
     }
 }
 
-/** *Define every integer helper a call was written to, in a fixed order, so */
-/** *the output does not depend on where each was first used. */
+// Define every integer helper a call was written to, in a fixed order, so
+// the output does not depend on where each was first used.
 fn int_helper_defs() {
-    if INT_HELPER_USED.len == 0 {
+    if INT_HELPER_USED.length == 0 {
         int_helpers_reset()
     }
     for f in 0..IH_FAMILIES {
@@ -1422,7 +1422,7 @@ enum CoreOp {
 }
 const CORE_OPS: int = 4
 
-/** *`CORE_OP_USED[op]`: a call to that op was written. */
+// `CORE_OP_USED[op]`: a call to that op was written.
 let mut CORE_OP_USED: []bool = []bool {}
 
 fn core_ops_reset() {
@@ -1447,15 +1447,15 @@ fn core_op_name(op: int) -> string {
     return ""
 }
 
-/** *Note `op` so its definition is emitted. */
+// Note `op` so its definition is emitted.
 fn note_core_op(op: int) {
-    if CORE_OP_USED.len == 0 {
+    if CORE_OP_USED.length == 0 {
         core_ops_reset()
     }
     CORE_OP_USED[op] = true
 }
 
-/** *The C name of `op`, noted so its definition is emitted. */
+// The C name of `op`, noted so its definition is emitted.
 fn core_op(op: int) -> string {
     note_core_op(op)
     return core_op_name(op)
@@ -1501,9 +1501,9 @@ fn core_op_def(op: int) {
     }
 }
 
-/** *A definition for every op the unit called, in `CoreOp` order. */
+// A definition for every op the unit called, in `CoreOp` order.
 fn core_op_defs() {
-    if CORE_OP_USED.len == 0 {
+    if CORE_OP_USED.length == 0 {
         return
     }
     for op in 0..CORE_OPS {
@@ -1523,7 +1523,7 @@ fn core_op_defs() {
 // build the head is every unit's precompiled header, so only the unit that
 // owns the program's storage (`LOAM_SHARD_DEFS`) defines these.
 
-/** *This unit is for `--target wasm32`. */
+// This unit is for `--target wasm32`.
 let mut WASM: bool = false
 
 fn wasm_libc_defs() {
@@ -1760,7 +1760,7 @@ fn wasm_libc_defs() {
 // without a `#[c]` name, and in a shard build only by the unit that owns the
 // program's storage.
 
-/** *The unit declared a C seam (set while prototyping, read at the end). */
+// The unit declared a C seam (set while prototyping, read at the end).
 let mut HOST_SEAM: bool = false
 
 fn host_abi_defs() {
@@ -1850,12 +1850,12 @@ let RT_VERB_NAMES: []string = []string {
     "loam_map_seed_b"
 }
 
-/** *`RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`. */
+// `RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`.
 let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7, 21, 21 }
 const RT_VERB_GROUPS: int = 22
 
 let mut RT_GROUP_USED: []bool = []bool {}
-/** *Per IR text id: 0 not looked up yet, 1 no verb, else the group + 2. */
+// Per IR text id: 0 not looked up yet, 1 no verb, else the group + 2.
 let mut RT_TEXT_GROUP: []int = []int {}
 
 fn rt_verbs_reset() {
@@ -1866,12 +1866,12 @@ fn rt_verbs_reset() {
     RT_TEXT_GROUP = []int {}
 }
 
-/** *The group defining C name `name`, or -1. */
+// The group defining C name `name`, or -1.
 fn rt_verb_group(name: &string) -> int {
     if !str.starts_with(name, "loam_") {
         return -1
     }
-    for i in 0..RT_VERB_NAMES.len {
+    for i in 0..RT_VERB_NAMES.length {
         if RT_VERB_NAMES[i] == name {
             return RT_VERB_GROUP[i]
         }
@@ -1879,26 +1879,26 @@ fn rt_verb_group(name: &string) -> int {
     return -1
 }
 
-/** *A call to, or a kept declaration of, C name `name` was written. */
+// A call to, or a kept declaration of, C name `name` was written.
 fn rt_note_name(name: &string) {
     let gi = rt_verb_group(name)
     if gi >= 0 {
-        if RT_GROUP_USED.len == 0 {
+        if RT_GROUP_USED.length == 0 {
             rt_verbs_reset()
         }
         RT_GROUP_USED[gi] = true
     }
 }
 
-/** *As `rt_note_name`, for an IR call's interned name: one lookup per text. */
+// As `rt_note_name`, for an IR call's interned name: one lookup per text.
 fn rt_note_text(t: int) {
     if t < 0 {
         return
     }
-    if RT_GROUP_USED.len == 0 {
+    if RT_GROUP_USED.length == 0 {
         rt_verbs_reset()
     }
-    while RT_TEXT_GROUP.len <= t {
+    while RT_TEXT_GROUP.length <= t {
         push(RT_TEXT_GROUP, 0)
     }
     if RT_TEXT_GROUP[t] == 0 {
@@ -2758,9 +2758,9 @@ fn rt_verb_def(gi: int) {
     }
 }
 
-/** *A definition for every group the unit called, in group order. */
+// A definition for every group the unit called, in group order.
 fn rt_verb_defs() {
-    if RT_GROUP_USED.len == 0 {
+    if RT_GROUP_USED.length == 0 {
         return
     }
     for gi in 0..RT_VERB_GROUPS {
@@ -2772,11 +2772,11 @@ fn rt_verb_defs() {
 
 // --- operators and casts ---------------------------------------------------------------
 
-/** *Trapping arithmetic helper for integer type `t` (`loam_add_i32`), "" */
-/** *for a non-integer type or another operator. */
+// Trapping arithmetic helper for integer type `t` (`loam_add_i32`), ""
+// for a non-integer type or another operator.
 fn arith_fn(t: int, op: int) -> string {
     let sfx = types.int_suffix(t)
-    if sfx.len == 0 {
+    if sfx.length == 0 {
         return ""
     }
     let mut family = IntHelper.Add
@@ -2798,7 +2798,7 @@ fn arith_fn(t: int, op: int) -> string {
 
 fn shift_fn(t: int, op: int) -> string {
     let sfx = types.int_suffix(t)
-    if sfx.len == 0 {
+    if sfx.length == 0 {
         return ""
     }
     return int_helper(if op == Tok.Shr { IntHelper.Shr } else { IntHelper.Shl }, sfx)
@@ -2806,7 +2806,7 @@ fn shift_fn(t: int, op: int) -> string {
 
 fn neg_fn(t: int) -> string {
     let sfx = types.int_suffix(t)
-    if sfx.len == 0 {
+    if sfx.length == 0 {
         return "(null)"
     }
     return int_helper(IntHelper.Neg, sfx)
@@ -2855,7 +2855,7 @@ fn c_binop(op: int) -> string {
     }
 }
 
-/** *`op=` for the non-arithmetic compound assignments, "" for any other. */
+// `op=` for the non-arithmetic compound assignments, "" for any other.
 fn c_assignop(op: int) -> string {
     switch op {
         case Tok.AmpEq:
@@ -2875,15 +2875,15 @@ fn c_assignop(op: int) -> string {
 
 // How a numeric conversion is emitted.
 const CAST_PLAIN: int = 0
-/** *`fn((int64_t)(src), f, l)` */
+// `fn((int64_t)(src), f, l)`
 const CAST_CONV: int = 1
-/** *`fn((uint64_t)(src), f, l)` */
+// `fn((uint64_t)(src), f, l)`
 const CAST_CONVU: int = 2
-/** *`fn((double)(src), f, l)` */
+// `fn((double)(src), f, l)`
 const CAST_CONVF: int = 3
-/** *`fn((int64_t)(src))` */
+// `fn((int64_t)(src))`
 const CAST_SAT: int = 4
-/** *`fn((uint64_t)(src))` */
+// `fn((uint64_t)(src))`
 const CAST_SATU: int = 5
 
 struct CastPlan {
@@ -2897,7 +2897,7 @@ fn cast_plan(from: int, to: int, mode: int) -> CastPlan {
         return plain
     }
     let sfx = types.int_suffix(to)
-    if sfx.len == 0 {
+    if sfx.length == 0 {
         return plain
     }
     let fk = types.TYPES[from].kind
@@ -2931,11 +2931,11 @@ fn cast_plan(from: int, to: int, mode: int) -> CastPlan {
 
 // --- structs ----------------------------------------------------------------------------
 
-/** *Struct definitions in by-value dependency order: every definition goes */
-/** *through this list, and its inline field structs are emitted before it. */
+// Struct definitions in by-value dependency order: every definition goes
+// through this list, and its inline field structs are emitted before it.
 let mut SE_TYPES: []int = []int {}
 let mut SE_NAMES: []string = []string {}
-/** *0 pending, 1 emitting, 2 emitted. */
+// 0 pending, 1 emitting, 2 emitted.
 let mut SE_STATE: []int = []int {}
 let mut SE_INDEX: Map<int> = map.new(-1)
 
@@ -2949,7 +2949,7 @@ fn se_add(t: int) {
         return
     }
     push(SE_TYPES, t)
-    map.put(&mut SE_INDEX, cn, SE_TYPES.len - 1)
+    map.put(&mut SE_INDEX, cn, SE_TYPES.length - 1)
     push(SE_NAMES, cn)
     push(SE_STATE, 0)
 }
@@ -2957,7 +2957,7 @@ fn se_add(t: int) {
 fn struct_body(t: int) {
     let cn = types.type_c_name(t)
     w("struct {{cn}} {\n")
-    for i in 0..types.TYPES[t].field_types.len {
+    for i in 0..types.TYPES[t].field_types.length {
         w("    ")
         var_decl(types.TYPES[t].field_types[i], cid(types.TYPES[t].field_names[i]))
         w(";\n")
@@ -2965,7 +2965,7 @@ fn struct_body(t: int) {
     w("};\n\n")
 }
 
-/** *A field stores a struct inline when it is one, or a fixed array of one. */
+// A field stores a struct inline when it is one, or a fixed array of one.
 fn se_emit_dep(ft0: int) {
     let mut ft = ft0
     while ft != NO_TYPE && types.TYPES[ft].kind == TK.Array {
@@ -2986,7 +2986,7 @@ fn se_emit(i: int) {
     }
     SE_STATE[i] = 1
     let t = SE_TYPES[i]
-    for f in 0..types.TYPES[t].field_types.len {
+    for f in 0..types.TYPES[t].field_types.length {
         se_emit_dep(types.TYPES[t].field_types[f])
     }
     struct_body(t)
@@ -3009,7 +3009,7 @@ fn struct_decl(st: int) {
         w("typedef struct {{name}} {\n    uint32_t id;\n} {{name}};\n\n")
         return
     }
-    if ast.EXTRA[ast.ex(st)].strs.len > 0 {
+    if ast.EXTRA[ast.ex(st)].strs.length > 0 {
         return
     }
     if ast.NODES[st].ty != NO_TYPE {
@@ -3017,7 +3017,7 @@ fn struct_decl(st: int) {
     }
 }
 
-/** *Modules that declare the Zeus handle types (`struct_decl` writes them). */
+// Modules that declare the Zeus handle types (`struct_decl` writes them).
 fn zeus_handle_mod(name: &string) -> bool {
     return name == "zeus" || name == "zeusbase" || name == "structs"
 }
@@ -3031,7 +3031,7 @@ fn is_handle_struct(d: int) -> bool {
 // --- fn signatures ---------------------------------------------------------------------
 
 fn fn_cname(d: int) -> string {
-    if CNAME_OVERRIDE.len > 0 {
+    if CNAME_OVERRIDE.length > 0 {
         return "{{CNAME_OVERRIDE}}"
     }
     let x = ast.ex(d)
@@ -3042,7 +3042,7 @@ fn fn_cname(d: int) -> string {
 }
 
 fn param_type(ft: int, i: int) -> int {
-    if ft != NO_TYPE && i < types.TYPES[ft].params.len {
+    if ft != NO_TYPE && i < types.TYPES[ft].params.length {
         return types.TYPES[ft].params[i]
     }
     return types.ty_int()
@@ -3075,7 +3075,7 @@ fn fn_sig(d: int, is_main: bool) {
     wc(' ')
     w(fn_cname(d))
     wc('(')
-    let np = ast.NODES[d].kids.len
+    let np = ast.NODES[d].kids.length
     if np == 0 {
         w("void")
     }
@@ -3090,14 +3090,14 @@ fn fn_sig(d: int, is_main: bool) {
 
 // --- the fn being emitted ----------------------------------------------------------------
 
-/** *Its `ir.FNS` index (`NONE` outside a body), where its locals start, and */
-/** *each local's C spelling. */
+// Its `ir.FNS` index (`NONE` outside a body), where its locals start, and
+// each local's C spelling.
 let mut CF: int = NONE
 let mut CF_LOCALS: int = 0
 let mut LV: []string = []string {}
 
 fn lv(id: int) -> string {
-    if CF == NONE || id < 0 || id >= LV.len {
+    if CF == NONE || id < 0 || id >= LV.length {
         return "/*err*/"
     }
     return "{{LV[id]}}"
@@ -3115,7 +3115,7 @@ fn spell_local(f: int, id: int) -> string {
 }
 
 fn local_ty(id: int) -> int {
-    if CF == NONE || id < 0 || id >= LV.len {
+    if CF == NONE || id < 0 || id >= LV.length {
         return NO_TYPE
     }
     return ir.LOCALS[CF_LOCALS + id].ty
@@ -3128,14 +3128,14 @@ fn ir_loc(file: int, line: int) {
     wi(line)
 }
 
-/** *The C name of a closure's environment struct: per instance for a */
-/** *closure in a generic fn (`loam_env_<id>_<inst>`). */
+// The C name of a closure's environment struct: per instance for a
+// closure in a generic fn (`loam_env_<id>_<inst>`).
 fn env_tag(id: int, cname: &string) -> string {
     let pre = "loam_clos_{{id}}_"
-    if cname.len > pre.len && starts_with(cname, pre) {
+    if cname.length > pre.length && starts_with(cname, pre) {
         let mut b = []u8 {}
         buf.push_str(&mut b, "loam_env_{{id}}_")
-        for i in pre.len..cname.len {
+        for i in pre.length..cname.length {
             push(b, u8(cname[i]))
         }
         return buf.to_string(&b)
@@ -3144,10 +3144,10 @@ fn env_tag(id: int, cname: &string) -> string {
 }
 
 fn starts_with(s: &string, pre: &string) -> bool {
-    if s.len < pre.len {
+    if s.length < pre.length {
         return false
     }
-    for i in 0..pre.len {
+    for i in 0..pre.length {
         if s[i] != pre[i] {
             return false
         }
@@ -3225,8 +3225,8 @@ fn place(p: int) {
 
 // --- ownership: steal, drop, keep, transfer ----------------------------------------------
 
-/** *Structs with out-of-line `loam_rel__T` / `loam_steal__T` helpers, by C */
-/** *name; at most 4095, as C's table. */
+// Structs with out-of-line `loam_rel__T` / `loam_steal__T` helpers, by C
+// name; at most 4095, as C's table.
 let mut OWN_HELPERS: Map<int> = map.new(0)
 let mut OWN_HELPER_COUNT: int = 0
 const OWN_HELPER_LIMIT: int = 4095
@@ -3243,7 +3243,7 @@ fn own_helper_add(cn: &string) -> bool {
     return true
 }
 
-/** *Owning leaves (string, vec, box, fn) a value of `t` holds inline. */
+// Owning leaves (string, vec, box, fn) a value of `t` holds inline.
 fn own_leaves(t: int) -> int {
     if t == NO_TYPE || !needs_drop(t) {
         return 0
@@ -3252,7 +3252,7 @@ fn own_leaves(t: int) -> int {
     if k == TK.Struct {
         let mut n = 0
         let fts = &types.TYPES[t].field_types
-        for i in 0..fts.len {
+        for i in 0..fts.length {
             n = n + own_leaves(fts[i])
         }
         return n
@@ -3263,7 +3263,7 @@ fn own_leaves(t: int) -> int {
     return 1
 }
 
-/** *`t`'s C name when it has ownership helpers, else "". */
+// `t`'s C name when it has ownership helpers, else "".
 fn own_helper_for(t: int) -> string {
     if tkind(t) != TK.Struct || OWN_HELPER_COUNT == 0 {
         return ""
@@ -3280,7 +3280,7 @@ fn steal(pl: &string, t: int, ind: int) {
         return
     }
     let cn = own_helper_for(t)
-    if cn.len > 0 {
+    if cn.length > 0 {
         indent(ind)
         w("loam_steal__{{cn}}(&{{pl}});\n")
         return
@@ -3321,7 +3321,7 @@ fn steal(pl: &string, t: int, ind: int) {
     if k == TK.Struct {
         let names = &types.TYPES[t].field_names
         let fts = &types.TYPES[t].field_types
-        for i in 0..fts.len {
+        for i in 0..fts.length {
             if needs_drop(fts[i]) {
                 steal("{{pl}}.{{cid(names[i])}}", fts[i], ind)
             }
@@ -3329,8 +3329,8 @@ fn steal(pl: &string, t: int, ind: int) {
     }
 }
 
-/** *Empty local `l`, whose value moved on. A global is only read: what may move */
-/** *out of one owns nothing (a literal, a bare fn pointer). */
+// Empty local `l`, whose value moved on. A global is only read: what may move
+// out of one owns nothing (a literal, a bare fn pointer).
 fn steal_local(l: int, t: int, ind: int) {
     if l < 0 || (ir.LOCALS[ir.FNS[CF].locals + l].flags & ir.L_GLOBAL) == 0 {
         steal(lv(l), t, ind)
@@ -3342,7 +3342,7 @@ fn drop_place(pl: &string, t: int, ind: int) {
         return
     }
     let cn = own_helper_for(t)
-    if cn.len > 0 {
+    if cn.length > 0 {
         indent(ind)
         w("loam_rel__{{cn}}(&{{pl}});\n")
         return
@@ -3402,7 +3402,7 @@ fn drop_place(pl: &string, t: int, ind: int) {
         return
     }
     if k == TK.Struct {
-        for i in 0..types.TYPES[t].field_types.len {
+        for i in 0..types.TYPES[t].field_types.length {
             if needs_drop(types.TYPES[t].field_types[i]) {
                 drop_place("{{pl}}.{{cid(types.TYPES[t].field_names[i])}}", types.TYPES[t].field_types[i], ind)
             }
@@ -3410,8 +3410,8 @@ fn drop_place(pl: &string, t: int, ind: int) {
     }
 }
 
-/** *`pl` holds the bytes of a value someone else owns: give it its own strings */
-/** *and list buffers (`__copy_of`). */
+// `pl` holds the bytes of a value someone else owns: give it its own strings
+// and list buffers (`__copy_of`).
 fn copy_leaves(pl: &string, t: int, ind: int) {
     if t == NO_TYPE || !needs_drop(t) {
         return
@@ -3453,19 +3453,19 @@ fn copy_leaves(pl: &string, t: int, ind: int) {
         return
     }
     if k == TK.Struct {
-        for i in 0..types.TYPES[t].field_types.len {
+        for i in 0..types.TYPES[t].field_types.length {
             copy_leaves("{{pl}}.{{cid(types.TYPES[t].field_names[i])}}", types.TYPES[t].field_types[i], ind)
         }
     }
 }
 
-/** *The bytes of a fixed array. A parameter is a pointer to its elements, so */
-/** *`sizeof` a local may not say. */
+// The bytes of a fixed array. A parameter is a pointer to its elements, so
+// `sizeof` a local may not say.
 fn array_size(t: int) -> string {
     return "{{types.TYPES[t].array_len}} * sizeof({{ctype(t)}})"
 }
 
-/** *The address of a place: a fixed array's is the array itself. */
+// The address of a place: a fixed array's is the array itself.
 fn place_addr(p: int) {
     if p == NONE || tkind(ir.PLACES[p].ty) != TK.Array {
         wc('&')
@@ -3490,14 +3490,14 @@ fn arg_of(x: &Inst, k: int) -> int {
     return ir.ARGS[x.args + k]
 }
 
-/** *The type an argument has at a call: its local's, or for an indirect call */
-/** *to a fn value, the fn type's parameter. */
+// The type an argument has at a call: its local's, or for an indirect call
+// to a fn value, the fn type's parameter.
 fn call_arg_type(x: &Inst, k: int) -> int {
     let a = arg_of(x, k)
     let mut at = local_ty(a)
     if x.op == Op.CallVal && at == NO_TYPE {
         let ft = local_ty(x.a)
-        if tkind(ft) == TK.Proc && k < types.TYPES[ft].params.len {
+        if tkind(ft) == TK.Proc && k < types.TYPES[ft].params.length {
             at = types.TYPES[ft].params[k]
         }
     }
@@ -3512,7 +3512,7 @@ fn store(x: &Inst) {
         cf = if is_shift { shift_fn(x.ty, if op == Tok.ShrEq { Tok.Shr } else { Tok.Shl }) } else { arith_fn(x.ty, op) }
     }
     let arith = op == Tok.PlusEq || op == Tok.MinusEq || op == Tok.StarEq || op == Tok.SlashEq || op == Tok.PercentEq
-    if cf.len > 0 && (arith || is_shift) {
+    if cf.length > 0 && (arith || is_shift) {
         place(x.place)
         w(" = {{cf}}(")
         place(x.place)
@@ -3538,7 +3538,7 @@ fn store(x: &Inst) {
     }
     let aop = c_assignop(op)
     let k = tkind(x.ty)
-    if aop.len > 0 {
+    if aop.length > 0 {
         place(x.place)
         w(" {{aop}} {{lv(x.a)}};\n")
     } else if x.ty != NO_TYPE && needs_drop(x.ty) && k != TK.Array {
@@ -3593,7 +3593,7 @@ fn move_inst(x: &Inst) {
     }
 }
 
-/** *The signal / future / channel / vec builtins; false when `x` is none. */
+// The signal / future / channel / vec builtins; false when `x` is none.
 fn builtin_call(x: &Inst) -> bool {
     if x.op != Op.Call || x.text == NONE {
         return false
@@ -3743,7 +3743,7 @@ fn builtin_call(x: &Inst) -> bool {
     if name == "loam_sig_store" && x.nargs >= 2 {
         let mut vt = x.ty
         let a1 = arg_of(x, 1)
-        if tkind(vt) == TK.Void && a1 >= 0 && a1 < LV.len {
+        if tkind(vt) == TK.Void && a1 >= 0 && a1 < LV.length {
             vt = local_ty(a1)
         }
         let s = lv(arg_of(x, 0))
@@ -3862,7 +3862,7 @@ fn builtin_call(x: &Inst) -> bool {
     if name == "loam_fut_store" && x.nargs >= 2 {
         let mut vt = x.ty
         let a1 = arg_of(x, 1)
-        if tkind(vt) == TK.Void && a1 >= 0 && a1 < LV.len {
+        if tkind(vt) == TK.Void && a1 >= 0 && a1 < LV.length {
             vt = local_ty(a1)
         }
         let s = lv(arg_of(x, 0))
@@ -4018,7 +4018,7 @@ fn call_inst(x: &Inst) {
         w_ctype(ret)
         w("(*)(void *")
         if is_proc {
-            for k in 0..types.TYPES[ft].params.len {
+            for k in 0..types.TYPES[ft].params.length {
                 w(", ")
                 w_ctype(types.TYPES[ft].params[k])
             }
@@ -4037,7 +4037,7 @@ fn struct_lit(x: &Inst) {
     let is_struct = tkind(t) == TK.Struct
     let cn = if is_struct { types.type_c_name(t) } else if t != NO_TYPE && types.TYPES[t].has_name { "{{types.TYPES[t].name}}" } else { "struct" }
     let d = lv(x.dst)
-    let nnames = if t != NO_TYPE { types.TYPES[t].field_names.len } else { 0 }
+    let nnames = if t != NO_TYPE { types.TYPES[t].field_names.length } else { 0 }
     if x.dflt != NONE {
         // Start from the struct's default template and store only the fields
         // it does not supply.
@@ -4154,9 +4154,9 @@ fn clos_inst(x: &Inst) {
         let mut ct = NO_TYPE
         if cf != NONE {
             let caps = &ir.FNS[cf].caps
-            if k < caps.len {
+            if k < caps.length {
                 fnm = cid(caps[k])
-                if k < ir.FNS[cf].cap_types.len {
+                if k < ir.FNS[cf].cap_types.length {
                     ct = ir.FNS[cf].cap_types[k]
                 }
             }
@@ -4267,7 +4267,7 @@ fn inst(i: int) {
                 let neg = if x.binop == Tok.BangEq { "!" } else { "" }
                 rt_note_name("loam_fmt_eq")
                 w("{{lv(x.dst)}} = {{neg}}loam_fmt_eq(&{{lv(x.a)}}, &{{lv(x.b)}});\n")
-            } else if cf.len > 0 {
+            } else if cf.length > 0 {
                 w("{{lv(x.dst)}} = {{cf}}({{lv(x.a)}}, {{lv(x.b)}}, ")
                 ir_loc(x.file, x.line)
                 w(");\n")
@@ -4470,20 +4470,20 @@ fn term(b: int, is_main: bool) {
     }
 }
 
-/** *The first IR fn with each C name. */
+// The first IR fn with each C name.
 let mut IR_FN_BY_NAME: Map<int> = map.new(-1)
 let mut IR_FN_INDEXED: bool = false
 
 fn find_ir_fn(cname: &string) -> int {
     if !IR_FN_INDEXED {
         IR_FN_INDEXED = true
-        for f in 0..ir.FNS.len {
+        for f in 0..ir.FNS.length {
             if ir.FNS[f].has_cname && !map.has(IR_FN_BY_NAME, ir.FNS[f].cname) {
                 map.put(&mut IR_FN_BY_NAME, ir.FNS[f].cname, f)
             }
         }
     }
-    if cname.len == 0 {
+    if cname.length == 0 {
         return NONE
     }
     return map.get(IR_FN_BY_NAME, cname)
@@ -4493,16 +4493,16 @@ fn is_init_fn(f: int) -> bool {
     return ir.FNS[f].has_name && ir.FNS[f].name == "__init"
 }
 
-/** *`loam test`'s `main`: name each test through `test.begin`, call it, and */
-/** *leave the report to `test.ok` / `test.summary`. Naming the test before the */
-/** *call means a trap (which aborts without unwinding) still says which test */
-/** *was running. The program's own `main` would run the module inits, so the */
-/** *runner calls them too. */
+// `loam test`'s `main`: name each test through `test.begin`, call it, and
+// leave the report to `test.ok` / `test.summary`. Naming the test before the
+// call means a trap (which aborts without unwinding) still says which test
+// was running. The program's own `main` would run the module inits, so the
+// runner calls them too.
 fn test_runner() {
     w("\nint main(void) {\n")
     stack_guard_call()
     init_calls()
-    let nmods = typecheck.MODS.len
+    let nmods = typecheck.MODS.length
     for m in 0..nmods {
         let root = typecheck.MODS[m].root
         if root == NONE {
@@ -4510,13 +4510,13 @@ fn test_runner() {
         }
         let module_name = &typecheck.MODS[m].name
         let decls = &ast.NODES[root].kids
-        for i in 0..decls.len {
+        for i in 0..decls.length {
             let d = decls[i]
             if !is_fn(d) || (ast.NODES[d].op & dce.FN_TEST) == 0 || !dce.keep(d) {
                 continue
             }
             let fn_name = &ast.INFO[d].name
-            let label = if m == 0 || module_name.len == 0 { "{{fn_name}}" } else { "{{module_name}}.{{fn_name}}" }
+            let label = if m == 0 || module_name.length == 0 { "{{fn_name}}" } else { "{{module_name}}.{{fn_name}}" }
             w("    loam_test_begin(")
             str_lit(label)
             w(");\n")
@@ -4527,13 +4527,13 @@ fn test_runner() {
     w("    return loam_test_summary();\n}\n")
 }
 
-/** *`case<N>`, as a batch program imports fixture N; -1 for any other alias. */
+// `case<N>`, as a batch program imports fixture N; -1 for any other alias.
 fn batch_case_of(alias: &string) -> int {
-    if alias.len <= 4 || !starts_with(alias, "case") {
+    if alias.length <= 4 || !starts_with(alias, "case") {
         return NONE
     }
     let mut n = 0
-    for i in 4..alias.len {
+    for i in 4..alias.length {
         let c = int(alias[i])
         if c < '0' || c > '9' {
             return NONE
@@ -4543,14 +4543,14 @@ fn batch_case_of(alias: &string) -> int {
     return n
 }
 
-/** *The module an import resolved to, by path; -1 when none. */
+// The module an import resolved to, by path; -1 when none.
 fn batch_import_mod(im: int) -> int {
     let x = ast.ex(im)
     if !ast.EXTRA[x].has_sname {
         return NONE
     }
     let path = &ast.EXTRA[x].sname
-    for k in 0..typecheck.MODS.len {
+    for k in 0..typecheck.MODS.length {
         if typecheck.MODS[k].path == path {
             return k
         }
@@ -4558,7 +4558,7 @@ fn batch_import_mod(im: int) -> int {
     return NONE
 }
 
-/** *The import nodes of module `m` (none when it did not parse). */
+// The import nodes of module `m` (none when it did not parse).
 fn import_nodes(m: int) -> []int {
     let mut out = []int {}
     let root = typecheck.MODS[m].root
@@ -4566,7 +4566,7 @@ fn import_nodes(m: int) -> []int {
         return out
     }
     let kids = &ast.NODES[root].kids
-    for k in 0..kids.len {
+    for k in 0..kids.length {
         if ast.NODES[kids[k]].kind == Kind.Import {
             push(out, kids[k])
         }
@@ -4574,32 +4574,32 @@ fn import_nodes(m: int) -> []int {
     return out
 }
 
-/** *Mark `m` and everything it imports. The batch program's own imports of */
-/** *its cases are left out of `edges`: those are what the table tells apart. */
+// Mark `m` and everything it imports. The batch program's own imports of
+// its cases are left out of `edges`: those are what the table tells apart.
 fn batch_mark(edges: &[][]int, m: int, seen: &mut []bool) {
-    if m < 0 || m >= seen.len || seen[m] {
+    if m < 0 || m >= seen.length || seen[m] {
         return
     }
     seen[m] = true
     let next = &edges[m]
-    for i in 0..next.len {
+    for i in 0..next.length {
         batch_mark(edges, next[i], seen)
     }
 }
 
-/** *A batch program holds many fixtures but runs one per process, chosen by */
-/** *`LOAM_CASE`. That case must start up as it would alone, so only the */
-/** *modules it can reach run their initializers: another fixture's globals */
-/** *would otherwise take arena slots and signal ids this one's output depends */
-/** *on. Emits the table and returns the number of cases. */
+// A batch program holds many fixtures but runs one per process, chosen by
+// `LOAM_CASE`. That case must start up as it would alone, so only the
+// modules it can reach run their initializers: another fixture's globals
+// would otherwise take arena slots and signal ids this one's output depends
+// on. Emits the table and returns the number of cases.
 fn batch_table() -> int {
-    let nmods = typecheck.MODS.len
+    let nmods = typecheck.MODS.length
     if nmods == 0 {
         return 0
     }
     let entry_imports = import_nodes(0)
     let mut cases = 0
-    for i in 0..entry_imports.len {
+    for i in 0..entry_imports.length {
         let c = batch_case_of(ast.INFO[entry_imports[i]].name)
         if c >= cases {
             cases = c + 1
@@ -4612,7 +4612,7 @@ fn batch_table() -> int {
     for m in 0..nmods {
         let ims = import_nodes(m)
         let mut row = []int {}
-        for i in 0..ims.len {
+        for i in 0..ims.length {
             if m == 0 && batch_case_of(ast.INFO[ims[i]].name) >= 0 {
                 continue
             }
@@ -4637,7 +4637,7 @@ fn batch_table() -> int {
             push(seen, false)
         }
         batch_mark(&edges, 0, &mut seen)
-        for i in 0..entry_imports.len {
+        for i in 0..entry_imports.length {
             if batch_case_of(ast.INFO[entry_imports[i]].name) == c {
                 batch_mark(&edges, batch_import_mod(entry_imports[i]), &mut seen)
             }
@@ -4660,12 +4660,12 @@ fn batch_table() -> int {
     return cases
 }
 
-/** *Every module's `__init`, each after the inits of everything it imports. */
+// Every module's `__init`, each after the inits of everything it imports.
 fn init_calls() {
     let cases = if BATCH { batch_table() } else { 0 }
-    let nmods = typecheck.MODS.len
+    let nmods = typecheck.MODS.length
     for r in 0..nmods {
-        for f in 0..ir.FNS.len {
+        for f in 0..ir.FNS.length {
             if !is_init_fn(f) || !ir.FNS[f].has_cname {
                 continue
             }
@@ -4682,7 +4682,7 @@ fn init_calls() {
     }
 }
 
-/** *First in `main`: from here a stack overflow is a panic message. */
+// First in `main`: from here a stack overflow is a panic message.
 fn stack_guard_call() {
     rt_note_name("loam_stack_guard")
     w("#ifndef __wasm32__\n")
@@ -4707,7 +4707,7 @@ fn fn_body(f: int, is_main: bool) {
         stack_guard_call()
         w("#endif\n")
     }
-    if fx.clos_id != 0 && fx.caps.len == 0 {
+    if fx.clos_id != 0 && fx.caps.length == 0 {
         w("    (void)_env;\n")
     }
     if fx.is_main {
@@ -4742,13 +4742,13 @@ fn fn_body(f: int, is_main: bool) {
     LV = []string {}
 }
 
-/** *The IR fn lowered from declaration `d`: by its C name, unless `d` is */
-/** *an `#[os]` variant, which shares that name with the others. */
+// The IR fn lowered from declaration `d`: by its C name, unless `d` is
+// an `#[os]` variant, which shares that name with the others.
 fn ir_fn_of(d: int) -> int {
     if typecheck.os_mask(d) == 0 {
         return find_ir_fn(fn_cname(d))
     }
-    for f in 0..ir.FNS.len {
+    for f in 0..ir.FNS.length {
         if ir.FNS[f].decl == d {
             return f
         }
@@ -4756,9 +4756,9 @@ fn ir_fn_of(d: int) -> int {
     return NONE
 }
 
-/** *The C condition an `#[os]` / `#[arch]` mask stands for (`ast.OS_*` and */
-/** *`ast.ARCH_*` bits). A mask naming macOS and iOS, or Linux and Android, */
-/** *tests the plain `__APPLE__` / `__linux__` macro. */
+// The C condition an `#[os]` / `#[arch]` mask stands for (`ast.OS_*` and
+// `ast.ARCH_*` bits). A mask naming macOS and iOS, or Linux and Android,
+// tests the plain `__APPLE__` / `__linux__` macro.
 fn os_condition(mask: int) -> string {
     let os = mask & ast.OS_ALL
     let arch = mask & ast.ARCH_ALL
@@ -4822,13 +4822,13 @@ fn arch_terms(arch: int) -> string {
 
 fn or_join(terms: []string) -> string {
     let mut out = ""
-    for i in 0..terms.len {
+    for i in 0..terms.length {
         out = if i == 0 { "{{terms[i]}}" } else { "{{out}} || {{terms[i]}}" }
     }
     return out
 }
 
-/** *Open `d`'s `#[os]` condition, if it has one; `os_end` closes it. */
+// Open `d`'s `#[os]` condition, if it has one; `os_end` closes it.
 fn os_begin(d: int) {
     let mask = typecheck.os_mask(d)
     if mask != 0 {
@@ -4861,12 +4861,12 @@ fn emit_fn(d: int, is_main: bool, linkage: &string) {
 
 // --- closures ------------------------------------------------------------------------------
 
-/** *Closures of the kept fn bodies and module-level inits. */
+// Closures of the kept fn bodies and module-level inits.
 let mut CLOS_NODES: []int = []int {}
 let mut CLOS_IDS: Map<int> = map.new(0)
 
 fn collect_list(nodes: &[]int) {
-    for i in 0..nodes.len {
+    for i in 0..nodes.length {
         collect_clos(nodes[i])
     }
 }
@@ -4886,7 +4886,7 @@ fn collect_clos(n: int) {
             collect_list(&x.kids)
             break
         case Kind.Fn:
-            if ast.EXTRA[ast.ex(n)].strs.len == 0 {
+            if ast.EXTRA[ast.ex(n)].strs.length == 0 {
                 collect_clos(x.b)
             }
             break
@@ -4920,9 +4920,9 @@ fn collect_clos(n: int) {
     }
 }
 
-/** *An env holds a capture that must be released when the closure is dropped. */
+// An env holds a capture that must be released when the closure is dropped.
 fn env_owns(cap_types: &[]int) -> bool {
-    for k in 0..cap_types.len {
+    for k in 0..cap_types.length {
         if needs_drop(cap_types[k]) {
             return true
         }
@@ -4930,19 +4930,19 @@ fn env_owns(cap_types: &[]int) -> bool {
     return false
 }
 
-/** *The C name of the drop glue for env struct `tag` (`loam_env_<id>..`). */
+// The C name of the drop glue for env struct `tag` (`loam_env_<id>..`).
 fn env_drop_name(tag: &string) -> string {
     let pre = "loam_env_"
     let mut b = []u8 {}
     buf.push_str(&mut b, "loam_envdrop_")
-    for i in pre.len..tag.len {
+    for i in pre.length..tag.length {
         push(b, u8(tag[i]))
     }
     return buf.to_string(&b)
 }
 
-/** *Drop glue for an env that owns captures: release each, then free it. */
-/** *An env of plain captures is released with `free` itself. */
+// Drop glue for an env that owns captures: release each, then free it.
+// An env of plain captures is released with `free` itself.
 fn env_drop_def(tag: &string, caps: &[]string, cap_types: &[]int, proto: bool) {
     if !env_owns(cap_types) {
         return
@@ -4954,8 +4954,8 @@ fn env_drop_def(tag: &string, caps: &[]string, cap_types: &[]int, proto: bool) {
     }
     w(" {\n")
     w("    struct {{tag}} *_ce = (struct {{tag}} *)_e;\n")
-    for k in 0..caps.len {
-        if k < cap_types.len && needs_drop(cap_types[k]) {
+    for k in 0..caps.length {
+        if k < cap_types.length && needs_drop(cap_types[k]) {
             drop_place("_ce->{{cid(caps[k])}}", cap_types[k], 1)
         }
     }
@@ -4967,7 +4967,7 @@ fn clos_sig(n: int, proto: bool) {
     let ft = ast.NODES[n].ty
     w_ctype(ret_type(ft))
     w(" loam_clos_{{ast.EXTRA[ast.ex(n)].clos_id}}(void *_env")
-    let np = ast.NODES[n].kids.len
+    let np = ast.NODES[n].kids.length
     for i in 0..np {
         w(", ")
         var_decl(param_type(ft, i), cid(param_name(n, i)))
@@ -4981,14 +4981,14 @@ fn clos_sig(n: int, proto: bool) {
 fn clos_env(n: int) {
     let x = ast.ex(n)
     let caps = &ast.EXTRA[x].caps
-    if caps.len == 0 {
+    if caps.length == 0 {
         return
     }
     w("struct loam_env_{{ast.EXTRA[x].clos_id}} {\n")
     let cts = &ast.EXTRA[x].cap_types
-    for i in 0..caps.len {
+    for i in 0..caps.length {
         w("    ")
-        var_decl(if i < cts.len { cts[i] } else { NO_TYPE }, cid(caps[i]))
+        var_decl(if i < cts.length { cts[i] } else { NO_TYPE }, cid(caps[i]))
         w(";\n")
     }
     w("};\n")
@@ -4999,7 +4999,7 @@ fn closure_fn(n: int) {
     let cn = "loam_clos_{{ast.EXTRA[ast.ex(n)].clos_id}}"
     let f = find_ir_fn(cn)
     shard_mark(cn)
-    if ast.EXTRA[ast.ex(n)].caps.len > 0 {
+    if ast.EXTRA[ast.ex(n)].caps.length > 0 {
         env_drop_def("loam_env_{{ast.EXTRA[ast.ex(n)].clos_id}}", &ast.EXTRA[ast.ex(n)].caps, &ast.EXTRA[ast.ex(n)].cap_types, false)
     }
     clos_sig(n, false)
@@ -5009,7 +5009,7 @@ fn closure_fn(n: int) {
     fn_body(f, false)
 }
 
-/** *A closure lowered from a generic instance: `loam_clos_<id>_<mono>`. */
+// A closure lowered from a generic instance: `loam_clos_<id>_<mono>`.
 fn is_mono_clos(f: int) -> bool {
     if !ir.FNS[f].has_cname {
         return false
@@ -5019,15 +5019,15 @@ fn is_mono_clos(f: int) -> bool {
         return false
     }
     let mut p = 10
-    while p < cn.len && cn[p] >= '0' && cn[p] <= '9' {
+    while p < cn.length && cn[p] >= '0' && cn[p] <= '9' {
         p = p + 1
     }
-    return p < cn.len && cn[p] == '_'
+    return p < cn.length && cn[p] == '_'
 }
 
 fn mono_clos_env(f: int, seen: &mut Map<int>) {
     let fx = &ir.FNS[f]
-    if fx.caps.len == 0 {
+    if fx.caps.length == 0 {
         return
     }
     let tag = env_tag(fx.clos_id, fx.cname)
@@ -5040,9 +5040,9 @@ fn mono_clos_env(f: int, seen: &mut Map<int>) {
         map.put(seen, key, 1)
     }
     w("struct {{tag}} {\n")
-    for k in 0..fx.caps.len {
+    for k in 0..fx.caps.length {
         w("    ")
-        var_decl(if k < fx.cap_types.len { fx.cap_types[k] } else { types.ty_int() }, cid(fx.caps[k]))
+        var_decl(if k < fx.cap_types.length { fx.cap_types[k] } else { types.ty_int() }, cid(fx.caps[k]))
         w(";\n")
     }
     w("};\n")
@@ -5071,10 +5071,10 @@ fn mono_clos_sig(f: int, proto: bool) {
 
 // --- constants and literal templates ------------------------------------------------------
 
-/** *A constant default (`ir.static_const`) as a C static initializer. */
+// A constant default (`ir.static_const`) as a C static initializer.
 fn const_init(e: int) {
     let fnv = ir.const_fn_val(e)
-    if fnv.len > 0 {
+    if fnv.length > 0 {
         w("{(void *){{fnv}}__as_fn, NULL, 0}")
         return
     }
@@ -5100,12 +5100,12 @@ fn const_init(e: int) {
             break
         case Kind.StructLit:
             let kids = &ast.NODES[e].kids
-            if kids.len == 0 {
+            if kids.length == 0 {
                 w("{0}")
                 break
             }
             w("{ ")
-            for k in 0..kids.len {
+            for k in 0..kids.length {
                 if k > 0 {
                     w(", ")
                 }
@@ -5117,7 +5117,7 @@ fn const_init(e: int) {
         case Kind.ArrayLit:
             let elems = &ast.NODES[e].kids
             w("{ ")
-            for k in 0..elems.len {
+            for k in 0..elems.length {
                 if k > 0 {
                     w(", ")
                 }
@@ -5135,8 +5135,8 @@ fn const_init(e: int) {
 // default template: the union of the constant defaults of the sites emitted.
 let mut LT_NAMES: []string = []string {}
 let mut LT_TYPES: []int = []int {}
-/** *Per template, each field's default node (`NONE` none), or empty when no */
-/** *emitted site used it. */
+// Per template, each field's default node (`NONE` none), or empty when no
+// emitted site used it.
 let mut LT_DEFAULTS: [][]int = [][]int {}
 let mut LT_INDEX: Map<int> = map.new(-1)
 
@@ -5148,14 +5148,14 @@ fn lit_tmpl_add(t: int, cn: &string) -> int {
     push(LT_NAMES, "{{cn}}")
     push(LT_TYPES, t)
     push(LT_DEFAULTS, []int {})
-    map.put(&mut LT_INDEX, cn, LT_NAMES.len - 1)
-    return LT_NAMES.len - 1
+    map.put(&mut LT_INDEX, cn, LT_NAMES.length - 1)
+    return LT_NAMES.length - 1
 }
 
 fn lit_template_use(x: &Inst, cn: &string) {
     let j = lit_tmpl_add(x.ty, cn)
-    let nf = types.TYPES[x.ty].field_types.len
-    if LT_DEFAULTS[j].len == 0 {
+    let nf = types.TYPES[x.ty].field_types.length
+    if LT_DEFAULTS[j].length == 0 {
         for k in 0..nf {
             push(LT_DEFAULTS[j], NONE)
         }
@@ -5171,7 +5171,7 @@ fn lit_template_use(x: &Inst, cn: &string) {
 }
 
 fn lit_template_decls() {
-    for f in 0..ir.FNS.len {
+    for f in 0..ir.FNS.length {
         if !ir.FNS[f].lowered {
             continue
         }
@@ -5193,18 +5193,18 @@ fn lit_template_decls() {
             }
         }
     }
-    if LT_NAMES.len > 0 {
+    if LT_NAMES.length > 0 {
         wc('\n')
     }
 }
 
 fn lit_template_defs() {
-    for j in 0..LT_NAMES.len {
+    for j in 0..LT_NAMES.length {
         let d = &LT_DEFAULTS[j]
         let cn = &LT_NAMES[j]
         // A template no emitted site used keeps its tentative zero (a shard
         // build has no tentative definition, so it defines the zero).
-        if d.len == 0 {
+        if d.length == 0 {
             if SHARD {
                 w("const {{cn}} loam_dflt_{{cn}} = {};\n")
             }
@@ -5213,8 +5213,8 @@ fn lit_template_defs() {
         w("{{unit_static()}}const {{cn}} loam_dflt_{{cn}} = { ")
         let names = &types.TYPES[LT_TYPES[j]].field_names
         let mut first = true
-        for k in 0..names.len {
-            if k >= d.len || d[k] == NONE {
+        for k in 0..names.length {
+            if k >= d.length || d[k] == NONE {
                 continue
             }
             if !first {
@@ -5230,13 +5230,13 @@ fn lit_template_defs() {
 
 // --- ownership helpers ---------------------------------------------------------------------
 
-/** *Prototypes, then bodies, of the ownership helpers of every emitted struct */
-/** *with two or more owning leaves. */
+// Prototypes, then bodies, of the ownership helpers of every emitted struct
+// with two or more owning leaves.
 fn own_helpers() {
     OWN_HELPERS = map.new(0)
     OWN_HELPER_COUNT = 0
     let mut want = []bool {}
-    for i in 0..SE_TYPES.len {
+    for i in 0..SE_TYPES.length {
         let ok = SE_STATE[i] == 2 && own_leaves(SE_TYPES[i]) >= 2 && own_helper_add(SE_NAMES[i])
         push(want, ok)
         if !ok {
@@ -5246,7 +5246,7 @@ fn own_helpers() {
         w("static void loam_rel__{{cn}}({{cn}} *p);\n")
         w("static void loam_steal__{{cn}}({{cn}} *p);\n")
     }
-    for i in 0..SE_TYPES.len {
+    for i in 0..SE_TYPES.length {
         if !want[i] {
             continue
         }
@@ -5255,7 +5255,7 @@ fn own_helpers() {
         for k in 0..2 {
             let what = if k == 0 { "rel" } else { "steal" }
             w("__attribute__((unused)) static void loam_{{what}}__{{cn}}({{cn}} *p) {\n")
-            for f in 0..types.TYPES[t].field_types.len {
+            for f in 0..types.TYPES[t].field_types.length {
                 if !needs_drop(types.TYPES[t].field_types[f]) {
                     continue
                 }
@@ -5269,15 +5269,15 @@ fn own_helpers() {
             w("}\n")
         }
     }
-    if SE_TYPES.len > 0 {
+    if SE_TYPES.length > 0 {
         wc('\n')
     }
 }
 
 // --- `#[c]` bindings and fn-value trampolines --------------------------------------------
 
-/** *`&[]T` / `&mut []T`: the Loam parameter is a pointer to the `loam_vec`, */
-/** *and C receives that vec's element pointer. */
+// `&[]T` / `&mut []T`: the Loam parameter is a pointer to the `loam_vec`,
+// and C receives that vec's element pointer.
 fn c_borrowed_buf(t: int) -> bool {
     if tkind(t) != TK.Ptr {
         return false
@@ -5285,12 +5285,12 @@ fn c_borrowed_buf(t: int) -> bool {
     return tkind(types.TYPES[t].elem) == TK.Vec
 }
 
-/** *A `string` or a `&string`: C receives its bytes. */
+// A `string` or a `&string`: C receives its bytes.
 fn c_takes_string(t: int) -> bool {
     return tkind(t) == TK.String || (tkind(t) == TK.Ptr && tkind(types.TYPES[t].elem) == TK.String)
 }
 
-/** *The C value of string parameter `name` in a `#[c]` wrapper. */
+// The C value of string parameter `name` in a `#[c]` wrapper.
 fn c_string_value(name: string, t: int) -> string {
     return if tkind(t) == TK.Ptr { "(*{{name}})" } else { name }
 }
@@ -5314,23 +5314,23 @@ fn c_sym_of(d: int) -> string {
     return ""
 }
 
-/** *True for a `#[c]` binding built only for wasm (`#[os("wasm")]`): the */
-/** *symbol is a web-host import, not a C library function. A `string` it */
-/** *takes goes as two arguments, its bytes and its count, without a copy. */
+// True for a `#[c]` binding built only for wasm (`#[os("wasm")]`): the
+// symbol is a web-host import, not a C library function. A `string` it
+// takes goes as two arguments, its bytes and its count, without a copy.
 fn is_host_import(d: int) -> bool {
     return (typecheck.os_mask(d) & ast.OS_ALL) == ast.OS_WASM
 }
 
 fn c_bindings() {
     let mut any = false
-    for m in 0..typecheck.MODS.len {
+    for m in 0..typecheck.MODS.length {
         let root = typecheck.MODS[m].root
         if root == NONE {
             continue
         }
-        for i in 0..ast.NODES[root].kids.len {
+        for i in 0..ast.NODES[root].kids.length {
             let d = ast.NODES[root].kids[i]
-            if ast.NODES[d].kind != Kind.Fn || c_sym_of(d).len == 0 || !dce.keep(d) {
+            if ast.NODES[d].kind != Kind.Fn || c_sym_of(d).length == 0 || !dce.keep(d) {
                 continue
             }
             rt_note_name(c_sym_of(d))
@@ -5369,7 +5369,7 @@ fn c_bindings() {
             let ft = ast.NODES[d].ty
             let ret = ret_type(ft)
             let rk = tkind(ret)
-            let np = ast.NODES[d].kids.len
+            let np = ast.NODES[d].kids.length
             // The declared name is this Loam fn's, so two bindings of one C
             // symbol (fcntl, memcpy, send, poll) each keep their own
             // prototype and share the asm label.
@@ -5477,9 +5477,9 @@ fn c_bindings() {
     }
 }
 
-/** *Adapter so a named fn can be stored in a `loam_fn` (env unused). An */
-/** *`#[os]` variant's adapter is inside the variant's own `#if` (the caller */
-/** *places the shard mark before it, so no cut splits the conditional). */
+// Adapter so a named fn can be stored in a `loam_fn` (env unused). An
+// `#[os]` variant's adapter is inside the variant's own `#if` (the caller
+// places the shard mark before it, so no cut splits the conditional).
 fn as_fn_tramp(d: int, proto: bool) {
     let ft = ast.NODES[d].ty
     let ret = ret_type(ft)
@@ -5490,7 +5490,7 @@ fn as_fn_tramp(d: int, proto: bool) {
     }
     w_ctype(ret)
     w(" {{cn}}__as_fn(void *_env")
-    let np = ast.NODES[d].kids.len
+    let np = ast.NODES[d].kids.length
     for i in 0..np {
         w(", ")
         var_decl(param_type(ft, i), cid(param_name(d, i)))
@@ -5513,13 +5513,13 @@ fn as_fn_tramp(d: int, proto: bool) {
     w(");\n}\n\n")
 }
 
-/** *An instance with type parameters is being emitted. */
+// An instance with type parameters is being emitted.
 fn subst_active() -> bool {
     if SUBST_MONO < 0 {
         return false
     }
     let f = typecheck.MONOS[SUBST_MONO].fn_
-    return f != NONE && ast.EXTRA[ast.ex(f)].strs.len > 0
+    return f != NONE && ast.EXTRA[ast.ex(f)].strs.length > 0
 }
 
 fn set_mono_subst(i: int) {
@@ -5539,7 +5539,7 @@ fn is_fn(d: int) -> bool {
 }
 
 fn is_generic(d: int) -> bool {
-    return ast.EXTRA[ast.ex(d)].strs.len > 0
+    return ast.EXTRA[ast.ex(d)].strs.length > 0
 }
 
 fn is_intrinsic(d: int) -> bool {
@@ -5560,9 +5560,9 @@ fn copy_runtime() {
     wc('\n')
 }
 
-/** *Write the whole C translation unit to stdout, or to `SINK`. Dead-code */
-/** *elimination (unless `dce.SKIP`) and IR lowering (unless `ir.LOWERED`) */
-/** *run first. */
+// Write the whole C translation unit to stdout, or to `SINK`. Dead-code
+// elimination (unless `dce.SKIP`) and IR lowering (unless `ir.LOWERED`)
+// run first.
 fn emit_c() {
     if !dce.SKIP {
         dce.run()
@@ -5574,7 +5574,7 @@ fn emit_c() {
     }
     collect_elem_hooks()
     HOST_SEAM = false
-    let nmods = typecheck.MODS.len
+    let nmods = typecheck.MODS.length
 
     w("/* Generated by loam */\n")
     copy_runtime()
@@ -5592,7 +5592,7 @@ fn emit_c() {
             continue
         }
         let decls = &ast.NODES[root].kids
-        for i in 0..decls.len {
+        for i in 0..decls.length {
             let d = decls[i]
             if is_fn(d) {
                 if is_generic(d) || !dce.keep(d) {
@@ -5616,7 +5616,7 @@ fn emit_c() {
         }
         let mod_name = &typecheck.MODS[m].name
         let decls = &ast.NODES[root].kids
-        for i in 0..decls.len {
+        for i in 0..decls.length {
             let d = decls[i]
             if ast.NODES[d].kind != Kind.Struct {
                 continue
@@ -5624,7 +5624,7 @@ fn emit_c() {
             struct_decl(d)
         }
     }
-    for i in 0..typecheck.STRUCT_INSTS.len {
+    for i in 0..typecheck.STRUCT_INSTS.length {
         let t = typecheck.STRUCT_INSTS[i]
         if t == NO_TYPE {
             continue
@@ -5640,13 +5640,13 @@ fn emit_c() {
         }
     }
     // Every struct name first, so a field may point at a struct defined later.
-    for i in 0..SE_NAMES.len {
+    for i in 0..SE_NAMES.length {
         w("typedef struct {{SE_NAMES[i]}} {{SE_NAMES[i]}};\n")
     }
-    if SE_NAMES.len > 0 {
+    if SE_NAMES.length > 0 {
         wc('\n')
     }
-    for i in 0..SE_NAMES.len {
+    for i in 0..SE_NAMES.length {
         se_emit(i)
     }
 
@@ -5661,7 +5661,7 @@ fn emit_c() {
     wc('\n')
     own_helpers()
 
-    for i in 0..typecheck.GVARS.len {
+    for i in 0..typecheck.GVARS.length {
         let gv = typecheck.GVARS[i].var
         if gv == NONE {
             continue
@@ -5694,10 +5694,10 @@ fn emit_c() {
             w("#endif\n")
         }
     }
-    if typecheck.GVARS.len > 0 {
+    if typecheck.GVARS.length > 0 {
         wc('\n')
     }
-    for f in 0..ir.FNS.len {
+    for f in 0..ir.FNS.length {
         if is_init_fn(f) && ir.FNS[f].has_cname {
             w("void {{ir.FNS[f].cname}}(void);\n")
         }
@@ -5713,7 +5713,7 @@ fn emit_c() {
         // Zeus, or the app) is a C seam and gets an extern prototype.
         let std_mod = typecheck.MODS[m].is_std
         let runtime_seam = std_mod && !typecheck.user_seam_mod(typecheck.MODS[m].path)
-        for i in 0..ast.NODES[root].kids.len {
+        for i in 0..ast.NODES[root].kids.length {
             let d = ast.NODES[root].kids[i]
             if !is_fn(d) || is_generic(d) || !dce.keep(d) {
                 continue
@@ -5722,7 +5722,7 @@ fn emit_c() {
                 if std_mod {
                     rt_note_name(fn_cname(d))
                 }
-                if runtime_seam || c_sym_of(d).len > 0 {
+                if runtime_seam || c_sym_of(d).length > 0 {
                     continue
                 }
                 HOST_SEAM = true
@@ -5742,21 +5742,21 @@ fn emit_c() {
             os_end(d)
         }
     }
-    for i in 0..CLOS_NODES.len {
+    for i in 0..CLOS_NODES.length {
         clos_env(CLOS_NODES[i])
     }
-    for i in 0..CLOS_NODES.len {
+    for i in 0..CLOS_NODES.length {
         clos_sig(CLOS_NODES[i], true)
     }
     let mut seen_envs: Map<int> = map.new(0)
-    for f in 0..ir.FNS.len {
+    for f in 0..ir.FNS.length {
         if !is_mono_clos(f) {
             continue
         }
         mono_clos_env(f, &mut seen_envs)
         mono_clos_sig(f, true)
     }
-    for i in 0..typecheck.MONOS.len {
+    for i in 0..typecheck.MONOS.length {
         let f = typecheck.MONOS[i].fn_
         if f == NONE || !dce.keep(f) {
             continue
@@ -5785,7 +5785,7 @@ fn emit_c() {
                 continue
             }
             let std_mod = typecheck.MODS[m].is_std
-            for i in 0..ast.NODES[root].kids.len {
+            for i in 0..ast.NODES[root].kids.length {
                 let d = ast.NODES[root].kids[i]
                 // A user seam has a prototype above, so it can be a value too.
                 // Each `#[os]` variant gets its adapter under its own `#if`
@@ -5796,7 +5796,7 @@ fn emit_c() {
                 }
                 let primary = typecheck.os_primary(d)
                 if (ast.INFO[primary].marks & ast.M_AS_VALUE) != 0 &&
-                    (!is_intrinsic(d) || c_sym_of(d).len > 0 || !std_mod) && !is_generic(d) && dce.keep(d) {
+                    (!is_intrinsic(d) || c_sym_of(d).length > 0 || !std_mod) && !is_generic(d) && dce.keep(d) {
                     if !proto && typecheck.os_mask(d) != 0 && primary == d {
                         shard_mark("{{fn_cname(d)}}__as_fn")
                     }
@@ -5812,10 +5812,10 @@ fn emit_c() {
         lit_template_decls()
     }
 
-    for i in 0..CLOS_NODES.len {
+    for i in 0..CLOS_NODES.length {
         closure_fn(CLOS_NODES[i])
     }
-    for f in 0..ir.FNS.len {
+    for f in 0..ir.FNS.length {
         if !is_mono_clos(f) || !ir.FNS[f].lowered {
             continue
         }
@@ -5825,7 +5825,7 @@ fn emit_c() {
         fn_body(f, false)
     }
 
-    for i in 0..typecheck.MONOS.len {
+    for i in 0..typecheck.MONOS.length {
         let f = typecheck.MONOS[i].fn_
         if f == NONE || !dce.keep(f) {
             continue
@@ -5835,7 +5835,7 @@ fn emit_c() {
         clear_subst()
     }
 
-    for f in 0..ir.FNS.len {
+    for f in 0..ir.FNS.length {
         if !is_init_fn(f) || !ir.FNS[f].lowered {
             continue
         }
@@ -5848,7 +5848,7 @@ fn emit_c() {
     while m >= 0 {
         let root = typecheck.MODS[m].root
         if root != NONE {
-            for i in 0..ast.NODES[root].kids.len {
+            for i in 0..ast.NODES[root].kids.length {
                 let d = ast.NODES[root].kids[i]
                 if !is_fn(d) || is_intrinsic(d) || is_generic(d) || !dce.keep(d) {
                     continue
@@ -5881,7 +5881,7 @@ fn emit_c() {
     // Container element hooks: release the owning leaves of one
     // element, for the buffer-scoped vec calls above.
     let mut h = 0
-    while h < ELEM_HOOK_TYPES.len {
+    while h < ELEM_HOOK_TYPES.length {
         let ht = ELEM_HOOK_TYPES[h]
         let hcn = ctype(ht)
         let id = h + 1
@@ -5915,7 +5915,7 @@ fn emit_c() {
     wasm_libc_defs()
     buf.push_bytes(&mut OUT, &body)
     flush()
-    if SINK.len > 0 {
+    if SINK.length > 0 {
         if sys.write_bytes(SINK, OUT) != 0 {
             fatal("cannot write '{{SINK}}'")
         }

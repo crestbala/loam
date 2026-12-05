@@ -21,7 +21,7 @@ fn main() {
         zui.Badge("Plain", zeus.Tint.Mute)
         zui.BadgeCount(unread, zeus.Tint.Danger)
         zui.Show(when = keep.get() != 0) {
-            zui.Chip("Iris", zeus.Tint.Ink, on_remove = fn() => keep.set(0))
+            zui.Chip("Iris", zeus.Tint.Ink, on_remove = fn() -> keep.set(0))
         }
         zui.Chip("Bare", zeus.Tint.Ok, dot = false)
     })

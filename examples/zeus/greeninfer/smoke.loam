@@ -28,13 +28,13 @@ fn expect(ok: bool, what: &string) {
     fail(what)
 }
 
-/** *Build a string of `n` copies of `piece` (for chunker tests). */
+// Build a string of `n` copies of `piece` (for chunker tests).
 fn repeat(piece: &string, n: int) -> string {
     let mut b = []int {}
     let mut k = 0
     while k < n {
         let mut i = 0
-        while i < piece.len {
+        while i < piece.length {
             push(b, piece[i])
             i = i + 1
         }
@@ -46,7 +46,7 @@ fn repeat(piece: &string, n: int) -> string {
 fn chunk_token_counts(text: &string, max: int, out: &mut []int) {
     let chunks = watcher.chunk_text(text, max)
     let mut i = 0
-    while i < chunks.len {
+    while i < chunks.length {
         push(out, watcher.count_tokens(chunks[i]))
         i = i + 1
     }
@@ -56,18 +56,18 @@ fn main() {
     // --- chunker: budget, boundaries, punctuation tokens -----------------
     let mut counts = []int {}
     chunk_token_counts(repeat("word ", 1500), 500, &mut counts)
-    expect(counts.len == 3, "1500 words -> 3 chunks")
+    expect(counts.length == 3, "1500 words -> 3 chunks")
     let mut i = 0
-    while i < counts.len {
+    while i < counts.length {
         expect(counts[i] <= 500, "chunk under token budget")
         i = i + 1
     }
     let mut c2 = []int {}
     chunk_token_counts(repeat("a(", 600), 500, &mut c2)
-    expect(c2.len == 3, "word+punct tokens split past budget")
+    expect(c2.length == 3, "word+punct tokens split past budget")
     let mut c3 = []int {}
     chunk_token_counts("one two three", 500, &mut c3)
-    expect(c3.len == 1 && c3[0] == 3, "short text is one chunk")
+    expect(c3.length == 1 && c3[0] == 3, "short text is one chunk")
 
     // --- cosine semantics: normalized vectors have unit norm --------------
     let e0 = engine.embed_text("app crashes on launch with a null pointer")
@@ -85,7 +85,7 @@ fn main() {
     push(docs, "search returns nearest neighbors over vectors")
     push(docs, "memory map engine loads the index file")
     let mut d = 0
-    while d < docs.len {
+    while d < docs.length {
         let v = engine.engine_embed(docs[d])
         expect(engine.engine_insert(d, v), "insert doc {{d}}")
         d = d + 1
@@ -93,7 +93,7 @@ fn main() {
     expect(engine.engine_rows() == 4, "four docs stored")
     let qv = engine.engine_embed("app crashes at launch")
     let hits = engine.engine_search(qv, 4)
-    expect(hits.len == 4, "knn returns 4")
+    expect(hits.length == 4, "knn returns 4")
     expect(hits[0].id == 0, "crash query ranks doc 0 first")
     expect(hits[0].score > 0.5 && hits[0].score <= 1.0001, "cosine in range")
     fmt.println("rank0: doc", hits[0].id, "cosine", hits[0].score)
@@ -115,7 +115,7 @@ fn main() {
     let t0 = engine.engine_now_us()
     let hits2 = engine.engine_search(qv, 6)
     let us = engine.engine_now_us() - t0
-    expect(hits2.len == 6, "knn returns 6 of 512")
+    expect(hits2.length == 6, "knn returns 6 of 512")
     expect(hits2[0].id == 0, "cosine keeps doc 0 on top after bulk fill")
     fmt.println("sweep 512 rows x 384 dims:", us, "us; top id", hits2[0].id)
 
@@ -137,7 +137,7 @@ fn main() {
     expect(engine.engine_rows() == nchunks, "engine rows == chunk metas")
     let q2 = engine.engine_embed("draw circles orbiting the sun")
     let hits3 = engine.engine_search(q2, 3)
-    expect(hits3.len > 0, "scan search returns hits")
+    expect(hits3.length > 0, "scan search returns hits")
     expect(hits3[0].id >= 0 && hits3[0].id < nchunks, "hit id in chunk range")
     fmt.println("scan:", watcher.watch_last_msg())
     fmt.println("top hit:", watcher.watch_label(hits3[0].id))
@@ -148,7 +148,7 @@ fn main() {
     fmt.println("engine + watcher smoke: all ok")
 }
 
-/** *Smoke ext list (built by hand — no shared const arrays in Loam). */
+// Smoke ext list (built by hand — no shared const arrays in Loam).
 fn default_exts_for_smoke() -> []string {
     let mut e = []string {}
     push(e, ".loam")
