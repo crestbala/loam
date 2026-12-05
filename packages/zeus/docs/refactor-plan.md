@@ -551,8 +551,9 @@ Zeus programs, and `hosts/common/zcore_engine.c` maps the 19 host calls the Coco
 host makes onto zcore. The compiler picks the glue by program (`zeus_engine`,
 `zcore_engine`, or none for a headless core-only program), and the DCE roots for
 `zcore` keep its entries alive. Input for a core-only window: press, release, hover
-and wheel are done; keys are out of `zcore` by decision; accessibility answers
-"nothing". Not done: the optional C header for the command list.
+and wheel are done; keys are out of `zcore` by decision. Accessibility: each text
+label is one item (`zcore_a11y` fixture); the web glue still answers "nothing".
+Not done: the optional C header for the command list.
 
 - `zcore` builds on its own: a test program declares a tree and reads render
   commands with no `zeus` import.
@@ -644,9 +645,10 @@ Next, each its own change:
    that corners are now circular, as on macOS and the web, instead of UIKit's
    continuous curve. Intrinsic image sizes are now pixels on macOS, as on iOS
    and the web (an `NSImage` reported points for a PNG tagged above 72 DPI).
-   Not done: `loader.js` stays one file (1,921 lines). The compiler and
-   three example Vite configs each ship it as a single script, so a split
-   needs a build step first.
+   Decided, not pending: `loader.js` stays one file (now 2,688 lines). The
+   compiler and three example Vite configs ship it as a single script, and a
+   split would need a bundler, which the web host does not have. No goal is
+   blocked by its size; revisit when a second host needs one of its parts.
 
 ## What stays exactly the same
 

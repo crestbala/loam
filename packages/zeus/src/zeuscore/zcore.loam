@@ -268,6 +268,50 @@ fn engine_paint() {
     frame()
 }
 
+/** *Accessibility, for a core-only window: each text label is one item, read as */
+/** *generic text (role 0) at its box. The label's text is the item's name. */
+let mut a11y_ids: []int = []int {}
+
+fn a11y_walk(id: int) {
+    if int(nodes.tree[id].kind) == 3 {
+        push(a11y_ids, id)
+    }
+    let nk = nodes.tree[id].kids.len
+    for i in 0..nk {
+        a11y_walk(nodes.tree[id].kids[i])
+    }
+}
+
+/** *Host entry: the number of accessible items in the last frame's tree. */
+fn engine_a11y_count() -> int {
+    while a11y_ids.len > 0 {
+        pop(a11y_ids)
+    }
+    if arena.root_id > 0 {
+        a11y_walk(arena.root_id)
+    }
+    return a11y_ids.len
+}
+
+/** *Host entry: item `idx`: its box, its role (0, generic text), and its name. */
+fn engine_a11y_item(idx: int, x: &mut int, y: &mut int, w: &mut int, h: &mut int, role_id: &mut int) -> string {
+    if idx < 0 || idx >= a11y_ids.len {
+        *x = 0
+        *y = 0
+        *w = 0
+        *h = 0
+        *role_id = 0
+        return ""
+    }
+    let i = a11y_ids[idx]
+    *x = nodes.box[i].x
+    *y = nodes.box[i].y
+    *w = nodes.box[i].w
+    *h = nodes.box[i].h
+    *role_id = 0
+    return "{{nodes.look[i].text}}"
+}
+
 /** *Host entry: a wheel turn over (x, y). */
 fn engine_wheel(x: int, y: int, dy: int) -> int {
     return wheel(x, y, dy)
