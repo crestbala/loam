@@ -196741,7 +196741,7 @@ bb1:;
 bb2:;
 #line 830
     _l14 = loam_zeus_dir();
-    _l15 = ((loam_str){(const char *)"/src/", 5});
+    _l15 = ((loam_str){(const char *)"/src/zeuscore/", 14});
     { int64_t _in = (int64_t)0 + _l14.len + _l15.len; char *_ip = loam_str_bytes(_in); int64_t _io = 0; if (_l14.len > 0) { memcpy(_ip + _io, _l14.ptr, (size_t)_l14.len); _io += _l14.len; } if (_l15.len > 0) { memcpy(_ip + _io, _l15.ptr, (size_t)_l15.len); _io += _l15.len; } _ip[_in] = 0; _l13 = loam_str_owned(_ip, _in); }
     _l16 = _l13;
     _l13.ptr = NULL; _l13.len = 0; _l13.own = 0;
