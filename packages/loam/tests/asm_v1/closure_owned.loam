@@ -1,0 +1,21 @@
+// asm v34: closures that own a captured string, made and dropped in a loop, and
+// called through their fn value. A moved fn value empties its source; a capture
+// moves into its env; a drop clears the value, so a second drop frees nothing.
+// Exit 0 when right.
+import "std:sys"
+
+fn make(i: int) -> fn() -> int {
+    let s = "cap{{i}}"
+    return fn() -> int { return s.len }
+}
+
+fn main() {
+    let mut total = 0
+    for i in 0..200 {
+        let f = make(i)
+        total = total + f()
+    }
+    if total != 1090 {
+        sys.exit(1)
+    }
+}
