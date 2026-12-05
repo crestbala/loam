@@ -2501,13 +2501,13 @@ int32_t loam_floattext_FINE_EXP[27] = { -63, -60, -57, -54, -50, -47, -44, -40, 
 uint64_t loam_floattext_TEN[20] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000, 100000000000, 1000000000000, 10000000000000, 100000000000000, 1000000000000000, 10000000000000000, 100000000000000000, 1000000000000000000, -8446744073709551616 };
 double loam_floattext_EXACT[23] = { 1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000, 100000000000, 1000000000000, 10000000000000, 100000000000000, 1000000000000000, 10000000000000000, 1e+17, 1e+18, 1e+19, 1e+20, 1e+21, 1e+22 };
 #ifdef _WIN32
-__declspec(thread)
+__thread
 #else
 _Thread_local
 #endif
 loam_str loam_sys_last_error = {(const char *)"", 0};
 #ifdef _WIN32
-__declspec(thread)
+__thread
 #else
 _Thread_local
 #endif
@@ -68266,7 +68266,7 @@ bb85:;
     if (_l256) goto bb88; else goto bb89;
 bb86:;
 #line 5678
-    { static const loam_str _t = {(const char *)"\n#ifdef _WIN32\n__declspec(thread) \n#else\n_Thread_local \n#endif\n", 63}; _l249 = &_t; }
+    { static const loam_str _t = {(const char *)"\n#ifdef _WIN32\n__thread \n#else\n_Thread_local \n#endif\n", 53}; _l249 = &_t; }
     loam_codegen_w(_l249);
     goto bb87;
 bb87:;
@@ -68282,7 +68282,7 @@ bb87:;
     goto bb85;
 bb88:;
 #line 5685
-    { static const loam_str _t = {(const char *)"#ifdef _WIN32\n__declspec(thread)\n#else\n_Thread_local\n#endif\n", 60}; _l257 = &_t; }
+    { static const loam_str _t = {(const char *)"#ifdef _WIN32\n__thread\n#else\n_Thread_local\n#endif\n", 50}; _l257 = &_t; }
     loam_codegen_w(_l257);
     goto bb89;
 bb89:;
