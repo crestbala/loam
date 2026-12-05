@@ -11,7 +11,7 @@ in paint order. Everything is written with `Box`, `Text` and `Style(...)`.
 signal writes ──► measure (natural sizes, cached per node; text cached by string, px, width)
               ──► layout   (flex / grid / absolute, top-down, always from the root)
               ──► place    (anchored + floating boxes, window space)
-              ──► paint    (culled, retained draw list; patched per dirty node)
+              ──► paint    (culled; the draw list is rebuilt whenever paint is dirty)
               ──► pointer  (floaters first by z, then the page; clips honoured)
 ```
 
@@ -138,11 +138,10 @@ mechanism with side-based placement codes.
 
 Every clip container (a scroller, an `overflow` box) narrows a cull rect for
 its subtree, and `paint_node` skips any node wholly outside it, with its
-subtree, plus 48dp of slack for shadows and focus rings. A culled node keeps
-an empty span in the retained draw list at the place it would have recorded;
-if it later needs ops, the patch sees a length change from zero and the frame
-re-records in full, which re-decides every cull. Two kinds of node are never
-culled: a node with an animated transform (it paints away from its box) and a
+subtree, plus 48dp of slack for shadows and focus rings. Every dirty frame
+re-records the whole draw list, so a culled node simply emits nothing and a
+node that comes back into view is recorded the same frame. Two kinds of node
+are never culled: a node with an animated transform (it paints away from its box) and a
 floater (it paints in its own pass). `zeus.culled_count()` reports how many
 nodes were skipped.
 
@@ -176,7 +175,7 @@ The layout core has no host dependency beyond a text measurer:
 | `std/zeuscore/arena.loam` | signals, dirty bits, frame clock, pointer model |
 | `std/zeuscore/metrics.loam` | text measurement and its cache |
 | `std/zeuscore/layout.loam` | measure, flex / grid / absolute layout, targeted-frame box diff, floating placement |
-| `std/zeuscore/scene.loam` | the draw list (`Draw` records), culling, retained spans and patching |
+| `std/zeuscore/scene.loam` | the draw list (`Draw` records), culling, floaters, present |
 | `std/zeuscore/input.loam` | hit-testing, hover, wheel / drag routing |
 | `std/zeuscore/style.loam` | `Style`, `Float`, enums |
 | `std/zeuscore/platform.loam` | the seam: text metrics, insets, clipboard, timers |

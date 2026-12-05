@@ -34,26 +34,19 @@ let mut draws: []Draw = []Draw {}
 // --- the text table --------------------------------------------------------
 //
 // The strings of the draw list, which the frame hands the host as they stand.
-// An op owns its slot. A full record gives slots out in order and a slot that
-// already holds the text keeps it, so a steady frame copies nothing; a patched
-// frame takes slots off the free list and gives back those of the ops it
-// replaced. The slots past `texts_used` hold what one `present` lowers (words,
-// decimals).
+// A record gives slots out in order, and a slot that already holds the text
+// keeps it, so a steady frame copies nothing. The slots past `texts_used` hold
+// what one `present` lowers (words, decimals).
 let mut texts: []string = []string { "" }
 let mut texts_used: int = 1
-let mut texts_free: []int = []int {}
 
 /** *A slot for an op's `s`. */
 fn text_slot(s: &string) -> int {
     if s.len == 0 {
         return 0
     }
-    let mut slot = texts_used
-    if texts_free.len > 0 {
-        slot = pop(texts_free)
-    } else {
-        texts_used = texts_used + 1
-    }
+    let slot = texts_used
+    texts_used = texts_used + 1
     if slot >= texts.len {
         push(texts, "{{s}}")
     } else if texts[slot] != s {
@@ -62,142 +55,12 @@ fn text_slot(s: &string) -> int {
     return slot
 }
 
-/** *Ops `from..to` of `ops` leave the list. The slots go back last first, so a */
-/** *run recorded again takes them in the order it had them. */
-fn free_texts(ops: &mut []Draw, from: int, to: int) {
-    let mut i = to
-    while i > from {
-        i = i - 1
-        if ops[i].text != 0 {
-            push(texts_free, ops[i].text)
-            ops[i].text = 0
-        }
-    }
-}
-
-/** *Give back the slots of every retained run this frame's patches replace. */
-fn free_patched_texts() {
-    let mut i = patch_dst.len
-    while i > 0 {
-        i = i - 1
-        free_texts(&mut draws, patch_dst[i], patch_dst[i] + patch_len0[i])
-    }
-}
-
-// --- retained draw-op spans (Phase 10) -------------------------------------
-//
-// A node's ops bracket its children, so everything `paint_node(id)` emits is one
-// contiguous run in `draws`. Recording that run per node is what lets a dirty
-// frame re-record only the subtrees that carry paint dirt and leave the rest of
-// the retained list alone — the dependency-driven traversal. The spans describe
-// the *retained* list, so they are only trusted while `arena.paint_spans_ok`
-// holds (a structural change or a whole-tree mark clears it).
-let mut op_start: []int = []int {}
-let mut op_len: []int = []int {}
-
-/** *Recording state. `rec_mode` 1 means ops land in `patch_ops` instead of */
-/** *`draws`, and a span is rebased onto `rec_base` — the retained offset the run */
-/** *will be written back to. `cur_floater` is the floater root the floaters pass is */
-/** *recording; it is the one node whose run must *not* overwrite its main-region */
-/** *span, because its shell lives in the main region and its body does not. */
-let mut rec_mode: int = 0
-let mut rec_base: int = 0
-let mut rec_from: int = 0
-let mut cur_floater: int = 0
-let mut patch_ops: []Draw = []Draw {}
-let mut patch_dst: []int = []int {}
-let mut patch_src: []int = []int {}
-let mut patch_len: []int = []int {}
-/* The length each patched run had in the retained list. A run that re-records
-   to another length is *spliced*: the ops after it shift, and every span is
-   remapped (`splice_frame`) instead of the frame falling back to a full record. */
-let mut patch_len0: []int = []int {}
-/* Spans set while re-recording a run are in that run's coordinates (rebased
-   onto its old start). `rerec_patch[id]` names the patch that set node `id`'s
-   span this frame (valid when `rerec_stamp[id] == rerec_gen`), so the remap
-   shifts it by the patches before that one only. */
-let mut rerec_stamp: []int = []int {}
-let mut rerec_patch: []int = []int {}
-let mut rerec_gen: int = 0
-/* Where the floaters section starts in `draws`. Everything from here on is the
-   floaters pass. A floater's ops follow its trigger's screen rect rather than
-   only its own subtree, and its set can change from frame to frame, so the
-   section is re-recorded whole on a patched frame while the region before it is
-   reused. It is the tail of the list, so re-recording it never shifts anything. */
-let mut fl_section_start: int = 0
-
-/** *Diagnostics for tests: frames that re-recorded only their dirty subtrees, */
-/** *frames that re-recorded everything, and op runs re-recorded rather than */
-/** *reused. */
-let mut patch_frames: int = 0
+/** *Frames recorded, every one in full: the draw list is rebuilt from the */
+/** *tree whenever paint is dirty. */
 let mut full_frames: int = 0
-let mut patch_runs: int = 0
-/** *Patched frames where a run changed length and was spliced in. */
-let mut splice_frames: int = 0
 
-fn paint_splice_frames() -> int {
-    return splice_frames
-}
-
-fn paint_patch_frames() -> int {
-    return patch_frames
-}
 fn paint_full_frames() -> int {
     return full_frames
-}
-fn paint_patch_runs() -> int {
-    return patch_runs
-}
-
-/** *Index the next op will occupy — in `patch_ops` while re-recording a run. */
-fn rec_here() -> int {
-    if rec_mode != 0 {
-        return patch_ops.len
-    }
-    return draws.len
-}
-
-fn grow_span(id: int) {
-    while op_start.len <= id {
-        push(op_start, 0)
-        push(op_len, 0)
-    }
-}
-
-fn set_span(id: int, from: int, len: int) {
-    if id <= 0 {
-        return
-    }
-    // A floater root emits twice: a shell into the main region, then its whole run
-    // into the floaters section. The shell's span is the one a later frame needs
-    // (`patch_shell`), so the second pass must leave it alone.
-    if id == cur_floater {
-        return
-    }
-    grow_span(id)
-    if rec_mode != 0 {
-        op_start[id] = rec_base + (from - rec_from)
-        while rerec_stamp.len <= id {
-            push(rerec_stamp, 0)
-            push(rerec_patch, 0)
-        }
-        rerec_stamp[id] = rerec_gen
-        // The patch this run will be filed as: the next one pushed.
-        rerec_patch[id] = patch_dst.len
-    } else {
-        op_start[id] = from
-    }
-    op_len[id] = len
-}
-
-/** *Forget every span. Called at the start of a full record, so a node the record */
-/** *never reaches (inside an invisible subtree) cannot answer to a stale run. */
-fn clear_spans() {
-    let n = op_len.len
-    for i in 0..n {
-        op_len[i] = 0
-        op_start[i] = 0
-    }
 }
 
 fn emit(
@@ -218,11 +81,7 @@ fn emit(
         rgb: rgb, radius: radius, alpha: alpha, font: font,
         text: text, value: value,
     }
-    if rec_mode != 0 {
-        push(patch_ops, d)
-    } else {
-        push(draws, d)
-    }
+    push(draws, d)
 }
 
 fn fill(x: int, y: int, w: int, h: int, rgb: int, radius: int) {
@@ -1166,26 +1025,18 @@ fn paint_node(id: int) {
         return
     }
     if arena.want_paint(id) == 0 {
-        // Invisible: it retains no ops, and its run is empty so a later patch
-        // sees a length change if it comes back.
-        set_span(id, 0, 0)
         return
     }
     if node_culled(id) != 0 {
         culled_count = culled_count + 1
-        set_span(id, rec_here(), 0)
         return
     }
-    let from = rec_here()
     let cap_prev = arena.damage_cap
     if (int(nodes.tree[id].dirty) & 1) != 0 {
         arena.damage_cap = arena.damage_cap + 1
     }
     paint_node_shaped(id)
     arena.damage_cap = cap_prev
-    // Everything below was recorded between `from` and here, so the run covers
-    // the node's own ops and every descendant's.
-    set_span(id, from, rec_here() - from)
 }
 
 fn paint_node_shaped(id: int) {
@@ -1629,495 +1480,40 @@ fn paint_floaters(id: int) {
 fn paint_floaters_paint() {
     let n = arena.floater_id.len
     for i in 0..n {
-        let f = arena.floater_id[i]
-        cur_floater = f
-        paint_one_floater(f, arena.floater_screen_x[i], arena.floater_screen_y[i])
-        cur_floater = 0
+        paint_one_floater(arena.floater_id[i], arena.floater_screen_x[i], arena.floater_screen_y[i])
     }
 }
 
-/** *Re-record one dirty node's whole run in place. Returns 0 when the run's length */
-/** *changed — the retained list would have to shift, so the frame falls back to a */
-/** *full record. Nothing is written to `draws` until every patch is known to fit. */
-fn patch_run(id: int) -> int {
-    let from0 = op_start_span(id)
-    let len0 = op_len_len(id)
-    // A span in the floaters section belongs to a node painted as (or inside) a
-    // floater on an earlier frame — that section is re-recorded, so the span
-    // is stale here: record in full.
-    if from0 + len0 > fl_section_start {
-        return 0
-    }
-    rec_from = patch_ops.len
-    rec_base = from0
-    rec_mode = 1
-    paint_node(id)
-    rec_mode = 0
-    return file_patch(from0, len0, patch_ops.len - rec_from)
-}
-
-/** *File the run just re-recorded (`len` ops at `rec_from`) over the retained */
-/** *`len0` ops at `from0`. A changed length is spliced at apply time, except a */
-/** *run that had no ops: with no span to anchor it, the frame records in full. */
-fn file_patch(from0: int, len0: int, len: int) -> int {
-    if len != len0 && len0 == 0 {
-        return 0
-    }
-    push(patch_dst, from0)
-    push(patch_src, rec_from)
-    push(patch_len, len)
-    push(patch_len0, len0)
-    patch_runs = patch_runs + 1
-    return 1
-}
-
-/** *Walk the retained tree and re-record only what carries dirt. A subtree with no */
-/** *paint bit below it keeps every op it has, so its resolution — colors, text, */
-/** *shadow packing, transforms — is not redone. A node with only a *descendant* */
-/** *marked keeps its own ops and recurses, because its ops bracket its children and */
-/** *an in-place patch elsewhere does not disturb them. */
-/** */
-/** *A floater is the exception. Its ops live in two places — a shell in the main */
-/** *region (which a transformed or revealing floater emits, and which moves with */
-/** *any scroller above it) and its body in the floaters section — so instead of */
-/** *trusting bits this re-records the shell unconditionally (it is a handful of ops */
-/** *at most) and leaves the section to `patch_frame`. */
-fn patch_node(id: int) -> int {
-    if id <= 0 {
-        return 1
-    }
-    if nodes.is_floater(id) != 0 {
-        return patch_shell(id)
-    }
-    let bits = nodes.node_paint_bits(id)
-    if bits == 0 {
-        return 1
-    }
-    if arena.want_paint(id) == 0 {
-        // It had ops and must now emit none: splice its run out.
-        let len0 = op_len_len(id)
-        if len0 != 0 {
-            rec_from = patch_ops.len
-            // Filed as re-recorded (to nothing), so its descendants' spans are
-            // dropped by the remap.
-            while rerec_stamp.len <= id {
-                push(rerec_stamp, 0)
-                push(rerec_patch, 0)
-            }
-            rerec_stamp[id] = rerec_gen
-            rerec_patch[id] = patch_dst.len
-            let ok = file_patch(op_start_span(id), len0, 0)
-            op_len[id] = 0
-            return ok
-        }
-        return 1
-    }
-    if (bits & 1) != 0 {
-        return patch_run(id)
-    }
-    // A scroller paints the floaters inside it into its own run, after its
-    // content (`paint_floaters` in `paint_node`). The walk below patches a
-    // floater's shell only (`paint_skip_z`), so that inline copy kept the
-    // look of the last full record: a Select menu froze mid-fade, and a
-    // closed one stayed on screen, translucent, over the controls below.
-    // Re-record the scroller whole when something under it changed.
-    if int(nodes.tree[id].kind) == 11 && has_floater_inside(id) != 0 {
-        return patch_run(id)
-    }
-    // A scroller's children paint shifted by its offset: `paint_node` adds it
-    // on the way down. This walk reaches them without going through
-    // `paint_node`, so it adds the offset itself. Without it, a child
-    // re-recorded on its own (a switch toggled, a hover, a colour change while
-    // the page is scrolled) landed at its unscrolled position, off from
-    // everything around it.
-    let prev_y = arena.paint_sy
-    let prev_x = arena.paint_sx
-    // The cull rect the record painted this subtree under (`node_culled`): a
-    // culled node has no ops to patch, and its subtree none either.
-    let c_on = cull_on
-    let c_x0 = cull_x0
-    let c_y0 = cull_y0
-    let c_x1 = cull_x1
-    let c_y1 = cull_y1
-    if moves_off_box(id) != 0 {
-        cull_on = 0
-    } else if int(nodes.tree[id].kind) == 11 || nodes.lay[id].overflow == 1 {
-        cull_enter(arena.draw_x(id), arena.draw_y(id), nodes.box[id].w, nodes.box[id].h)
-    }
-    if int(nodes.tree[id].kind) == 11 {
-        arena.paint_sy = prev_y + nodes.scrl[id].scroll_y
-        arena.paint_sx = prev_x + nodes.scrl[id].scroll_x
-    }
-    // Read in place: a patch writes the tree, never this node's children.
-    let n = nodes.tree[id].kids.len
-    let mut ok = 1
-    for i in 0..n {
-        let c = nodes.tree[id].kids[i]
-        if op_len_len(c) == 0 && node_culled(c) != 0 {
-            continue
-        }
-        if ok != 0 && patch_node(c) == 0 {
-            ok = 0
-        }
-    }
-    cull_on = c_on
-    cull_x0 = c_x0
-    cull_y0 = c_y0
-    cull_x1 = c_x1
-    cull_y1 = c_y1
-    arena.paint_sy = prev_y
-    arena.paint_sx = prev_x
-    return ok
-}
-
-/** *1 when a floater (a z-indexed node or an overlay) lives under `id`. */
-fn has_floater_inside(id: int) -> int {
-    let kids = &nodes.tree[id].kids
-    for i in 0..kids.len {
-        let c = kids[i]
-        if c > 0 {
-            if nodes.is_floater(c) != 0 {
-                return 1
-            }
-            if has_floater_inside(c) != 0 {
-                return 1
-            }
-        }
-    }
-    return 0
-}
-
-/** *Re-record a floater's main-region shell (no body: `paint_skip_z` is set). */
-fn patch_shell(id: int) -> int {
-    let from0 = op_start_span(id)
-    let len0 = op_len_len(id)
-    rec_from = patch_ops.len
-    rec_base = from0
-    rec_mode = 1
-    paint_node_shaped(id)
-    rec_mode = 0
-    return file_patch(from0, len0, patch_ops.len - rec_from)
-}
-
-fn op_start_span(id: int) -> int {
-    if id <= 0 {
-        return 0
-    }
-    if id >= op_start.len {
-        return 0
-    }
-    return op_start[id]
-}
-
-/** *`op_len[id]`, 0 for a node the spans do not cover. */
-fn op_len_len(id: int) -> int {
-    if id <= 0 {
-        return 0
-    }
-    if id >= op_len.len {
-        return 0
-    }
-    return op_len[id]
-}
-
-/** *Rebuild the frame's op list by patching the retained one. Returns 0 when the */
-/** *frame cannot be patched (a run changed length), leaving `draws` untouched so */
-/** *the caller can do a full record instead. */
-fn patch_frame() -> int {
-    while patch_dst.len > 0 {
-        pop(patch_dst)
-        pop(patch_src)
-        pop(patch_len)
-        pop(patch_len0)
-    }
-    while patch_ops.len > 0 {
-        pop(patch_ops)
-    }
-    rerec_gen = rerec_gen + 1
-    cull_on = 0
-    arena.paint_skip_z = 1
-    let ok = patch_node(arena.root_id)
-    arena.paint_skip_z = 0
-    if ok == 0 {
-        return 0
-    }
-    let n = patch_dst.len
-    let mut moved = 0
-    for i in 0..n {
-        if patch_len[i] != patch_len0[i] {
-            moved = 1
-        }
-    }
-    if moved != 0 {
-        if splice_frame() == 0 {
-            return 0
-        }
-    } else {
-        free_patched_texts()
-        for i in 0..n {
-            let dst = patch_dst[i]
-            let src = patch_src[i]
-            let len = patch_len[i]
-            for k in 0..len {
-                draws[dst + k] = patch_ops[src + k]
-            }
-        }
-    }
-    // The floaters section is re-recorded whole: it is the tail of the list, so it
-    // can change length without shifting anything the patches above landed on.
-    paint_floaters_section(1)
-    patch_frames = patch_frames + 1
-    return 1
-}
-
-/** *Apply this frame's patches when at least one run changed length: rebuild the */
-/** *main region with each run swapped in (the ops between runs are copied, not */
-/** *re-resolved), then remap every span. A node a patch re-recorded has its span */
-/** *in that run's coordinates, so it shifts by the patches *before* that run; any */
-/** *other span maps both ends through every patch that ends at or before them — */
-/** *which also stretches an ancestor whose run brackets a patch. */
-fn splice_frame() -> int {
-    let n = patch_dst.len
-    // Patches in list order (z-sorted siblings can file them out of order).
-    let mut ord = []int {}
-    for i in 0..n {
-        push(ord, i)
-    }
-    for i in 1..n {
-        let mut k = i
-        while k > 0 && patch_dst[ord[k - 1]] > patch_dst[ord[k]] {
-            let t = ord[k - 1]
-            ord[k - 1] = ord[k]
-            ord[k] = t
-            k = k - 1
-        }
-    }
-    // Patches must tile disjoint ranges of the main region. Two that overlap
-    // mean a span was stale (it named ops another run owns): splicing would
-    // duplicate or drop ops, so record in full instead.
-    let mut end = 0
-    for k in 0..n {
-        let i = ord[k]
-        if patch_dst[i] < end || patch_dst[i] + patch_len0[i] > fl_section_start {
-            return 0
-        }
-        end = patch_dst[i] + patch_len0[i]
-    }
-    splice_frames = splice_frames + 1
-    free_patched_texts()
-    // `before[i]` = the shift every op at or after patch `i`'s start sees from
-    // the patches ahead of it.
-    let mut before = []int {}
-    for i in 0..n {
-        push(before, 0)
-    }
-    let mut cum = 0
-    for k in 0..n {
-        let i = ord[k]
-        before[i] = cum
-        cum = cum + patch_len[i] - patch_len0[i]
-    }
-    let mut out = []Draw {}
-    let mut pos = 0
-    for k in 0..n {
-        let i = ord[k]
-        let dst = patch_dst[i]
-        while pos < dst {
-            push(out, draws[pos])
-            pos = pos + 1
-        }
-        let src = patch_src[i]
-        for j in 0..patch_len[i] {
-            push(out, patch_ops[src + j])
-        }
-        pos = dst + patch_len0[i]
-    }
-    // The floaters section is re-recorded after this, so the copy stops there.
-    while pos < fl_section_start {
-        push(out, draws[pos])
-        pos = pos + 1
-    }
-    draws = out
-    fl_section_start = draws.len
-    let m = op_start.len
-    for id in 1..m {
-        if id < rerec_stamp.len && rerec_stamp[id] == rerec_gen && rerec_patch[id] < n {
-            op_start[id] = op_start[id] + before[rerec_patch[id]]
-        } else if under_rerec(id) != 0 {
-            // Under a run that was re-recorded without it (it no longer
-            // paints, or painted in the floaters section): its old span is
-            // gone. A later patch of it alone sees no span and records in full.
-            op_start[id] = 0
-            op_len[id] = 0
-        } else if op_len[id] > 0 || op_start[id] > 0 {
-            let s0 = op_start[id]
-            let s1 = splice_map(s0, ord)
-            op_len[id] = splice_map(s0 + op_len[id], ord) - s1
-            op_start[id] = s1
-        }
-    }
-    return 1
-}
-
-/** *1 when an ancestor of `id` had its run re-recorded this frame. */
-fn under_rerec(id: int) -> int {
-    if id >= nodes.tree.len {
-        return 0
-    }
-    let mut p = nodes.tree[id].parent
-    let mut guard = 0
-    while p > 0 && p < nodes.tree.len && guard < 256 {
-        if p < rerec_stamp.len && rerec_stamp[p] == rerec_gen {
-            return 1
-        }
-        p = nodes.tree[p].parent
-        guard = guard + 1
-    }
-    return 0
-}
-
-/** *Where retained offset `p` lands after the splice: shifted by every patch */
-/** *that ends at or before it. */
-fn splice_map(p: int, ord: &[]int) -> int {
-    let mut q = p
-    let n = ord.len
-    for k in 0..n {
-        let i = ord[k]
-        if patch_dst[i] + patch_len0[i] <= p {
-            q = q + patch_len[i] - patch_len0[i]
-        }
-    }
-    return q
-}
-
-/** *Re-record the whole frame. The fallback, and the frame that establishes the */
-/** *spans every later patch is measured against. */
+/** *Record the whole draw list from the tree, in paint order. */
 fn record_frame() {
     full_frames = full_frames + 1
-    rec_mode = 0
     let n = draws.len
     for i in 0..n {
         pop(draws)
     }
     texts_used = 1
-    texts_free = []int {}
-    clear_spans()
     cull_on = 0
     arena.paint_skip_z = 1
     if arena.root_id > 0 {
         paint_node(arena.root_id)
     }
     arena.paint_skip_z = 0
-    paint_floaters_section(0)
+    paint_floaters_section()
     // What the last record needed and this one did not.
     while texts.len > texts_used {
         pop(texts)
     }
-    arena.note_paint_spans()
 }
 
-/** *Gather the floaters and paint them as the frame's tail, recording where the */
-/** *section starts. `truncate` drops the previous section first — needed on a */
-/** *patched frame, where the tail is still in `draws`; a full record has already */
-/** *emptied it. A scroller root paints its floaters inline instead, so its section */
-/** *is empty and the start lands at the frame's end. */
-fn paint_floaters_section(truncate: int) {
+/** *Gather the floaters and paint them as the frame's tail. A scroller root paints */
+/** *its floaters inline instead, so its section is empty. */
+fn paint_floaters_section() {
     if arena.root_id > 0 {
         if int(nodes.tree[arena.root_id].kind) != 11 {
-            // A patched frame keeps the old section to reuse unchanged runs.
-            let mut old = []Draw {}
-            let old_base = fl_section_start
-            if truncate != 0 {
-                let n = draws.len
-                for i in old_base..n {
-                    push(old, draws[i])
-                }
-                while draws.len > old_base {
-                    pop(draws)
-                }
-            }
-            fl_section_start = draws.len
             collect_floaters(arena.root_id)
-            paint_floaters_runs(&mut old, old_base, truncate)
-            let n = old.len
-            free_texts(&mut old, 0, n)
-            return
+            paint_floaters_paint()
         }
     }
-    fl_section_start = draws.len
-    fl_clear()
-}
-
-/* The floaters section as runs: per floater, in section order, the run it
-   recorded and what it was recorded against (its box and screen origin). A
-   patched frame reuses a run whose floater is at the same place in the order,
-   has not moved, and carries no paint dirt; only the others re-record. */
-let mut fl_ids: []int = []int {}
-let mut fl_start: []int = []int {}
-let mut fl_len: []int = []int {}
-let mut fl_geo: []int = []int {}
-/** *Floater runs a patched frame reused instead of re-recording (diagnostics). */
-let mut fl_reused: int = 0
-
-fn paint_floaters_reused() -> int {
-    return fl_reused
-}
-
-fn fl_clear() {
-    fl_ids = []int {}
-    fl_start = []int {}
-    fl_len = []int {}
-    fl_geo = []int {}
-}
-
-/** *Paint the gathered floaters as the section's runs. `reuse` = 1 on a patched */
-/** *frame: `old` holds the previous section (which started at `old_base`). */
-fn paint_floaters_runs(old: &mut []Draw, old_base: int, reuse: int) {
-    let n = arena.floater_id.len
-    let mut ids = []int {}
-    let mut starts = []int {}
-    let mut lens = []int {}
-    let mut geo = []int {}
-    for i in 0..n {
-        let f = arena.floater_id[i]
-        let sx = arena.floater_screen_x[i]
-        let sy = arena.floater_screen_y[i]
-        let g = []int { nodes.box[f].x, nodes.box[f].y, nodes.box[f].w, nodes.box[f].h, sx, sy }
-        let from = draws.len
-        let mut kept = 0
-        if reuse != 0 && i < fl_ids.len && fl_ids[i] == f && nodes.node_paint_bits(f) == 0 {
-            let mut same = 1
-            for k in 0..6 {
-                if fl_geo[i * 6 + k] != g[k] {
-                    same = 0
-                }
-            }
-            let a = fl_start[i] - old_base
-            if same != 0 && a >= 0 && a + fl_len[i] <= old.len {
-                for k in 0..fl_len[i] {
-                    push(draws, old[a + k])
-                    old[a + k].text = 0
-                }
-                kept = 1
-                fl_reused = fl_reused + 1
-            }
-        }
-        if kept == 0 {
-            cur_floater = f
-            paint_one_floater(f, sx, sy)
-            cur_floater = 0
-        }
-        push(ids, f)
-        push(starts, from)
-        push(lens, draws.len - from)
-        for k in 0..6 {
-            push(geo, g[k])
-        }
-    }
-    fl_ids = ids
-    fl_start = starts
-    fl_len = lens
-    fl_geo = geo
 }
 
 /** *Collect the visible floaters of `root` in z order. */
@@ -2136,9 +1532,9 @@ fn paint() {
     // already settled to their final value (cold boot, audit §10).
     arena.anim_booted = 1
     if arena.paint_dirty == 0 {
-        // Nothing changed since the last frame: the retained draw list is still
-        // correct. Re-present it — every host blits the whole surface — but
-        // skip the tree walk and all the resolution it would redo.
+        // Nothing changed since the last frame: the draw list is still correct.
+        // Re-present it — every host blits the whole surface — but skip the tree
+        // walk and all the resolution it would redo.
         present()
         arena.damage_frame_end()
         return
@@ -2147,15 +1543,7 @@ fn paint() {
     // `paint_floaters_section`): a nested scroller paints its own floaters inline,
     // so collecting up front would double-paint them.
     prepaint()
-    let mut patched = 0
-    if arena.paint_can_patch() != 0 {
-        if patch_frame() != 0 {
-            patched = 1
-        }
-    }
-    if patched == 0 {
-        record_frame()
-    }
+    record_frame()
     // A dirty frame that recorded nothing painted locally — a global mark
     // (scrollbar fade, an unmarked global write) — falls back to a full
     // repaint. Under-damaging is the one failure that leaves a visible trail.
