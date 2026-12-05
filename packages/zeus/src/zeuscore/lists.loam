@@ -6,6 +6,7 @@
 // `signals`, so it calls nothing above it.
 
 import "nodes.loam"
+
 import "arena.loam"
 
 let mut bind_node: []int = []int {}

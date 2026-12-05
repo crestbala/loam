@@ -65,10 +65,10 @@ fn hit_scrollbar(id: int, px: int, py: int) -> int {
         return 0
     }
     // The whole track, not just the thumb: a press off the thumb brings it there.
-    let tx = scroll.bar_x(id, nodes.box[id].x)
-    let text_width = scroll.bar_w_of(id)
-    let ty = scroll.bar_y(id, nodes.box[id].y)
-    let text_height = scroll.bar_track_h(id)
+    let tx = arena.bar_x(id, nodes.box[id].x)
+    let text_width = arena.bar_w_of(id)
+    let ty = arena.bar_y(id, nodes.box[id].y)
+    let text_height = arena.bar_track_h(id)
     if px < tx {
         return 0
     }
@@ -91,10 +91,10 @@ fn hit_h_scrollbar(id: int, px: int, py: int) -> int {
     if scroll.bar_live_x(id) == 0 {
         return 0
     }
-    let tx = scroll.bar_hx(id, nodes.box[id].x)
-    let text_width = scroll.bar_track_w(id)
-    let ty = scroll.bar_hy(id, nodes.box[id].y)
-    let text_height = scroll.bar_w_of(id)
+    let tx = arena.bar_hx(id, nodes.box[id].x)
+    let text_width = arena.bar_track_w(id)
+    let ty = arena.bar_hy(id, nodes.box[id].y)
+    let text_height = arena.bar_w_of(id)
     if px < tx {
         return 0
     }
@@ -291,8 +291,8 @@ fn click(px: int, py: int) -> int {
     arena.ensure()
     arena.ptr_x = px
     arena.ptr_y = py
-    scroll.drag_id = 0
-    scroll.drag_bar = 0
+    arena.drag_id = 0
+    arena.drag_bar = 0
     // Pointer interaction dismisses the keyboard focus ring; tab/shift-tab
     // brings it back (desktop convention).
     arena.kb_focus = 0
@@ -335,8 +335,8 @@ fn click(px: int, py: int) -> int {
             // scroll, so the content never jumps under the pointer.
             scroll.bar_track_press_x(id, px)
             scroll.bar_on(id)
-            scroll.drag_id = id
-            scroll.drag_bar = 2
+            arena.drag_id = id
+            arena.drag_bar = 2
             arena.drag_ay = px
             arena.drag_as = nodes.scrl[id].scroll_x
             return 1
@@ -346,8 +346,8 @@ fn click(px: int, py: int) -> int {
             // scroll, so the content never jumps under the pointer.
             scroll.bar_track_press_y(id, py)
             scroll.bar_on(id)
-            scroll.drag_id = id
-            scroll.drag_bar = 1
+            arena.drag_id = id
+            arena.drag_bar = 1
             arena.drag_ay = py
             arena.drag_as = nodes.scrl[id].scroll_y
             return 1
@@ -357,7 +357,7 @@ fn click(px: int, py: int) -> int {
         if nodes.ui[id].bind_sig > 0 {
             input.note_event("change", id)
             anim.slider_seek(id, px)
-            scroll.drag_id = id
+            arena.drag_id = id
             return 1
         }
     }
@@ -365,7 +365,7 @@ fn click(px: int, py: int) -> int {
     // first point of a drag; later points come through `drag`.
     let dr = signals.hook_owner(id, arena.HOOK_DRAG)
     if dr > 0 {
-        scroll.drag_id = dr
+        arena.drag_id = dr
         arena.down_id = id
         arena.ev_x = px
         arena.ev_y = py
@@ -467,12 +467,12 @@ fn find_scroll_axis(id: int, px: int, py: int, horiz: int) -> int {
         if nodes.scrolls_x(id) == 0 {
             return 0
         }
-        if scroll.scroll_max_x(id) > 0 {
+        if arena.scroll_max_x(id) > 0 {
             return id
         }
         return 0
     }
-    if scroll.scroll_max(id) > 0 {
+    if arena.scroll_max(id) > 0 {
         return id
     }
     return 0
@@ -539,12 +539,12 @@ fn parent_scroll(id: int, horiz: int) -> int {
         if int(nodes.tree[p].kind) == 11 {
             if horiz != 0 {
                 if nodes.scrolls_x(p) != 0 {
-                    if scroll.scroll_max_x(p) > 0 {
+                    if arena.scroll_max_x(p) > 0 {
                         return p
                     }
                 }
             } else {
-                if scroll.scroll_max(p) > 0 {
+                if arena.scroll_max(p) > 0 {
                     return p
                 }
             }
@@ -648,7 +648,7 @@ fn scroll_smooth(px: int, py: int, dx: int, dy: int) -> int {
     if arena.root_id <= 0 {
         return 0
     }
-    if anim.anim_reduced() != 0 {
+    if arena.anim_reduced() != 0 {
         return scroll_step(px, py, dx, dy)
     }
     let mut changed = 0
@@ -719,38 +719,38 @@ fn scroll_step(px: int, py: int, dx: int, dy: int) -> int {
 
 fn drag(px: int, py: int) -> int {
     arena.ensure()
-    if scroll.drag_id <= 0 {
+    if arena.drag_id <= 0 {
         return 0
     }
-    if scroll.drag_id >= nodes.tree.len {
-        scroll.drag_id = 0
-        scroll.drag_bar = 0
+    if arena.drag_id >= nodes.tree.len {
+        arena.drag_id = 0
+        arena.drag_bar = 0
         return 0
     }
-    let df = signals.hook_of(scroll.drag_id, arena.HOOK_DRAG)
+    let df = signals.hook_of(arena.drag_id, arena.HOOK_DRAG)
     if df > 0 {
         arena.ev_x = px
         arena.ev_y = py
-        tree.invoke_handler(df, scroll.drag_id)
+        tree.invoke_handler(df, arena.drag_id)
         arena.mark_chrome()
         return 1
     }
-    let kind = int(nodes.tree[scroll.drag_id].kind)
+    let kind = int(nodes.tree[arena.drag_id].kind)
     if kind == 13 {
-        anim.slider_seek(scroll.drag_id, px)
+        anim.slider_seek(arena.drag_id, px)
         return 1
     }
     if kind != 11 {
         // The dragged node was recycled into another kind by a tree rebuild
         // (shape changed mid-drag): cancel the drag.
-        scroll.drag_id = 0
-        scroll.drag_bar = 0
+        arena.drag_id = 0
+        arena.drag_bar = 0
         return 0
     }
-    if scroll.drag_bar == 2 {
-        let maxs = scroll.scroll_max_x(scroll.drag_id)
-        let text_width = scroll.bar_track_w(scroll.drag_id)
-        let thw = scroll.bar_thumb_w(scroll.drag_id)
+    if arena.drag_bar == 2 {
+        let maxs = arena.scroll_max_x(arena.drag_id)
+        let text_width = arena.bar_track_w(arena.drag_id)
+        let thw = arena.bar_thumb_w(arena.drag_id)
         let range = geometry.max2(text_width - thw, 1)
         let mut nx = arena.drag_as + (px - arena.drag_ay) * maxs / range
         if nx < 0 {
@@ -759,14 +759,14 @@ fn drag(px: int, py: int) -> int {
         if nx > maxs {
             nx = maxs
         }
-        nodes.scrl[scroll.drag_id].scroll_x = nx
-        scroll.bar_on(scroll.drag_id)
-        arena.mark_scroll_node(scroll.drag_id)
+        nodes.scrl[arena.drag_id].scroll_x = nx
+        scroll.bar_on(arena.drag_id)
+        arena.mark_scroll_node(arena.drag_id)
         return 1
     }
-    let maxs = scroll.scroll_max(scroll.drag_id)
-    let text_height = scroll.bar_track_h(scroll.drag_id)
-    let thh = scroll.bar_thumb_h(scroll.drag_id)
+    let maxs = arena.scroll_max(arena.drag_id)
+    let text_height = arena.bar_track_h(arena.drag_id)
+    let thh = arena.bar_thumb_h(arena.drag_id)
     let range = geometry.max2(text_height - thh, 1)
     let mut ny = arena.drag_as + (py - arena.drag_ay) * maxs / range
     if ny < 0 {
@@ -775,9 +775,9 @@ fn drag(px: int, py: int) -> int {
     if ny > maxs {
         ny = maxs
     }
-    nodes.scrl[scroll.drag_id].scroll_y = ny
-    scroll.bar_on(scroll.drag_id)
-    arena.mark_scroll_node(scroll.drag_id)
+    nodes.scrl[arena.drag_id].scroll_y = ny
+    scroll.bar_on(arena.drag_id)
+    arena.mark_scroll_node(arena.drag_id)
     return 1
 }
 
@@ -787,14 +787,14 @@ fn mouseup() {
     }
     // A released thumb lingers and fades like any scroll, instead of
     // vanishing the moment the pointer lets go.
-    if scroll.drag_bar != 0 && scroll.drag_id > 0 {
-        let held = scroll.drag_id
-        scroll.drag_id = 0
-        scroll.drag_bar = 0
+    if arena.drag_bar != 0 && arena.drag_id > 0 {
+        let held = arena.drag_id
+        arena.drag_id = 0
+        arena.drag_bar = 0
         scroll.bar_on(held)
     }
-    scroll.drag_id = 0
-    scroll.drag_bar = 0
+    arena.drag_id = 0
+    arena.drag_bar = 0
     let id = arena.down_id
     arena.down_id = 0
     arena.mark_chrome()
@@ -909,7 +909,7 @@ fn key_scroller() -> int {
     let n = nodes.tree.len
     for i in 1..n {
         if int(nodes.tree[i].kind) == 11 && arena.shown_in_tree(i) != 0 {
-            if scroll.scroll_max(i) > 0 {
+            if arena.scroll_max(i) > 0 {
                 return i
             }
         }
@@ -938,12 +938,12 @@ fn key_scroll(k: int) -> int {
         d = nodes.box[s].h * 9 / 10
     }
     if end {
-        d = scroll.scroll_max(s)
+        d = arena.scroll_max(s)
     }
     if up {
         d = 0 - d
     }
-    if anim.anim_reduced() != 0 {
+    if arena.anim_reduced() != 0 {
         return scroll.apply_delta_y(s, d, 0)
     }
     return if scroll.apply_smooth_y(s, d) != 0 { 1 } else { 0 }
@@ -979,7 +979,7 @@ fn bar_hover(px: int, py: int) {
         hot = bar_strip_chain(scroll_target(px, py, 1), px, py)
     }
     // A drag keeps the bar it holds.
-    if scroll.drag_bar != 0 {
+    if arena.drag_bar != 0 {
         return
     }
     scroll.bar_set_hot(hot)

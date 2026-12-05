@@ -77,7 +77,7 @@ fn paint_button(id: int) {
             arena.draw_y(id),
             nodes.box[id].w,
             nodes.box[id].h,
-            theme.paint_rgb(nodes.look[id].bg),
+            arena.paint_rgb(nodes.look[id].bg),
             i32(nodes.look[id].radius),
             a,
         )
@@ -87,9 +87,9 @@ fn paint_button(id: int) {
     let tx = arena.draw_x(id) + geometry.max2(nodes.box[id].w - text_width, 0) / 2
     let ty = arena.draw_y(id) + geometry.max2(nodes.box[id].h - text_height, 0) / 2
     if nodes.has_bound_num(id) != 0 {
-        ops.text_int(tx, ty, arena.bound_num(id), theme.fg_of(id), i32(nodes.look[id].font), a)
+        ops.text_int(tx, ty, arena.bound_num(id), arena.fg_of(id), i32(nodes.look[id].font), a)
     } else {
-        ops.text(tx, ty, nodes.look[id].text, theme.fg_of(id), i32(nodes.look[id].font), a)
+        ops.text(tx, ty, nodes.look[id].text, arena.fg_of(id), i32(nodes.look[id].font), a)
     }
     render.paint_hover_wash(id)
 }
@@ -103,7 +103,7 @@ fn paint_progress(id: int) {
     let h = nodes.box[id].h
     let mut track = 0
     if nodes.look[id].bg >= 0 {
-        track = theme.paint_rgb(nodes.look[id].bg)
+        track = arena.paint_rgb(nodes.look[id].bg)
     }
     ops.fill(x, y, w, h, track, i32(nodes.look[id].radius))
     if int(nodes.look[id].spin) != 0 {
@@ -112,20 +112,20 @@ fn paint_progress(id: int) {
         // motion parks it a third of the way in.
         let seg = w * 3 / 10
         let mut sx = x + (w - seg) / 3
-        if anim.anim_reduced() == 0 {
+        if arena.anim_reduced() == 0 {
             let per = int(nodes.look[id].spin_ms)
             if per > 0 {
-                sx = x - seg + (w + seg) * (anim.now_ms % per) / per
+                sx = x - seg + (w + seg) * (arena.now_ms % per) / per
             }
         }
         ops.save()
         ops.clip(x, y, w, h, i32(nodes.look[id].radius))
-        ops.fill(sx, y, seg, h, theme.fg_of(id), i32(nodes.look[id].radius))
+        ops.fill(sx, y, seg, h, arena.fg_of(id), i32(nodes.look[id].radius))
         ops.restore()
     } else {
         let fw = w * arena.bind_pct(id) / 100
         if fw > 0 {
-            ops.fill(x, y, fw, h, theme.fg_of(id), i32(nodes.look[id].radius))
+            ops.fill(x, y, fw, h, arena.fg_of(id), i32(nodes.look[id].radius))
         }
     }
     render.paint_hover_wash(id)
@@ -147,26 +147,26 @@ fn paint_slider(id: int) {
     let kx = x + anim.slider_x(id, travel)
     let mut track = 0
     if nodes.look[id].bg >= 0 {
-        track = theme.paint_rgb(nodes.look[id].bg)
+        track = arena.paint_rgb(nodes.look[id].bg)
     }
     ops.fill(x, ty, w, text_height, track, 1)
     let fw = kx + kd / 2 - x
     if fw > 0 {
-        ops.fill(x, ty, fw, text_height, theme.fg_of(id), 1)
+        ops.fill(x, ty, fw, text_height, arena.fg_of(id), 1)
     }
-    let mut knob = theme.fg_of(id)
+    let mut knob = arena.fg_of(id)
     if nodes.look[id].border_c >= 0 {
-        knob = theme.paint_rgb(nodes.look[id].border_c)
+        knob = arena.paint_rgb(nodes.look[id].border_c)
     }
     // A ringed circle on the track: an ink ring around the surface tone,
     // so the thumb reads on a white card without a shadow. No size
     // change: hover is a wash.
     let kyy = y + (h - kd) / 2
-    ops.fill(kx, kyy, kd, kd, theme.fg_of(id), kd / 2)
+    ops.fill(kx, kyy, kd, kd, arena.fg_of(id), kd / 2)
     ops.fill(kx + 2, kyy + 2, kd - 4, kd - 4, knob, (kd - 4) / 2)
     let ha = int(nodes.anim[id].hover_amt)
     if ha > 0 {
-        ops.fill_a(kx, kyy, kd, kd, theme.hover_rgb(), kd / 2, ha * 16 / 100)
+        ops.fill_a(kx, kyy, kd, kd, arena.hover_rgb(), kd / 2, ha * 16 / 100)
     }
 }
 
@@ -186,10 +186,10 @@ fn paint_toggle(id: int) {
     // One motion: the track's colour moves with the thumb.
     let mut track = 0
     if nodes.look[id].bg >= 0 {
-        track = theme.paint_rgb(nodes.look[id].bg)
+        track = arena.paint_rgb(nodes.look[id].bg)
     }
     if nodes.look[id].fg >= 0 {
-        track = render.mix_rgb(track, theme.paint_rgb(nodes.look[id].fg), on)
+        track = render.mix_rgb(track, arena.paint_rgb(nodes.look[id].fg), on)
     }
     ops.fill(x, y, w, h, track, i32(nodes.look[id].radius))
     let pad = geometry.max2(h / 6, 1)
@@ -202,7 +202,7 @@ fn paint_toggle(id: int) {
     let tx = t0 + (t1 - t0) * on / 100
     let mut knob = 0
     if nodes.look[id].border_c >= 0 {
-        knob = theme.paint_rgb(nodes.look[id].border_c)
+        knob = arena.paint_rgb(nodes.look[id].border_c)
     }
     ops.fill(tx, y + (h - text_height) / 2, text_height, text_height, knob, text_height / 2)
     render.paint_hover_wash(id)
@@ -216,7 +216,7 @@ fn paint_check(id: int) {
     let h = nodes.box[id].h
     let mut fillc = 0
     if nodes.look[id].bg >= 0 {
-        fillc = theme.paint_rgb(nodes.look[id].bg)
+        fillc = arena.paint_rgb(nodes.look[id].bg)
     }
     let mut twn = nodes.anim[id].tween
     if twn == arena.TWEEN_UNSET {
@@ -226,7 +226,7 @@ fn paint_check(id: int) {
         }
     }
     if twn > 50 {
-        fillc = theme.fg_of(id)
+        fillc = arena.fg_of(id)
     }
     ops.fill(x, y, w, h, fillc, i32(nodes.look[id].radius))
     if twn > 0 {
@@ -236,7 +236,7 @@ fn paint_check(id: int) {
             w,
             h,
             nodes.look[id].text,
-            theme.paint_rgb(nodes.look[id].border_c),
+            arena.paint_rgb(nodes.look[id].border_c),
             arena.paint_alpha(id) * twn / 100,
         )
     }
@@ -256,8 +256,8 @@ fn paint_input(id: int) {
     let h = nodes.box[id].h
     let tx = x + i32(nodes.lay[id].pad_l) + i32(nodes.lay[id].border_w)
     let ty = y + i32(nodes.lay[id].pad_t) + i32(nodes.lay[id].border_w)
-    let fg = theme.fg_of(id)
-    let shown_slot = edit.input_shown_slot(id)
+    let fg = arena.fg_of(id)
+    let shown_slot = arena.input_shown_slot(id)
     let inner = arena.inner_w(id)
     let slot = nodes.ui[id].edit_slot
     ops.save()
@@ -310,7 +310,7 @@ fn paint_svg(id: int) {
         nodes.box[id].w,
         nodes.box[id].h,
         nodes.look[id].text,
-        theme.fg_of(id),
+        arena.fg_of(id),
         arena.paint_alpha(id),
     )
 }
@@ -369,7 +369,7 @@ fn paint_overlay(id: int) {
     let w = nodes.box[id].w
     let h = nodes.box[id].h
     if nodes.look[id].bg >= 0 {
-        ops.fill_a(x, y, w, h, theme.paint_rgb(nodes.look[id].bg), 0, arena.paint_alpha(id))
+        ops.fill_a(x, y, w, h, arena.paint_rgb(nodes.look[id].bg), 0, arena.paint_alpha(id))
     }
     let nk = nodes.tree[id].kids.len
     for i in 0..nk {
@@ -385,7 +385,7 @@ fn paint_scroller(id: int) {
     let w = nodes.box[id].w
     let h = nodes.box[id].h
     if nodes.look[id].bg >= 0 {
-        ops.fill(x, y, w, h, theme.paint_rgb(nodes.look[id].bg), i32(nodes.look[id].radius))
+        ops.fill(x, y, w, h, arena.paint_rgb(nodes.look[id].bg), i32(nodes.look[id].radius))
     }
     ops.save()
     ops.clip(x, y, w, h, 0)

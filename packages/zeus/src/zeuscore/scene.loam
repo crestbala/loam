@@ -6,13 +6,8 @@ import "ops.loam"
 import "render.loam"
 import "frame.loam"
 import "arena.loam"
-import "anim.loam"
-import "focus.loam"
-import "scroll.loam"
-import "theme.loam"
 import "nodes.loam"
 import "geometry.loam"
-import "platform.loam"
 
 /** *1 once a scroller root has painted its floaters inline, so the section is empty. */
 let mut root_floaters_inline: int = 0
@@ -157,10 +152,10 @@ fn paint_node_shaped(id: int) {
     // A spinning progress bar (kind 6) sweeps instead of rotating: the
     // flag only keeps the frame loop alive for it.
     if int(nodes.look[id].spin) != 0 && int(nodes.look[id].sweep) == 0 {
-        if anim.anim_reduced() == 0 {
+        if arena.anim_reduced() == 0 {
             let per = int(nodes.look[id].spin_ms)
             if per > 0 {
-                rotation_degrees = (anim.now_ms % per) * 360 / per
+                rotation_degrees = (arena.now_ms % per) * 360 / per
             }
         }
     }
@@ -205,9 +200,9 @@ fn paint_node_shaped(id: int) {
 /** *Paint `id` and its subtree under its effective scheme (a scoped light / */
 /** *dark subtree), restoring the parent's for whatever it paints after. */
 fn paint_node_body(id: int) {
-    let prev = theme.paint_scheme_enter(id)
+    let prev = arena.paint_scheme_enter(id)
     paint_node_body_in(id)
-    theme.paint_scheme_leave(prev)
+    arena.paint_scheme_leave(prev)
 }
 
 fn paint_node_body_in(id: int) {
@@ -277,7 +272,7 @@ fn paint_node_body_in(id: int) {
     // caret or accent (`no_ring`, set on text inputs) is not a ring target.
     if arena.kb_focus != 0 {
         if id == arena.focus_id && int(nodes.look[id].no_ring) == 0 {
-            let c = focus.focus_ring_rgb()
+            let c = arena.focus_ring_rgb()
             let a = arena.paint_alpha(id)
             ops.fill_alpha(x - 2, y - 2, w + 4, 2, c, 0, a)
             ops.fill_alpha(x - 2, y + h, w + 4, 2, c, 0, a)
@@ -393,7 +388,7 @@ fn paint() {
     arena.damage_frame_begin()
     // The first paint completes the first frame: tracks scheduled before it have
     // already settled to their final value (cold boot, audit §10).
-    anim.anim_booted = 1
+    arena.anim_booted = 1
     if arena.paint_dirty == 0 {
         // Nothing changed since the last frame: the draw list is still correct.
         // Re-present it — every host blits the whole surface — but skip the tree

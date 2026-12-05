@@ -2480,6 +2480,23 @@ fn ig_one_surface() {
 /** *The component-model rule (`packages/zeus/docs/component-model.md` §6.1): */
 /** *app code never touches the arena. Elements own `ui_push` / `slot` / `raw_*` */
 /** * / `arena.*`; a component returns its tree. Comment lines are ignored. */
+/** *Phase 4 of the Zeus refactor: the core (the arena, the node tables, layout, */
+/** *input's hit tests, the paint walk and its frame) imports no extra, directly or */
+/** *through any file it imports, so deleting an extra's import removes its feature */
+/** *and nothing else. Every import is followed through `zeuscore`. */
+fn ig_core_extra_free() {
+    mark("core extra free")
+    let l = tmpf("core_extra_free.log")
+    let prog = tmpf("core_extra_free.sh")
+    let z = "packages/zeus/src/zeuscore"
+    sys.write_file(prog, "seen=''\ntodo='arena nodes layout input render scene frame ops'\nbad=''\nwhile [ -n \"$todo\" ]; do\n  set -- $todo\n  f=$1\n  shift\n  todo=\"$*\"\n  case \" $seen \" in *\" $f \"*) continue ;; esac\n  seen=\"$seen $f\"\n  for imp in $(grep -h '^import \"[^\"/:]*[.]loam\"' {{z}}/$f.loam | sed 's/^import \"\\(.*\\)[.]loam\"$/\\1/'); do\n    case \" theme lists signals anim scroll focus edit tree events memstat a11y \" in *\" $imp \"*) bad=\"$bad $f->$imp\" ;; esac\n    todo=\"$todo $imp\"\n  done\ndone\nif [ -n \"$bad\" ]; then echo \"core reaches an extra:$bad\"; exit 1; fi\necho \"core files checked: $seen\"\n")
+    if !sh("sh {{shq(prog)}} > {{shq(l)}} 2>&1") {
+        bad("core extra free (the core reaches an extra)", l)
+        return
+    }
+    ok("core extra free (the core imports no extra, through any import chain)")
+}
+
 fn ig_arena_lint() {
     mark("arena lint")
     let l = tmpf("arena_lint.log")
@@ -3313,6 +3330,8 @@ fn stanza_dispatch(name: &string) -> bool {
         ig_stale_capture()
     } else if name == "one_surface" {
         ig_one_surface()
+    } else if name == "core_extra_free" {
+        ig_core_extra_free()
     } else if name == "arena_lint" {
         ig_arena_lint()
     } else if name == "design_lint" {
@@ -3385,6 +3404,7 @@ fn stanza_names() -> []string {
     push(v, "cost")
     push(v, "one_surface")
     push(v, "arena_lint")
+    push(v, "core_extra_free")
     push(v, "design_lint")
     push(v, "api_freeze")
     push(v, "host_contract")
@@ -3461,7 +3481,7 @@ fn pool_stanzas(names: []string, limit_s: int) -> int {
 /** *app. The wasm module's entry points, the server/client split, and the */
 /** *language server all sit next to the compiler. */
 fn host_stanzas() -> []string {
-    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
+    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "core_extra_free", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
 }
 
 /** *How long one stanza may run before its pool kills it. `selfhost_seed` */
