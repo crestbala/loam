@@ -255,13 +255,15 @@ void zeus_bind_draw(ZeusDraw draw) {
     have_draw = 1;
 }
 
-void zeus_paint(void *ctx, ZeusDraw draw) {
+/* Paint hand-over: the host's draw table is bound for the one frame the engine
+   paints. The engine entry, `zeus_paint`, is in zeus_engine.c (Zeus programs only). */
+void zeus_paint_begin(void *ctx, ZeusDraw draw) {
     paint_ctx = ctx;
     paint_draw = draw;
     have_draw = 1;
-    loam_zeus_engine_paint();
-    have_draw = 0;
 }
+
+void zeus_paint_end(void) { have_draw = 0; }
 
 void zeus_boundary_preset_add(int32_t seq, const char *msg, size_t n) {
     loam_runtime_preset_store(seq, &(loam_str){msg ? msg : "", msg && n < INT32_MAX ? (int32_t)n : 0, 0});

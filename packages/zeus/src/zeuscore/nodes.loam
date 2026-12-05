@@ -232,8 +232,8 @@ struct LookRec {
     ellipsis: u8,
     pulse: u8,
     spin: u8,
-    /** *1 when the element layer paints this node's body (`widget_paint`), so the */
-    /** *core paint walk asks it only for those nodes. */
+    /** *How this node's body is painted: 0 a plain box (generic chrome), 1 the */
+    /** *element layer's painter (`widget_paint`), 2 a core text node. */
     own_paint: u8,
     /** *1 when the node carries its own caret or accent, so no focus ring is drawn. */
     no_ring: u8,
