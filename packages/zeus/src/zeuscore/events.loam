@@ -16,6 +16,7 @@ import "geometry.loam"
 import "platform.loam"
 import "runtime.loam"
 import "std:str"
+import "std:unicode"
 
 fn hit_one_floater(id: int, sx: int, sy: int) -> int {
     if int(nodes.ui[id].ptr_pass) != 0 {
@@ -1161,9 +1162,9 @@ fn key(k: int) -> int {
     let extend = arena.ev_mods % 2
     let mut edited = 0
     if k == 8 {
-        edited = input.edit_back_grapheme(slot)
+        edited = edit_back_grapheme(slot)
     } else if k == 127 {
-        edited = input.edit_del_grapheme(slot)
+        edited = edit_del_grapheme(slot)
     } else if k == 9 {
         edited = runtime.edit_append(slot, 9)
     } else if k == 10 {
@@ -1175,9 +1176,9 @@ fn key(k: int) -> int {
             edited = runtime.edit_append(slot, 10)
         }
     } else if k == 1000 {
-        edited = input.edit_move_grapheme(slot, -1, extend)
+        edited = edit_move_grapheme(slot, -1, extend)
     } else if k == 1001 {
-        edited = input.edit_move_grapheme(slot, 1, extend)
+        edited = edit_move_grapheme(slot, 1, extend)
     } else if k == 1002 {
         edited = runtime.edit_move(slot, -3, extend)
     } else if k == 1003 {
@@ -1268,4 +1269,52 @@ fn mark_text(s: &string) -> int {
         return 0
     }
     return runtime.edit_mark(slot, s)
+}
+
+/** *Move the caret one extended grapheme cluster. `dir` < 0 = left, > 0 = */
+/** *right. Boundaries come from `std:unicode`, so a Tamil akshara or an emoji */
+/** *ZWJ sequence moves as one unit instead of one code point (`docs/loam_zeus_v2.md` */
+/** *§1.4, Phase 13). */
+fn edit_move_grapheme(slot: int, dir: int, extend: int) -> int {
+    if !runtime.edit_ok(slot) {
+        return 1
+    }
+    let caret = runtime.edit_caret(slot)
+    let mut pos = caret
+    if dir < 0 {
+        pos = unicode.prev_grapheme(runtime.edit_texts[slot], caret)
+    } else {
+        pos = unicode.next_grapheme(runtime.edit_texts[slot], caret)
+    }
+    runtime.edit_set_caret(slot, pos)
+    if extend == 0 {
+        runtime.edit_set_anchor(slot, pos)
+    }
+    return 1
+}
+
+/** *Backspace one grapheme cluster, or the current selection. */
+fn edit_back_grapheme(slot: int) -> int {
+    let caret = runtime.edit_caret(slot)
+    if runtime.edit_anchor(slot) != caret {
+        return runtime.edit_back(slot)
+    }
+    if caret <= 0 || !runtime.edit_ok(slot) {
+        return 0
+    }
+    runtime.edit_set_anchor(slot, unicode.prev_grapheme(runtime.edit_texts[slot], caret))
+    return runtime.edit_back(slot)
+}
+
+/** *Delete forward one grapheme cluster, or the current selection. */
+fn edit_del_grapheme(slot: int) -> int {
+    let caret = runtime.edit_caret(slot)
+    if runtime.edit_anchor(slot) != caret {
+        return runtime.edit_del(slot)
+    }
+    if !runtime.edit_ok(slot) || caret >= runtime.edit_texts[slot].len {
+        return 0
+    }
+    runtime.edit_set_anchor(slot, unicode.next_grapheme(runtime.edit_texts[slot], caret))
+    return runtime.edit_del(slot)
 }
