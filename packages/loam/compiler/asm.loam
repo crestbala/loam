@@ -2020,6 +2020,25 @@ fn emit_asm_drop_helpers() {
         "    ldp x23, x24, [sp, #48]",
         "    ldp x25, x26, [sp, #64]",
         "    ldp x29, x30, [sp], #80",
+        "    ret",
+        ".globl _loam_asm_env_free",
+        "_loam_asm_env_free:",
+        "    // x0 env: word 0 is the mask of owned captures (bit k = the word k+1 of env)",
+        "    stp x29, x30, [sp, #-32]!",
+        "    mov x29, sp",
+        "    stp x19, x20, [sp, #16]",
+        "    cbz x0, .Lef_ret",
+        "    mov x19, x0",
+        "    add x0, x19, #8",
+        "    mov x1, #1",
+        "    mov x2, #0",
+        "    ldr x3, [x19]",
+        "    bl _loam_asm_drop_elems",
+        "    mov x0, x19",
+        "    bl _free",
+        ".Lef_ret:",
+        "    ldp x19, x20, [sp, #16]",
+        "    ldp x29, x30, [sp], #32",
         "    ret"
     }
     for i in 0..lines.len {
@@ -2459,6 +2478,10 @@ fn asm_inst(f: int, i: int) -> bool {
             // A fn value or an array may come from a global, so both ends are addressed.
             if !asm_proc_base(10, x.a) || !asm_proc_base(11, x.dst) { return false }
             asm_copy_words(10, 11, asm_type_slots(t))
+            // A fn value moves out of its source, as the generic move below does.
+            if global_of(x.a) == NONE && !asm_no_drop(t) {
+                if !asm_proc_base(0, x.a) || !asm_steal_words(t) { return false }
+            }
             return true
         }
         let ns = asm_type_slots(t)
@@ -2663,11 +2686,16 @@ fn asm_inst(f: int, i: int) -> bool {
         if types.TYPES[t].kind == TK.Proc {
             // `drop` (word 2) releases the env (word 1) when set; a plain
             // fn value has no drop, so this is a test and nothing more.
+            // As C's loam_fn_drop: read the release and the env, clear the value, then release.
+            // A second drop (a local dropped on a return path after its loop drop) finds nothing.
             if !asm_proc_base(10, x.a) { return false }
             let skip = fresh_label("procdrop")
             w("    ldr x9, [x10, #16]\n")
-            w("    cbz x9, {{skip}}\n")
             w("    ldr x0, [x10, #8]\n")
+            w("    str xzr, [x10, #16]\n")
+            w("    str xzr, [x10, #8]\n")
+            w("    str xzr, [x10]\n")
+            w("    cbz x9, {{skip}}\n")
             w("    blr x9\n")
             w("{{skip}}:\n")
             return true
@@ -3421,6 +3449,12 @@ fn asm_clos_lit(x: &Inst) -> bool {
             asm_load_word_any(0, a, j)
             w("    str x0, [x4, #{{off + j * 8}}]\n")
         }
+        // A capture moves into the env, so its local is emptied (the C backend's
+        // steal_local): the env's release is then the one owner of its strings.
+        let ct = fx.cap_types[k]
+        if global_of(a) == NONE && !asm_no_drop(ct) {
+            if !asm_proc_base(0, a) || !asm_steal_words(ct) { return false }
+        }
         off = off + n * 8
     }
     if !asm_proc_base(10, x.dst) { return false }
@@ -3428,7 +3462,7 @@ fn asm_clos_lit(x: &Inst) -> bool {
     w("    add x9, x9, {{fsym}}@PAGEOFF\n")
     w("    str x9, [x10]\n")
     w("    str x4, [x10, #8]\n")
-    asm_note_runtime("asm_helpers")
+    asm_note_runtime("asm_drop")
     w("    adrp x9, _loam_asm_env_free@PAGE\n")
     w("    add x9, x9, _loam_asm_env_free@PAGEOFF\n")
     w("    str x9, [x10, #16]\n")
