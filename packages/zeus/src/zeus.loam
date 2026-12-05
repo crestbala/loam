@@ -116,6 +116,7 @@ import "zeus_constants.loam"
 import "structs.loam"
 import "enums.loam"
 import "zeusbase.loam"
+import "widgetpaint.loam"
 import "flow.loam"
 import "media.loam"
 import "zeus-components:colors"
@@ -679,8 +680,15 @@ fn engine_key_up(key: int, mods: int) -> int {
 /** *Hosts call these directly (`loam_zeus_engine_*`, declared in zeus_host.h). */
 /** *Do not use from app code; use `App`, clicks, and signals instead. */
 
+/** *The element layer's widget painters are installed on the first paint. */
+let mut widget_painters_set: int = 0
+
 fn engine_paint() {
     arena.damage_frame_begin()
+    if widget_painters_set == 0 {
+        widget_painters_set = 1
+        scene.widget_paint = widgetpaint.paint_widget
+    }
     scene.paint()
 }
 

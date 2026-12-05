@@ -442,6 +442,20 @@ every dirty frame. The six fixtures that asserted patching were rewritten to
 check the draw list (`zeus_paint_splice` became `zeus_paint_roundtrip`).
 Draw goldens: 59/59. `nob test zeus_`: 454/454.
 
+**Done (2026-12-05): widget kinds painted above the core.** Button (4),
+progress (6), slider (13), toggle (7), check (8) and input (10) bodies moved
+out of `scene.loam` into `widgetpaint.loam`. The core asks
+`scene.widget_paint` only for nodes with `look.own_paint` set, which the
+element layer's constructors set. The painter returns 0 for every other kind,
+so the core paints it as a plain box and the flag cannot go stale. The hook
+is installed on the first `engine_paint`. Still in the core: the box chrome
+(`paint_fill_box`, which also paints label-kind chrome), labels, svg and image
+ops, and the focus ring's kind checks. Draw goldens 59/59, `nob test zeus_`
+454/454, `api_freeze` / `arena_lint` / `design_lint` / `one_surface` green.
+Benchmark on this machine: a ±10% noise floor, and the widget move measures
+within it (label write 1,696 vs 1,726 µs, pointer 600 vs 596, scroll 450 vs 480,
+min of 5 interleaved runs). The idle path's figure was too noisy to resolve.
+
 ### Phase 4: extras as modules
 
 Move each concern behind a small interface the core never calls:

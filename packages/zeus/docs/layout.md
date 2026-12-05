@@ -176,6 +176,7 @@ The layout core has no host dependency beyond a text measurer:
 | `std/zeuscore/metrics.loam` | text measurement and its cache |
 | `std/zeuscore/layout.loam` | measure, flex / grid / absolute layout, targeted-frame box diff, floating placement |
 | `std/zeuscore/scene.loam` | the draw list (`Draw` records), culling, floaters, present |
+| `std/widgetpaint.loam` | the element layer's painters for button, progress, slider, toggle, check and input |
 | `std/zeuscore/input.loam` | hit-testing, hover, wheel / drag routing |
 | `std/zeuscore/style.loam` | `Style`, `Float`, enums |
 | `std/zeuscore/platform.loam` | the seam: text metrics, insets, clipboard, timers |
