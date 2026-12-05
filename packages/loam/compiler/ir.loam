@@ -893,7 +893,7 @@ fn field_member_id(n: int) -> int {
     let base = ast.NODES[n].a
     if ast.INFO[n].name == "length" && base != ast.NONE {
         let mut held = ast.NODES[base].ty
-        if held != types.NO_TYPE && tk(held) == TK.Ptr {
+        if held != types.NO_TYPE && (tk(held) == TK.Ptr || tk(held) == TK.Box) {
             held = types.TYPES[held].elem
         }
         if held != types.NO_TYPE && (tk(held) == TK.Vec || tk(held) == TK.String) {

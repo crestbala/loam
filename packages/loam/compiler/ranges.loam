@@ -256,7 +256,7 @@ fn range_of(n: int, depth: int) -> Range {
             let base = ast.NODES[n].a
             if ast.INFO[n].name == "length" && base != ast.NONE && ast.NODES[base].ty != types.NO_TYPE {
                 let base_kind = types.kind_of(ast.NODES[base].ty)
-                let held = if base_kind == TK.Ptr { types.TYPES[ast.NODES[base].ty].elem } else { ast.NODES[base].ty }
+                let held = if base_kind == TK.Ptr || base_kind == TK.Box { types.TYPES[ast.NODES[base].ty].elem } else { ast.NODES[base].ty }
                 if held != types.NO_TYPE && (types.kind_of(held) == TK.Vec || types.kind_of(held) == TK.String) {
                     return within_type(span(i64(0), type_range(t).hi), t)
                 }
