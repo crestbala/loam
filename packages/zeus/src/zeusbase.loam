@@ -697,7 +697,8 @@ fn raw_input(placeholder: string) -> Node {
     return node_handle(id)
 }
 fn raw_scroll() -> Node {
-    let id = own_painted(arena.alloc_node(11))
+    let id = arena.alloc_node(11)
+    nodes.look[id].own_paint = 3
     nodes.lay[id].dir = 1
     nodes.lay[id].overflow = 2
     return node_handle(id)

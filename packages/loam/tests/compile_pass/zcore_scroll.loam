@@ -1,0 +1,49 @@
+// zcore: a wheel turn moves the scroller under the pointer, clamped to its content,
+// and a turn off every scroller does nothing. The children move in the command list.
+import "std:fmt"
+import "std:sys"
+import "zeus:zeuscore/zcore"
+import "zeus:zeuscore/nodes"
+import "zeus:zeuscore/ops"
+
+fn must(ok: bool, what: string) {
+    if ok {
+        return
+    }
+    fmt.println("FAIL", what)
+    sys.exit(1)
+}
+
+// The y of the first text command that reads `s`, or -1000000.
+fn text_y(s: string) -> int {
+    for i in 0..zcore.command_count() {
+        let d = zcore.command(i)
+        if d.kind == 2 && ops.texts[d.text] == s {
+            return d.y
+        }
+    }
+    return -1000000
+}
+
+fn main() {
+    let root = zcore.begin(200, 100)
+    let list = zcore.scroller(root, 4, 0, 0xffffff, 40)
+    for i in 0..6 {
+        zcore.text(list, "line {{i}}", 0x202020, 14)
+    }
+    zcore.frame()
+    let first = text_y("line 0")
+    must(first > -1000000, "the first line paints")
+    let shown = zcore.wheel(nodes.box[list].x + 4, nodes.box[list].y + 4, 10)
+    must(shown == list, "a wheel turn over the list scrolls it")
+    zcore.frame()
+    let moved = text_y("line 0")
+    must(moved == first - 10, "the content moves up by the turn ({{moved}})")
+
+    zcore.wheel(nodes.box[list].x + 4, nodes.box[list].y + 4, 10000)
+    zcore.frame()
+    let last = text_y("line 5")
+    must(last >= nodes.box[list].y, "the wheel stops at the end of the content")
+    must(zcore.wheel(190, 95, 5) == 0, "a turn off the list is not a scroll of it")
+    fmt.println("zcore scroll ok")
+}
