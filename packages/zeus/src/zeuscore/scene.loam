@@ -224,12 +224,15 @@ fn paint_node_body_in(id: int) {
     // Damage capture: the node's own rect, in the same window space the draw
     // list records, expanded for shadow / transform / AA.
     arena.damage_visit(id, x, y, w, h)
-    // The element layer paints a widget's body (1), or a node and all its
-    // children (2: an overlay or a scroller), in which case nothing below
-    // applies to it. A plain box (0) gets the generic chrome.
+    // `own_paint` 1: the element layer paints the body (1) or the node and all
+    // its children (2), and a 2 result ends the node here. `own_paint` 2: a core
+    // text node. 0: a plain box, which gets the generic chrome.
     let mut painted = 0
-    if int(nodes.look[id].own_paint) != 0 {
+    if int(nodes.look[id].own_paint) == 1 {
         painted = widget_paint(id)
+    } else if int(nodes.look[id].own_paint) == 2 {
+        render.paint_text_node(id)
+        painted = 1
     }
     if painted == 2 {
         return
