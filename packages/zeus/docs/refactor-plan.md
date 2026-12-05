@@ -679,7 +679,7 @@ Next, each its own change:
 
 | Metric | Today | Target |
 |---|---|---|
-| Core engine lines (tree, layout, paint, pointer and their shared state) | ~16k | ≤ 8k (decided 2026-12-05; 7,849 now). The old ≤ 6k counted the services the core needs (4,930 lines); see Zeus-Goals |
+| Core engine lines (tree, layout, paint, pointer and their shared state) | ~16k | ≤ 8k (decided 2026-12-05; 7,838 now). The old ≤ 6k counted the services the core needs (4,930 lines); see Zeus-Goals |
 | Fields per node record | 176 in one struct | ≤ 30 per table (8 tables; 30 max, checked by count) |
 | Paths that hit-test | 1 (done) | 1 |
 | Kind branches in core paint | ~10 | 0 (done) |

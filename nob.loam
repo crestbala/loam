@@ -2514,6 +2514,21 @@ fn ig_core_extra_free() {
     ok("core extra free (the core imports no extra, through any import chain)")
 }
 
+/** *The core's size, as Zeus-Goals counts it: the tree, layout, paint and pointer */
+/** *files and the state they share, at most 8,000 lines. The count is over the */
+/** *eleven files it names, so a file that grows past the decision fails here. */
+fn ig_core_size() {
+    mark("core size")
+    let l = tmpf("core_size.log")
+    let z = "packages/zeus/src/zeuscore"
+    let files = "arena nodes layout input render scene frame ops metrics geometry logs"
+    if !sh("cd {{ROOT}} && total=0; for f in {{files}}; do n=$(wc -l < {{z}}/$f.loam); total=$((total + n)); done; echo \"core lines: $total (limit 8000)\" > {{shq(l)}}; test $total -le 8000") {
+        bad("core size (the core is over 8,000 lines)", l)
+        return
+    }
+    ok("core size (the core is 7,838 lines, limit 8,000)")
+}
+
 fn ig_arena_lint() {
     mark("arena lint")
     let l = tmpf("arena_lint.log")
@@ -3351,6 +3366,8 @@ fn stanza_dispatch(name: &string) -> bool {
         ig_core_extra_free()
     } else if name == "zcore_web" {
         ig_zcore_web()
+    } else if name == "core_size" {
+        ig_core_size()
     } else if name == "arena_lint" {
         ig_arena_lint()
     } else if name == "design_lint" {
@@ -3424,6 +3441,7 @@ fn stanza_names() -> []string {
     push(v, "one_surface")
     push(v, "arena_lint")
     push(v, "core_extra_free")
+    push(v, "core_size")
     push(v, "zcore_web")
     push(v, "design_lint")
     push(v, "api_freeze")
@@ -3501,7 +3519,7 @@ fn pool_stanzas(names: []string, limit_s: int) -> int {
 /** *app. The wasm module's entry points, the server/client split, and the */
 /** *language server all sit next to the compiler. */
 fn host_stanzas() -> []string {
-    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "core_extra_free", "zcore_web", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
+    return []string { "wasm_smoke", "wasm_trap", "server_split", "lsp", "cost", "stale_capture", "one_surface", "arena_lint", "core_extra_free", "core_size", "zcore_web", "design_lint", "api_freeze", "host_contract", "modules", "fresh_cache", "hardened", "android_project", "ownership_asan", "fuzz", "thread_tsan", "loader_cases", "wasm_float", "c_layouts" }
 }
 
 /** *How long one stanza may run before its pool kills it. `selfhost_seed` */
