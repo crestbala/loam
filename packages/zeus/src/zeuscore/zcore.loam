@@ -135,7 +135,53 @@ fn release() {
         nodes.look[press_ids[pressed]].bg = press_rest[pressed]
         pressed = -1
         arena.mark_paint()
+        move(pointer_x, pointer_y)
     }
+}
+
+/** *Boxes that show a fill while the pointer is over them (not while pressed). */
+let mut hover_ids: []int = []int {}
+let mut hover_fills: []int = []int {}
+let mut hover_rest: []int = []int {}
+let mut hovered: int = -1
+let mut pointer_x: int = 0
+let mut pointer_y: int = 0
+
+/** *Make box `id` show `rgb` while the pointer is over it. */
+fn hover_fill(id: int, rgb: int) {
+    push(hover_ids, id)
+    push(hover_fills, rgb)
+    push(hover_rest, 0)
+}
+
+/** *The pointer is at (x, y): the box under it shows its hover fill, and the box */
+/** *it left goes back to its rest fill. Nothing changes while a press is held. */
+fn move(x: int, y: int) -> int {
+    pointer_x = x
+    pointer_y = y
+    if pressed >= 0 {
+        return 0
+    }
+    let h = hit(x, y)
+    let mut next = -1
+    for i in 0..hover_ids.len {
+        if h != 0 && hover_ids[i] == h {
+            next = i
+        }
+    }
+    if next == hovered {
+        return h
+    }
+    if hovered >= 0 {
+        nodes.look[hover_ids[hovered]].bg = hover_rest[hovered]
+    }
+    if next >= 0 {
+        hover_rest[next] = nodes.look[h].bg
+        nodes.look[h].bg = hover_fills[next]
+    }
+    hovered = next
+    arena.mark_paint()
+    return h
 }
 
 /** *Add `child` as the last child of `parent`, and mark the tree changed. */
@@ -174,7 +220,12 @@ fn engine_paint() {
     frame()
 }
 
-/** *Host entry: a pointer press, and its release (the glue calls these). */
+/** *Host entry: a pointer move, a press and its release (the glue calls these). */
+fn engine_move(x: int, y: int) -> int {
+    return move(x, y)
+}
+
+
 fn engine_press(x: int, y: int) -> int {
     return press(x, y)
 }
