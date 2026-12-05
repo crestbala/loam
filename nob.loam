@@ -2692,13 +2692,19 @@ fn ig_hardened() {
     let want = if mac {
         []string { "__stack_chk_fail", "__strcpy_chk", "PIE" }
     } else {
-        []string { "__stack_chk_fail", "__strcpy_chk", "DYN", "GNU_RELRO", "BIND_NOW|FLAGS_1.*NOW" }
+        []string { "__stack_chk_fail", "__strcpy_chk", "DYN", "GNU_RELRO" }
     }
     for i in 0..want.len {
         if !file_has(log, want[i]) {
             bad("hardened release (no {{want[i]}})", log)
             return
         }
+    }
+    // Immediate binding is a regular expression (readelf prints BIND_NOW or FLAGS_1 NOW);
+    // file_has is a plain substring test, so this one goes through grep.
+    if !mac && !file_matches(log, "BIND_NOW|FLAGS_1.*NOW") {
+        bad("hardened release (no BIND_NOW|FLAGS_1.*NOW)", log)
+        return
     }
     ok("hardened release (stack protector, fortify, PIE, and full RELRO where the linker has it)")
 }
