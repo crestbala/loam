@@ -19,12 +19,11 @@ These rules are non-negotiable. Apply them on every design decision, code change
 - No feature unless required for one of the other goals and it passes the efficiency test.
 - Prefer fewer, sharper constructs. Convenience belongs in libraries, not the language.
 - Compiler and runtime stay small.
-- **Loam must not depend on C.**  
-  The language, compiler, and runtime are written in Loam.
+- **The language, compiler, and runtime are written in Loam.**  
+  The compiler emits C and `cc` compiles it (decided 2026-12-05; see the Emit assembly item below).
 
 ### 2. Greenest: Equal or Better Than C (Zero-Overhead, Direct Assembly)
-- **Loam must not depend on C for compilation or emission.**  
-  Loam generates assembly / machine code directly.
+- **`cc` is the optimizer.** The emitted C is what runs; an assembly backend was measured and dropped (2026-12-05).
 - Generated code must be as good as or better than skilled handwritten C (or assembly) in size, speed, and predictability.
 - Zero hidden cost: no hidden allocations, no mandatory runtime, no GC, no refcounting.
 - Drive any remaining C toward zero except for explicit external FFI.
@@ -47,7 +46,7 @@ These rules are non-negotiable. Apply them on every design decision, code change
 
 ### 5. Multi-Platform Including Windows, Embedded + Optional C FFI
 - Same source targets multiple architectures and platforms: native (including Windows), web (wasm), mobile, Raspberry Pi, Arduino-class, and bare-metal.
-- Emit assembly / machine code for each target architecture.
+- Each target is reached through its toolchain (`cc` for native and embedded, wasm, the platform hosts).
 - Platform differences handled by thin host layers or compile-time flags.
 - Windows is a first-class target alongside Linux, macOS, and others.
 - Embedded: no OS / minimal or no libc, static allocation preferred, deterministic behavior.
@@ -79,8 +78,8 @@ These rules are non-negotiable. Apply them on every design decision, code change
 
 ## Decision Filter
 Every change must:
-1. Keep language/compiler/runtime smaller or the same (**Loam must not depend on C**)
-2. Produce assembly/machine code ≥ C in efficiency
+1. Keep language/compiler/runtime smaller or the same (the compiler and runtime are Loam; the C they emit is what `cc` compiles)
+2. Produce code, through `cc`, at least as fast as C written by hand
 3. Preserve or strengthen ownership + leak-free safety
 4. Reduce memory and general security vulnerability surface
 5. Work cleanly on multi-arch / embedded targets (including Windows)
@@ -90,8 +89,8 @@ Every change must:
 
 If any answer is no → reject or simplify.
 
-**Loam must not depend on C.** It emits assembly/machine code directly.  
-C is permitted only for optional external FFI.  
+**The compiler emits C; `cc` is the optimizer.**  
+Hand-written C is permitted only for optional external FFI and the OS seams.  
 Memory safety requires resolved leaks.  
 Security vulnerabilities stay near-zero.  
 Code must be highly reusable without sacrificing simplicity or performance.  
@@ -170,7 +169,7 @@ One phase at a time. Commit it before starting the next. A box is checked only w
 
 ### Open
 
-- [ ] **Emit assembly.** The compiler emits C today. Emission becomes assembly or machine code. C remains only for optional external FFI.
+- [ ] **Emit assembly. Dropped 2026-12-05.** An assembly backend (`asm.loam`, v12 to v36 below) was built and measured, and it was slower than C on every benchmark: arithmetic loop 0.57s against 0.09s, vec push and pop 0.79s against 0.13s, string interpolation 0.62s against 0.01s. `cc` does register allocation, inlining, constant folding and loop optimization. Matching it would need a second optimizing backend, which goes against essentialism. Removed from `master`; kept on `archive/asm-backend` (`2f71f9ff`). The notes below are that history.
   v12 landed: `compiler/asm.loam` emits ARM64 macOS (`--emit-asm`; `nob integration asm_v1` assembles, links the runtime prelude, and runs). Covered: scalars, bool, structs, Load/Store, Addr/Deref, globals in `.data` with static init, string literals, vecs (push/pop, Index, `.len`, Drop), array literals, floats, full compares, runtime calls, checked add/sub/mul, checked and proven-safe div/mod, bounds and panic traps (`brk` pads), direct Loam-to-Loam calls, Ret/Jmp/Br, Switch, and fn values: a `loam_fn` is `{fn, env, drop}` in three words, `FnVal` builds it with an `__as_fn` adapter per target, `CallVal` calls through `blr`, and a fn value can sit in a local or a global. Fixed arrays of int or bool (`[N]T`, N words, element i at word i) build from a literal straight into a local or a global, index with a runtime bounds check (`Bound`, trap pad), and init `.data` from a static literal. Bool `!` lowers. A multi-word value other than a string (fn value, array, vec) is refused as a param, return, or call argument until it can be passed in registers, instead of passing one word silently.
   v12 adds strings. A `string` param or call argument goes by address (its two words, which is the `loam_str` layout with `own` clear); a `string` result comes back in x0 and x1; `string == string` calls `loam_fmt_eq`; a `&"text"` is the address of a static `loam_str`; the writers take `const loam_str *`, reached through external wrappers in the prelude. A `#[os]`/`#[arch]` variant is picked for the host, so `sys.arch()` is right. A literal's length word was written into the next local's slot, and is fixed.
   v13 adds `#[c("sym")]` bindings: a call to a binding goes straight to the C symbol with the C ABI (int, bool, or plain pointer args and result, in x0..x7), so `std:sys`'s `c_exit` calls libc's `exit`. A variadic binding, a string, or a float is refused. `string == string` through a direct `loam_fmt_eq` call goes to the prelude's `_ext` wrapper like the writers.
