@@ -129,6 +129,14 @@ jobs:
       - name: The compiler builds itself; fixed point
         run: bash tools/win-selfhost.sh win-bundle
 
+      # The Win32 GUI host (zeus/hosts/desktop/windows.c) compiles and links into a
+      # Zeus app built for the native target. The window is not opened here: a CI
+      # runner has no desktop to show it on, so this checks the build, not a run.
+      - name: Zeus Win32 GUI host builds and links
+        run: |
+          bin/loamc packages/loam/tests/compile_pass/child_tuple.loam -o zeus_gui.exe
+          test -s zeus_gui.exe && echo "ok   zeus_gui.exe links with the Win32 host"
+
       # The TLS client over SChannel must really work: refuse bad
       # certificates (badssl.com) and complete a blocking and a non-blocking
       # GET. The driver links secur32 and ws2_32 from the bindings.
