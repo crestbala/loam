@@ -3208,7 +3208,22 @@ fn platform_name(target: &string) -> string {
     if target == "server" {
         return "Server"
     }
+    if target == "windows" {
+        return "Windows"
+    }
     return "{{target}}"
+}
+
+// The command a native binary runs under: nothing, except a Windows binary on a
+// machine that is not Windows, which runs under wine.
+fn runner_prefix(target: &string) -> string {
+    if target == "windows" && sys.os() != "windows" {
+        if !has_tool("wine") {
+            die("zeli: --target windows on this machine needs wine on PATH")
+        }
+        return "wine "
+    }
+    return ""
 }
 
 // `serve` for a native target: one process, started again on every rebuild.
@@ -3219,10 +3234,10 @@ fn platform_name(target: &string) -> string {
 fn serve_native(appdir: &string, target: &string, stem: &string) -> int {
     let roots = serve_roots(appdir)
     let h = serve_watch(appdir)
-    let bin = join(join(join(appdir, "build"), target), stem)
+    let bin = join(join(join(appdir, "build"), target), out_name(target, stem))
     let log = app_log(appdir, target, stem)
     let self = self_pid()
-    let mut pid = launch_app(shell_quote(bin), log)
+    let mut pid = launch_app(cat(runner_prefix(target), shell_quote(bin)), log)
     if pid <= 0 {
         return 1
     }
@@ -4256,9 +4271,10 @@ fn scaffold(appdir: &string, name: &string) -> int {
 
 // The target names, in the order the TypeScript CLI lists them (`ALL_TARGETS`).
 // `server` is the native binary a backend runs, so five targets come out of one
-// entry.
+// entry. `windows` is a Windows program, cross-built with zig from a machine that
+// is not Windows (`loamc --target windows`).
 fn all_targets() -> []string {
-    return []string { "web", "macos", "ios", "android", "server" }
+    return []string { "web", "macos", "ios", "android", "server", "windows" }
 }
 
 // The same list as one string, for the `want ...` half of an error.
@@ -4343,6 +4359,9 @@ fn target_flags(t: &string) -> string {
     if t == "android" {
         return "--target=android"
     }
+    if t == "windows" {
+        return "--target=windows"
+    }
     return ""
 }
 
@@ -4351,6 +4370,9 @@ fn target_flags(t: &string) -> string {
 fn out_name(t: &string, stem: &string) -> string {
     if t == "web" {
         return cat(stem, ".wasm")
+    }
+    if t == "windows" {
+        return cat(stem, ".exe")
     }
     return "{{stem}}"
 }
