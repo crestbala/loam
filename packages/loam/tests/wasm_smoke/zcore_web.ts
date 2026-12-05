@@ -1,7 +1,7 @@
 // Runs a core-only wasm build (examples/zcore-hello) in deno with the web host's
 // imports. It paints a frame and reads the frame buffer back: the card fill and
-// both labels. It then presses the card, paints, releases, and paints again, and
-// checks the card's fill follows the press.
+// both labels. It then presses the card, releases, and moves the pointer away,
+// painting after each step, and checks the card's fill follows each one.
 const bytes = await Deno.readFile(Deno.args[0]);
 let memory: WebAssembly.Memory | null = null;
 const u8 = () => new Uint8Array(memory!.buffer);
@@ -66,8 +66,15 @@ if (cardFill(f.rows)?.rgb !== 0xd6e9ff) {
 }
 ex.zeus_pointer_up();
 f = paint();
+// The release leaves the pointer over the card, so it shows the hover fill.
+if (cardFill(f.rows)?.rgb !== 0xeaeaea) {
+  console.log("FAIL the release over the card does not show its hover fill", cardFill(f.rows));
+  Deno.exit(1);
+}
+ex.zeus_pointer_move(190, 90);
+f = paint();
 if (cardFill(f.rows)?.rgb !== 0xf5f5f5) {
-  console.log("FAIL the release does not restore the rest fill", cardFill(f.rows));
+  console.log("FAIL a move off the card does not restore the rest fill", cardFill(f.rows));
   Deno.exit(1);
 }
 console.log("zcore web ok");

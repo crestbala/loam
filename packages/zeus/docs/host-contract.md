@@ -72,10 +72,12 @@ host's calls onto the zcore entries (`engine_mac_frame`, `engine_paint`,
 `engine_window_w/h`). That covers frames, the snapshot (`ZEUS_SNAPSHOT`) and
 paint.
 
-Pointer: a press and its release reach `zcore.press(x, y)` and `zcore.release()`.
-A box registered with `zcore.press_fill(id, rgb)` shows `rgb` while the pointer
-is pressed on it. Hover, wheel, keys, timers, media and accessibility answer
-"nothing" for now.
+Pointer: a move reaches `zcore.move(x, y)`, a press and its release reach
+`zcore.press(x, y)` and `zcore.release()`. A box registered with
+`zcore.press_fill(id, rgb)` shows `rgb` while the pointer is pressed on it, and
+one registered with `zcore.hover_fill(id, rgb)` shows `rgb` while the pointer is
+over it (not while a press is held). Wheel, keys, timers, media and accessibility
+answer "nothing" for now.
 
 On the web, `hosts/web/zcore_engine_wasm.c` maps the wasm host's calls onto
 `engine_wasm_paint`: the browser's animation frame lays out and paints the tree
@@ -83,7 +85,7 @@ into the frame buffer the loader draws with Canvas2D. The web glue routes `click
 and `mouseup` to press and release, as on macOS.
 
 `examples/zcore-hello` is the example: a card and two labels, no `zeus` import.
-The card turns blue while pressed. It runs in a macOS window, in the macOS
+The card turns blue while pressed and grey while hovered. It runs in a macOS window, in the macOS
 snapshot, and in the web host. The `zcore_web` stanza builds it, checks the
 frame under deno, and checks that a press and a release change the card's fill.
 The macOS press path is built and linked, but it has not been clicked from here.

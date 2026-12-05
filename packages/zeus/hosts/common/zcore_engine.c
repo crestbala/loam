@@ -11,6 +11,7 @@ void loam_zcore_engine_paint(void);
 int32_t loam_zcore_engine_window_w(void);
 int32_t loam_zcore_engine_window_h(void);
 int32_t loam_zcore_engine_press(int32_t x, int32_t y);
+int32_t loam_zcore_engine_move(int32_t x, int32_t y);
 void loam_zcore_engine_release(void);
 
 void zeus_paint(void *ctx, ZeusDraw draw) {
@@ -69,8 +70,8 @@ void loam_zeus_engine_media_picked(const loam_str *name, const loam_str *src) {
 }
 void loam_zeus_engine_mouseup(void) { loam_zcore_engine_release(); }
 int32_t loam_zeus_engine_pointer_move(int32_t x, int32_t y, int32_t dx, int32_t dy) {
-    (void)x; (void)y; (void)dx; (void)dy;
-    return 0;
+    (void)dx; (void)dy;
+    return loam_zcore_engine_move(x, y);
 }
 int32_t loam_zeus_engine_wheel(int32_t x, int32_t y, int32_t dx256, int32_t dy256, int32_t precise,
                                int32_t shift, int32_t reset) {
