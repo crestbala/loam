@@ -19,8 +19,8 @@ fn main() {
     let pair = zeus.signal(Pair { addr: i64(4096), n: i64(64) })
     fmt.println(pair.get().n)
     let empty = Signal<string> { id: 0 }
-    fmt.println(read(empty).len)
+    fmt.println(read(empty).length)
     let s = read(Signal<string> { id: pair.id })
-    fmt.println(s.len)
+    fmt.println(s.length)
     fmt.println(s[3])
 }

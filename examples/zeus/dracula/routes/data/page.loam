@@ -22,7 +22,7 @@ fn paint() {
         return
     }
     let progress = data.progress_text()
-    if progress.len > 0 {
+    if progress.length > 0 {
         zeus.Text(progress, style = Style(wrap = true))
     }
     zeus.Text("Loading the last fetch.")
@@ -30,7 +30,7 @@ fn paint() {
 
 fn paint_ready() {
     let err = data.error_text()
-    if err.len > 0 {
+    if err.length > 0 {
         zui.Alert("The last request did not finish", err, tint = zeus.Tint.Warn)
     }
     if data.server_down() {
@@ -40,7 +40,7 @@ fn paint_ready() {
     zeus.Text(data.status_text(), style = Style(wrap = true))
     ui.StatGrid(data.stat_cells())
     let progress = data.progress_text()
-    if progress.len > 0 {
+    if progress.length > 0 {
         zeus.Text(progress, style = Style(wrap = true))
     }
     zui.Title("Rejected rows")
@@ -50,7 +50,7 @@ fn paint_ready() {
         return
     }
     let head = present.reject_head(n)
-    if head.len > 0 {
+    if head.length > 0 {
         zeus.Text(head, style = Style(wrap = true))
     }
     zui.TableCols(reject_spec())
@@ -83,11 +83,11 @@ fn stock_reject_spec() -> []TableCol {
 
 fn paint_stocks() {
     let err = stocks.walk_error()
-    if err.len > 0 {
+    if err.length > 0 {
         zui.Alert("The stock walk stopped", err, tint = zeus.Tint.Warn)
     }
     let progress = stocks.walk_text()
-    if progress.len > 0 {
+    if progress.length > 0 {
         zeus.Text(progress, style = Style(wrap = true))
     }
     if !stocks.status_ready() {
@@ -105,13 +105,13 @@ fn paint_stocks() {
         return
     }
     let rows = stocks.reject_rows()
-    if rows.len < n {
-        let shown = rows.len
+    if rows.length < n {
+        let shown = rows.length
         zeus.Text("First {{shown}} of {{n}} rejected rows.")
     }
     zui.TableCols(stock_reject_spec())
     let mut i = 0
-    while i < rows.len {
+    while i < rows.length {
         zui.TableRowCols(present.reject_cells("{{rows[i]}}"), stock_reject_spec(), zebra = true)
         i = i + 1
     }

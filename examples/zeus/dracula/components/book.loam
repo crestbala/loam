@@ -27,15 +27,15 @@ import "present.loam" as present
 
 let mut gen: Signal<int> = Signal { id: 0 }
 let mut scheme_gen: Signal<int> = Signal { id: 0 }
-/** *The focused scheme as one value (see `SchemeView`). */
+// The focused scheme as one value (see `SchemeView`).
 let mut scheme_view: Signal<SchemeView> = Signal { id: 0 }
-/** *The focused scheme's lists, each its one owner: the NAV chart, the stat */
-/** *card triples and the signal table cells. */
+// The focused scheme's lists, each its one owner: the NAV chart, the stat
+// card triples and the signal table cells.
 let mut scheme_chart: Signal<ChartData> = Signal { id: 0 }
 let mut scheme_stats: Signal<[]string> = Signal { id: 0 }
 let mut scheme_signals: Signal<[]string> = Signal { id: 0 }
-/** *The fund search, the holdings and the screener ranks as values: the pages */
-/** *bind to these, and a write that left a row as it was keeps that row. */
+// The fund search, the holdings and the screener ranks as values: the pages
+// bind to these, and a write that left a row as it was keeps that row.
 let mut search_view: Signal<FundSearch> = Signal { id: 0 }
 let mut holdings_view: Signal<RowList> = Signal { id: 0 }
 let mut ranks_view: Signal<RowList> = Signal { id: 0 }
@@ -111,8 +111,8 @@ fn bump_scheme() {
     publish_scheme_view()
 }
 
-/** *The load generation moved (a fetch landed, the watchlist changed): the */
-/** *focused scheme's state and badges may have too. */
+// The load generation moved (a fetch landed, the watchlist changed): the
+// focused scheme's state and badges may have too.
 fn bump_load() {
     if gen.id != 0 {
         gen.set(gen.get() + 1)
@@ -121,8 +121,8 @@ fn bump_load() {
     publish_lists()
 }
 
-/** *What the scheme page shows. `state`: 0 loading, 1 loaded, 2 missing, */
-/** *3 server down. */
+// What the scheme page shows. `state`: 0 loading, 1 loaded, 2 missing,
+// 3 server down.
 struct SchemeView {
     state: int,
     code: string,
@@ -143,12 +143,12 @@ fn chart() -> Signal<ChartData> {
     return scheme_chart
 }
 
-/** *Label, value, caption triples for the stat cards. */
+// Label, value, caption triples for the stat cards.
 fn stats() -> Signal<[]string> {
     return scheme_stats
 }
 
-/** *Date, side, fill triples for the signal table. */
+// Date, side, fill triples for the signal table.
 fn signals() -> Signal<[]string> {
     return scheme_signals
 }
@@ -160,8 +160,8 @@ fn empty_scheme_view() -> SchemeView {
     }
 }
 
-/** *Publish the focus globals as the view value. Equal values are no write, so */
-/** *a publish that moved nothing the page shows re-runs nothing. */
+// Publish the focus globals as the view value. Equal values are no write, so
+// a publish that moved nothing the page shows re-runs nothing.
 fn publish_scheme_view() {
     if scheme_view.id == 0 {
         return
@@ -187,16 +187,16 @@ fn bump_search() {
     publish_lists()
 }
 
-/** *A fund search row: the code it opens, its cells, and whether it is on the */
-/** *watchlist (the row's action). */
+// A fund search row: the code it opens, its cells, and whether it is on the
+// watchlist (the row's action).
 struct FundHit {
     code: string,
     cells: []string,
     watching: bool,
 }
 
-/** *What the fund search shows. `state`: 0 no query, 1 asking, 2 answered, */
-/** *3 server down. */
+// What the fund search shows. `state`: 0 no query, 1 asking, 2 answered,
+// 3 server down.
 struct FundSearch {
     state: int,
     query: string,
@@ -204,13 +204,13 @@ struct FundSearch {
     hits: []FundHit,
 }
 
-/** *A table row that opens a scheme. */
+// A table row that opens a scheme.
 struct CodeRow {
     code: string,
     cells: []string,
 }
 
-/** *A list of scheme rows, and whether a fetch behind them failed. */
+// A list of scheme rows, and whether a fetch behind them failed.
 struct RowList {
     down: bool,
     rows: []CodeRow,
@@ -228,8 +228,8 @@ fn ranks() -> Signal<RowList> {
     return ranks_view
 }
 
-/** *Publish the search, holdings and ranks as values. Equal values are no */
-/** *write, so a bump that moved none of them re-runs nothing. */
+// Publish the search, holdings and ranks as values. Equal values are no
+// write, so a bump that moved none of them re-runs nothing.
 fn publish_lists() {
     if search_view.id == 0 {
         return
@@ -257,8 +257,8 @@ fn publish_lists() {
     ranks_view.set(RowList { down: any_down(), rows: ranked })
 }
 
-/** *Remove `code` from the watchlist (by code, so a row that moved still */
-/** *removes itself). */
+// Remove `code` from the watchlist (by code, so a row that moved still
+// removes itself).
 fn remove_code(code: &string) {
     let at = find_str(watch_codes, code)
     if at >= 0 {
@@ -269,7 +269,7 @@ fn remove_code(code: &string) {
 fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         push(out, "{{xs[i]}}")
         i = i + 1
     }
@@ -279,7 +279,7 @@ fn copy_strs(xs: &[]string) -> []string {
 fn copy_ints(xs: &[]int) -> []int {
     let mut out = []int {}
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         push(out, xs[i])
         i = i + 1
     }
@@ -295,8 +295,8 @@ fn clear_hits() {
     hit_dormant = []int {}
 }
 
-/** *Runs in an effect on the search field. A new query asks `Data.Catalog` */
-/** *for one page. A reply to an older query is dropped. */
+// Runs in an effect on the search field. A new query asks `Data.Catalog`
+// for one page. A reply to an older query is dropped.
 fn search_tick() {
     if search_input.id == 0 {
         return
@@ -306,7 +306,7 @@ fn search_tick() {
         return
     }
     asked_query = "{{q}}"
-    if q.len == 0 {
+    if q.length == 0 {
         search_state = 0
         clear_hits()
         bump_search()
@@ -328,7 +328,7 @@ fn got_catalog(q: &string, raw: &string) {
     if q != asked_query {
         return
     }
-    if raw.len == 0 {
+    if raw.length == 0 {
         search_state = 3
         clear_hits()
         bump_search()
@@ -351,7 +351,7 @@ fn got_catalog(q: &string, raw: &string) {
     bump_search()
 }
 
-/** *Search again after the server was down. */
+// Search again after the server was down.
 fn search_retry() {
     asked_query = ""
     search_tick()
@@ -361,13 +361,13 @@ fn search_query() -> string {
     return "{{asked_query}}"
 }
 
-/** *`0` no query, `1` asking, `2` answered, `3` the server did not answer. */
+// `0` no query, `1` asking, `2` answered, `3` the server did not answer.
 fn search_status() -> int {
     return search_state
 }
 
 fn hit_count() -> int {
-    return hit_codes.len
+    return hit_codes.length
 }
 
 fn hit_total_count() -> int {
@@ -375,22 +375,22 @@ fn hit_total_count() -> int {
 }
 
 fn hit_code(i: int) -> string {
-    if i < 0 || i >= hit_codes.len {
+    if i < 0 || i >= hit_codes.length {
         return ""
     }
     return "{{hit_codes[i]}}"
 }
 
-/** *Scheme, code, last NAV, as of, and a dormant mark. */
+// Scheme, code, last NAV, as of, and a dormant mark.
 fn hit_cells(i: int) -> []string {
     let mut row = []string {}
-    if i < 0 || i >= hit_codes.len {
+    if i < 0 || i >= hit_codes.length {
         return row
     }
     push(row, "{{hit_names[i]}}")
     push(row, "{{hit_codes[i]}}")
     let mut nav = ""
-    if i < hit_navs.len {
+    if i < hit_navs.length {
         let p = present.parse_i64(hit_navs[i])
         if p >= 0 {
             nav = present.rupees(p)
@@ -398,10 +398,10 @@ fn hit_cells(i: int) -> []string {
     }
     push(row, nav)
     let mut day = ""
-    if i < hit_dates.len && hit_dates[i] != 0 {
+    if i < hit_dates.length && hit_dates[i] != 0 {
         day = date.fmt_iso(hit_dates[i])
     }
-    if i < hit_dormant.len && hit_dormant[i] != 0 {
+    if i < hit_dormant.length && hit_dormant[i] != 0 {
         day = "{{day}}, dormant"
     }
     push(row, day)
@@ -412,17 +412,17 @@ fn watching(code: &string) -> bool {
     return find_str(watch_codes, code) >= 0
 }
 
-/** *Write `v` at `i`, growing the list with blanks to reach it. */
+// Write `v` at `i`, growing the list with blanks to reach it.
 fn put_str(xs: &mut []string, i: int, v: string) {
-    while xs.len <= i {
+    while xs.length <= i {
         push(xs, "")
     }
     xs[i] = v
 }
 
-/** *Write `v` at `i`, growing the list with zeros to reach it. */
+// Write `v` at `i`, growing the list with zeros to reach it.
 fn put_int(xs: &mut []int, i: int, v: int) {
-    while xs.len <= i {
+    while xs.length <= i {
         push(xs, 0)
     }
     xs[i] = v
@@ -430,7 +430,7 @@ fn put_int(xs: &mut []int, i: int, v: int) {
 
 fn find_str(xs: &[]string, s: &string) -> int {
     let mut i = 0
-    while i < xs.len {
+    while i < xs.length {
         if xs[i] == s {
             return i
         }
@@ -442,7 +442,7 @@ fn find_str(xs: &[]string, s: &string) -> int {
 fn drop_at(xs: &[]string, i: int) -> []string {
     let mut out = []string {}
     let mut k = 0
-    while k < xs.len {
+    while k < xs.length {
         if k != i {
             push(out, "{{xs[k]}}")
         }
@@ -468,7 +468,7 @@ fn blank_cache(code: string) {
 
 fn fetch_state(code: &string) -> int {
     let at = find_str(cache_codes, code)
-    if at < 0 || at >= cache_found.len {
+    if at < 0 || at >= cache_found.length {
         return 0
     }
     return cache_found[at]
@@ -489,7 +489,7 @@ fn ask_scheme(code: string) {
     http.client().call_async(api.scheme_rpc(), api.encode_SchemeReq(SchemeReq { code: "{{code}}" }), fn(
         raw
     ) {
-        if raw.len == 0 {
+        if raw.length == 0 {
             server_down(code)
             return
         }
@@ -510,17 +510,17 @@ fn server_down(code: &string) {
     }
 }
 
-/** *Ask again for every scheme the server did not answer for. */
+// Ask again for every scheme the server did not answer for.
 fn retry() {
     let mut i = 0
-    while i < cache_codes.len {
-        if i < cache_found.len && cache_found[i] == 3 {
+    while i < cache_codes.length {
+        if i < cache_found.length && cache_found[i] == 3 {
             put_int(&mut cache_found, i, 0)
             ask_scheme("{{cache_codes[i]}}")
         }
         i = i + 1
     }
-    if focus_code.len > 0 {
+    if focus_code.length > 0 {
         focus_ready = 0
         clear_focus_view()
         bump_scheme()
@@ -559,14 +559,14 @@ fn series_for(code: &string) -> NavSeries {
     if at < 0 {
         return series.build("{{code}}", []int {}, []i64 {})
     }
-    let dates_text = if at < cache_dates.len { &cache_dates[at] } else { &"" }
-    let navs_text = if at < cache_navs.len { &cache_navs[at] } else { &"" }
+    let dates_text = if at < cache_dates.length { &cache_dates[at] } else { &"" }
+    let navs_text = if at < cache_navs.length { &cache_navs[at] } else { &"" }
     return present.nav_series("{{code}}", dates_text, navs_text)
 }
 
 fn ack_for(code: &string) -> int {
     let at = find_str(cache_codes, code)
-    if at < 0 || at >= cache_ack.len {
+    if at < 0 || at >= cache_ack.length {
         return 0
     }
     return cache_ack[at]
@@ -574,7 +574,7 @@ fn ack_for(code: &string) -> int {
 
 fn name_for(code: &string) -> string {
     let at = find_str(cache_codes, code)
-    if at < 0 || at >= cache_names.len {
+    if at < 0 || at >= cache_names.length {
         return ""
     }
     return "{{cache_names[at]}}"
@@ -594,7 +594,7 @@ fn state_word(st: int) -> string {
 }
 
 fn rerank() {
-    let n = watch_codes.len
+    let n = watch_codes.length
     let mut score = []f64 {}
     let mut ready = []int {}
     let mut moms = []string {}
@@ -627,7 +627,7 @@ fn rerank() {
     let mut out_moms = []string {}
     let mut out_states = []string {}
     let mut k = 0
-    while k < order.len {
+    while k < order.length {
         let at = order[k]
         push(codes, "{{watch_codes[at]}}")
         push(out_moms, "{{moms[at]}}")
@@ -644,7 +644,7 @@ fn clear_chart() {
     set_lists(ChartData { labels: []string {}, names: []string {}, vals: []int {} }, []string {}, []string {})
 }
 
-/** *Hand the focused scheme's new lists to their signals. */
+// Hand the focused scheme's new lists to their signals.
 fn set_lists(chart: ChartData, stats: []string, signals: []string) {
     if scheme_chart.id == 0 {
         return
@@ -684,7 +684,7 @@ fn publish_scheme(code: &string) {
         which = range_sel.get()
     }
     focus_range = which
-    let bars = series.len(s)
+    let bars = series.length(s)
     let mut last = 0
     if bars > 0 {
         last = s.dates[bars - 1]
@@ -709,19 +709,19 @@ fn publish_scheme(code: &string) {
         scheme_line = "No published NAV."
     }
     let mut gap = 0
-    if at < cache_gap.len {
+    if at < cache_gap.length {
         gap = cache_gap[at]
     }
     scheme_gap = present.gap_line(gap, ack)
     scheme_dormant = ""
-    if at < cache_dormant.len && cache_dormant[at] != 0 {
+    if at < cache_dormant.length && cache_dormant[at] != 0 {
         scheme_dormant = "Dormant. History is kept."
     }
     focus_ready = 1
     bump_scheme()
 }
 
-/** *Runs in an effect on the range control. Redraws the focused chart. */
+// Runs in an effect on the range control. Redraws the focused chart.
 fn range_tick() {
     if range_sel.id == 0 {
         return
@@ -741,9 +741,9 @@ fn clear_focus_view() {
     clear_chart()
 }
 
-/** *The scheme page. Fetches `code` without adding it to the watchlist. */
+// The scheme page. Fetches `code` without adding it to the watchlist.
 fn focus(code: &string) {
-    if gen.id == 0 || code.len == 0 {
+    if gen.id == 0 || code.length == 0 {
         return
     }
     if focus_code != code {
@@ -763,11 +763,11 @@ fn focus(code: &string) {
 }
 
 fn watch_count() -> int {
-    return watch_codes.len
+    return watch_codes.length
 }
 
 fn watch_code(i: int) -> string {
-    if i < 0 || i >= watch_codes.len {
+    if i < 0 || i >= watch_codes.length {
         return ""
     }
     return "{{watch_codes[i]}}"
@@ -777,13 +777,13 @@ fn first_watch() -> string {
     return watch_code(0)
 }
 
-/** *Scheme, code, last NAV, as of, signal. */
+// Scheme, code, last NAV, as of, signal.
 fn holding_row(i: int) -> []string {
     let mut row = []string {}
     let code = watch_code(i)
     let st = fetch_state(code)
     let mut name = name_for(code)
-    if name.len == 0 {
+    if name.length == 0 {
         name = "{{code}}"
     }
     push(row, name)
@@ -802,32 +802,32 @@ fn holding_row(i: int) -> []string {
 }
 
 fn rank_count() -> int {
-    return rank_codes.len
+    return rank_codes.length
 }
 
 fn rank_code(i: int) -> string {
-    if i < 0 || i >= rank_codes.len {
+    if i < 0 || i >= rank_codes.length {
         return ""
     }
     return "{{rank_codes[i]}}"
 }
 
-/** *Rank, scheme, code, 12-month momentum, status. A scheme in warm-up has */
-/** *no momentum figure and no place number. */
+// Rank, scheme, code, 12-month momentum, status. A scheme in warm-up has
+// no momentum figure and no place number.
 fn rank_cells(i: int) -> []string {
     let mut row = []string {}
-    if i < 0 || i >= rank_codes.len {
+    if i < 0 || i >= rank_codes.length {
         return row
     }
     let code = "{{rank_codes[i]}}"
-    if rank_moms[i].len > 0 {
+    if rank_moms[i].length > 0 {
         let place = i + 1
         push(row, "{{place}}")
     } else {
         push(row, "")
     }
     let mut name = name_for(code)
-    if name.len == 0 {
+    if name.length == 0 {
         name = "{{code}}"
     }
     push(row, name)
@@ -839,7 +839,7 @@ fn rank_cells(i: int) -> []string {
 
 fn any_down() -> bool {
     let mut i = 0
-    while i < watch_codes.len {
+    while i < watch_codes.length {
         if fetch_state(watch_codes[i]) == 3 {
             return true
         }
@@ -865,7 +865,7 @@ fn add_watch(code: string) {
     bump_scheme()
 }
 
-/** *The search field holds a bare scheme code: add it without a result row. */
+// The search field holds a bare scheme code: add it without a result row.
 fn add_typed() {
     if search_input.id == 0 {
         return
@@ -879,7 +879,7 @@ fn add_typed() {
 }
 
 fn remove_at(i: int) {
-    if i < 0 || i >= watch_codes.len {
+    if i < 0 || i >= watch_codes.length {
         return
     }
     watch_codes = drop_at(watch_codes, i)
@@ -898,7 +898,7 @@ fn loaded(code: &string) -> bool {
     if fetch_state(code) != 1 {
         return false
     }
-    return series.len(series_for(code)) > 0
+    return series.length(series_for(code)) > 0
 }
 
 fn scheme_title() -> string {
@@ -933,11 +933,11 @@ fn focused() -> string {
 }
 
 fn gap_open() -> bool {
-    if scheme_gap.len == 0 {
+    if scheme_gap.length == 0 {
         return false
     }
     let at = find_str(cache_codes, focus_code)
-    if at < 0 || at >= cache_ack.len {
+    if at < 0 || at >= cache_ack.length {
         return false
     }
     if cache_gap[at] == 0 {
@@ -948,7 +948,7 @@ fn gap_open() -> bool {
 
 fn acknowledge() {
     let code = "{{focus_code}}"
-    if gen.id == 0 || code.len == 0 {
+    if gen.id == 0 || code.length == 0 {
         return
     }
     http.client().call_async(api.ack_rpc(), api.encode_AckReq(AckReq { code: "{{code}}" }), fn(raw) {
@@ -985,7 +985,7 @@ fn start() {
     search_gen = zeus.signal(0)
     watch_codes = present.split_ws(kv.get(kv.open("dracula"), "watch"))
     let mut i = 0
-    while i < watch_codes.len {
+    while i < watch_codes.length {
         ensure_cache("{{watch_codes[i]}}")
         i = i + 1
     }

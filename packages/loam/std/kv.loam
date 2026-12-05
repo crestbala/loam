@@ -16,7 +16,7 @@ import "std:sys"
 import "std:fmt"
 import "std:list"
 
-/** *Copy handle. The rows live in module tables keyed by `id`. */
+// Copy handle. The rows live in module tables keyed by `id`.
 struct Store {
     id: int,
 }
@@ -31,7 +31,7 @@ let mut st_vals: [][]string = [][]string {}
 
 fn dirname(path: &string) -> string {
     let mut last = -1
-    let n = path.len
+    let n = path.length
     for i in 0..n {
         if path[i] == 47 {
             last = i
@@ -49,7 +49,7 @@ fn dirname(path: &string) -> string {
 
 fn take_int(s: &string, c: &mut Cur) -> int {
     let mut n = 0
-    while c.at < s.len {
+    while c.at < s.length {
         let d = s[c.at]
         if d < 48 {
             break
@@ -60,7 +60,7 @@ fn take_int(s: &string, c: &mut Cur) -> int {
         n = n * 10 + (d - 48)
         c.at = c.at + 1
     }
-    if c.at < s.len {
+    if c.at < s.length {
         if s[c.at] == 10 {
             c.at = c.at + 1
         }
@@ -72,14 +72,14 @@ fn take_n(s: &string, c: &mut Cur, n: int) -> string {
     let mut b = []int {}
     let mut left = n
     while left > 0 {
-        if c.at >= s.len {
+        if c.at >= s.length {
             break
         }
         b.push(s[c.at])
         c.at = c.at + 1
         left = left - 1
     }
-    if c.at < s.len {
+    if c.at < s.length {
         if s[c.at] == 10 {
             c.at = c.at + 1
         }
@@ -89,11 +89,11 @@ fn take_n(s: &string, c: &mut Cur, n: int) -> string {
 
 fn magic_ok(s: &string) -> int {
     let m = "LOAMKV1\n"
-    if s.len < m.len {
+    if s.length < m.length {
         return 0
     }
     let mut i = 0
-    while i < m.len {
+    while i < m.length {
         if s[i] != m[i] {
             return 0
         }
@@ -103,13 +103,13 @@ fn magic_ok(s: &string) -> int {
 }
 
 fn encode(keys: &[]string, vals: &[]string) -> string {
-    let n = keys.len
+    let n = keys.length
     let mut out = "LOAMKV1\n{{n}}\n"
     let mut i = 0
     while i < n {
         let k = &keys[i]
         let v = &vals[i]
-        out = "{{out}}{{k.len}}\n{{k}}\n{{v.len}}\n{{v}}\n"
+        out = "{{out}}{{k.length}}\n{{k}}\n{{v.length}}\n{{v}}\n"
         i = i + 1
     }
     return out
@@ -119,15 +119,15 @@ fn persist(id: int) {
     if id < 0 {
         return
     }
-    if id >= st_path.len {
+    if id >= st_path.length {
         return
     }
     let path = &st_path[id]
-    if path.len == 0 {
+    if path.length == 0 {
         return
     }
     let dir = dirname(path)
-    if dir.len > 0 {
+    if dir.length > 0 {
         sys.mkdir(dir)
     }
     let body = encode(&st_keys[id], &st_vals[id])
@@ -143,7 +143,7 @@ fn persist(id: int) {
 fn load_file(path: string) -> int {
     let mut keys = []string {}
     let mut vals = []string {}
-    if path.len > 0 {
+    if path.length > 0 {
         let body = sys.read_file(path)
         if magic_ok(body) != 0 {
             let mut c = Cur { at: 8 }
@@ -163,12 +163,12 @@ fn load_file(path: string) -> int {
     push(st_path, path)
     push(st_keys, keys)
     push(st_vals, vals)
-    return st_path.len - 1
+    return st_path.length - 1
 }
 
 fn safe_app(app: &string) -> string {
     let mut b = []int {}
-    let n = app.len
+    let n = app.length
     for i in 0..n {
         let mut c = app[i]
         let ok = (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) ||
@@ -181,33 +181,33 @@ fn safe_app(app: &string) -> string {
     return string_from_bytes(b)
 }
 
-/** *App-data directory for `app`. `LOAM_KV_DIR` overrides the parent. Empty */
-/** *when `HOME` is unset (wasm). Desktop: `~/Library/Application Support/<app>`. */
+// App-data directory for `app`. `LOAM_KV_DIR` overrides the parent. Empty
+// when `HOME` is unset (wasm). Desktop: `~/Library/Application Support/<app>`.
 fn data_dir(app: &string) -> string {
     let name = safe_app(app)
     let ov = sys.env("LOAM_KV_DIR")
-    if ov.len > 0 {
+    if ov.length > 0 {
         return "{{ov}}/{{name}}"
     }
     let home = sys.env("HOME")
-    if home.len == 0 {
+    if home.length == 0 {
         return ""
     }
     return "{{home}}/Library/Application Support/{{name}}"
 }
 
-/** *Open a named store under `data_dir(app)` (`kv.dat`). Memory-only if the */
-/** *directory cannot be created (wasm). */
+// Open a named store under `data_dir(app)` (`kv.dat`). Memory-only if the
+// directory cannot be created (wasm).
 fn open(app: &string) -> Store {
     let dir = data_dir(app)
-    if dir.len == 0 {
+    if dir.length == 0 {
         return Store { id: load_file("") }
     }
     sys.mkdir(dir)
     return Store { id: load_file("{{dir}}/kv.dat") }
 }
 
-/** *Open a store at an explicit file path. Empty path is memory-only. */
+// Open a store at an explicit file path. Empty path is memory-only.
 fn open_path(path: string) -> Store {
     return Store { id: load_file(path) }
 }
@@ -216,11 +216,11 @@ fn find(id: int, key: &string) -> int {
     if id < 0 {
         return -1
     }
-    if id >= st_keys.len {
+    if id >= st_keys.length {
         return -1
     }
     let keys = &st_keys[id]
-    let n = keys.len
+    let n = keys.length
     let mut i = 0
     while i < n {
         if fmt.eq(keys[i], key) {
@@ -231,7 +231,7 @@ fn find(id: int, key: &string) -> int {
     return -1
 }
 
-/** *Value for `key`, or empty if missing. */
+// Value for `key`, or empty if missing.
 fn get(s: Store, key: &string) -> string {
     let at = find(s.id, key)
     if at < 0 {
@@ -240,7 +240,7 @@ fn get(s: Store, key: &string) -> string {
     return "{{st_vals[s.id][at]}}"
 }
 
-/** *Insert or replace `key`. Persists when the store has a path. */
+// Insert or replace `key`. Persists when the store has a path.
 fn set(s: Store, key: string, val: string) {
     let at = find(s.id, key)
     if at >= 0 {
@@ -253,7 +253,7 @@ fn set(s: Store, key: string, val: string) {
     persist(s.id)
 }
 
-/** *Drop `key` if present. */
+// Drop `key` if present.
 fn delete(s: Store, key: &string) {
     let at = find(s.id, key)
     if at < 0 {
@@ -264,16 +264,16 @@ fn delete(s: Store, key: &string) {
     persist(s.id)
 }
 
-/** *Number of keys. With `key(s, i)` this walks the keys in insertion */
-/** *order, reading the store's one list in place. */
+// Number of keys. With `key(s, i)` this walks the keys in insertion
+// order, reading the store's one list in place.
 fn count(s: Store) -> int {
-    if s.id < 0 || s.id >= st_keys.len {
+    if s.id < 0 || s.id >= st_keys.length {
         return 0
     }
-    return st_keys[s.id].len
+    return st_keys[s.id].length
 }
 
-/** *Key `i` in insertion order, for `i` in `0..count(s)`. */
+// Key `i` in insertion order, for `i` in `0..count(s)`.
 fn key(s: Store, i: int) -> string {
     if i < 0 || i >= count(s) {
         panic("kv.key index out of range")
@@ -281,7 +281,7 @@ fn key(s: Store, i: int) -> string {
     return "{{st_keys[s.id][i]}}"
 }
 
-/** *Flush (already persisted on each write) so a later `open_path` sees rows. */
+// Flush (already persisted on each write) so a later `open_path` sees rows.
 fn close(s: Store) {
     persist(s.id)
 }

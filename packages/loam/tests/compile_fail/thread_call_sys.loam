@@ -9,6 +9,6 @@ import "std:sys"
 
 fn main() {
     thread.spawn(|| {
-        if sys.exec("echo hi").len > 0 {}
+        if sys.exec("echo hi").length > 0 {}
     })
 }

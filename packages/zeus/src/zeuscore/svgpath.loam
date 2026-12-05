@@ -93,8 +93,8 @@ fn svg_sub(s: &string, a: int, b: int) -> string {
     let mut out = []int {}
     let mut i = a
     let mut e = b
-    if e > s.len {
-        e = s.len
+    if e > s.length {
+        e = s.length
     }
     while i < e {
         push(out, s[i])
@@ -107,11 +107,11 @@ fn svg_eq_at(hay: &string, at: int, needle: &string) -> int {
     if at < 0 {
         return 0
     }
-    if at + needle.len > hay.len {
+    if at + needle.length > hay.length {
         return 0
     }
     let mut k = 0
-    while k < needle.len {
+    while k < needle.length {
         if hay[at + k] != needle[k] {
             return 0
         }
@@ -125,7 +125,7 @@ fn svg_find(hay: &string, needle: &string, from: int) -> int {
     if i < 0 {
         i = 0
     }
-    while i + needle.len <= hay.len {
+    while i + needle.length <= hay.length {
         if svg_eq_at(hay, i, needle) == 1 {
             return i
         }
@@ -157,10 +157,10 @@ fn svg_is_cmd(c: int) -> int {
     return 0
 }
 
-/** *Whitespace and commas, exactly as the host's `svg_skip`. */
+// Whitespace and commas, exactly as the host's `svg_skip`.
 fn svg_skip(s: &string, pos: int) -> int {
     let mut i = pos
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c == SVG_SP {
             i = i + 1
@@ -179,12 +179,12 @@ fn svg_skip(s: &string, pos: int) -> int {
     return i
 }
 
-/** *`strtof` for the subset SVG uses. Advances `next` past the number, or leaves */
-/** *it at `pos` on failure (so a malformed coordinate stops the element). */
+// `strtof` for the subset SVG uses. Advances `next` past the number, or leaves
+// it at `pos` on failure (so a malformed coordinate stops the element).
 fn svg_num(s: &string, pos: int) -> SvgNum {
     let mut i = svg_skip(s, pos)
     let mut neg = 0
-    if i < s.len {
+    if i < s.length {
         if s[i] == SVG_MINUS {
             neg = 1
             i = i + 1
@@ -194,7 +194,7 @@ fn svg_num(s: &string, pos: int) -> SvgNum {
     }
     let mut val = 0.0
     let mut any = 0
-    while i < s.len {
+    while i < s.length {
         if svg_is_digit(s[i]) == 1 {
             val = val * 10.0 + float(s[i] - 48)
             i = i + 1
@@ -203,11 +203,11 @@ fn svg_num(s: &string, pos: int) -> SvgNum {
             break
         }
     }
-    if i < s.len {
+    if i < s.length {
         if s[i] == SVG_DOT {
             i = i + 1
             let mut scale = 0.1
-            while i < s.len {
+            while i < s.length {
                 if svg_is_digit(s[i]) == 1 {
                     val = val + float(s[i] - 48) * scale
                     scale = scale * 0.1
@@ -222,12 +222,12 @@ fn svg_num(s: &string, pos: int) -> SvgNum {
     if any == 0 {
         return SvgNum { ok: 0, val: 0.0, next: pos }
     }
-    if i < s.len {
+    if i < s.length {
         if s[i] == SVG_E_LOWER || s[i] == SVG_E_UPPER {
             let save = i
             let mut j = i + 1
             let mut eneg = 0
-            if j < s.len {
+            if j < s.length {
                 if s[j] == SVG_MINUS {
                     eneg = 1
                     j = j + 1
@@ -237,7 +237,7 @@ fn svg_num(s: &string, pos: int) -> SvgNum {
             }
             let mut e = 0
             let mut edig = 0
-            while j < s.len {
+            while j < s.length {
                 if svg_is_digit(s[j]) == 1 {
                     if e < 100 {
                         e = e * 10 + (s[j] - 48)
@@ -272,7 +272,7 @@ fn svg_num(s: &string, pos: int) -> SvgNum {
     return SvgNum { ok: 1, val: val, next: i }
 }
 
-/** *Numeric attribute value, or `def` when absent/malformed. */
+// Numeric attribute value, or `def` when absent/malformed.
 fn svg_attr_num(tag: &string, name: &string, def: float) -> float {
     let a = svg_attr(tag, name)
     if a.found == 1 {
@@ -284,10 +284,10 @@ fn svg_attr_num(tag: &string, name: &string, def: float) -> float {
     return def
 }
 
-/** *Quoted attribute lookup, exactly as the host's `svg_attr`. */
+// Quoted attribute lookup, exactly as the host's `svg_attr`.
 fn svg_attr(tag: &string, name: &string) -> SvgAttr {
     let mut p = 0
-    while p < tag.len {
+    while p < tag.length {
         let mut prev_ok = 0
         if p == 0 {
             prev_ok = 1
@@ -299,16 +299,16 @@ fn svg_attr(tag: &string, name: &string) -> SvgAttr {
         }
         if prev_ok == 1 {
             if svg_eq_at(tag, p, name) == 1 {
-                let q = p + name.len
-                if q < tag.len {
+                let q = p + name.length
+                if q < tag.length {
                     if tag[q] == SVG_EQ {
                         let r = q + 1
-                        if r < tag.len {
+                        if r < tag.length {
                             let quote = tag[r]
                             if quote == SVG_DQUOTE || quote == SVG_SQUOTE {
                                 let start = r + 1
                                 let mut e = start
-                                while e < tag.len {
+                                while e < tag.length {
                                     if tag[e] == quote {
                                         break
                                     }
@@ -326,17 +326,17 @@ fn svg_attr(tag: &string, name: &string) -> SvgAttr {
     return SvgAttr { found: 0, val: "" }
 }
 
-/** *Position after a tag's `>`, handling `/` self-close and quoted `>`. */
+// Position after a tag's `>`, handling `/` self-close and quoted `>`.
 fn svg_tag_end(s: &string, pos: int) -> SvgTagEnd {
     let mut i = pos
     let mut self_close = 0
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c == SVG_GT {
             return SvgTagEnd { end: i + 1, self_close: self_close }
         }
         if c == SVG_SLASH {
-            if i + 1 < s.len {
+            if i + 1 < s.length {
                 if s[i + 1] == SVG_GT {
                     return SvgTagEnd { end: i + 2, self_close: 1 }
                 }
@@ -345,7 +345,7 @@ fn svg_tag_end(s: &string, pos: int) -> SvgTagEnd {
         if c == SVG_DQUOTE || c == SVG_SQUOTE {
             let q = c
             i = i + 1
-            while i < s.len {
+            while i < s.length {
                 if s[i] == q {
                     break
                 }
@@ -356,7 +356,7 @@ fn svg_tag_end(s: &string, pos: int) -> SvgTagEnd {
             i = i + 1
         }
     }
-    return SvgTagEnd { end: s.len, self_close: self_close }
+    return SvgTagEnd { end: s.length, self_close: self_close }
 }
 
 fn svg_hex_val(c: int) -> int {
@@ -378,7 +378,7 @@ fn svg_hex_val(c: int) -> int {
     return -1
 }
 
-/** *`none` / `transparent` → off; `currentColor` → `current`; `#rgb` / `#rrggbb`. */
+// `none` / `transparent` → off; `currentColor` → `current`; `#rgb` / `#rrggbb`.
 fn svg_color(s: &string, current: int) -> SvgColor {
     if s == "none" || s == "transparent" {
         return SvgColor { has: 0, rgb: 0 }
@@ -386,7 +386,7 @@ fn svg_color(s: &string, current: int) -> SvgColor {
     if s == "currentColor" || s == "currentcolor" {
         return SvgColor { has: 1, rgb: current }
     }
-    if s.len == 0 {
+    if s.length == 0 {
         return SvgColor { has: 0, rgb: 0 }
     }
     if s[0] != SVG_HASH {
@@ -395,7 +395,7 @@ fn svg_color(s: &string, current: int) -> SvgColor {
     let mut v = 0
     let mut n = 0
     let mut i = 1
-    while i < s.len {
+    while i < s.length {
         if n >= 8 {
             break
         }
@@ -423,7 +423,7 @@ fn svg_style_default() -> SvgStyle {
     return SvgStyle { has_fill: 0, fill: 0, has_stroke: 0, stroke: 0, sw: 1.0, cap: 1, join: 1 }
 }
 
-/** *Inherit `st`, overridden by this tag's presentation attributes. */
+// Inherit `st`, overridden by this tag's presentation attributes.
 fn svg_style_from(tag: &string, st: SvgStyle, current: int) -> SvgStyle {
     let mut r = st
     let fa = svg_attr(tag, "fill")
@@ -481,19 +481,19 @@ fn svg_style_from(tag: &string, st: SvgStyle, current: int) -> SvgStyle {
 
 // --- shapes ---------------------------------------------------------------
 
-/** *Path stream commands. In the cache they are floats in viewBox units; in the */
-/** *frame (`scene.frame_path`) the same codes are followed by ints in 1/64 of a */
-/** *layout point. */
+// Path stream commands. In the cache they are floats in viewBox units; in the
+// frame (`scene.frame_path`) the same codes are followed by ints in 1/64 of a
+// layout point.
 const SP_M: int = 0
 const SP_L: int = 1
 const SP_C: int = 2
 const SP_Z: int = 3
 
-/** *A shape's colour: an RGB, or one of these. */
+// A shape's colour: an RGB, or one of these.
 const SP_NONE: int = -2
 const SP_CURRENT: int = -1
 
-/** *One painted element: its paint, and its commands in `SvgEntry.cmds`. */
+// One painted element: its paint, and its commands in `SvgEntry.cmds`.
 struct SvgShape {
     fill: int,
     stroke: int,
@@ -504,7 +504,7 @@ struct SvgShape {
     to: int,
 }
 
-/** *A parsed markup string. `ok` is 0 for a string with no `<svg`. */
+// A parsed markup string. `ok` is 0 for a string with no `<svg`.
 struct SvgEntry {
     key: string,
     ok: int,
@@ -534,7 +534,7 @@ fn pb_pt(x: float, y: float) {
 }
 
 fn pb_shape(st: SvgStyle, from: int) {
-    if pb_cmds.len == from {
+    if pb_cmds.length == from {
         return
     }
     let mut fill = SP_NONE
@@ -549,7 +549,7 @@ fn pb_shape(st: SvgStyle, from: int) {
         return
     }
     push(pb_shapes, SvgShape { fill: fill, stroke: stroke, sw: st.sw, cap: st.cap, join: st.join,
-                               from: from, to: pb_cmds.len })
+                               from: from, to: pb_cmds.length })
 }
 
 fn pb_cubic(x1: float, y1: float, x2: float, y2: float, x: float, y: float) {
@@ -584,7 +584,7 @@ fn sp_sqrt(x: float) -> float {
     return g
 }
 
-/** *sin on [-pi, pi] after reduction; a 9th-order Taylor series is within 4e-6. */
+// sin on [-pi, pi] after reduction; a 9th-order Taylor series is within 4e-6.
 fn sp_sin(a: float) -> float {
     let mut x = a
     while x > SVG_PI {
@@ -606,7 +606,7 @@ fn sp_cos(a: float) -> float {
     return sp_sin(a + SVG_HALF_PI)
 }
 
-/** *atan2 from a minimax atan on [0, 1] (error under 1e-5 rad). */
+// atan2 from a minimax atan on [0, 1] (error under 1e-5 rad).
 fn sp_atan2(y: float, x: float) -> float {
     let ax = sp_abs(x)
     let ay = sp_abs(y)
@@ -634,8 +634,8 @@ fn sp_atan2(y: float, x: float) -> float {
     return r
 }
 
-/** *Elliptical arc from (x0, y0) to (x, y), as at most four cubics (SVG 1.1 */
-/** *implementation notes F.6: endpoint to centre parameterisation). */
+// Elliptical arc from (x0, y0) to (x, y), as at most four cubics (SVG 1.1
+// implementation notes F.6: endpoint to centre parameterisation).
 fn pb_arc(x0: float, y0: float, rx_in: float, ry_in: float, rot_deg: float, large: int,
           sweep: int, x: float, y: float) {
     let mut rx = sp_abs(rx_in)
@@ -719,10 +719,10 @@ fn pb_arc(x0: float, y0: float, rx_in: float, ry_in: float, rot_deg: float, larg
     }
 }
 
-/** *A `d` attribute, as commands. Implicit repeats follow the host rule (a run */
-/** *of numbers after `M` is `L`, after anything else repeats the command), a */
-/** *segment before the first `M` is dropped, and a malformed number ends the */
-/** *path where it stands. */
+// A `d` attribute, as commands. Implicit repeats follow the host rule (a run
+// of numbers after `M` is `L`, after anything else repeats the command), a
+// segment before the first `M` is dropped, and a malformed number ends the
+// path where it stands.
 fn pb_path_d(d: &string) {
     let mut cx = 0.0
     let mut cy = 0.0
@@ -737,7 +737,7 @@ fn pb_path_d(d: &string) {
     let mut v: []float = []float { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }
     while 1 == 1 {
         p = svg_skip(d, p)
-        if p >= d.len {
+        if p >= d.length {
             break
         }
         let mut cmd = d[p]
@@ -907,7 +907,7 @@ fn pb_path_d(d: &string) {
     }
 }
 
-/** *Circle as four quarter cubics, clockwise from the rightmost point. */
+// Circle as four quarter cubics, clockwise from the rightmost point.
 fn pb_circle(cx: float, cy: float, r: float) {
     let k = 0.5522847498 * r
     pb_cmd(SP_M)
@@ -919,7 +919,7 @@ fn pb_circle(cx: float, cy: float, r: float) {
     pb_cmd(SP_Z)
 }
 
-/** *Rectangle, its corners rounded by `rx` (already clamped to half a side). */
+// Rectangle, its corners rounded by `rx` (already clamped to half a side).
 fn pb_rect(x: float, y: float, w: float, h: float, rx: float) {
     if rx <= 0.0 {
         pb_cmd(SP_M)
@@ -952,7 +952,7 @@ fn pb_rect(x: float, y: float, w: float, h: float, rx: float) {
 }
 
 fn pb_element(name: &string, tag: &string, st: SvgStyle) {
-    let from = pb_cmds.len
+    let from = pb_cmds.length
     if name == "path" {
         let da = svg_attr(tag, "d")
         if da.found == 1 {
@@ -984,32 +984,32 @@ fn pb_element(name: &string, tag: &string, st: SvgStyle) {
     pb_shape(st, from)
 }
 
-/** *Walk tags from `pos` (comments and self-close handled; a closing tag, or */
-/** *`stop`, returns to the caller), building every path / circle / rect. */
+// Walk tags from `pos` (comments and self-close handled; a closing tag, or
+// `stop`, returns to the caller), building every path / circle / rect.
 fn pb_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) -> int {
     if depth > 24 {
         return pos
     }
     let mut p = pos
-    while p < s.len {
-        if stop.len > 0 {
+    while p < s.length {
+        if stop.length > 0 {
             if svg_eq_at(s, p, stop) == 1 {
-                return p + stop.len
+                return p + stop.length
             }
         }
         if s[p] != SVG_LT {
             p = p + 1
             continue
         }
-        if p + 1 < s.len {
+        if p + 1 < s.length {
             if s[p + 1] == SVG_SLASH {
-                while p < s.len {
+                while p < s.length {
                     if s[p] == SVG_GT {
                         break
                     }
                     p = p + 1
                 }
-                if p < s.len {
+                if p < s.length {
                     p = p + 1
                 }
                 return p
@@ -1018,13 +1018,13 @@ fn pb_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) -> 
         if svg_eq_at(s, p, "<!--") == 1 {
             let e = svg_find(s, "-->", p)
             if e < 0 {
-                return s.len
+                return s.length
             }
             p = e + 3
             continue
         }
         p = p + 1
-        while p < s.len {
+        while p < s.length {
             if s[p] == SVG_SP || s[p] == SVG_TAB || s[p] == SVG_LF {
                 p = p + 1
             } else {
@@ -1032,7 +1032,7 @@ fn pb_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) -> 
             }
         }
         let name_start = p
-        while p < s.len {
+        while p < s.length {
             let c = s[p]
             if c == SVG_SP || c == SVG_TAB || c == SVG_LF || c == SVG_SLASH || c == SVG_GT {
                 break
@@ -1066,7 +1066,7 @@ fn sp_parse(markup: &string) -> SvgEntry {
         return e
     }
     let mut name = at + 1
-    while name < markup.len {
+    while name < markup.length {
         if markup[name] == SVG_SP {
             name = name + 1
         } else {
@@ -1113,17 +1113,17 @@ fn sp_parse(markup: &string) -> SvgEntry {
 
 fn sp_slot(s: &string) -> int {
     let mut h: i64 = 2166136261
-    for i in 0..s.len {
+    for i in 0..s.length {
         h = h ^ i64(s[i] & 255)
         h = (h * 16777619) & 4294967295
     }
     return i32((h ^ (h >> 11)) & i64(SP_CACHE - 1))
 }
 
-/** *The cache slot holding `markup`'s parse, parsing it on a miss. Read the */
-/** *result through `sp_cache[slot]`; it stays valid until the next lookup. */
+// The cache slot holding `markup`'s parse, parsing it on a miss. Read the
+// result through `sp_cache[slot]`; it stays valid until the next lookup.
 fn lookup(markup: &string) -> int {
-    if sp_cache.len == 0 {
+    if sp_cache.length == 0 {
         let mut i = 0
         while i < SP_CACHE {
             push(sp_cache, SvgEntry { key: "", ok: 0, vb_x: 0.0, vb_y: 0.0, vb_w: 24.0,
@@ -1132,14 +1132,14 @@ fn lookup(markup: &string) -> int {
         }
     }
     let k = sp_slot(markup)
-    if sp_cache[k].key == markup && markup.len > 0 {
+    if sp_cache[k].key == markup && markup.length > 0 {
         return k
     }
     sp_cache[k] = sp_parse(markup)
     return k
 }
 
-/** *Markup strings parsed since start (cache misses). Exposed for tests. */
+// Markup strings parsed since start (cache misses). Exposed for tests.
 fn parse_count() -> int {
     return sp_parses
 }

@@ -18,7 +18,7 @@ fn main() {
     must(map.get(m, "a") == 1, "and reads back its value")
     must(map.put(&mut m, "a", 2) == 0, "an existing key reports replace")
     must(map.get(m, "a") == 2, "and the value was replaced")
-    must(m.len == 1, "replace did not add a slot")
+    must(m.length == 1, "replace did not add a slot")
 
     // --- crucially: a STORED 0 is not "absent" ---
     // This is why `has` exists separately from `get`.
@@ -50,7 +50,7 @@ fn main() {
         map.put(&mut m, "k{{i}}", i)
         i = i + 1
     }
-    must(m.len == 503, "every insert was counted")
+    must(m.length == 503, "every insert was counted")
     let mut ok = true
     let mut j = 0
     while j < 500 {
@@ -68,7 +68,7 @@ fn main() {
         map.remove(&mut m, "churn")
         r = r + 1
     }
-    must(m.len == 503, "2000 insert/remove pairs added no live entries")
+    must(m.length == 503, "2000 insert/remove pairs added no live entries")
     must(map.get(m, "k499") == 499, "and left the real entries intact")
 
     fmt.println("map ok")

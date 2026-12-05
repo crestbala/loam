@@ -39,14 +39,14 @@ fn ask(port: int, path: &string) -> int {
     while async.now_ms() - t0 < 8000 {
         if net.tcp_poll(fd, 1, 200) != 0 {
             let chunk = net.tcp_read(fd, 65536)
-            if chunk.len == 0 {
+            if chunk.length == 0 {
                 break
             }
             acc = "{{acc}}{{chunk}}"
         }
     }
     net.tcp_close(fd)
-    if acc.len == 0 {
+    if acc.length == 0 {
         fmt.println("FAIL empty reply for {{path}}")
         return -1
     }

@@ -22,7 +22,7 @@ const LIST_H: int = 220
 const DEFAULT_ROOT: string = "./examples/zeus/greeninfer"
 const DEFAULT_QUERY: string = "how does the watcher reindex a changed file"
 
-/** *One retrieved chunk row. */
+// One retrieved chunk row.
 struct Hit {
     label: string,
     snippet: string,
@@ -52,16 +52,16 @@ fn default_exts() -> []string {
     return e
 }
 
-/** *Does `s` contain `p`? (byte scan, for error-ish captions) */
+// Does `s` contain `p`? (byte scan, for error-ish captions)
 fn has_text(s: &string, p: &string) -> bool {
-    if p.len == 0 || p.len > s.len {
+    if p.length == 0 || p.length > s.length {
         return false
     }
     let mut i = 0
-    while i + p.len <= s.len {
+    while i + p.length <= s.length {
         let mut hit = 1
         let mut k = 0
-        while k < p.len {
+        while k < p.length {
             if s[i + k] != p[k] {
                 hit = 0
                 break
@@ -91,7 +91,7 @@ fn endpoint_labels() -> []string {
 // Small building blocks
 // ---------------------------------------------------------------------------
 
-/** *Live RAM chip: zeus.memory_kb() is the host resident-set size in KB. */
+// Live RAM chip: zeus.memory_kb() is the host resident-set size in KB.
 fn RamChip() -> Node {
     let ram = zeus.signal(zeus.memory_kb())
     if ram_armed == 0 {
@@ -136,7 +136,7 @@ fn Header() -> Node {
     }
 }
 
-/** *Card caption: quiet by default, red when it reports a problem. */
+// Card caption: quiet by default, red when it reports a problem.
 fn Caption(sig: Signal<string>) -> Node {
     let t = zeus.Text(sig, style = Style(font = spacing.FONT_CAPTION))
     // Colour tracks the message, so it is an effect: style props are data.
@@ -173,25 +173,25 @@ fn AnsRow(i: int, s: string) -> Node {
     }
 }
 
-/** *Split `s` into newline-separated lines (for the model answer box). */
+// Split `s` into newline-separated lines (for the model answer box).
 fn split_lines(s: &string) -> []string {
     let mut out = []string {}
     let mut b = []int {}
     let mut i = 0
-    while i <= s.len {
+    while i <= s.length {
         let mut is_end = 0
-        if i == s.len {
+        if i == s.length {
             is_end = 1
         }
         if is_end == 0 && s[i] != 10 {
             push(b, s[i])
-        } else if b.len > 0 {
+        } else if b.length > 0 {
             push(out, string_from_bytes(b))
             b = []int {}
         }
         i = i + 1
     }
-    if out.len == 0 {
+    if out.length == 0 {
         push(out, "")
     }
     return out
@@ -227,7 +227,7 @@ fn StepWatch(
             zui.Button("Index folder", look = zeus.Look.Solid, size = zeus.Size.Md, on_click = fn(
             ) {
                 let root = "{{folder.get()}}"
-                if root.len == 0 {
+                if root.length == 0 {
                     cap.set("folder path is empty")
                     return
                 }
@@ -284,7 +284,7 @@ fn StepAsk(
                 size = zeus.Size.Md,
                 on_click = fn() {
                     let text = "{{query.get()}}"
-                    if text.len == 0 {
+                    if text.length == 0 {
                         cap.set("type a question first")
                         return
                     }
@@ -296,7 +296,7 @@ fn StepAsk(
                     qus.set(us)
                     let mut items = []Hit {}
                     let mut i = 0
-                    while i < res.len {
+                    while i < res.length {
                         let r = res[i]
                         let pct = pct_of(r.score)
                         let lab = watcher.watch_label(r.id)
@@ -376,14 +376,14 @@ fn StepModel(
             )
             zui.Button("Ask model", look = zeus.Look.Solid, size = zeus.Size.Md, on_click = fn() {
                 let question = "{{prompt.get()}}"
-                if question.len == 0 {
+                if question.length == 0 {
                     cap.set("type a question above first")
                     return
                 }
                 let mut p = agent.ollama_pipeline("{{model_sig.get()}}")
                 if endpoint.get() == 1 {
                     let key = "{{key_sig.get()}}"
-                    if key.len == 0 {
+                    if key.length == 0 {
                         cap.set("paste a Grok API key, or switch to the local endpoint")
                         return
                     }
@@ -474,7 +474,7 @@ fn boot(
     qus.set(us)
     let mut items = []Hit {}
     let mut i = 0
-    while i < res.len {
+    while i < res.length {
         let r = res[i]
         let pct = pct_of(r.score)
         let lab = watcher.watch_label(r.id)

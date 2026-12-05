@@ -19,7 +19,7 @@ fn main() {
     let cwd = sys.cwd()
     fmt.println(sys.is_abs(real), no_backslash(real), str.ends_with(real, "/loam_sys_paths_scratch/a/f.txt"))
     fmt.println(sys.is_abs(cwd), no_backslash(cwd), str.starts_with(real, cwd))
-    fmt.println(sys.realpath("{{d}}/missing").len, sys.realpath("").len)
+    fmt.println(sys.realpath("{{d}}/missing").length, sys.realpath("").length)
     sys.remove_path(d)
     fmt.println(sys.exists(d))
 }

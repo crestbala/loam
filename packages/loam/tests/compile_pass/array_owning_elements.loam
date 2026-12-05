@@ -1,11 +1,11 @@
 // A fixed array of values that own memory is one value: its elements move in,
 // it moves whole (into a struct, a closure, a box, a list, a call), and a store
-// drops what it replaces. A global array handed to a fn is copied, and `.len`
+// drops what it replaces. A global array handed to a fn is copied, and `.length`
 // is a constant.
 import "std:fmt"
 struct Pair { a: [2]string, n: int = 3 }
 fn mk(i: int) -> string { return "dyn{{i}}" }
-fn lens(a: [2]string) -> int { return a[0].len + a[1].len }
+fn lens(a: [2]string) -> int { return a[0].length + a[1].length }
 fn fill(r: &mut [2]string, a: [2]string) { *r = a }
 fn put(s: &mut Pair, a: [2]string) { s.a = a }
 fn show(r: &[2]string) { fmt.println(r[0], r[1]) }
@@ -15,7 +15,7 @@ let mut GS: Pair = Pair { a: [2]string { "x", "y" } }
 let mut G: [3]int = [3]int { 4, 5, 6 }
 fn writes_global(a: [3]int) -> int {
     G[0] = 9
-    return a[0] + a.len
+    return a[0] + a.length
 }
 
 fn locals() {
@@ -37,7 +37,7 @@ fn locals() {
     push(pairs, Pair { a: c, n: 2 })
     fmt.println(pairs[1].a[0], pairs[0].a[1])
     let mut w = [2]string { mk(16), mk(17) }
-    if w[0].len > 3 {
+    if w[0].length > 3 {
         eat(w)
     }
     w = [2]string { mk(18), mk(19) }
@@ -46,7 +46,7 @@ fn locals() {
     show(&held.a)
     for i in 0..2 {
         let lists = [2][]int { []int { i }, []int { i, i } }
-        fmt.println(lists[1].len)
+        fmt.println(lists[1].length)
     }
 }
 
@@ -80,5 +80,5 @@ fn main() {
     GS.a = [2]string { mk(12), mk(13) }
     GS = Pair { a: [2]string { mk(14), mk(15) } }
     show(&GS.a)
-    fmt.println(writes_global(G), G[0], H.len)
+    fmt.println(writes_global(G), G[0], H.length)
 }

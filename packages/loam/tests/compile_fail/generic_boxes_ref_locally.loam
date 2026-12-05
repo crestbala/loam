@@ -3,7 +3,7 @@
 fn hold<T>(x: T) -> int {
     let mut v = []T {}
     v.push(x)
-    return v.len
+    return v.length
 }
 
 fn main() {

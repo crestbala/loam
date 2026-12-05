@@ -31,15 +31,15 @@ const NO_TYPE: int = -1
 
 // --- the session ------------------------------------------------------------------
 
-/** *The document the arena holds, its path and its text; `HAVE` once it was */
-/** *checked. `HAS_URI` is C's non-NULL `Guri`. */
+// The document the arena holds, its path and its text; `HAVE` once it was
+// checked. `HAS_URI` is C's non-NULL `Guri`.
 let mut CUR_URI: string = ""
 let mut CUR_PATH: string = ""
 let mut CUR_TEXT: string = ""
 let mut HAS_URI: bool = false
 let mut HAVE: bool = false
 
-/** *Empty every front-end table, so a check starts from nothing. */
+// Empty every front-end table, so a check starts from nothing.
 fn session_clear() {
     ast.reset()
     dump.reset()
@@ -51,9 +51,9 @@ fn session_clear() {
     boundscheck.reset()
 }
 
-/** *Load `path` with `src` as its text (imports from disk), typecheck, and run */
-/** *the later passes after a clean typecheck. The diagnostics are in */
-/** *`ast.DIAGS`. */
+// Load `path` with `src` as its text (imports from disk), typecheck, and run
+// the later passes after a clean typecheck. The diagnostics are in
+// `ast.DIAGS`.
 fn session_check(path: &string, src: string) {
     session_clear()
     loader.OVERRIDE_PATH = "{{path}}"
@@ -61,7 +61,7 @@ fn session_check(path: &string, src: string) {
     let loaded = loader.load(path)
     loader.OVERRIDE_PATH = ""
     loader.OVERRIDE_SRC = ""
-    if !loaded || typecheck.MODS.len == 0 {
+    if !loaded || typecheck.MODS.length == 0 {
         return
     }
     types.types_init()
@@ -70,7 +70,7 @@ fn session_check(path: &string, src: string) {
     }
     let mut module_names = []string {}
     let mut module_roots = []int {}
-    for m in 0..typecheck.MODS.len {
+    for m in 0..typecheck.MODS.length {
         push(module_names, "{{typecheck.MODS[m].name}}")
         push(module_roots, typecheck.MODS[m].root)
     }
@@ -81,19 +81,19 @@ fn session_check(path: &string, src: string) {
 
 // --- JSON-RPC framing --------------------------------------------------------------
 
-/** *One message: headers, a blank line, then `Content-Length` bytes. Not */
-/** *`ok` at end of input or on a short body. */
+// One message: headers, a blank line, then `Content-Length` bytes. Not
+// `ok` at end of input or on a short body.
 fn read_message() -> JStr {
     let mut len = -1
     while true {
         let line = sys.read_line()
-        if line.len == 0 {
+        if line.length == 0 {
             return jnone()
         }
-        if line[0] == '\n' || (line[0] == '\r' && line.len > 1 && line[1] == '\n') {
+        if line[0] == '\n' || (line[0] == '\r' && line.length > 1 && line[1] == '\n') {
             break
         }
-        if line.len >= 15 && str.eq_fold(str.slice(line, 0, 15), "Content-Length:") {
+        if line.length >= 15 && str.eq_fold(str.slice(line, 0, 15), "Content-Length:") {
             len = atoi(line, 15)
         }
     }
@@ -101,14 +101,14 @@ fn read_message() -> JStr {
         return jnone()
     }
     let body = sys.read_stdin(len)
-    if body.len < len {
+    if body.length < len {
         return jnone()
     }
     return JStr { ok: true, s: body }
 }
 
 fn send_raw(json: &string) {
-    fmt.write("Content-Length: {{json.len}}\r\n\r\n{{json}}")
+    fmt.write("Content-Length: {{json.length}}\r\n\r\n{{json}}")
 }
 
 // --- JSON, as much as the protocol needs -------------------------------------------
@@ -121,15 +121,15 @@ fn is_digit(c: int) -> bool {
     return c >= '0' && c <= '9'
 }
 
-/** *The byte at `i`, or 0 past the end (C's NUL). */
+// The byte at `i`, or 0 past the end (C's NUL).
 fn at(s: &string, i: int) -> int {
-    if i >= 0 && i < s.len {
+    if i >= 0 && i < s.length {
         return s[i]
     }
     return 0
 }
 
-/** *C's `atoi` at `from`: spaces, a sign, digits. */
+// C's `atoi` at `from`: spaces, a sign, digits.
 fn atoi(s: &string, from: int) -> int {
     let mut i = from
     while is_space(at(s, i)) {
@@ -156,7 +156,7 @@ fn atoi(s: &string, from: int) -> int {
     return int(v)
 }
 
-/** *Where the value of the first `"key":` at or after `from` starts, or -1. */
+// Where the value of the first `"key":` at or after `from` starts, or -1.
 fn find_key(json: &string, from: int, key: &string) -> int {
     if from < 0 {
         return -1
@@ -168,7 +168,7 @@ fn find_key(json: &string, from: int, key: &string) -> int {
         if p < 0 {
             return -1
         }
-        let mut q = p + pat.len
+        let mut q = p + pat.length
         while is_space(at(json, q)) {
             q += 1
         }
@@ -184,7 +184,7 @@ fn find_key(json: &string, from: int, key: &string) -> int {
     return -1
 }
 
-/** *A parsed JSON string: `ok` is C's non-NULL. */
+// A parsed JSON string: `ok` is C's non-NULL.
 struct JStr {
     ok: bool,
     s: string,
@@ -194,14 +194,14 @@ fn jnone() -> JStr {
     return JStr { ok: false, s: "" }
 }
 
-/** *The string value at `p` (`\uXXXX` reads as `?`), unescaped. */
+// The string value at `p` (`\uXXXX` reads as `?`), unescaped.
 fn parse_json_string(json: &string, p: int) -> JStr {
     if p < 0 || at(json, p) != '"' {
         return jnone()
     }
     let mut out = []u8 {}
     let mut i = p + 1
-    let n = json.len
+    let n = json.length
     while i < n && json[i] != '"' && json[i] != 0 {
         let mut c = json[i]
         i += 1
@@ -240,10 +240,10 @@ fn hex_digit(v: int) -> int {
     return 'a' + v - 10
 }
 
-/** *`s` as the inside of a JSON string. */
+// `s` as the inside of a JSON string.
 fn json_escape(s: &string) -> string {
     let mut o = []u8 {}
-    for i in 0..s.len {
+    for i in 0..s.length {
         let c = s[i]
         if c == '"' {
             buf.push_str(&mut o, "\\\"")
@@ -279,7 +279,7 @@ fn hexval(c: int) -> int {
     return -1
 }
 
-/** *A `file://` URI as a path (`%XX` decoded). */
+// A `file://` URI as a path (`%XX` decoded).
 fn uri_to_path(uri0: &string) -> string {
     let mut uri = "{{uri0}}"
     if str.starts_with(uri, "file://") {
@@ -288,7 +288,7 @@ fn uri_to_path(uri0: &string) -> string {
     if str.starts_with(uri, "localhost") {
         uri = str.slice_from(uri, 9)
     }
-    let n = uri.len
+    let n = uri.length
     let mut out = []u8 {}
     let mut i = 0
     while i < n {
@@ -308,7 +308,7 @@ fn uri_to_path(uri0: &string) -> string {
 }
 
 fn path_to_uri(path: &string) -> string {
-    if path.len == 0 {
+    if path.length == 0 {
         return "file://"
     }
     if str.starts_with(path, "file://") {
@@ -317,8 +317,8 @@ fn path_to_uri(path: &string) -> string {
     return "file://{{path}}"
 }
 
-/** *The request id as it was written (a quoted string keeps its quotes), or */
-/** *"null" when there is none. */
+// The request id as it was written (a quoted string keeps its quotes), or
+// "null" when there is none.
 fn extract_id(json: &string) -> string {
     let p = find_key(json, 0, "id")
     if p < 0 {
@@ -363,7 +363,7 @@ fn extract_uri(msg: &string) -> JStr {
     return uri
 }
 
-/** *The request's `position`, 0-based. */
+// The request's `position`, 0-based.
 struct Pos {
     line: int,
     col: int,
@@ -382,7 +382,7 @@ fn extract_pos(msg: &string) -> Pos {
 
 // --- locations -------------------------------------------------------------------
 
-/** *An LSP range, 0-based. */
+// An LSP range, 0-based.
 struct Range {
     sl: int,
     sc: int,
@@ -423,9 +423,9 @@ fn loc_covers(loc: Loc, line0: int, char0: int) -> bool {
     return cmp_pos(r.sl, r.sc, line0, char0) <= 0 && cmp_pos(line0, char0, r.el, r.ec) < 0
 }
 
-/** *The path of module `m` (a `Loc.file`), or "" when there is none. */
+// The path of module `m` (a `Loc.file`), or "" when there is none.
 fn mod_path(m: int) -> string {
-    if m >= 0 && m < typecheck.MODS.len {
+    if m >= 0 && m < typecheck.MODS.length {
         return "{{typecheck.MODS[m].path}}"
     }
     return ""
@@ -433,8 +433,8 @@ fn mod_path(m: int) -> string {
 
 // --- the node under the cursor -----------------------------------------------------
 
-/** *What a position names: a node, or parameter `param` of fn `fn_`; `fn_` */
-/** *is also the fn around the node. */
+// What a position names: a node, or parameter `param` of fn `fn_`; `fn_`
+// is also the fn around the node.
 struct Pick {
     node: int,
     fn_: int,
@@ -457,7 +457,7 @@ fn is_fn_like(n: int) -> bool {
     return n != NONE && (kind(n) == Kind.Fn || kind(n) == Kind.Closure)
 }
 
-/** *Pick in child `c`, when there is one. */
+// Pick in child `c`, when there is one.
 fn pick_in(c: int, line: int, col: int, inner: &mut Pick, here: int) {
     if c != NONE {
         pick_node(c, line, col, inner, here)
@@ -465,13 +465,13 @@ fn pick_in(c: int, line: int, col: int, inner: &mut Pick, here: int) {
 }
 
 fn pick_kids(kids: &[]int, line: int, col: int, inner: &mut Pick, here: int) {
-    for i in 0..kids.len {
+    for i in 0..kids.length {
         pick_node(kids[i], line, col, inner, here)
     }
 }
 
-/** *The innermost node of `n`'s tree that covers the position, the later */
-/** *child winning; a fn's parameter names count when nothing inside does. */
+// The innermost node of `n`'s tree that covers the position, the later
+// child winning; a fn's parameter names count when nothing inside does.
 fn pick_node(n: int, line: int, col: int, best: &mut Pick, enclosing: int) {
     let mut inner = no_pick()
     inner.fn_ = if is_fn_like(n) { n } else { enclosing }
@@ -482,12 +482,12 @@ fn pick_node(n: int, line: int, col: int, best: &mut Pick, enclosing: int) {
     let kids = &ast.NODES[n].kids
     switch k {
         case Kind.Program:
-            for i in 0..kids.len {
+            for i in 0..kids.length {
                 if kind(kids[i]) == Kind.Import {
                     pick_node(kids[i], line, col, &mut inner, here)
                 }
             }
-            for i in 0..kids.len {
+            for i in 0..kids.length {
                 let kk = kind(kids[i])
                 if kk != Kind.Import && kk != Kind.CDir {
                     pick_node(kids[i], line, col, &mut inner, here)
@@ -496,13 +496,13 @@ fn pick_node(n: int, line: int, col: int, best: &mut Pick, enclosing: int) {
             break
         case Kind.Fn, Kind.Closure:
             here = n
-            for i in 0..kids.len {
+            for i in 0..kids.length {
                 pick_in(ast.NODES[kids[i]].a, line, col, &mut inner, here)
             }
             pick_in(a, line, col, &mut inner, here)
             pick_in(b, line, col, &mut inner, here)
             if !pick_hit(&inner) {
-                for i in 0..kids.len {
+                for i in 0..kids.length {
                     if loc_covers(ast.INFO[kids[i]].loc, line, col) {
                         inner.node = NONE
                         inner.fn_ = n
@@ -513,7 +513,7 @@ fn pick_node(n: int, line: int, col: int, best: &mut Pick, enclosing: int) {
             }
             break
         case Kind.Struct:
-            for i in 0..kids.len {
+            for i in 0..kids.length {
                 pick_in(ast.NODES[kids[i]].a, line, col, &mut inner, here)
             }
             break
@@ -579,7 +579,7 @@ fn pick_node(n: int, line: int, col: int, best: &mut Pick, enclosing: int) {
 }
 
 fn mod_by_path(path: &string) -> int {
-    for i in 0..typecheck.MODS.len {
+    for i in 0..typecheck.MODS.length {
         if typecheck.MODS[i].path == path {
             return i
         }
@@ -588,7 +588,7 @@ fn mod_by_path(path: &string) -> int {
 }
 
 fn mod_by_alias(alias: &string) -> int {
-    for i in 0..typecheck.MODS.len {
+    for i in 0..typecheck.MODS.length {
         if typecheck.MODS[i].name == alias {
             return i
         }
@@ -596,8 +596,8 @@ fn mod_by_alias(alias: &string) -> int {
     return -1
 }
 
-/** *The module a request's URI names; else the checked document's; else the */
-/** *first. -1 with no session. */
+// The module a request's URI names; else the checked document's; else the
+// first. -1 with no session.
 fn mod_for_uri(uri: &JStr) -> int {
     let mut m = -1
     if uri.ok {
@@ -609,7 +609,7 @@ fn mod_for_uri(uri: &JStr) -> int {
     if HAS_URI {
         m = mod_by_path(CUR_PATH)
     }
-    if m < 0 && typecheck.MODS.len > 0 {
+    if m < 0 && typecheck.MODS.length > 0 {
         m = 0
     }
     return m
@@ -649,25 +649,25 @@ fn is_module_ident(n: int) -> bool {
     return n != NONE && kind(n) == Kind.Ident && ast.NODES[n].res != NONE && kind(ast.NODES[n].res) == Kind.Program
 }
 
-/** *The type of fn `f`'s parameter `i`, or `NO_TYPE`. */
+// The type of fn `f`'s parameter `i`, or `NO_TYPE`.
 fn param_type(f: int, i: int) -> int {
     let t = ast.NODES[f].ty
-    if t != NO_TYPE && types.TYPES[t].kind == TK.Proc && i < types.TYPES[t].params.len {
+    if t != NO_TYPE && types.TYPES[t].kind == TK.Proc && i < types.TYPES[t].params.length {
         return types.TYPES[t].params[i]
     }
     return NO_TYPE
 }
 
 fn or_q(s: &string) -> string {
-    if s.len == 0 {
+    if s.length == 0 {
         return "?"
     }
     return "{{s}}"
 }
 
-/** *The first line of a hover: what the picked thing is. */
+// The first line of a hover: what the picked thing is.
 fn hover_head(pk: Pick) -> string {
-    if pk.param >= 0 && pk.fn_ != NONE && pk.param < ast.NODES[pk.fn_].kids.len {
+    if pk.param >= 0 && pk.fn_ != NONE && pk.param < ast.NODES[pk.fn_].kids.length {
         let prm = ast.NODES[pk.fn_].kids[pk.param]
         let pn = if has_name(prm) { name(prm) } else { "?" }
         return "{{pn}}: {{or_q(type_text(param_type(pk.fn_, pk.param)))}}"
@@ -693,11 +693,11 @@ fn hover_head(pk: Pick) -> string {
         return "{{name(n)}}: {{or_q(ty)}}"
     }
     if k == Kind.Fn && has_name(n) {
-        let t = if ty.len > 0 { ty } else { "fn" }
+        let t = if ty.length > 0 { ty } else { "fn" }
         return "{{name(n)}}: {{t}}"
     }
     if k == Kind.Closure {
-        let t = if ty.len > 0 { ty } else { "fn()" }
+        let t = if ty.length > 0 { ty } else { "fn()" }
         return "closure {{t}}"
     }
     if k == Kind.Var && has_name(n) {
@@ -712,7 +712,7 @@ fn hover_head(pk: Pick) -> string {
     return ty
 }
 
-/** *The doc comment of node `n`, or "". */
+// The doc comment of node `n`, or "".
 fn doc_of(n: int) -> string {
     let x = ast.ex(n)
     if ast.EXTRA[x].has_doc {
@@ -721,7 +721,7 @@ fn doc_of(n: int) -> string {
     return ""
 }
 
-/** *A module's doc comment: its `Program`'s text. */
+// A module's doc comment: its `Program`'s text.
 fn mod_doc(root: int) -> string {
     return "{{ast.EXTRA[ast.ex(root)].text}}"
 }
@@ -734,7 +734,7 @@ fn peel_type(t0: int) -> int {
     return t
 }
 
-/** *Top-level declarations of module `m` (no imports or directives). */
+// Top-level declarations of module `m` (no imports or directives).
 fn decls_of_mod(m: int) -> []int {
     let mut out = []int {}
     let root = typecheck.MODS[m].root
@@ -742,7 +742,7 @@ fn decls_of_mod(m: int) -> []int {
         return out
     }
     let kids = &ast.NODES[root].kids
-    for i in 0..kids.len {
+    for i in 0..kids.length {
         let kk = kind(kids[i])
         if kk != Kind.Import && kk != Kind.CDir {
             push(out, kids[i])
@@ -752,15 +752,15 @@ fn decls_of_mod(m: int) -> []int {
 }
 
 fn struct_field_doc(stname: &string, field: &string) -> string {
-    for mi in 0..typecheck.MODS.len {
+    for mi in 0..typecheck.MODS.length {
         let ds = decls_of_mod(mi)
-        for i in 0..ds.len {
+        for i in 0..ds.length {
             let d = ds[i]
             if kind(d) != Kind.Struct || !has_name(d) || name(d) != stname {
                 continue
             }
             let fs = &ast.NODES[d].kids
-            for f in 0..fs.len {
+            for f in 0..fs.length {
                 if has_name(fs[f]) && name(fs[f]) == field {
                     return doc_of(fs[f])
                 }
@@ -809,10 +809,10 @@ fn lookup_doc(pk: Pick) -> string {
 fn hover_body(pk: Pick) -> string {
     let head = hover_head(pk)
     let doc = lookup_doc(pk)
-    if doc.len == 0 {
+    if doc.length == 0 {
         return head
     }
-    if head.len > 0 {
+    if head.length > 0 {
         return "{{head}}\n\n{{doc}}"
     }
     return doc
@@ -820,7 +820,7 @@ fn hover_body(pk: Pick) -> string {
 
 // --- definitions -------------------------------------------------------------------
 
-/** *A definition's place: its module path and span. */
+// A definition's place: its module path and span.
 struct DefLoc {
     found: bool,
     path: string,
@@ -835,10 +835,10 @@ fn def_at(loc: Loc) -> DefLoc {
     return DefLoc { found: loc.line > 0, path: mod_path(loc.file), loc: loc }
 }
 
-/** *Line 1 of module `m`, as wide as its name. */
+// Line 1 of module `m`, as wide as its name.
 fn module_def(m: int) -> DefLoc {
     let nm = &typecheck.MODS[m].name
-    let w = if nm.len > 0 { nm.len } else { 1 }
+    let w = if nm.length > 0 { nm.length } else { 1 }
     return DefLoc { found: true, path: "{{typecheck.MODS[m].path}}", loc: Loc { file: m, line: 1, col: 1, end_line: 1, end_col: w + 1 } }
 }
 
@@ -852,16 +852,16 @@ fn module_file_def(alias: &string) -> DefLoc {
     return d
 }
 
-/** *Where identifier `n`'s definition is: typecheck keeps its line and */
-/** *column, and the declaration it resolved to holds the span (a parameter's */
-/** *is in its fn's parameter list). */
+// Where identifier `n`'s definition is: typecheck keeps its line and
+// column, and the declaration it resolved to holds the span (a parameter's
+// is in its fn's parameter list).
 fn ident_def(n: int) -> DefLoc {
     let res = ast.NODES[n].res
     let dl = ast.INFO[n].def_line
     let dc = ast.INFO[n].def_col
     if dl > 0 {
         if res != NONE && kind(res) == Kind.Program {
-            for m in 0..typecheck.MODS.len {
+            for m in 0..typecheck.MODS.length {
                 if typecheck.MODS[m].root == res {
                     return module_def(m)
                 }
@@ -874,7 +874,7 @@ fn ident_def(n: int) -> DefLoc {
             }
             let kids = &ast.NODES[res].kids
             if is_fn_like(res) {
-                for i in 0..kids.len {
+                for i in 0..kids.length {
                     let pl = ast.INFO[kids[i]].loc
                     if pl.line == dl && pl.col == dc {
                         return def_at(pl)
@@ -891,7 +891,7 @@ fn ident_def(n: int) -> DefLoc {
 }
 
 fn def_loc_of(pk: Pick) -> DefLoc {
-    if pk.param >= 0 && pk.fn_ != NONE && pk.param < ast.NODES[pk.fn_].kids.len {
+    if pk.param >= 0 && pk.fn_ != NONE && pk.param < ast.NODES[pk.fn_].kids.length {
         return def_at(ast.INFO[ast.NODES[pk.fn_].kids[pk.param]].loc)
     }
     let n = pk.node
@@ -922,8 +922,8 @@ fn range_json(r: Range) -> string {
     return "{\"start\":{\"line\":{{r.sl}},\"character\":{{r.sc}}},\"end\":{\"line\":{{r.el}},\"character\":{{r.ec}}}}"
 }
 
-/** *Publish the diagnostics whose file is `path` (or have no file, when */
-/** *`opened`) for `uri`. `clear` sends an empty list. */
+// Publish the diagnostics whose file is `path` (or have no file, when
+// `opened`) for `uri`. `clear` sends an empty list.
 fn send_diagnostics(uri: &string, path: &string, opened: bool, clear: bool) {
     let mut b = []u8 {}
     buf.push_str(&mut b, "{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"")
@@ -931,10 +931,10 @@ fn send_diagnostics(uri: &string, path: &string, opened: bool, clear: bool) {
     buf.push_str(&mut b, "\",\"diagnostics\":[")
     let mut first = true
     if !clear {
-        for i in 0..ast.DIAGS.len {
+        for i in 0..ast.DIAGS.length {
             let d = &ast.DIAGS[i]
             let file = mod_path(d.loc.file)
-            let ok = if file.len == 0 { opened } else { file == path }
+            let ok = if file.length == 0 { opened } else { file == path }
             if !ok {
                 continue
             }
@@ -953,12 +953,12 @@ fn send_diagnostics(uri: &string, path: &string, opened: bool, clear: bool) {
     send_raw(buf.to_string(&b))
 }
 
-/** *The checked document's diagnostics, then every other module's. */
+// The checked document's diagnostics, then every other module's.
 fn publish_all() {
     if HAS_URI {
         send_diagnostics(CUR_URI, CUR_PATH, true, false)
     }
-    for i in 0..typecheck.MODS.len {
+    for i in 0..typecheck.MODS.length {
         let p = "{{typecheck.MODS[i].path}}"
         if HAS_URI && p == CUR_PATH {
             continue
@@ -979,12 +979,12 @@ fn check_buffer(uri: string, path: &string, src: string) {
 
 // --- text positions ----------------------------------------------------------------
 
-/** *Byte offset of 0-based `line0` / `col0` (bytes) in `src`, clamped to the */
-/** *line's end. */
+// Byte offset of 0-based `line0` / `col0` (bytes) in `src`, clamped to the
+// line's end.
 fn pos_to_off(src: &string, line0: int, col0: int) -> int {
     let mut p = 0
     let mut line = 0
-    let n = src.len
+    let n = src.length
     while p < n && src[p] != 0 && line < line0 {
         if src[p] == '\n' {
             line += 1
@@ -1003,7 +1003,7 @@ fn off_to_pos(src: &string, off: int) -> Pos {
     let mut l = 0
     let mut c = 0
     let mut i = 0
-    while i < off && i < src.len && src[i] != 0 {
+    while i < off && i < src.length && src[i] != 0 {
         if src[i] == '\n' {
             l += 1
             c = 0
@@ -1015,7 +1015,7 @@ fn off_to_pos(src: &string, off: int) -> Pos {
     return Pos { line: l, col: c }
 }
 
-/** *`src` with 0-based range [sl,sc)…[el,ec) replaced by `ins`. */
+// `src` with 0-based range [sl,sc)…[el,ec) replaced by `ins`.
 fn replace_range(src: &string, sl: int, sc: int, el: int, ec: int, ins: &string) -> string {
     let a = pos_to_off(src, sl, sc)
     let mut b = pos_to_off(src, el, ec)
@@ -1045,13 +1045,13 @@ struct Completion {
 const MAX_COMPLETIONS: int = 512
 
 fn add_comp_d(c: &mut []Completion, lab: string, detail: string, k: int, prefix: &string, doc: string) {
-    if lab.len == 0 || c.len >= MAX_COMPLETIONS {
+    if lab.length == 0 || c.length >= MAX_COMPLETIONS {
         return
     }
-    if prefix.len > 0 && !str.starts_with(lab, prefix) {
+    if prefix.length > 0 && !str.starts_with(lab, prefix) {
         return
     }
-    for i in 0..c.len {
+    for i in 0..c.length {
         if c[i].label == lab {
             return
         }
@@ -1081,20 +1081,20 @@ fn recv_ok(recv: int, param: int) -> bool {
     return a != NO_TYPE && b != NO_TYPE && types.type_eq(a, b)
 }
 
-/** *Module `m`'s fns, globals, structs and enums; with a receiver type, only */
-/** *the fns whose first parameter takes it (method calls). */
+// Module `m`'s fns, globals, structs and enums; with a receiver type, only
+// the fns whose first parameter takes it (method calls).
 fn add_mod_members(c: &mut []Completion, m: int, prefix: &string, recv: int) {
     if m < 0 {
         return
     }
     let ds = decls_of_mod(m)
-    for i in 0..ds.len {
+    for i in 0..ds.length {
         let d = ds[i]
         let k = kind(d)
         if k == Kind.Fn && has_name(d) {
             let ft = ast.NODES[d].ty
             if recv != NO_TYPE {
-                if ft == NO_TYPE || types.TYPES[ft].kind != TK.Proc || types.TYPES[ft].params.len < 1 {
+                if ft == NO_TYPE || types.TYPES[ft].kind != TK.Proc || types.TYPES[ft].params.length < 1 {
                     continue
                 }
                 if !recv_ok(recv, types.TYPES[ft].params[0]) {
@@ -1116,9 +1116,9 @@ fn add_mod_members(c: &mut []Completion, m: int, prefix: &string, recv: int) {
 }
 
 fn find_enum_decl(en: &string) -> int {
-    for m in 0..typecheck.MODS.len {
+    for m in 0..typecheck.MODS.length {
         let ds = decls_of_mod(m)
-        for i in 0..ds.len {
+        for i in 0..ds.length {
             if kind(ds[i]) == Kind.Enum && has_name(ds[i]) && name(ds[i]) == en {
                 return ds[i]
             }
@@ -1132,7 +1132,7 @@ fn add_enum_variants(c: &mut []Completion, en: int, prefix: &string) {
         return
     }
     let vs = &ast.NODES[en].kids
-    for i in 0..vs.len {
+    for i in 0..vs.length {
         add_comp(c, name(vs[i]), name(en), 20, prefix)
     }
 }
@@ -1144,13 +1144,13 @@ fn add_struct_fields(c: &mut []Completion, t0: int, prefix: &string) {
     }
     let names = &types.TYPES[t].field_names
     let tys = &types.TYPES[t].field_types
-    for i in 0..names.len {
-        let ft = if i < tys.len { type_text(tys[i]) } else { "" }
+    for i in 0..names.length {
+        let ft = if i < tys.length { type_text(tys[i]) } else { "" }
         add_comp(c, "{{names[i]}}", ft, 5, prefix)
     }
 }
 
-/** *Every `let` in `n`'s statements that starts at or before the cursor. */
+// Every `let` in `n`'s statements that starts at or before the cursor.
 fn add_vars_in(n: int, c: &mut []Completion, prefix: &string, line: int, col: int) {
     if n == NONE {
         return
@@ -1168,7 +1168,7 @@ fn add_vars_in(n: int, c: &mut []Completion, prefix: &string, line: int, col: in
             break
         case Kind.Block, Kind.Call:
             let kids = &ast.NODES[n].kids
-            for i in 0..kids.len {
+            for i in 0..kids.length {
                 add_vars_in(kids[i], c, prefix, line, col)
             }
             break
@@ -1186,8 +1186,8 @@ fn add_vars_in(n: int, c: &mut []Completion, prefix: &string, line: int, col: in
     }
 }
 
-/** *Module `m`'s text: the editor buffer for the checked document, the file */
-/** *for the rest. */
+// Module `m`'s text: the editor buffer for the checked document, the file
+// for the rest.
 fn src_of(m: int) -> JStr {
     if m < 0 {
         return jnone()
@@ -1203,8 +1203,8 @@ fn src_of(m: int) -> JStr {
     return JStr { ok: true, s: r.val }
 }
 
-/** *Whether `name` is a module here: resolved to one, loaded under that */
-/** *name, or imported by module `cur` under it. */
+// Whether `name` is a module here: resolved to one, loaded under that
+// name, or imported by module `cur` under it.
 fn ident_is_module(n: int, cur: int) -> bool {
     if is_module_ident(n) {
         return true
@@ -1217,7 +1217,7 @@ fn ident_is_module(n: int, cur: int) -> bool {
     }
     if cur >= 0 && typecheck.MODS[cur].root != NONE {
         let kids = &ast.NODES[typecheck.MODS[cur].root].kids
-        for i in 0..kids.len {
+        for i in 0..kids.length {
             if kind(kids[i]) == Kind.Import && has_name(kids[i]) && name(kids[i]) == name(n) {
                 return true
             }
@@ -1229,7 +1229,7 @@ fn ident_is_module(n: int, cur: int) -> bool {
 fn send_completions(id: &string, c: &[]Completion) {
     let mut b = []u8 {}
     buf.push_str(&mut b, "{\"jsonrpc\":\"2.0\",\"id\":{{id}},\"result\":{\"isIncomplete\":false,\"items\":[")
-    for i in 0..c.len {
+    for i in 0..c.length {
         if i > 0 {
             push(b, u8(','))
         }
@@ -1237,7 +1237,7 @@ fn send_completions(id: &string, c: &[]Completion) {
         buf.push_str(&mut b, json_escape(c[i].label))
         buf.push_str(&mut b, "\",\"kind\":{{c[i].kind}},\"detail\":\"")
         buf.push_str(&mut b, json_escape(c[i].detail))
-        if c[i].doc.len > 0 {
+        if c[i].doc.length > 0 {
             buf.push_str(&mut b, "\",\"documentation\":{\"kind\":\"markdown\",\"value\":\"")
             buf.push_str(&mut b, json_escape(c[i].doc))
             buf.push_str(&mut b, "\"}}")
@@ -1301,13 +1301,13 @@ fn handle_completion(msg: &string, id: &string) {
             if recv != NONE && (kind(recv) == Kind.Ident || kind(recv) == Kind.Field) && has_name(recv) {
                 en = name(recv)
             }
-            if en.len > 0 {
+            if en.length > 0 {
                 add_enum_variants(&mut c, find_enum_decl(en), prefix)
             }
             let ty = if recv != NONE { ast.NODES[recv].ty } else { NO_TYPE }
             add_struct_fields(&mut c, ty, prefix)
             if ty != NO_TYPE {
-                for i in 0..typecheck.MODS.len {
+                for i in 0..typecheck.MODS.length {
                     add_mod_members(&mut c, i, prefix, ty)
                 }
             }
@@ -1315,7 +1315,7 @@ fn handle_completion(msg: &string, id: &string) {
     } else {
         if cur >= 0 && typecheck.MODS[cur].root != NONE {
             let kids = &ast.NODES[typecheck.MODS[cur].root].kids
-            for i in 0..kids.len {
+            for i in 0..kids.length {
                 if kind(kids[i]) == Kind.Import && has_name(kids[i]) {
                     add_comp(&mut c, name(kids[i]), "module", 9, prefix)
                 }
@@ -1325,17 +1325,17 @@ fn handle_completion(msg: &string, id: &string) {
         let pk = pick_at(uri, line, if col > 0 { col - 1 } else { 0 })
         if pk.fn_ != NONE {
             let ps = &ast.NODES[pk.fn_].kids
-            for i in 0..ps.len {
+            for i in 0..ps.length {
                 add_comp(&mut c, name(ps[i]), type_text(param_type(pk.fn_, i)), 6, prefix)
             }
             add_vars_in(ast.NODES[pk.fn_].b, &mut c, prefix, line, col)
         }
         add_comp(&mut c, "true", "bool", 21, prefix)
         add_comp(&mut c, "false", "bool", 21, prefix)
-        for i in 0..KEYWORDS.len {
+        for i in 0..KEYWORDS.length {
             add_comp(&mut c, "{{KEYWORDS[i]}}", "keyword", 14, prefix)
         }
-        for i in 0..TYPE_NAMES.len {
+        for i in 0..TYPE_NAMES.length {
             add_comp(&mut c, "{{TYPE_NAMES[i]}}", "type", 25, prefix)
         }
     }
@@ -1344,7 +1344,7 @@ fn handle_completion(msg: &string, id: &string) {
 
 // --- import-path completion --------------------------------------------------------
 
-/** *The cursor is on an `import` line. */
+// The cursor is on an `import` line.
 fn in_import_str(src: &string, off: int) -> bool {
     if off < 0 {
         return false
@@ -1359,7 +1359,7 @@ fn in_import_str(src: &string, off: int) -> bool {
     return str.has_at(src, "import", i)
 }
 
-/** *What is typed of the import path, from its quote to the cursor. */
+// What is typed of the import path, from its quote to the cursor.
 fn import_str_prefix(src: &string, off: int) -> string {
     let mut q = off
     while q > 0 && src[q - 1] != '"' && src[q - 1] != '\n' {
@@ -1371,32 +1371,32 @@ fn import_str_prefix(src: &string, off: int) -> string {
     return str.slice(src, q, off)
 }
 
-/** *The length of `name`'s source extension (`.loam`, `.loa`), or 0. */
+// The length of `name`'s source extension (`.loam`, `.loa`), or 0.
 fn ext_len(nm: &string) -> int {
-    for e in 0..loader.EXTS.len {
+    for e in 0..loader.EXTS.length {
         let x = &loader.EXTS[e]
-        if nm.len > x.len && str.ends_with(nm, x) {
-            return x.len
+        if nm.length > x.length && str.ends_with(nm, x) {
+            return x.length
         }
     }
     return 0
 }
 
-/** *The std module names, from the std directory. */
+// The std module names, from the std directory.
 fn std_names() -> []string {
     let mut out = []string {}
     let ents = sys.list_dir(loader.std_dir())
-    for i in 0..ents.len {
+    for i in 0..ents.length {
         let e = ext_len(ents[i])
         if e == 0 {
             continue
         }
-        let stem = str.slice(ents[i], 0, ents[i].len - e)
-        if stem.len == 0 || stem.len >= 31 || out.len >= 32 {
+        let stem = str.slice(ents[i], 0, ents[i].length - e)
+        if stem.length == 0 || stem.length >= 31 || out.length >= 32 {
             continue
         }
         let mut dup = false
-        for k in 0..out.len {
+        for k in 0..out.length {
             if out[k] == stem {
                 dup = true
             }
@@ -1405,55 +1405,55 @@ fn std_names() -> []string {
             push(out, stem)
         }
     }
-    if out.len == 0 {
+    if out.length == 0 {
         out = []string { "fmt", "async", "sys", "net", "str", "math", "kv" }
     }
     return out
 }
 
-/** *`pkg:rel` for each module under `base` (`<dir>/src`), a few levels deep. */
+// `pkg:rel` for each module under `base` (`<dir>/src`), a few levels deep.
 fn add_pkg_mod_comps(c: &mut []Completion, prefix: &string, pkg: &string, base: &string, rel: &string, depth: int) {
     if depth > 3 {
         return
     }
-    let full = if rel.len > 0 { "{{base}}/{{rel}}" } else { "{{base}}" }
+    let full = if rel.length > 0 { "{{base}}/{{rel}}" } else { "{{base}}" }
     if sys.is_dir(full) == 0 {
         return
     }
     let ents = sys.list_dir(full)
-    for i in 0..ents.len {
+    for i in 0..ents.length {
         let en = "{{ents[i]}}"
-        if en.len == 0 || en[0] == '.' {
+        if en.length == 0 || en[0] == '.' {
             continue
         }
         let e = ext_len(en)
         if e > 0 {
-            let stem = str.slice(en, 0, en.len - e)
-            let lab = if rel.len > 0 { "{{pkg}}:{{rel}}/{{stem}}" } else { "{{pkg}}:{{stem}}" }
+            let stem = str.slice(en, 0, en.length - e)
+            let lab = if rel.length > 0 { "{{pkg}}:{{rel}}/{{stem}}" } else { "{{pkg}}:{{stem}}" }
             add_comp(c, lab, "module", 9, prefix)
             continue
         }
-        let child = if rel.len > 0 { "{{rel}}/{{en}}" } else { en }
+        let child = if rel.length > 0 { "{{rel}}/{{en}}" } else { en }
         add_pkg_mod_comps(c, prefix, pkg, "{{base}}", child, depth + 1)
     }
 }
 
-/** *Import completion: `std:name` for the language library, then each */
-/** *package name and its `package:module`s (workspace, vendor, LOAM_PATH). */
+// Import completion: `std:name` for the language library, then each
+// package name and its `package:module`s (workspace, vendor, LOAM_PATH).
 fn add_import_comps(c: &mut []Completion, prefix: &string, anchor: &string) {
     let names = std_names()
-    for i in 0..names.len {
+    for i in 0..names.length {
         add_comp(c, "std:{{names[i]}}", "module", 9, prefix)
     }
     loader.discover(anchor)
-    for i in 0..loader.PKGS.len {
+    for i in 0..loader.PKGS.length {
         let pn = "{{loader.PKGS[i].name}}"
-        if pn.len == 0 {
+        if pn.length == 0 {
             continue
         }
         add_comp(c, "{{pn}}", "package", 9, prefix)
         let dir = &loader.PKGS[i].dir
-        if dir.len == 0 {
+        if dir.length == 0 {
             continue
         }
         let mut base = "{{dir}}/src"
@@ -1472,7 +1472,7 @@ fn handle_hover(msg: &string, id: &string) {
     let pos = extract_pos(msg)
     let pk = pick_at(extract_uri(msg), pos.line, pos.col)
     let text = hover_body(pk)
-    if text.len == 0 {
+    if text.length == 0 {
         send_null_result(id)
         return
     }
@@ -1489,10 +1489,10 @@ fn handle_definition(msg: &string, id: &string) {
     }
     let file = d.path
     let mut duri = ""
-    if HAS_URI && file.len > 0 && file == CUR_PATH {
+    if HAS_URI && file.length > 0 && file == CUR_PATH {
         duri = "{{CUR_URI}}"
     } else {
-        duri = path_to_uri(if file.len > 0 { file } else { "{{CUR_PATH}}" })
+        duri = path_to_uri(if file.length > 0 { file } else { "{{CUR_PATH}}" })
     }
     send_raw("{\"jsonrpc\":\"2.0\",\"id\":{{id}},\"result\":{\"uri\":\"{{json_escape(duri)}}\",\"range\":{{range_json(loc_lsp(d.loc))}}}}")
 }
@@ -1513,7 +1513,7 @@ struct DocBuf {
 let mut DOCS: []DocBuf = []DocBuf {}
 
 fn doc_find(uri: &string) -> int {
-    for i in 0..DOCS.len {
+    for i in 0..DOCS.length {
         if DOCS[i].uri == uri {
             return i
         }
@@ -1539,9 +1539,9 @@ fn doc_drop(uri: &string) {
     let _ = list.remove_at(&mut DOCS, d)
 }
 
-/** *Check the stored buffer for `uri` unless it is the checked one already. */
+// Check the stored buffer for `uri` unless it is the checked one already.
 fn doc_activate(uri: &JStr) {
-    if !uri.ok || uri.s.len == 0 {
+    if !uri.ok || uri.s.length == 0 {
         return
     }
     if HAVE && HAS_URI && CUR_URI == uri.s {
@@ -1630,7 +1630,7 @@ fn handle_doc(msg: &string, method: &string) {
     }
     if !text.ok {
         let known = doc_find(uri.s)
-        if known >= 0 && DOCS[known].text.len > 0 {
+        if known >= 0 && DOCS[known].text.length > 0 {
             text = JStr { ok: true, s: "{{DOCS[known].text}}" }
         } else {
             let r = sys.read(path)
@@ -1673,18 +1673,18 @@ const ST_OPERATOR: int = 13
 const ST_MODIFIER: int = 14
 const ST_PUNCTUATION: int = 15
 
-/** *One highlighted run, 0-based, its length in UTF-16 units. */
+// One highlighted run, 0-based, its length in UTF-16 units.
 struct SemTok {
     line: int,
     col: int,
-    len: int,
+    length: int,
     ty: int,
     mods: int,
 }
 
-/** *Where `walk_to` has counted up to: a byte offset and its position, the */
-/** *column in UTF-16 units. Runs are reported in source order, so each walk */
-/** *starts where the last one stopped. */
+// Where `walk_to` has counted up to: a byte offset and its position, the
+// column in UTF-16 units. Runs are reported in source order, so each walk
+// starts where the last one stopped.
 struct Cursor {
     off: int,
     line: int,
@@ -1719,7 +1719,7 @@ fn walk_to(src: &string, cur: &mut Cursor, to: int) {
     cur.off = q
 }
 
-/** *Push the bytes `[start, start+len)` as runs of type `ty`, one per line. */
+// Push the bytes `[start, start+len)` as runs of type `ty`, one per line.
 fn st_bytes(out: &mut []SemTok, src: &string, cur: &mut Cursor, start: int, len: int, ty: int, mods: int) {
     if len <= 0 {
         return
@@ -1735,7 +1735,7 @@ fn st_bytes(out: &mut []SemTok, src: &string, cur: &mut Cursor, start: int, len:
         let ch = src[start + i]
         if ch == '\n' {
             if run > 0 && u16 > 0 {
-                push(out, SemTok { line: rl, col: rc, len: u16, ty: ty, mods: mods })
+                push(out, SemTok { line: rl, col: rc, length: u16, ty: ty, mods: mods })
             }
             line += 1
             col = 0
@@ -1766,12 +1766,14 @@ fn st_bytes(out: &mut []SemTok, src: &string, cur: &mut Cursor, start: int, len:
         }
     }
     if run > 0 && u16 > 0 {
-        push(out, SemTok { line: rl, col: rc, len: u16, ty: ty, mods: mods })
+        push(out, SemTok { line: rl, col: rc, length: u16, ty: ty, mods: mods })
     }
 }
 
-/** *The comments the lexer skipped between two tokens. */
+// The comments the lexer skipped between two tokens.
 fn st_scan_gap(out: &mut []SemTok, src: &string, cur: &mut Cursor, from: int, to: int) {
+    // The `//` lines directly above the next token are its doc comment.
+    let doc_from = if to < src.length { lexer.doc_block_start(src, to) } else { to }
     let mut p = from
     while p < to {
         if src[p] == '/' && p + 1 < to && src[p + 1] == '/' {
@@ -1779,7 +1781,8 @@ fn st_scan_gap(out: &mut []SemTok, src: &string, cur: &mut Cursor, from: int, to
             while p < to && src[p] != '\n' {
                 p += 1
             }
-            st_bytes(out, src, cur, start, p - start, ST_COMMENT, 0)
+            let mods = if start >= doc_from { 2 } else { 0 }
+            st_bytes(out, src, cur, start, p - start, ST_COMMENT, mods)
             continue
         }
         if src[p] == '/' && p + 1 < to && src[p + 1] == '*' {
@@ -1821,8 +1824,8 @@ fn st_prev_ends_value(k: int) -> bool {
         k == Tok.False || k == Tok.Rparen || k == Tok.Rbracket || k == Tok.Dot || k == Tok.ColonColon
 }
 
-/** *Highlighting state of one request: the source, its tokens and their */
-/** *text, and the names that are modules. */
+// Highlighting state of one request: the source, its tokens and their
+// text, and the names that are modules.
 struct Highlight {
     src: string,
     toks: []Token,
@@ -1831,7 +1834,7 @@ struct Highlight {
 }
 
 fn tok_at(h: &Highlight, i: int) -> int {
-    if i < 0 || i >= h.toks.len {
+    if i < 0 || i >= h.toks.length {
         return Tok.Eof
     }
     return h.toks[i].kind
@@ -1839,12 +1842,12 @@ fn tok_at(h: &Highlight, i: int) -> int {
 
 fn st_pascal(h: &Highlight, i: int) -> bool {
     let w = &h.words[i]
-    return h.toks[i].kind == Tok.Ident && w.len > 0 && w[0] >= 'A' && w[0] <= 'Z'
+    return h.toks[i].kind == Tok.Ident && w.length > 0 && w[0] >= 'A' && w[0] <= 'Z'
 }
 
 fn st_is_mod(h: &Highlight, i: int) -> bool {
     let w = &h.words[i]
-    for k in 0..h.mods.len {
+    for k in 0..h.mods.length {
         if h.mods[k] == w {
             return true
         }
@@ -1853,10 +1856,10 @@ fn st_is_mod(h: &Highlight, i: int) -> bool {
 }
 
 fn st_add_mod(mods: &mut []string, s: string) {
-    if mods.len >= 48 || s.len == 0 || s.len >= 63 {
+    if mods.length >= 48 || s.length == 0 || s.length >= 63 {
         return
     }
-    for i in 0..mods.len {
+    for i in 0..mods.length {
         if mods[i] == s {
             return
         }
@@ -1864,21 +1867,21 @@ fn st_add_mod(mods: &mut []string, s: string) {
     push(mods, s)
 }
 
-/** *The module name an import string's token gives: its last path piece, */
-/** *without the extension. */
+// The module name an import string's token gives: its last path piece,
+// without the extension.
 fn st_mod_from_import(mods: &mut []string, word: &string) {
-    if word.len < 3 {
+    if word.length < 3 {
         return
     }
-    let s = str.slice(word, 1, word.len - 1)
+    let s = str.slice(word, 1, word.length - 1)
     let mut stem = 0
-    for i in 0..s.len {
+    for i in 0..s.length {
         if s[i] == '/' || s[i] == ':' {
             stem = i + 1
         }
     }
     let piece = str.slice_from(s, stem)
-    st_add_mod(mods, str.slice(piece, 0, piece.len - ext_len(piece)))
+    st_add_mod(mods, str.slice(piece, 0, piece.length - ext_len(piece)))
 }
 
 fn st_ident_kind(h: &Highlight, i: int, paren: int) -> int {
@@ -1921,7 +1924,7 @@ fn st_ident_kind(h: &Highlight, i: int, paren: int) -> int {
     if prev == Tok.Colon || prev == Tok.Arrow {
         return ST_TYPE
     }
-    for k in 0..ST_TYPE_NAMES.len {
+    for k in 0..ST_TYPE_NAMES.length {
         if ST_TYPE_NAMES[k] == w {
             return ST_TYPE
         }
@@ -1978,16 +1981,13 @@ fn st_tok_kind(h: &Highlight, i: int, paren: int) -> int {
     if k == Tok.String {
         return ST_STRING
     }
-    if k == Tok.Doc || k == Tok.ModDoc {
-        return ST_COMMENT
-    }
     if k == Tok.Ident {
         return st_ident_kind(h, i, paren)
     }
     return ST_OPERATOR
 }
 
-/** *The source as a NUL-terminated C string would see it: up to its first NUL. */
+// The source as a NUL-terminated C string would see it: up to its first NUL.
 fn c_text(src: &string) -> string {
     let z = str.index_of_byte(src, 0)
     if z >= 0 {
@@ -1996,17 +1996,17 @@ fn c_text(src: &string) -> string {
     return "{{src}}"
 }
 
-/** *The highlighted runs of `src`, in source order. */
+// The highlighted runs of `src`, in source order.
 fn semantic_tokens(src0: &string) -> []SemTok {
     let src = c_text(src0)
     let mut h = Highlight { src: "{{src}}", toks: []Token {}, words: []string {}, mods: []string {} }
     let names = std_names()
-    for i in 0..names.len {
+    for i in 0..names.length {
         st_add_mod(&mut h.mods, "{{names[i]}}")
     }
     let mut gaps = []SemTok {}
     let mut toks = []SemTok {}
-    if src.len == 0 {
+    if src.length == 0 {
         return toks
     }
     let mut gap_cur = Cursor { off: 0, line: 0, col: 0 }
@@ -2016,22 +2016,22 @@ fn semantic_tokens(src0: &string) -> []SemTok {
     while true {
         let t = lexer.next(&mut lx)
         if t.kind == Tok.Eof {
-            st_scan_gap(&mut gaps, src, &mut gap_cur, prev_end, src.len)
+            st_scan_gap(&mut gaps, src, &mut gap_cur, prev_end, src.length)
             break
         }
         st_scan_gap(&mut gaps, src, &mut gap_cur, prev_end, t.start)
-        let w = str.slice(src, t.start, t.start + t.len)
+        let w = str.slice(src, t.start, t.start + t.length)
         if prevk == Tok.Import && t.kind == Tok.String {
             st_mod_from_import(&mut h.mods, w)
         }
         push(h.toks, t)
         push(h.words, w)
         prevk = t.kind
-        prev_end = t.start + t.len
+        prev_end = t.start + t.length
     }
     let mut tok_cur = Cursor { off: 0, line: 0, col: 0 }
     let mut paren = 0
-    for i in 0..h.toks.len {
+    for i in 0..h.toks.length {
         let k = h.toks[i].kind
         if k == Tok.Lparen {
             paren += 1
@@ -2043,16 +2043,14 @@ fn semantic_tokens(src0: &string) -> []SemTok {
             continue
         }
         let ty = if st_is_punct(k) { ST_PUNCTUATION } else { st_tok_kind(&h, i, paren) }
-        // Legend bit 1: documentation, for item and module doc comments.
-        let mods = if k == Tok.Doc || k == Tok.ModDoc { 2 } else { 0 }
-        st_bytes(&mut toks, src, &mut tok_cur, h.toks[i].start, h.toks[i].len, ty, mods)
+        st_bytes(&mut toks, src, &mut tok_cur, h.toks[i].start, h.toks[i].length, ty, 0)
     }
     // Both lists are in source order and never overlap: merge them.
     let mut out = []SemTok {}
     let mut a = 0
     let mut b = 0
-    while a < gaps.len || b < toks.len {
-        let take_gap = b >= toks.len || (a < gaps.len && cmp_pos(gaps[a].line, gaps[a].col, toks[b].line, toks[b].col) < 0)
+    while a < gaps.length || b < toks.length {
+        let take_gap = b >= toks.length || (a < gaps.length && cmp_pos(gaps[a].line, gaps[a].col, toks[b].line, toks[b].col) < 0)
         if take_gap {
             push(out, gaps[a])
             a += 1
@@ -2072,7 +2070,7 @@ fn handle_semantic_tokens(msg: &string, id: &string) {
     buf.push_str(&mut b, "{\"jsonrpc\":\"2.0\",\"id\":{{id}},\"result\":{\"data\":[")
     let mut pl = 0
     let mut pc = 0
-    for i in 0..ts.len {
+    for i in 0..ts.length {
         let dl = ts[i].line - pl
         let dc = if dl == 0 { ts[i].col - pc } else { ts[i].col }
         if i > 0 {
@@ -2082,7 +2080,7 @@ fn handle_semantic_tokens(msg: &string, id: &string) {
         push(b, u8(','))
         buf.push_int(&mut b, dc)
         push(b, u8(','))
-        buf.push_int(&mut b, ts[i].len)
+        buf.push_int(&mut b, ts[i].length)
         push(b, u8(','))
         buf.push_int(&mut b, ts[i].ty)
         push(b, u8(','))
@@ -2098,7 +2096,7 @@ fn handle_semantic_tokens(msg: &string, id: &string) {
 
 const CAPABILITIES: string = "{\"capabilities\":{\"textDocumentSync\":1,\"hoverProvider\":true,\"definitionProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]},\"semanticTokensProvider\":{\"legend\":{\"tokenTypes\":[\"namespace\",\"type\",\"enum\",\"struct\",\"parameter\",\"variable\",\"property\",\"enumMember\",\"function\",\"keyword\",\"comment\",\"string\",\"number\",\"operator\",\"modifier\",\"punctuation\"],\"tokenModifiers\":[\"declaration\",\"documentation\"]},\"full\":true,\"range\":false}},\"serverInfo\":{\"name\":\"loam-lsp\",\"version\":\"0.4\"}}"
 
-/** *Answer one message. False after `exit`. */
+// Answer one message. False after `exit`.
 fn handle(msg: &string) -> bool {
     let method = parse_json_string(msg, find_key(msg, 0, "method"))
     if !method.ok {
@@ -2129,7 +2127,7 @@ fn handle(msg: &string) -> bool {
     } else if m == "textDocument/semanticTokens/full" {
         doc_activate(extract_uri(msg))
         handle_semantic_tokens(msg, id)
-    } else if id != "null" && (m.len == 0 || m[0] != '$') {
+    } else if id != "null" && (m.length == 0 || m[0] != '$') {
         send_raw("{\"jsonrpc\":\"2.0\",\"id\":{{id}},\"error\":{\"code\":-32601,\"message\":\"Method not found\"}}")
     }
     return true

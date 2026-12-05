@@ -9,11 +9,11 @@ struct Held {
 }
 
 fn eat(v: []int) -> int {
-    return v.len
+    return v.length
 }
 
 fn eat_held(h: Held) -> int {
-    return h.items.len + h.n
+    return h.items.length + h.n
 }
 
 fn main() {
@@ -37,5 +37,5 @@ fn main() {
     let first = *b
     let c = b
     b = Box::new(first + *c)
-    fmt.println(total, text.len, piece[0], held.items.len, *b)
+    fmt.println(total, text.length, piece[0], held.items.length, *b)
 }

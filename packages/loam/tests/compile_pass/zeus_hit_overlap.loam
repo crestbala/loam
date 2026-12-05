@@ -32,14 +32,14 @@ fn main() {
                 let card = zeus.Box(style = Style(position = Position.Absolute, top = 0, right = 0, bottom = -1, left = 160,
                                                   width = px(120), height = px(40), zIndex = 10,
                                                   background = "#ffffff"))
-                zeus.on_click(card, fn() => float_clicks.set(float_clicks.get() + 1))
+                zeus.on_click(card, fn() -> float_clicks.set(float_clicks.get() + 1))
             }
-            zeus.on_click(row, fn() => row_clicks.set(row_clicks.get() + 1))
+            zeus.on_click(row, fn() -> row_clicks.set(row_clicks.get() + 1))
             zeus.hover(row, row_hover)
             // A 100px clip holding a 300px clickable child.
             let clipbox = zeus.Box(style = Style(width = px(100), height = px(40), overflow = Overflow.Hidden)) {
                 let wide = zeus.Box(style = Style(width = px(300), height = px(40), background = "#cccccc"))
-                zeus.on_click(wide, fn() => wide_clicks.set(wide_clicks.get() + 1))
+                zeus.on_click(wide, fn() -> wide_clicks.set(wide_clicks.get() + 1))
             }
             zeus.Box(style = Style(height = px(20)))
             let rows = []MenuRow { MenuRow(label = "Rename") }

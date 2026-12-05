@@ -36,22 +36,22 @@ fn push_boxed_local(i: int) -> int {
     let mut rows = []Boxed {}
     let row = Boxed { b: Box::new(i), text: str.repeat("x", 1000000) }
     push(rows, row)
-    return rows.len + *rows[0].b
+    return rows.length + *rows[0].b
 }
 
 fn push_boxed_temp(i: int) -> int {
     let mut rows = []Boxed {}
     push(rows, Boxed { b: Box::new(i), text: str.repeat("x", 1000000) })
-    return rows[0].text.len + *rows[0].b
+    return rows[0].text.length + *rows[0].b
 }
 
-/** *`getrusage(RUSAGE_SELF)`: 34 slots holds every libc's `struct rusage` */
-/** *(musl's is the largest, 272 bytes); `ru_maxrss` is slot 4 on all of them. */
+// `getrusage(RUSAGE_SELF)`: 34 slots holds every libc's `struct rusage`
+// (musl's is the largest, 272 bytes); `ru_maxrss` is slot 4 on all of them.
 #[os("posix")]
 #[c("getrusage")]
 fn c_getrusage(who: i32, out: &mut []i64) -> i32 {}
 
-/** *Peak resident memory in MB: bytes on macOS, KiB on Linux. */
+// Peak resident memory in MB: bytes on macOS, KiB on Linux.
 #[os("posix")]
 fn rss_mb() -> int {
     let mut slots = []i64 {}
@@ -63,7 +63,7 @@ fn rss_mb() -> int {
     return int(if sys.os() == "macos" { peak / i64(1048576) } else { peak / i64(1024) })
 }
 
-/** *No `getrusage` on Windows: growth reads as none there, as `ps` did. */
+// No `getrusage` on Windows: growth reads as none there, as `ps` did.
 #[os("windows", "wasm")]
 fn rss_mb() -> int {
     return 0
@@ -82,25 +82,25 @@ fn grew(what: string, before: int) {
 fn push_temp() -> int {
     let mut rows = [][]int {}
     push(rows, big(250000))
-    return rows[0].len
+    return rows[0].length
 }
 
 fn push_local() -> int {
     let mut rows = [][]int {}
     let row = big(250000)
-    let n = row.len
+    let n = row.length
     push(rows, row)
-    return rows.len + n
+    return rows.length + n
 }
 
 fn array_lit() -> int {
     let rows = [][]int { big(250000) }
-    return rows[0].len
+    return rows[0].length
 }
 
 fn struct_lit(i: int) -> int {
     let s = Named { name: "n{{i}}", xs: big(250000) }
-    return s.xs.len + s.name.len
+    return s.xs.length + s.name.length
 }
 
 fn main() {
@@ -164,12 +164,12 @@ fn main() {
     grew("push(rows, Boxed { … })", r)
     for i in 0..60 {
         let s = sys.read_file(path)
-        let n = s.len
+        let n = s.length
     }
     r = rss_mb()
     for i in 0..60 {
         let s = sys.read_file(path)
-        let n = s.len
+        let n = s.length
     }
     grew("sys.read_file", r)
     sys.remove_path(path)

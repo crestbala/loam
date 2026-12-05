@@ -36,7 +36,7 @@ fn main() {
                      hoverStyle = hover_look(),
                      pressStyle = Style(background = "#00ff00"),
                      focusStyle = Style(borderWidth = 2, borderColor = "#ff0000"),
-                     on_click = fn() => clicks.set(clicks.get() + 1))
+                     on_click = fn() -> clicks.set(clicks.get() + 1))
             zeus.Box(label = "off", enabled = false,
                      style = Style(width = px(100), height = px(40), background = "#0000ff"),
                      disabledStyle = Style(background = "#808080"),

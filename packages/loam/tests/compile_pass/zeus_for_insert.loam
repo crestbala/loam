@@ -12,7 +12,7 @@ fn Row(i: int, s: string) -> Node {
     let c = zeus.signal(0)
     return zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
         zeus.Text(s)
-        zui.Button("inc", on_click = fn() => c.set(c.get() + 1), style = Style(width = px(40)))
+        zui.Button("inc", on_click = fn() -> c.set(c.get() + 1), style = Style(width = px(40)))
         zeus.Text("{{c.get()}}")
     }
 }

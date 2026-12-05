@@ -48,19 +48,19 @@ fn svg_dist(ax: float, ay: float, bx: float, by: float) -> float {
 }
 
 fn svg_geom_begin() {
-    while sg_x.len > 0 {
+    while sg_x.length > 0 {
         pop(sg_x)
     }
-    while sg_y.len > 0 {
+    while sg_y.length > 0 {
         pop(sg_y)
     }
-    while sg_off.len > 0 {
+    while sg_off.length > 0 {
         pop(sg_off)
     }
-    while sg_cnt.len > 0 {
+    while sg_cnt.length > 0 {
         pop(sg_cnt)
     }
-    while sg_closed.len > 0 {
+    while sg_closed.length > 0 {
         pop(sg_closed)
     }
     sg_cur = 0
@@ -71,21 +71,21 @@ fn svg_geom_begin() {
     sg_cy = 0.0
 }
 
-/** *Record the open subpath (0 open / 1 closed) and stop building it. */
+// Record the open subpath (0 open / 1 closed) and stop building it.
 fn svg_sub_flush(closed_flag: int) {
     if sg_cur == 1 {
         push(sg_off, sg_sp)
-        push(sg_cnt, sg_x.len - sg_sp)
+        push(sg_cnt, sg_x.length - sg_sp)
         push(sg_closed, closed_flag)
         sg_cur = 0
     }
 }
 
-/** *Flush any open subpath and begin a new one at a user-space point. */
+// Flush any open subpath and begin a new one at a user-space point.
 fn svg_sub_start(ux: float, uy: float) {
     svg_sub_flush(0)
     sg_cur = 1
-    sg_sp = sg_x.len
+    sg_sp = sg_x.length
     sg_sx = ux
     sg_sy = uy
     push(sg_x, svg_ox + ux * svg_scale)
@@ -107,8 +107,8 @@ fn svg_sub_close() {
     sg_cy = sg_sy
 }
 
-/** *Adaptive cubic flattening; appends device points t = 1/n..1 (the start point */
-/** *is already in the subpath). `n = clamp(ceil(sqrt(len/(8*tol))), 1, 64)`. */
+// Adaptive cubic flattening; appends device points t = 1/n..1 (the start point
+// is already in the subpath). `n = clamp(ceil(sqrt(len/(8*tol))), 1, 64)`.
 fn svg_flat_cubic(
     ux0: float,
     uy0: float,
@@ -150,7 +150,7 @@ fn svg_flat_cubic(
     }
 }
 
-/** *Emit `t = t0..t1` of a circular arc, endpoint included. */
+// Emit `t = t0..t1` of a circular arc, endpoint included.
 fn svg_arc_pts(cx: float, cy: float, r: float, a0: float, a1: float) {
     let tol = raster.raster_flat_tol()
     let rdev = r * svg_scale
@@ -218,7 +218,7 @@ fn svg_rect_sub(x: float, y: float, w: float, h: float, rx: float) {
     svg_sub_close()
 }
 
-/** *Parse an SVG `d` string (user space) into flattened device subpaths. */
+// Parse an SVG `d` string (user space) into flattened device subpaths.
 fn svg_parse_d(d: &string) {
     let mut cx = 0.0
     let mut cy = 0.0
@@ -231,7 +231,7 @@ fn svg_parse_d(d: &string) {
     let mut p = 0
     while 1 == 1 {
         p = svg_skip(d, p)
-        if p >= d.len {
+        if p >= d.length {
             break
         }
         let mut cmd = d[p]
@@ -548,9 +548,9 @@ fn svg_add_tri(ax: float, ay: float, bx: float, by: float, cx: float, cy: float)
     raster.raster_multi_add_poly(xs, ys, 1)
 }
 
-/** *Join at vertex `v`, between the incoming (p→v) and outgoing (v→n) segments. */
-/** *Round and miter use a disc; bevel fills the outer wedge with two triangles */
-/** *(each stays inside the disc, so the union is well formed). */
+// Join at vertex `v`, between the incoming (p→v) and outgoing (v→n) segments.
+// Round and miter use a disc; bevel fills the outer wedge with two triangles
+// (each stays inside the disc, so the union is well formed).
 fn svg_join(
     join: int,
     px: float,
@@ -597,7 +597,7 @@ fn svg_join(
     raster.raster_multi_add_circle(vx, vy, half, 1)
 }
 
-/** *Cap at an open end. `dx,dy` points outward; 0,0 means no direction. */
+// Cap at an open end. `dx,dy` points outward; 0,0 means no direction.
 fn svg_cap(cap: int, px: float, py: float, dx: float, dy: float, half: float) {
     if cap == 1 {
         raster.raster_multi_add_circle(px, py, half, 1)
@@ -640,7 +640,7 @@ fn svg_cap(cap: int, px: float, py: float, dx: float, dy: float, half: float) {
 // --- emit -----------------------------------------------------------------
 
 fn svg_emit_fill() {
-    let ns = sg_off.len
+    let ns = sg_off.length
     let mut k = 0
     while k < ns {
         let off = sg_off[k]
@@ -662,7 +662,7 @@ fn svg_emit_fill() {
 
 fn svg_emit_stroke(sw_dev: float, cap: int, join: int) {
     let half = sw_dev / 2.0
-    let ns = sg_off.len
+    let ns = sg_off.length
     let mut k = 0
     while k < ns {
         let off = sg_off[k]
@@ -726,7 +726,7 @@ fn svg_emit_stroke(sw_dev: float, cap: int, join: int) {
     }
 }
 
-/** *Fill then stroke as two separate groups, each composited once. */
+// Fill then stroke as two separate groups, each composited once.
 fn svg_emit(style: SvgStyle) -> int {
     let mut painted = 0
     if style.has_fill == 1 {
@@ -810,32 +810,32 @@ fn svg_paint_rect(tag: &string, style: SvgStyle) {
 
 // --- tree walk ------------------------------------------------------------
 
-/** *Walk tags from `pos`. Mirrors the host's `svg_draw_tree`: comments and */
-/** *self-close are handled, any closing tag returns to the caller (or a */
-/** *matching `stop` recurses out of `g`/`svg`), everything but path/circle/rect */
-/** *is skipped. */
+// Walk tags from `pos`. Mirrors the host's `svg_draw_tree`: comments and
+// self-close are handled, any closing tag returns to the caller (or a
+// matching `stop` recurses out of `g`/`svg`), everything but path/circle/rect
+// is skipped.
 fn svg_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) -> int {
     if depth > 24 {
         return pos
     }
     let mut p = pos
-    while p < s.len {
-        if stop.len > 0 {
+    while p < s.length {
+        if stop.length > 0 {
             if svg_eq_at(s, p, stop) == 1 {
-                p = p + stop.len
+                p = p + stop.length
                 return p
             }
         }
         if s[p] == SVG_LT {
-            if p + 1 < s.len {
+            if p + 1 < s.length {
                 if s[p + 1] == SVG_SLASH {
-                    while p < s.len {
+                    while p < s.length {
                         if s[p] == SVG_GT {
                             break
                         }
                         p = p + 1
                     }
-                    if p < s.len {
+                    if p < s.length {
                         p = p + 1
                     }
                     return p
@@ -844,13 +844,13 @@ fn svg_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) ->
             if svg_eq_at(s, p, "<!--") == 1 {
                 let e = svg_find(s, "-->", p)
                 if e < 0 {
-                    return s.len
+                    return s.length
                 }
                 p = e + 3
                 continue
             }
             p = p + 1
-            while p < s.len {
+            while p < s.length {
                 if s[p] == SVG_SP || s[p] == SVG_TAB || s[p] == SVG_LF {
                     p = p + 1
                 } else {
@@ -858,7 +858,7 @@ fn svg_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) ->
                 }
             }
             let name_start = p
-            while p < s.len {
+            while p < s.length {
                 let c = s[p]
                 if c == SVG_SP || c == SVG_TAB || c == SVG_LF || c == SVG_SLASH || c == SVG_GT {
                     break
@@ -894,11 +894,11 @@ fn svg_walk(s: &string, pos: int, style: SvgStyle, stop: &string, depth: int) ->
 
 // --- entry point ----------------------------------------------------------
 
-/** *Rasterize every fill and stroke of the inline SVG `markup` into the */
-/** *framebuffer, inside the DEVICE-pixel box `(x, y, w, h)`. `rgb` is */
-/** *`currentColor`. `alpha` is the op's composite alpha (0..255). Returns the */
-/** *number of `<path>` / `<circle>` / `<rect>` elements painted, or -1 when the */
-/** *string holds no `<svg`. */
+// Rasterize every fill and stroke of the inline SVG `markup` into the
+// framebuffer, inside the DEVICE-pixel box `(x, y, w, h)`. `rgb` is
+// `currentColor`. `alpha` is the op's composite alpha (0..255). Returns the
+// number of `<path>` / `<circle>` / `<rect>` elements painted, or -1 when the
+// string holds no `<svg`.
 fn svg_add(markup: &string, x: int, y: int, w: int, h: int, rgb: int, alpha: int) -> int {
     let at = svg_find(markup, "<svg", 0)
     if at < 0 {
@@ -914,7 +914,7 @@ fn svg_add(markup: &string, x: int, y: int, w: int, h: int, rgb: int, alpha: int
     svg_alpha = alpha
     svg_painted = 0
     let mut name = at + 1
-    while name < markup.len {
+    while name < markup.length {
         if markup[name] == SVG_SP {
             name = name + 1
         } else {

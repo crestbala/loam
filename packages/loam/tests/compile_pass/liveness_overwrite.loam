@@ -23,7 +23,7 @@ fn main() {
     v.push(1)
     let mut s = &v[0]
     fmt.println(*s)
-    if v.len > 0 {
+    if v.length > 0 {
         s = &y
     } else {
         s = &x
@@ -42,6 +42,6 @@ fn main() {
     let mut q = &x
     aim(&mut q, q)
     fmt.println(*q)
-    grow(&mut v, v.len)
-    fmt.println(v.len)
+    grow(&mut v, v.length)
+    fmt.println(v.length)
 }

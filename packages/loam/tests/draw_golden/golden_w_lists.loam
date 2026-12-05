@@ -16,7 +16,7 @@ fn member_cells(m: &Member) -> []string {
     return []string { "{{m.name}}", "{{m.role}}", "{{m.qty}}" }
 }
 
-/** *The member table's columns: each table builds its own. */
+// The member table's columns: each table builds its own.
 fn member_spec() -> []TableCol {
     return []TableCol {
         TableCol { title: "Name", width: 0, sortable: true },

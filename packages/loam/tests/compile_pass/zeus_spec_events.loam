@@ -1,4 +1,4 @@
-// Payload-carrying events. A handler is written `fn(e: MouseEvent) => ...`;
+// Payload-carrying events. A handler is written `fn(e: MouseEvent) -> ...`;
 // the engine invokes it with no arguments, so the parameter is lowered to a
 // `let e = current_mouse()` reading the staged payload.
 import "std:fmt"
@@ -17,8 +17,8 @@ fn expect(ok: bool, what: string) {
 fn CanvasWidget(status: Signal<string>) -> Node {
     return zeus.Box(
         style = Style(width = px(300), height = px(200), background = "#1e1e2e"),
-        on_mouse_down = fn(e: MouseEvent) => status.set("Pressed button {{e.button}} at {{e.x}}"),
-        on_mouse_up = fn(e: MouseEvent) => status.set("Released mouse")
+        on_mouse_down = fn(e: MouseEvent) -> status.set("Pressed button {{e.button}} at {{e.x}}"),
+        on_mouse_up = fn(e: MouseEvent) -> status.set("Released mouse")
     ) {
         zeus.Box(style = Style(direction = Direction.Column, padding = 16)) {
             zeus.Text(status.get())
@@ -37,8 +37,8 @@ fn CommandPalette(text: Signal<string>) -> Node {
             }
         }
     },
-        on_key_up = fn(e: KeyEvent) => fmt.println("up", e.key),
-        on_key_press = fn(e: KeyEvent) => fmt.println("press", e.key)
+        on_key_up = fn(e: KeyEvent) -> fmt.println("up", e.key),
+        on_key_press = fn(e: KeyEvent) -> fmt.println("press", e.key)
     )
 }
 

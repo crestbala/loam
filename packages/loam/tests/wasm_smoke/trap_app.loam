@@ -21,7 +21,7 @@ fn main() {
             })
             zui.Boundary(fn() -> Node {
                 return zeus.Box(style = Style(direction = Direction.Column)) {
-                    zui.Button("explode", on_click = fn() => bad_index(5))
+                    zui.Button("explode", on_click = fn() -> bad_index(5))
                     zeus.Text("live handler")
                 }
             }, fn(msg) {

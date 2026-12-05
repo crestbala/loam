@@ -1,0 +1,27 @@
+// A handler prop may be a block over several lines: `on_click = fn() -> { ... }`.
+// The body sets the signal (clamped) and runs a local, as a handler does.
+import "std:fmt"
+import "zeus"
+import "zui"
+
+fn clamp(v: int, lo: int, hi: int) -> int {
+    if v < lo {
+        return lo
+    }
+    if v > hi {
+        return hi
+    }
+    return v
+}
+
+fn main() {
+    let load = zeus.signal(40)
+    zeus.snapshot(320, 200, fn() -> Node {
+        zui.Button("-10", on_click = fn() -> {
+            load.set(clamp(load.get() - 10, 0, 100))
+            let a = 10
+            fmt.println("handler ran", load.get(), a)
+        })
+    })
+    fmt.println("load", load.get())
+}

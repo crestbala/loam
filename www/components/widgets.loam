@@ -17,7 +17,7 @@ fn lang_cells(row: &LangRow) -> []string {
     return []string { "{{row.name}}", "{{row.kind}}", "{{row.year}}" }
 }
 
-/** *A live demo on a plate, then the code that builds it. */
+// A live demo on a plate, then the code that builds it.
 fn Demo(build: fn()) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Column,
@@ -68,22 +68,22 @@ fn Widgets() -> Node {
                     zui.Button(
                         "Solid",
                         look = zeus.Look.Solid,
-                        on_click = fn() => clicks.set(clicks.get() + 1),
+                        on_click = fn() -> clicks.set(clicks.get() + 1),
                     )
                     zui.Button(
                         "Soft",
                         look = zeus.Look.Soft,
-                        on_click = fn() => clicks.set(clicks.get() + 1),
+                        on_click = fn() -> clicks.set(clicks.get() + 1),
                     )
                     zui.Button(
                         "Outline",
                         look = zeus.Look.Outline,
-                        on_click = fn() => clicks.set(clicks.get() + 1),
+                        on_click = fn() -> clicks.set(clicks.get() + 1),
                     )
                     zui.Button(
                         "Ghost",
                         look = zeus.Look.Ghost,
-                        on_click = fn() => clicks.set(clicks.get() + 1),
+                        on_click = fn() -> clicks.set(clicks.get() + 1),
                     )
                 }
                 zeus.Text(
@@ -94,7 +94,7 @@ fn Widgets() -> Node {
             prose.CodeBlock([]string {
                 "let clicks = zeus.signal(0)",
                 "zui.Button(\"Solid\", look = zeus.Look.Solid,",
-                "    on_click = fn() => clicks.set(clicks.get() + 1))",
+                "    on_click = fn() -> clicks.set(clicks.get() + 1))",
             })
         }
         zui.Column(prose.BLOCK_GAP) {
@@ -110,7 +110,7 @@ fn Widgets() -> Node {
                 zeus.Text(
                     fn() -> string {
                         let n = name.get()
-                        if n.len == 0 {
+                        if n.length == 0 {
                             return "Type a name above."
                         }
                         return "Hello, {{n}}."
@@ -211,12 +211,12 @@ fn Widgets() -> Node {
                     zui.Button(
                         "Open dialog",
                         look = zeus.Look.Outline,
-                        on_click = fn() => dialog.set(true),
+                        on_click = fn() -> dialog.set(true),
                     )
                     zui.Button(
                         "Show toast",
                         look = zeus.Look.Outline,
-                        on_click = fn() => toast.set(true),
+                        on_click = fn() -> toast.set(true),
                     )
                     zui.Tooltip(text = "Tooltips show on hover and focus", trigger = fn() {
                         zui.Button("Hover me", look = zeus.Look.Ghost)
@@ -225,7 +225,7 @@ fn Widgets() -> Node {
             })
             prose.CodeBlock([]string {
                 "let open = zeus.signal(false)",
-                "zui.Button(\"Open dialog\", on_click = fn() => open.set(true))",
+                "zui.Button(\"Open dialog\", on_click = fn() -> open.set(true))",
                 "zui.Dialog(open, title = \"Ship it?\") {",
                 "    zui.Body(\"The build passed on every host.\")",
                 "}",
@@ -234,8 +234,8 @@ fn Widgets() -> Node {
         zui.Dialog(dialog, title = "Ship it?") {
             zui.Body("The build passed on every host.")
             zui.RowWrap(Space.Sm) {
-                zui.Button("Ship", look = zeus.Look.Solid, on_click = fn() => dialog.set(false))
-                zui.Button("Cancel", look = zeus.Look.Ghost, on_click = fn() => dialog.set(false))
+                zui.Button("Ship", look = zeus.Look.Solid, on_click = fn() -> dialog.set(false))
+                zui.Button("Cancel", look = zeus.Look.Ghost, on_click = fn() -> dialog.set(false))
             }
         }
         zui.Toast(toast) {

@@ -25,7 +25,7 @@ fn main() {
     show(&[]string {})
     let many = []string { "sh", "-c", "i=0; while [ $i -lt 20000 ]; do echo 0123456789; i=$((i+1)); done" }
     let long = sys.run_output(&many).unwrap_or("")
-    fmt.println(long.len, str.count(long, "0123456789"))
+    fmt.println(long.length, str.count(long, "0123456789"))
 
     let sleeper = []string { "sh", "-c", "sleep 0.2" }
     let h = sys.spawn(&sleeper)

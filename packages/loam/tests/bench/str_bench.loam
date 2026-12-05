@@ -18,7 +18,7 @@ fn join() -> i64 {
     let name = "member"
     let mut total = i64(0)
     for i in 0..3000000 {
-        total = total + i64(row(i, name).len)
+        total = total + i64(row(i, name).length)
     }
     return total
 }
@@ -35,12 +35,12 @@ fn bytes() -> i64 {
     let mut total = i64(0)
     for i in 0..2000000 {
         let s = built(40, i)
-        total = total + i64(s.len) + i64(s[39])
+        total = total + i64(s.length) + i64(s[39])
     }
     return total
 }
 
-/** *`n` words of 3 to 10 letters, one space between. */
+// `n` words of 3 to 10 letters, one space between.
 fn text_of(n: int) -> string {
     let mut b = []u8 {}
     for i in 0..n {
@@ -55,7 +55,7 @@ fn text_of(n: int) -> string {
 fn split(text: &string) -> []string {
     let mut out = []string {}
     let mut from = 0
-    for i in 0..text.len {
+    for i in 0..text.length {
         if text[i] == ' ' {
             push(out, str.slice(text, from, i))
             from = i + 1
@@ -69,13 +69,13 @@ fn words() -> i64 {
     let mut total = i64(0)
     for round in 0..50 {
         let list = split(text)
-        total = total + i64(list.len) + i64(list[round].len)
+        total = total + i64(list.length) + i64(list[round].length)
     }
     return total
 }
 
 fn index_of(table: &[]string, s: &string) -> int {
-    for i in 0..table.len {
+    for i in 0..table.length {
         if table[i] == s {
             return i
         }
@@ -87,7 +87,7 @@ fn find() -> i64 {
     let table = split(text_of(1000))
     let mut total = i64(0)
     for round in 0..4000 {
-        for k in 0..table.len {
+        for k in 0..table.length {
             total = total + i64(index_of(table, &table[k]))
         }
     }
@@ -96,7 +96,7 @@ fn find() -> i64 {
 
 fn hash_of(text: &string, seed: int) -> i64 {
     let mut h = i64(seed)
-    for i in 0..text.len {
+    for i in 0..text.length {
         h = (h * i64(31) + i64(text[i])) & i64(1048575)
     }
     return h
@@ -113,7 +113,7 @@ fn scan() -> i64 {
 
 fn reverse(list: &mut []string) {
     let mut i = 0
-    let mut j = list.len - 1
+    let mut j = list.length - 1
     while i < j {
         let a = take(list[i])
         list[i] = take(list[j])
@@ -128,7 +128,7 @@ fn swap() -> i64 {
     let mut total = i64(0)
     for round in 0..5000 {
         reverse(&mut list)
-        total = total + i64(list[round].len)
+        total = total + i64(list[round].length)
     }
     return total
 }

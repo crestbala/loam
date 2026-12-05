@@ -86,7 +86,7 @@ fn main() {
         }
         while msgs.ready() > 0 && mseen < 12 {
             let m = msgs.try_recv()
-            if m.len == 0 {
+            if m.length == 0 {
                 bad = 1
             }
             mseen = mseen + 1

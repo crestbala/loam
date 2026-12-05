@@ -1,12 +1,12 @@
 // An `if` used as a value takes its arms: `a` moved into it, even though the
 // call only borrows the result. Write `if c { &a } else { &b }` to borrow.
 fn count(v: &[]int) -> int {
-    return v.len
+    return v.length
 }
 
 fn main() {
     let a = []int { 1, 2, 3 }
     let b = []int { 4 }
-    let n = count(if a.len > 2 { a } else { b })
-    let m = a.len + n
+    let n = count(if a.length > 2 { a } else { b })
+    let m = a.length + n
 }

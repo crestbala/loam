@@ -6,8 +6,8 @@ import "std:sys"
 
 fn main() {
     let argv = sys.args()
-    fmt.println("argc =", argv.len)
-    for i in 1..argv.len {
+    fmt.println("argc =", argv.length)
+    for i in 1..argv.length {
         fmt.println(i, argv[i])
     }
     fmt.println("arg(2) =", sys.arg(2))

@@ -13,7 +13,7 @@ fn fill(n: int) -> []int {
 
 fn sum_of(v: &[]int) -> i64 {
     let mut s = i64(0)
-    for i in 0..v.len {
+    for i in 0..v.length {
         s = s + i64(v[i])
     }
     return s
@@ -24,13 +24,13 @@ fn main() {
     for round in 0..20 {
         let mut v = fill(5000000)
         total = total + sum_of(&v)
-        while v.len > 0 {
+        while v.length > 0 {
             total = total + i64(pop(v))
         }
     }
     for k in 0..2000000 {
         let small = fill(8)
-        total = total + i64(small.len)
+        total = total + i64(small.length)
     }
     fmt.println(total)
 }

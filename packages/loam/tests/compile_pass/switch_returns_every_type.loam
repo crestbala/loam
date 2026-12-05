@@ -87,7 +87,7 @@ fn read(r: &Rec, n: int) -> &string {
 fn main() {
     let f = call(3)
     fmt.println(
-        list(1).len,
+        list(1).length,
         rec(0).name,
         result.some_or(option(1), "x"),
         result.unwrap(outcome(4))[0],

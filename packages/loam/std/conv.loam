@@ -29,7 +29,7 @@ fn u64_to_str(n: u64) -> string {
     return "{{n}}"
 }
 
-/** *`n` in base `radix` (2..36, lowercase digits), no prefix. */
+// `n` in base `radix` (2..36, lowercase digits), no prefix.
 fn u64_to_radix(n: u64, radix: int) -> string {
     if radix < 2 || radix > 36 {
         panic("conv.u64_to_radix: radix must be 2..36")
@@ -50,7 +50,7 @@ fn u64_to_radix(n: u64, radix: int) -> string {
         v = v / r
     }
     let mut out = []u8 {}
-    let mut i = rev.len - 1
+    let mut i = rev.length - 1
     while i >= 0 {
         push(out, rev[i])
         i = i - 1
@@ -58,7 +58,7 @@ fn u64_to_radix(n: u64, radix: int) -> string {
     return string_from_bytes(out)
 }
 
-/** *`n` in base `radix` (2..36), with a leading `-` when negative. */
+// `n` in base `radix` (2..36), with a leading `-` when negative.
 fn i64_to_radix(n: i64, radix: int) -> string {
     if n >= i64(0) {
         return u64_to_radix(u64(n), radix)
@@ -81,10 +81,10 @@ fn digit_of(c: int) -> int {
     return 99
 }
 
-/** *Digits of `s[from..]` in base `radix` (`_` between digits allowed). */
+// Digits of `s[from..]` in base `radix` (`_` between digits allowed).
 fn parse_digits(s: &string, from: int, radix: int) -> Result<u64> {
     let zero = u64(0)
-    if from >= s.len {
+    if from >= s.length {
         return res_err("no digits in \"{{s}}\"", zero)
     }
     let max: u64 = 18446744073709551615
@@ -92,10 +92,10 @@ fn parse_digits(s: &string, from: int, radix: int) -> Result<u64> {
     let mut v = zero
     let mut seen = false
     let mut i = from
-    while i < s.len {
+    while i < s.length {
         let c = s[i]
         if c == '_' {
-            if !seen || i + 1 >= s.len || s[i + 1] == '_' {
+            if !seen || i + 1 >= s.length || s[i + 1] == '_' {
                 return res_err("misplaced '_' in \"{{s}}\"", zero)
             }
         } else {
@@ -116,9 +116,9 @@ fn parse_digits(s: &string, from: int, radix: int) -> Result<u64> {
     return res_ok(v)
 }
 
-/** *The base a literal at `s[at..]` is written in, from its prefix. */
+// The base a literal at `s[at..]` is written in, from its prefix.
 fn radix_at(s: &string, at: int) -> int {
-    if at + 1 < s.len && s[at] == '0' {
+    if at + 1 < s.length && s[at] == '0' {
         let p = s[at + 1]
         if p == 'x' || p == 'X' {
             return 16
@@ -133,7 +133,7 @@ fn radix_at(s: &string, at: int) -> int {
     return 10
 }
 
-/** *An unsigned integer (no sign), with an optional base prefix. */
+// An unsigned integer (no sign), with an optional base prefix.
 fn parse_u64(s: &string) -> Result<u64> {
     let radix = radix_at(s, 0)
     let mut from = 0
@@ -143,7 +143,7 @@ fn parse_u64(s: &string) -> Result<u64> {
     return parse_digits(s, from, radix)
 }
 
-/** *Digits only, in base `radix` (2..36): no sign and no prefix. */
+// Digits only, in base `radix` (2..36): no sign and no prefix.
 fn parse_u64_radix(s: &string, radix: int) -> Result<u64> {
     if radix < 2 || radix > 36 {
         return res_err("radix {{radix}} is not 2..36", u64(0))
@@ -151,12 +151,12 @@ fn parse_u64_radix(s: &string, radix: int) -> Result<u64> {
     return parse_digits(s, 0, radix)
 }
 
-/** *A signed integer: optional `+`/`-`, then what `parse_u64` reads. */
+// A signed integer: optional `+`/`-`, then what `parse_u64` reads.
 fn parse_i64(s: &string) -> Result<i64> {
     let zero = i64(0)
     let mut at = 0
     let mut neg = false
-    if s.len > 0 && (s[0] == '-' || s[0] == '+') {
+    if s.length > 0 && (s[0] == '-' || s[0] == '+') {
         neg = s[0] == '-'
         at = 1
     }
@@ -183,7 +183,7 @@ fn parse_i64(s: &string) -> Result<i64> {
     return res_ok(v)
 }
 
-/** *A signed `int` (i32): what `parse_i64` reads, checked against the i32 range. */
+// A signed `int` (i32): what `parse_i64` reads, checked against the i32 range.
 fn parse_int(s: &string) -> Result<int> {
     let r = parse_i64(s)
     if r.tag == ResultTag.Err {
@@ -195,52 +195,52 @@ fn parse_int(s: &string) -> Result<int> {
     return res_ok(int(r.val))
 }
 
-/** *The shortest decimal text that reads back as exactly `x` (`%.17g` at most). */
+// The shortest decimal text that reads back as exactly `x` (`%.17g` at most).
 fn f64_to_str(x: f64) -> string {
     return floattext.shortest(x)
 }
 
-/** *`x` printed as C's `%.17g`: 17 significant digits, so `0.1` is */
-/** *`0.10000000000000001`. What generated C writes for a float constant. */
+// `x` printed as C's `%.17g`: 17 significant digits, so `0.1` is
+// `0.10000000000000001`. What generated C writes for a float constant.
 fn f64_to_g17(x: f64) -> string {
     return floattext.text(x, 17)
 }
 
-/** *`x` printed as C's `%g` (6 significant digits), as `loamc --emit-ir` */
-/** *writes a float constant. */
+// `x` printed as C's `%g` (6 significant digits), as `loamc --emit-ir`
+// writes a float constant.
 fn f64_to_g6(x: f64) -> string {
     return floattext.text(x, 6)
 }
 
-/** *`v`'s raw bytes as a `u32`: what `key.of_f32` hexes. A bit-cast, not a */
-/** *conversion (`1.5 as u32` is 1); only `memcpy` can read the bytes. */
+// `v`'s raw bytes as a `u32`: what `key.of_f32` hexes. A bit-cast, not a
+// conversion (`1.5 as u32` is 1); only `memcpy` can read the bytes.
 fn f32_bits(v: float) -> u32 {}
 
-/** *`v`'s raw bytes as a `u64`: what `key.of_f64` hexes. A bit-cast, not a */
-/** *conversion. */
+// `v`'s raw bytes as a `u64`: what `key.of_f64` hexes. A bit-cast, not a
+// conversion.
 fn f64_bits(v: f64) -> u64 {
     return floattext.bits_of(v)
 }
 
-/** *C's `strtod`: the double nearest the decimal at the start of `s`. */
+// C's `strtod`: the double nearest the decimal at the start of `s`.
 fn strtod(s: &string) -> f64 {
     return floattext.parse(s)
 }
 
 fn digits_from(s: &string, at: int) -> int {
     let mut i = at
-    while i < s.len && s[i] >= '0' && s[i] <= '9' {
+    while i < s.length && s[i] >= '0' && s[i] <= '9' {
         i = i + 1
     }
     return i
 }
 
-/** *True when `s[at..]` is exactly `word`. */
+// True when `s[at..]` is exactly `word`.
 fn rest_is(s: &string, at: int, word: &string) -> bool {
-    if s.len - at != word.len {
+    if s.length - at != word.length {
         return false
     }
-    for k in 0..word.len {
+    for k in 0..word.length {
         if s[at + k] != word[k] {
             return false
         }
@@ -248,12 +248,12 @@ fn rest_is(s: &string, at: int, word: &string) -> bool {
     return true
 }
 
-/** *A decimal float: `[+-]digits[.digits][e[+-]digits]`, where either digit run */
-/** *may be empty but not both, or `inf` / `nan` with an optional sign. */
+// A decimal float: `[+-]digits[.digits][e[+-]digits]`, where either digit run
+// may be empty but not both, or `inf` / `nan` with an optional sign.
 fn parse_f64(s: &string) -> Result<f64> {
     let zero = f64(0.0)
     let mut i = 0
-    if s.len > 0 && (s[0] == '-' || s[0] == '+') {
+    if s.length > 0 && (s[0] == '-' || s[0] == '+') {
         i = 1
     }
     if rest_is(s, i, "inf") || rest_is(s, i, "nan") {
@@ -262,16 +262,16 @@ fn parse_f64(s: &string) -> Result<f64> {
     let a = digits_from(s, i)
     let mut j = a
     let mut frac = 0
-    if j < s.len && s[j] == '.' {
+    if j < s.length && s[j] == '.' {
         j = digits_from(s, a + 1)
         frac = j - (a + 1)
     }
     if (a - i) + frac == 0 {
         return res_err("\"{{s}}\" is not a number", zero)
     }
-    if j < s.len && (s[j] == 'e' || s[j] == 'E') {
+    if j < s.length && (s[j] == 'e' || s[j] == 'E') {
         let mut k = j + 1
-        if k < s.len && (s[k] == '-' || s[k] == '+') {
+        if k < s.length && (s[k] == '-' || s[k] == '+') {
             k = k + 1
         }
         let e = digits_from(s, k)
@@ -280,7 +280,7 @@ fn parse_f64(s: &string) -> Result<f64> {
         }
         j = e
     }
-    if j != s.len {
+    if j != s.length {
         return res_err("\"{{s}}\" is not a number", zero)
     }
     return res_ok(strtod(s))

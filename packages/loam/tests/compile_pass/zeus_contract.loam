@@ -25,7 +25,7 @@ fn main() {
     let load = zeus.signal(40)
     zeus.root(zui.Page() {
         zui.Field("Name", name, "Ada", required = true, description = "As on your card",
-                  error = if name.get().len == 0 { "Name is required" } else { "" })
+                  error = if name.get().length == 0 { "Name is required" } else { "" })
         zui.FormField("Plan", description = "Change any time") {
             zui.Select(plan, []string { "Free", "Pro" })
         }
@@ -80,7 +80,7 @@ fn main() {
     fmt.println("contract ok")
 }
 
-/** *True when a 2px fill sits on the bottom edge of `id` and spans its width. */
+// True when a 2px fill sits on the bottom edge of `id` and spans its width.
 fn rule_under(id: int) -> bool {
     let x = zeus.node_x(id)
     let y = zeus.node_y(id) + zeus.node_height(id) - 2

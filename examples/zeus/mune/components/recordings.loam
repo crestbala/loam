@@ -16,7 +16,7 @@ fn Recordings() -> Node {
         fn() {
             DropZone()
             zeus.Box(style = Style(direction = Direction.Column, gap = 8)) {
-                zeus.EachKeyed(store.paths, fn(path) => "{{path}}", fn(
+                zeus.EachKeyed(store.paths, fn(path) -> "{{path}}", fn(
                     at: Signal<int>,
                     path: Signal<string>
                 ) -> Node {
@@ -41,7 +41,7 @@ fn Recordings() -> Node {
     )
 }
 
-/** *The whole zone opens Finder; a drop anywhere on the window lands here too. */
+// The whole zone opens Finder; a drop anywhere on the window lands here too.
 fn DropZone() -> Node {
     return zeus.Box(
         style = Style(
@@ -72,7 +72,7 @@ fn DropZone() -> Node {
         }
         zeus.Text(
             fn() -> string {
-                if store.names.get().len == 0 {
+                if store.names.get().length == 0 {
                     return "Add a recording to begin."
                 }
                 return "Add more recordings"
@@ -120,7 +120,7 @@ fn RecordingRow(at: Signal<int>) -> Node {
             zeus.Text(
                 fn() -> string {
                     let d = store.detail_at(at.get())
-                    if d.len == 0 {
+                    if d.length == 0 {
                         return if store.busy() { "Listening…" } else { "Not heard yet" }
                     }
                     return d
@@ -129,7 +129,7 @@ fn RecordingRow(at: Signal<int>) -> Node {
             )
         }
         zeus.Box(
-            visible = store.role_label(at.get()).len > 0,
+            visible = store.role_label(at.get()).length > 0,
             style = Style(
                 direction = Direction.Row,
                 align = Align.Center,
@@ -171,7 +171,7 @@ fn role_tint(ix: int) -> string {
         return theme.FAINT
     }
     let rs = store.roles.get()
-    if ix < 0 || ix >= rs.len {
+    if ix < 0 || ix >= rs.length {
         return theme.FAINT
     }
     return theme.role_color(rs[ix])

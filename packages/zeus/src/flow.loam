@@ -30,19 +30,19 @@ import "zeuscore/track.loam"
 import "zeuscore/nodes.loam"
 
 struct ShowProps {
-    /** *Re-read when a signal it reads moves: `when = tab.get() == 2`. */
+    // Re-read when a signal it reads moves: `when = tab.get() == 2`.
     when: fn() -> bool,
-    /** *false: the body is built once and kept; `when` toggles layout only. */
-    /** *true: the body is built on the first true and freed on each false. */
+    // false: the body is built once and kept; `when` toggles layout only.
+    // true: the body is built on the first true and freed on each false.
     lazy: bool = false,
-    /** *The trailing block: the body. */
+    // The trailing block: the body.
     children: fn() = noop,
-    /** *Style, merged over the host column's own. */
+    // Style, merged over the host column's own.
     style: Option<fn() -> Style> = none,
 }
 
-/** *Reactive presence. A column that skips layout (and takes no gap slot) */
-/** *while `when` is false. Unlike a build-time `if`, it follows `when`. */
+// Reactive presence. A column that skips layout (and takes no gap slot)
+// while `when` is false. Unlike a build-time `if`, it follows `when`.
 fn Show(p: ShowProps) -> Node {
     // A plain signal, written by an effect: layout and the `Match` host read
     // `on` raw, and a `computed` is only refreshed when something pulls it.
@@ -75,42 +75,42 @@ fn Show(p: ShowProps) -> Node {
 }
 
 struct ScopeProps {
-    /** *Appearance for the subtree: -1 inherit, 0 light, 1 dark. Role colors */
-    /** *inside resolve against it at paint time (a dark sidebar in a light app). */
+    // Appearance for the subtree: -1 inherit, 0 light, 1 dark. Role colors
+    // inside resolve against it at paint time (a dark sidebar in a light app).
     dark: int = -1,
-    /** *Density for the subtree (`Density.*`), -1 to inherit. Controls inside */
-    /** *size from it instead of the app-wide `density()`. */
+    // Density for the subtree (`Density.*`), -1 to inherit. Controls inside
+    // size from it instead of the app-wide `density()`.
     density: int = -1,
-    /** *Accent for the subtree (`ACCENT.*`), -1 to inherit: the accent ramp */
-    /** *and the roles on it (`accent()`, `on_accent()`, ...) as `set_accent` */
-    /** *would set them app-wide. */
+    // Accent for the subtree (`ACCENT.*`), -1 to inherit: the accent ramp
+    // and the roles on it (`accent()`, `on_accent()`, ...) as `set_accent`
+    // would set them app-wide.
     accent: int = -1,
-    /** *Any role palette (`palette_new` + `palette_role`), 0 for none. Applied */
-    /** *over `accent`'s. */
+    // Any role palette (`palette_new` + `palette_role`), 0 for none. Applied
+    // over `accent`'s.
     palette: int = 0,
-    /** *The trailing block: the subtree. */
+    // The trailing block: the subtree.
     children: fn() = noop,
-    /** *Style, merged over the host column's own. */
+    // Style, merged over the host column's own.
     style: Option<fn() -> Style> = none,
 }
 
-/** *Scoped theme / density. A column whose subtree resolves role colors against */
-/** *`dark` (and `accent` / `palette`) and sizes controls from `density`, instead */
-/** *of the app-wide `appearance()` / `accent` / `density()`. Scopes nest; for */
-/** *each knob the nearest scope that sets it wins (a palette replaces an outer */
-/** *one whole). */
-/** */
-/** *``` */
-/** *zui.Scope(dark = 1) { */
-/** *Sidebar() */
-/** *} */
-/** *zui.Scope(density = Density.Compact) { */
-/** *zui.Table(...) */
-/** *} */
-/** *zui.Scope(accent = ACCENT.Graphite) { */
-/** *zui.Button("Save", on_click = save) */
-/** *} */
-/** *``` */
+// Scoped theme / density. A column whose subtree resolves role colors against
+// `dark` (and `accent` / `palette`) and sizes controls from `density`, instead
+// of the app-wide `appearance()` / `accent` / `density()`. Scopes nest; for
+// each knob the nearest scope that sets it wins (a palette replaces an outer
+// one whole).
+// /
+// ```
+// zui.Scope(dark = 1) {
+// Sidebar()
+// }
+// zui.Scope(density = Density.Compact) {
+// zui.Table(...)
+// }
+// zui.Scope(accent = ACCENT.Graphite) {
+// zui.Button("Save", on_click = save)
+// }
+// ```
 fn Scope(p: ScopeProps) -> Node {
     let host = raw_box()
     if p.dark >= 0 {
@@ -134,12 +134,12 @@ fn Scope(p: ScopeProps) -> Node {
     return host
 }
 
-/** *Append `v` to a live list signal and notify. Use with `Each` / `VirtualList`. */
-/** *A windowed list only rebuilds the visible window, not every row. */
-/** */
-/** *The list mutators read with `peek`: called from an effect, they must not */
-/** *subscribe it to the list they write, or the write re-runs the effect that */
-/** *made it (an effect that appends a picked file would append it forever). */
+// Append `v` to a live list signal and notify. Use with `Each` / `VirtualList`.
+// A windowed list only rebuilds the visible window, not every row.
+// /
+// The list mutators read with `peek`: called from an effect, they must not
+// subscribe it to the list they write, or the write re-runs the effect that
+// made it (an effect that appends a picked file would append it forever).
 fn push_item<T>(sig: Signal<[]T>, v: T) {
     arena.ensure()
     track.pull(sig.id)
@@ -148,26 +148,26 @@ fn push_item<T>(sig: Signal<[]T>, v: T) {
     __sig_store(sig.id, xs)
 }
 
-/** *Insert `v` at index `i` (clamped to `0..len`). Use with `Each` / `VirtualList`. */
+// Insert `v` at index `i` (clamped to `0..len`). Use with `Each` / `VirtualList`.
 fn insert_item<T>(sig: Signal<[]T>, i: int, v: T) {
     arena.ensure()
     track.pull(sig.id)
     let mut xs: []T = __sig_take(sig.id)
     let at = if i < 0 { 0 } else { i }
     let mut tail = []T {}
-    while xs.len > at {
+    while xs.length > at {
         push(tail, pop(xs))
     }
     push(xs, v)
-    while tail.len > 0 {
+    while tail.length > 0 {
         push(xs, pop(tail))
     }
     __sig_store(sig.id, xs)
 }
 
-/** *Remove the item at index `i`. No-op if `i` is out of range. */
+// Remove the item at index `i`. No-op if `i` is out of range.
 fn remove_item<T>(sig: Signal<[]T>, i: int) {
-    let n = sig.peek().len
+    let n = sig.peek().length
     if i < 0 {
         return
     }
@@ -180,9 +180,9 @@ fn remove_item<T>(sig: Signal<[]T>, i: int) {
     __sig_store(sig.id, xs)
 }
 
-/** *Remove the last item from a live list signal. No-op if empty. */
+// Remove the last item from a live list signal. No-op if empty.
 fn pop_item<T>(sig: Signal<[]T>) {
-    if sig.peek().len == 0 {
+    if sig.peek().length == 0 {
         return
     }
     arena.ensure()
@@ -193,7 +193,7 @@ fn pop_item<T>(sig: Signal<[]T>) {
 
 fn virtual_refresh<T>(node_id: int, items: Signal<[]T>, build: &fn(int, T) -> Node, row_h: int) {
     let xs = items.get()
-    let m = xs.len
+    let m = xs.length
     let gen = sigcells.gen(items.id)
     let mut first = 0
     let mut last = m
@@ -205,7 +205,7 @@ fn virtual_refresh<T>(node_id: int, items: Signal<[]T>, build: &fn(int, T) -> No
     if gen == nodes.tree[node_id].list_gen {
         if first == nodes.tree[node_id].list_lo {
             if last == nodes.tree[node_id].list_hi {
-                if nodes.tree[node_id].kids.len > 0 {
+                if nodes.tree[node_id].kids.length > 0 {
                     return
                 }
                 if m == 0 {
@@ -250,8 +250,8 @@ fn virtual_refresh<T>(node_id: int, items: Signal<[]T>, build: &fn(int, T) -> No
     tree.rebuild_end(previous)
 }
 
-/** *A spacer row under `node_id` keyed by `k`, reused across shifts: only its */
-/** *height changes, so a scroll does not reallocate it. Returns the node id. */
+// A spacer row under `node_id` keyed by `k`, reused across shifts: only its
+// height changes, so a scroll does not reallocate it. Returns the node id.
 fn keyed_spacer(node_id: int, k: &string, px: int) -> int {
     let id = lists.key_node(node_id, k)
     if id > 0 {
@@ -265,7 +265,7 @@ fn keyed_spacer(node_id: int, k: &string, px: int) -> int {
     return s.id
 }
 
-/** *Free a spacer keyed `k` under `node_id` when the window reaches the end. */
+// Free a spacer keyed `k` under `node_id` when the window reaches the end.
 fn drop_keyed_spacer(node_id: int, k: &string) {
     let id = lists.key_node(node_id, k)
     if id > 0 {
@@ -274,12 +274,12 @@ fn drop_keyed_spacer(node_id: int, k: &string) {
     }
 }
 
-/** *Keyed windowed refresh. Like `virtual_refresh`, but a one-row scroll shift */
-/** **moves** the rows whose key is still in the window and builds only the row */
-/** *entering it, instead of rebuilding every visible row. That is what keeps a */
-/** *scroll from allocating a fresh closure per visible row per frame (the */
-/** *per-scroll growth): the delta is O(rows entering/leaving), */
-/** *not O(window). `key(item)` must be stable and unique. */
+// Keyed windowed refresh. Like `virtual_refresh`, but a one-row scroll shift
+// *moves** the rows whose key is still in the window and builds only the row
+// entering it, instead of rebuilding every visible row. That is what keeps a
+// scroll from allocating a fresh closure per visible row per frame (the
+// per-scroll growth): the delta is O(rows entering/leaving),
+// not O(window). `key(item)` must be stable and unique.
 fn virtual_refresh_keyed<T>(
     node_id: int,
     items: Signal<[]T>,
@@ -289,7 +289,7 @@ fn virtual_refresh_keyed<T>(
 ) {
     // Read in place through the signal, by index: a row builder may create
     // signals, so no reference into the store is held across it.
-    let m = items.get().len
+    let m = items.get().length
     let w = virtual_window(node_id, m, row_h)
     let first = w.first
     let last = w.last
@@ -297,7 +297,7 @@ fn virtual_refresh_keyed<T>(
     if gen == nodes.tree[node_id].list_gen {
         if first == nodes.tree[node_id].list_lo {
             if last == nodes.tree[node_id].list_hi {
-                if nodes.tree[node_id].kids.len > 0 {
+                if nodes.tree[node_id].kids.length > 0 {
                     return
                 }
                 if m == 0 {
@@ -345,10 +345,10 @@ fn virtual_refresh_keyed<T>(
     i = first
     while i < last {
         if lists.key_node(node_id, keys[i - first]) <= 0 {
-            let before = nodes.tree[node_id].kids.len
+            let before = nodes.tree[node_id].kids.length
             let s_mark = signals.rec_mark()
             build(i, __copy_of(&items.peek()[i]))
-            let after = nodes.tree[node_id].kids.len
+            let after = nodes.tree[node_id].kids.length
             if after == before + 1 {
                 let row = nodes.tree[node_id].kids[before]
                 signals.adopt_records(node_id, row, s_mark)
@@ -367,13 +367,13 @@ fn virtual_refresh_keyed<T>(
     lists.stamp_set(lists.key_node(node_id, "@top"), g)
     lists.stamp_set(lists.key_node(node_id, "@bot"), g)
     i = 0
-    while i < keys.len {
+    while i < keys.length {
         lists.stamp_set(lists.key_node(node_id, keys[i]), g)
         i = i + 1
     }
     let gone = lists.key_take_unstamped(node_id, g)
     tree.defer_drops_begin()
-    for o in 0..gone.len {
+    for o in 0..gone.length {
         if gone[o] > 0 {
             tree.free_subtree(gone[o])
         }
@@ -393,7 +393,7 @@ fn virtual_refresh_keyed<T>(
         }
     }
     i = 0
-    while i < keys.len {
+    while i < keys.length {
         let row = lists.key_node(node_id, keys[i])
         if row > 0 {
             nodes.tree[row].parent = node_id
@@ -415,7 +415,7 @@ fn virtual_refresh_keyed<T>(
     let cur = take(nodes.tree[node_id].kids)
     let mut c = 0
     tree.defer_drops_begin()
-    while c < cur.len {
+    while c < cur.length {
         let child = cur[c]
         if child > 0 {
             if kfor_has_id(order, child) == 0 {
@@ -431,7 +431,7 @@ fn virtual_refresh_keyed<T>(
 
 fn virtual_row_h(heights: &[]int, i: int, fallback: int) -> int {
     if i >= 0 {
-        if i < heights.len {
+        if i < heights.length {
             if heights[i] > 0 {
                 return heights[i]
             }
@@ -451,7 +451,7 @@ fn virtual_prefix(heights: &[]int, n: int, fallback: int) -> int {
 }
 
 fn virt_window_var(node_id: int, n: int, heights: &[]int, fallback: int) -> VirtWin {
-    if heights.len == 0 {
+    if heights.length == 0 {
         return virtual_window(node_id, n, fallback)
     }
     let signal_id = find_scroller(node_id)
@@ -514,8 +514,8 @@ fn virt_refresh_var<T>(
 ) {
     // Read in place through the signals, by index: a row builder may create
     // signals, so no reference into the store is held across it.
-    let m = items.get().len
-    let _ = heights.get().len
+    let m = items.get().length
+    let _ = heights.get().length
     let gen = sigcells.gen(items.id) + sigcells.gen(heights.id)
     let w = virt_window_var(node_id, m, heights.peek(), fallback)
     let first = w.first
@@ -523,7 +523,7 @@ fn virt_refresh_var<T>(
     if gen == nodes.tree[node_id].list_gen {
         if first == nodes.tree[node_id].list_lo {
             if last == nodes.tree[node_id].list_hi {
-                if nodes.tree[node_id].kids.len > 0 {
+                if nodes.tree[node_id].kids.length > 0 {
                     return
                 }
                 if m == 0 {
@@ -560,7 +560,7 @@ fn virt_refresh_var<T>(
 }
 
 fn kfor_has(keys: &[]string, k: &string) -> int {
-    let n = keys.len
+    let n = keys.length
     for i in 0..n {
         if keys[i] == k {
             return 1
@@ -570,7 +570,7 @@ fn kfor_has(keys: &[]string, k: &string) -> int {
 }
 
 fn kfor_has_id(ids: &[]int, v: int) -> int {
-    let n = ids.len
+    let n = ids.length
     for i in 0..n {
         if ids[i] == v {
             return 1
@@ -579,36 +579,36 @@ fn kfor_has_id(ids: &[]int, v: int) -> int {
     return 0
 }
 
-/** *The list primitive — one row per item. */
-/** */
-/** *``` */
-/** *zui.Each(todos, TodoRow)   // follows the signal */
-/** *zui.Each(zeus.computed(|| visible(todos.get())), TodoRow)   // a derived list */
-/** *zui.Each(zeus.signal(names), fn(i, s) { zeus.Text(s) })   // a fixed list */
-/** *zui.Each(zeus.select(fn() { return v.get().hits.len }), fn(i, _k) { */
-/** *    zeus.Text(v.get().hits[i].code)   // a field of a struct signal */
-/** *}) */
-/** *``` */
-/** */
-/** * `items` is the list signal itself: the one owner of the list, read in */
-/** *place by index, never copied. A list derived from others is a */
-/** *`computed`, which owns the list it builds; a fixed list is a `signal`. */
-/** *A list that is a field of some other signal stays there: `select` yields */
-/** *`0 .. len` and the row reads the field in place. */
-/** * `build(index, item)` is the row. Return one root node per row. */
-/** * A row's identity is the item's value. The same value **moves** (focus, */
-/** *scroll, and the row's own signals stay). A changed value replaces that */
-/** *row. Two equal values are not unique, so the list rebuilds. */
-/** * No wrapper: rows are plain children of the node the `Each` sits in, so an */
-/** *`Each` in a row lays out as a row. Several roots are wrapped in a column, */
-/** *with a warning. */
-/** */
-/** *`For`, `ForLive`, and `Index` are not separate primitives. A fixed array */
-/** *and a signal read are the same call. A language `for` walks a slice; it */
-/** *does not mount a keyed row list. */
-/** */
-/** *A refresh runs only when something `each` reads is written, and costs */
-/** *O(rows) to tell the rows apart; an untouched list costs nothing. */
+// The list primitive — one row per item.
+// /
+// ```
+// zui.Each(todos, TodoRow)   // follows the signal
+// zui.Each(zeus.computed(|| visible(todos.get())), TodoRow)   // a derived list
+// zui.Each(zeus.signal(names), fn(i, s) { zeus.Text(s) })   // a fixed list
+// zui.Each(zeus.select(fn() { return v.get().hits.length }), fn(i, _k) {
+//    zeus.Text(v.get().hits[i].code)   // a field of a struct signal
+// })
+// ```
+// /
+// `items` is the list signal itself: the one owner of the list, read in
+// place by index, never copied. A list derived from others is a
+// `computed`, which owns the list it builds; a fixed list is a `signal`.
+// A list that is a field of some other signal stays there: `select` yields
+// `0 .. len` and the row reads the field in place.
+// `build(index, item)` is the row. Return one root node per row.
+// A row's identity is the item's value. The same value **moves** (focus,
+// scroll, and the row's own signals stay). A changed value replaces that
+// row. Two equal values are not unique, so the list rebuilds.
+// No wrapper: rows are plain children of the node the `Each` sits in, so an
+// `Each` in a row lays out as a row. Several roots are wrapped in a column,
+// with a warning.
+// /
+// `For`, `ForLive`, and `Index` are not separate primitives. A fixed array
+// and a signal read are the same call. A language `for` walks a slice; it
+// does not mount a keyed row list.
+// /
+// A refresh runs only when something `each` reads is written, and costs
+// O(rows) to tell the rows apart; an untouched list costs nothing.
 fn Each<T>(items: Signal<[]T>, build: fn(int, T) -> Node) -> Node {
     let marker = raw_box()
     let host = marker.id
@@ -627,23 +627,23 @@ fn Each<T>(items: Signal<[]T>, build: fn(int, T) -> Node) -> Node {
     return marker
 }
 
-/** *`Each` with identity split from content: `key(item)` names the row, and a */
-/** *row whose key survives a refresh is **kept and patched**, never rebuilt. */
-/** */
-/** *``` */
-/** *zui.EachKeyed(todos, fn(t) => "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) { */
-/** *zeus.Text("{{i.get() + 1}}. {{t.get().title}}") */
-/** *}) */
-/** *``` */
-/** */
-/** * `build(index, item)` gets two signals the row owns. A refresh writes the */
-/** *item's current value into `item` and its position into `index`, so only */
-/** *the effects that read a moved field re-run; the row's own signals, its */
-/** *focus and its scroll stay. (A byte-equal item is a no-op write.) */
-/** * New keys build rows, vanished keys free (or exit) theirs, and moved keys */
-/** *move their row — as in `Each`. Duplicate keys rebuild the list. */
-/** * Read the item through `item.get()` inside effects (text thunks, props, */
-/** *`style`). A value copied out at build time is a snapshot. */
+// `Each` with identity split from content: `key(item)` names the row, and a
+// row whose key survives a refresh is **kept and patched**, never rebuilt.
+// /
+// ```
+// zui.EachKeyed(todos, fn(t) -> "{{t.id}}", fn(i: Signal<int>, t: Signal<Todo>) {
+// zeus.Text("{{i.get() + 1}}. {{t.get().title}}")
+// })
+// ```
+// /
+// `build(index, item)` gets two signals the row owns. A refresh writes the
+// item's current value into `item` and its position into `index`, so only
+// the effects that read a moved field re-run; the row's own signals, its
+// focus and its scroll stay. (A byte-equal item is a no-op write.)
+// New keys build rows, vanished keys free (or exit) theirs, and moved keys
+// move their row — as in `Each`. Duplicate keys rebuild the list.
+// Read the item through `item.get()` inside effects (text thunks, props,
+// `style`). A value copied out at build time is a snapshot.
 fn EachKeyed<T>(
     items: Signal<[]T>,
     key: fn(&T) -> string,
@@ -674,7 +674,7 @@ fn EachKeyed<T>(
 fn kby_refresh<T>(host: int, items: Signal<[]T>, key: &fn(&T) -> string, build: &fn(int, T) -> Node) {
     // Items are read in place through the signal, by index: a row builder may
     // create signals, so no reference into the store is held across it.
-    let m = items.get().len
+    let m = items.get().length
     if sigcells.gen(items.id) == nodes.tree[host].list_gen {
         if nodes.tree[host].list_n == m {
             return
@@ -685,7 +685,7 @@ fn kby_refresh<T>(host: int, items: Signal<[]T>, key: &fn(&T) -> string, build: 
     let mut nk = []string {}
     // Out of the cell while `key` runs, which may be any code.
     let held: []T = __sig_take(items.id)
-    for i in 0..held.len {
+    for i in 0..held.length {
         kfor_derivations = kfor_derivations + 1
         push(nk, key(&held[i]))
     }
@@ -707,16 +707,16 @@ fn kby_refresh<T>(host: int, items: Signal<[]T>, key: &fn(&T) -> string, build: 
     kfor_rebuild(host, m, &nk, items, build)
 }
 
-/** *Rows `EachKeyed` patched in place (item value moved, row kept). Tests. */
+// Rows `EachKeyed` patched in place (item value moved, row kept). Tests.
 let mut kby_patched: int = 0
 
 fn each_patched() -> int {
     return kby_patched
 }
 
-/** *Write position `j` into `row`'s index cell (a no-op when it held). */
+// Write position `j` into `row`'s index cell (a no-op when it held).
 fn kby_index_set(row: int, j: int) {
-    if row <= 0 || row >= live_index_sig.len {
+    if row <= 0 || row >= live_index_sig.length {
         return
     }
     let c = live_index_sig[row]
@@ -731,21 +731,21 @@ fn kby_index_set(row: int, j: int) {
 // every row as it mounts, so it is never stale for a row the key table names.
 let mut live_item_sig: []int = []int {}
 let mut live_pending_item: int = 0
-/** *`EachKeyed`'s index cell per row, filed with the item cell. */
+// `EachKeyed`'s index cell per row, filed with the item cell.
 let mut live_index_sig: []int = []int {}
 let mut live_pending_index: int = 0
 
-/** *File the item cell the row builder just created against `row`. */
+// File the item cell the row builder just created against `row`.
 fn live_note(row: int) {
     if row <= 0 {
         live_pending_item = 0
         live_pending_index = 0
         return
     }
-    while live_item_sig.len <= row {
+    while live_item_sig.length <= row {
         push(live_item_sig, 0)
     }
-    while live_index_sig.len <= row {
+    while live_index_sig.length <= row {
         push(live_index_sig, 0)
     }
     live_item_sig[row] = live_pending_item
@@ -754,9 +754,9 @@ fn live_note(row: int) {
     live_pending_index = 0
 }
 
-/** *Copy item `j` into `row`'s item cell; 1 when it differs from the one held. */
+// Copy item `j` into `row`'s item cell; 1 when it differs from the one held.
 fn kfor_item_changed<T>(row: int, items: Signal<[]T>, j: int) -> int {
-    if row <= 0 || row >= live_item_sig.len {
+    if row <= 0 || row >= live_item_sig.length {
         return 0
     }
     let c = live_item_sig[row]
@@ -771,20 +771,20 @@ fn kfor_item_changed<T>(row: int, items: Signal<[]T>, j: int) -> int {
     return 1
 }
 
-/** *Build row `i` (key `k`) into the host's parent, under the host's build */
-/** *scope, and key it. Returns the row id. The row owns its copy of the item. */
-/** */
-/** *The row machinery below is not generic: `kfor_refresh<T>` hands it `mk` and */
-/** *`changed`, the only two things that touch a `T`, so each item type adds one */
-/** *small `kfor_refresh` instance instead of a copy of all of it. */
+// Build row `i` (key `k`) into the host's parent, under the host's build
+// scope, and key it. Returns the row id. The row owns its copy of the item.
+// /
+// The row machinery below is not generic: `kfor_refresh<T>` hands it `mk` and
+// `changed`, the only two things that touch a `T`, so each item type adds one
+// small `kfor_refresh` instance instead of a copy of all of it.
 fn kfor_build_row<T>(host: int, i: int, k: &string, build: &fn(int, T) -> Node, items: Signal<[]T>) -> int {
     let parent = nodes.frag_parent(host)
     let previous = signals.scope_begin(host)
     ui_push(parent)
-    let before = nodes.tree[parent].kids.len
+    let before = nodes.tree[parent].kids.length
     let s_mark = signals.rec_mark()
     build(i, __copy_of(&items.peek()[i]))
-    let after = nodes.tree[parent].kids.len
+    let after = nodes.tree[parent].kids.length
     let mut r = 0
     if after == before + 1 && nodes.tree[nodes.tree[parent].kids[before]].frag_of != -1 {
         r = nodes.tree[parent].kids[before]
@@ -801,8 +801,8 @@ fn kfor_build_row<T>(host: int, i: int, k: &string, build: &fn(int, T) -> Node, 
     return r
 }
 
-/** *How many items `Each` has walked since startup. An untouched list does not */
-/** *add to this (`zeus_list_key_guard`). */
+// How many items `Each` has walked since startup. An untouched list does not
+// add to this (`zeus_list_key_guard`).
 let mut kfor_derivations: int = 0
 
 fn each_scanned() -> int {
@@ -811,7 +811,7 @@ fn each_scanned() -> int {
 
 fn kfor_refresh<T>(host: int, items: Signal<[]T>, build: &fn(int, T) -> Node) {
     // Items are read in place through the signal, by index (see `kby_refresh`).
-    let m = items.get().len
+    let m = items.get().length
     // Fast path 0: nothing it reads has moved since it built these `m` items.
     // (Compared by item count, not key count: duplicate values share an entry.)
     if sigcells.gen(items.id) == nodes.tree[host].list_gen {
@@ -840,12 +840,12 @@ fn kfor_refresh<T>(host: int, items: Signal<[]T>, build: &fn(int, T) -> Node) {
     kfor_rebuild(host, m, &nk, items, build)
 }
 
-/** *Reconcile the host's `m` rows against the items (keyed by `nk`, already */
-/** *unique; `changed(row, j)` writes item `j` into the row's cell): */
-/** *keep the rows whose key survives (rebuilding any whose item changed), */
-/** *build the new keys, free (or exit) the vanished ones, then lay the rows */
-/** *into the parent in the new order. O(changes) in rows built or freed. */
-/** *Returns 0 when an existing key has no row, so the caller rebuilds. */
+// Reconcile the host's `m` rows against the items (keyed by `nk`, already
+// unique; `changed(row, j)` writes item `j` into the row's cell):
+// keep the rows whose key survives (rebuilding any whose item changed),
+// build the new keys, free (or exit) the vanished ones, then lay the rows
+// into the parent in the new order. O(changes) in rows built or freed.
+// Returns 0 when an existing key has no row, so the caller rebuilds.
 fn kfor_reconcile<T>(
     host: int,
     m: int,
@@ -880,12 +880,12 @@ fn kfor_reconcile<T>(
     // free from here to `frag_set` shares one effect sweep.
     tree.defer_drops_begin()
     let gone = lists.key_take_unstamped(host, g)
-    for o in 0..gone.len {
+    for o in 0..gone.length {
         if gone[o] > 0 {
             tree.exit_or_free(gone[o])
         }
     }
-    let sn = stale.len
+    let sn = stale.length
     for s in 0..sn {
         tree.free_subtree(stale[s])
     }
@@ -893,10 +893,10 @@ fn kfor_reconcile<T>(
     // key mapped to) would be dropped from the tree but never freed: free every
     // row of this host the new order does not keep, except one playing an exit.
     // Read in place: freeing a row writes the tree, never this host's rows.
-    let frn = nodes.tree[host].frag.len
+    let frn = nodes.tree[host].frag.length
     for k in 0..frn {
         let r = nodes.tree[host].frag[k]
-        if r > 0 && r < nodes.tree.len {
+        if r > 0 && r < nodes.tree.length {
             if nodes.tree[r].frag_of == host && int(nodes.tree[r].kind) != 0 {
                 if lists.stamp_has(r, g) == false && nodes.tree[r].exiting == 0 {
                     tree.free_subtree(r)
@@ -911,12 +911,12 @@ fn kfor_reconcile<T>(
 
 let mut multi_root_warned: int = 0
 
-/** *A row builder mounted zero or several top-level nodes into `parent` after */
-/** *child `before`: move them into one new column, which becomes the row. */
-/** *Without it the row could not be keyed or moved. Warns once, because the */
-/** *wrapper is a layout node the author did not write. */
+// A row builder mounted zero or several top-level nodes into `parent` after
+// child `before`: move them into one new column, which becomes the row.
+// Without it the row could not be keyed or moved. Warns once, because the
+// wrapper is a layout node the author did not write.
 fn kfor_wrap(parent: int, before: int) -> int {
-    let n = nodes.tree[parent].kids.len - before
+    let n = nodes.tree[parent].kids.length - before
     if multi_root_warned == 0 {
         multi_root_warned = 1
         fmt.println(
@@ -929,7 +929,7 @@ fn kfor_wrap(parent: int, before: int) -> int {
     // Appended to the open build parent, after the row's nodes.
     Component(w, style = Style(direction = Direction.Column))
     let kids = &nodes.tree[parent].kids
-    let last = kids.len - 1
+    let last = kids.length - 1
     let mut keep = []int {}
     for i in 0..before {
         push(keep, kids[i])
@@ -946,8 +946,8 @@ fn kfor_wrap(parent: int, before: int) -> int {
     return w.id
 }
 
-/** *Full rebuild: free every row and re-create them all. The fallback for */
-/** *duplicate keys, which cannot be matched one-to-one. */
+// Full rebuild: free every row and re-create them all. The fallback for
+// duplicate keys, which cannot be matched one-to-one.
 fn kfor_rebuild<T>(host: int, m: int, nk: &[]string, items: Signal<[]T>, build: &fn(int, T) -> Node) {
     // Every row is freed and the list rebuilt.
     let olds = take(nodes.tree[host].frag)
@@ -956,11 +956,11 @@ fn kfor_rebuild<T>(host: int, m: int, nk: &[]string, items: Signal<[]T>, build: 
     // (each releases what it adopted).
     let previous = tree.rebuild_begin(host)
     tree.rebuild_end(previous)
-    let on = olds.len
+    let on = olds.length
     tree.defer_drops_begin()
     for o in 0..on {
         let r = olds[o]
-        if r > 0 && r < nodes.tree.len {
+        if r > 0 && r < nodes.tree.length {
             if nodes.tree[r].frag_of == host && int(nodes.tree[r].kind) != 0 {
                 tree.free_subtree(r)
             }
@@ -976,9 +976,9 @@ fn kfor_rebuild<T>(host: int, m: int, nk: &[]string, items: Signal<[]T>, build: 
     lists.frag_set(host, order)
 }
 
-/** *One arm mounted at a time. `on` is a live signal; `build(value)` rebuilds */
-/** *the host whenever `on` changes, so only the current arm is in the tree. */
-/** *Pair with an integer tag signal for a switch/match. */
+// One arm mounted at a time. `on` is a live signal; `build(value)` rebuilds
+// the host whenever `on` changes, so only the current arm is in the tree.
+// Pair with an integer tag signal for a switch/match.
 fn Match<T>(on: Signal<T>, build: fn(T) -> Node) -> Node {
     let n = raw_box()
     let node_id = n.id
@@ -994,9 +994,9 @@ fn Match<T>(on: Signal<T>, build: fn(T) -> Node) -> Node {
     })
 }
 
-/** *Tear the subtree down and rebuild it for the current value of `on`. */
-/** *`list_gen` records the slot it was built from, so `match_refresh` can tell */
-/** *a real change from a bare refresh sweep. */
+// Tear the subtree down and rebuild it for the current value of `on`.
+// `list_gen` records the slot it was built from, so `match_refresh` can tell
+// a real change from a bare refresh sweep.
 fn match_build<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
     let held: &T = on.get()
     let value = __copy_of(held)
@@ -1004,12 +1004,12 @@ fn match_build<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
     let mut leaving = []int {}
     // Replaced by `kept` below.
     let cur = take(nodes.tree[node_id].kids)
-    let cn = cur.len
+    let cn = cur.length
     let mut kept = []int {}
     for i in 0..cn {
         let c = cur[i]
         if c > 0 &&
-            c < nodes.tree.len &&
+            c < nodes.tree.length &&
             (nodes.anim[c].exit_fx != 0 || nodes.tree[c].exiting != 0) {
             if tree.exit_or_free(c) != 0 {
                 push(leaving, c)
@@ -1024,15 +1024,15 @@ fn match_build<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
     build(value)
     ui_pop()
     tree.rebuild_end(previous)
-    let ln = leaving.len
+    let ln = leaving.length
     for i in 0..ln {
         push(nodes.tree[node_id].kids, leaving[i])
         nodes.tree[leaving[i]].parent = node_id
     }
 }
 
-/** *`match_build`'s body, shared with `MatchBy`: tear the arm down and run */
-/** *`body` under the host's rebuild scope, recording `on`'s generation. */
+// `match_build`'s body, shared with `MatchBy`: tear the arm down and run
+// `body` under the host's rebuild scope, recording `on`'s generation.
 fn match_rebuild(node_id: int, on_id: int, body: fn()) {
     nodes.tree[node_id].list_gen = sigcells.gen(on_id)
     // The outgoing arm's roots that declare an exit transition leave the
@@ -1041,12 +1041,12 @@ fn match_rebuild(node_id: int, on_id: int, body: fn()) {
     let mut leaving = []int {}
     // Replaced by `kept` below.
     let cur = take(nodes.tree[node_id].kids)
-    let cn = cur.len
+    let cn = cur.length
     let mut kept = []int {}
     for i in 0..cn {
         let c = cur[i]
         if c > 0 &&
-            c < nodes.tree.len &&
+            c < nodes.tree.length &&
             (nodes.anim[c].exit_fx != 0 || nodes.tree[c].exiting != 0) {
             if tree.exit_or_free(c) != 0 {
                 push(leaving, c)
@@ -1061,19 +1061,19 @@ fn match_rebuild(node_id: int, on_id: int, body: fn()) {
     body()
     ui_pop()
     tree.rebuild_end(previous)
-    let ln = leaving.len
+    let ln = leaving.length
     for i in 0..ln {
         push(nodes.tree[node_id].kids, leaving[i])
         nodes.tree[leaving[i]].parent = node_id
     }
 }
 
-/** *A host hook can run when `on` has not moved (a queued refresh after a write */
-/** *that left the generation where the host built it). Rebuilding */
-/** *unconditionally once meant each refresh ran `rebuild_begin` — which calls */
-/** *`release_sigs` — and every `zeus.signal` the page declared was freed and re-created at its */
-/** *initial value. Page state reset on any repaint, which reads as "signals */
-/** *don't work" in a routed app. Rebuild only when `on` actually moved. */
+// A host hook can run when `on` has not moved (a queued refresh after a write
+// that left the generation where the host built it). Rebuilding
+// unconditionally once meant each refresh ran `rebuild_begin` — which calls
+// `release_sigs` — and every `zeus.signal` the page declared was freed and re-created at its
+// initial value. Page state reset on any repaint, which reads as "signals
+// don't work" in a routed app. Rebuild only when `on` actually moved.
 fn match_refresh<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
     // Pull first: a `computed` is recomputed on read, and its generation only
     // moves once it is.
@@ -1084,21 +1084,21 @@ fn match_refresh<T>(node_id: int, on: Signal<T>, build: &fn(T) -> Node) {
     match_build(node_id, on, build)
 }
 
-/** *`Match` that updates an arm in place. `arm(value)` names the arm a value */
-/** *selects; while it keeps naming the same arm, a write to `on` lands in the */
-/** *arm's `payload` signal instead of rebuilding it, so only the effects that */
-/** *read the payload re-run and the arm's own signals, focus and scroll stay. */
-/** *A write that selects another arm tears the old one down and builds the new */
-/** *one, as `Match` does. */
-/** */
-/** *``` */
-/** *zui.MatchBy(state, fn(s) => "{{s.tag}}", fn(p: Signal<Load>) { */
-/** *if p.peek().tag == 1 { zeus.Text("{{p.get().pct}}%") } else { zeus.Text("idle") } */
-/** *}) */
-/** *``` */
-/** */
-/** *Branch on the arm at build time with `peek()` (the arm cannot change */
-/** *without a rebuild); read the fields that move with `get()` in effects. */
+// `Match` that updates an arm in place. `arm(value)` names the arm a value
+// selects; while it keeps naming the same arm, a write to `on` lands in the
+// arm's `payload` signal instead of rebuilding it, so only the effects that
+// read the payload re-run and the arm's own signals, focus and scroll stay.
+// A write that selects another arm tears the old one down and builds the new
+// one, as `Match` does.
+// /
+// ```
+// zui.MatchBy(state, fn(s) -> "{{s.tag}}", fn(p: Signal<Load>) {
+// if p.peek().tag == 1 { zeus.Text("{{p.get().pct}}%") } else { zeus.Text("idle") }
+// })
+// ```
+// /
+// Branch on the arm at build time with `peek()` (the arm cannot change
+// without a rebuild); read the fields that move with `get()` in effects.
 fn MatchBy<T>(on: Signal<T>, arm: fn(&T) -> string, build: fn(Signal<T>) -> Node) -> Node {
     let n = raw_box()
     let node_id = n.id
@@ -1111,10 +1111,10 @@ fn MatchBy<T>(on: Signal<T>, arm: fn(&T) -> string, build: fn(Signal<T>) -> Node
     })
 }
 
-/** *The arm each `MatchBy` host has mounted and its payload cell, by host id. */
+// The arm each `MatchBy` host has mounted and its payload cell, by host id.
 let mut mby_arm: []string = []string {}
 let mut mby_cell: []int = []int {}
-/** *Writes `MatchBy` landed in a mounted arm's payload instead of a rebuild. */
+// Writes `MatchBy` landed in a mounted arm's payload instead of a rebuild.
 let mut mby_patched: int = 0
 
 fn match_patched() -> int {
@@ -1122,7 +1122,7 @@ fn match_patched() -> int {
 }
 
 fn mby_forget(node_id: int) {
-    while mby_cell.len <= node_id {
+    while mby_cell.length <= node_id {
         push(mby_cell, 0)
         push(mby_arm, "")
     }
@@ -1160,12 +1160,12 @@ fn match_by_refresh<T>(
     let mut leaving = []int {}
     // Replaced by `kept` below.
     let cur = take(nodes.tree[node_id].kids)
-    let cn = cur.len
+    let cn = cur.length
     let mut kept = []int {}
     for i in 0..cn {
         let c = cur[i]
         if c > 0 &&
-            c < nodes.tree.len &&
+            c < nodes.tree.length &&
             (nodes.anim[c].exit_fx != 0 || nodes.tree[c].exiting != 0) {
             if tree.exit_or_free(c) != 0 {
                 push(leaving, c)
@@ -1183,27 +1183,27 @@ fn match_by_refresh<T>(
     build(cell)
     ui_pop()
     tree.rebuild_end(previous)
-    let ln = leaving.len
+    let ln = leaving.length
     for i in 0..ln {
         push(nodes.tree[node_id].kids, leaving[i])
         nodes.tree[leaving[i]].parent = node_id
     }
 }
 
-/** *`Match` that keeps its arms alive. Each arm is built the first time `on` */
-/** *selects it (named by `key(value)`) and is then hidden, not freed, when `on` */
-/** *moves away, so signals declared inside an arm, its scroll offset and its */
-/** *focus survive a switch. Every arm sits in its own column under the host. */
-/** *Arms are freed with the host. Use plain `Match` when an arm should start */
-/** *fresh on every visit, or when the arm set is unbounded. An arm whose root */
-/** *declares `exit_fade` / `exit_slide` / `exit_scale` plays it as it hides */
-/** *(switching back mid-exit snaps it in). */
-/** */
-/** *``` */
-/** *zui.MatchKeep(tab, fn(t) => "{{t}}", fn(t: int) { */
-/** *if t == 0 { Inbox() } else { Settings() } */
-/** *}) */
-/** *``` */
+// `Match` that keeps its arms alive. Each arm is built the first time `on`
+// selects it (named by `key(value)`) and is then hidden, not freed, when `on`
+// moves away, so signals declared inside an arm, its scroll offset and its
+// focus survive a switch. Every arm sits in its own column under the host.
+// Arms are freed with the host. Use plain `Match` when an arm should start
+// fresh on every visit, or when the arm set is unbounded. An arm whose root
+// declares `exit_fade` / `exit_slide` / `exit_scale` plays it as it hides
+// (switching back mid-exit snaps it in).
+// /
+// ```
+// zui.MatchKeep(tab, fn(t) -> "{{t}}", fn(t: int) {
+// if t == 0 { Inbox() } else { Settings() }
+// })
+// ```
 fn MatchKeep<T>(on: Signal<T>, key: fn(&T) -> string, build: fn(T) -> Node) -> Node {
     let n = raw_box()
     let node_id = n.id
@@ -1220,7 +1220,7 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, bu
     track.pull(on.id)
     let gen = sigcells.gen(on.id)
     if gen == nodes.tree[node_id].list_gen {
-        if nodes.tree[node_id].kids.len > 0 {
+        if nodes.tree[node_id].kids.length > 0 {
             return
         }
     }
@@ -1246,7 +1246,7 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, bu
         // An exit transition on the arm's root plays when the arm is hidden:
         // the host toggles the arm column, so the column carries it.
         let ak = &nodes.tree[arm].kids
-        if ak.len == 1 && nodes.anim[ak[0]].exit_fx != 0 {
+        if ak.length == 1 && nodes.anim[ak[0]].exit_fx != 0 {
             let r = ak[0]
             tree.set_exit(
                 arm,
@@ -1257,7 +1257,7 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, bu
         }
     }
     // Read in place: showing and hiding an arm never reorders the children.
-    let kn = nodes.tree[node_id].kids.len
+    let kn = nodes.tree[node_id].kids.length
     for i in 0..kn {
         let c = nodes.tree[node_id].kids[i]
         if c == arm {
@@ -1276,21 +1276,21 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, bu
     arena.mark_tree_at(node_id)
 }
 
-/** *Error boundary. `build()` runs under a recoverable trap; if it traps, the */
-/** *partial subtree is discarded, the arena is rolled back to its entry mark, */
-/** *and `fallback(message)` is built in its place, so the rest of the app keeps */
-/** *running. */
-/** */
-/** *A trap *after* the build — in a handler, a key binding, an effect, or a list */
-/** *refresh owned by a node inside the boundary — is caught too: the whole */
-/** *subtree is replaced by `fallback(message)` at the next refresh pass. A trap */
-/** *in `fallback` itself goes to the next boundary up. */
-/** */
-/** *Recovers UI state only: C-seam side effects (I/O, network) are not undone. */
-/** *On wasm, where there is no `setjmp`, the trap unwinds to the web host, which */
-/** *calls `zeus_recover` (`engine_recover`): the boundary still gets its */
-/** *fallback, but the rest of the interrupted call (the remainder of an */
-/** *enclosing build, or of the event) is lost rather than resumed. */
+// Error boundary. `build()` runs under a recoverable trap; if it traps, the
+// partial subtree is discarded, the arena is rolled back to its entry mark,
+// and `fallback(message)` is built in its place, so the rest of the app keeps
+// running.
+// /
+// A trap *after* the build — in a handler, a key binding, an effect, or a list
+// refresh owned by a node inside the boundary — is caught too: the whole
+// subtree is replaced by `fallback(message)` at the next refresh pass. A trap
+// in `fallback` itself goes to the next boundary up.
+// /
+// Recovers UI state only: C-seam side effects (I/O, network) are not undone.
+// On wasm, where there is no `setjmp`, the trap unwinds to the web host, which
+// calls `zeus_recover` (`engine_recover`): the boundary still gets its
+// fallback, but the rest of the interrupted call (the remainder of an
+// enclosing build, or of the event) is lost rather than resumed.
 fn Boundary(build: fn() -> Node, fallback: fn(string) -> Node) -> Node {
     let host = raw_box()
     let hid = host.id
@@ -1304,7 +1304,7 @@ fn Boundary(build: fn() -> Node, fallback: fn(string) -> Node) -> Node {
     })
     let seq = tree.boundary_next_seq()
     let pre = tree.boundary_preset_msg(seq)
-    if pre.len > 0 {
+    if pre.length > 0 {
         // A previous instance trapped here during startup (wasm restart).
         // The hook owns `fallback`; the message is what it builds.
         tree.boundary_fail(hid, pre)
@@ -1314,17 +1314,17 @@ fn Boundary(build: fn() -> Node, fallback: fn(string) -> Node) -> Node {
     let m = tree.mark()
     let previous = signals.scope_begin(hid)
     ui_push(hid)
-    let stack0 = ui_parents.len
+    let stack0 = ui_parents.length
     tree.build_enter(hid, m, seq)
     let msg = runtime.boundary(|| { build() })
     tree.build_leave()
     signals.scope_end(previous)
-    if msg.len == 0 {
+    if msg.length == 0 {
         ui_pop()
     } else {
         // A trap skipped the normal pop: unwind the build stack by hand.
         // The hook owns `fallback` and builds it from the stashed message.
-        while ui_parents.len > stack0 {
+        while ui_parents.length > stack0 {
             pop(ui_parents)
         }
         ui_pop()
@@ -1335,11 +1335,11 @@ fn Boundary(build: fn() -> Node, fallback: fn(string) -> Node) -> Node {
     return host
 }
 
-/** *The boundary host's refresh hook: a run-time trap recorded against it */
-/** *(`tree.boundary_fail`) replaces the subtree with `fallback(message)`. */
+// The boundary host's refresh hook: a run-time trap recorded against it
+// (`tree.boundary_fail`) replaces the subtree with `fallback(message)`.
 fn boundary_refresh(hid: int, fallback: &fn(string) -> Node) {
     let msg = tree.boundary_take(hid)
-    if msg.len == 0 {
+    if msg.length == 0 {
         return
     }
     // Rows may hold records adopted from the host; hand them back so the
@@ -1352,8 +1352,8 @@ fn boundary_refresh(hid: int, fallback: &fn(string) -> Node) {
     tree.rebuild_end(previous)
 }
 
-/** *Jump `n` (a `Scroll` / `VirtualList`) to vertical offset `y`. Clears */
-/** *residual velocity so physics does not coast past the target. Clamped. */
+// Jump `n` (a `Scroll` / `VirtualList`) to vertical offset `y`. Clears
+// residual velocity so physics does not coast past the target. Clamped.
 fn scroll_to(n: Node, y: int) -> Node {
     nodes.scrl[n.id].vel_y = 0
     nodes.scrl[n.id].scroll_y = y
@@ -1364,7 +1364,7 @@ fn scroll_to(n: Node, y: int) -> Node {
     return n
 }
 
-/** *Jump `n` to horizontal offset `x`. */
+// Jump `n` to horizontal offset `x`.
 fn scroll_to_x(n: Node, x: int) -> Node {
     nodes.scrl[n.id].vel_x = 0
     nodes.scrl[n.id].scroll_x = x
@@ -1372,7 +1372,7 @@ fn scroll_to_x(n: Node, x: int) -> Node {
     return n
 }
 
-/** *Jump a windowed list so item `i` is at the top of the viewport. */
+// Jump a windowed list so item `i` is at the top of the viewport.
 fn scroll_to_index(n: Node, i: int) -> Node {
     let mut rh = nodes.tree[n.id].row_h
     if rh < 1 {
@@ -1385,21 +1385,21 @@ fn scroll_to_index(n: Node, i: int) -> Node {
     return scroll_to(n, at * rh)
 }
 
-/** *Live `scroll_y` of `n`. */
+// Live `scroll_y` of `n`.
 fn scroll_y(n: Node) -> int {
     return nodes.scrl[n.id].scroll_y
 }
 
-/** *Width a node measured by the last layout pass (0 until the first one). */
+// Width a node measured by the last layout pass (0 until the first one).
 fn measured_width(n: Node) -> int {
     return nodes.box[n.id].w
 }
 
-/** *Re-run `build` into `host` whenever the host's measured width changes */
-/** *(window resize, card reflow). `host` must be widthless so it stretches */
-/** *with its parent. Pixel-exact widgets — charts, plots — lay out their */
-/** *children from the measured width, so they stay glued to the container. */
-/** *Rebuilds happen on the layout after a size change. */
+// Re-run `build` into `host` whenever the host's measured width changes
+// (window resize, card reflow). `host` must be widthless so it stretches
+// with its parent. Pixel-exact widgets — charts, plots — lay out their
+// children from the measured width, so they stay glued to the container.
+// Rebuilds happen on the layout after a size change.
 fn refit_refresh(node_id: int, build: &fn()) {
     let w = nodes.box[node_id].w
     if w == nodes.tree[node_id].list_gen {
@@ -1424,8 +1424,8 @@ fn refit_refresh(node_id: int, build: &fn()) {
     signals.record_intern(hook, node_id)
 }
 
-/** *The host's refresh hook, owned by the host itself: freed with the host. */
-/** *It owns `build`. */
+// The host's refresh hook, owned by the host itself: freed with the host.
+// It owns `build`.
 fn refit_hook(node_id: int, build: fn()) -> int {
     let id = runtime.intern_fn(|| {
         refit_refresh(node_id, build)
@@ -1443,12 +1443,12 @@ fn refit(host: Node, build: fn()) -> Node {
     return host
 }
 
-/** *A signal of `host`'s laid-out width: `estimate` until the first layout */
-/** *measures it, then the measured width whenever the box moves. The reactive */
-/** *form of `refit`: a body that reads the signal inside effects (a `style` */
-/** *thunk, a text or svg thunk) follows the width through those effects, and */
-/** *nothing is torn down. A geometry host, so the hook runs only when the box */
-/** *moved. */
+// A signal of `host`'s laid-out width: `estimate` until the first layout
+// measures it, then the measured width whenever the box moves. The reactive
+// form of `refit`: a body that reads the signal inside effects (a `style`
+// thunk, a text or svg thunk) follows the width through those effects, and
+// nothing is torn down. A geometry host, so the hook runs only when the box
+// moved.
 fn width_signal(host: Node, estimate: int) -> Signal<int> {
     arena.ensure()
     let out = signal(estimate)
@@ -1466,9 +1466,9 @@ fn width_signal(host: Node, estimate: int) -> Signal<int> {
     return out
 }
 
-/** *Open a host file picker (PNG / JPEG / WebP / GIF). Writes the chosen src */
-/** *into `dest` and the image's intrinsic size into `dw` / `dh`. Native hosts */
-/** *return from the dialog; wasm and mobile finish via `engine_picked_image`. */
+// Open a host file picker (PNG / JPEG / WebP / GIF). Writes the chosen src
+// into `dest` and the image's intrinsic size into `dw` / `dh`. Native hosts
+// return from the dialog; wasm and mobile finish via `engine_picked_image`.
 fn pick_image(dest: Signal<string>, dw: Signal<int>, dh: Signal<int>) {
     pick_dest = dest
     pick_w = dw
@@ -1476,7 +1476,7 @@ fn pick_image(dest: Signal<string>, dw: Signal<int>, dh: Signal<int>) {
     let mut w = 0
     let mut h = 0
     let src = platform.plat_pick_image(&mut w, &mut h)
-    if src.len > 0 {
+    if src.length > 0 {
         set(dest, src)
         set(dw, w)
         set(dh, h)
@@ -1486,9 +1486,9 @@ fn pick_image(dest: Signal<string>, dw: Signal<int>, dh: Signal<int>) {
     }
 }
 
-/** *Vertical scroller that window-renders `items`. `row_h` is the fixed row */
-/** *height in points (spacers use it so `scroll_max` matches the full list). */
-/** *`build(i, item)` is the row. 10k rows stay a few dozen nodes. */
+// Vertical scroller that window-renders `items`. `row_h` is the fixed row
+// height in points (spacers use it so `scroll_max` matches the full list).
+// `build(i, item)` is the row. 10k rows stay a few dozen nodes.
 fn VirtualList<T>(items: Signal<[]T>, row_h: int, build: fn(int, T) -> Node) -> Node {
     let n = raw_scroll()
     let node_id = n.id
@@ -1502,13 +1502,13 @@ fn VirtualList<T>(items: Signal<[]T>, row_h: int, build: fn(int, T) -> Node) -> 
     return c
 }
 
-/** *Keyed windowed list: `VirtualList` with a stable `key(item)`. Scrolling */
-/** **moves** the rows whose key stays in the window instead of rebuilding every */
-/** *visible row, so a scroll allocates only the rows entering it — the fix for */
-/** *the per-scroll growth. `key` must be stable and */
-/** *unique among the items. Row state that must follow the item should read a */
-/** *signal inside the row, not `i`. Falls back to the unkeyed path if a key is */
-/** *empty or duplicated. */
+// Keyed windowed list: `VirtualList` with a stable `key(item)`. Scrolling
+// *moves** the rows whose key stays in the window instead of rebuilding every
+// visible row, so a scroll allocates only the rows entering it — the fix for
+// the per-scroll growth. `key` must be stable and
+// unique among the items. Row state that must follow the item should read a
+// signal inside the row, not `i`. Falls back to the unkeyed path if a key is
+// empty or duplicated.
 fn VirtualListKeyed<T>(
     items: Signal<[]T>,
     row_h: int,
@@ -1527,9 +1527,9 @@ fn VirtualListKeyed<T>(
     return c
 }
 
-/** *Windowed list with per-row heights. `heights[i]` is row `i` in points */
-/** *(0 / missing uses `fallback`). Spacers use the prefix sum so `scroll_max` */
-/** *matches the real list. */
+// Windowed list with per-row heights. `heights[i]` is row `i` in points
+// (0 / missing uses `fallback`). Spacers use the prefix sum so `scroll_max`
+// matches the real list.
 fn VirtualListVar<T>(
     items: Signal<[]T>,
     heights: Signal<[]int>,
@@ -1553,19 +1553,19 @@ fn VirtualListVar<T>(
     return c
 }
 
-/** *Move `sig` toward `to` over `ms` milliseconds. */
-/** */
-/** **Behaviour change (Phase 3):** the signal's *state* moves to `to` once — */
-/** *every effect bound to `sig` re-runs once — and the moving value is a */
-/** *paint-only overlay interpolated on the animation track pool. Effects no */
-/** *longer re-run per frame, and nothing re-runs inside the tick at all. A new */
-/** *call retargets an in-flight animation from its current value. `ms == 0` */
-/** *jumps; before the first frame it jumps too (nothing animates at boot). */
-/** */
-/** *A layout prop the write lands on (width / height / a pin) does not jump */
-/** *to `to`: it stays at its current length and tweens on the same track, */
-/** *reflowing each frame. Paint-only readers (`Progress`, `anim_paint`) still */
-/** *use the overlay. Hover / press never reflow. */
+// Move `sig` toward `to` over `ms` milliseconds.
+// /
+// *Behaviour change (Phase 3):** the signal's *state* moves to `to` once —
+// every effect bound to `sig` re-runs once — and the moving value is a
+// paint-only overlay interpolated on the animation track pool. Effects no
+// longer re-run per frame, and nothing re-runs inside the tick at all. A new
+// call retargets an in-flight animation from its current value. `ms == 0`
+// jumps; before the first frame it jumps too (nothing animates at boot).
+// /
+// A layout prop the write lands on (width / height / a pin) does not jump
+// to `to`: it stays at its current length and tweens on the same track,
+// reflowing each frame. Paint-only readers (`Progress`, `anim_paint`) still
+// use the overlay. Hover / press never reflow.
 fn animate(sig: Signal<int>, to: int, ms: int) {
     anim.anim_signal(sig.id, to, ms)
 }
@@ -1574,9 +1574,9 @@ struct VirtWin {
     first: int,
     last: int,
 }
-/** *Visible index window for a windowed list. `row_h` is the fixed row height */
-/** *used to turn `scroll_y` into indices; overscan keeps a few extra rows */
-/** *mounted so a small flick does not rebuild. */
+// Visible index window for a windowed list. `row_h` is the fixed row height
+// used to turn `scroll_y` into indices; overscan keeps a few extra rows
+// mounted so a small flick does not rebuild.
 fn virtual_window(node_id: int, n: int, row_h: int) -> VirtWin {
     let mut first = 0
     let mut last = n
@@ -1623,7 +1623,7 @@ fn find_scroller(id: int) -> int {
     if id <= 0 {
         return 0
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return 0
     }
     if int(nodes.tree[id].kind) == 11 {
@@ -1639,8 +1639,8 @@ fn find_scroller(id: int) -> int {
     return 0
 }
 
-/** *Builds the role palette for `Scope(accent = which)`. The theme registers it */
-/** *(`set_accent_palette_hook`); the framework does not know the accent ramps. */
+// Builds the role palette for `Scope(accent = which)`. The theme registers it
+// (`set_accent_palette_hook`); the framework does not know the accent ramps.
 let mut accent_palette_hook: fn(int) -> int = no_palette
 
 fn no_palette(which: int) -> int {
@@ -1651,25 +1651,25 @@ fn set_accent_palette_hook(f: fn(int) -> int) {
     accent_palette_hook = f
 }
 
-/** *A new, empty role palette for `Scope(palette = ...)`. */
+// A new, empty role palette for `Scope(palette = ...)`.
 fn palette_new() -> int {
     return theme.palette_new()
 }
 
-/** *Palette `p` paints `role` (a `ROLE.*` slot) as `light` / `dark`, packed rgb */
-/** *(`parse_hex_color("#ff6308")`). Returns `p`, for chaining. */
+// Palette `p` paints `role` (a `ROLE.*` slot) as `light` / `dark`, packed rgb
+// (`parse_hex_color("#ff6308")`). Returns `p`, for chaining.
 fn palette_role(p: int, role: int, light: int, dark: int) -> int {
     theme.palette_set(p, role, light, dark)
     return p
 }
 
-/** *Height a node measured by the last layout pass (0 until the first one). */
+// Height a node measured by the last layout pass (0 until the first one).
 fn measured_height(n: Node) -> int {
     return nodes.box[n.id].h
 }
 
-/** *The density signal a `Scope(density = ...)` sets for the node whose style */
-/** *is running (or the node being built), or 0 outside any scope. */
+// The density signal a `Scope(density = ...)` sets for the node whose style
+// is running (or the node being built), or 0 outside any scope.
 fn scoped_density_sid() -> int {
     if theme.dens_scoped == 0 {
         return 0
@@ -1677,7 +1677,7 @@ fn scoped_density_sid() -> int {
     return theme.density_at(signals.effect_node_now(), current_slot())
 }
 
-/** *Packed rgb a color handle paints as in the appearance now in effect. */
+// Packed rgb a color handle paints as in the appearance now in effect.
 fn paint_rgb(color: int) -> int {
     return arena.paint_rgb(color)
 }

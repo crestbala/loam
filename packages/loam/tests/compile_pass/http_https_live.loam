@@ -38,16 +38,16 @@ fn main() {
     for k in 0..64 {
         if more == 1 {
             let chunk = net.tcp_read(fd, 4096)
-            if chunk.len == 0 {
+            if chunk.length == 0 {
                 more = 0
             }
-            if chunk.len != 0 {
+            if chunk.length != 0 {
                 acc = http.concat_str(acc, chunk)
             }
         }
     }
     net.tcp_close(fd)
-    must(acc.len > 0)
+    must(acc.length > 0)
     must(http.contains(acc, "200 OK") == 1)
-    fmt.println("https ok (", acc.len, " bytes)")
+    fmt.println("https ok (", acc.length, " bytes)")
 }

@@ -23,23 +23,23 @@ const NONE: int = -1
 const FN_TEST: int = 2
 const FN_SERVER: int = 4
 
-/** *The `loam test` runner calls the `test` module's fns from C. */
+// The `loam test` runner calls the `test` module's fns from C.
 let mut TEST_MODE: bool = false
-/** *`#[server]` bodies are dropped from this build, so what only they call */
-/** *is not reachable. */
+// `#[server]` bodies are dropped from this build, so what only they call
+// is not reachable.
 let mut SERVER_SPLIT: bool = false
-/** *`LOAM_NO_DCE`: `emit_c` skips the pass and every fn is kept. */
+// `LOAM_NO_DCE`: `emit_c` skips the pass and every fn is kept.
 let mut SKIP: bool = false
-/** *`run` has filled `KEPT`; until then `keep` keeps everything. */
+// `run` has filled `KEPT`; until then `keep` keeps everything.
 let mut RAN: bool = false
 
-/** *Per node: kept (its C is emitted), and its body already walked. */
+// Per node: kept (its C is emitted), and its body already walked.
 let mut KEPT: []bool = []bool {}
 let mut DONE: []bool = []bool {}
-/** *Kept fns, in the order they were kept: the worklist. */
+// Kept fns, in the order they were kept: the worklist.
 let mut TODO: []int = []int {}
 
-/** *What the runtime and hosts call, by module: `loam_<module>_<name>`. */
+// What the runtime and hosts call, by module: `loam_<module>_<name>`.
 fn c_roots(module_name: &string) -> []string {
     if module_name == "zeus" {
         return []string {
@@ -154,7 +154,7 @@ fn mark_fn(f: int) {
     // and the C compiler picks the target's.
     if typecheck.os_mask(f) != 0 {
         let p = typecheck.os_primary(f)
-        for i in 0..typecheck.OS_DECLS.len {
+        for i in 0..typecheck.OS_DECLS.length {
             let v = typecheck.OS_DECLS[i]
             if typecheck.os_primary(v) == p {
                 mark_fn(v)
@@ -164,24 +164,24 @@ fn mark_fn(f: int) {
 }
 
 fn walk_list(nodes: &[]int) {
-    for i in 0..nodes.len {
+    for i in 0..nodes.length {
         walk(nodes[i])
     }
 }
 
-/** *Each parameter's default value. */
+// Each parameter's default value.
 fn walk_params(f: int) {
     let params = &ast.NODES[f].kids
-    for i in 0..params.len {
+    for i in 0..params.length {
         walk(ast.NODES[params[i]].b)
     }
 }
 
-/** *Loam fns by their C name, for builtins implemented in Loam: a call the */
-/** *checker gave a C name (`"{{n}}"` is `loam_decimal_of_int`) keeps the fn. */
+// Loam fns by their C name, for builtins implemented in Loam: a call the
+// checker gave a C name (`"{{n}}"` is `loam_decimal_of_int`) keeps the fn.
 let mut BY_CNAME: Map<int> = map.new(-1)
 
-/** *Keep the Loam fn whose C name is `cname`, if there is one. */
+// Keep the Loam fn whose C name is `cname`, if there is one.
 fn mark_cname(cname: &string) {
     let f = map.get(BY_CNAME, cname)
     if f >= 0 {
@@ -320,9 +320,9 @@ fn walk(n: int) {
     }
 }
 
-/** *A generic fn some instance was recorded for. */
+// A generic fn some instance was recorded for.
 fn has_mono_instance(f: int) -> bool {
-    for i in 0..typecheck.MONOS.len {
+    for i in 0..typecheck.MONOS.length {
         if typecheck.MONOS[i].fn_ == f {
             return true
         }
@@ -330,29 +330,29 @@ fn has_mono_instance(f: int) -> bool {
     return false
 }
 
-/** *A bare package spec: `wide`, not `wide.loam`, `./wide` or `zeus:router`. */
+// A bare package spec: `wide`, not `wide.loam`, `./wide` or `zeus:router`.
 fn entry_full_package(spec: &string) -> bool {
-    if spec.len == 0 {
+    if spec.length == 0 {
         return false
     }
-    for i in 0..spec.len {
+    for i in 0..spec.length {
         let c = spec[i]
         if c == '/' || c == '\\' || c == ':' {
             return false
         }
     }
-    if spec.len >= 5 && str_suffix(spec, ".loam") {
+    if spec.length >= 5 && str_suffix(spec, ".loam") {
         return false
     }
-    if spec.len >= 4 && str_suffix(spec, ".loa") {
+    if spec.length >= 4 && str_suffix(spec, ".loa") {
         return false
     }
     return true
 }
 
 fn str_suffix(s: &string, suffix: &string) -> bool {
-    let off = s.len - suffix.len
-    for k in 0..suffix.len {
+    let off = s.length - suffix.length
+    for k in 0..suffix.length {
         if s[off + k] != suffix[k] {
             return false
         }
@@ -360,15 +360,15 @@ fn str_suffix(s: &string, suffix: &string) -> bool {
     return true
 }
 
-/** *Keep every fn of a user (non-std) package the entry imported whole. */
+// Keep every fn of a user (non-std) package the entry imported whole.
 fn root_full_package_imports() {
-    if typecheck.MODS.len == 0 || typecheck.MODS[0].root == NONE {
+    if typecheck.MODS.length == 0 || typecheck.MODS[0].root == NONE {
         return
     }
     let entry_kids = &ast.NODES[typecheck.MODS[0].root].kids
-    for i in 0..entry_kids.len {
+    for i in 0..entry_kids.length {
         let im = entry_kids[i]
-        if kind(im) != Kind.Import || ast.NODES[im].kids.len != 0 {
+        if kind(im) != Kind.Import || ast.NODES[im].kids.length != 0 {
             continue
         }
         let x = ast.ex(im)
@@ -378,7 +378,7 @@ fn root_full_package_imports() {
             continue
         }
         let resolved = &ast.EXTRA[x].sname
-        for m in 1..typecheck.MODS.len {
+        for m in 1..typecheck.MODS.length {
             if typecheck.MODS[m].path != resolved {
                 continue
             }
@@ -387,7 +387,7 @@ fn root_full_package_imports() {
                 break
             }
             let decls = &ast.NODES[root].kids
-            for d in 0..decls.len {
+            for d in 0..decls.length {
                 mark_fn(decls[d])
             }
             break
@@ -395,25 +395,25 @@ fn root_full_package_imports() {
     }
 }
 
-/** *Find what codegen keeps; then `keep(f)` answers per fn declaration. */
+// Find what codegen keeps; then `keep(f)` answers per fn declaration.
 fn run() {
     RAN = true
     KEPT = []bool {}
     DONE = []bool {}
-    for i in 0..ast.NODES.len {
+    for i in 0..ast.NODES.length {
         push(KEPT, false)
         push(DONE, false)
     }
     TODO = []int {}
     BY_CNAME = map.new(-1)
-    let nmods = typecheck.MODS.len
+    let nmods = typecheck.MODS.length
     for m in 0..nmods {
         let root = typecheck.MODS[m].root
         if root == NONE {
             continue
         }
         let decls = &ast.NODES[root].kids
-        for i in 0..decls.len {
+        for i in 0..decls.length {
             let d = decls[i]
             if kind(d) == Kind.Fn && ast.EXTRA[ast.ex(d)].has_sname {
                 map.put(&mut BY_CNAME, ast.EXTRA[ast.ex(d)].sname, d)
@@ -429,7 +429,7 @@ fn run() {
         let test_mod = TEST_MODE && module_name == "test"
         let roots = c_roots(module_name)
         let decls = &ast.NODES[root].kids
-        for i in 0..decls.len {
+        for i in 0..decls.length {
             let d = decls[i]
             let k = kind(d)
             if test_mod && k == Kind.Fn {
@@ -457,7 +457,7 @@ fn run() {
             if !ast.EXTRA[x].has_sname {
                 continue
             }
-            for r in 0..roots.len {
+            for r in 0..roots.length {
                 if ast.EXTRA[x].sname == "loam_{{module_name}}_{{roots[r]}}" {
                     mark_fn(d)
                     break
@@ -474,10 +474,10 @@ fn run() {
             continue
         }
         let decls = &ast.NODES[root].kids
-        for i in 0..decls.len {
+        for i in 0..decls.length {
             let d = decls[i]
             if kind(d) != Kind.Fn ||
-                ast.EXTRA[ast.ex(d)].strs.len == 0 ||
+                ast.EXTRA[ast.ex(d)].strs.length == 0 ||
                 KEPT[d] ||
                 !has_mono_instance(d) {
                 continue
@@ -488,7 +488,7 @@ fn run() {
     }
     // Each kept fn's body once, to a fixed point (the list grows as it goes).
     let mut i = 0
-    while i < TODO.len {
+    while i < TODO.length {
         let f = TODO[i]
         i = i + 1
         if DONE[f] {
@@ -502,8 +502,8 @@ fn run() {
     }
 }
 
-/** *The fn declared with C name `cname` is not emitted: DCE dropped it. A */
-/** *name no declaration has (an instance, a closure) is never dropped here. */
+// The fn declared with C name `cname` is not emitted: DCE dropped it. A
+// name no declaration has (an instance, a closure) is never dropped here.
 fn dropped(cname: &string) -> bool {
     if !RAN {
         return false
@@ -512,8 +512,8 @@ fn dropped(cname: &string) -> bool {
     return f >= 0 && !keep(f)
 }
 
-/** *The fn declared with C name `cname` is emitted: it exists and DCE kept */
-/** *it (every declared fn, when DCE did not run). */
+// The fn declared with C name `cname` is emitted: it exists and DCE kept
+// it (every declared fn, when DCE did not run).
 fn kept_cname(cname: &string) -> bool {
     let f = map.get(BY_CNAME, cname)
     return f >= 0 && keep(f)
@@ -523,5 +523,5 @@ fn keep(f: int) -> bool {
     if !RAN {
         return f != NONE
     }
-    return f != NONE && f < KEPT.len && KEPT[f]
+    return f != NONE && f < KEPT.length && KEPT[f]
 }

@@ -3,7 +3,6 @@ module.exports = grammar({
 
   extras: $ => [
     /\s/,
-    $.doc_comment,
     $.comment,
   ],
 
@@ -17,8 +16,15 @@ module.exports = grammar({
 
   conflicts: $ => [
     [$._expr_no_struct, $.generic_struct_name],
-    // `(a, b)` is a tuple or the head of `(a, b) => ...` until the `=>`.
+    // `(a, b)` is a tuple or the head of `(a, b) -> ...` until the `->`.
     [$._expr_no_struct, $.closure],
+    [$._type, $._expr_no_struct],
+    [$.array_type, $.array_literal],
+    [$.parameters, $.fn_type],
+    [$.parameter, $._type],
+    [$.struct_method_call, $.struct_field_access],
+    [$._type, $.struct_literal],
+    [$._type, $._expr_no_struct, $.struct_literal],
   ],
 
   rules: {
@@ -149,6 +155,7 @@ module.exports = grammar({
     ),
 
     const_item: $ => seq(
+      repeat($.attribute),
       choice('const', 'let'),
       choice(
         seq(optional('mut'), field('name', $.identifier), optional(seq(':', $._type))),
@@ -330,6 +337,8 @@ module.exports = grammar({
     _expr_no_if: $ => choice(
       $.struct_literal,
       $.struct_method_call,
+      $.struct_field_access,
+      $.struct_reference,
       $.ui_call_expression,
       $._expr_no_struct,
     ),
@@ -378,14 +387,18 @@ module.exports = grammar({
         '(',
         optional(seq($.identifier, repeat(seq(',', $.identifier)), optional(','))),
         ')',
-        '=>',
+        '->',
         choice($.block, prec(14, $._expr_no_struct)),
       ),
       seq(
         'fn',
         $.parameters,
-        optional(seq('->', $._type)),
-        choice($.block, seq('=>', choice($.block, $._expr_no_struct))),
+        choice(
+          $.block,
+          prec.dynamic(2, seq('->', $._expr_no_if)),
+          seq('->', $.block),
+          prec.dynamic(1, seq('->', $._type, $.block)),
+        ),
       ),
     ),
 
@@ -501,6 +514,17 @@ module.exports = grammar({
       field('arguments', $.arguments),
     )),
 
+    /* `Lit { ... }.field`: a field of a struct literal, in the same places as a
+       method call on one. */
+    struct_field_access: $ => prec(13, seq(
+      field('value', $.struct_literal),
+      '.',
+      field('field', $.identifier),
+    )),
+
+    /* `&Lit { ... }`: a reference to a struct literal, where one may stand. */
+    struct_reference: $ => prec(12, seq('&', optional('mut'), choice($.struct_literal, $.struct_field_access))),
+
     /* `Map<T>` heading a struct literal. `a < b` reads the same way up to the
        `>`, so this is a GLR conflict, settled by what follows: only a `{`
        makes it a type. */
@@ -549,15 +573,10 @@ module.exports = grammar({
 
     // `{{ expr }}`; the expression may hold one level of `{ ... }`, as in
     // `{{key.name(Tonality { tonic: t })}}`.
-    interpolation: _ => seq('{{', repeat1(choice(/[^{}]+/, /\{[^{}]*\}/)), '}}'),
+    interpolation: _ => seq('{{', repeat1(choice(/[^{}\\]+/, /\\./, /\{[^{}]*\}/, /\{\{[^{}]*\}\}/)), '}}'),
 
-    // Doc comment `/** *text */`. Higher precedence than `comment`, which
-    // also matches this span. A non-star must follow the opener, so a run
-    // of three stars stays a comment. A bang block is an ordinary comment.
-    doc_comment: _ => token(prec(1,
-      /\/\*\*[^*][^*]*\*+([^/*][^*]*\*+)*\//,
-    )),
-
+    // `//` and `/* */` only. A doc comment is the `//` lines directly above a
+    // declaration, so it is an ordinary comment here.
     comment: _ => token(choice(
       seq('//', /[^\n]*/),
       seq('/*', /[^*]*\*+([^/*][^*]*\*+)*/, '/'),

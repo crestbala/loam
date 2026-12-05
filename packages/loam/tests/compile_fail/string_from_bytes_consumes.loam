@@ -5,5 +5,5 @@ import "std:fmt"
 fn main() {
     let bytes = zeroed_bytes(3)
     let text = string_from_bytes(bytes)
-    fmt.println(text, bytes.len)
+    fmt.println(text, bytes.length)
 }

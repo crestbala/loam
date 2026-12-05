@@ -12,13 +12,13 @@ import "../core/walkforward.loam"
 import "book.loam" as book
 import "present.loam" as present
 
-/** *What the backtest screen shows. One value per run: the screen reads the */
-/** *signal that holds it, so a run repaints the result and nothing else. */
+// What the backtest screen shows. One value per run: the screen reads the
+// signal that holds it, so a run repaints the result and nothing else.
 struct BacktestView {
-    /** *A run finished; false while idle, loading, or after a failure. */
+    // A run finished; false while idle, loading, or after a failure.
     have: bool = false,
     note: string = "",
-    /** *Label, value, caption triples: the selected rule, buy and hold, SIP. */
+    // Label, value, caption triples: the selected rule, buy and hold, SIP.
     ending: []string,
     score: string = "",
     labels: []string,
@@ -27,7 +27,7 @@ struct BacktestView {
     trades: []string,
 }
 
-/** *What the walk-forward screen shows. */
+// What the walk-forward screen shows.
 struct WalkView {
     have: bool = false,
     note: string = "",
@@ -36,8 +36,8 @@ struct WalkView {
 
 let mut rule: Signal<int> = Signal { id: 0 }
 let mut pick: Signal<int> = Signal { id: 0 }
-/** *The last result of each screen, and a count of its writes: a screen */
-/** *matches on the count and builds from a copy of the result. */
+// The last result of each screen, and a count of its writes: a screen
+// matches on the count and builds from a copy of the result.
 let mut bt_view: BacktestView = BacktestView { ending: []string {}, labels: []string {}, vals: []int {}, trades: []string {} }
 let mut bt_gen: Signal<int> = Signal { id: 0 }
 let mut wf_view: WalkView = WalkView { folds: []string {} }
@@ -62,12 +62,12 @@ fn rule_signal() -> Signal<int> {
     return rule
 }
 
-/** *Index into the watchlist of the scheme a run uses. */
+// Index into the watchlist of the scheme a run uses.
 fn pick_signal() -> Signal<int> {
     return pick
 }
 
-/** *Watchlist entries for the scheme picker: name, then code. */
+// Watchlist entries for the scheme picker: name, then code.
 fn pick_labels() -> []string {
     let mut out = []string {}
     let n = book.watch_count()
@@ -75,7 +75,7 @@ fn pick_labels() -> []string {
     while i < n {
         let code = book.watch_code(i)
         let name = book.name_for(code)
-        if name.len > 0 {
+        if name.length > 0 {
             push(out, "{{name}} ({{code}})")
         } else {
             push(out, code)
@@ -85,12 +85,12 @@ fn pick_labels() -> []string {
     return out
 }
 
-/** *Moves once per backtest result. The screen matches on it. */
+// Moves once per backtest result. The screen matches on it.
 fn backtest_gen() -> Signal<int> {
     return bt_gen
 }
 
-/** *The backtest result, the screen's own copy of it. */
+// The backtest result, the screen's own copy of it.
 fn backtest_copy() -> BacktestView {
     let v = &bt_view
     return BacktestView {
@@ -105,19 +105,19 @@ fn backtest_copy() -> BacktestView {
     }
 }
 
-/** *Moves once per walk-forward result. */
+// Moves once per walk-forward result.
 fn walk_gen() -> Signal<int> {
     return wf_gen
 }
 
-/** *The walk-forward result, the screen's own copy of it. */
+// The walk-forward result, the screen's own copy of it.
 fn walk_copy() -> WalkView {
     return WalkView { have: wf_view.have, note: "{{wf_view.note}}", folds: copy_strs(&wf_view.folds) }
 }
 
 fn copy_strs(xs: &[]string) -> []string {
     let mut out = []string {}
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         push(out, "{{xs[i]}}")
     }
     return out
@@ -125,7 +125,7 @@ fn copy_strs(xs: &[]string) -> []string {
 
 fn copy_ints(xs: &[]int) -> []int {
     let mut out = []int {}
-    for i in 0..xs.len {
+    for i in 0..xs.length {
         push(out, xs[i])
     }
     return out
@@ -145,7 +145,7 @@ fn rule_labels() -> []string {
     return labels
 }
 
-/** *An empty result carrying only a note (idle, loading, failed). */
+// An empty result carrying only a note (idle, loading, failed).
 fn bt_note(msg: string) -> BacktestView {
     return BacktestView {
         note: msg,
@@ -217,7 +217,7 @@ fn compute_backtest(code: string, which: int) {
         vals: take(plot.vals),
         decimals: present.decimals_for(present.scale_div(
             rep.curve_paise,
-            present.keep_bars(rep.curve_dates, rep.curve_dates.len, 200, rep.ledger.fill_dates),
+            present.keep_bars(rep.curve_dates, rep.curve_dates.length, 200, rep.ledger.fill_dates),
         )),
         trades: present.ledger_cells(rep.ledger, codes),
     })
@@ -243,8 +243,8 @@ fn watch_settled() -> bool {
     return true
 }
 
-/** *Loaded watchlist names, in the order they were added. An open gap on */
-/** *one name stays on that name; the others keep their own acknowledgement. */
+// Loaded watchlist names, in the order they were added. An open gap on
+// one name stays on that name; the others keep their own acknowledgement.
 fn take_watch() -> Panel {
     let mut p = backtest.empty_panel()
     let mut acks = []int {}
@@ -265,7 +265,7 @@ fn take_watch() -> Panel {
 
 fn compute_momentum() {
     let p = take_watch()
-    if p.codes.len == 0 {
+    if p.codes.length == 0 {
         fail_bt("No published NAV.")
         return
     }
@@ -292,7 +292,7 @@ fn compute_momentum() {
             cmp.rule.curve_paise,
             present.keep_bars(
                 cmp.rule.curve_dates,
-                cmp.rule.curve_dates.len,
+                cmp.rule.curve_dates.length,
                 200,
                 cmp.rule.ledger.fill_dates,
             ),

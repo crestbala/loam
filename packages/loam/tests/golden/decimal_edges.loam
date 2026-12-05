@@ -6,19 +6,19 @@ import "std:buf"
 
 fn main() {
     let ints = []int { 0, 1, -1, 9, 10, -10, 99, 100, 12345, -98765, 2147483647, -2147483647 - 1 }
-    for i in 0..ints.len {
+    for i in 0..ints.length {
         let n = ints[i]
         fmt.println("{{n}}", n)
         fmt.write_int(n)
         fmt.writeln()
     }
     let wides = []i64 { i64(0), i64(-1), i64(4294967296), i64(-4294967296), i64(9223372036854775807), i64(-9223372036854775807) - i64(1) }
-    for i in 0..wides.len {
+    for i in 0..wides.length {
         let n = wides[i]
         fmt.println("[{{n}}]", n)
     }
     let unsigned = []u64 { u64(0), u64(9), u64(4294967295), u64(18446744073709551615) }
-    for i in 0..unsigned.len {
+    for i in 0..unsigned.length {
         let n = unsigned[i]
         fmt.println("<{{n}}>", n)
     }

@@ -15,11 +15,11 @@ fn spec() -> []TableCol {
     return h
 }
 
-/** *The ranks: one arm while the list is empty or not; the rows are an `Each`, */
-/** *so a re-rank moves the rows instead of rebuilding them. The rows stay in */
-/** *the ranks signal. */
+// The ranks: one arm while the list is empty or not; the rows are an `Each`,
+// so a re-rank moves the rows instead of rebuilding them. The rows stay in
+// the ranks signal.
 fn arm(v: Signal<RowList>) -> Node {
-    if v.peek().rows.len == 0 {
+    if v.peek().rows.length == 0 {
         return zui.Empty(
             icon = zeus.IC_INFO,
             title = "No schemes to rank.",
@@ -35,18 +35,18 @@ fn rank_rows(v: Signal<RowList>) -> Node {
             ui.ServerDown(fn() { book.retry() })
         }
         zui.TableCols(spec())
-        zui.Each(zeus.select(fn() -> int { return v.get().rows.len }), fn(i: int, _k: int) -> Node {
+        zui.Each(zeus.select(fn() -> int { return v.get().rows.length }), fn(i: int, _k: int) -> Node {
             let spec_v = spec()
             return zui.TableRowRead(fn(col: int) -> string {
-                if i < 0 || i >= v.get().rows.len {
+                if i < 0 || i >= v.get().rows.length {
                     return ""
                 }
-                if col < 0 || col >= v.get().rows[i].cells.len {
+                if col < 0 || col >= v.get().rows[i].cells.length {
                     return ""
                 }
                 return "{{v.get().rows[i].cells[col]}}"
             }, &spec_v, hover = true, on_click = fn() {
-                if i < 0 || i >= v.get().rows.len {
+                if i < 0 || i >= v.get().rows.length {
                     return
                 }
                 router.navigate("/scheme/{{v.get().rows[i].code}}")
@@ -55,10 +55,10 @@ fn rank_rows(v: Signal<RowList>) -> Node {
     }
 }
 
-/** *Arm key: whether the rank list is empty. The rows stay in `v`. */
+// Arm key: whether the rank list is empty. The rows stay in `v`.
 fn rows_key(v: Signal<RowList>) -> Signal<string> {
     return zeus.computed(fn() -> string {
-        let empty = v.get().rows.len == 0
+        let empty = v.get().rows.length == 0
         return "{{empty}}"
     })
 }

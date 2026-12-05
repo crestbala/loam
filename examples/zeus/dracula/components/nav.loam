@@ -7,7 +7,7 @@ import "zui:spacing"
 import "zeus"
 import "zui"
 
-/** *`deep` 1 also lights the link on any path under `href`. */
+// `deep` 1 also lights the link on any path under `href`.
 fn NavLink(label: &string, href: &string, deep: int = 0) -> Node {
     let path = router.path_signal()
     let to = "{{href}}"
@@ -22,7 +22,7 @@ fn NavLink(label: &string, href: &string, deep: int = 0) -> Node {
             cursor = "pointer",
             background = if lit(path.get(), href, deep) { colors.raised() } else { "" },
         ),
-        on_click = fn() => router.navigate(to),
+        on_click = fn() -> router.navigate(to),
         role = "button",
         label = label,
     ) {
@@ -41,17 +41,17 @@ fn lit(path: &string, href: &string, deep: int) -> bool {
     if path == href {
         return true
     }
-    if deep == 0 || path.len <= href.len {
+    if deep == 0 || path.length <= href.length {
         return false
     }
     let mut i = 0
-    while i < href.len {
+    while i < href.length {
         if path[i] != href[i] {
             return false
         }
         i = i + 1
     }
-    return path[href.len] == 47
+    return path[href.length] == 47
 }
 
 fn Navbar() -> Node {

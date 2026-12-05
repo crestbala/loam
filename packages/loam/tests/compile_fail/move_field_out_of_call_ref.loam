@@ -7,7 +7,7 @@ struct Data {
 }
 
 fn total(vals: []int) -> int {
-    return vals.len
+    return vals.length
 }
 
 fn main() {

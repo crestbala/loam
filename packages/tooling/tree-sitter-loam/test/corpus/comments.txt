@@ -2,7 +2,7 @@
 C comments and doc comments
 ================================================================================
 
-/** *Adds two integers. */
+// Adds two integers.
 fn add(a: int, b: int) -> int { return a + b }
 // module
 /* plain */
@@ -12,7 +12,7 @@ fn add(a: int, b: int) -> int { return a + b }
 --------------------------------------------------------------------------------
 
 (source_file
-  (doc_comment)
+  (comment)
   (function_item
     name: (identifier)
     parameters: (fn_parameters
@@ -36,18 +36,18 @@ fn add(a: int, b: int) -> int { return a + b }
   (comment))
 
 ================================================================================
-a multi-line item doc is one doc comment
+a doc comment is the // lines directly above a declaration
 ================================================================================
 
-/**
- * Adds two integers.
- */
+// Adds two integers.
+// Second line.
 fn add() {}
 
 --------------------------------------------------------------------------------
 
 (source_file
-  (doc_comment)
+  (comment)
+  (comment)
   (function_item
     name: (identifier)
     parameters: (fn_parameters)

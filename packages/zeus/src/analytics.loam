@@ -57,20 +57,20 @@ import "zeus:router"
 import "zeuscore/platform.loam"
 
 struct AnalyticsProps {
-    /** *Where batches are POSTed. */
+    // Where batches are POSTed.
     endpoint: string = "/api/track",
-    /** *Report clicks on every control. */
+    // Report clicks on every control.
     clicks: bool = true,
-    /** *Report from localhost too, to try an endpoint in development. */
+    // Report from localhost too, to try an endpoint in development.
     local: bool = false,
 }
 
 let mut started = false
 let mut last_path = ""
 
-/** *`path` without its query or fragment, which can carry personal data. */
+// `path` without its query or fragment, which can carry personal data.
 fn clean_path(path: &string) -> string {
-    for i in 0..path.len {
+    for i in 0..path.length {
         if path[i] == 63 || path[i] == 35 {
             return str.slice(path, 0, i)
         }
@@ -78,8 +78,8 @@ fn clean_path(path: &string) -> string {
     return "{{path}}"
 }
 
-/** *Start reporting. Call once from the app's root builder, so the first page */
-/** *view is the page the visitor landed on. */
+// Start reporting. Call once from the app's root builder, so the first page
+// view is the page the visitor landed on.
 fn start(p: AnalyticsProps) {
     if started {
         return
@@ -101,14 +101,14 @@ fn start(p: AnalyticsProps) {
     }
 }
 
-/** *Report something the page view and click reports cannot see. `data` is one */
-/** *short detail for the report to group by. */
+// Report something the page view and click reports cannot see. `data` is one
+// short detail for the report to group by.
 fn event(name: &string, data: &string = &"") {
     platform.plat_track_send(2, name, data)
 }
 
-/** *Stop reporting this browser, and forget its id, until `opt_in`. An owner */
-/** *viewing their own site uses this to stay out of the numbers. */
+// Stop reporting this browser, and forget its id, until `opt_in`. An owner
+// viewing their own site uses this to stay out of the numbers.
 fn opt_out() {
     platform.plat_track_opt_out(1)
 }

@@ -24,10 +24,10 @@ fn hit_spec() -> []TableCol {
     return h
 }
 
-/** *The search results under the card. `Match` keeps the arm while the search */
-/** *state (and whether anything matched) holds; the rows are an `Each` over */
-/** *the hits, so a refined query keeps the rows that still match, and adding */
-/** *a fund swaps only that row's action. The hits stay in the search signal. */
+// The search results under the card. `Match` keeps the arm while the search
+// state (and whether anything matched) holds; the rows are an `Each` over
+// the hits, so a refined query keeps the rows that still match, and adding
+// a fund swaps only that row's action. The hits stay in the search signal.
 fn hits_arm(v: Signal<FundSearch>) -> Node {
     let state = v.peek().state
     if state == 0 {
@@ -39,7 +39,7 @@ fn hits_arm(v: Signal<FundSearch>) -> Node {
     if state == 3 {
         return ui.ServerDown(fn() { book.search_retry() })
     }
-    if v.peek().hits.len == 0 {
+    if v.peek().hits.length == 0 {
         return zeus.Text(fn() -> string {
             return "No cached scheme matches \"{{v.get().query}}\"."
         })
@@ -48,30 +48,30 @@ fn hits_arm(v: Signal<FundSearch>) -> Node {
 }
 
 fn more_line(x: &FundSearch) -> string {
-    let n = x.hits.len
+    let n = x.hits.length
     let total = x.total
     return "First {{n}} of {{total}} matches. Add a word to narrow it."
 }
 
 fn hit_cell(v: Signal<FundSearch>, i: int, col: int) -> string {
-    if i < 0 || i >= v.get().hits.len {
+    if i < 0 || i >= v.get().hits.length {
         return ""
     }
-    if col < 0 || col >= v.get().hits[i].cells.len {
+    if col < 0 || col >= v.get().hits[i].cells.length {
         return ""
     }
     return "{{v.get().hits[i].cells[col]}}"
 }
 
 fn hit_code(v: Signal<FundSearch>, i: int) -> string {
-    if i < 0 || i >= v.get().hits.len {
+    if i < 0 || i >= v.get().hits.length {
         return ""
     }
     return "{{v.get().hits[i].code}}"
 }
 
 fn hit_on(v: Signal<FundSearch>, i: int) -> bool {
-    if i < 0 || i >= v.get().hits.len {
+    if i < 0 || i >= v.get().hits.length {
         return false
     }
     return v.get().hits[i].watching
@@ -81,10 +81,10 @@ fn hit_rows(v: Signal<FundSearch>) -> Node {
     return zui.Column(0) {
         zeus.Text(
             fn() -> string { return more_line(v.get()) },
-            style = Style(display = zeus.shown(v.get().total > v.get().hits.len)),
+            style = Style(display = zeus.shown(v.get().total > v.get().hits.length)),
         )
         ui.HeadWithAction(hit_spec())
-        zui.Each(zeus.select(fn() -> int { return v.get().hits.len }), fn(i: int, _k: int) -> Node {
+        zui.Each(zeus.select(fn() -> int { return v.get().hits.length }), fn(i: int, _k: int) -> Node {
             let spec_v = hit_spec()
             return ui.LinkRowRead(fn(col: int) -> string { return hit_cell(v, i, col) }, &spec_v, fn() -> string {
                 return "/scheme/{{hit_code(v, i)}}"
@@ -103,11 +103,11 @@ fn hit_action_live(v: Signal<FundSearch>, i: int) {
     )
 }
 
-/** *The holdings table: one arm while the list is empty or not; the rows are an */
-/** *`Each`, so a fetch that changes one row's NAV rebuilds that row only. The */
-/** *rows stay in the holdings signal. */
+// The holdings table: one arm while the list is empty or not; the rows are an
+// `Each`, so a fetch that changes one row's NAV rebuilds that row only. The
+// rows stay in the holdings signal.
 fn rows_arm(v: Signal<RowList>) -> Node {
-    if v.peek().rows.len == 0 {
+    if v.peek().rows.length == 0 {
         return zui.Empty(
             icon = zeus.IC_INFO,
             title = "No holdings yet",
@@ -118,17 +118,17 @@ fn rows_arm(v: Signal<RowList>) -> Node {
 }
 
 fn hold_cell(v: Signal<RowList>, i: int, col: int) -> string {
-    if i < 0 || i >= v.get().rows.len {
+    if i < 0 || i >= v.get().rows.length {
         return ""
     }
-    if col < 0 || col >= v.get().rows[i].cells.len {
+    if col < 0 || col >= v.get().rows[i].cells.length {
         return ""
     }
     return "{{v.get().rows[i].cells[col]}}"
 }
 
 fn hold_code(v: Signal<RowList>, i: int) -> string {
-    if i < 0 || i >= v.get().rows.len {
+    if i < 0 || i >= v.get().rows.length {
         return ""
     }
     return "{{v.get().rows[i].code}}"
@@ -140,7 +140,7 @@ fn hold_rows(v: Signal<RowList>) -> Node {
             ui.ServerDown(fn() { book.retry() })
         }
         ui.HeadWithAction(hold_spec())
-        zui.Each(zeus.select(fn() -> int { return v.get().rows.len }), fn(i: int, _k: int) -> Node {
+        zui.Each(zeus.select(fn() -> int { return v.get().rows.length }), fn(i: int, _k: int) -> Node {
             let spec_v = hold_spec()
             return ui.LinkRowRead(fn(col: int) -> string { return hold_cell(v, i, col) }, &spec_v, fn() -> string {
                 return "/scheme/{{hold_code(v, i)}}"
@@ -156,19 +156,19 @@ fn hold_rows(v: Signal<RowList>) -> Node {
     }
 }
 
-/** *Arm key for a search: load state, and whether the answer is empty. */
+// Arm key for a search: load state, and whether the answer is empty.
 fn search_key(v: Signal<FundSearch>) -> Signal<string> {
     return zeus.computed(fn() -> string {
         let state = v.get().state
-        let empty = v.get().hits.len == 0
+        let empty = v.get().hits.length == 0
         return "{{state}}:{{empty}}"
     })
 }
 
-/** *Arm key for a row list: whether it is empty. The rows stay in `v`. */
+// Arm key for a row list: whether it is empty. The rows stay in `v`.
 fn rows_key(v: Signal<RowList>) -> Signal<string> {
     return zeus.computed(fn() -> string {
-        let empty = v.get().rows.len == 0
+        let empty = v.get().rows.length == 0
         return "{{empty}}"
     })
 }

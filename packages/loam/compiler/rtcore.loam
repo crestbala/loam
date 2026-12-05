@@ -15,10 +15,10 @@ fn w(s: &string) {
     buf.push_str(&mut CORE, s)
 }
 
-/** *The core's C, built on first use. Typecheck reads it too: user C names */
-/** *must avoid every `loam_*` name in it. */
+// The core's C, built on first use. Typecheck reads it too: user C names
+// must avoid every `loam_*` name in it.
 fn core_c() -> string {
-    if CORE.len == 0 {
+    if CORE.length == 0 {
         core_def()
     }
     return buf.to_string(&CORE)

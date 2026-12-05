@@ -13,7 +13,7 @@ fn bit_mask(n: int) -> i64 {
     return m
 }
 
-/** *Huffman-decode `s`. `ok == 0` on truncated input or illegal padding. */
+// Huffman-decode `s`. `ok == 0` on truncated input or illegal padding.
 fn decode(s: &string) -> HuffOut {
     let nbits = [256]int {
         13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28,
@@ -73,15 +73,15 @@ fn decode(s: &string) -> HuffOut {
     let mut i = 0
     let mut ok = 1
     let mut halt = 0
-    if s.len > 65536 {
+    if s.length > 65536 {
         ok = 0
         halt = 1
     }
-    let lim = s.len * 8 + 16
+    let lim = s.length * 8 + 16
     for k in 0..lim {
         if halt == 0 {
             if ok == 1 {
-                if i < s.len {
+                if i < s.length {
                     if nacc < 30 {
                         acc = wrapping_or(wrapping_shl(acc, i64(8)), i64(s[i]))
                         nacc = nacc + 8
@@ -102,13 +102,13 @@ fn decode(s: &string) -> HuffOut {
                     out.push(hit)
                     nacc = nacc - nbits[hit]
                     acc = wrapping_and(acc, bit_mask(nacc))
-                    if out.len > 65536 {
+                    if out.length > 65536 {
                         ok = 0
                         halt = 1
                     }
                 }
                 if hit == 256 {
-                    if i >= s.len {
+                    if i >= s.length {
                         halt = 1
                         if nacc > 7 {
                             ok = 0
@@ -121,7 +121,7 @@ fn decode(s: &string) -> HuffOut {
                             }
                         }
                     }
-                    if i < s.len {
+                    if i < s.length {
                         if nacc >= 30 {
                             ok = 0
                             halt = 1
@@ -138,7 +138,7 @@ fn decode(s: &string) -> HuffOut {
     return HuffOut { ok: ok, val: val }
 }
 
-/** *Huffman-encode `s`. Empty on input longer than 65536 bytes. */
+// Huffman-encode `s`. Empty on input longer than 65536 bytes.
 fn encode(s: &string) -> string {
     let nbits = [256]int {
         13, 23, 28, 28, 28, 28, 28, 28, 28, 24, 30, 28, 28, 30, 28, 28,
@@ -196,11 +196,11 @@ fn encode(s: &string) -> string {
     let mut acc = i64(0)
     let mut nacc = 0
     let mut ok = 1
-    if s.len > 65536 {
+    if s.length > 65536 {
         ok = 0
     }
     if ok == 1 {
-        for i in 0..s.len {
+        for i in 0..s.length {
             let c = s[i]
             let nb = nbits[c]
             acc = wrapping_or(wrapping_shl(acc, i64(nb)), i64(codes[c]))

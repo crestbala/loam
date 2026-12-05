@@ -34,5 +34,5 @@ fn main() {
     let mut union = []Reg {}
     push(union, r)
     push(union, Reg { signed: 1, unsigned: 2 })
-    fmt.println(union.len, union[1].unsigned, union[1].register)
+    fmt.println(union.length, union[1].unsigned, union[1].register)
 }

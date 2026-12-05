@@ -37,7 +37,7 @@ fn Playlist() -> Node {
         )) {
             zeus.Text("Playlist", style = Style(font = 14, color = WHITE))
             zui.Grow()
-            zeus.Text("{{player.pl_srcs.get().len}} items", style = Style(font = 11, color = FAINT))
+            zeus.Text("{{player.pl_srcs.get().length}} items", style = Style(font = 11, color = FAINT))
         }
         zui.Scroll(style = Style(grow = 1)) {
             zui.Each(player.pl_names, fn(i: int, name: string) -> Node {

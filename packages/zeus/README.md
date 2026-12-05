@@ -36,8 +36,8 @@ fn main() {
             zeus.Text("Count", style = Style(font = 22))
             zeus.Text("{{n.get()}}", style = Style(font = 28))
             zeus.Box(style = Style(direction = Direction.Row, gap = 8)) {
-                zui.Button("-", on_click = fn() => n.set(n.get() - 1))
-                zui.Button("+", on_click = fn() => n.set(n.get() + 1))
+                zui.Button("-", on_click = fn() -> n.set(n.get() - 1))
+                zui.Button("+", on_click = fn() -> n.set(n.get() + 1))
             }
             Tag("signals")
         }

@@ -36,7 +36,7 @@ fn PersonRow(i: int, p: Person) -> Node {
     }
 }
 
-/** *The table's columns, built where the table reads them. */
+// The table's columns, built where the table reads them.
 fn people_cols() -> []TableCol {
     let mut cols = []TableCol {}
     push(cols, TableCol { title: "Name", width: 0 })

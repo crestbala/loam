@@ -41,7 +41,7 @@ fn main() {
     must(tls3.tls == 0)
     // https:// over transports that cannot carry it fails cleanly.
     let h2tls = http.h2_call("https://example.com", "Nope.Missing", "")
-    must(h2tls.len == 0)
+    must(h2tls.length == 0)
     let tlsmiss = http.call(http.client("https://0.0.0.1:9"), "Nope.Missing", "")
     must(!tlsmiss.ok)
     let req = http.client_post("127.0.0.1", 8080, "/S/M", "hi")
@@ -52,10 +52,10 @@ fn main() {
     let resp = http.concat_str("HTTP/1.1 200 OK\r\n\r\n", "BODY")
     must(http.eq(http.http_payload(resp), "BODY"))
     let nosplit = http.http_payload("no splitter")
-    must(nosplit.len == 0)
+    must(nosplit.length == 0)
     let miss = http.call(http.client("256.0.0.1:9"), "Nope.Missing", "")
     must(!miss.ok)
     let h2miss = http.h2_call("256.0.0.1:9", "Nope.Missing", "")
-    must(h2miss.len == 0)
+    must(h2miss.length == 0)
     fmt.println(hp.port, loc.host)
 }

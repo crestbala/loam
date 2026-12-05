@@ -10,11 +10,11 @@ fn must(ok: bool) {
 
 fn main() {
     let f = http.h2_frame(4, 0, 0, "")
-    must(f.len == 9)
+    must(f.length == 9)
     must(f[3] == 4)
     must(f[4] == 0)
     let p = http.h2_frame(0, 1, 1, "ab")
-    must(p.len == 11)
+    must(p.length == 11)
     must(p[2] == 2)
     must(p[3] == 0)
     must(p[8] == 1)
@@ -43,7 +43,7 @@ fn main() {
     }
     must(http.eq(http.hpack_path(http.string_of(ex)), "www.example.com"))
     let enc = http.huff_encode("www.example.com")
-    must(enc.len == 12)
+    must(enc.length == 12)
     for i in 0..12 {
         must(enc[i] == www[i])
     }
@@ -61,7 +61,7 @@ fn main() {
     must(st == 0)
     must(http.h2_goaway_code(resp) == 0)
     let rst = http.h2_rst_stream(1, 8)
-    must(rst.len == 13)
+    must(rst.length == 13)
     must(rst[3] == 3)
     must(rst[8] == 1)
     must(rst[12] == 8)
@@ -98,6 +98,6 @@ fn main() {
     let hresp = http.serve_h2(app, hreq)
     must(http.eq(http.unframe_str(http.h2_data(hresp)), "hi"))
     let miss = http.h2_call("256.0.0.1:9", "Echo.Ping", "hi")
-    must(miss.len == 0)
-    fmt.println(f.len, p.len)
+    must(miss.length == 0)
+    fmt.println(f.length, p.length)
 }

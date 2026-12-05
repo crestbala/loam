@@ -23,14 +23,14 @@ fn snap() -> []string {
     return out
 }
 
-/** *The current frame's draw list must equal a forced full repaint. */
+// The current frame's draw list must equal a forced full repaint.
 fn same_as_full(what: string) {
     let a = snap()
     arena.mark_paint()
     zeus.engine_paint()
     let b = snap()
-    must(a.len == b.len, "{{what}}: targeted paint has {{a.len}} ops, full has {{b.len}}")
-    for i in 0..a.len {
+    must(a.length == b.length, "{{what}}: targeted paint has {{a.length}} ops, full has {{b.length}}")
+    for i in 0..a.length {
         must(a[i] == b[i], "{{what}}: op {{i}} differs: '{{a[i]}}' vs '{{b[i]}}'")
     }
 }

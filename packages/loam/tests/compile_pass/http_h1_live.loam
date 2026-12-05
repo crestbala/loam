@@ -33,5 +33,5 @@ fn main() {
     must(http.last_rpc_status() == 0)
     net.tcp_close(c)
     net.tcp_close(l)
-    fmt.println(out.len, p)
+    fmt.println(out.length, p)
 }

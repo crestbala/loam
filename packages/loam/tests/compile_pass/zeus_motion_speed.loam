@@ -18,7 +18,7 @@ fn frame() {
     zeus.engine_paint()
 }
 
-/** *Frames until nothing is animating, at 16 ms each. */
+// Frames until nothing is animating, at 16 ms each.
 fn frames_to_rest() -> int {
     let mut n = 0
     while zeus.proof_anim_live() > 0 && n < 120 {
@@ -28,7 +28,7 @@ fn frames_to_rest() -> int {
     return n
 }
 
-/** *ms for a spring to cover 90% of a 1000 unit move. */
+// ms for a spring to cover 90% of a 1000 unit move.
 fn reach_90(node: Node, ease: int) -> int {
     zeus.animate_x(node, 0, 0)
     zeus.animate_x(node, 1000, 100, ease)
@@ -49,8 +49,8 @@ fn main() {
     let rows = zeus.signal([]string { "Leaving" })
     zeus.root(zeus.Box(style = Style(padding = 16)) {
         zeus.Box(style = Style(width = px(8), height = px(8)), label = "Mark")
-        zui.Button("Open", on_click = fn() => open.set(true))
-        zui.Button("Drop", on_click = fn() => rows.set([]string {}))
+        zui.Button("Open", on_click = fn() -> open.set(true))
+        zui.Button("Drop", on_click = fn() -> rows.set([]string {}))
         zeus.Each(rows, fn(i: int, s: string) -> Node {
             return zeus.exit_fade(zeus.Text(s))
         })

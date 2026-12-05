@@ -13,7 +13,7 @@ import { Playlist } "playlist.loam"
 import { Help } "help.loam"
 import { UrlDialog } "url_dialog.loam"
 
-/** *The whole window. */
+// The whole window.
 fn Player() -> Node {
     // The router hosts the page in two plain column boxes (its `Match` and
     // `Boundary`) that size to their content; a player has none, so it asks

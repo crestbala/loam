@@ -23,6 +23,6 @@ fn main() {
     fmt.println(back.n)
     pairs.try_send(Pair { addr: i64(4096), n: i64(64) })
     let s = take(Chan<string> { id: pairs.id })
-    fmt.println(s.len)
+    fmt.println(s.length)
     fmt.println(s[3])
 }

@@ -20,16 +20,16 @@ import "series.loam"
 import "stats.loam"
 
 struct Line {
-    /** *`1` when `v` at this bar is an opinion. */
+    // `1` when `v` at this bar is an opinion.
     ready: []int,
     v: []f64,
 }
 
 struct Macd {
-    /** *`1` when `macd` at this bar is an opinion. */
+    // `1` when `macd` at this bar is an opinion.
     ready: []int,
     macd: []f64,
-    /** *`1` when `signal` and `hist` at this bar are opinions. */
+    // `1` when `signal` and `hist` at this bar are opinions.
     sig_ready: []int,
     signal: []f64,
     hist: []f64,
@@ -75,7 +75,7 @@ fn price(s: &NavSeries, i: int) -> f64 {
     return f64(s.navs[i])
 }
 
-/** *The `bars` ending at `i` sit inside one unbroken run. */
+// The `bars` ending at `i` sit inside one unbroken run.
 fn in_window(dates: &[]int, i: int, bars: int, ack: int) -> bool {
     if bars < 1 || i < bars - 1 {
         return false
@@ -93,21 +93,21 @@ fn in_window(dates: &[]int, i: int, bars: int, ack: int) -> bool {
     return true
 }
 
-/** *Segment boundaries. `cuts[0] == 0`, `cuts[last] == len`, and each entry */
-/** *in between is the first bar after an unacknowledged gap. */
+// Segment boundaries. `cuts[0] == 0`, `cuts[last] == len`, and each entry
+// in between is the first bar after an unacknowledged gap.
 fn cuts(dates: &[]int, ack: int) -> []int {
     let mut c = []int {}
     push(c, 0)
     if ack == 0 {
         let mut i = 1
-        while i < dates.len {
+        while i < dates.length {
             if series.is_gap(dates, i) {
                 push(c, i)
             }
             i = i + 1
         }
     }
-    push(c, dates.len)
+    push(c, dates.length)
     return c
 }
 
@@ -122,14 +122,14 @@ fn mean_prices(s: &NavSeries, from: int, to: int) -> f64 {
     return sum / f64(n)
 }
 
-/** *`pre[k]` is the number of unacknowledged gaps at bars `1..k`, so a run */
-/** *`(from, to]` crosses one exactly when `pre[to] - pre[from] > 0`. With */
-/** *`ack` set nothing is a gap. */
+// `pre[k]` is the number of unacknowledged gaps at bars `1..k`, so a run
+// `(from, to]` crosses one exactly when `pre[to] - pre[from] > 0`. With
+// `ack` set nothing is a gap.
 fn gap_prefix(dates: &[]int, ack: int) -> []int {
     let mut pre = []int {}
     let mut n = 0
     let mut i = 0
-    while i < dates.len {
+    while i < dates.length {
         if i > 0 && ack == 0 && series.is_gap(dates, i) {
             n = n + 1
         }
@@ -139,21 +139,21 @@ fn gap_prefix(dates: &[]int, ack: int) -> []int {
     return pre
 }
 
-/** *Simple moving average of `n` NAVs. No opinion before `n` bars, and none */
-/** *whose window crosses an unacknowledged gap. */
-/** */
-/** *One pass: a running sum in paise, and the gap count from `gap_prefix`. */
-/** *NAVs are whole paise, so the sum is exact and the mean is the same */
-/** *value a fresh sum over the window gives. */
+// Simple moving average of `n` NAVs. No opinion before `n` bars, and none
+// whose window crosses an unacknowledged gap.
+// /
+// One pass: a running sum in paise, and the gap count from `gap_prefix`.
+// NAVs are whole paise, so the sum is exact and the mean is the same
+// value a fresh sum over the window gives.
 fn sma(s: &NavSeries, n: int, ack: int) -> Line {
-    let mut line = blank(series.len(s))
+    let mut line = blank(series.length(s))
     if n < 1 {
         return line
     }
     let pre = gap_prefix(s.dates, ack)
     let mut sum = i64(0)
     let mut i = 0
-    while i < s.dates.len {
+    while i < s.dates.length {
         sum = sum + s.navs[i]
         if i >= n {
             sum = sum - s.navs[i - n]
@@ -167,11 +167,11 @@ fn sma(s: &NavSeries, n: int, ack: int) -> Line {
     return line
 }
 
-/** *Exponential moving average. Seeded with the SMA of the first `n` bars of */
-/** *the segment, then `k = 2 / (n + 1)`. A gap that is not acknowledged */
-/** *throws the seed away and starts again. */
+// Exponential moving average. Seeded with the SMA of the first `n` bars of
+// the segment, then `k = 2 / (n + 1)`. A gap that is not acknowledged
+// throws the seed away and starts again.
 fn ema(s: &NavSeries, n: int, ack: int) -> Line {
-    let mut line = blank(series.len(s))
+    let mut line = blank(series.length(s))
     if n < 1 {
         return line
     }
@@ -179,7 +179,7 @@ fn ema(s: &NavSeries, n: int, ack: int) -> Line {
     let one: f64 = 1.0
     let bounds = cuts(s.dates, ack)
     let mut b = 0
-    while b + 1 < bounds.len {
+    while b + 1 < bounds.length {
         let from = bounds[b]
         let to = bounds[b + 1]
         let mut seeded = false
@@ -206,17 +206,17 @@ fn ema(s: &NavSeries, n: int, ack: int) -> Line {
     return line
 }
 
-/** *Wilder RSI of `n` changes. No opinion until `n` changes exist inside the */
-/** *segment. A flat window, gain and loss both zero, is 50. A window with no */
-/** *losses is 100. */
+// Wilder RSI of `n` changes. No opinion until `n` changes exist inside the
+// segment. A flat window, gain and loss both zero, is 50. A window with no
+// losses is 100.
 fn rsi(s: &NavSeries, n: int, ack: int) -> Line {
-    let mut line = blank(series.len(s))
+    let mut line = blank(series.length(s))
     if n < 1 {
         return line
     }
     let bounds = cuts(s.dates, ack)
     let mut b = 0
-    while b + 1 < bounds.len {
+    while b + 1 < bounds.length {
         let from = bounds[b]
         let to = bounds[b + 1]
         let mut avg_gain: f64 = 0.0
@@ -274,19 +274,19 @@ fn rsi(s: &NavSeries, n: int, ack: int) -> Line {
     return line
 }
 
-/** *MACD line `ema(fast) - ema(slow)`, and a signal line that is the EMA of */
-/** *that difference. The signal has no opinion until `sig` MACD values exist */
-/** *in the segment. `hist` is the line minus the signal, and only while the */
-/** *signal itself has an opinion. */
+// MACD line `ema(fast) - ema(slow)`, and a signal line that is the EMA of
+// that difference. The signal has no opinion until `sig` MACD values exist
+// in the segment. `hist` is the line minus the signal, and only while the
+// signal itself has an opinion.
 fn macd(s: &NavSeries, fast: int, slow: int, sig: int, ack: int) -> Macd {
-    let mut out = blank_macd(series.len(s))
+    let mut out = blank_macd(series.length(s))
     if fast < 1 || slow < 1 || sig < 1 {
         return out
     }
     let fast_line = ema(s, fast, ack)
     let slow_line = ema(s, slow, ack)
     let mut i = 0
-    while i < s.dates.len {
+    while i < s.dates.length {
         if fast_line.ready[i] == 1 && slow_line.ready[i] == 1 {
             out.ready[i] = 1
             out.macd[i] = fast_line.v[i] - slow_line.v[i]
@@ -297,7 +297,7 @@ fn macd(s: &NavSeries, fast: int, slow: int, sig: int, ack: int) -> Macd {
     let one: f64 = 1.0
     let bounds = cuts(s.dates, ack)
     let mut b = 0
-    while b + 1 < bounds.len {
+    while b + 1 < bounds.length {
         let from = bounds[b]
         let to = bounds[b + 1]
         let mut count = 0
@@ -331,18 +331,18 @@ fn macd(s: &NavSeries, fast: int, slow: int, sig: int, ack: int) -> Macd {
     return out
 }
 
-/** *Sample standard deviation of the last `n` log returns. `n` is a count of */
-/** *returns, so the window is `n + 1` prices. Not annualised: the fixture is */
-/** *the deviation itself, and a 252-day scale factor would only hide it. */
-/** *No opinion when any price in the window is not positive. */
+// Sample standard deviation of the last `n` log returns. `n` is a count of
+// returns, so the window is `n + 1` prices. Not annualised: the fixture is
+// the deviation itself, and a 252-day scale factor would only hide it.
+// No opinion when any price in the window is not positive.
 fn rolling_vol(s: &NavSeries, n: int, ack: int) -> Line {
-    let mut line = blank(series.len(s))
+    let mut line = blank(series.length(s))
     if n < 2 {
         return line
     }
     let bars = n + 1
     let mut i = 0
-    while i < s.dates.len {
+    while i < s.dates.length {
         if in_window(s.dates, i, bars, ack) {
             let mut rets = []f64 {}
             let mut ok = true
@@ -367,14 +367,14 @@ fn rolling_vol(s: &NavSeries, n: int, ack: int) -> Line {
     return line
 }
 
-/** *Drawdown from the segment's running peak, as a positive fraction. */
-/** *The first bar of a segment is zero: it is the peak so far. An */
-/** *unacknowledged gap starts a new peak. A non-positive price has no opinion. */
+// Drawdown from the segment's running peak, as a positive fraction.
+// The first bar of a segment is zero: it is the peak so far. An
+// unacknowledged gap starts a new peak. A non-positive price has no opinion.
 fn drawdown(s: &NavSeries, ack: int) -> Line {
-    let mut line = blank(series.len(s))
+    let mut line = blank(series.length(s))
     let bounds = cuts(s.dates, ack)
     let mut b = 0
-    while b + 1 < bounds.len {
+    while b + 1 < bounds.length {
         let from = bounds[b]
         let to = bounds[b + 1]
         let mut peak: f64 = 0.0
@@ -400,12 +400,12 @@ fn drawdown(s: &NavSeries, ack: int) -> Line {
     return line
 }
 
-/** *Latest bar whose date is on or before `ymd`, or `-1`. The series is in */
-/** *date order, so the scan stops at the first later date. */
+// Latest bar whose date is on or before `ymd`, or `-1`. The series is in
+// date order, so the scan stops at the first later date.
 fn on_or_before(dates: &[]int, ymd: int) -> int {
     let mut found = -1
     let mut i = 0
-    while i < dates.len {
+    while i < dates.length {
         if dates[i] <= ymd {
             found = i
         } else {
@@ -430,12 +430,12 @@ fn crosses(dates: &[]int, from: int, to: int, ack: int) -> bool {
     return false
 }
 
-/** *`nav[t] / nav[t - months] - 1`. The past bar is the latest one on or */
-/** *before the calendar date `months` earlier, not a count of prints. No */
-/** *opinion when that bar is missing, is this same bar, or an unacknowledged */
-/** *gap sits between the two. */
+// `nav[t] / nav[t - months] - 1`. The past bar is the latest one on or
+// before the calendar date `months` earlier, not a count of prints. No
+// opinion when that bar is missing, is this same bar, or an unacknowledged
+// gap sits between the two.
 fn momentum(s: &NavSeries, months: int, ack: int) -> Line {
-    let mut line = blank(series.len(s))
+    let mut line = blank(series.length(s))
     if months < 1 {
         return line
     }
@@ -446,13 +446,13 @@ fn momentum(s: &NavSeries, months: int, ack: int) -> Line {
     let mut p = 0
     let mut last_target = 0
     let mut i = 0
-    while i < s.dates.len {
+    while i < s.dates.length {
         let target = date.add_months(s.dates[i], -months)
         if target < last_target {
             p = 0
         }
         last_target = target
-        while p < s.dates.len && s.dates[p] <= target {
+        while p < s.dates.length && s.dates[p] <= target {
             p = p + 1
         }
         let base = p - 1
@@ -469,16 +469,16 @@ fn momentum(s: &NavSeries, months: int, ack: int) -> Line {
     return line
 }
 
-/** *Scheme momentum minus the reference's momentum, over the same number of */
-/** *months. The reference bar is the latest one on or before the scheme's */
-/** *date. No opinion when either side has none, or when the two dates are */
-/** *more than five days apart and the gap is not acknowledged. */
+// Scheme momentum minus the reference's momentum, over the same number of
+// months. The reference bar is the latest one on or before the scheme's
+// date. No opinion when either side has none, or when the two dates are
+// more than five days apart and the gap is not acknowledged.
 fn relative_strength(s: &NavSeries, ref: &NavSeries, months: int, ack: int) -> Line {
-    let mut line = blank(series.len(s))
+    let mut line = blank(series.length(s))
     let sm = momentum(s, months, ack)
     let rm = momentum(ref, months, ack)
     let mut i = 0
-    while i < s.dates.len {
+    while i < s.dates.length {
         if sm.ready[i] == 1 {
             let j = on_or_before(ref.dates, s.dates[i])
             if j >= 0 && rm.ready[j] == 1 {

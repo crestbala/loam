@@ -6,7 +6,7 @@ fn main() {
     v.push(1)
     let mut w = []int {}
     w.push(2)
-    let p = if v.len > 5 { &v[0] } else { &w[0] }
+    let p = if v.length > 5 { &v[0] } else { &w[0] }
     v.push(3)
     fmt.println(*p)
 }

@@ -45,7 +45,7 @@ fn main() {
     let mut sent = 0
     i = 0
     while i < 200 {
-        if sent < req.len {
+        if sent < req.length {
             if net.tcp_poll(fd, 2, 0) > 0 {
                 let n = net.tcp_send(fd, req, sent)
                 if n < 0 {
@@ -60,7 +60,7 @@ fn main() {
         }
         i = i + 1
     }
-    if sent != req.len {
+    if sent != req.length {
         net.tcp_close(fd)
         fmt.println("https async offline: skipped (partial send", sent, ")")
         return
@@ -71,7 +71,7 @@ fn main() {
         let p = net.tcp_poll(fd, 1, 0)
         if p > 0 {
             let chunk = net.tcp_read(fd, 4096)
-            if chunk.len == 0 {
+            if chunk.length == 0 {
                 if net.tcp_wouldblock() == 0 {
                     i = 200
                 }
@@ -84,7 +84,7 @@ fn main() {
         i = i + 1
     }
     net.tcp_close(fd)
-    if acc.len == 0 {
+    if acc.length == 0 {
         fmt.println("https async offline: skipped (empty)")
         return
     }
@@ -92,5 +92,5 @@ fn main() {
         fmt.println("https async offline: skipped (no 200)")
         return
     }
-    fmt.println("https async ok (", acc.len, " bytes)")
+    fmt.println("https async ok (", acc.length, " bytes)")
 }

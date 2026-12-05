@@ -46,30 +46,30 @@ struct Timer {
     cb: fn(),
 }
 
-/** *A single-use mailbox: created by `future` / `future_str`, filled by */
-/** *`resolve`, drained by `await_value` (the `await` sugar). `T` is Copy, */
-/** *or has an empty value to leave behind (`[]U`, `string`, a struct of those): */
-/** *`resolve` moves it in and `await` moves it out. */
-/** */
-/** *`#[no_send]`: the cell lives in the UI-thread async store, like a */
-/** *`Signal<T>` lives in the signal arena. It is plain bytes (`{ id: int }`), so */
-/** *the structural Send rule would otherwise let a worker capture it; the marker */
-/** *makes that a compile error. Workers return results through a `Chan<T>` */
-/** *instead (see `std:thread`). */
+// A single-use mailbox: created by `future` / `future_str`, filled by
+// `resolve`, drained by `await_value` (the `await` sugar). `T` is Copy,
+// or has an empty value to leave behind (`[]U`, `string`, a struct of those):
+// `resolve` moves it in and `await` moves it out.
+// /
+// `#[no_send]`: the cell lives in the UI-thread async store, like a
+// `Signal<T>` lives in the signal arena. It is plain bytes (`{ id: int }`), so
+// the structural Send rule would otherwise let a worker capture it; the marker
+// makes that a compile error. Workers return results through a `Chan<T>`
+// instead (see `std:thread`).
 #[no_send]
 struct Future<T> {
     id: int,
 }
 
-/** *Monotonic milliseconds (host clock). i64: epoch millis overflow i32 in ~24 */
-/** *days (§3.6). Native: `clock_gettime(CLOCK_MONOTONIC)` through one raw */
-/** *binding (a two-slot `[]i64` carries the `struct timespec`, as the `pollfd` */
-/** *in `sys.watch_next_os` carries a struct); wasm: the JS clock. */
+// Monotonic milliseconds (host clock). i64: epoch millis overflow i32 in ~24
+// days (§3.6). Native: `clock_gettime(CLOCK_MONOTONIC)` through one raw
+// binding (a two-slot `[]i64` carries the `struct timespec`, as the `pollfd`
+// in `sys.watch_next_os` carries a struct); wasm: the JS clock.
 fn now_ms() -> i64 {
     return now_ms_os()
 }
 
-/** *Native `now_ms`: two C words, `sec` then `nsec`, out of `clock_gettime`. */
+// Native `now_ms`: two C words, `sec` then `nsec`, out of `clock_gettime`.
 #[os("posix", "windows")]
 fn now_ms_os() -> i64 {
     let mut ts = []i64 { 0, 0 }
@@ -79,46 +79,46 @@ fn now_ms_os() -> i64 {
     return ts[0] * 1000 + ts[1] / 1000000
 }
 
-/** *No libc clock on wasm: the JS host clock, through a header bridge (a */
-/** *`#[c]` binding cannot reach a wasm build at all; a bodyless `#[os]` hook */
-/** *resolves to C like `sys.wasm_exit` does). */
+// No libc clock on wasm: the JS host clock, through a header bridge (a
+// `#[c]` binding cannot reach a wasm build at all; a bodyless `#[os]` hook
+// resolves to C like `sys.wasm_exit` does).
 #[os("wasm")]
 fn now_ms_os() -> i64 {
     return wasm_now_ms()
 }
 
-/** *The wasm `now_ms` bridge codegen defines (over the `zeus_js_now_ms` host */
-/** *import), like `sys.wasm_exit` bridges `abort`. */
+// The wasm `now_ms` bridge codegen defines (over the `zeus_js_now_ms` host
+// import), like `sys.wasm_exit` bridges `abort`.
 #[os("wasm")]
 fn wasm_now_ms() -> i64 {}
 
-/** *CLOCK_MONOTONIC on the Darwin clocks (macOS, iOS): 6. */
+// CLOCK_MONOTONIC on the Darwin clocks (macOS, iOS): 6.
 #[os("apple")]
 fn c_clock_monotonic() -> i32 {
     return 6
 }
 
-/** *CLOCK_MONOTONIC on Linux, Android, other Unix and Windows: 1. */
+// CLOCK_MONOTONIC on Linux, Android, other Unix and Windows: 1.
 #[os("linux", "android", "other", "windows")]
 fn c_clock_monotonic() -> i32 {
     return 1
 }
 
-/** *`clock_gettime` straight from libc: `sec` then `nsec` through a two-slot */
-/** *`[]i64` (see `sys.watch_next_os`'s `pollfd` for the shape). `0` on */
-/** *success, as before. */
+// `clock_gettime` straight from libc: `sec` then `nsec` through a two-slot
+// `[]i64` (see `sys.watch_next_os`'s `pollfd` for the shape). `0` on
+// success, as before.
 #[os("posix", "windows")]
 #[c("clock_gettime")]
 fn c_clock_gettime(clk: i32, ts: &mut []i64) -> i32 {}
 
-/** *Block the calling thread for `ms`. Console/headless only — never in UI */
-/** *code; use `after` there. Native: `nanosleep` with EINTR retry, through one */
-/** *raw binding; wasm: the JS spin. */
+// Block the calling thread for `ms`. Console/headless only — never in UI
+// code; use `after` there. Native: `nanosleep` with EINTR retry, through one
+// raw binding; wasm: the JS spin.
 fn sleep(ms: int) {
     sleep_os(ms)
 }
 
-/** *Native `sleep`: whole `ms` even when a signal interrupts the wait. */
+// Native `sleep`: whole `ms` even when a signal interrupts the wait.
 #[os("posix", "windows")]
 fn sleep_os(ms: int) {
     if ms <= 0 {
@@ -132,27 +132,27 @@ fn sleep_os(ms: int) {
     }
 }
 
-/** *`nanosleep` straight from libc: two words each way (`sec`, `nsec`), `0` */
-/** *when the whole wait elapsed. EINTR is 4 on Linux and macOS, and Windows */
-/** *sleeps through `nanosleep` the same way (its shim returns EINTR likewise). */
+// `nanosleep` straight from libc: two words each way (`sec`, `nsec`), `0`
+// when the whole wait elapsed. EINTR is 4 on Linux and macOS, and Windows
+// sleeps through `nanosleep` the same way (its shim returns EINTR likewise).
 #[os("posix", "windows")]
 #[c("nanosleep")]
 fn c_nanosleep(req: &[]i64, rem: &mut []i64) -> i32 {}
 
-/** *The calling thread's `errno`, so the retry above only repeats on EINTR. */
-/** *`sys` keeps its own `c_errno`; a `#[c]` fn is private to its module, so */
-/** *`async` binds the same symbol itself. */
+// The calling thread's `errno`, so the retry above only repeats on EINTR.
+// `sys` keeps its own `c_errno`; a `#[c]` fn is private to its module, so
+// `async` binds the same symbol itself.
 #[os("posix", "windows")]
 #[c("loam_sys_errno")]
 fn c_sleep_errno() -> i32 {}
 
-/** *No libc sleep on wasm: the same JS spin the runtime busy-waited. */
+// No libc sleep on wasm: the same JS spin the runtime busy-waited.
 #[os("wasm")]
 fn sleep_os(ms: int) {
     wasm_sleep(i64(ms))
 }
 
-/** *The wasm `sleep` bridge codegen defines (a spin on the JS clock). */
+// The wasm `sleep` bridge codegen defines (a spin on the JS clock).
 #[os("wasm")]
 fn wasm_sleep(ms: i64) {}
 
@@ -162,8 +162,8 @@ let mut spawns: []fn() = []fn() {}
 let mut steps: []fn() = []fn() {}
 let mut io_ops: int = 0
 
-/** *Run `cb` once, `ms` from now, on the UI thread. Returns a handle for */
-/** *`cancel`. A UI app: the host wakes to run it even while idle. */
+// Run `cb` once, `ms` from now, on the UI thread. Returns a handle for
+// `cancel`. A UI app: the host wakes to run it even while idle.
 fn after(ms: int, cb: fn()) -> int {
     let id = next_tid
     next_tid = next_tid + 1
@@ -178,7 +178,7 @@ fn after(ms: int, cb: fn()) -> int {
     return id
 }
 
-/** *Run `cb` every `ms`, on the UI thread, until `cancel`ed. */
+// Run `cb` every `ms`, on the UI thread, until `cancel`ed.
 fn interval(ms: int, cb: fn()) -> int {
     let id = next_tid
     next_tid = next_tid + 1
@@ -193,13 +193,13 @@ fn interval(ms: int, cb: fn()) -> int {
     return id
 }
 
-/** *Drop a timer or interval. No-op for unknown ids. */
+// Drop a timer or interval. No-op for unknown ids.
 fn cancel(id: int) {
-    if timers.len == 0 {
+    if timers.length == 0 {
         return
     }
     let mut i = 0
-    while i < timers.len {
+    while i < timers.length {
         if timers[i].id == id {
             let gone = list.remove_at(&mut timers, i)
         } else {
@@ -208,37 +208,37 @@ fn cancel(id: int) {
     }
 }
 
-/** *Run `cb` on the UI thread at the start of the next `tick` (next frame). */
+// Run `cb` on the UI thread at the start of the next `tick` (next frame).
 fn spawn(cb: fn()) {
     push(spawns, cb)
 }
 
-/** *Register a per-frame stepper. Steps run at the top of every tick, in */
-/** *registration order, before spawns and timers. */
+// Register a per-frame stepper. Steps run at the top of every tick, in
+// registration order, before spawns and timers.
 fn add_step(f: fn()) {
     push(steps, f)
 }
 
-/** *Mark one async op in flight (the http client does this per call). */
+// Mark one async op in flight (the http client does this per call).
 fn io_open() {
     io_ops = io_ops + 1
 }
 
-/** *Mark one async op finished. Paired with `io_open`. */
+// Mark one async op finished. Paired with `io_open`.
 fn io_close() {
     if io_ops > 0 {
         io_ops = io_ops - 1
     }
 }
 
-/** *Whether the engine should keep drawing frames: an op is in flight (its */
-/** *completion is not time-scheduled), a spawn waits for the next tick, or a */
-/** *`thread.spawn`ed worker is still running. */
+// Whether the engine should keep drawing frames: an op is in flight (its
+// completion is not time-scheduled), a spawn waits for the next tick, or a
+// `thread.spawn`ed worker is still running.
 fn busy() -> int {
     if io_ops > 0 {
         return 1
     }
-    if spawns.len > 0 {
+    if spawns.length > 0 {
         return 1
     }
     if thread.running() > 0 {
@@ -247,13 +247,13 @@ fn busy() -> int {
     return 0
 }
 
-/** *Milliseconds until the next timer is due, for hosts that sleep while idle: */
-/** *0 = no timer pending. `-1` = a spawn is waiting, draw a frame now. */
+// Milliseconds until the next timer is due, for hosts that sleep while idle:
+// 0 = no timer pending. `-1` = a spawn is waiting, draw a frame now.
 fn next_due() -> int {
-    if spawns.len > 0 {
+    if spawns.length > 0 {
         return -1
     }
-    let n = timers.len
+    let n = timers.length
     if n == 0 {
         return 0
     }
@@ -271,44 +271,44 @@ fn next_due() -> int {
     return soon
 }
 
-/** *Take `timers[idx]` out of the table. The caller owns it and drops it. */
+// Take `timers[idx]` out of the table. The caller owns it and drops it.
 fn detach_timer(idx: int) -> Timer {
     return list.remove_at(&mut timers, idx)
 }
 
-/** *Advance the async world one frame: run steppers (in-flight socket state */
-/** *machines), then spawns, then timers that are due. Callbacks run on this */
-/** *(the UI) thread. The zeus engine calls this at the top of every */
-/** *`engine_layout`; console programs call it from their own loop. */
+// Advance the async world one frame: run steppers (in-flight socket state
+// machines), then spawns, then timers that are due. Callbacks run on this
+// (the UI) thread. The zeus engine calls this at the top of every
+// `engine_layout`; console programs call it from their own loop.
 fn tick() {
-    let mut n = steps.len
+    let mut n = steps.length
     for i in 0..n {
         steps[i]()
     }
     // Spawns fire once, in order; ones added by a callback wait for the next
     // tick (they are past the snapshot).
-    n = spawns.len
+    n = spawns.length
     if n > 0 {
         // Split the queue: `rest` takes what is past the snapshot (reversed),
         // `run` the snapshot (reversed), then `rest` goes back in order.
         let mut rest = []fn() {}
-        while spawns.len > n {
+        while spawns.length > n {
             push(rest, pop(spawns))
         }
         let mut run = []fn() {}
-        while spawns.len > 0 {
+        while spawns.length > 0 {
             push(run, pop(spawns))
         }
-        while rest.len > 0 {
+        while rest.length > 0 {
             push(spawns, pop(rest))
         }
-        let mut i = run.len
+        let mut i = run.length
         while i > 0 {
             i = i - 1
             run[i]()
         }
     }
-    let nt = timers.len
+    let nt = timers.length
     if nt == 0 {
         return
     }
@@ -322,12 +322,12 @@ fn tick() {
             push(due, timers[i].id)
         }
     }
-    let nd = due.len
+    let nd = due.length
     for i in 0..nd {
         let id = due[i]
         let mut idx = -1
         let mut j = 0
-        let m = timers.len
+        let m = timers.length
         while j < m {
             if timers[j].id == id {
                 idx = j
@@ -370,36 +370,36 @@ fn tick() {
 // UI-thread only, like the signal arena: `__fut_*` on a worker is a compile
 // error (threadcheck), so no lock.
 
-/** *One future slot: byte range in the arena, readiness, and the S0 type key. */
+// One future slot: byte range in the arena, readiness, and the S0 type key.
 struct FutSlot {
     off: int,
-    len: int,
+    length: int,
     ready: int,
     key: i64,
 }
 
-/** *The mailbox store: payload bytes plus one slot per `future`. */
+// The mailbox store: payload bytes plus one slot per `future`.
 let mut fut_data: []u8 = []u8 {}
 let mut fut_slots: []FutSlot = []FutSlot {}
 
-/** *A fresh slot id holding `n` zeroed bytes under `key`, unreadied. */
+// A fresh slot id holding `n` zeroed bytes under `key`, unreadied.
 fn fut_alloc(n: int, key: i64) -> int {
-    let off = fut_data.len
+    let off = fut_data.length
     let mut i = 0
     while i < n {
         push(fut_data, u8(0))
         i = i + 1
     }
-    push(fut_slots, FutSlot { off: off, len: n, ready: 0, key: key })
-    return fut_slots.len - 1
+    push(fut_slots, FutSlot { off: off, length: n, ready: 0, key: key })
+    return fut_slots.length - 1
 }
 
-/** *`1` when `id` names a live slot. Dead ids read zeroed, as before. */
+// `1` when `id` names a live slot. Dead ids read zeroed, as before.
 fn fut_live(id: int) -> int {
-    return if id >= 0 && id < fut_slots.len { 1 } else { 0 }
+    return if id >= 0 && id < fut_slots.length { 1 } else { 0 }
 }
 
-/** *`1` when `id` is live and resolved. A forged id is never ready. */
+// `1` when `id` is live and resolved. A forged id is never ready.
 fn fut_is_ready(id: int) -> int {
     if fut_live(id) == 0 {
         return 0
@@ -407,20 +407,20 @@ fn fut_is_ready(id: int) -> int {
     return fut_slots[id].ready
 }
 
-/** *Unready `id` (a no-op on a dead id). */
+// Unready `id` (a no-op on a dead id).
 fn fut_unready(id: int) {
     if fut_live(id) != 0 {
         fut_slots[id].ready = 0
     }
 }
 
-/** *Mark `id` resolved, after codegen checks `key` and moved the bytes. */
+// Mark `id` resolved, after codegen checks `key` and moved the bytes.
 fn fut_mark_ready(id: int) {
     fut_slots[id].ready = 1
 }
 
-/** *The S0 key check, in Loam: `id` must be live and keyed `key`. A forged */
-/** *id or a mismatched `T` panics, naming the handle kind as before. */
+// The S0 key check, in Loam: `id` must be live and keyed `key`. A forged
+// id or a mismatched `T` panics, naming the handle kind as before.
 fn fut_check(id: int, key: i64) {
     if fut_live(id) == 0 {
         panic("future handle used at the wrong type")
@@ -430,30 +430,30 @@ fn fut_check(id: int, key: i64) {
     }
 }
 
-/** *Slot `id`'s byte offset in the arena. */
+// Slot `id`'s byte offset in the arena.
 fn fut_off(id: int) -> int {
     return fut_slots[id].off
 }
 
-/** *Allocate a fresh future. `init` is the value until `resolve` fills it */
-/** *(and the timeout fallback if the mailbox never resolves). */
+// Allocate a fresh future. `init` is the value until `resolve` fills it
+// (and the timeout fallback if the mailbox never resolves).
 fn future<T>(init: T) -> Future<T> {
     return Future { id: __fut_push(init) }
 }
 
-/** *Allocate a fresh string future (RPC bodies, `http.async_call`). */
+// Allocate a fresh string future (RPC bodies, `http.async_call`).
 fn future_str() -> Future<string> {
     return future("")
 }
 
-/** *Resolve `f` with `v`; an `await_value` pumping on it returns next tick. */
+// Resolve `f` with `v`; an `await_value` pumping on it returns next tick.
 fn resolve<T>(f: Future<T>, v: T) {
     __fut_store(f.id, v)
 }
 
-/** *A value that is not Copy moves out, and the mailbox keeps its empty value. */
-/** *Wait for `f` while pumping the async world. Bounded (~20s at 1ms ticks) */
-/** *so a never-resolved future fails instead of hanging the process. */
+// A value that is not Copy moves out, and the mailbox keeps its empty value.
+// Wait for `f` while pumping the async world. Bounded (~20s at 1ms ticks)
+// so a never-resolved future fails instead of hanging the process.
 fn await_value<T>(f: Future<T>) -> T {
     let mut guard = 0
     while guard < 20000 {

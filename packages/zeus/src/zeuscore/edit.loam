@@ -11,14 +11,14 @@ import "arena.loam"
 
 import "signals.loam"
 
-/** *A copy of the text input `id` shows. */
+// A copy of the text input `id` shows.
 fn input_shown(id: int) -> string {
     let slot = arena.input_shown_slot(id)
     return if slot >= 0 { "{{runtime.edit_shown_cache[slot]}}" } else { "{{nodes.look[id].text}}" }
 }
 
-/** *1 while an input paints its placeholder: no editor text and no masked */
-/** *display string. `paint_input` dims it so it does not read as a value. */
+// 1 while an input paints its placeholder: no editor text and no masked
+// display string. `paint_input` dims it so it does not read as a value.
 fn input_is_placeholder(id: int) -> int {
     let slot = nodes.ui[id].edit_slot
     if slot < 0 {
@@ -35,11 +35,11 @@ fn input_is_placeholder(id: int) -> int {
     return 1
 }
 
-/** *The text committed in input `id` is `text`. */
+// The text committed in input `id` is `text`.
 fn input_holds(id: int, text: &string) -> bool {
     let slot = nodes.ui[id].edit_slot
     if !runtime.edit_ok(slot) {
-        return text.len == 0
+        return text.length == 0
     }
     return runtime.edit_texts[slot] == text
 }
@@ -64,7 +64,7 @@ fn edit_ready(id: int) -> int {
     if id <= 0 {
         return -1
     }
-    if id >= nodes.tree.len {
+    if id >= nodes.tree.length {
         return -1
     }
     if int(nodes.tree[id].kind) != 10 {
@@ -90,20 +90,20 @@ let mut style_rows: []Style = []Style {}
 
 let mut style_free: []int = []int {}
 
-/** *`style_row_of[node_id]` = its row in `style_rows`, 0 = none. Grown on */
-/** *demand, only when a reactive style is first kept. */
+// `style_row_of[node_id]` = its row in `style_rows`, 0 = none. Grown on
+// demand, only when a reactive style is first kept.
 let mut style_row_of: []int = []int {}
 
-/** *The row `id` holds, or 0. */
+// The row `id` holds, or 0.
 fn style_row(id: int) -> int {
-    if id > 0 && id < style_row_of.len {
+    if id > 0 && id < style_row_of.length {
         return style_row_of[id]
     }
     return 0
 }
 
-/** *Take out the last `Style` written to `id`, or an empty one (every key */
-/** *absent). `style_keep` writes the next. */
+// Take out the last `Style` written to `id`, or an empty one (every key
+// absent). `style_keep` writes the next.
 fn style_take(id: int) -> Style {
     let row = style_row(id)
     if row > 0 {
@@ -112,24 +112,24 @@ fn style_take(id: int) -> Style {
     return Style {}
 }
 
-/** *Record `s` as the last `Style` written to `id`. */
+// Record `s` as the last `Style` written to `id`.
 fn style_keep(id: int, s: Style) {
-    if id <= 0 || id >= nodes.tree.len {
+    if id <= 0 || id >= nodes.tree.length {
         return
     }
     let mut row = style_row(id)
     if row == 0 {
-        if style_rows.len == 0 {
+        if style_rows.length == 0 {
             push(style_rows, Style {})
         }
-        if style_free.len > 0 {
-            row = style_free[style_free.len - 1]
+        if style_free.length > 0 {
+            row = style_free[style_free.length - 1]
             pop(style_free)
         } else {
             push(style_rows, Style {})
-            row = style_rows.len - 1
+            row = style_rows.length - 1
         }
-        while style_row_of.len <= id {
+        while style_row_of.length <= id {
             push(style_row_of, 0)
         }
         style_row_of[id] = row
@@ -137,7 +137,7 @@ fn style_keep(id: int, s: Style) {
     style_rows[row] = s
 }
 
-/** *Return `id`'s row, if it holds one. */
+// Return `id`'s row, if it holds one.
 fn style_forget(id: int) {
     let row = style_row(id)
     if row > 0 {
@@ -147,11 +147,11 @@ fn style_forget(id: int) {
     }
 }
 
-/** *Live reactive-style rows, for tests: churning reactive elements must not */
-/** *grow it. */
+// Live reactive-style rows, for tests: churning reactive elements must not
+// grow it.
 fn style_row_count() -> int {
-    if style_rows.len == 0 {
+    if style_rows.length == 0 {
         return 0
     }
-    return style_rows.len - 1 - style_free.len
+    return style_rows.length - 1 - style_free.length
 }

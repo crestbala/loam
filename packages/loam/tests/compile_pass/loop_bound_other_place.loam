@@ -10,7 +10,7 @@ struct Pair {
 fn main() {
     let p = Pair { long: []int { 1, 2, 3, 4 }, short: []int { 7 } }
     let mut total = 0
-    for i in 0..p.long.len {
+    for i in 0..p.long.length {
         total += p.short[i]
     }
     fmt.println(total)

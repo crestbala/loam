@@ -7,8 +7,8 @@
 
 import "http"
 
-/** *`status` in a reply. An empty reply decodes to zeros, so 0 has to mean that no */
-/** *answer came, and never success. */
+// `status` in a reply. An empty reply decodes to zeros, so 0 has to mean that no
+// answer came, and never success.
 const NO_REPLY: int = 0
 const OK: int = 1
 const SIGN_IN: int = 2
@@ -72,9 +72,9 @@ struct StatsResp {
     daily_days: []string,
     daily_page_views: []int,
     daily_visitors: []int,
-    /** *Sessions under 10 s, under 30 s, under 1 min, under 5 min, and longer. */
+    // Sessions under 10 s, under 30 s, under 1 min, under 5 min, and longer.
     leaving: []int,
-    /** *Page views on a phone, a tablet, and a desktop. */
+    // Page views on a phone, a tablet, and a desktop.
     screens: []int,
 }
 

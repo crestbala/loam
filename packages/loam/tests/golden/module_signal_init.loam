@@ -22,7 +22,7 @@ fn main() {
     expect(initorder_store.count.get() == 7, "int signal")
     expect(!initorder_store.open.get(), "bool signal")
     let ls = initorder_store.labels.get()
-    expect(ls.len == 2 && ls[0] == "MP4" && ls[1] == "MKV", "list signal")
+    expect(ls.length == 2 && ls[0] == "MP4" && ls[1] == "MKV", "list signal")
     expect(later.get() == 42, "signal made in main")
     expect(later.id != initorder_store.count.id, "distinct ids")
     initorder_store.labels.set([]string { "WebM" })

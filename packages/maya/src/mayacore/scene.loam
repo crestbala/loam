@@ -157,7 +157,7 @@ fn empty_rec() -> Rec {
 }
 
 fn append_str(buf: &mut []int, s: &string) {
-    for i in 0..s.len {
+    for i in 0..s.length {
         push(buf, s[i])
     }
 }
@@ -178,7 +178,7 @@ fn append_int(buf: &mut []int, n: int) {
         push(digits, 48 + x % 10)
         x = x / 10
     }
-    let mut i = digits.len
+    let mut i = digits.length
     while i > 0 {
         i -= 1
         push(buf, digits[i])
@@ -245,7 +245,7 @@ fn do_window(title: string, width: int, height: int) {
     }
     win_w = w
     win_h = h
-    if title.len > 0 {
+    if title.length > 0 {
         win_title = title
     } else {
         win_title = "Maya"
@@ -271,7 +271,7 @@ fn do_add() -> int {
         return 0
     }
     push(bodies, empty_rec())
-    nbody = bodies.len
+    nbody = bodies.length
     return nbody
 }
 
@@ -784,9 +784,9 @@ fn sprite_name(i: int) -> string {
     return "{{bodies[i].name}}"
 }
 
-/** *Bring `hud` up to date; hosts read it where it is. */
+// Bring `hud` up to date; hosts read it where it is.
 fn ready_hud() {
-    if hud.len == 0 {
+    if hud.length == 0 {
         refresh_hud()
     }
 }
@@ -816,31 +816,31 @@ fn fb_at(i: int) -> int {
     if i < 0 {
         return 0
     }
-    if i >= pix.len {
+    if i >= pix.length {
         return 0
     }
     return pix[i]
 }
 
-/** *The frame `fb_rgba` hands out, reused while its size stays the same. */
+// The frame `fb_rgba` hands out, reused while its size stays the same.
 let mut frame_rgba: []u8 = []u8 {}
 
-/** *Fill `frame_rgba` with the traced frame as RGBA bytes, `pix_w` x */
-/** *`pix_h`, alpha 255, and return its length (0 with no frame). Pixels */
-/** *past the end of `pix` are black, as `fb_at` reads them. The buffer is a */
-/** *local while it is filled (a store through a global reloads it per byte) */
-/** *and the masks keep each channel provably a byte, so the loop is as fast */
-/** *as the C one it replaced. */
+// Fill `frame_rgba` with the traced frame as RGBA bytes, `pix_w` x
+// `pix_h`, alpha 255, and return its length (0 with no frame). Pixels
+// past the end of `pix` are black, as `fb_at` reads them. The buffer is a
+// local while it is filled (a store through a global reloads it per byte)
+// and the masks keep each channel provably a byte, so the loop is as fast
+// as the C one it replaced.
 fn fb_rgba() -> int {
     if pix_w < 1 || pix_h < 1 {
         return 0
     }
     let n = pix_w * pix_h
     let mut out = take(frame_rgba)
-    if out.len != n * 4 {
+    if out.length != n * 4 {
         out = buf.with_len(n * 4)
     }
-    let traced = if pix.len < n { pix.len } else { n }
+    let traced = if pix.length < n { pix.length } else { n }
     for i in 0..traced {
         let rgb = pix[i]
         let at = i * 4
@@ -857,7 +857,7 @@ fn fb_rgba() -> int {
         out[at + 3] = 255
     }
     frame_rgba = out
-    return frame_rgba.len
+    return frame_rgba.length
 }
 
 fn to_u8(x: float) -> int {
@@ -877,7 +877,7 @@ fn pack_rgb(r: float, g: float, b: float) -> int {
 
 fn ensure_fb(w: int, h: int) {
     let need = w * h
-    while pix.len < need {
+    while pix.length < need {
         push(pix, 0)
     }
     pix_w = w

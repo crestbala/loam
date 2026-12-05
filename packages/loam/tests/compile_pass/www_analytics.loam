@@ -50,7 +50,7 @@ fn read_reply(s: &mut Server, fd: int) -> string {
         server_step(s, 5)
         if net.tcp_poll(fd, 1, 0) != 0 {
             let chunk = net.tcp_read(fd, 65536)
-            if chunk.len == 0 {
+            if chunk.length == 0 {
                 net.tcp_close(fd)
                 return out
             }
@@ -69,11 +69,11 @@ fn body_of(reply: &string) -> string {
     return http.http_payload(reply)
 }
 
-/** *POST a beacon as a browser would, and return the status. */
+// POST a beacon as a browser would, and return the status.
 fn beacon(s: &mut Server, body: &string, origin: &string) -> int {
     let fd = dial(s)
-    let head = if origin.len > 0 { "Origin: {{origin}}\r\n" } else { "" }
-    net.tcp_write(fd, "POST /api/track HTTP/1.1\r\nHost: {{HOST}}\r\n{{head}}Content-Type: text/plain\r\nContent-Length: {{body.len}}\r\n\r\n{{body}}")
+    let head = if origin.length > 0 { "Origin: {{origin}}\r\n" } else { "" }
+    net.tcp_write(fd, "POST /api/track HTTP/1.1\r\nHost: {{HOST}}\r\n{{head}}Content-Type: text/plain\r\nContent-Length: {{body.length}}\r\n\r\n{{body}}")
     return status_of(read_reply(s, fd))
 }
 
@@ -81,12 +81,12 @@ fn track(s: &mut Server, body: &string) -> int {
     return beacon(s, body, "https://{{HOST}}")
 }
 
-/** *A gRPC-Web call. Returns the raw reply. */
+// A gRPC-Web call. Returns the raw reply.
 fn call(s: &mut Server, path: &string, message: &string, cookie: &string) -> string {
     let framed = http.frame_str(message)
-    let head = if cookie.len > 0 { "Cookie: {{cookie}}\r\n" } else { "" }
+    let head = if cookie.length > 0 { "Cookie: {{cookie}}\r\n" } else { "" }
     let fd = dial(s)
-    net.tcp_write(fd, "POST {{path}} HTTP/1.1\r\nHost: {{HOST}}\r\n{{head}}Content-Type: application/grpc-web+proto\r\nContent-Length: {{framed.len}}\r\n\r\n{{framed}}")
+    net.tcp_write(fd, "POST {{path}} HTTP/1.1\r\nHost: {{HOST}}\r\n{{head}}Content-Type: application/grpc-web+proto\r\nContent-Length: {{framed.length}}\r\n\r\n{{framed}}")
     return read_reply(s, fd)
 }
 
@@ -102,24 +102,24 @@ fn login_status(s: &mut Server, email: string, password: string) -> int {
 
 fn id(n: int) -> string {
     let t = "{{n}}"
-    let zeros = str.repeat("0", 32 - t.len)
+    let zeros = str.repeat("0", 32 - t.length)
     return "{{zeros}}{{t}}"
 }
 
-/** *One event, as JSON. `extra` is any more fields, each with a leading comma. */
+// One event, as JSON. `extra` is any more fields, each with a leading comma.
 fn ev(k: &string, sid: int, pv: int, path: &string, ts: i64, extra: &string) -> string {
     let a = id(sid)
     let b = id(pv)
     return "{\"k\":\"{{k}}\",\"sid\":\"{{a}}\",\"pv\":\"{{b}}\",\"path\":\"{{path}}\",\"ts\":{{ts}}{{extra}}}"
 }
 
-/** *Events joined for a batch. Up to seven, as Loam has no rest parameters. */
+// Events joined for a batch. Up to seven, as Loam has no rest parameters.
 fn list(a: string, b: string = "", c: string = "", d: string = "", e: string = "", f: string = "", g: string = "") -> string {
     let parts = []string { a, b, c, d, e, f, g }
     let mut out = ""
-    for i in 0..parts.len {
-        if parts[i].len > 0 {
-            out = if out.len > 0 { "{{out}},{{parts[i]}}" } else { "{{parts[i]}}" }
+    for i in 0..parts.length {
+        if parts[i].length > 0 {
+            out = if out.length > 0 { "{{out}},{{parts[i]}}" } else { "{{parts[i]}}" }
         }
     }
     return out
@@ -131,7 +131,7 @@ fn batch(vid: int, events: &string) -> string {
 }
 
 fn index_of(list: &[]string, s: &string) -> int {
-    for i in 0..list.len {
+    for i in 0..list.length {
         if list[i] == s {
             return i
         }
@@ -141,7 +141,7 @@ fn index_of(list: &[]string, s: &string) -> int {
 
 fn sum(list: &[]int) -> int {
     let mut t = 0
-    for i in 0..list.len {
+    for i in 0..list.length {
         t += list[i]
     }
     return t
@@ -254,17 +254,17 @@ fn report_matches(s: &mut Server, cookie: &string) {
     expect_eq(r.entry_sessions[index_of(r.entry_paths, "/")], 2, "entries")
     expect_eq(r.exit_sessions[index_of(r.exit_paths, "/language")], 2, "exits")
     expect(index_of(r.click_names, "Language") >= 0 && index_of(r.click_names, "Run") >= 0, "clicks table")
-    expect_eq(r.click_names.len, 2, "click rows")
-    expect(r.event_names.len == 1 && r.event_names[0] == "run" && r.event_data[0] == "fib", "events table")
+    expect_eq(r.click_names.length, 2, "click rows")
+    expect(r.event_names.length == 1 && r.event_names[0] == "run" && r.event_data[0] == "fib", "events table")
     expect_eq(r.event_counts[0], 1, "event count")
-    expect(r.referrer_hosts.len == 1 && r.referrer_hosts[0] == "news.example", "referrers")
+    expect(r.referrer_hosts.length == 1 && r.referrer_hosts[0] == "news.example", "referrers")
     expect_eq(r.referrer_sessions[0], 1, "referrer count")
 
-    expect_eq(r.daily_days.len, 30, "a 30-day report has 30 rows")
-    expect_eq(r.daily_page_views.len, 30, "with a count for each")
+    expect_eq(r.daily_days.length, 30, "a 30-day report has 30 rows")
+    expect_eq(r.daily_page_views.length, 30, "with a count for each")
     expect_eq(sum(r.daily_page_views), 6, "daily total")
     expect_eq(r.daily_page_views[0], 0, "a quiet day is zero")
-    expect(r.daily_days[29].len == 10, "days as dates")
+    expect(r.daily_days[29].length == 10, "days as dates")
 
     let leaving = []int { 3, 0, 0, 1, 0 }
     let screens = []int { 3, 1, 2 }
@@ -277,7 +277,7 @@ fn report_matches(s: &mut Server, cookie: &string) {
 
     let year = stats(s, 99999, cookie)
     expect_eq(year.days, 90, "days are capped")
-    expect_eq(year.daily_days.len, 90, "and so is the chart")
+    expect_eq(year.daily_days.length, 90, "and so is the chart")
     expect_eq(year.visitors, 4, "the wider window sees the old row")
     expect_eq(stats(s, 0, cookie).days, 30, "the default window")
 }
@@ -371,10 +371,10 @@ fn hostile_values(s: &mut Server, cookie: &string) {
     expect_eq(track(s, batch(9, ev("page", 903, 903, long_path, now, ""))), 204, "long text")
     let cut = stats(s, 30, cookie)
     let mut found = false
-    for i in 0..cut.page_paths.len {
+    for i in 0..cut.page_paths.length {
         if str.starts_with(cut.page_paths[i], "/é") {
             found = true
-            expect_eq(cut.page_paths[i].len, 199, "cut to size on a boundary")
+            expect_eq(cut.page_paths[i].length, 199, "cut to size on a boundary")
         }
     }
     expect(found, "the long path was stored")
@@ -441,16 +441,16 @@ fn other_routes(s: &mut Server) {
     expect_eq(status_of(read_reply(s, off)), 404, "a GET cannot read the report")
 }
 
-/** *A gRPC-Web body as it arrives, with no framing added. */
+// A gRPC-Web body as it arrives, with no framing added.
 fn call_raw(s: &mut Server, path: &string, bytes: []int) -> int {
     let body = string_from_bytes(bytes)
     let fd = dial(s)
-    net.tcp_write(fd, "POST {{path}} HTTP/1.1\r\nHost: {{HOST}}\r\nContent-Type: application/grpc-web+proto\r\nContent-Length: {{body.len}}\r\n\r\n{{body}}")
+    net.tcp_write(fd, "POST {{path}} HTTP/1.1\r\nHost: {{HOST}}\r\nContent-Type: application/grpc-web+proto\r\nContent-Length: {{body.length}}\r\n\r\n{{body}}")
     return status_of(read_reply(s, fd))
 }
 
-/** *A frame's length comes from the client, before anyone has signed in. One that */
-/** *lies must not spin the only thread, and must not overflow and stop the server. */
+// A frame's length comes from the client, before anyone has signed in. One that
+// lies must not spin the only thread, and must not overflow and stop the server.
 fn lying_frames(s: &mut Server) {
     let start = async.now_ms()
     expect_eq(call_raw(s, "/Vault/Stats", []int { 0, 127, 255, 255, 255 }), 200, "a frame claiming 2 GB")

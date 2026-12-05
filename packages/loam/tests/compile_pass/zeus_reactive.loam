@@ -24,7 +24,7 @@ fn Counter(n: Signal<int>) -> Node {
     setups = setups + 1
     return zui.Column(4) {
         zeus.Text("n={{n.get()}}")
-        zui.Button("+", on_click = fn() => n.set(n.get() + 1))
+        zui.Button("+", on_click = fn() -> n.set(n.get() + 1))
     }
 }
 

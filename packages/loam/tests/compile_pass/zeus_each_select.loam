@@ -17,9 +17,9 @@ fn main() {
     let bag = zeus.signal(Bag { hits: []string { "Ada", "Bea" } })
     zeus.snapshot(240, 120, fn() -> Node {
         return zeus.Box(style = Style(direction = Direction.Column)) {
-            zui.Each(zeus.select(fn() -> int { return bag.get().hits.len }), fn(i: int, _k: int) -> Node {
+            zui.Each(zeus.select(fn() -> int { return bag.get().hits.length }), fn(i: int, _k: int) -> Node {
                 return zeus.Text(fn() -> string {
-                    if i < 0 || i >= bag.get().hits.len {
+                    if i < 0 || i >= bag.get().hits.length {
                         return ""
                     }
                     return "{{bag.get().hits[i]}}"

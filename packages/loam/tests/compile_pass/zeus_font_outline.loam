@@ -16,7 +16,7 @@ fn must(ok: bool, what: string) {
 
 fn main() {
     let s = sys.read_file("packages/loam/tests/fonts/tiny.ttf")
-    must(s.len > 0, "font loaded")
+    must(s.length > 0, "font loaded")
     must(font.num_glyphs(s) == 8, "8 glyphs")
     must(font.loca_format(s) == 0, "short loca")
 

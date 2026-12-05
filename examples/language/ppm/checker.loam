@@ -17,12 +17,12 @@ import "std:fmt"
 import "std:sys"
 import "frames.loam"
 
-/** *Cell size in pixels. The board slides one cell per frame, so this is also */
-/** *the per-frame offset. */
+// Cell size in pixels. The board slides one cell per frame, so this is also
+// the per-frame offset.
 const CELL: int = 60
 
-/** *Frame file numbers are zero-padded to this width, matching the C original's */
-/** *`output-%02d.ppm`. */
+// Frame file numbers are zero-padded to this width, matching the C original's
+// `output-%02d.ppm`.
 const DIGITS: int = 2
 
 fn main() {
@@ -55,9 +55,9 @@ fn main() {
     frames.finish(dir, "checker", DIGITS, count, fps)
 }
 
-/** *One frame: red where `(x + i) / CELL` and `(y + i) / CELL` differ in parity, */
-/** *black otherwise. Adding the frame index to both coordinates slides the whole */
-/** *board down and to the right by one cell per frame. */
+// One frame: red where `(x + i) / CELL` and `(y + i) / CELL` differ in parity,
+// black otherwise. Adding the frame index to both coordinates slides the whole
+// board down and to the right by one cell per frame.
 fn render(w: int, h: int, i: int) -> []int {
     let mut b = frames.image(w, h)
     let mut y = 0

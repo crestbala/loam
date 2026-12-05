@@ -28,7 +28,7 @@ fn main() {
         zeus.Box(style = Style(direction = Direction.Column)) {
             zui.Boundary(fn() -> Node {
                 return zeus.Box(style = Style(direction = Direction.Column)) {
-                    zui.Button("explode", on_click = fn() => bad_index(5))
+                    zui.Button("explode", on_click = fn() -> bad_index(5))
                     zeus.Text("live A")
                 }
             }, fn(msg) {
@@ -48,7 +48,7 @@ fn main() {
             }, fn(msg) {
                 zeus.Text("fallback C")
             })
-            zui.Button("outside", on_click = fn() => outside.set(outside.get() + 1))
+            zui.Button("outside", on_click = fn() -> outside.set(outside.get() + 1))
         }
     })
     expect(zeus.text_visible("live A"), "A built")

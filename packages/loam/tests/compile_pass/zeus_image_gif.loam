@@ -23,18 +23,18 @@ fn must(ok: bool, what: &string) {
 
 fn load(name: &string) -> string {
     let s = sys.read_file("packages/loam/tests/images/{{name}}")
-    must(s.len > 0, "fixture not loaded")
+    must(s.length > 0, "fixture not loaded")
     return s
 }
 
-/** *Decode a GIF and compare every channel against Pillow's expectation. */
-/** *Returns the number of mismatched bytes. */
+// Decode a GIF and compare every channel against Pillow's expectation.
+// Returns the number of mismatched bytes.
 fn diff_against_oracle(name: &string) -> int {
     must(zeusraster.image_decode_any(load(name)) == 1, "gif decodes")
     let w = zeusraster.image_src_width()
     let h = zeusraster.image_src_height()
     let want = load("{{name}}.rgba")
-    must(want.len == w * h * 4, "oracle size matches the decoded size")
+    must(want.length == w * h * 4, "oracle size matches the decoded size")
     let mut bad = 0
     let mut y = 0
     while y < h {

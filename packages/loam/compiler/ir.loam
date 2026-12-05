@@ -23,7 +23,7 @@ import "types.loam"
 import "lexer.loam"
 import "typecheck.loam"
 
-/** *An absent local, block, place or pool range. */
+// An absent local, block, place or pool range.
 const NONE: int = -1
 
 enum Op {
@@ -66,14 +66,14 @@ enum PlaceKind {
     Deref = 3,
 }
 
-/** *A memory location, as a path from a local: `base` is the place this */
-/** *step reads from (`NONE` for a `Local`). */
+// A memory location, as a path from a local: `base` is the place this
+// step reads from (`NONE` for a `Local`).
 struct Place {
     kind: int,
     local: int,
-    /** *Field: a text id, else `NONE`. */
+    // Field: a text id, else `NONE`.
     field: int,
-    /** *Index: the local holding the index. */
+    // Index: the local holding the index.
     index: int,
     base: int,
     ty: int,
@@ -92,7 +92,7 @@ const I_NUMERIC_BUILTIN: int = 32
 // With `I_MOVED` on a Load: `take` — the place keeps its empty value.
 const I_TAKE: int = 64
 
-/** *One instruction. `dst`, `a`, `b` are locals (`NONE` when unused). */
+// One instruction. `dst`, `a`, `b` are locals (`NONE` when unused).
 struct Inst {
     op: int,
     dst: int,
@@ -101,39 +101,39 @@ struct Inst {
     place: int,
     imm: i64,
     fimm: f64,
-    /** *ConstStr: the string. Call, FnVal, Clos: the callee's C name. An */
-    /** *index into `TEXTS`, or `NONE`; so an instruction holds no string and */
-    /** *copies as plain data. */
+    // ConstStr: the string. Call, FnVal, Clos: the callee's C name. An
+    // index into `TEXTS`, or `NONE`; so an instruction holds no string and
+    // copies as plain data.
     text: int,
-    /** *`ARGS[args + k]`, k < nargs; -1 a field the template supplies. */
+    // `ARGS[args + k]`, k < nargs; -1 a field the template supplies.
     args: int,
     nargs: int,
-    /** *Bin / Un: the operator token; Store: the assignment token. */
+    // Bin / Un: the operator token; Store: the assignment token.
     binop: int,
     bits: int,
-    /** *Cast: 0 trap, 1 wrapping, 2 saturating. */
+    // Cast: 0 trap, 1 wrapping, 2 saturating.
     conv: int,
-    /** *StructLit from a default template: `DFLT[dflt + k]` is field k's */
-    /** *constant default (a node), or `NONE`; `NONE` when not templated. */
+    // StructLit from a default template: `DFLT[dflt + k]` is field k's
+    // constant default (a node), or `NONE`; `NONE` when not templated.
     dflt: int,
-    /** *ArrayLit of an int table: `INTS[ints + k]`, k < nints. */
+    // ArrayLit of an int table: `INTS[ints + k]`, k < nints.
     ints: int,
     nints: int,
     ty: int,
-    /** *The source line: module index (`NONE` when none) and line. */
+    // The source line: module index (`NONE` when none) and line.
     file: int,
     line: int,
 }
 
 struct Block {
-    /** *`INSTS[first + k]`, k < count. */
+    // `INSTS[first + k]`, k < count.
     first: int,
     count: int,
     term: int,
     term_val: int,
     succ0: int,
     succ1: int,
-    /** *Switch: `SW_VALS[sw + k]` goes to block `SW_BLOCKS[sw + k]`. */
+    // Switch: `SW_VALS[sw + k]` goes to block `SW_BLOCKS[sw + k]`.
     sw: int,
     sw_n: int,
     term_file: int,
@@ -143,19 +143,19 @@ struct Block {
 // `Local.flags`.
 const L_PARAM: int = 1
 const L_GLOBAL: int = 2
-/** *Owns a box: dropped on every exit path. */
+// Owns a box: dropped on every exit path.
 const L_DROP: int = 4
-/** *Declared `= {0}`: a field a literal left out (`none`). */
+// Declared `= {0}`: a field a literal left out (`none`).
 const L_ZERO_INIT: int = 8
-/** *Owning, and some read or drop may run before it is surely assigned. */
+// Owning, and some read or drop may run before it is surely assigned.
 const L_NEEDS_ZERO: int = 16
 
 struct Local {
     ty: int,
-    /** *A text id, or `NONE`. A global's name is its declaration's (see */
-    /** *`local_name`). */
+    // A text id, or `NONE`. A global's name is its declaration's (see
+    // `local_name`).
     name: int,
-    /** *A global's `typecheck.GVARS` index (its C symbol is there), or `NONE`. */
+    // A global's `typecheck.GVARS` index (its C symbol is there), or `NONE`.
     gvar: int,
     flags: int,
 }
@@ -172,21 +172,21 @@ struct IrFn {
     nblocks: int,
     nparams: int,
     is_main: bool,
-    /** *False when a construct was not representable. */
+    // False when a construct was not representable.
     lowered: bool,
-    /** *Non-zero: this fn is `loam_clos_<id>`. */
+    // Non-zero: this fn is `loam_clos_<id>`.
     clos_id: int,
     env_local: int,
     caps: []string,
     cap_types: []int,
-    /** *`__init`: the module whose globals it sets. */
+    // `__init`: the module whose globals it sets.
     init_mod: int,
-    /** *The Fn declaration lowered, or NONE: `#[os]` variants share a C */
-    /** *name, so codegen finds a fn's body by this. */
+    // The Fn declaration lowered, or NONE: `#[os]` variants share a C
+    // name, so codegen finds a fn's body by this.
     decl: int,
 }
 
-/** *`lower_modules` ran: the IR below is the whole program's. */
+// `lower_modules` ran: the IR below is the whole program's.
 let mut LOWERED: bool = false
 let mut FNS: []IrFn = []IrFn {}
 let mut LOCALS: []Local = []Local {}
@@ -198,51 +198,51 @@ let mut DFLT: []int = []int {}
 let mut INTS: []i64 = []i64 {}
 let mut SW_VALS: []i64 = []i64 {}
 let mut SW_BLOCKS: []int = []int {}
-/** *Every text an instruction, a place or a local names, once each. */
+// Every text an instruction, a place or a local names, once each.
 let mut TEXTS: []string = []string {}
 let mut TEXT_IDS: Map<int> = map.new(-1)
 
-/** *`s`'s index in `TEXTS`. */
+// `s`'s index in `TEXTS`.
 fn text_id(s: &string) -> int {
     let known = map.get(TEXT_IDS, s)
     if known >= 0 {
         return known
     }
     push(TEXTS, "{{s}}")
-    map.put(&mut TEXT_IDS, s, TEXTS.len - 1)
-    return TEXTS.len - 1
+    map.put(&mut TEXT_IDS, s, TEXTS.length - 1)
+    return TEXTS.length - 1
 }
 
 // --- the fn being lowered ------------------------------------------------------
 
-/** *Its index in `FNS`, and where its locals and blocks start. */
+// Its index in `FNS`, and where its locals and blocks start.
 let mut CF: int = 0
 let mut F_LOCALS: int = 0
 let mut F_BLOCKS: int = 0
-/** *The block being appended to (fn-relative). */
+// The block being appended to (fn-relative).
 let mut CUR: int = 0
-/** *Its instructions as they are emitted: `SCRATCH[0..SCRATCH_LEN]`, each */
-/** *block a list from `BHEAD[b]` through `NEXT` to `BTAIL[b]`. */
+// Its instructions as they are emitted: `SCRATCH[0..SCRATCH_LEN]`, each
+// block a list from `BHEAD[b]` through `NEXT` to `BTAIL[b]`.
 let mut SCRATCH: []Inst = []Inst {}
 let mut NEXT: []int = []int {}
 let mut SCRATCH_LEN: int = 0
 let mut BHEAD: []int = []int {}
 let mut BTAIL: []int = []int {}
 
-/** *Module of the code being lowered (C's `Gcur`). */
+// Module of the code being lowered (C's `Gcur`).
 let mut CUR_MOD: int = 0
-/** *The generic instance being lowered, an index into `typecheck.MONOS` (-1 */
-/** *when none): its fn's type parameters and its args are read there. */
+// The generic instance being lowered, an index into `typecheck.MONOS` (-1
+// when none): its fn's type parameters and its args are read there.
 let mut SUBST_MONO: int = -1
 let mut CNAME_OVERRIDE: string = ""
 
-/** *Name (a text id) → local, innermost last; each with the block depth it was bound at. */
+// Name (a text id) → local, innermost last; each with the block depth it was bound at.
 let mut SCOPE_NAMES: []int = []int {}
 let mut SCOPE_LOCALS: []int = []int {}
 let mut SCOPE_DEPTHS: []int = []int {}
 let mut SDEPTH: int = 0
 
-/** *`break` / `continue` targets, innermost last (`NLOOP` in use). */
+// `break` / `continue` targets, innermost last (`NLOOP` in use).
 let mut LOOP_CONT: []int = []int {}
 let mut LOOP_BRK: []int = []int {}
 let mut LOOP_BASE: []int = []int {}
@@ -263,16 +263,16 @@ fn tk(t: int) -> int {
     return types.TYPES[t].kind
 }
 
-/** *An instance with type parameters is being lowered. */
+// An instance with type parameters is being lowered.
 fn subst_active() -> bool {
     if SUBST_MONO < 0 {
         return false
     }
     let f = typecheck.MONOS[SUBST_MONO].fn_
-    return f != NONE && ast.EXTRA[ast.ex(f)].strs.len > 0
+    return f != NONE && ast.EXTRA[ast.ex(f)].strs.length > 0
 }
 
-/** *Substitute the instance's type parameters. */
+// Substitute the instance's type parameters.
 fn ir_subst(t: int) -> int {
     if t == types.NO_TYPE || !subst_active() {
         return t
@@ -282,7 +282,7 @@ fn ir_subst(t: int) -> int {
 }
 
 fn nlocals() -> int {
-    return LOCALS.len - F_LOCALS
+    return LOCALS.length - F_LOCALS
 }
 
 fn local_ty(l: int) -> int {
@@ -316,9 +316,9 @@ fn begin_fn(cname: string, has_cname: bool, name: string, has_name: bool, sig: i
         name: name,
         has_name: has_name,
         sig: sig,
-        locals: LOCALS.len,
+        locals: LOCALS.length,
         nlocals: 0,
-        blocks: BLOCKS.len,
+        blocks: BLOCKS.length,
         nblocks: 0,
         nparams: 0,
         is_main: false,
@@ -330,9 +330,9 @@ fn begin_fn(cname: string, has_cname: bool, name: string, has_name: bool, sig: i
         init_mod: 0,
         decl: NONE,
     })
-    CF = FNS.len - 1
-    F_LOCALS = LOCALS.len
-    F_BLOCKS = BLOCKS.len
+    CF = FNS.length - 1
+    F_LOCALS = LOCALS.length
+    F_BLOCKS = BLOCKS.length
     SCRATCH_LEN = 0
     BHEAD = []int {}
     BTAIL = []int {}
@@ -344,30 +344,30 @@ fn begin_fn(cname: string, has_cname: bool, name: string, has_name: bool, sig: i
     reset_global_locals()
 }
 
-/** *Copy the fn's instructions out of `SCRATCH`, block by block. */
+// Copy the fn's instructions out of `SCRATCH`, block by block.
 fn finish_fn() {
-    let nb = BLOCKS.len - F_BLOCKS
+    let nb = BLOCKS.length - F_BLOCKS
     for b in 0..nb {
-        BLOCKS[F_BLOCKS + b].first = INSTS.len
+        BLOCKS[F_BLOCKS + b].first = INSTS.length
         let mut i = BHEAD[b]
         while i != NONE {
             push(INSTS, SCRATCH[i])
             i = NEXT[i]
         }
-        BLOCKS[F_BLOCKS + b].count = INSTS.len - BLOCKS[F_BLOCKS + b].first
+        BLOCKS[F_BLOCKS + b].count = INSTS.length - BLOCKS[F_BLOCKS + b].first
     }
     FNS[CF].nlocals = nlocals()
     FNS[CF].nblocks = nb
 }
 
-/** *`types.needs_drop` per type id: 0 not asked yet, 1 no, 2 yes. */
+// `types.needs_drop` per type id: 0 not asked yet, 1 no, 2 yes.
 let mut DROP_MEMO: []int = []int {}
 
 fn needs_drop(t: int) -> bool {
     if t == types.NO_TYPE {
         return false
     }
-    while DROP_MEMO.len < types.TYPES.len {
+    while DROP_MEMO.length < types.TYPES.length {
         push(DROP_MEMO, 0)
     }
     if DROP_MEMO[t] == 0 {
@@ -389,7 +389,7 @@ fn new_local(ty: int, name: int, is_param: bool) -> int {
     return nlocals() - 1
 }
 
-/** *Node `n`'s name as a text id, or `NONE` when it has none. */
+// Node `n`'s name as a text id, or `NONE` when it has none.
 fn name_id(n: int) -> int {
     return if ast.INFO[n].has_name { text_id(ast.INFO[n].name) } else { NONE }
 }
@@ -413,10 +413,10 @@ fn new_block() -> int {
     })
     push(BHEAD, NONE)
     push(BTAIL, NONE)
-    return BLOCKS.len - F_BLOCKS - 1
+    return BLOCKS.length - F_BLOCKS - 1
 }
 
-/** *Append an instruction to block `b`; returns its index in `SCRATCH`. */
+// Append an instruction to block `b`; returns its index in `SCRATCH`.
 fn emit_in(b: int, op: int, loc: Loc) -> int {
     let inst = Inst {
         op: op,
@@ -440,7 +440,7 @@ fn emit_in(b: int, op: int, loc: Loc) -> int {
         line: loc.line,
     }
     let i = SCRATCH_LEN
-    if i < SCRATCH.len {
+    if i < SCRATCH.length {
         SCRATCH[i] = inst
         NEXT[i] = NONE
     } else {
@@ -462,9 +462,9 @@ fn emit(op: int, loc: Loc) -> int {
 }
 
 fn set_args(i: int, args: &[]int) {
-    SCRATCH[i].args = ARGS.len
-    SCRATCH[i].nargs = args.len
-    for k in 0..args.len {
+    SCRATCH[i].args = ARGS.length
+    SCRATCH[i].nargs = args.length
+    for k in 0..args.length {
         push(ARGS, args[k])
     }
 }
@@ -514,10 +514,10 @@ fn term_switch(val: int, vals: []i64, targets: []int, dflt: int) {
     let b = F_BLOCKS + CUR
     BLOCKS[b].term = Term.Switch
     BLOCKS[b].term_val = val
-    BLOCKS[b].sw = SW_VALS.len
-    BLOCKS[b].sw_n = vals.len
+    BLOCKS[b].sw = SW_VALS.length
+    BLOCKS[b].sw_n = vals.length
     BLOCKS[b].succ0 = dflt
-    for k in 0..vals.len {
+    for k in 0..vals.length {
         push(SW_VALS, vals[k])
         push(SW_BLOCKS, targets[k])
     }
@@ -535,7 +535,7 @@ fn emit_drops_from(lo: int, loc: Loc) {
 }
 
 fn loop_push(cont: int, brk: int, base: int) {
-    if NLOOP == LOOP_CONT.len {
+    if NLOOP == LOOP_CONT.length {
         push(LOOP_CONT, cont)
         push(LOOP_BRK, brk)
         push(LOOP_BASE, base)
@@ -558,7 +558,7 @@ fn scope_push(name: &string, local: int) {
 }
 
 fn scope_pop_to(d: int) {
-    while SCOPE_DEPTHS.len > 0 && SCOPE_DEPTHS[SCOPE_DEPTHS.len - 1] > d {
+    while SCOPE_DEPTHS.length > 0 && SCOPE_DEPTHS[SCOPE_DEPTHS.length - 1] > d {
         pop(SCOPE_NAMES)
         pop(SCOPE_LOCALS)
         pop(SCOPE_DEPTHS)
@@ -567,7 +567,7 @@ fn scope_pop_to(d: int) {
 
 fn scope_find(name: &string) -> int {
     let id = map.get(TEXT_IDS, name)
-    let mut i = SCOPE_NAMES.len - 1
+    let mut i = SCOPE_NAMES.length - 1
     while i >= 0 && id >= 0 {
         if SCOPE_NAMES[i] == id {
             return SCOPE_LOCALS[i]
@@ -575,7 +575,7 @@ fn scope_find(name: &string) -> int {
         i = i - 1
     }
     // The module's globals, bound below every local (`bind_module_globals`).
-    if CUR_MOD >= 0 && CUR_MOD < MOD_GLOBAL_NAMES.len {
+    if CUR_MOD >= 0 && CUR_MOD < MOD_GLOBAL_NAMES.length {
         let g = map.get(MOD_GLOBAL_NAMES[CUR_MOD], name)
         if g != NONE {
             return GLOBAL_LOCAL[GVAR_OF_NODE[typecheck.GVARS[g].var]]
@@ -584,7 +584,7 @@ fn scope_find(name: &string) -> int {
     return NONE
 }
 
-/** *The name of local `l` of fn `f`. */
+// The name of local `l` of fn `f`.
 fn local_name(f: int, l: int) -> string {
     let x = &LOCALS[FNS[f].locals + l]
     if x.gvar != NONE {
@@ -595,14 +595,14 @@ fn local_name(f: int, l: int) -> string {
 
 // --- modules and callee names ------------------------------------------------------
 
-/** *The C name of fn `name` declared in module `m`, or "". */
+// The C name of fn `name` declared in module `m`, or "".
 fn fn_cname_in(m: int, name: &string) -> string {
     let root = typecheck.MODS[m].root
     if root == NONE {
         return ""
     }
     let decls = &ast.NODES[root].kids
-    for i in 0..decls.len {
+    for i in 0..decls.length {
         let d = decls[i]
         if ast.NODES[d].kind == Kind.Fn && ast.INFO[d].has_name && ast.INFO[d].name == name {
             return "{{ast.EXTRA[ast.ex(d)].sname}}"
@@ -611,7 +611,7 @@ fn fn_cname_in(m: int, name: &string) -> string {
     return ""
 }
 
-/** *The imports of module `m`, in source order. */
+// The imports of module `m`, in source order.
 fn imports_of(m: int) -> []int {
     let mut out = []int {}
     let root = typecheck.MODS[m].root
@@ -619,7 +619,7 @@ fn imports_of(m: int) -> []int {
         return out
     }
     let kids = &ast.NODES[root].kids
-    for i in 0..kids.len {
+    for i in 0..kids.length {
         if ast.NODES[kids[i]].kind == Kind.Import {
             push(out, kids[i])
         }
@@ -627,24 +627,24 @@ fn imports_of(m: int) -> []int {
     return out
 }
 
-/** *Module `name`, preferring the one `cur` imported under that alias. */
+// Module `name`, preferring the one `cur` imported under that alias.
 fn find_mod_here(cur: int, name: &string) -> int {
     if cur >= 0 {
         let ims = imports_of(cur)
-        for i in 0..ims.len {
+        for i in 0..ims.length {
             let im = ims[i]
             let x = ast.ex(im)
             if !ast.INFO[im].has_name || !ast.EXTRA[x].has_sname || ast.INFO[im].name != name {
                 continue
             }
-            for m in 0..typecheck.MODS.len {
+            for m in 0..typecheck.MODS.length {
                 if typecheck.MODS[m].path == ast.EXTRA[x].sname {
                     return m
                 }
             }
         }
     }
-    for m in 0..typecheck.MODS.len {
+    for m in 0..typecheck.MODS.length {
         if typecheck.MODS[m].name == name {
             return m
         }
@@ -652,18 +652,18 @@ fn find_mod_here(cur: int, name: &string) -> int {
     return NONE
 }
 
-/** *C name of fn `name` as module `root` re-exports it: its own decls, its */
-/** *imports (last first), then their imports. "" when none. */
+// C name of fn `name` as module `root` re-exports it: its own decls, its
+// imports (last first), then their imports. "" when none.
 fn fn_cname_through(root: int, name: &string) -> string {
     if root == NONE || typecheck.MODS[root].root == NONE {
         return ""
     }
     let own = fn_cname_in(root, name)
-    if own.len > 0 {
+    if own.length > 0 {
         return own
     }
     let ims = imports_of(root)
-    let mut i = ims.len
+    let mut i = ims.length
     while i > 0 {
         i = i - 1
         if !ast.INFO[ims[i]].has_name {
@@ -672,12 +672,12 @@ fn fn_cname_through(root: int, name: &string) -> string {
         let m = find_mod_here(root, ast.INFO[ims[i]].name)
         if m != NONE {
             let c = fn_cname_in(m, name)
-            if c.len > 0 {
+            if c.length > 0 {
                 return c
             }
         }
     }
-    i = ims.len
+    i = ims.length
     while i > 0 {
         i = i - 1
         if !ast.INFO[ims[i]].has_name {
@@ -688,7 +688,7 @@ fn fn_cname_through(root: int, name: &string) -> string {
             continue
         }
         let ims2 = imports_of(m)
-        let mut k = ims2.len
+        let mut k = ims2.length
         while k > 0 {
             k = k - 1
             if !ast.INFO[ims2[k]].has_name {
@@ -697,7 +697,7 @@ fn fn_cname_through(root: int, name: &string) -> string {
             let m2 = find_mod_here(m, ast.INFO[ims2[k]].name)
             if m2 != NONE {
                 let c = fn_cname_in(m2, name)
-                if c.len > 0 {
+                if c.length > 0 {
                     return c
                 }
             }
@@ -706,24 +706,24 @@ fn fn_cname_through(root: int, name: &string) -> string {
     return ""
 }
 
-/** *Linkage symbol of a call target; "" when it has none. */
+// Linkage symbol of a call target; "" when it has none.
 fn resolve_callee(cal: int) -> string {
     if cal == NONE {
         return ""
     }
     if kind(cal) == Kind.Ident {
         let r = ast.NODES[cal].res
-        if r != NONE && kind(r) == Kind.Fn && ast.EXTRA[ast.ex(r)].sname.len > 0 {
+        if r != NONE && kind(r) == Kind.Fn && ast.EXTRA[ast.ex(r)].sname.length > 0 {
             return "{{ast.EXTRA[ast.ex(r)].sname}}"
         }
         let name = &ast.INFO[cal].name
         let here = fn_cname_through(CUR_MOD, name)
-        if here.len > 0 {
+        if here.length > 0 {
             return here
         }
-        for m in 0..typecheck.MODS.len {
+        for m in 0..typecheck.MODS.length {
             let c = fn_cname_through(m, name)
-            if c.len > 0 {
+            if c.length > 0 {
                 return c
             }
         }
@@ -733,7 +733,7 @@ fn resolve_callee(cal: int) -> string {
     if kind(cal) == Kind.Field && kind(tgt) == Kind.Ident {
         let m = find_mod_here(CUR_MOD, ast.INFO[tgt].name)
         let c = if m != NONE { fn_cname_through(m, ast.INFO[cal].name) } else { "" }
-        if c.len > 0 {
+        if c.length > 0 {
             return c
         }
         return "{{ast.INFO[cal].name}}"
@@ -741,8 +741,8 @@ fn resolve_callee(cal: int) -> string {
     return ""
 }
 
-/** *The C name of a generic call's instance under the instance being lowered */
-/** *(typecheck_callee_cname); records the instance. "" when unbound. */
+// The C name of a generic call's instance under the instance being lowered
+// (typecheck_callee_cname); records the instance. "" when unbound.
 fn callee_cname(call: int) -> string {
     let rx = ast.ex(call)
     let resolved = if ast.EXTRA[rx].has_sname { "{{ast.EXTRA[rx].sname}}" } else { "" }
@@ -756,18 +756,18 @@ fn callee_cname(call: int) -> string {
     }
     let tps = &ast.EXTRA[ast.ex(f)].strs
     let mut bound = []int {}
-    for i in 0..tps.len {
+    for i in 0..tps.length {
         push(bound, types.NO_TYPE)
     }
     let mut i = 0
-    while i < ast.NODES[call].kids.len && i < types.TYPES[ft].params.len {
+    while i < ast.NODES[call].kids.length && i < types.TYPES[ft].params.length {
         if ast.NODES[call].kids[i] != NONE {
             let at = ir_subst(ast.NODES[ast.NODES[call].kids[i]].ty)
             typecheck.unify(types.TYPES[ft].params[i], at, tps, &mut bound)
         }
         i = i + 1
     }
-    for k in 0..tps.len {
+    for k in 0..tps.length {
         if bound[k] != types.NO_TYPE {
             bound[k] = ir_subst(bound[k])
         }
@@ -782,30 +782,30 @@ fn callee_cname(call: int) -> string {
 
 // --- globals ------------------------------------------------------------------------
 
-/** *The first `typecheck.GVARS` entry of each `let` node, or `NONE`. */
+// The first `typecheck.GVARS` entry of each `let` node, or `NONE`.
 let mut GVAR_OF_NODE: []int = []int {}
-/** *Per module, its globals' `GVARS` indices, in order, and by name. */
+// Per module, its globals' `GVARS` indices, in order, and by name.
 let mut MOD_GVARS: [][]int = [][]int {}
 let mut MOD_GLOBAL_NAMES: []Map<int> = []Map<int> {}
-/** *The fn being lowered: the local of each global it has one for */
-/** *(by `GVAR_OF_NODE` index), and which entries are set. A global's C */
-/** *symbol is its own, so this is C's search of the locals by C name. */
+// The fn being lowered: the local of each global it has one for
+// (by `GVAR_OF_NODE` index), and which entries are set. A global's C
+// symbol is its own, so this is C's search of the locals by C name.
 let mut GLOBAL_LOCAL: []int = []int {}
 let mut GLOBAL_LOCAL_SET: []int = []int {}
 
 fn index_globals() {
     GVAR_OF_NODE = []int {}
-    for i in 0..ast.NODES.len {
+    for i in 0..ast.NODES.length {
         push(GVAR_OF_NODE, NONE)
     }
     MOD_GVARS = [][]int {}
     MOD_GLOBAL_NAMES = []Map<int> {}
-    for m in 0..typecheck.MODS.len {
+    for m in 0..typecheck.MODS.length {
         push(MOD_GVARS, []int {})
         push(MOD_GLOBAL_NAMES, map.new(NONE))
     }
     GLOBAL_LOCAL = []int {}
-    for g in 0..typecheck.GVARS.len {
+    for g in 0..typecheck.GVARS.length {
         push(GLOBAL_LOCAL, NONE)
         let gv = typecheck.GVARS[g].var
         if gv == NONE {
@@ -815,16 +815,16 @@ fn index_globals() {
             GVAR_OF_NODE[gv] = g
         }
         let m = typecheck.GVARS[g].mod
-        if m >= 0 && m < MOD_GVARS.len && ast.INFO[gv].has_name {
+        if m >= 0 && m < MOD_GVARS.length && ast.INFO[gv].has_name {
             push(MOD_GVARS[m], g)
             map.put(&mut MOD_GLOBAL_NAMES[m], ast.INFO[gv].name, g)
         }
     }
 }
 
-/** *Forget the previous fn's global locals. */
+// Forget the previous fn's global locals.
 fn reset_global_locals() {
-    for i in 0..GLOBAL_LOCAL_SET.len {
+    for i in 0..GLOBAL_LOCAL_SET.length {
         GLOBAL_LOCAL[GLOBAL_LOCAL_SET[i]] = NONE
     }
     GLOBAL_LOCAL_SET = []int {}
@@ -842,22 +842,22 @@ fn new_global_local(g: int) -> int {
     return id
 }
 
-/** *A local for each global of the module being lowered, in scope. */
+// A local for each global of the module being lowered, in scope.
 fn bind_module_globals() {
-    if CUR_MOD < 0 || CUR_MOD >= MOD_GVARS.len {
+    if CUR_MOD < 0 || CUR_MOD >= MOD_GVARS.length {
         return
     }
     // Not pushed on the scope stack: `scope_find` falls back to
     // `MOD_GLOBAL_NAMES`, and these would sit at its bottom anyway.
     let gs = &MOD_GVARS[CUR_MOD]
-    for i in 0..gs.len {
+    for i in 0..gs.length {
         new_global_local(gs[i])
     }
 }
 
-/** *The local for module `let` `gv`, also one imported as `mod.name`. */
+// The local for module `let` `gv`, also one imported as `mod.name`.
 fn local_for_global(gv: int) -> int {
-    if gv == NONE || gv >= GVAR_OF_NODE.len || GVAR_OF_NODE[gv] == NONE {
+    if gv == NONE || gv >= GVAR_OF_NODE.length || GVAR_OF_NODE[gv] == NONE {
         return NONE
     }
     let g = GVAR_OF_NODE[gv]
@@ -871,7 +871,7 @@ fn local_for_global(gv: int) -> int {
 
 fn new_place(kind: int, local: int, field: int, index: int, base: int, ty: int) -> int {
     push(PLACES, Place { kind: kind, local: local, field: field, index: index, base: base, ty: ty })
-    return PLACES.len - 1
+    return PLACES.length - 1
 }
 
 fn place_local(id: int, ty: int) -> int {
@@ -887,9 +887,25 @@ fn clone_place(p: int) -> int {
     return new_place(x.kind, x.local, x.field, x.index, base, x.ty)
 }
 
-/** *The place an lvalue names, or `NONE`. With `allow_temp` a non-place */
-/** *base is evaluated into a fresh local the path is rooted in (reads only: */
-/** *an assignment or `&` through a temporary would be lost). */
+// The text id of the C member a field reads. The builtin `length` of a `[]T` or
+// `string` is the `len` member of its C struct; every other field keeps its name.
+fn field_member_id(n: int) -> int {
+    let base = ast.NODES[n].a
+    if ast.INFO[n].name == "length" && base != ast.NONE {
+        let mut held = ast.NODES[base].ty
+        if held != types.NO_TYPE && tk(held) == TK.Ptr {
+            held = types.TYPES[held].elem
+        }
+        if held != types.NO_TYPE && (tk(held) == TK.Vec || tk(held) == TK.String) {
+            return text_id("len")
+        }
+    }
+    return text_id(ast.INFO[n].name)
+}
+
+// The place an lvalue names, or `NONE`. With `allow_temp` a non-place
+// base is evaluated into a fresh local the path is rooted in (reads only:
+// an assignment or `&` through a temporary would be lost).
 fn lower_place_mode(n: int, allow_temp: bool) -> int {
     if n == NONE {
         return NONE
@@ -919,7 +935,7 @@ fn lower_place_mode(n: int, allow_temp: bool) -> int {
         if base == NONE {
             return NONE
         }
-        return new_place(PlaceKind.Field, 0, text_id(ast.INFO[n].name), 0, base, ir_subst(ast.NODES[n].ty))
+        return new_place(PlaceKind.Field, 0, field_member_id(n), 0, base, ir_subst(ast.NODES[n].ty))
     }
     if k == Kind.Index {
         let base = lower_place_mode(ast.NODES[n].a, allow_temp)
@@ -1060,13 +1076,13 @@ fn assign_to_bin(op: int) -> int {
     return 0
 }
 
-/** *`fmt.println` (or `eprintln`) as writes of each argument by type, spaces */
-/** *between, then a newline: the language's compile-time expansion. */
+// `fmt.println` (or `eprintln`) as writes of each argument by type, spaces
+// between, then a newline: the language's compile-time expansion.
 fn lower_println(n: int) -> int {
     let loc = ast.INFO[n].loc
     let to_err = (ast.INFO[n].marks & ast.M_EPRINTLN) != 0
     let w_str = if to_err { &"loam_fmt_ewrite" } else { &"loam_fmt_write" }
-    for k in 0..ast.NODES[n].kids.len {
+    for k in 0..ast.NODES[n].kids.length {
         if k > 0 {
             let sp = temp(types.ty_string())
             let c = emit(Op.ConstStr, loc)
@@ -1098,8 +1114,8 @@ fn lower_println(n: int) -> int {
     return NONE
 }
 
-/** *A borrow argument whose place goes through an index: lowered last, so */
-/** *no other argument can reallocate the buffer it points into. */
+// A borrow argument whose place goes through an index: lowered last, so
+// no other argument can reallocate the buffer it points into.
 fn addr_through_index(a: int) -> bool {
     if kind(a) != Kind.Addr {
         return false
@@ -1117,18 +1133,18 @@ fn addr_through_index(a: int) -> bool {
     return false
 }
 
-/** *Lower each kid of node `n`. Read by index: lowering may add nodes. */
+// Lower each kid of node `n`. Read by index: lowering may add nodes.
 fn lower_kids(n: int) -> []int {
     let mut out = []int {}
-    for k in 0..ast.NODES[n].kids.len {
+    for k in 0..ast.NODES[n].kids.length {
         push(out, lower_expr(ast.NODES[n].kids[k]))
     }
     return out
 }
 
-/** *Clear the drop of each argument the callee adopts. */
+// Clear the drop of each argument the callee adopts.
 fn args_transfer(args: &[]int) {
-    for k in 0..args.len {
+    for k in 0..args.length {
         let a = args[k]
         if is_local(a) && needs_drop(local_ty(a)) {
             clear_flag(a, L_DROP)
@@ -1136,7 +1152,7 @@ fn args_transfer(args: &[]int) {
     }
 }
 
-/** *C passes an array by address: a global one the callee could write is copied. */
+// C passes an array by address: a global one the callee could write is copied.
 fn own_array(a: int, loc: Loc) -> int {
     if !is_local(a) || !has_flag(a, L_GLOBAL) || tk(local_ty(a)) != TK.Array {
         return a
@@ -1159,7 +1175,7 @@ fn lower_call(n: int) -> int {
     let nty = ast.NODES[n].ty
     let marks = ast.INFO[n].marks
     let x = ast.ex(n)
-    let ac = ast.NODES[n].kids.len
+    let ac = ast.NODES[n].kids.length
     let mut dst = NONE
     if nty != types.NO_TYPE && tk(nty) != TK.Void {
         dst = temp(nty)
@@ -1192,7 +1208,7 @@ fn lower_call(n: int) -> int {
         // owns it now, so the local is not dropped.
         if sig == 1 || no_dst {
             let value_arg = if sig == 1 { 0 } else { 1 }
-            if value_arg < args.len {
+            if value_arg < args.length {
                 let a = args[value_arg]
                 if is_local(a) && !types.is_copy(local_ty(a)) {
                     clear_flag(a, L_DROP)
@@ -1355,7 +1371,7 @@ fn lower_call(n: int) -> int {
         // A C builtin reads its arguments; the caller still drops them. Only
         // `string_from_bytes` over a `[]u8` temporary (a moved local, a call's
         // result) hands it over: the string adopts the buffer.
-        if ast.EXTRA[x].cbuiltin == "loam_string_from_u8" && args.len == 1 && is_local(args[0]) &&
+        if ast.EXTRA[x].cbuiltin == "loam_string_from_u8" && args.length == 1 && is_local(args[0]) &&
             has_flag(args[0], L_DROP) {
             let arg_local = &LOCALS[F_LOCALS + args[0]]
             if arg_local.name == NONE && (arg_local.flags & (L_PARAM | L_GLOBAL)) == 0 {
@@ -1376,10 +1392,10 @@ fn lower_call(n: int) -> int {
         if subst_active() {
             callee = callee_cname(n)
         }
-        if callee.len == 0 && ast.EXTRA[x].has_sname {
+        if callee.length == 0 && ast.EXTRA[x].has_sname {
             callee = "{{ast.EXTRA[x].sname}}"
         }
-        if callee.len == 0 {
+        if callee.length == 0 {
             callee = resolve_callee(ast.NODES[n].a)
         }
     }
@@ -1415,7 +1431,7 @@ fn lower_call(n: int) -> int {
     SCRATCH[i].ty = ir_subst(nty)
     if is_fn_val {
         SCRATCH[i].a = callee_local
-    } else if callee.len > 0 {
+    } else if callee.length > 0 {
         set_text(i, callee)
     }
     // The callee adopts an argument with one owner.
@@ -1425,7 +1441,7 @@ fn lower_call(n: int) -> int {
 
 // --- constants ----------------------------------------------------------------------
 
-/** *The non-generic fn a callee or fn value names, when typecheck bound it. */
+// The non-generic fn a callee or fn value names, when typecheck bound it.
 fn bound_fn(e: int) -> int {
     if kind(e) != Kind.Ident && kind(e) != Kind.Field {
         return NONE
@@ -1435,16 +1451,16 @@ fn bound_fn(e: int) -> int {
         return NONE
     }
     let dx = ast.ex(d)
-    if !ast.EXTRA[dx].has_sname || ast.EXTRA[dx].strs.len > 0 {
+    if !ast.EXTRA[dx].has_sname || ast.EXTRA[dx].strs.length > 0 {
         return NONE
     }
     return d
 }
 
-/** *`fn no_keys() -> []T { return []T {} }`. */
+// `fn no_keys() -> []T { return []T {} }`.
 fn returns_empty_vec(f: int) -> bool {
     let b = ast.NODES[f].b
-    if kind(b) != Kind.Block || ast.NODES[b].kids.len != 1 {
+    if kind(b) != Kind.Block || ast.NODES[b].kids.length != 1 {
         return false
     }
     let r = ast.NODES[b].kids[0]
@@ -1452,10 +1468,10 @@ fn returns_empty_vec(f: int) -> bool {
         return false
     }
     let a = ast.NODES[r].a
-    return kind(a) == Kind.ArrayLit && ast.NODES[a].kids.len == 0 && tk(ast.NODES[a].ty) == TK.Vec
+    return kind(a) == Kind.ArrayLit && ast.NODES[a].kids.length == 0 && tk(ast.NODES[a].ty) == TK.Vec
 }
 
-/** *The C name of the fn a constant fn-value default names, or "". */
+// The C name of the fn a constant fn-value default names, or "".
 fn const_fn_val(e: int) -> string {
     if kind(e) != Kind.Ident || (ast.NODES[e].flags & typecheck.ASTF_FN_VAL) == 0 {
         return ""
@@ -1467,9 +1483,9 @@ fn const_fn_val(e: int) -> string {
     return "{{ast.EXTRA[ast.ex(d)].sname}}"
 }
 
-/** *A call that always returns the empty vec (`no_keys()`). */
+// A call that always returns the empty vec (`no_keys()`).
 fn const_empty_vec(e: int) -> bool {
-    if kind(e) != Kind.Call || ast.NODES[e].kids.len > 0 || (ast.INFO[e].marks & ast.M_FN_VAL) != 0 {
+    if kind(e) != Kind.Call || ast.NODES[e].kids.length > 0 || (ast.INFO[e].marks & ast.M_FN_VAL) != 0 {
         return false
     }
     if tk(ast.NODES[e].ty) != TK.Vec {
@@ -1483,13 +1499,13 @@ fn finite(f: f64) -> bool {
     return f - f == 0.0
 }
 
-/** *A C constant initializer: a number, bool, string, named fn value, */
-/** *empty-vec call, or a struct literal of those. */
+// A C constant initializer: a number, bool, string, named fn value,
+// empty-vec call, or a struct literal of those.
 fn static_const(e: int) -> bool {
     if e == NONE {
         return false
     }
-    if const_fn_val(e).len > 0 || const_empty_vec(e) {
+    if const_fn_val(e).length > 0 || const_empty_vec(e) {
         return true
     }
     let k = kind(e)
@@ -1504,7 +1520,7 @@ fn static_const(e: int) -> bool {
             return false
         }
         let kids = &ast.NODES[e].kids
-        for i in 0..kids.len {
+        for i in 0..kids.length {
             if !static_const(kids[i]) {
                 return false
             }
@@ -1514,7 +1530,7 @@ fn static_const(e: int) -> bool {
     return false
 }
 
-/** *Plain data (no fn value): it can sit in a C initializer. */
+// Plain data (no fn value): it can sit in a C initializer.
 fn static_data(e: int) -> bool {
     if e == NONE || ast.NODES[e].ty == types.NO_TYPE {
         return false
@@ -1528,11 +1544,11 @@ fn static_data(e: int) -> bool {
     }
     if k == Kind.StructLit {
         let t = ast.NODES[e].ty
-        if tk(t) != TK.Struct || types.TYPES[t].params.len > 0 {
+        if tk(t) != TK.Struct || types.TYPES[t].params.length > 0 {
             return false
         }
         let kids = &ast.NODES[e].kids
-        for i in 0..kids.len {
+        for i in 0..kids.length {
             if !static_data(kids[i]) {
                 return false
             }
@@ -1542,10 +1558,10 @@ fn static_data(e: int) -> bool {
     // A fixed array of plain data (a table): every element, written out.
     if k == Kind.ArrayLit && tk(ast.NODES[e].ty) == TK.Array {
         let kids = &ast.NODES[e].kids
-        if kids.len == 0 || i64(kids.len) != types.TYPES[ast.NODES[e].ty].array_len {
+        if kids.length == 0 || i64(kids.length) != types.TYPES[ast.NODES[e].ty].array_len {
             return false
         }
-        for i in 0..kids.len {
+        for i in 0..kids.length {
             if !static_data(kids[i]) {
                 return false
             }
@@ -1555,17 +1571,17 @@ fn static_data(e: int) -> bool {
     return false
 }
 
-/** *A `[]T` literal of 8 or more integer constants: a table, not pushes. */
+// A `[]T` literal of 8 or more integer constants: a table, not pushes.
 fn int_list_lit(n: int) -> bool {
     let t = ir_subst(ast.NODES[n].ty)
     if tk(t) != TK.Vec || tk(types.TYPES[t].elem) != TK.Int {
         return false
     }
     let kids = &ast.NODES[n].kids
-    if kids.len < 8 {
+    if kids.length < 8 {
         return false
     }
-    for k in 0..kids.len {
+    for k in 0..kids.length {
         if kind(kids[k]) != Kind.Number {
             return false
         }
@@ -1573,14 +1589,14 @@ fn int_list_lit(n: int) -> bool {
     return true
 }
 
-/** *For each field of struct type `t`, the first value of literal `n` that */
-/** *names it (an index into its `kids`), or `NONE`. One pass over the */
-/** *literal: each name's field is searched from the one after the last */
-/** *match, so a literal in declaration order (given fields, then defaults */
-/** *as typecheck appends them) costs a compare per field. */
+// For each field of struct type `t`, the first value of literal `n` that
+// names it (an index into its `kids`), or `NONE`. One pass over the
+// literal: each name's field is searched from the one after the last
+// match, so a literal in declaration order (given fields, then defaults
+// as typecheck appends them) costs a compare per field.
 fn kid_of_field(n: int, t: int) -> []int {
     let fnames = &types.TYPES[t].field_names
-    let nf = fnames.len
+    let nf = fnames.length
     let mut kid_of = []int {}
     for f in 0..nf {
         push(kid_of, NONE)
@@ -1590,7 +1606,7 @@ fn kid_of_field(n: int, t: int) -> []int {
     }
     let base = ast.NODES[n].c
     let mut hint = 0
-    for k in 0..ast.NODES[n].kids.len {
+    for k in 0..ast.NODES[n].kids.length {
         let name = &ast.LIT_NAMES[base + k]
         let mut f = hint
         for step in 0..nf {
@@ -1607,17 +1623,17 @@ fn kid_of_field(n: int, t: int) -> []int {
     return kid_of
 }
 
-/** *A props literal whose left-out fields have two or more constant */
-/** *defaults starts from the struct's static template: field-indexed */
-/** *default nodes (`NONE` where the literal stores it), or empty for none. */
+// A props literal whose left-out fields have two or more constant
+// defaults starts from the struct's static template: field-indexed
+// default nodes (`NONE` where the literal stores it), or empty for none.
 fn lit_template(n: int, t: int, kid_of: &[]int) -> []int {
     let mut d = []int {}
-    if tk(t) != TK.Struct || types.TYPES[t].params.len > 0 || kid_of.len == 0 {
+    if tk(t) != TK.Struct || types.TYPES[t].params.length > 0 || kid_of.length == 0 {
         return d
     }
     let kids = &ast.NODES[n].kids
     let mut nd = 0
-    for f in 0..kid_of.len {
+    for f in 0..kid_of.length {
         push(d, NONE)
         let k = kid_of[f]
         if k == NONE {
@@ -1637,16 +1653,16 @@ fn lit_template(n: int, t: int, kid_of: &[]int) -> []int {
 
 // --- expressions ---------------------------------------------------------------------
 
-/** *One arm of an `if` used as a value: its statements run, and its */
-/** *trailing expression is moved into `dst`. */
+// One arm of an `if` used as a value: its statements run, and its
+// trailing expression is moved into `dst`.
 fn lower_block_value(blk: int, dst: int, ty: int) {
     if kind(blk) != Kind.Block {
         return
     }
     SDEPTH = SDEPTH + 1
-    for i in 0..ast.NODES[blk].kids.len {
+    for i in 0..ast.NODES[blk].kids.length {
         let st = ast.NODES[blk].kids[i]
-        if i + 1 == ast.NODES[blk].kids.len && kind(st) == Kind.ExprStmt {
+        if i + 1 == ast.NODES[blk].kids.length && kind(st) == Kind.ExprStmt {
             let v = lower_expr(ast.NODES[st].a)
             if v >= 0 && !block_closed() {
                 let m = emit(Op.Move, ast.INFO[st].loc)
@@ -1665,8 +1681,8 @@ fn lower_block_value(blk: int, dst: int, ty: int) {
     SDEPTH = SDEPTH - 1
 }
 
-/** *The checker moved this use: always, or at this instance of a generic */
-/** *(`ASTF_MOVED_LINEAR`) when the use's type is not Copy here. */
+// The checker moved this use: always, or at this instance of a generic
+// (`ASTF_MOVED_LINEAR`) when the use's type is not Copy here.
 fn read_moves(n: int) -> bool {
     let flags = ast.NODES[n].flags
     if (flags & typecheck.ASTF_MOVED) != 0 {
@@ -1675,8 +1691,8 @@ fn read_moves(n: int) -> bool {
     return (flags & typecheck.ASTF_MOVED_LINEAR) != 0 && !types.is_copy(ir_subst(ast.NODES[n].ty))
 }
 
-/** *A load of a place (or the local it is), then a move when the use moved */
-/** *a value that owns something. */
+// A load of a place (or the local it is), then a move when the use moved
+// a value that owns something.
 fn lower_read(n: int) -> int {
     let p = lower_place_rv(n)
     if p == NONE {
@@ -1741,8 +1757,8 @@ fn bin(op: int, a: int, b: int, ty: int, checked: bool, loc: Loc) -> int {
     return d
 }
 
-/** *The range of an integer type, as C's i64 arithmetic sees it (a u64's */
-/** *top is -1, so a u64 fold never proves it fits). */
+// The range of an integer type, as C's i64 arithmetic sees it (a u64's
+// top is -1, so a u64 fold never proves it fits).
 fn int_lo(bits: int, is_signed: bool) -> i64 {
     if !is_signed {
         return i64(0)
@@ -1772,7 +1788,7 @@ fn int_hi(bits: int, is_signed: bool) -> i64 {
     return if is_signed { i64(127) } else { i64(255) }
 }
 
-/** *A literal op literal that provably fits its type needs no trap. */
+// A literal op literal that provably fits its type needs no trap.
 fn fold_check(n: int, i: int, op: int) {
     let l = ast.NODES[n].a
     let r = ast.NODES[n].b
@@ -1907,7 +1923,7 @@ fn lower_expr(n: int) -> int {
                     SCRATCH[i].imm = i64(1)
                 }
                 let c = resolve_callee(n)
-                if c.len > 0 {
+                if c.length > 0 {
                     set_text(i, c)
                 }
                 SCRATCH[i].ty = ir_subst(nty)
@@ -2130,10 +2146,10 @@ fn lower_struct_lit(n: int) -> int {
     let nty = ast.NODES[n].ty
     let t = ir_subst(nty)
     let is_struct = tk(t) == TK.Struct
-    let nf = if is_struct { types.TYPES[t].field_names.len } else { ast.NODES[n].kids.len }
+    let nf = if is_struct { types.TYPES[t].field_names.length } else { ast.NODES[n].kids.length }
     let kid_of = if is_struct { kid_of_field(n, t) } else { []int {} }
     let dflt = lit_template(n, t, &kid_of)
-    let templated = dflt.len > 0
+    let templated = dflt.length > 0
     let mut args = []int {}
     if is_struct {
         for f in 0..nf {
@@ -2162,8 +2178,8 @@ fn lower_struct_lit(n: int) -> int {
     set_args(i, args)
     SCRATCH[i].ty = t
     if templated {
-        SCRATCH[i].dflt = DFLT.len
-        for f in 0..dflt.len {
+        SCRATCH[i].dflt = DFLT.length
+        for f in 0..dflt.length {
             push(DFLT, dflt[f])
         }
     }
@@ -2184,9 +2200,9 @@ fn lower_array_lit(n: int) -> int {
         let d = temp(nty)
         let i = emit(Op.ArrayLit, loc)
         SCRATCH[i].dst = d
-        SCRATCH[i].ints = INTS.len
-        SCRATCH[i].nints = ast.NODES[n].kids.len
-        for k in 0..ast.NODES[n].kids.len {
+        SCRATCH[i].ints = INTS.length
+        SCRATCH[i].nints = ast.NODES[n].kids.length
+        for k in 0..ast.NODES[n].kids.length {
             push(INTS, ast.INFO[ast.NODES[n].kids[k]].num)
         }
         SCRATCH[i].ty = ir_subst(nty)
@@ -2198,7 +2214,7 @@ fn lower_array_lit(n: int) -> int {
     SCRATCH[i].dst = d
     set_args(i, args)
     SCRATCH[i].ty = ir_subst(nty)
-    for k in 0..args.len {
+    for k in 0..args.length {
         let a = args[k]
         // As `push`: an element with one owner moves in.
         if is_local(a) && needs_drop(local_ty(a)) {
@@ -2209,24 +2225,24 @@ fn lower_array_lit(n: int) -> int {
 }
 
 fn clos_cname(id: int) -> string {
-    if CNAME_OVERRIDE.len > 0 {
+    if CNAME_OVERRIDE.length > 0 {
         return "loam_clos_{{id}}_{{CNAME_OVERRIDE}}"
     }
     return "loam_clos_{{id}}"
 }
 
-/** *A capture `p.f` (typecheck narrowed it): read field `f` of local `p` into */
-/** *a temp the env takes. A non-Copy field moves out, and the load clears it, */
-/** *so `p` does not drop it too. A Copy field is read in place: the env keeps */
-/** *its own reference. `-1` when `cap` is not a path or `p` is not in scope. */
+// A capture `p.f` (typecheck narrowed it): read field `f` of local `p` into
+// a temp the env takes. A non-Copy field moves out, and the load clears it,
+// so `p` does not drop it too. A Copy field is read in place: the env keeps
+// its own reference. `-1` when `cap` is not a path or `p` is not in scope.
 fn capture_field(cap: &string, cap_types: &[]int, k: int, lifted: bool, loc: Loc) -> int {
     let mut dot = -1
-    for i in 0..cap.len {
+    for i in 0..cap.length {
         if dot < 0 && cap[i] == '.' {
             dot = i
         }
     }
-    if dot <= 0 || k >= cap_types.len {
+    if dot <= 0 || k >= cap_types.length {
         return -1
     }
     let root = scope_find(typecheck.substr(cap, 0, dot))
@@ -2237,7 +2253,7 @@ fn capture_field(cap: &string, cap_types: &[]int, k: int, lifted: bool, loc: Loc
     let d = temp(ty)
     let i = emit(Op.Load, loc)
     SCRATCH[i].dst = d
-    SCRATCH[i].place = new_place(PlaceKind.Field, 0, text_id(typecheck.substr(cap, dot + 1, cap.len)), 0, place_local(root, local_ty(root)), ty)
+    SCRATCH[i].place = new_place(PlaceKind.Field, 0, text_id(typecheck.substr(cap, dot + 1, cap.length)), 0, place_local(root, local_ty(root)), ty)
     SCRATCH[i].ty = ty
     if needs_drop(ty) {
         if lifted && types.owns_only_text(ty) {
@@ -2249,13 +2265,13 @@ fn capture_field(cap: &string, cap_types: &[]int, k: int, lifted: bool, loc: Loc
     return d
 }
 
-/** *A kind that names storage. A `&` of anything else borrows a temporary. */
+// A kind that names storage. A `&` of anything else borrows a temporary.
 fn is_place_kind(k: int) -> bool {
     return k == Kind.Ident || k == Kind.Field || k == Kind.Index || k == Kind.Deref
 }
 
-/** *What a lifted expression's env takes for captured local `id`: the value a */
-/** *captured `&T` points at, and a copy of text. */
+// What a lifted expression's env takes for captured local `id`: the value a
+// captured `&T` points at, and a copy of text.
 fn lift_capture(id: int, want: int, loc: Loc) -> int {
     let mut v = id
     if tk(local_ty(id)) == TK.Ptr && tk(want) != TK.Ptr {
@@ -2289,7 +2305,7 @@ fn lower_clos_value(n: int) -> int {
     let caps = &ast.EXTRA[x].caps
     let lifted = (ast.NODES[n].flags & typecheck.ASTF_LIFT) != 0
     let mut args = []int {}
-    for k in 0..caps.len {
+    for k in 0..caps.length {
         let mut id = scope_find(caps[k])
         if id < 0 {
             id = capture_field(caps[k], &ast.EXTRA[x].cap_types, k, lifted, loc)
@@ -2298,7 +2314,7 @@ fn lower_clos_value(n: int) -> int {
             FNS[CF].lowered = false
             return NONE
         }
-        if lifted && k < ast.EXTRA[x].cap_types.len {
+        if lifted && k < ast.EXTRA[x].cap_types.length {
             id = lift_capture(id, ir_subst(ast.EXTRA[x].cap_types[k]), loc)
         }
         push(args, id)
@@ -2340,11 +2356,11 @@ fn has_bit(set: &[]int, base: int, l: int) -> bool {
     return (set[base + (l >> WORD_SHIFT)] & bit_mask(l)) != 0
 }
 
-/** *A move of a non-Copy value transfers ownership: the source no longer */
-/** *drops, when every path to a return moved it. A move leaves its source */
-/** *empty, so a source moved on some paths only keeps its drop: on the */
-/** *other paths it still owns its value. A move of a Copy value is a copy, */
-/** *and both drop. */
+// A move of a non-Copy value transfers ownership: the source no longer
+// drops, when every path to a return moved it. A move leaves its source
+// empty, so a source moved on some paths only keeps its drop: on the
+// other paths it still owns its value. A move of a Copy value is a copy,
+// and both drop.
 fn transfer_moved() {
     // A local given a whole new value after a move (`p = v`) keeps its drop:
     // the move left it empty, so the drop frees only the new value.
@@ -2369,26 +2385,26 @@ fn transfer_moved() {
             continue
         }
         let mut restored = false
-        for k in 0..stored.len {
+        for k in 0..stored.length {
             if stored[k] == x.a {
                 restored = true
                 break
             }
         }
         if !restored {
-            slot[x.a] = cands.len
+            slot[x.a] = cands.length
             push(cands, x.a)
         }
     }
-    if cands.len == 0 {
+    if cands.length == 0 {
         return
     }
     // May a candidate still own a value at a return? Forward over the
     // blocks, meeting by union: a move out clears its bit, any other
     // mention (a write, a read, its address) sets it. Within a block the
     // last event wins.
-    let words = words_for(cands.len)
-    let nb = BLOCKS.len - F_BLOCKS
+    let words = words_for(cands.length)
+    let nb = BLOCKS.length - F_BLOCKS
     let mut sets = []int {}
     let mut clears = []int {}
     let mut out = []int {}
@@ -2428,9 +2444,9 @@ fn transfer_moved() {
         }
     }
     // A parameter owns its value from the start.
-    for c in 0..cands.len {
+    for c in 0..cands.length {
         if (LOCALS[F_LOCALS + cands[c]].flags & L_PARAM) != 0 {
-            mark_bit(&mut in_set, 0, c, cands.len)
+            mark_bit(&mut in_set, 0, c, cands.length)
         }
     }
     let mut reached = []bool {}
@@ -2443,8 +2459,8 @@ fn transfer_moved() {
     if nb > 0 {
         push(work, 0)
     }
-    while work.len > 0 {
-        let b = work[work.len - 1]
+    while work.length > 0 {
+        let b = work[work.length - 1]
         pop(work)
         queued[b] = false
         for w in 0..words {
@@ -2483,17 +2499,17 @@ fn transfer_moved() {
             }
         }
     }
-    for c in 0..cands.len {
+    for c in 0..cands.length {
         if !has_bit(&owning, 0, c) {
             clear_flag(cands[c], L_DROP)
         }
     }
 }
 
-/** *Record in a block's last-event sets that candidate local `l` was moved */
-/** *out (`moved`) or otherwise mentioned. Not a candidate: nothing. */
+// Record in a block's last-event sets that candidate local `l` was moved
+// out (`moved`) or otherwise mentioned. Not a candidate: nothing.
 fn owns_event(sets: &mut []int, clears: &mut []int, base: int, l: int, slot: &[]int, moved: bool) {
-    if l < 0 || l >= slot.len || slot[l] == NONE {
+    if l < 0 || l >= slot.length || slot[l] == NONE {
         return
     }
     let c = slot[l]
@@ -2508,7 +2524,7 @@ fn owns_event(sets: &mut []int, clears: &mut []int, base: int, l: int, slot: &[]
     }
 }
 
-/** *`x` moves a non-Copy value out of a local, leaving it empty. */
+// `x` moves a non-Copy value out of a local, leaving it empty.
 fn moves_out(x: &Inst) -> bool {
     if x.op != Op.Move || !is_local(x.a) {
         return false
@@ -2517,8 +2533,8 @@ fn moves_out(x: &Inst) -> bool {
     return ty == types.NO_TYPE || !types.is_copy(ty)
 }
 
-/** *How many successors block `blk` (an index into `BLOCKS`) has: a jump */
-/** *one, a branch two, a switch its default and each case. */
+// How many successors block `blk` (an index into `BLOCKS`) has: a jump
+// one, a branch two, a switch its default and each case.
 fn succ_count(blk: int) -> int {
     let t = BLOCKS[blk].term
     if t == Term.Jmp {
@@ -2533,7 +2549,7 @@ fn succ_count(blk: int) -> int {
     return 0
 }
 
-/** *Successor `k` of block `blk`, in `succ_count`'s order. */
+// Successor `k` of block `blk`, in `succ_count`'s order.
 fn succ_at(blk: int, k: int) -> int {
     if k == 0 {
         return BLOCKS[blk].succ0
@@ -2544,13 +2560,13 @@ fn succ_at(blk: int, k: int) -> int {
     return SW_BLOCKS[BLOCKS[blk].sw + k - 1]
 }
 
-/** *Dense ids of the owning locals of the fn being lowered (`NONE` for the */
-/** *rest): only their drops depend on what a path touched. */
+// Dense ids of the owning locals of the fn being lowered (`NONE` for the
+// rest): only their drops depend on what a path touched.
 let mut DROP_SLOT: []int = []int {}
 
-/** *Mark local `l` touched in the set at `base`, when it owns something. */
+// Mark local `l` touched in the set at `base`, when it owns something.
 fn mark_owned(set: &mut []int, base: int, l: int) {
-    if l >= 0 && l < DROP_SLOT.len && DROP_SLOT[l] != NONE {
+    if l >= 0 && l < DROP_SLOT.length && DROP_SLOT[l] != NONE {
         let d = DROP_SLOT[l]
         let w = base + (d >> WORD_SHIFT)
         set[w] = set[w] | bit_mask(d)
@@ -2570,11 +2586,11 @@ fn mark_place_owned(set: &mut []int, base: int, p: int) {
     }
 }
 
-/** *Drop every owning local on each returning path that some path to it */
-/** *may have touched (an untouched one is still `{0}`), innermost first. */
-/** *Only owning locals are tracked, each with its own bit: a local's drop */
-/** *depends on its bit alone. Every block the entry reaches is visited at */
-/** *least once, even when nothing flows into it (see src/ir.c). */
+// Drop every owning local on each returning path that some path to it
+// may have touched (an untouched one is still `{0}`), innermost first.
+// Only owning locals are tracked, each with its own bit: a local's drop
+// depends on its bit alone. Every block the entry reaches is visited at
+// least once, even when nothing flows into it (see src/ir.c).
 fn emit_drops_at_exits() {
     transfer_moved()
     let n_loc = nlocals()
@@ -2592,7 +2608,7 @@ fn emit_drops_at_exits() {
         return
     }
     let words = words_for(owned)
-    let nb = BLOCKS.len - F_BLOCKS
+    let nb = BLOCKS.length - F_BLOCKS
     // What each block touches (anything but a drop), then a union forward.
     let mut gen = []int {}
     let mut out = []int {}
@@ -2635,8 +2651,8 @@ fn emit_drops_at_exits() {
     if nb > 0 {
         push(work, 0)
     }
-    while work.len > 0 {
-        let b = work[work.len - 1]
+    while work.length > 0 {
+        let b = work[work.length - 1]
         pop(work)
         queued[b] = false
         for w in 0..words {
@@ -2715,7 +2731,7 @@ fn lower_stmt(n: int) {
             break
         case Kind.Block:
             SDEPTH = SDEPTH + 1
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 lower_stmt(ast.NODES[n].kids[i])
                 if block_closed() {
                     break
@@ -2870,7 +2886,7 @@ fn lower_assign(n: int) {
     SCRATCH[i].ty = ir_subst(ast.NODES[left].ty)
 }
 
-/** *`for i in lo..hi`: the header tests, the body runs, the latch increments. */
+// `for i in lo..hi`: the header tests, the body runs, the latch increments.
 fn lower_for(n: int) {
     let loc = ast.INFO[n].loc
     let rng = ast.NODES[n].a
@@ -2930,7 +2946,7 @@ fn lower_for(n: int) {
     CUR = exit
 }
 
-/** *One dispatch on constant labels (a jump table), not a compare chain. */
+// One dispatch on constant labels (a jump table), not a compare chain.
 fn lower_switch(n: int) {
     let scrut = lower_expr(ast.NODES[n].a)
     let join = new_block()
@@ -2938,7 +2954,7 @@ fn lower_switch(n: int) {
     let mut dflt = join
     let mut vals = []i64 {}
     let mut targets = []int {}
-    for i in 0..ast.NODES[n].kids.len {
+    for i in 0..ast.NODES[n].kids.length {
         let cs = ast.NODES[n].kids[i]
         push(bodies, new_block())
         if kind(cs) != Kind.Case {
@@ -2948,7 +2964,7 @@ fn lower_switch(n: int) {
             dflt = bodies[i]
         }
         let pats = &ast.NODES[cs].kids
-        for p in 0..pats.len {
+        for p in 0..pats.length {
             let cv = typecheck.case_value(pats[p])
             if !cv.ok {
                 FNS[CF].lowered = false
@@ -2961,14 +2977,14 @@ fn lower_switch(n: int) {
     term_switch(scrut, vals, targets, dflt)
     loop_push(NONE, join, 0)
     LOOP_IS_SWITCH[NLOOP - 1] = true
-    for i in 0..ast.NODES[n].kids.len {
+    for i in 0..ast.NODES[n].kids.length {
         let cs = ast.NODES[n].kids[i]
         CUR = bodies[i]
         if kind(cs) == Kind.Case {
             lower_stmt(ast.NODES[cs].a)
         }
         // Running off a case's end falls into the next one.
-        term_jmp(if i + 1 < ast.NODES[n].kids.len { bodies[i + 1] } else { join })
+        term_jmp(if i + 1 < ast.NODES[n].kids.length { bodies[i + 1] } else { join })
     }
     if NLOOP > 0 {
         NLOOP = NLOOP - 1
@@ -2978,12 +2994,12 @@ fn lower_switch(n: int) {
 
 // --- fns ---------------------------------------------------------------------------
 
-/** *Every closure, in the order lowering meets them, with its module. */
+// Every closure, in the order lowering meets them, with its module.
 let mut CLOS_NODES: []int = []int {}
 let mut CLOS_MODS: []int = []int {}
 
 fn collect_list(nodes: &[]int) {
-    for i in 0..nodes.len {
+    for i in 0..nodes.length {
         collect_clos(nodes[i])
     }
 }
@@ -3005,7 +3021,7 @@ fn collect_clos(n: int) {
             break
         case Kind.Fn:
             // A generic template's closures are lowered per instance.
-            if ast.EXTRA[ast.ex(n)].strs.len == 0 {
+            if ast.EXTRA[ast.ex(n)].strs.length == 0 {
                 collect_clos(ast.NODES[n].b)
             }
             break
@@ -3042,7 +3058,7 @@ fn collect_clos(n: int) {
     }
 }
 
-/** *Closures nested in a generic instance, lowered with its substitution. */
+// Closures nested in a generic instance, lowered with its substitution.
 fn lower_clos_in(n: int) {
     if n == NONE {
         return
@@ -3055,7 +3071,7 @@ fn lower_clos_in(n: int) {
     }
     switch k {
         case Kind.Block, Kind.StructLit, Kind.ArrayLit, Kind.Tuple:
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 lower_clos_in(ast.NODES[n].kids[i])
             }
             break
@@ -3070,7 +3086,7 @@ fn lower_clos_in(n: int) {
             break
         case Kind.Switch:
             lower_clos_in(ast.NODES[n].a)
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 lower_clos_in(ast.NODES[n].kids[i])
             }
             break
@@ -3083,7 +3099,7 @@ fn lower_clos_in(n: int) {
             break
         case Kind.Call:
             lower_clos_in(ast.NODES[n].a)
-            for i in 0..ast.NODES[n].kids.len {
+            for i in 0..ast.NODES[n].kids.length {
                 lower_clos_in(ast.NODES[n].kids[i])
             }
             break
@@ -3092,18 +3108,18 @@ fn lower_clos_in(n: int) {
     }
 }
 
-/** *A local per parameter of fn or closure `d`, in scope. */
+// A local per parameter of fn or closure `d`, in scope.
 fn bind_params(d: int) {
     let ft = ast.NODES[d].ty
-    for k in 0..ast.NODES[d].kids.len {
-        let pt = if ft != types.NO_TYPE && k < types.TYPES[ft].params.len { types.TYPES[ft].params[k] } else { types.NO_TYPE }
+    for k in 0..ast.NODES[d].kids.length {
+        let pt = if ft != types.NO_TYPE && k < types.TYPES[ft].params.length { types.TYPES[ft].params[k] } else { types.NO_TYPE }
         let pn = ast.NODES[d].kids[k]
         let id = new_local(pt, name_id(pn), true)
         scope_push(ast.INFO[pn].name, id)
     }
 }
 
-/** *The body, a return where it runs off its end, and the exit drops. */
+// The body, a return where it runs off its end, and the exit drops.
 fn lower_body(d: int) {
     lower_stmt(ast.NODES[d].b)
     if !block_closed() {
@@ -3124,13 +3140,13 @@ fn lower_closure(d: int) {
     let raw_cap_types = &ast.EXTRA[x].cap_types
     // The IR fn owns a copy of the capture names (codegen reads them there).
     let mut own_caps = []string {}
-    for k in 0..caps.len {
+    for k in 0..caps.length {
         push(own_caps, "{{caps[k]}}")
     }
     FNS[CF].caps = own_caps
     let mut cap_types = []int {}
-    for k in 0..caps.len {
-        push(cap_types, ir_subst(if k < raw_cap_types.len { raw_cap_types[k] } else { types.NO_TYPE }))
+    for k in 0..caps.length {
+        push(cap_types, ir_subst(if k < raw_cap_types.length { raw_cap_types[k] } else { types.NO_TYPE }))
     }
     FNS[CF].cap_types = cap_types
     CUR = new_block()
@@ -3139,9 +3155,9 @@ fn lower_closure(d: int) {
     FNS[CF].env_local = env
     bind_module_globals()
     bind_params(d)
-    FNS[CF].nparams = 1 + ast.NODES[d].kids.len
+    FNS[CF].nparams = 1 + ast.NODES[d].kids.length
     let loc = ast.INFO[d].loc
-    for k in 0..caps.len {
+    for k in 0..caps.length {
         let ct = ir_subst(raw_cap_types[k])
         let cid = new_local(ct, text_id(caps[k]), false)
         scope_push(caps[k], cid)
@@ -3158,7 +3174,7 @@ fn lower_closure(d: int) {
 
 fn lower_fn(d: int) {
     let x = ast.ex(d)
-    let has_override = CNAME_OVERRIDE.len > 0
+    let has_override = CNAME_OVERRIDE.length > 0
     let cname = if has_override { "{{CNAME_OVERRIDE}}" } else { "{{ast.EXTRA[x].sname}}" }
     begin_fn(cname, has_override || ast.EXTRA[x].has_sname, "{{ast.INFO[d].name}}", ast.INFO[d].has_name, ir_subst(ast.NODES[d].ty))
     FNS[CF].env_local = NONE
@@ -3167,11 +3183,11 @@ fn lower_fn(d: int) {
     CUR = new_block()
     bind_module_globals()
     bind_params(d)
-    FNS[CF].nparams = ast.NODES[d].kids.len
+    FNS[CF].nparams = ast.NODES[d].kids.length
     lower_body(d)
 }
 
-/** *`__init` of module `mi`: each global's non-constant initializer. */
+// `__init` of module `mi`: each global's non-constant initializer.
 fn lower_init(mi: int) {
     let name = &typecheck.MODS[mi].name
     let cname = if mi == 0 { "loam__init" } else { "loam_{{name}}__init" }
@@ -3180,7 +3196,7 @@ fn lower_init(mi: int) {
     CUR = new_block()
     bind_module_globals()
     let root = typecheck.MODS[mi].root
-    for k in 0..ast.NODES[root].kids.len {
+    for k in 0..ast.NODES[root].kids.length {
         let d = ast.NODES[root].kids[k]
         if ast.NODES[d].kind != Kind.Var {
             continue
@@ -3210,7 +3226,7 @@ fn lower_init(mi: int) {
 
 fn has_var_decl(root: int) -> bool {
     let decls = &ast.NODES[root].kids
-    for k in 0..decls.len {
+    for k in 0..decls.length {
         if ast.NODES[decls[k]].kind == Kind.Var {
             return true
         }
@@ -3218,17 +3234,17 @@ fn has_var_decl(root: int) -> bool {
     return false
 }
 
-/** *Lower every module: closures, fns, `__init`s, then generic instances */
-/** *(more may be recorded while lowering them), then the post passes. */
+// Lower every module: closures, fns, `__init`s, then generic instances
+// (more may be recorded while lowering them), then the post passes.
 fn lower_modules() {
     index_globals()
-    let nmods = typecheck.MODS.len
+    let nmods = typecheck.MODS.length
     for i in 0..nmods {
         CUR_MOD = i
         collect_clos(typecheck.MODS[i].root)
     }
     // A closure's module globals are its own module's.
-    for i in 0..CLOS_NODES.len {
+    for i in 0..CLOS_NODES.length {
         CUR_MOD = CLOS_MODS[i]
         lower_closure(CLOS_NODES[i])
     }
@@ -3238,12 +3254,12 @@ fn lower_modules() {
             continue
         }
         CUR_MOD = i
-        for k in 0..ast.NODES[root].kids.len {
+        for k in 0..ast.NODES[root].kids.length {
             let d = ast.NODES[root].kids[k]
             if ast.NODES[d].kind != Kind.Fn {
                 continue
             }
-            if (ast.INFO[d].marks & ast.M_INTRINSIC) != 0 || ast.EXTRA[ast.ex(d)].strs.len > 0 {
+            if (ast.INFO[d].marks & ast.M_INTRINSIC) != 0 || ast.EXTRA[ast.ex(d)].strs.length > 0 {
                 continue
             }
             lower_fn(d)
@@ -3258,7 +3274,7 @@ fn lower_modules() {
         lower_init(mi)
     }
     let mut i = 0
-    while i < typecheck.MONOS.len {
+    while i < typecheck.MONOS.length {
         let f = typecheck.MONOS[i].fn_
         if f != NONE {
             SUBST_MONO = i
@@ -3270,7 +3286,7 @@ fn lower_modules() {
         }
         i = i + 1
     }
-    for f in 0..FNS.len {
+    for f in 0..FNS.length {
         mark_needs_zero(f)
     }
     LOWERED = true
@@ -3278,13 +3294,13 @@ fn lower_modules() {
 
 // --- which owning locals need a `{0}` --------------------------------------------------
 
-/** *The builtins codegen writes the result of in place, not `dst = f(..)`. */
+// The builtins codegen writes the result of in place, not `dst = f(..)`.
 fn call_sets_dst_whole(i: int) -> bool {
     if INSTS[i].text == NONE {
         return false
     }
     let c = &TEXTS[INSTS[i].text]
-    if c.len >= 13 && str_prefix(c, "loam_zeus_sig") {
+    if c.length >= 13 && str_prefix(c, "loam_zeus_sig") {
         return false
     }
     return !(c == "loam_ch_alloc" || c == "loam_ch_pop" || c == "loam_ch_ready" || c == "loam_ch_recv" ||
@@ -3295,10 +3311,10 @@ fn call_sets_dst_whole(i: int) -> bool {
 }
 
 fn str_prefix(s: &string, p: &string) -> bool {
-    if s.len < p.len {
+    if s.length < p.length {
         return false
     }
-    for k in 0..p.len {
+    for k in 0..p.length {
         if s[k] != p[k] {
             return false
         }
@@ -3306,7 +3322,7 @@ fn str_prefix(s: &string, p: &string) -> bool {
     return true
 }
 
-/** *Sets its dst whole, without reading the old value. */
+// Sets its dst whole, without reading the old value.
 fn inst_defines_fresh(i: int) -> bool {
     let op = INSTS[i].op
     if op == Op.ConstInt || op == Op.ConstBool || op == Op.ConstStr || op == Op.ConstFloat || op == Op.Load ||
@@ -3319,7 +3335,7 @@ fn inst_defines_fresh(i: int) -> bool {
     return false
 }
 
-/** *A use of `l` (anything but a fresh definition) must hold a value. */
+// A use of `l` (anything but a fresh definition) must hold a value.
 fn use_local(f: int, assigned: &[]int, l: int) {
     if l < 0 || l >= FNS[f].nlocals {
         return
@@ -3343,8 +3359,8 @@ fn use_place(f: int, assigned: &[]int, p: int) {
     }
 }
 
-/** *Walk block `b` from the assigned set `cur` (updated in place); with */
-/** *`record`, mark every local some use reaches unassigned. */
+// Walk block `b` from the assigned set `cur` (updated in place); with
+// `record`, mark every local some use reaches unassigned.
 fn assigned_through_block(f: int, b: int, cur: &mut []int, record: bool) {
     let first = BLOCKS[FNS[f].blocks + b].first
     let count = BLOCKS[FNS[f].blocks + b].count
@@ -3373,8 +3389,8 @@ fn assigned_through_block(f: int, b: int, cur: &mut []int, record: bool) {
     }
 }
 
-/** *Which owning locals some use can reach before every path assigned them */
-/** *(a forward "surely assigned" analysis): those codegen declares `= {0}`. */
+// Which owning locals some use can reach before every path assigned them
+// (a forward "surely assigned" analysis): those codegen declares `= {0}`.
 fn mark_needs_zero(f: int) {
     let nb = FNS[f].nblocks
     let nl = FNS[f].nlocals
@@ -3407,8 +3423,8 @@ fn mark_needs_zero(f: int) {
         push(queued, b == 0)
         push(reached, b == 0)
     }
-    while work.len > 0 {
-        let b = work[work.len - 1]
+    while work.length > 0 {
+        let b = work[work.length - 1]
         pop(work)
         queued[b] = false
         for w in 0..words {
@@ -3448,11 +3464,11 @@ fn mark_needs_zero(f: int) {
 
 // --- verification -------------------------------------------------------------------------
 
-/** *Operand checks on fully lowered fns; each problem is reported on */
-/** *stderr. Returns whether any was found. */
+// Operand checks on fully lowered fns; each problem is reported on
+// stderr. Returns whether any was found.
 fn verify() -> bool {
     let mut bad = false
-    for f in 0..FNS.len {
+    for f in 0..FNS.length {
         let fx = &FNS[f]
         if !fx.lowered {
             continue

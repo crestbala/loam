@@ -14,8 +14,8 @@ fn spec() -> []TableCol {
     return h
 }
 
-/** *The results for one search state; the rows are an `Each` over the hits (see */
-/** *the stock search). The hits stay in the search signal. */
+// The results for one search state; the rows are an `Each` over the hits (see
+// the stock search). The hits stay in the search signal.
 fn arm(v: Signal<FundSearch>) -> Node {
     let state = v.peek().state
     if state == 0 {
@@ -31,7 +31,7 @@ fn arm(v: Signal<FundSearch>) -> Node {
     if state == 3 {
         return ui.ServerDown(fn() { book.search_retry() })
     }
-    if v.peek().hits.len == 0 {
+    if v.peek().hits.length == 0 {
         return zeus.Text(fn() -> string {
             return "No cached scheme matches \"{{v.get().query}}\"."
         })
@@ -40,23 +40,23 @@ fn arm(v: Signal<FundSearch>) -> Node {
 }
 
 fn more_line(x: &FundSearch) -> string {
-    let n = x.hits.len
+    let n = x.hits.length
     let total = x.total
     return "First {{n}} of {{total}} matches. Add a word to narrow it."
 }
 
 fn hit_cell(v: Signal<FundSearch>, i: int, col: int) -> string {
-    if i < 0 || i >= v.get().hits.len {
+    if i < 0 || i >= v.get().hits.length {
         return ""
     }
-    if col < 0 || col >= v.get().hits[i].cells.len {
+    if col < 0 || col >= v.get().hits[i].cells.length {
         return ""
     }
     return "{{v.get().hits[i].cells[col]}}"
 }
 
 fn hit_code(v: Signal<FundSearch>, i: int) -> string {
-    if i < 0 || i >= v.get().hits.len {
+    if i < 0 || i >= v.get().hits.length {
         return ""
     }
     return "{{v.get().hits[i].code}}"
@@ -66,10 +66,10 @@ fn hits(v: Signal<FundSearch>) -> Node {
     return zui.Column(0) {
         zeus.Text(
             fn() -> string { return more_line(v.get()) },
-            style = Style(display = zeus.shown(v.get().total > v.get().hits.len)),
+            style = Style(display = zeus.shown(v.get().total > v.get().hits.length)),
         )
         zui.TableCols(spec())
-        zui.Each(zeus.select(fn() -> int { return v.get().hits.len }), fn(i: int, _k: int) -> Node {
+        zui.Each(zeus.select(fn() -> int { return v.get().hits.length }), fn(i: int, _k: int) -> Node {
             let spec_v = spec()
             return zui.TableRowRead(fn(col: int) -> string { return hit_cell(v, i, col) }, &spec_v, hover = true, on_click = fn() {
                 router.navigate("/scheme/{{hit_code(v, i)}}")
@@ -78,11 +78,11 @@ fn hits(v: Signal<FundSearch>) -> Node {
     }
 }
 
-/** *Arm key for the search: load state, and whether the answer is empty. */
+// Arm key for the search: load state, and whether the answer is empty.
 fn search_key(v: Signal<FundSearch>) -> Signal<string> {
     return zeus.computed(fn() -> string {
         let state = v.get().state
-        let empty = v.get().hits.len == 0
+        let empty = v.get().hits.length == 0
         return "{{state}}:{{empty}}"
     })
 }

@@ -16,7 +16,7 @@ fn secret() -> string {
 
 fn main() {
     let s = secret()
-    if s.len == 0 {
+    if s.length == 0 {
         fmt.println("FAIL server call")
         sys.exit(1)
     }

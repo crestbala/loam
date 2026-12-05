@@ -20,7 +20,7 @@ fn test_ascii_boundaries() {
 fn test_tamil_clusters() {
     // தமிழ் = [த][மி][ழ்] — 3 clusters at bytes 0, 3, 9, 15.
     let s = "தமிழ்"
-    test.assert_eq_int(s.len, 15)
+    test.assert_eq_int(s.length, 15)
     test.assert_eq_int(unicode.grapheme_count(s), 3)
     test.assert_eq_int(unicode.next_grapheme(s, 0), 3)
     test.assert_eq_int(unicode.next_grapheme(s, 3), 9)
@@ -33,7 +33,7 @@ fn test_tamil_clusters() {
 fn test_combining_mark() {
     // "e" + U+0301 COMBINING ACUTE ACCENT is one cluster.
     let s = bytes([]int { 0x65, 0xCC, 0x81 })
-    test.assert_eq_int(s.len, 3)
+    test.assert_eq_int(s.length, 3)
     test.assert_eq_int(unicode.grapheme_count(s), 1)
     test.assert_eq_int(unicode.next_grapheme(s, 0), 3)
     test.assert_eq_int(unicode.codepoint(s, 1), 0x0301)
@@ -55,7 +55,7 @@ fn test_emoji_zwj_family_is_one_cluster() {
         0xF0, 0x9F, 0x91, 0xA9, 0xE2, 0x80, 0x8D,
         0xF0, 0x9F, 0x91, 0xA7,
     })
-    test.assert_eq_int(s.len, 18)
+    test.assert_eq_int(s.length, 18)
     test.assert_eq_int(unicode.grapheme_count(s), 1)
 }
 

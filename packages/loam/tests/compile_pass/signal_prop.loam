@@ -20,7 +20,7 @@ fn describe(label: Signal<string>) -> string {
     if label.get() == "" {
         return "empty"
     }
-    return "{{label.get()}} {{label.get().len}}"
+    return "{{label.get()}} {{label.get().length}}"
 }
 
 fn flag(on: Signal<bool>) -> string {
