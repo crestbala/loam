@@ -10,12 +10,13 @@
 // paints through `ops` (primitives) and `render` (box chrome); the core never calls
 // back into this file.
 
+import "zeuscore/scene.loam"
 import "zeuscore/ops.loam"
 import "zeuscore/render.loam"
+import "zeuscore/theme.loam"
 import "zeuscore/arena.loam"
 import "zeuscore/anim.loam"
 import "zeuscore/edit.loam"
-import "zeuscore/theme.loam"
 import "zeuscore/nodes.loam"
 import "zeuscore/geometry.loam"
 import "zeuscore/runtime.loam"
@@ -29,8 +30,13 @@ const KIND_INPUT: int = 10
 const KIND_SLIDER: int = 13
 const KIND_SVG: int = 12
 const KIND_IMAGE: int = 14
+const KIND_OVERLAY: int = 9
+const KIND_SCROLL: int = 11
+const KIND_LABEL: int = 3
 
-/** *The body of node `id` if it is a widget kind; 1 when painted, 0 otherwise. */
+/** *Paints node `id` if the element layer owns its body: 1 when it painted the */
+/** *body, 2 when it painted the node and its children (the core then stops), 0 for */
+/** *a plain box, which the core paints. */
 fn paint_widget(id: int) -> int {
     let k = int(nodes.tree[id].kind)
     if k == KIND_BUTTON {
@@ -49,6 +55,14 @@ fn paint_widget(id: int) -> int {
         paint_svg(id)
     } else if k == KIND_IMAGE {
         paint_image(id)
+    } else if k == KIND_LABEL {
+        paint_label_node(id)
+    } else if k == KIND_OVERLAY {
+        paint_overlay(id)
+        return 2
+    } else if k == KIND_SCROLL {
+        paint_scroller(id)
+        return 2
     } else {
         return 0
     }
@@ -335,5 +349,78 @@ fn paint_image(id: int) {
             arena.paint_alpha(id),
             i32(nodes.look[id].font),
         )
+    }
+}
+
+/** *A label: its box, then its text (`render.paint_label`). */
+fn paint_label_node(id: int) {
+    render.paint_fill_box(id, 1)
+    if int(nodes.anim[id].ind_kind) != 0 {
+        render.paint_indicator(id)
+    }
+    render.paint_label(id)
+}
+
+/** *An overlay: its fill, then its children, unclipped. It is a floater, so the */
+/** *walk never reaches its children through a parent. */
+fn paint_overlay(id: int) {
+    let x = arena.draw_x(id)
+    let y = arena.draw_y(id)
+    let w = nodes.box[id].w
+    let h = nodes.box[id].h
+    if nodes.look[id].bg >= 0 {
+        ops.fill_a(x, y, w, h, theme.paint_rgb(nodes.look[id].bg), 0, arena.paint_alpha(id))
+    }
+    let nk = nodes.tree[id].kids.len
+    for i in 0..nk {
+        scene.paint_node(nodes.tree[id].kids[i])
+    }
+}
+
+/** *A scroller: its fill, then its children clipped to the box and moved by the */
+/** *scroll offset, then its scroll bar, then the floaters it hosts. */
+fn paint_scroller(id: int) {
+    let x = arena.draw_x(id)
+    let y = arena.draw_y(id)
+    let w = nodes.box[id].w
+    let h = nodes.box[id].h
+    if nodes.look[id].bg >= 0 {
+        ops.fill(x, y, w, h, theme.paint_rgb(nodes.look[id].bg), i32(nodes.look[id].radius))
+    }
+    ops.save()
+    ops.clip(x, y, w, h, 0)
+    let c_on = scene.cull_on
+    let c_x0 = scene.cull_x0
+    let c_y0 = scene.cull_y0
+    let c_x1 = scene.cull_x1
+    let c_y1 = scene.cull_y1
+    scene.cull_enter(x, y, w, h)
+    let prev_y = arena.paint_sy
+    let prev_x = arena.paint_sx
+    arena.paint_sy = arena.paint_sy + nodes.scrl[id].scroll_y
+    arena.paint_sx = arena.paint_sx + nodes.scrl[id].scroll_x
+    let nk = nodes.tree[id].kids.len
+    for i in 0..nk {
+        scene.paint_node(nodes.tree[id].kids[i])
+    }
+    arena.paint_sy = prev_y
+    arena.paint_sx = prev_x
+    scene.cull_on = c_on
+    scene.cull_x0 = c_x0
+    scene.cull_y0 = c_y0
+    scene.cull_x1 = c_x1
+    scene.cull_y1 = c_y1
+    ops.restore()
+    render.paint_scrollbar(id)
+    let saved_skip = arena.paint_skip_z
+    arena.paint_sy = arena.paint_sy + nodes.scrl[id].scroll_y
+    arena.paint_sx = arena.paint_sx + nodes.scrl[id].scroll_x
+    arena.paint_skip_z = 0
+    scene.paint_floaters(id)
+    arena.paint_skip_z = saved_skip
+    arena.paint_sy = prev_y
+    arena.paint_sx = prev_x
+    if id == arena.root_id {
+        scene.root_floaters_inline = 1
     }
 }
