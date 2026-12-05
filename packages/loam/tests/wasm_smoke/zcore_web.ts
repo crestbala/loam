@@ -1,5 +1,7 @@
-// Runs a core-only wasm build in deno with the web host's imports, paints one
-// frame, and reads the frame buffer back: the ops, the strings, the card fill.
+// Runs a core-only wasm build (examples/zcore-hello) in deno with the web host's
+// imports. It paints a frame and reads the frame buffer back: the card fill and
+// both labels. It then presses the card, paints, releases, and paints again, and
+// checks the card's fill follows the press.
 const bytes = await Deno.readFile(Deno.args[0]);
 let memory: WebAssembly.Memory | null = null;
 const u8 = () => new Uint8Array(memory!.buffer);
@@ -18,37 +20,54 @@ const zeus: Record<string, (...a: number[]) => number | void> = {
     i32()[hp >> 2] = Math.round(px * 1.2);
   },
   frame: (head: number) => {
-    const h = i32().slice(head >> 2, (head >> 2) + 8);
-    frames.push(Array.from(h));
+    frames.push(Array.from(i32().slice(head >> 2, (head >> 2) + 8)));
   },
 };
 const { instance } = await WebAssembly.instantiate(bytes, { zeus } as unknown as WebAssembly.Imports);
 memory = instance.exports.memory as WebAssembly.Memory;
-const start = instance.exports.zeus_start as () => void;
-const paint = instance.exports.zeus_paint as () => number;
-start();
-paint();
-if (frames.length === 0) { console.log("FAIL no frame"); Deno.exit(1); }
-const [version, stride, n, opsPtr, ns, strsPtr, np, pathPtr] = frames[frames.length - 1];
-const ops = i32().slice(opsPtr >> 2, (opsPtr >> 2) + n * stride);
-const strs: string[] = [];
-for (let s = 0; s < ns; s++) {
-  const p = i32()[(strsPtr >> 2) + s * 2], len = i32()[(strsPtr >> 2) + s * 2 + 1];
-  strs.push(new TextDecoder().decode(u8().slice(p, p + len)));
+const ex = instance.exports as Record<string, (...a: number[]) => number | void>;
+
+type Row = { kind: number; x: number; y: number; w: number; h: number; rgb: number; text: number };
+function lastFrame(): { rows: Row[]; strs: string[] } {
+  const [, stride, n, opsPtr, ns, strsPtr] = frames[frames.length - 1];
+  const ops = i32().slice(opsPtr >> 2, (opsPtr >> 2) + n * stride);
+  const strs: string[] = [];
+  for (let s = 0; s < ns; s++) {
+    const p = i32()[(strsPtr >> 2) + s * 2], len = i32()[(strsPtr >> 2) + s * 2 + 1];
+    strs.push(new TextDecoder().decode(u8().slice(p, p + len)));
+  }
+  const rows: Row[] = [];
+  for (let k = 0; k < n; k++) {
+    const o = ops.slice(k * stride, k * stride + stride);
+    rows.push({ kind: o[0], x: o[1], y: o[2], w: o[3], h: o[4], rgb: o[5], text: o[10] });
+  }
+  return { rows, strs };
 }
-const rows: string[] = [];
-for (let k = 0; k < n; k++) {
-  const o = ops.slice(k * stride, k * stride + stride);
-  rows.push(`kind=${o[0]} x=${o[1]} y=${o[2]} w=${o[3]} h=${o[4]} rgb=${o[5].toString(16)} text=${o[10]}`);
+function paint(): { rows: Row[]; strs: string[] } {
+  ex.zeus_paint();
+  return lastFrame();
 }
-console.log("ops", n, "version", version, "stride", stride);
-console.log(rows.join("\n"));
-console.log("strings", JSON.stringify(strs));
-const card = rows.some((r) => r.startsWith("kind=0") && r.includes("rgb=f5f5f5"));
-const hello = strs.includes("Hello from zcore");
-if (version === 1 && stride === 11 && n >= 3 && card && hello) {
-  console.log("zcore web ok");
-} else {
-  console.log("FAIL", { version, stride, n, card, hello });
+const cardFill = (rows: Row[]) => rows.find((r) => r.kind === 0);
+
+ex.zeus_start();
+let f = paint();
+const card = cardFill(f.rows);
+const hello = f.strs.includes("Hello from zcore");
+if (!card || card.rgb !== 0xf5f5f5 || f.rows.filter((r) => r.kind === 2).length !== 2 || !hello) {
+  console.log("FAIL the first frame", { card, strs: f.strs });
   Deno.exit(1);
 }
+
+ex.zeus_pointer_down(card.x + 4, card.y + 4);
+f = paint();
+if (cardFill(f.rows)?.rgb !== 0xd6e9ff) {
+  console.log("FAIL the press does not show the press fill", cardFill(f.rows));
+  Deno.exit(1);
+}
+ex.zeus_pointer_up();
+f = paint();
+if (cardFill(f.rows)?.rgb !== 0xf5f5f5) {
+  console.log("FAIL the release does not restore the rest fill", cardFill(f.rows));
+  Deno.exit(1);
+}
+console.log("zcore web ok");
