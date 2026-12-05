@@ -68266,7 +68266,7 @@ bb85:;
     if (_l256) goto bb88; else goto bb89;
 bb86:;
 #line 5678
-    { static const loam_str _t = {(const char *)"_Thread_local ", 14}; _l249 = &_t; }
+    { static const loam_str _t = {(const char *)"\n#ifdef _WIN32\n__declspec(thread) \n#else\n_Thread_local \n#endif\n", 63}; _l249 = &_t; }
     loam_codegen_w(_l249);
     goto bb87;
 bb87:;
