@@ -74,3 +74,6 @@ packages/zeus/node_modules/
 
 # Ignore analytics DB files
 /analytics.db*
+
+# Local test data for Tonne (CSV, XLSX, log files, scratch output): never committed.
+/tmp/

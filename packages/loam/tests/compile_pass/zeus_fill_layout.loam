@@ -1,0 +1,95 @@
+// Fill layout: children of a fixed-size window keep the window's size however much
+// content a sibling holds. Two shrinkable siblings share the overflow in proportion
+// to their size, so a large sibling gives up the room and a small one keeps its
+// own. A scroll body in a fill column stays window-sized at any row count, so the
+// table cannot grow with its rows.
+import "std:fmt"
+import "std:sys"
+import "zeus"
+import "zui"
+
+fn must(ok: bool, what: string) {
+    if !ok {
+        fmt.println("FAIL", what)
+        sys.exit(1)
+    }
+}
+
+// A column of `rows` rows of 100 px: `rows * 100` px tall in all.
+fn Rows(rows: int) -> Node {
+    return zeus.Box(style = Style(direction = Direction.Column)) {
+        for i in 0..rows {
+            zeus.Box(style = Style(height = px(100)))
+        }
+    }
+}
+
+// Laid-out height of the scroll body under a title, in a 300 px window, with `rows` rows.
+fn body_height(rows: int) -> int {
+    zeus.window("fill-layout", 400, 300)
+    let mut body_id = 0
+    let column = zeus.Box(style = Style(direction = Direction.Column, grow = 1)) {
+        zeus.Box(style = Style(direction = Direction.Column)) {
+            zeus.Text("title")
+        }
+        let body = zui.Scroll(style = Style(grow = 1, shrink = 1)) {
+            Rows(rows)
+        }
+        body_id = body.id
+    }
+    zeus.root(column)
+    zeus.pump_frame()
+    must(zeus.node_height(column.id) == 300, "the column is the window's height")
+    return zeus.node_height(body_id)
+}
+
+// Two siblings that can both shrink: the large one takes the overflow, the title stays.
+fn share_overflow() {
+    zeus.window("fill-layout", 400, 300)
+    let mut title_id = 0
+    let mut big_id = 0
+    let column = zeus.Box(style = Style(direction = Direction.Column, grow = 1)) {
+        let title = zeus.Box(style = Style(direction = Direction.Column, shrink = 1)) {
+            zeus.Text("title")
+        }
+        title_id = title.id
+        let big = zeus.Box(style = Style(direction = Direction.Column, shrink = 1)) {
+            Rows(1000)
+        }
+        big_id = big.id
+    }
+    zeus.root(column)
+    zeus.pump_frame()
+    must(zeus.node_height(big_id) <= 300, "a large sibling fits the window")
+    must(zeus.node_height(title_id) + zeus.node_height(big_id) <= 301, "siblings fit the window")
+    must(zeus.node_height(big_id) >= 250, "the large sibling keeps the room the title leaves")
+}
+
+// A box sized by its own content (no shrink, no grow) is as tall as its content, so a
+// parent that holds it measures the real height. This keeps the growth rule honest.
+fn content_sized() {
+    zeus.window("fill-layout", 400, 300)
+    let mut box_id = 0
+    let column = zeus.Box(style = Style(direction = Direction.Column, grow = 1)) {
+        let auto = zeus.Box(style = Style(direction = Direction.Column)) {
+            for i in 0..50 {
+                zeus.Box(style = Style(height = px(100)))
+            }
+        }
+        box_id = auto.id
+    }
+    zeus.root(column)
+    zeus.pump_frame()
+    must(zeus.node_height(box_id) == 5000, "a content-sized box is as tall as its content")
+}
+
+fn main() {
+    content_sized()
+    share_overflow()
+    let few = body_height(10)
+    let many = body_height(20000)
+    must(few <= 300, "a scroll body fits the window with few rows")
+    must(many <= 300, "a scroll body fits the window with many rows")
+    must(few == many, "a scroll body's height does not depend on its row count")
+    fmt.println("zeus fill layout ok")
+}

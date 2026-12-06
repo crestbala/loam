@@ -5921,9 +5921,87 @@ fn emit_web_shell(appdir: &string, assets: &WebAssets, base: &string) {
 
 fn usage() {
     say(
-        "usage: zeli new <name> [dir] | zeli routes <appdir> | zeli build <appdir> [--targets a,b | --target a] [--base https://host] [--release] | zeli serve <appdir> [--target {{target_list()}}] [--port N] [--build-only] | zeli preview <appdir> [--target {{target_list()}}] [--port N] [--no-build] | zeli fmt [dir] | zeli pkg sync <appdir>",
+        "usage: zeli new <name> [dir] | zeli routes <appdir> | zeli build <appdir> [--targets a,b | --target a] [--base https://host] [--release] | zeli serve <appdir> [--target {{target_list()}}] [--port N] [--build-only] | zeli preview <appdir> [--target {{target_list()}}] [--port N] [--no-build] | zeli fmt [dir] | zeli pkg sync <appdir> | zeli test <appdir> | zeli fuzz <appdir> | zeli bench <appdir>",
     )
 }
+
+// The Loam files directly in `dir` (not below it), in listing order. Empty when
+// `dir` is not a directory.
+fn loam_files_in(dir: &string) -> []string {
+    let mut out = []string {}
+    if sys.is_dir(dir) != 1 {
+        return out
+    }
+    let names = sys.list_dir(dir)
+    for i in 0..names.length {
+        let p = join(dir, &names[i])
+        if sys.is_dir(&p) == 0 && ends_with(&names[i], ".loam") {
+            push(out, p)
+        }
+    }
+    return out
+}
+
+// `zeli test <appdir>`: every `tests/*.loam` of the app runs with `loamc test`,
+// headless. `--fuzz` runs `tests/fuzz/*.loam` instead (the fuzz suites, which take
+// longer; `TONNE_FUZZ_ROUNDS` and the like are read by the suites themselves). A file
+// that panics, fails to compile, or reports no `passed` line fails the command.
+fn test_app(appdir: &string, fuzz: bool) -> int {
+    let tests = join(appdir, "tests")
+    let mut files = loam_files_in(&tests)
+    if fuzz {
+        files = loam_files_in(&join(tests, "fuzz"))
+    }
+    if files.length == 0 {
+        say("zeli: no test files under {{appdir}}")
+        return 2
+    }
+    let mut failed = 0
+    for i in 0..files.length {
+        let cmd = loam_cmd("ZEUS_HEADLESS=1 MAYA_HEADLESS=1", "test {{shell_quote(&files[i])}}")
+        let out = run_here("{{cmd}}; echo zeli-exit $?")
+        let ok = contains_str(&out, "zeli-exit 0") && contains_str(&out, "passed") && !contains_str(&out, "panic")
+        if ok {
+            say("zeli: ok {{rel_to(appdir, &files[i])}}")
+        } else {
+            failed = failed + 1
+            say("zeli: FAIL {{rel_to(appdir, &files[i])}}")
+            say(out)
+        }
+    }
+    if failed > 0 {
+        say("zeli: {{failed}} of {{files.length}} test file(s) failed")
+        return 1
+    }
+    say("zeli: {{files.length}} test file(s) passed")
+    return 0
+}
+
+// `zeli bench <appdir>`: every `bench/*.loam` is compiled (a release build, so no
+// headless variables) into `build/bench/`, and run; its output is printed.
+fn bench_app(appdir: &string) -> int {
+    let files = loam_files_in(&join(appdir, "bench"))
+    if files.length == 0 {
+        say("zeli: no bench files under {{appdir}}/bench")
+        return 2
+    }
+    let out_dir = join(join(appdir, "build"), "bench")
+    sys.mkdir(join(appdir, "build"))
+    sys.mkdir(out_dir)
+    for i in 0..files.length {
+        let bin = join(out_dir, drop_suffix(base_name(&files[i]), ".loam"))
+        let built = run_here(loam_cmd("", "{{shell_quote(&files[i])}} -o {{shell_quote(&bin)}}"))
+        if !contains_str(&built, "->") {
+            say("zeli: bench build failed: {{rel_to(appdir, &files[i])}}")
+            say(built)
+            return 1
+        }
+        say("zeli: bench {{rel_to(appdir, &files[i])}}")
+        say(run_here(shell_quote(&bin)))
+    }
+    return 0
+}
+
 
 fn main() {
     let argv = sys.args()
@@ -6021,6 +6099,20 @@ fn main() {
             i += 1
         }
         sys.exit(preview(abs_path(if rest.length > 0 { "{{rest[0]}}" } else { "." }), target, port, reuse))
+    }
+    if cmd == "test" || cmd == "fuzz" {
+        if argv.length < 3 {
+            usage()
+            sys.exit(2)
+        }
+        sys.exit(test_app(&abs_path(argv[2]), cmd == "fuzz"))
+    }
+    if cmd == "bench" {
+        if argv.length < 3 {
+            usage()
+            sys.exit(2)
+        }
+        sys.exit(bench_app(&abs_path(argv[2])))
     }
     if cmd == "fmt" {
         let mut dir = "."
