@@ -36,10 +36,9 @@ fn main() {
     zeus.logger_mode("all")
     let title = "Tonne"
     zeus.window(&title, 1100, 900)
-    zeus.root(shell.Layout(fn() {
+    zeus.run(shell.Layout(fn() {
         zui.Scroll(style = Style(grow = 1, shrink = 1)) {
             screen.Screen()
         }
     }))
-    zeus.raw_run()
 }
