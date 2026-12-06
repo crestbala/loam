@@ -134,6 +134,9 @@ typedef struct {
        `out.done` or `out.fail`. NULL (or 0) means this host has neither. */
     int64_t (*voice)(int64_t what, const char *src, const char *out);
     int64_t (*fullscreen)(int64_t on);
+    /* Any file, chosen by the user in the host's own file dialog (no type filter). The
+       choice is published like a drop. NULL means this host has no such dialog. */
+    void (*pick_file)(void);
 } ZeusMedia;
 void zeus_set_media(ZeusMedia media);
 /* `zeuscore/mediastate.loam` and `imagesize.loam`: bodyless hooks. One bit of
@@ -147,6 +150,7 @@ int32_t loam_mediastate_native_get(int32_t slot, int32_t what);
 loam_str loam_mediastate_native_text(int32_t slot, int32_t what);
 void loam_mediastate_native_pick(void);
 void loam_mediastate_native_pick_audio(void);
+void loam_mediastate_native_pick_file(void);
 int32_t loam_mediastate_native_voice(int32_t what, const loam_str *src, const loam_str *out);
 int32_t loam_mediastate_native_fullscreen(int32_t on);
 void loam_mediastate_native_redraw(void);

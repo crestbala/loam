@@ -100,7 +100,7 @@ let SPECIAL_KEY_CODES: []int = []int {
 }
 
 // A parsed chord: `key` 0 means the text did not parse.
-struct Chord {
+struct KeyChord {
     key: int,
     mods: int,
 }
@@ -125,8 +125,8 @@ fn modifier_bit(word: &string) -> int {
 // One chord: modifier words joined by `-` or `+`, then a key name. Both
 // separators are accepted because "cmd+s" is what people write. A letter
 // is stored lowercased.
-fn parse_chord(text: &string) -> Chord {
-    let failed = Chord { key: 0, mods: 0 }
+fn parse_chord(text: &string) -> KeyChord {
+    let failed = KeyChord { key: 0, mods: 0 }
     let mut mods = 0
     let mut start = 0
     for i in 0..text.length + 1 {
@@ -150,11 +150,11 @@ fn parse_chord(text: &string) -> Chord {
         }
         for k in 0..SPECIAL_KEY_NAMES.length {
             if word == SPECIAL_KEY_NAMES[k] {
-                return Chord { key: SPECIAL_KEY_CODES[k], mods: mods }
+                return KeyChord { key: SPECIAL_KEY_CODES[k], mods: mods }
             }
         }
         if n == 1 && word[0] >= 32 && word[0] < 127 {
-            return Chord { key: word[0], mods: mods }
+            return KeyChord { key: word[0], mods: mods }
         }
         return failed
     }
@@ -164,12 +164,12 @@ fn parse_chord(text: &string) -> Chord {
 // A spec is one chord, or two separated by spaces (`"g g"`, `"cmd-k cmd-s"`).
 // `second.key` is 0 for a single chord; `first.key` is 0 if it did not parse.
 struct ChordSpec {
-    first: Chord,
-    second: Chord,
+    first: KeyChord,
+    second: KeyChord,
 }
 
 fn parse_spec(spec: &string) -> ChordSpec {
-    let none = Chord { key: 0, mods: 0 }
+    let none = KeyChord { key: 0, mods: 0 }
     let mut space = -1
     for i in 0..spec.length {
         if spec[i] == 32 {

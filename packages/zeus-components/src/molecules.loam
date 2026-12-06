@@ -1065,7 +1065,7 @@ fn Segmented(value: Signal<int>, labels: []string, p: SegmentedProps) -> Node {
 
 // One row of a `Select` menu: a check icon on the picked row, and the raised
 // fill while it is the keyboard's row.
-fn SelectRow(value: Signal<int>, active: Signal<int>, index: int, label: string) -> Node {
+fn SelectRow(value: Signal<int>, size: int, active: Signal<int>, index: int, label: string) -> Node {
     // controller
     fn pick() {
         value.set(index)
@@ -1090,7 +1090,7 @@ fn SelectRow(value: Signal<int>, active: Signal<int>, index: int, label: string)
         label = label,
         hoverOff = false,
     ) {
-        Text(label, style = Style(font = FONT_BODY, color = ink(), ellipsis = true))
+        Text(label, style = Style(font = control_font(size), color = ink(), ellipsis = true))
         Grow()
         Icon(IC_CHECK, 16, ink(), style = Style(display = shown(value.get() == index)))
     }
@@ -1282,7 +1282,7 @@ fn SelectOf(value: Signal<int>, items: Signal<[]string>, p: SelectProps) -> Node
             enter = ENTER_SURFACE,
         ) {
             Each(items, fn(i, lab) {
-                return SelectRow(value, active, i, lab)
+                return SelectRow(value, size, active, i, lab)
             })
         }
     }

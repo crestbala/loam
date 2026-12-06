@@ -29,6 +29,8 @@ const CAP_PICK_AUDIO: int = 32
 const CAP_VOICE: int = 64
 const CAP_FULLSCREEN: int = 128
 const CAP_WASM: int = 256
+// The host has a file dialog that takes any file (`ZeusMedia.pick_file`).
+const CAP_PICK_FILE: int = 512
 
 // The player behind a slot: on the web, the loader's `zeus` imports; on a
 // native host, the callbacks it registered (`zeus_set_media`, C hooks in
@@ -37,7 +39,7 @@ const CAP_WASM: int = 256
 // One bit per non-NULL host callback, plus `CAP_WASM` on wasm.
 #[os("wasm")]
 fn media_host_caps() -> int {
-    return CAP_WASM
+    return CAP_WASM | CAP_PICK_FILE
 }
 
 #[os("posix", "windows")]
@@ -164,6 +166,9 @@ fn native_get(slot: int, what: int) -> int {}
 fn native_text(slot: int, what: int) -> string {}
 fn native_pick() {}
 fn native_pick_audio() {}
+// Any file, from the host's own dialog (`loam_mediastate_native_pick_file`).
+#[os("posix", "windows")]
+fn native_pick_file() {}
 fn native_voice(what: int, src: &string, out: &string) -> int {}
 fn native_fullscreen(on: int) -> int {}
 
@@ -186,6 +191,11 @@ fn js_media_text(slot: int, what: int, out: &mut []u8, cap: int) -> int {}
 #[os("wasm")]
 #[c("media_pick")]
 fn js_media_pick() {}
+
+// Any file, from the page's file picker (`loader.js`, `host_file_pick`).
+#[os("wasm")]
+#[c("host_file_pick")]
+fn js_file_pick() {}
 
 #[os("wasm")]
 #[c("fullscreen")]
@@ -454,4 +464,24 @@ fn picked(name: &string, src: &string) {
         queued_picks[queued_count] = packed
         queued_count = queued_count + 1
     }
+}
+
+// Open the host's file dialog for any file. The file arrives like a drop: the pick
+// counter moves and the name and path are read from the pick (see `media_picks`).
+// Hosts without such a dialog do nothing; `caps()` says which.
+fn pick_file() {
+    let host = caps()
+    if (host & CAP_PICK_FILE) != 0 {
+        host_pick_file()
+    }
+}
+
+#[os("posix", "windows")]
+fn host_pick_file() {
+    native_pick_file()
+}
+
+#[os("wasm")]
+fn host_pick_file() {
+    js_file_pick()
 }

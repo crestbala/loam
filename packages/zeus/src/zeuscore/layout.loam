@@ -54,42 +54,54 @@ fn flex_grow_shrink(id: int, extra: int, row: int) -> int {
         }
         return extra
     }
-    let mut shrinksum = 0
-    for i in 0..nk {
-        let c = nodes.tree[id].kids[i]
-        if arena.skip_flow(c) == 0 {
-            if nodes.axis_frozen(c, row) == 0 {
-                if nodes.lay[c].shrink > 0 {
-                    if arena.size_buffer[i] > 0 {
-                        shrinksum = shrinksum + nodes.lay[c].shrink
-                    }
-                }
-            }
-        }
-    }
-    if shrinksum <= 0 {
-        return extra
-    }
+    // Shrink in proportion to shrink × size, the CSS rule: a large child gives up most
+    // of the overflow and a small one keeps its own, instead of an equal share each.
+    // A child that reaches 0 leaves the pass, and the next pass shares what it could
+    // not take among the rest. Each pass that makes progress takes at least 1 px, so
+    // the loop ends; what no child can take is returned as overflow.
     let need = -extra
     let mut left = need
-    for i in 0..nk {
-        let c = nodes.tree[id].kids[i]
-        if arena.skip_flow(c) == 0 {
-            if nodes.axis_frozen(c, row) == 0 {
-                if nodes.lay[c].shrink > 0 {
-                    if arena.size_buffer[i] > 0 {
-                        let cut = need * nodes.lay[c].shrink / shrinksum
-                        if cut > arena.size_buffer[i] {
-                            left = left - arena.size_buffer[i]
-                            arena.size_buffer[i] = 0
-                        } else {
-                            arena.size_buffer[i] = arena.size_buffer[i] - cut
-                            left = left - cut
+    let mut progress = true
+    while progress && left > 0 {
+        let mut weight: i64 = 0
+        for i in 0..nk {
+            let c = nodes.tree[id].kids[i]
+            if arena.skip_flow(c) == 0 {
+                if nodes.axis_frozen(c, row) == 0 {
+                    if nodes.lay[c].shrink > 0 {
+                        if arena.size_buffer[i] > 0 {
+                            weight = weight + i64(nodes.lay[c].shrink) * i64(arena.size_buffer[i])
                         }
                     }
                 }
             }
         }
+        if weight <= 0 {
+            break
+        }
+        let pass_left = left
+        for i in 0..nk {
+            let c = nodes.tree[id].kids[i]
+            if arena.skip_flow(c) == 0 {
+                if nodes.axis_frozen(c, row) == 0 {
+                    if nodes.lay[c].shrink > 0 {
+                        if arena.size_buffer[i] > 0 {
+                            let mine = i64(nodes.lay[c].shrink) * i64(arena.size_buffer[i])
+                            // 64-bit: a tall child times a long overflow passes int.
+                            let cut = int(i64(pass_left) * mine / weight)
+                            if cut >= arena.size_buffer[i] {
+                                left = left - arena.size_buffer[i]
+                                arena.size_buffer[i] = 0
+                            } else {
+                                arena.size_buffer[i] = arena.size_buffer[i] - cut
+                                left = left - cut
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        progress = left < pass_left
     }
     return -left
 }
@@ -155,6 +167,19 @@ fn apply_label_wrap(id: int) {
     }
 }
 
+// 1 when the parent sized this box below its own content: the box keeps that height and
+// its content overflows it, as in CSS. Only a box sized by its own content grows to hold
+// what it lays out. An explicit height keeps the rule it always had.
+fn kept_by_parent(id: int) -> int {
+    if nodes.lay[id].explicit_height >= 0 {
+        return 0
+    }
+    if nodes.box[id].h < nodes.box[id].inner_height {
+        return 1
+    }
+    return 0
+}
+
 fn grow_to_children(id: int) {
     let nk = nodes.tree[id].kids.length
     let mut max_b = 0
@@ -173,7 +198,7 @@ fn grow_to_children(id: int) {
             need = nodes.lay[id].explicit_height
         }
     }
-    if need > nodes.box[id].h {
+    if need > nodes.box[id].h && kept_by_parent(id) == 0 {
         nodes.box[id].h = need
     }
 }
@@ -1014,7 +1039,7 @@ fn layout_flex_col(id: int) {
                 nodes.scrl[id].scroll_x = 0
             }
             arena.clamp_scroll(id)
-        } else if content > nodes.box[id].h {
+        } else if content > nodes.box[id].h && kept_by_parent(id) == 0 {
             nodes.box[id].h = content
         }
     }
@@ -1133,7 +1158,7 @@ fn layout_grid(id: int) {
     if placed != 0 {
         let content = y + rh - nodes.box[id].y + i32(nodes.lay[id].pad_b) +
             i32(nodes.lay[id].border_w)
-        if content > nodes.box[id].h {
+        if content > nodes.box[id].h && kept_by_parent(id) == 0 {
             nodes.box[id].h = content
         }
     }

@@ -56,6 +56,19 @@ static void mac_media_pick(void) {
     loam_zeus_engine_media_picked(za_str([[path lastPathComponent] UTF8String]), za_str([path UTF8String]));
 }
 
+/* Any file: the same panel as `mac_media_pick`, without the media-type filter. */
+static void mac_file_pick(void) {
+    NSOpenPanel *p = [NSOpenPanel openPanel];
+    NSString *path;
+    [p setCanChooseFiles:YES];
+    [p setCanChooseDirectories:NO];
+    [p setAllowsMultipleSelection:NO];
+    if ([p runModal] != NSModalResponseOK) return;
+    path = [[p URL] path];
+    if (!path) return;
+    loam_zeus_engine_media_picked(za_str([[path lastPathComponent] UTF8String]), za_str([path UTF8String]));
+}
+
 /* Mune's recordings panel. Separate from `mac_media_pick`, which stays a
    single video-or-audio file for Vidy. Several audio files publish through
    the same queue a drop uses. */
@@ -1444,6 +1457,7 @@ static void zeus_mac_register(void) {
         za_media_table(&media);
         media.pick = mac_media_pick;
         media.pick_audio = mac_audio_pick;
+        media.pick_file = mac_file_pick;
         media.voice = mac_media_voice;
         media.fullscreen = mac_fullscreen;
         zeus_set_media(media);
