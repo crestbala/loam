@@ -1,4 +1,4 @@
-T fill 0 0 1100 8441 16185337 0
+T fill 0 0 1100 2400 16185337 0
 T text 32 32 5528165 10 Forms
 T text 32 50 1382429 22 Date picker
 T text 32 80 3685702 14 Input-like trigger with a calendar icon; the sheet floats above the page, so the scroller cannot clip it.
@@ -931,7 +931,7 @@ T restore
 T restore
 T path stroke 5528165 255 85 5 ops=3 first=14891,89664 sum=101216000
 DRAW 824
-fill 0 0 1100 8441 16185337 0
+fill 0 0 1100 2400 16185337 0
 text 32 32 5528165 10 Forms
 text 32 50 1382429 22 Date picker
 text 32 80 3685702 14 Input-like trigger with a calendar icon; the sheet floats above the page, so the scroller cannot clip it.
