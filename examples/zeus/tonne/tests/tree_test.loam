@@ -1,0 +1,72 @@
+// The JSON tree on a small document: the rows, the expand and collapse, the total,
+// and the array-to-table conversion.
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/tree_test.loam
+
+import "std:test"
+import "std:sys"
+import "std:str"
+import "../view/table.loam" as table
+import "../view/tree.loam" as tree
+import "../view/tree_types.loam" as tree_types
+
+fn scratch(name: &string, body: &string) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-tree-{{name}}"
+    sys.remove_path(path)
+    sys.write_file(path, body)
+    return path
+}
+
+#[test]
+fn collapsed_root_shows_one_row() {
+    let path = scratch("a.json", "{\"name\":\"Ada\",\"tags\":[1,2,3],\"meta\":{\"k\":true}}")
+    let mut t = table.open(&path)
+    assert(t.error.length == 0)
+    assert(table.is_tree(&t))
+    assert_eq_int(tree.total(&mut t), 1)
+    let rows = tree.rows(&mut t, 0, 10)
+    assert_eq_int(rows.length, 1)
+    assert_eq_int(rows[0].count, 3)
+    table.close(&mut t)
+}
+
+#[test]
+fn expanding_shows_children_and_nested_rows() {
+    let path = scratch("b.json", "{\"name\":\"Ada\",\"tags\":[1,2,3],\"meta\":{\"k\":true}}")
+    let mut t = table.open(&path)
+    tree.toggle(&mut t, 0)
+    assert_eq_int(tree.total(&mut t), 4)
+    let rows = tree.rows(&mut t, 0, 10)
+    assert(rows[1].key == "name")
+    assert(rows[1].value == "Ada")
+    assert(rows[2].key == "tags")
+    assert_eq_int(rows[2].count, 3)
+    tree.toggle(&mut t, rows[2].at)
+    assert_eq_int(tree.total(&mut t), 7)
+    let window = tree.rows(&mut t, 3, 2)
+    assert_eq_int(window.length, 2)
+    assert(window[0].value == "1")
+    assert(window[1].value == "2")
+    table.close(&mut t)
+}
+
+#[test]
+fn array_of_objects_becomes_a_table() {
+    let path = scratch("people.json", "[{\"name\":\"Ada\",\"age\":36},{\"name\":\"Linus\",\"age\":54}]")
+    let mut t = table.open(&path)
+    assert(table.is_object_array(&t))
+    let cached = table.json_array_as_table(&mut t)
+    assert(cached.length > 0)
+    let back = table.open_with(&cached, -1, -1)
+    assert_eq_int(back.kind, 4)
+    assert(back.names[0] == "name")
+    table.close(&mut t)
+}
+
+#[test]
+fn damaged_document_says_so() {
+    let path = scratch("bad.json", "{\"a\": [1, 2")
+    let t = table.open(&path)
+    assert(str.contains(t.error, "damaged"))
+}

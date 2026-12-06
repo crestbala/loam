@@ -1,0 +1,49 @@
+// Headless search and export benchmark: the record path the search and the export share.
+//   ./bin/loamc examples/zeus/tonne/bench/search_time.loam -o tmp/tonne-search-bench
+//   tmp/tonne-search-bench FILE NEEDLE ROUNDS
+
+import "std:fmt"
+import "std:sys"
+import "std:async"
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+
+fn main() {
+    let args = sys.args()
+    if args.length < 4 {
+        fmt.println("usage: search_time FILE NEEDLE ROUNDS")
+        return
+    }
+    let path = "{{args[1]}}"
+    let needle = "{{args[2]}}"
+    let rounds = int(csv_number("{{args[3]}}"))
+    let mut t = table.open(&path)
+    let t0 = async.now_ms()
+    while !t.idx.done {
+        jobs.pump(&mut t, 1000)
+    }
+    let t1 = async.now_ms()
+    fmt.println("index ms", t1 - t0, "rows", table.data_rows(&t))
+    let mut best: i64 = 0
+    for r in 0..rounds {
+        jobs.set_needle(&mut t, needle)
+        let s = async.now_ms()
+        while jobs.pump(&mut t, 1000000) {
+        }
+        let e = async.now_ms() - s
+        if r == 0 || e < best {
+            best = e
+        }
+        fmt.println("search ms", e, "matches", jobs.match_total(&t))
+    }
+    fmt.println("best search ms", best)
+    table.close(&mut t)
+}
+
+fn csv_number(s: &string) -> i64 {
+    let mut v: i64 = 0
+    for i in 0..s.length {
+        v = v * 10 + i64(s[i]) - 48
+    }
+    return v
+}

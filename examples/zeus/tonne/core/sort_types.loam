@@ -1,0 +1,69 @@
+// The sort's state: the job, one row to sort, and a run being merged. Kept apart
+// from the sort functions, so the table can hold a job without importing them.
+
+import "../host/file.loam" as file
+
+// One row to sort: its key text and its record number.
+struct SortItem {
+    key: string,
+    row: i64,
+}
+
+// A run being merged: a buffered reader over one run file, and the record it
+// currently holds.
+struct SortRun {
+    handle: FileHandle,
+    at: u64,
+    size: u64,
+    buf: []u8,
+    pos: int,
+    len: int,
+    has: bool,
+    key: string,
+    row: i64,
+}
+
+struct SortJob {
+    active: bool,
+    failed: bool,
+    message: string,
+    col: int,
+    numeric: bool,
+    desc: bool,
+    // 0: reading rows into runs. 1: merging runs into the permutation.
+    phase: int,
+    cursor: i64,
+    total: i64,
+    items: []SortItem,
+    run_paths: []string,
+    runs: []SortRun,
+    dir: string,
+    out: FileWriter,
+    out_path: string,
+    written: i64,
+    // Rows held per run (SORT_RUN_ROWS, or fewer in a test).
+    run_rows: int,
+}
+
+// No sort in progress.
+fn idle() -> SortJob {
+    return SortJob {
+        active: false,
+        failed: false,
+        message: "",
+        col: 0,
+        numeric: false,
+        desc: false,
+        phase: 0,
+        cursor: 0,
+        total: 0,
+        items: []SortItem {},
+        run_paths: []string {},
+        runs: []SortRun {},
+        dir: "",
+        out: FileWriter { handle: 0 },
+        out_path: "",
+        written: 0,
+        run_rows: 262144,
+    }
+}

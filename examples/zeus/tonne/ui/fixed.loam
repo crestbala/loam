@@ -1,0 +1,11 @@
+// A child of fixed height in a column. The flex shrink is shared by every child that
+// can shrink, so a fixed row must not shrink: the scroll body beside it takes the rest.
+// `child` is built already; the box only keeps its size.
+
+import "zeus"
+
+fn fixed(child: Node) -> Node {
+    return zeus.Box(style = Style(direction = Direction.Column, shrink = 0)) {
+        child
+    }
+}

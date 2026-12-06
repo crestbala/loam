@@ -1,0 +1,76 @@
+// RowSet: an increasing list of row numbers, stored as runs. A run is a first
+// row and a count, so a filter that keeps long stretches of rows costs bytes
+// per stretch, not per row. Rows are added in increasing order.
+
+// `count` consecutive rows from `first`, and how many rows came before this run.
+struct RowRun {
+    first: i64,
+    count: i64,
+    before: i64,
+}
+
+struct RowSet {
+    runs: []RowRun,
+    total: i64,
+}
+
+// An empty set.
+fn new() -> RowSet {
+    return RowSet { runs: []RowRun {}, total: 0 }
+}
+
+// Add `row`, which must be above every row already in the set. A row right
+// after the last run extends that run.
+fn add(set: &mut RowSet, row: i64) {
+    let n = set.runs.length
+    if n > 0 {
+        let last = set.runs[n - 1]
+        if last.first + last.count == row {
+            set.runs[n - 1].count = last.count + 1
+            set.total = set.total + 1
+            return
+        }
+    }
+    push(set.runs, RowRun { first: row, count: 1, before: set.total })
+    set.total = set.total + 1
+}
+
+// The row at position `k` (0-based) of the set, which must be below `total`.
+fn at(set: &RowSet, k: i64) -> i64 {
+    // Binary search for the last run whose `before` is at most `k`.
+    let mut lo = 0
+    let mut hi = set.runs.length - 1
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2
+        if set.runs[mid].before <= k {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
+    }
+    let run = set.runs[lo]
+    return run.first + (k - run.before)
+}
+
+// The position of the first row at or after `row`, or `total` when none is.
+fn position_at_or_after(set: &RowSet, row: i64) -> i64 {
+    let mut lo = 0
+    let mut hi = set.runs.length
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let run = set.runs[mid]
+        if run.first + run.count <= row {
+            lo = mid + 1
+        } else {
+            hi = mid
+        }
+    }
+    if lo == set.runs.length {
+        return set.total
+    }
+    let run = set.runs[lo]
+    if row < run.first {
+        return run.before
+    }
+    return run.before + (row - run.first)
+}

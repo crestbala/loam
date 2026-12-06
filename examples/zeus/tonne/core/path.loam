@@ -1,0 +1,54 @@
+// Paths as text: the folder and the file name of a path. `/` and `\` both separate
+// folders, so a Windows path reads the same as a POSIX one.
+
+// Whether byte `c` separates folders: `/`, or `\` (Windows).
+fn is_separator(c: int) -> bool {
+    return c == 47 || c == 92
+}
+
+// The index of the last separator in `path`, or -1 when it has none.
+fn last_separator(path: &string) -> int {
+    let mut at = -1
+    for i in 0..path.length {
+        if is_separator(int(path[i])) {
+            at = i
+        }
+    }
+    return at
+}
+
+// The bytes `from..to` of `s`, as a string.
+fn slice_of(s: &string, from: int, to: int) -> string {
+    let mut out = []u8 {}
+    for i in from..to {
+        push(out, u8(s[i]))
+    }
+    return string_from_bytes(out)
+}
+
+// The file name of `path`: the part after its last separator.
+fn file_name_of(path: &string) -> string {
+    let at = last_separator(path)
+    return slice_of(path, at + 1, path.length)
+}
+
+// The directory part of `path`, with its trailing separator ("" when it has none).
+fn dir_of(path: &string) -> string {
+    let at = last_separator(path)
+    if at < 0 {
+        return ""
+    }
+    return slice_of(path, 0, at + 1)
+}
+
+// The name of the folder that holds the file of `path`, or "" when the file is at the
+// top (no folder in its path).
+fn parent_name_of(path: &string) -> string {
+    let at = last_separator(path)
+    if at <= 0 {
+        return ""
+    }
+    let head = slice_of(path, 0, at)
+    let above = last_separator(&head)
+    return slice_of(&head, above + 1, head.length)
+}

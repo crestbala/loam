@@ -1,0 +1,68 @@
+// The tab list's rules, with no UI and no signals: the titles of the open files, the
+// tab a close leaves active, and the tab that holds a path. The screen (`ui/store.loam`)
+// keeps the tabs; these decide the names and the positions.
+
+import "../core/path.loam" as paths
+
+// The tab titles for open files at `origins` (their paths), in tab order: the file name, with
+// its folder when another open file has the same name (`data/sales.csv`).
+fn titles(origins: &[]string) -> []string {
+    let mut names = []string {}
+    let mut folders = []string {}
+    for i in 0..origins.length {
+        push(names, paths.file_name_of(&origins[i]))
+        push(folders, paths.parent_name_of(&origins[i]))
+    }
+    return titled(&names, &folders)
+}
+
+// The tab titles from each tab's file name and folder ("" when it has none). A name two tabs
+// share gets its folder in front, so two tabs never read alike.
+fn titled(names: &[]string, folders: &[]string) -> []string {
+    let mut out = []string {}
+    for i in 0..names.length {
+        let mut clash = false
+        for k in 0..names.length {
+            if k != i && names[k] == names[i] {
+                clash = true
+            }
+        }
+        if clash && folders[i].length > 0 {
+            push(out, "{{folders[i]}}/{{names[i]}}")
+        } else {
+            push(out, "{{names[i]}}")
+        }
+    }
+    return out
+}
+
+// The tab that becomes active when tab `closed` goes, of `count` tabs with tab `active`
+// active. The tab that slides into its place (the one to its right) takes over, else the
+// one to its left. When the active tab is not the one closed, it stays active. The result
+// is an index into the list after the close: -1 when no tab is left.
+fn active_after_close(count: int, active: int, closed: int) -> int {
+    let left = count - 1
+    if left <= 0 {
+        return -1
+    }
+    if closed < active {
+        return active - 1
+    }
+    if closed > active {
+        return active
+    }
+    if closed < left {
+        return closed
+    }
+    return left - 1
+}
+
+// The index of the tab whose origin path is `path`, or -1.
+fn index_of(origins: &[]string, path: &string) -> int {
+    for i in 0..origins.length {
+        if origins[i] == "{{path}}" {
+            return i
+        }
+    }
+    return -1
+}

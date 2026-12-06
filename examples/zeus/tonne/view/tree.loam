@@ -1,0 +1,122 @@
+// The JSON tree: a document (an object or an array) shown as rows. Each container can
+// be expanded or collapsed. Only expanded containers have their children read, and a
+// container's children are cached while the cache holds them, so the rows on screen
+// cost about a screen's parsing, not the whole document.
+//
+// The document is held in memory (the table reads it once, up to a cap; see
+// `table.open_json_doc`). Rows are numbered in the order they appear.
+
+import "../view/table.loam" as table
+import "tree_types.loam" as types
+import "formats:json" as json
+
+// The children of the container at `at`, from the cache when it is there.
+fn kids_of(t: &mut Table, at: int) -> []JsonNode {
+    for i in 0..t.tree_kids.length {
+        if t.tree_kids[i].at == at {
+            return copy_nodes(&t.tree_kids[i].kids)
+        }
+    }
+    let kids = json.children_of(&t.docbytes, at)
+    if t.tree_kids.length >= 256 {
+        t.tree_kids = []TreeKids {}
+    }
+    push(t.tree_kids, TreeKids { at: at, kids: copy_nodes(&kids) })
+    return kids
+}
+
+// A copy of a list of nodes.
+fn copy_nodes(src: &[]JsonNode) -> []JsonNode {
+    let mut out = []JsonNode {}
+    for i in 0..src.length {
+        push(out, JsonNode { kind: src[i].kind, key: "{{src[i].key}}", at: src[i].at, stop: src[i].stop })
+    }
+    return out
+}
+
+// Whether the container at `at` is expanded.
+fn is_open(t: &Table, at: int) -> bool {
+    for i in 0..t.tree_open.length {
+        if t.tree_open[i] == at {
+            return true
+        }
+    }
+    return false
+}
+
+// Expand or collapse the container at `at`.
+fn toggle(t: &mut Table, at: int) {
+    let mut keep = []int {}
+    let mut was = false
+    for i in 0..t.tree_open.length {
+        if t.tree_open[i] == at {
+            was = true
+        } else {
+            push(keep, t.tree_open[i])
+        }
+    }
+    if !was {
+        push(keep, at)
+    }
+    t.tree_open = keep
+}
+
+// The top-level value of the document.
+fn root_node(t: &Table) -> JsonNode {
+    let at = json.skip_ws(&t.docbytes, 0)
+    let stop = json.value_end(&t.docbytes, at)
+    return JsonNode { kind: json.kind_at(&t.docbytes, at), key: "", at: at, stop: stop }
+}
+
+// The rows `first .. first + count` of the visible tree, in order.
+fn rows(t: &mut Table, first: int, count: int) -> []TreeRow {
+    let mut walk = TreeWalk { first: first, count: count, pos: 0, full: false, out: []TreeRow {} }
+    let root = root_node(t)
+    walk_node(t, &mut walk, &root, 0)
+    return walk.out
+}
+
+// How many rows the tree shows in all (the scroll bar's length).
+fn total(t: &mut Table) -> int {
+    let mut walk = TreeWalk { first: 0, count: 0, pos: 0, full: true, out: []TreeRow {} }
+    let root = root_node(t)
+    walk_node(t, &mut walk, &root, 0)
+    return walk.pos
+}
+
+// Visit `node` at `depth`, record it if it is in the window, and visit its children
+// when it is open. A windowed walk stops once the window is passed.
+fn walk_node(t: &mut Table, walk: &mut TreeWalk, node: &JsonNode, depth: int) {
+    let here = walk.pos
+    walk.pos = walk.pos + 1
+    let is_container = node.kind == json.JSON_OBJECT || node.kind == json.JSON_ARRAY
+    let open = is_container && is_open(t, node.at)
+    if here >= walk.first && here < walk.first + walk.count {
+        let mut count = 0
+        let mut value = ""
+        if is_container {
+            count = kids_of(t, node.at).length
+        } else {
+            value = json.cell_text(&t.docbytes, node.at, node.stop)
+        }
+        push(walk.out, TreeRow {
+            depth: depth,
+            key: "{{node.key}}",
+            kind: node.kind,
+            at: node.at,
+            stop: node.stop,
+            count: count,
+            expanded: open,
+            value: value,
+        })
+    }
+    if open {
+        let kids = kids_of(t, node.at)
+        for i in 0..kids.length {
+            if !walk.full && walk.pos >= walk.first + walk.count {
+                return
+            }
+            walk_node(t, walk, &kids[i], depth + 1)
+        }
+    }
+}

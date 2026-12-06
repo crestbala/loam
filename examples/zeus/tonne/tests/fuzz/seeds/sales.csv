@@ -1,0 +1,41 @@
+id,name,city,country,amount,date,note,state
+1,Ada Lovelace,London,UK,147.50,2026-12-02,line 1,closed
+2,Linus Torvalds,Helsinki,Finland,284.50,2026-12-03,line 2,closed
+3,Grace Hopper,Lagos,Nigeria,421.50,2026-12-04,line 3,open
+4,Alan Turing,Osaka,Japan,558.50,2026-12-05,line 4,closed
+5,Edsger Dijkstra,Lima,Peru,695.50,2026-12-06,line 5,closed
+6,Barbara Liskov,Oslo,Norway,832.50,2026-12-07,line 6,open
+7,Ada Lovelace,London,UK,969.50,2026-12-08,"has, a comma and ""quotes""",closed
+8,Linus Torvalds,Helsinki,Finland,1106.50,2026-12-09,line 8,closed
+9,Grace Hopper,Lagos,Nigeria,1243.50,2026-12-10,line 9,open
+10,Alan Turing,Osaka,Japan,1380.50,2026-12-11,line 10,closed
+11,Edsger Dijkstra,Lima,Peru,1517.50,2026-12-12,line 11,closed
+12,Barbara Liskov,Oslo,Norway,1654.50,2026-12-13,line 12,open
+13,Ada Lovelace,London,UK,1791.50,2026-12-14,line 13,closed
+14,Linus Torvalds,Helsinki,Finland,1928.50,2026-12-15,"has, a comma and ""quotes""",closed
+15,Grace Hopper,Lagos,Nigeria,2065.50,2026-12-16,line 15,open
+16,Alan Turing,Osaka,Japan,2202.50,2026-12-17,line 16,closed
+17,Edsger Dijkstra,Lima,Peru,2339.50,2026-12-18,line 17,closed
+18,Barbara Liskov,Oslo,Norway,2476.50,2026-12-19,line 18,open
+19,Ada Lovelace,London,UK,2613.50,2026-12-20,line 19,closed
+20,Linus Torvalds,Helsinki,Finland,2750.50,2026-12-21,line 20,closed
+21,Grace Hopper,Lagos,Nigeria,2887.50,2026-12-22,"has, a comma and ""quotes""",open
+22,Alan Turing,Osaka,Japan,3024.50,2026-12-23,line 22,closed
+23,Edsger Dijkstra,Lima,Peru,3161.50,2026-12-24,line 23,closed
+24,Barbara Liskov,Oslo,Norway,3298.50,2026-12-25,line 24,open
+25,Ada Lovelace,London,UK,3435.50,2026-12-26,line 25,closed
+26,Linus Torvalds,Helsinki,Finland,3572.50,2026-12-27,line 26,closed
+27,Grace Hopper,Lagos,Nigeria,3709.50,2026-12-28,line 27,open
+28,Alan Turing,Osaka,Japan,3846.50,2026-12-01,"has, a comma and ""quotes""",closed
+29,Edsger Dijkstra,Lima,Peru,3983.50,2026-12-02,line 29,closed
+30,Barbara Liskov,Oslo,Norway,4120.50,2026-12-03,line 30,open
+31,Ada Lovelace,London,UK,4257.50,2026-12-04,line 31,closed
+32,Linus Torvalds,Helsinki,Finland,4394.50,2026-12-05,line 32,closed
+33,Grace Hopper,Lagos,Nigeria,4531.50,2026-12-06,line 33,open
+34,Alan Turing,Osaka,Japan,4668.50,2026-12-07,line 34,closed
+35,Edsger Dijkstra,Lima,Peru,4805.50,2026-12-08,"has, a comma and ""quotes""",closed
+36,Barbara Liskov,Oslo,Norway,4942.50,2026-12-09,line 36,open
+37,Ada Lovelace,London,UK,5079.50,2026-12-10,line 37,closed
+38,Linus Torvalds,Helsinki,Finland,5216.50,2026-12-11,line 38,closed
+39,Grace Hopper,Lagos,Nigeria,5353.50,2026-12-12,line 39,open
+40,Alan Turing,Osaka,Japan,5490.50,2026-12-13,line 40,closed
