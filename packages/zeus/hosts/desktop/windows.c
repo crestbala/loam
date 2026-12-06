@@ -5,6 +5,8 @@
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <commdlg.h>
+#include <shellapi.h>
 #include <stdio.h>
 #include <string.h>
 #include "zeus_host.h"
@@ -83,6 +85,72 @@ static int32_t windows_keysym(unsigned int ch) {
     return 0;
 }
 
+/* The shell's open dialog and drag and drop, loaded by name when first used, so the
+   host links no libraries it did not link before (comdlg32 and shell32). */
+static FARPROC windows_shell_fn(const char *dll, const char *name) {
+    HMODULE m = LoadLibraryA(dll);
+    return m ? GetProcAddress(m, name) : NULL;
+}
+
+/* Publish a path the user chose or dropped: its file name, and the full path, as UTF-8.
+   The engine copies what it keeps, so the buffers need only live for the call. */
+static void windows_publish(const wchar_t *wpath) {
+    static char path8[32768 * 3];
+    static char name8[32768 * 3];
+    const wchar_t *name = wpath;
+    const wchar_t *p;
+    loam_str n;
+    loam_str src;
+    for (p = wpath; *p; p++) {
+        if (*p == L'\\' || *p == L'/') name = p + 1;
+    }
+    if (!WideCharToMultiByte(CP_UTF8, 0, wpath, -1, path8, (int)sizeof path8, NULL, NULL)) return;
+    if (!WideCharToMultiByte(CP_UTF8, 0, name, -1, name8, (int)sizeof name8, NULL, NULL)) return;
+    n = loam_abi_view(name8);
+    src = loam_abi_view(path8);
+    loam_zeus_engine_media_picked(&n, &src);
+}
+
+typedef BOOL (WINAPI *windows_open_fn)(OPENFILENAMEW *);
+
+/* Any file, from the shell's open dialog (`ZeusMedia.pick_file`). The choice is published
+   like a drop. */
+static void windows_file_pick(void) {
+    static wchar_t file[32768];
+    windows_open_fn open_dialog = (windows_open_fn)windows_shell_fn("comdlg32.dll", "GetOpenFileNameW");
+    OPENFILENAMEW of;
+    if (!open_dialog) return;
+    memset(&of, 0, sizeof of);
+    file[0] = 0;
+    of.lStructSize = sizeof of;
+    of.hwndOwner = g_wnd;
+    of.lpstrFilter = L"All files\0*.*\0";
+    of.nFilterIndex = 1;
+    of.lpstrFile = file;
+    of.nMaxFile = (DWORD)(sizeof file / sizeof file[0]);
+    of.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+    if (open_dialog(&of)) windows_publish(file);
+}
+
+typedef UINT (WINAPI *windows_drag_query_fn)(HDROP, UINT, LPWSTR, UINT);
+typedef void (WINAPI *windows_drag_done_fn)(HDROP);
+typedef void (WINAPI *windows_drag_accept_fn)(HWND, BOOL);
+
+/* A file dropped on the window: the first of them is published. */
+static void windows_drop(HDROP drop) {
+    static wchar_t path[32768];
+    windows_drag_query_fn query = (windows_drag_query_fn)windows_shell_fn("shell32.dll", "DragQueryFileW");
+    windows_drag_done_fn done = (windows_drag_done_fn)windows_shell_fn("shell32.dll", "DragFinish");
+    if (query && query(drop, 0, path, (UINT)(sizeof path / sizeof path[0])) > 0) windows_publish(path);
+    if (done) done(drop);
+}
+
+/* The window takes files dropped on it. */
+static void windows_accept_drops(HWND wnd) {
+    windows_drag_accept_fn accept = (windows_drag_accept_fn)windows_shell_fn("shell32.dll", "DragAcceptFiles");
+    if (accept) accept(wnd, TRUE);
+}
+
 static LRESULT CALLBACK windows_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
     case WM_PAINT: {
@@ -124,6 +192,9 @@ static LRESULT CALLBACK windows_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         if (ks) loam_zeus_engine_x11_key(ks);
         return 0;
     }
+    case WM_DROPFILES:
+        windows_drop((HDROP)wp);
+        return 0;
     case WM_CLOSE:
         DestroyWindow(hwnd);
         return 0;
@@ -164,6 +235,7 @@ static void windows_run(void) {
         fprintf(stderr, "loam: cannot create the Zeus window\n");
         return;
     }
+    windows_accept_drops(g_wnd);
     zeus_set_title_hook(windows_apply_title);
     ShowWindow(g_wnd, SW_SHOW);
     zeus_window_opened();
@@ -198,6 +270,12 @@ static void zeus_windows_register(void) {
     d.text = windows_text;
     zeus_bind_draw(d);
     zeus_set_platform(windows_run, NULL, windows_redraw);
+    {
+        ZeusMedia media;
+        memset(&media, 0, sizeof media);
+        media.pick_file = windows_file_pick;
+        zeus_set_media(media);
+    }
 }
 
 #endif /* _WIN32 */

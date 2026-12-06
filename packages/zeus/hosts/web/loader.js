@@ -376,6 +376,49 @@
     const media = new Array(8).fill(null);
     const mediaPicked = { seq: 0, name: "", src: "" };
     let mediaInput = null;
+    /* Files for wasm (`host_file_*`): a picked or dropped file, read a block at a time.
+       `hostFileByUrl` maps the object URL the page published to its entry; `hostFileTable`
+       holds the entries wasm opened, by id - 1. */
+    const HOST_BLOCK = 262144;
+    const HOST_HEAD_BLOCKS = 4;
+    const HOST_CACHE_BLOCKS = 64;
+    const hostFileByUrl = new Map();
+    const hostFileTable = [];
+    let hostFilePickInput = null;
+    let hostFileDrops = false;
+    const hostWrites = [];
+    const hostFileOf = (id) => hostFileTable[Number(id) - 1] || null;
+    /* Fetch block `b` of an entry, once: the block is kept until the cache is full, and
+       the frame loop wakes when it lands, so wasm asks again without a timer. */
+    function hostFileFetch(e, b) {
+      if (e.blocks.has(b)) return Promise.resolve(e.blocks.get(b));
+      if (e.inflight.has(b)) return e.inflight.get(b);
+      const from = b * HOST_BLOCK;
+      const to = Math.min(from + HOST_BLOCK, e.size);
+      const p = e.file.slice(from, to).arrayBuffer().then((buf) => {
+        e.inflight.delete(b);
+        e.blocks.set(b, new Uint8Array(buf));
+        while (e.blocks.size > HOST_CACHE_BLOCKS) e.blocks.delete(e.blocks.keys().next().value);
+        schedule(0);
+        return e.blocks.get(b);
+      });
+      e.inflight.set(b, p);
+      return p;
+    }
+    /* Publish a picked or dropped file to wasm. Its first blocks are here first: wasm reads
+       the header when it opens the file, and a read cannot wait for a fetch. */
+    async function hostFilePublish(f) {
+      const url = URL.createObjectURL(f);
+      const e = { file: f, size: f.size, blocks: new Map(), inflight: new Map() };
+      hostFileByUrl.set(url, e);
+      const heads = [];
+      for (let b = 0; b < HOST_HEAD_BLOCKS && b * HOST_BLOCK < f.size; b++) heads.push(hostFileFetch(e, b));
+      await Promise.all(heads);
+      mediaPicked.seq++;
+      mediaPicked.name = f.name || "file";
+      mediaPicked.src = url;
+      schedule(0);
+    }
     const MEDIA_ACCEPT =
       "video/*,audio/*,.mp4,.m4v,.mov,.webm,.mkv,.ogv,.ogg,.mp3,.m4a,.aac,.wav,.flac,.opus,.m3u8,.ts,.3gp";
     function mediaEl(slot) {
@@ -454,6 +497,11 @@
       }
     });
     canvas.addEventListener("drop", (e) => {
+      if (hostFileDrops && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
+        e.preventDefault();
+        hostFilePublish(e.dataTransfer.files[0]);
+        return;
+      }
       const f = mediaFile(e.dataTransfer);
       if (!f) return;
       e.preventDefault();
@@ -1493,6 +1541,96 @@
           });
         }
         mediaInput.click();
+      },
+      /* Open the file the page published under `url`. Its id is its place in the table. */
+      host_file_open: (url) => {
+        const e = hostFileByUrl.get(cstr(url));
+        if (!e) return 0n;
+        hostFileTable.push(e);
+        return BigInt(hostFileTable.length);
+      },
+      host_file_size: (id) => {
+        const e = hostFileOf(id);
+        return e ? BigInt(e.size) : -1n;
+      },
+      /* Copy `n` bytes at `off` into wasm memory at `dst`, if every block they need is here.
+         Otherwise fetch the missing blocks and return -1: wasm asks again on a later frame. */
+      host_file_read: (id, off, dst, n) => {
+        const e = hostFileOf(id);
+        if (!e) return -1n;
+        const at = Number(off);
+        const end = Math.min(at + Number(n), e.size);
+        if (end <= at) return 0n;
+        let missing = false;
+        for (let b = Math.floor(at / HOST_BLOCK); b * HOST_BLOCK < end; b++) {
+          if (!e.blocks.has(b)) {
+            hostFileFetch(e, b);
+            missing = true;
+          }
+        }
+        if (missing) return -1n;
+        let done = 0;
+        while (at + done < end) {
+          const pos = at + done;
+          const b = Math.floor(pos / HOST_BLOCK);
+          const blk = e.blocks.get(b);
+          const k = pos - b * HOST_BLOCK;
+          const take = Math.min(blk.length - k, end - pos);
+          u8().set(blk.subarray(k, k + take), Number(dst) + done);
+          done += take;
+        }
+        return BigInt(done);
+      },
+      /* The page keeps the blocks while the file is open; a reload asks for it again by URL. */
+      host_file_close: (id) => {},
+      /* Ask the user for any file: the same channel as a media pick, without the media filter. */
+      host_file_pick: () => {
+        if (!hostFilePickInput) {
+          hostFilePickInput = document.createElement("input");
+          hostFilePickInput.type = "file";
+          hostFilePickInput.style.display = "none";
+          document.body.appendChild(hostFilePickInput);
+          hostFilePickInput.addEventListener("change", () => {
+            const f = hostFilePickInput.files && hostFilePickInput.files[0];
+            hostFilePickInput.value = "";
+            if (f) hostFilePublish(f);
+          });
+        }
+        hostFilePickInput.click();
+      },
+      /* A file wasm writes (an export): its bytes are kept here, and it becomes a download when it
+         is finished. An aborted one is dropped. The download needs no more than the page's own
+         click, so it is made from the frame that finishes the file. */
+      host_file_create: (name) => {
+        hostWrites.push({ name: cstr(name), parts: [] });
+        return BigInt(hostWrites.length);
+      },
+      host_file_write: (id, ptr, n) => {
+        const w = hostWrites[Number(id) - 1];
+        if (!w) return 0n;
+        w.parts.push(new Uint8Array(mem.buffer, ptr, Number(n)).slice());
+        return 1n;
+      },
+      host_file_finish: (id) => {
+        const w = hostWrites[Number(id) - 1];
+        if (!w) return 0n;
+        hostWrites[Number(id) - 1] = null;
+        const url = URL.createObjectURL(new Blob(w.parts, { type: "application/octet-stream" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = w.name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+        return 1n;
+      },
+      host_file_abort: (id) => {
+        hostWrites[Number(id) - 1] = null;
+      },
+      /* Let a drop of any file reach wasm (not only media). */
+      host_file_drops: (on) => {
+        hostFileDrops = on !== 0;
       },
       fullscreen: (on) => {
         const d = document;
