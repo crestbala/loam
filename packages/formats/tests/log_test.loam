@@ -1,0 +1,36 @@
+// Log lines: level words and ISO timestamps.
+//
+//   ./bin/loamc test packages/formats/tests/log_test.loam
+
+import "std:test"
+import "std:buf"
+import "formats:log"
+
+fn bytes_of(s: &string) -> []u8 {
+    let mut out = []u8 {}
+    buf.push_str(&mut out, s)
+    return out
+}
+
+#[test]
+fn level_words_in_any_position() {
+    assert_eq_int(log.level_of(&bytes_of(&"[ERROR] disk full")), log.LEVEL_ERROR)
+    assert_eq_int(log.level_of(&bytes_of(&"2026-12-05 10:00 WARN: slow")), log.LEVEL_WARN)
+    assert_eq_int(log.level_of(&bytes_of(&"level=INFO ok")), log.LEVEL_INFO)
+    assert_eq_int(log.level_of(&bytes_of(&"x CRITICAL y")), log.LEVEL_FATAL)
+}
+
+#[test]
+fn whole_words_only() {
+    assert_eq_int(log.level_of(&bytes_of(&"ERRORS are counted")), log.LEVEL_NONE)
+    assert_eq_int(log.level_of(&bytes_of(&"myINFO is not a level")), log.LEVEL_NONE)
+    assert_eq_int(log.level_of(&bytes_of(&"plain line")), log.LEVEL_NONE)
+}
+
+#[test]
+fn timestamps_at_the_start() {
+    assert(log.starts_with_timestamp(&bytes_of(&"2026-12-05 10:00:01 up")))
+    assert(log.starts_with_timestamp(&bytes_of(&"2026-12-05T10:00:01Z up")))
+    assert(!log.starts_with_timestamp(&bytes_of(&"up 2026-12-05 10:00")))
+    assert(!log.starts_with_timestamp(&bytes_of(&"2026/12/05 10:00")))
+}

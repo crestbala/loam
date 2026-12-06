@@ -1,0 +1,322 @@
+// CSV / TSV records (package `formats`): where a record ends, and what its fields are.
+//
+// One state machine (`scan_byte`) decides record boundaries, and the row index
+// and every row lookup both run it, so they can never disagree. It follows RFC
+// 4180 with two practical rules that real files need:
+//   - a quote opens a quoted field only at the start of a field, so a bare `"`
+//     in the middle of `5" screen` is ordinary text and does not swallow the
+//     rest of the file;
+//   - a doubled `""` inside quotes is one literal quote, and a newline inside
+//     quotes is data, not a record end.
+
+import "std:buf"
+
+// The longest cell the grid shows. A longer field is cut here and marked.
+const CELL_CAP: int = 4096
+
+// Quote state of the record being scanned. A fresh record starts with
+// `field_start` set and everything else clear.
+struct CsvScan {
+    delim: int,
+    // false: quotes are ordinary bytes (plain lines, JSON Lines, logs).
+    quoted: bool,
+    in_quote: bool,
+    // The last byte read inside quotes was `"`: the next byte decides whether
+    // it was an escaped quote (`""`) or the closing quote.
+    pending_quote: bool,
+    field_start: bool,
+}
+
+// A fresh scan for a file whose fields are split by byte `delim`.
+fn start(delim: int, quoted: bool) -> CsvScan {
+    return CsvScan { delim: delim, quoted: quoted, in_quote: false, pending_quote: false, field_start: true }
+}
+
+// What a byte means to the scanner: part of a field, the end of a field (the
+// delimiter outside quotes), or the end of a record (CR or LF outside quotes).
+const BYTE_INSIDE: int = 0
+const BYTE_FIELD_END: int = 2
+const BYTE_RECORD_END: int = 1
+
+// Feed one byte and say what it is (`BYTE_*`).
+fn scan_byte(s: &mut CsvScan, c: int) -> int {
+    if s.pending_quote {
+        s.pending_quote = false
+        if c == 34 {
+            // `""` inside a quoted field: one literal quote, still quoted.
+            return BYTE_INSIDE
+        }
+        s.in_quote = false
+    }
+    if s.in_quote {
+        if c == 34 {
+            s.pending_quote = true
+        }
+        return BYTE_INSIDE
+    }
+    if c == 34 && s.field_start && s.quoted {
+        s.in_quote = true
+        s.field_start = false
+        return BYTE_INSIDE
+    }
+    if c == s.delim {
+        s.field_start = true
+        return BYTE_FIELD_END
+    }
+    if c == 13 || c == 10 {
+        s.field_start = true
+        return BYTE_RECORD_END
+    }
+    s.field_start = false
+    return BYTE_INSIDE
+}
+
+// Whether `b` is one of the delimiters a file may use. Sniffing picks one of
+// these; a tab, comma, semicolon or pipe.
+fn is_delimiter(b: int) -> bool {
+    return b == 44 || b == 59 || b == 9 || b == 124
+}
+
+// The cell made of bytes `from..to` of `rec` (one field, quotes included when
+// it is quoted), as text: quotes removed, `""` read as `"`, and at most `cap`
+// bytes kept. A cut cell ends in "…". The text is valid UTF-8 (`clean_utf8`).
+fn unquote_range(rec: &[]u8, from: int, to: int, cap: int, is_quoted: bool) -> string {
+    let mut i = from
+    let mut quoted = false
+    if is_quoted && i < to && rec[i] == 34 {
+        quoted = true
+        i = i + 1
+    }
+    let mut kept = []u8 {}
+    let mut truncated = false
+    while i < to {
+        let c = rec[i]
+        if quoted && c == 34 {
+            if i + 1 < to && rec[i + 1] == 34 {
+                if kept.length < cap {
+                    push(kept, c)
+                } else {
+                    truncated = true
+                }
+                i = i + 2
+                continue
+            }
+            // The closing quote ends the field; anything after it is ignored.
+            break
+        }
+        if kept.length < cap {
+            push(kept, c)
+        } else {
+            truncated = true
+        }
+        i = i + 1
+    }
+    let mut out = clean_utf8(&kept)
+    if truncated {
+        buf.push_str(&mut out, "…")
+    }
+    return buf.to_string(&out)
+}
+
+// The cells of one record `rec` (its bytes, without the terminator), each cut
+// to `cap` bytes. A record always has at least one cell: an empty record is one
+// empty cell.
+fn fields(rec: &[]u8, delim: int, cap: int) -> []string {
+    return fields_of(rec, delim, true, cap)
+}
+
+// `fields`, with quotes read only when `quoted` is set. Plain lines (`quoted` false)
+// have one cell: the whole line.
+fn fields_of(rec: &[]u8, delim: int, quoted: bool, cap: int) -> []string {
+    let mut out = []string {}
+    let mut s = start(delim, quoted)
+    let mut from = 0
+    for i in 0..rec.length {
+        if scan_byte(&mut s, int(rec[i])) == BYTE_FIELD_END {
+            push(out, unquote_range(rec, from, i, cap, quoted))
+            from = i + 1
+        }
+    }
+    push(out, unquote_range(rec, from, rec.length, cap, quoted))
+    return out
+}
+
+// `b` with every byte sequence that is not valid UTF-8 replaced by U+FFFD. Valid
+// text is copied unchanged. An invalid byte costs one replacement and the scan
+// moves on, so a damaged file still shows everything around the damage.
+fn clean_utf8(b: &[]u8) -> []u8 {
+    let mut out = []u8 {}
+    let mut i = 0
+    while i < b.length {
+        let n = utf8_len(b, i)
+        if n == 0 {
+            push(out, u8(239))
+            push(out, u8(191))
+            push(out, u8(189))
+            i = i + 1
+        } else {
+            for k in 0..n {
+                push(out, b[i + k])
+            }
+            i = i + n
+        }
+    }
+    return out
+}
+
+// The length of the valid UTF-8 sequence that starts at `i`, or 0 when the byte
+// there does not start one. Overlong forms, surrogates and code points past
+// U+10FFFF are rejected, as the Unicode standard requires.
+fn utf8_len(b: &[]u8, i: int) -> int {
+    let c = int(b[i])
+    if c < 128 {
+        return 1
+    }
+    if c >= 194 && c <= 223 {
+        return cont_run(b, i, 1, 128, 191)
+    }
+    if c == 224 {
+        return cont_run(b, i, 2, 160, 191)
+    }
+    if c >= 225 && c <= 236 {
+        return cont_run(b, i, 2, 128, 191)
+    }
+    if c == 237 {
+        return cont_run(b, i, 2, 128, 159)
+    }
+    if c >= 238 && c <= 239 {
+        return cont_run(b, i, 2, 128, 191)
+    }
+    if c == 240 {
+        return cont_run(b, i, 3, 144, 191)
+    }
+    if c >= 241 && c <= 243 {
+        return cont_run(b, i, 3, 128, 191)
+    }
+    if c == 244 {
+        return cont_run(b, i, 3, 128, 143)
+    }
+    return 0
+}
+
+// Check a multi-byte sequence: `more` continuation bytes after `i`, where the
+// first must lie in `lo..hi` and the rest in 128..191. Returns the full length
+// (`more + 1`), or 0 when the sequence is cut short or wrong.
+fn cont_run(b: &[]u8, i: int, more: int, lo: int, hi: int) -> int {
+    if i + more >= b.length {
+        return 0
+    }
+    let last = more + 1
+    for k in 1..last {
+        let c = int(b[i + k])
+        let mut low = 128
+        let mut high = 191
+        if k == 1 {
+            low = lo
+            high = hi
+        }
+        if c < low || c > high {
+            return 0
+        }
+    }
+    return more + 1
+}
+
+// Whether `s` reads as a plain decimal number: an optional sign, digits, and at
+// most one decimal point, with at least one digit. Grouping marks and exponents
+// are not numbers here, so `1,000` and `1e5` stay text.
+fn is_number(s: &string) -> bool {
+    let mut digits = 0
+    let mut dots = 0
+    for i in 0..s.length {
+        let c = int(s[i])
+        if c >= 48 && c <= 57 {
+            digits = digits + 1
+        } else if c == 46 {
+            dots = dots + 1
+        } else if !(c == 45 || c == 43) || i != 0 {
+            return false
+        }
+    }
+    return digits > 0 && dots <= 1
+}
+
+// The value of a string `is_number` accepted (0 otherwise).
+fn number_value(s: &string) -> f64 {
+    if !is_number(s) {
+        return 0.0
+    }
+    let mut value: f64 = 0.0
+    let mut scale: f64 = 0.0
+    let mut negative = false
+    for i in 0..s.length {
+        let c = int(s[i])
+        if c == 45 {
+            negative = true
+        } else if c == 46 {
+            scale = 1.0
+        } else if c >= 48 && c <= 57 {
+            let d = f64(c - 48)
+            if scale == 0.0 {
+                value = value * 10.0 + d
+            } else {
+                scale = scale * 10.0
+                value = value + d / scale
+            }
+        }
+    }
+    if negative {
+        return 0.0 - value
+    }
+    return value
+}
+
+// The number of fields in each of the first `max` records of `sample` (the
+// first bytes of a file), split by `delim`. A record that runs past the sample
+// is counted as far as it goes.
+fn field_counts(sample: &[]u8, delim: int, max: int) -> []int {
+    let mut counts = []int {}
+    let mut s = start(delim, true)
+    let mut fields_here = 1
+    let mut i = 0
+    while i < sample.length && counts.length < max {
+        let c = int(sample[i])
+        let r = scan_byte(&mut s, c)
+        if r == BYTE_FIELD_END {
+            fields_here = fields_here + 1
+        } else if r == BYTE_RECORD_END {
+            push(counts, fields_here)
+            fields_here = 1
+            // A CR LF pair is one terminator: the LF is not a second record.
+            if c == 13 && i + 1 < sample.length && sample[i + 1] == 10 {
+                i = i + 1
+            }
+        }
+        i = i + 1
+    }
+    return counts
+}
+
+// Append `cell` to `out` as one CSV field for a file with delimiter `delim`: quoted
+// when it holds the delimiter, a quote or a line break, with quotes doubled.
+fn append_field(out: &mut []u8, cell: &string, delim: int) {
+    let mut needs_quote = false
+    for i in 0..cell.length {
+        let c = int(cell[i])
+        if c == delim || c == 34 || c == 10 || c == 13 {
+            needs_quote = true
+        }
+    }
+    if !needs_quote {
+        buf.push_str(out, cell)
+        return
+    }
+    push(out, u8(34))
+    for i in 0..cell.length {
+        if cell[i] == 34 {
+            push(out, u8(34))
+        }
+        push(out, u8(cell[i]))
+    }
+    push(out, u8(34))
+}

@@ -1,0 +1,773 @@
+// The formats package on its own: CSV records and cells, numbers, UTF-8 cleanup,
+// and delimiter sniffing, on byte slices (no files).
+//
+//   ./bin/loamc test packages/formats/tests/formats_test.loam
+
+import "std:test"
+import "std:buf"
+import "formats:csv"
+import "formats:sniff"
+import "formats:json"
+import "formats:inflate"
+import "formats:xml"
+import "formats:zip"
+
+// `s` as the bytes of a new buffer.
+fn bytes_of(s: &string) -> []u8 {
+    let mut out = []u8 {}
+    buf.push_str(&mut out, s)
+    return out
+}
+
+// Field `col` of the one record in `s`.
+fn cell(s: &string, delim: int, col: int) -> string {
+    let b = bytes_of(s)
+    let mut cells = csv.fields(&b, delim, csv.CELL_CAP)
+    return take(cells[col])
+}
+
+#[test]
+fn quoted_delimiter_is_one_cell() {
+    assert(cell(&"a,\"x,y\",z", 44, 1) == "x,y")
+}
+
+#[test]
+fn doubled_quote_is_one_quote() {
+    assert(cell(&"\"say \"\"hi\"\"\"", 44, 0) == "say \"hi\"")
+}
+
+#[test]
+fn bare_quote_mid_field_is_text() {
+    assert(cell(&"5\" screen", 44, 0) == "5\" screen")
+}
+
+#[test]
+fn cell_is_cut_and_marked() {
+    let long = "xxxxxxxxxxxxxxxxxxxx"
+    let b = bytes_of(&long)
+    let mut cells = csv.fields(&b, 44, 8)
+    assert(take(cells[0]) == "xxxxxxxx…")
+}
+
+#[test]
+fn numbers_read_plainly() {
+    assert(csv.is_number(&"-12.5"))
+    assert(csv.is_number(&"7"))
+    assert(!csv.is_number(&"1,000"))
+    assert(!csv.is_number(&"1e5"))
+    assert(!csv.is_number(&"."))
+    assert(csv.number_value(&"-2.5") == f64(0.0) - f64(2.5))
+}
+
+#[test]
+fn invalid_utf8_becomes_replacement() {
+    let mut b = []u8 {}
+    push(b, u8(97))
+    push(b, u8(255))
+    push(b, u8(98))
+    let clean = csv.clean_utf8(&b)
+    assert_eq_int(int(clean.length), 5)
+    assert_eq_int(int(clean[1]), 239)
+}
+
+#[test]
+fn sniff_finds_semicolons_and_tabs() {
+    let semi = bytes_of(&"a;b;c\n1;2;3\n4;5;6\n")
+    let s = sniff.sniff_sample(&semi, false)
+    assert_eq_int(s.kind, sniff.KIND_TABLE)
+    assert_eq_int(s.delim, 59)
+    let tabs = bytes_of(&"a\tb\n1\t2\n")
+    assert_eq_int(sniff.sniff_sample(&tabs, true).delim, 9)
+}
+
+#[test]
+fn sniff_marks_binary_and_empty() {
+    let mut bin = []u8 {}
+    push(bin, u8(65))
+    push(bin, u8(0))
+    assert_eq_int(sniff.sniff_sample(&bin, false).kind, sniff.KIND_BINARY)
+    let none = []u8 {}
+    assert_eq_int(sniff.sniff_sample(&none, false).kind, sniff.KIND_EMPTY)
+}
+
+#[test]
+fn sniff_plain_text_has_no_delimiter() {
+    let words = bytes_of(&"just words\nmore words\n")
+    let s = sniff.sniff_sample(&words, false)
+    assert_eq_int(s.kind, sniff.KIND_TEXT)
+    assert_eq_int(s.delim, 0)
+}
+
+// Bytes of a JSON text, for the json tests below.
+fn json_bytes(s: &string) -> []u8 {
+    return bytes_of(s)
+}
+
+#[test]
+fn value_end_skips_nested_values() {
+    let b = json_bytes(&"{\"a\":[1,{\"b\":\"x}\"}],\"c\":null} tail")
+    assert_eq_int(json.value_end(&b, 0), 29)
+}
+
+#[test]
+fn value_end_refuses_bad_input() {
+    assert_eq_int(json.value_end(&json_bytes(&"{\"a\" 1}"), 0), -1)
+    assert_eq_int(json.value_end(&json_bytes(&"[1,2"), 0), -1)
+    assert_eq_int(json.value_end(&json_bytes(&"\"open"), 0), -1)
+}
+
+#[test]
+fn depth_is_bounded() {
+    let mut deep = []u8 {}
+    for i in 0..100 {
+        push(deep, u8(91))
+    }
+    assert_eq_int(json.value_end(&deep, 0), -1)
+}
+
+#[test]
+fn string_escapes_decode() {
+    let b = json_bytes(&"\"a\\n\\u00e9\\ud83d\\ude00\\\"\"")
+    assert(json.string_value(&b, 0) == "a\né😀\"")
+}
+
+#[test]
+fn object_fields_list_keys_and_values() {
+    let b = json_bytes(&"{\"name\":\"Ada\",\"n\":42,\"tags\":[1,2]}")
+    let fields = json.object_fields(&b, 0)
+    assert_eq_int(fields.length, 3)
+    assert(fields[0].key == "name")
+    assert(json.cell_text(&b, fields[0].value_at, fields[0].value_end) == "Ada")
+    assert(json.cell_text(&b, fields[1].value_at, fields[1].value_end) == "42")
+    assert(json.cell_text(&b, fields[2].value_at, fields[2].value_end) == "[1,2]")
+}
+
+// A DEFLATE stream made by `gzip -n -9` (header and trailer stripped) of the text
+// built by `reference_text`. Generated once; kept as bytes so the test needs no file.
+fn reference_stream() -> []u8 {
+    let mut b = []u8 {}
+    push(b, u8(0x7d))
+    push(b, u8(0xd3))
+    push(b, u8(0x49))
+    push(b, u8(0x0e))
+    push(b, u8(0xc2))
+    push(b, u8(0x30))
+    push(b, u8(0x10))
+    push(b, u8(0x44))
+    push(b, u8(0xd1))
+    push(b, u8(0xab))
+    push(b, u8(0xf4))
+    push(b, u8(0x09))
+    push(b, u8(0x10))
+    push(b, u8(0x5d))
+    push(b, u8(0x1d))
+    push(b, u8(0x26))
+    push(b, u8(0x71))
+    push(b, u8(0x1a))
+    push(b, u8(0x02))
+    push(b, u8(0x0e))
+    push(b, u8(0x98))
+    push(b, u8(0xc1))
+    push(b, u8(0x86))
+    push(b, u8(0x38))
+    push(b, u8(0x11))
+    push(b, u8(0x1c))
+    push(b, u8(0x9f))
+    push(b, u8(0x1d))
+    push(b, u8(0x2b))
+    push(b, u8(0xf4))
+    push(b, u8(0xd7))
+    push(b, u8(0x7f))
+    push(b, u8(0xf7))
+    push(b, u8(0x54))
+    push(b, u8(0x35))
+    push(b, u8(0xd5))
+    push(b, u8(0x52))
+    push(b, u8(0x92))
+    push(b, u8(0x8d))
+    push(b, u8(0xe9))
+    push(b, u8(0x70))
+    push(b, u8(0x6a))
+    push(b, u8(0xd6))
+    push(b, u8(0xe7))
+    push(b, u8(0xb3))
+    push(b, u8(0x0d))
+    push(b, u8(0xf9))
+    push(b, u8(0x9e))
+    push(b, u8(0xda))
+    push(b, u8(0xc2))
+    push(b, u8(0xa6))
+    push(b, u8(0x4b))
+    push(b, u8(0xb2))
+    push(b, u8(0xd7))
+    push(b, u8(0x9c))
+    push(b, u8(0x8f))
+    push(b, u8(0x37))
+    push(b, u8(0xeb))
+    push(b, u8(0xc7))
+    push(b, u8(0xfa))
+    push(b, u8(0x2e))
+    push(b, u8(0x36))
+    push(b, u8(0xd4))
+    push(b, u8(0x8f))
+    push(b, u8(0xb9))
+    push(b, u8(0x5d))
+    push(b, u8(0xe7))
+    push(b, u8(0xc7))
+    push(b, u8(0xb3))
+    push(b, u8(0xed))
+    push(b, u8(0xff))
+    push(b, u8(0x46))
+    push(b, u8(0x51))
+    push(b, u8(0x0c))
+    push(b, u8(0x8a))
+    push(b, u8(0x1d))
+    push(b, u8(0xc5))
+    push(b, u8(0x15))
+    push(b, u8(0xc5))
+    push(b, u8(0x35))
+    push(b, u8(0xc5))
+    push(b, u8(0x0d))
+    push(b, u8(0xc5))
+    push(b, u8(0x2d))
+    push(b, u8(0xc5))
+    push(b, u8(0x1d))
+    push(b, u8(0x45))
+    push(b, u8(0x5f))
+    push(b, u8(0x62))
+    push(b, u8(0x45))
+    push(b, u8(0x23))
+    push(b, u8(0x47))
+    push(b, u8(0x24))
+    push(b, u8(0x47))
+    push(b, u8(0x25))
+    push(b, u8(0x47))
+    push(b, u8(0x26))
+    push(b, u8(0x47))
+    push(b, u8(0x27))
+    push(b, u8(0x47))
+    push(b, u8(0x28))
+    push(b, u8(0x47))
+    push(b, u8(0x29))
+    push(b, u8(0x47))
+    push(b, u8(0x2a))
+    push(b, u8(0x47))
+    push(b, u8(0x2b))
+    push(b, u8(0xa1))
+    push(b, u8(0x95))
+    push(b, u8(0x78))
+    push(b, u8(0x4f))
+    push(b, u8(0x68))
+    push(b, u8(0x25))
+    push(b, u8(0xb4))
+    push(b, u8(0x12))
+    push(b, u8(0x5a))
+    push(b, u8(0x09))
+    push(b, u8(0xad))
+    push(b, u8(0x84))
+    push(b, u8(0x56))
+    push(b, u8(0x42))
+    push(b, u8(0x2b))
+    push(b, u8(0xa1))
+    push(b, u8(0x95))
+    push(b, u8(0xd0))
+    push(b, u8(0x2a))
+    push(b, u8(0xd0))
+    push(b, u8(0x2a))
+    push(b, u8(0xd0))
+    push(b, u8(0x2a))
+    push(b, u8(0xf8))
+    push(b, u8(0x7c))
+    push(b, u8(0x68))
+    push(b, u8(0x15))
+    push(b, u8(0x68))
+    push(b, u8(0x15))
+    push(b, u8(0x68))
+    push(b, u8(0x15))
+    push(b, u8(0x68))
+    push(b, u8(0x15))
+    push(b, u8(0x68))
+    push(b, u8(0x15))
+    push(b, u8(0x68))
+    push(b, u8(0x15))
+    push(b, u8(0x68))
+    push(b, u8(0xd5))
+    push(b, u8(0xfd))
+    push(b, u8(0xac))
+    push(b, u8(0xbe))
+    return b
+}
+
+// The text the reference stream encodes.
+fn reference_text() -> string {
+    let mut out = "tonne reads big files. "
+    for i in 1..41 {
+        out = "{{out}}the quick brown fox {{i}} jumps; "
+    }
+    return out
+}
+
+#[test]
+fn inflate_reference_stream() {
+    let r = inflate.inflate(&reference_stream(), 1 << 20)
+    assert(r.ok)
+    assert_eq_int(r.out.length, 1214)
+    assert(buf.to_string(&r.out) == reference_text())
+}
+
+#[test]
+fn inflate_stored_block() {
+    // BFINAL=1, BTYPE=00, then LEN=5, NLEN=~5, then the bytes "hello".
+    let mut b = []u8 {}
+    push(b, u8(1))
+    push(b, u8(5))
+    push(b, u8(0))
+    push(b, u8(250))
+    push(b, u8(255))
+    buf.push_str(&mut b, "hello")
+    let r = inflate.inflate(&b, 100)
+    assert(r.ok)
+    assert(buf.to_string(&r.out) == "hello")
+}
+
+#[test]
+fn inflate_refuses_output_over_the_limit() {
+    let r = inflate.inflate(&reference_stream(), 100)
+    assert(!r.ok)
+}
+
+#[test]
+fn inflate_refuses_truncated_input() {
+    let mut s = reference_stream()
+    let mut cut = []u8 {}
+    for i in 0..s.length / 2 {
+        push(cut, s[i])
+    }
+    assert(!inflate.inflate(&cut, 1 << 20).ok)
+}
+
+// A one-entry ZIP (method 8, DEFLATE) holding `reference_text()`, built by
+// `zip -9 -X` and embedded as bytes.
+fn zip_sample() -> []u8 {
+    let mut z = []u8 {}
+    push(z, u8(0x50))
+    push(z, u8(0x4b))
+    push(z, u8(0x03))
+    push(z, u8(0x04))
+    push(z, u8(0x14))
+    push(z, u8(0x00))
+    push(z, u8(0x02))
+    push(z, u8(0x00))
+    push(z, u8(0x08))
+    push(z, u8(0x00))
+    push(z, u8(0x66))
+    push(z, u8(0xbb))
+    push(z, u8(0x85))
+    push(z, u8(0x5d))
+    push(z, u8(0x41))
+    push(z, u8(0xc7))
+    push(z, u8(0x51))
+    push(z, u8(0x5d))
+    push(z, u8(0x95))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0xbe))
+    push(z, u8(0x04))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x05))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x74))
+    push(z, u8(0x2e))
+    push(z, u8(0x74))
+    push(z, u8(0x78))
+    push(z, u8(0x74))
+    push(z, u8(0x7d))
+    push(z, u8(0xd3))
+    push(z, u8(0x49))
+    push(z, u8(0x0e))
+    push(z, u8(0xc2))
+    push(z, u8(0x30))
+    push(z, u8(0x10))
+    push(z, u8(0x44))
+    push(z, u8(0xd1))
+    push(z, u8(0xab))
+    push(z, u8(0xf4))
+    push(z, u8(0x09))
+    push(z, u8(0x10))
+    push(z, u8(0x5d))
+    push(z, u8(0x1d))
+    push(z, u8(0x26))
+    push(z, u8(0x71))
+    push(z, u8(0x1a))
+    push(z, u8(0x02))
+    push(z, u8(0x0e))
+    push(z, u8(0x98))
+    push(z, u8(0xc1))
+    push(z, u8(0x86))
+    push(z, u8(0x38))
+    push(z, u8(0x11))
+    push(z, u8(0x1c))
+    push(z, u8(0x9f))
+    push(z, u8(0x1d))
+    push(z, u8(0x2b))
+    push(z, u8(0xf4))
+    push(z, u8(0xd7))
+    push(z, u8(0x7f))
+    push(z, u8(0xf7))
+    push(z, u8(0x54))
+    push(z, u8(0x35))
+    push(z, u8(0xd5))
+    push(z, u8(0x52))
+    push(z, u8(0x92))
+    push(z, u8(0x8d))
+    push(z, u8(0xe9))
+    push(z, u8(0x70))
+    push(z, u8(0x6a))
+    push(z, u8(0xd6))
+    push(z, u8(0xe7))
+    push(z, u8(0xb3))
+    push(z, u8(0x0d))
+    push(z, u8(0xf9))
+    push(z, u8(0x9e))
+    push(z, u8(0xda))
+    push(z, u8(0xc2))
+    push(z, u8(0xa6))
+    push(z, u8(0x4b))
+    push(z, u8(0xb2))
+    push(z, u8(0xd7))
+    push(z, u8(0x9c))
+    push(z, u8(0x8f))
+    push(z, u8(0x37))
+    push(z, u8(0xeb))
+    push(z, u8(0xc7))
+    push(z, u8(0xfa))
+    push(z, u8(0x2e))
+    push(z, u8(0x36))
+    push(z, u8(0xd4))
+    push(z, u8(0x8f))
+    push(z, u8(0xb9))
+    push(z, u8(0x5d))
+    push(z, u8(0xe7))
+    push(z, u8(0xc7))
+    push(z, u8(0xb3))
+    push(z, u8(0xed))
+    push(z, u8(0xff))
+    push(z, u8(0x46))
+    push(z, u8(0x51))
+    push(z, u8(0x0c))
+    push(z, u8(0x8a))
+    push(z, u8(0x1d))
+    push(z, u8(0xc5))
+    push(z, u8(0x15))
+    push(z, u8(0xc5))
+    push(z, u8(0x35))
+    push(z, u8(0xc5))
+    push(z, u8(0x0d))
+    push(z, u8(0xc5))
+    push(z, u8(0x2d))
+    push(z, u8(0xc5))
+    push(z, u8(0x1d))
+    push(z, u8(0x45))
+    push(z, u8(0x5f))
+    push(z, u8(0x62))
+    push(z, u8(0x45))
+    push(z, u8(0x23))
+    push(z, u8(0x47))
+    push(z, u8(0x24))
+    push(z, u8(0x47))
+    push(z, u8(0x25))
+    push(z, u8(0x47))
+    push(z, u8(0x26))
+    push(z, u8(0x47))
+    push(z, u8(0x27))
+    push(z, u8(0x47))
+    push(z, u8(0x28))
+    push(z, u8(0x47))
+    push(z, u8(0x29))
+    push(z, u8(0x47))
+    push(z, u8(0x2a))
+    push(z, u8(0x47))
+    push(z, u8(0x2b))
+    push(z, u8(0xa1))
+    push(z, u8(0x95))
+    push(z, u8(0x78))
+    push(z, u8(0x4f))
+    push(z, u8(0x68))
+    push(z, u8(0x25))
+    push(z, u8(0xb4))
+    push(z, u8(0x12))
+    push(z, u8(0x5a))
+    push(z, u8(0x09))
+    push(z, u8(0xad))
+    push(z, u8(0x84))
+    push(z, u8(0x56))
+    push(z, u8(0x42))
+    push(z, u8(0x2b))
+    push(z, u8(0xa1))
+    push(z, u8(0x95))
+    push(z, u8(0xd0))
+    push(z, u8(0x2a))
+    push(z, u8(0xd0))
+    push(z, u8(0x2a))
+    push(z, u8(0xd0))
+    push(z, u8(0x2a))
+    push(z, u8(0xf8))
+    push(z, u8(0x7c))
+    push(z, u8(0x68))
+    push(z, u8(0x15))
+    push(z, u8(0x68))
+    push(z, u8(0x15))
+    push(z, u8(0x68))
+    push(z, u8(0x15))
+    push(z, u8(0x68))
+    push(z, u8(0x15))
+    push(z, u8(0x68))
+    push(z, u8(0x15))
+    push(z, u8(0x68))
+    push(z, u8(0x15))
+    push(z, u8(0x68))
+    push(z, u8(0xd5))
+    push(z, u8(0xfd))
+    push(z, u8(0xac))
+    push(z, u8(0xbe))
+    push(z, u8(0x50))
+    push(z, u8(0x4b))
+    push(z, u8(0x01))
+    push(z, u8(0x02))
+    push(z, u8(0x1e))
+    push(z, u8(0x03))
+    push(z, u8(0x14))
+    push(z, u8(0x00))
+    push(z, u8(0x02))
+    push(z, u8(0x00))
+    push(z, u8(0x08))
+    push(z, u8(0x00))
+    push(z, u8(0x66))
+    push(z, u8(0xbb))
+    push(z, u8(0x85))
+    push(z, u8(0x5d))
+    push(z, u8(0x41))
+    push(z, u8(0xc7))
+    push(z, u8(0x51))
+    push(z, u8(0x5d))
+    push(z, u8(0x95))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0xbe))
+    push(z, u8(0x04))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x05))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x01))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0xa4))
+    push(z, u8(0x81))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x74))
+    push(z, u8(0x2e))
+    push(z, u8(0x74))
+    push(z, u8(0x78))
+    push(z, u8(0x74))
+    push(z, u8(0x50))
+    push(z, u8(0x4b))
+    push(z, u8(0x05))
+    push(z, u8(0x06))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x01))
+    push(z, u8(0x00))
+    push(z, u8(0x01))
+    push(z, u8(0x00))
+    push(z, u8(0x33))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0xb8))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+    push(z, u8(0x00))
+
+    return z
+}
+
+#[test]
+fn zip_lists_and_extracts_an_entry() {
+    let z = zip_sample()
+    let l = zip.list(&z)
+    assert(l.ok)
+    assert_eq_int(l.entries.length, 1)
+    assert(l.entries[0].name == "t.txt")
+    let found = zip.find(&l, &"t.txt")
+    assert(found.ok)
+    let r = zip.extract(&z, &l.entries[found.index], 1 << 20)
+    assert(r.ok)
+    assert(buf.to_string(&r.out) == reference_text())
+}
+
+#[test]
+fn zip_refuses_entry_over_the_limit() {
+    let z = zip_sample()
+    let l = zip.list(&z)
+    assert(!zip.extract(&z, &l.entries[0], 100).ok)
+}
+
+#[test]
+fn zip_refuses_garbage() {
+    assert(!zip.list(&bytes_of(&"not a zip file at all")).ok)
+}
+
+#[test]
+fn sniff_finds_json_lines() {
+    let lines = bytes_of(&"{\"a\":1}\n{\"a\":2,\"b\":\"x\"}\n")
+    assert_eq_int(sniff.sniff_sample(&lines, false).kind, sniff.KIND_JSONL)
+    let plain = bytes_of(&"{not json lines\n")
+    assert(sniff.sniff_sample(&plain, false).kind != sniff.KIND_JSONL)
+}
+
+#[test]
+fn jsonl_keys_and_cells_follow_the_names() {
+    let a = bytes_of(&"{\"name\":\"Ada\",\"n\":1}")
+    let b = bytes_of(&"{\"n\":2,\"city\":\"Oslo\"}")
+    let mut names = []string {}
+    json.keys_of(&a, &mut names)
+    json.keys_of(&b, &mut names)
+    assert_eq_int(names.length, 3)
+    assert(names[2] == "city")
+    let cells = json.cells_for(&b, &names, 64)
+    assert(cells[0] == "")
+    assert(cells[1] == "2")
+    assert(cells[2] == "Oslo")
+}
+
+#[test]
+fn sniff_recognises_a_zip_archive() {
+    let mut z = []u8 {}
+    push(z, u8(80))
+    push(z, u8(75))
+    push(z, u8(3))
+    push(z, u8(4))
+    push(z, u8(0))
+    assert_eq_int(sniff.sniff_sample(&z, false).kind, sniff.KIND_ZIP)
+}
+
+#[test]
+fn children_of_objects_and_arrays() {
+    let b = json_bytes(&"{\"a\":[1,\"x\"],\"b\":{\"c\":true}}")
+    let top = json.children_of(&b, 0)
+    assert_eq_int(top.length, 2)
+    assert(top[0].key == "a")
+    assert_eq_int(top[0].kind, json.JSON_ARRAY)
+    assert_eq_int(json.child_count(&b, top[0].at), 2)
+    assert_eq_int(top[1].kind, json.JSON_OBJECT)
+    let items = json.children_of(&b, top[0].at)
+    assert_eq_int(items[1].kind, json.JSON_SCALAR)
+    assert(json.cell_text(&b, items[1].at, items[1].stop) == "x")
+}
+
+#[test]
+fn compact_keeps_strings_and_drops_layout() {
+    let b = json_bytes(&"{ \"a\" : [ 1 ,\n 2 ],\n \"s\" : \"x y\" }")
+    let mut out = []u8 {}
+    json.compact_into(&mut out, &b, 0, b.length)
+    assert(buf.to_string(&out) == "{\"a\":[1,2],\"s\":\"x y\"}")
+}
+
+#[test]
+fn inflate_streams_one_byte_at_a_time() {
+    // Feeding a byte at a time must give exactly the one-shot output: a symbol is
+    // committed only when whole, so no chunk boundary changes the result.
+    let s = reference_stream()
+    let mut st = inflate.new(1 << 20)
+    let mut out = []u8 {}
+    let mut r = 0
+    for i in 0..s.length {
+        let mut one = []u8 {}
+        push(one, s[i])
+        inflate.feed(&mut st, &one)
+        r = inflate.step(&mut st)
+        let piece = inflate.take_output(&mut st)
+        for k in 0..piece.length {
+            push(out, piece[k])
+        }
+    }
+    assert_eq_int(r, 1)
+    assert(!st.bad)
+    assert(buf.to_string(&out) == reference_text())
+}
+
+#[test]
+fn inflate_stream_waits_for_input_without_error() {
+    let s = reference_stream()
+    let mut st = inflate.new(1 << 20)
+    let mut half = []u8 {}
+    for i in 0..s.length / 2 {
+        push(half, s[i])
+    }
+    inflate.feed(&mut st, &half)
+    assert_eq_int(inflate.step(&mut st), 0)
+    assert(!st.bad)
+}
+
+#[test]
+fn xml_stream_needs_more_for_an_open_tag() {
+    let mut b = []u8 {}
+    buf.push_str(&mut b, "<row r=\"1")
+    assert_eq_int(xml.next_token_stream(&b, 0, false).kind, xml.XML_NEED)
+    assert_eq_int(xml.next_token_stream(&b, 0, true).kind, xml.XML_ERROR)
+}
+
+#[test]
+fn zip_directory_from_the_tail() {
+    let z = zip_sample()
+    let tail_from = z.length - 200
+    let mut tail = []u8 {}
+    for k in tail_from..z.length {
+        push(tail, z[k])
+    }
+    let t = zip.locate_directory(&tail, i64(tail_from))
+    assert(t.ok)
+    assert_eq_int(t.count, 1)
+    let mut cd = []u8 {}
+    for k in int(t.cd_offset)..int(t.cd_offset + t.cd_size) {
+        push(cd, z[k])
+    }
+    let l = zip.list_directory(&cd, t.count)
+    assert(l.ok)
+    assert(l.entries[0].name == "t.txt")
+    let start = int(l.entries[0].offset)
+    let mut head = []u8 {}
+    for k in start..start + 30 {
+        push(head, z[k])
+    }
+    let local = zip.data_start(&head)
+    assert(local > 0)
+}
+
+#[test]
+fn zip_refuses_an_absurd_expansion_claim() {
+    let e = ZipEntry { name: "bomb", method: 8, csize: 10, usize: 900000000, offset: 0 }
+    assert(zip.too_expanded(&e))
+    let honest = ZipEntry { name: "ok", method: 8, csize: 1000, usize: 3000, offset: 0 }
+    assert(!zip.too_expanded(&honest))
+}

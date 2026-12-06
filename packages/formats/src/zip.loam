@@ -1,0 +1,257 @@
+// ZIP archives: find the central directory from the end of the file, list the
+// entries, and extract one (stored or DEFLATE). Byte-level, no I/O.
+//
+// Names are read for lookup only. They are never used as paths, so an archive
+// cannot write outside whatever the caller does with the bytes (zip-slip).
+// Extraction is bounded by the caller's `max_out`, the zip-bomb guard.
+//
+// Limits in this version: an entry or the directory larger than 2 GB (where the
+// 32-bit size fields would need Zip64 extra fields) is refused. The Zip64 end
+// record is read, so an archive with more than 65 535 entries is listed.
+
+import "inflate.loam" as inflate
+import "std:buf"
+
+const ZIP_EOCD_SIG: int = 101010256
+const ZIP_EOCD64_SIG: int = 101075792
+const ZIP_EOCD64_LOCATOR_SIG: int = 117853008
+const ZIP_CENTRAL_SIG: int = 33639248
+const ZIP_LOCAL_SIG: int = 67324752
+// The end-of-central-directory record is at most this far from the end.
+const ZIP_EOCD_SEARCH: int = 65557
+// An all-ones 32-bit field: the Zip64 marker. Does not fit `int`, so it is 2^31 - 1.
+const ZIP_MAX32: int = 2147483647
+
+struct ZipEntry {
+    name: string,
+    method: int,
+    csize: int,
+    usize: int,
+    offset: int,
+}
+
+struct ZipList {
+    ok: bool,
+    entries: []ZipEntry,
+}
+
+// Little-endian unsigned 16- and 32-bit fields at `at` (0 past the end).
+fn le16(b: &[]u8, at: int) -> int {
+    if at + 2 > b.length {
+        return 0
+    }
+    return int(b[at]) | (int(b[at + 1]) << 8)
+}
+
+fn le32(b: &[]u8, at: int) -> int {
+    if at + 4 > b.length {
+        return 0
+    }
+    // The top bit is dropped: an archive field past 2 GB is out of scope (see the header),
+    // so bit 31 never has to be read. An all-ones field reads as ZIP_MAX32, the Zip64 marker.
+    return int(b[at]) | (int(b[at + 1]) << 8) | (int(b[at + 2]) << 16) | ((int(b[at + 3]) & 127) << 24)
+}
+
+// The end-of-central-directory record: where the directory starts, how many
+// entries it holds. -1 when the archive has none.
+fn find_eocd(b: &[]u8) -> int {
+    let mut at = b.length - 22
+    let stop = b.length - ZIP_EOCD_SEARCH
+    let mut floor = 0
+    if stop > floor {
+        floor = stop
+    }
+    while at >= floor {
+        if le32(b, at) == ZIP_EOCD_SIG {
+            return at
+        }
+        at = at - 1
+    }
+    return -1
+}
+
+// List the entries of the archive in `b`.
+fn list(b: &[]u8) -> ZipList {
+    let mut out = []ZipEntry {}
+    let eocd = find_eocd(b)
+    if eocd < 0 {
+        return ZipList { ok: false, entries: out }
+    }
+    let mut count = le16(b, eocd + 10)
+    let mut dir_at = le32(b, eocd + 16)
+    if count == 65535 || dir_at == ZIP_MAX32 {
+        // Zip64: the locator sits just before the end record.
+        let locator = eocd - 20
+        if locator < 0 || le32(b, locator) != ZIP_EOCD64_LOCATOR_SIG {
+            return ZipList { ok: false, entries: out }
+        }
+        let rec = le32(b, locator + 8)
+        if le32(b, rec) != ZIP_EOCD64_SIG {
+            return ZipList { ok: false, entries: out }
+        }
+        count = le32(b, rec + 32)
+        dir_at = le32(b, rec + 48)
+    }
+    let mut at = dir_at
+    for k in 0..count {
+        if le32(b, at) != ZIP_CENTRAL_SIG {
+            return ZipList { ok: false, entries: out }
+        }
+        let name_len = le16(b, at + 28)
+        let extra_len = le16(b, at + 30)
+        let comment_len = le16(b, at + 32)
+        let mut name = []u8 {}
+        for i in 0..name_len {
+            if at + 46 + i < b.length {
+                push(name, b[at + 46 + i])
+            }
+        }
+        push(out, ZipEntry {
+            name: buf.to_string(&name),
+            method: le16(b, at + 10),
+            csize: le32(b, at + 20),
+            usize: le32(b, at + 24),
+            offset: le32(b, at + 42),
+        })
+        at = at + 46 + name_len + extra_len + comment_len
+    }
+    return ZipList { ok: true, entries: out }
+}
+
+// The entry named `name`, found in `list.entries`. `ok` is false when absent.
+struct ZipFound {
+    ok: bool,
+    index: int,
+}
+
+fn find(list: &ZipList, name: &string) -> ZipFound {
+    for i in 0..list.entries.length {
+        if list.entries[i].name == name {
+            return ZipFound { ok: true, index: i }
+        }
+    }
+    return ZipFound { ok: false, index: 0 }
+}
+
+// The bytes of entry `e` (stored or DEFLATE), at most `max_out` of them. `ok` is
+// false on a damaged or unsupported entry, or one that expands past the limit.
+fn extract(b: &[]u8, e: &ZipEntry, max_out: int) -> InflateResult {
+    let fail = InflateResult { ok: false, out: []u8 {}, used: 0 }
+    if too_expanded(e) {
+        return fail
+    }
+    if e.usize > max_out || e.offset < 0 || i64(e.offset) + 30 > i64(b.length) {
+        return fail
+    }
+    if le32(b, e.offset) != ZIP_LOCAL_SIG {
+        return fail
+    }
+    let start = e.offset + 30 + le16(b, e.offset + 26) + le16(b, e.offset + 28)
+    if start < 0 || i64(start) + i64(e.csize) > i64(b.length) {
+        return fail
+    }
+    let mut data = []u8 {}
+    for i in 0..e.csize {
+        push(data, b[start + i])
+    }
+    if e.method == 0 {
+        if data.length != e.usize {
+            return fail
+        }
+        return InflateResult { ok: true, out: data, used: e.csize }
+    }
+    if e.method == 8 {
+        let r = inflate.inflate(&data, max_out)
+        if !r.ok || r.out.length != e.usize {
+            return fail
+        }
+        return r
+    }
+    return fail
+}
+
+// Where the central directory lies, found from the end of the file. `tail` holds the
+// last bytes of the archive (at least ZIP_EOCD_SEARCH of them, or all of it), and
+// `tail_base` is the file offset of its first byte. `ok` is false when no end record
+// is found, or when the directory is out of this tail (a Zip64 directory whose record
+// lies before the tail is not reached).
+struct ZipTail {
+    ok: bool,
+    cd_offset: i64,
+    cd_size: i64,
+    count: int,
+}
+
+// Locate the central directory from the tail of an archive.
+fn locate_directory(tail: &[]u8, tail_base: i64) -> ZipTail {
+    let fail = ZipTail { ok: false, cd_offset: 0, cd_size: 0, count: 0 }
+    let eocd = find_eocd(tail)
+    if eocd < 0 {
+        return fail
+    }
+    let mut count = le16(tail, eocd + 10)
+    let mut dir_at = i64(le32(tail, eocd + 16))
+    if count == 65535 || le32(tail, eocd + 16) == ZIP_MAX32 {
+        let locator = eocd - 20
+        if locator < 0 || le32(tail, locator) != ZIP_EOCD64_LOCATOR_SIG {
+            return fail
+        }
+        let rec_at = i64(le32(tail, locator + 8)) - tail_base
+        if rec_at < 0 || rec_at + 56 > i64(tail.length) || le32(tail, int(rec_at)) != ZIP_EOCD64_SIG {
+            return fail
+        }
+        count = le32(tail, int(rec_at) + 32)
+        dir_at = i64(le32(tail, int(rec_at) + 48))
+    }
+    let size = i64(le32(tail, eocd + 12))
+    return ZipTail { ok: true, cd_offset: dir_at, cd_size: size, count: count }
+}
+
+// The entries of a central directory read from its own bytes (`cd` begins at the
+// directory's first entry). Offsets are the archive's own, as the entries give them.
+fn list_directory(cd: &[]u8, count: int) -> ZipList {
+    let mut out = []ZipEntry {}
+    let mut at = 0
+    for k in 0..count {
+        if le32(cd, at) != ZIP_CENTRAL_SIG {
+            return ZipList { ok: false, entries: out }
+        }
+        let name_len = le16(cd, at + 28)
+        let extra_len = le16(cd, at + 30)
+        let comment_len = le16(cd, at + 32)
+        let mut name = []u8 {}
+        for i in 0..name_len {
+            if at + 46 + i < cd.length {
+                push(name, cd[at + 46 + i])
+            }
+        }
+        push(out, ZipEntry {
+            name: buf.to_string(&name),
+            method: le16(cd, at + 10),
+            csize: le32(cd, at + 20),
+            usize: le32(cd, at + 24),
+            offset: le32(cd, at + 42),
+        })
+        at = at + 46 + name_len + extra_len + comment_len
+    }
+    return ZipList { ok: true, entries: out }
+}
+
+// Where an entry's data begins, from its local header (the first 30 bytes at the
+// entry's offset): past the header, its name and its extra field.
+fn data_start(local: &[]u8) -> int {
+    if local.length < 30 || le32(local, 0) != ZIP_LOCAL_SIG {
+        return -1
+    }
+    return 30 + le16(local, 26) + le16(local, 28)
+}
+
+// Whether an entry claims an expansion too large to be real: more than 1000 times its
+// compressed size, past a 1 MB allowance. Such an entry is refused before any byte is
+// inflated (the zip-bomb guard of the security rules).
+fn too_expanded(e: &ZipEntry) -> bool {
+    if e.method != 8 {
+        return false
+    }
+    return i64(e.usize) > i64(e.csize) * 1000 + 1048576
+}
