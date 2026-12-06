@@ -2883,7 +2883,8 @@ fn bar_thumb_h(id: int) -> int {
     let text_height = bar_track_h(id)
     let mut thh = 32
     if nodes.box[id].ext_h > 0 {
-        thh = geometry.max2(text_height * nodes.box[id].h / nodes.box[id].ext_h, 32)
+        // 64-bit: a tall content (ext_h in the millions of pixels) overflows int here.
+        thh = geometry.max2(int(i64(text_height) * i64(nodes.box[id].h) / i64(nodes.box[id].ext_h)), 32)
     }
     if thh > text_height {
         thh = text_height
@@ -2898,7 +2899,7 @@ fn bar_thumb_y(id: int, oy: int) -> int {
     if maxs <= 0 {
         return bar_y(id, oy)
     }
-    return bar_y(id, oy) + (text_height - thh) * nodes.scrl[id].scroll_y / maxs
+    return bar_y(id, oy) + int(i64(text_height - thh) * i64(nodes.scrl[id].scroll_y) / i64(maxs))
 }
 
 fn bar_hx(id: int, ox: int) -> int {
@@ -2921,7 +2922,7 @@ fn bar_thumb_w(id: int) -> int {
     let text_width = bar_track_w(id)
     let mut thw = 32
     if nodes.box[id].ext_w > 0 {
-        thw = geometry.max2(text_width * nodes.box[id].w / nodes.box[id].ext_w, 32)
+        thw = geometry.max2(int(i64(text_width) * i64(nodes.box[id].w) / i64(nodes.box[id].ext_w)), 32)
     }
     if thw > text_width {
         thw = text_width
@@ -2936,7 +2937,7 @@ fn bar_thumb_x(id: int, ox: int) -> int {
     if maxs <= 0 {
         return bar_hx(id, ox)
     }
-    return bar_hx(id, ox) + (text_width - thw) * nodes.scrl[id].scroll_x / maxs
+    return bar_hx(id, ox) + int(i64(text_width - thw) * i64(nodes.scrl[id].scroll_x) / i64(maxs))
 }
 
 // Paint-time ring color for the keyboard-focused node. Theme slot 36 is

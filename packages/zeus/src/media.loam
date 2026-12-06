@@ -165,6 +165,17 @@ fn media_pick_audio() {
     mediastate.pick_audio()
 }
 
+// Open the host's file dialog for any file (no type filter). Poll `media_picks()`, as for
+// `media_pick`. Does nothing on a host without such a dialog: see `media_can_pick_file`.
+fn media_pick_file() {
+    mediastate.pick_file()
+}
+
+// Whether this host can open a dialog for any file.
+fn media_can_pick_file() -> bool {
+    return (mediastate.caps() & mediastate.CAP_PICK_FILE) != 0
+}
+
 // Deliver one file the way a drop does. Tests use this; the window drop and
 // Open With call the same queue.
 fn media_dropped(name: &string, src: &string) {

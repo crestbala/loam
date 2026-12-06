@@ -157,6 +157,10 @@ let mut view_builds: int = 0
 // a bar appears when they overflow. A full-bleed `VirtualList` inside should
 // `grow = 1` so it is the scrolling pane — nested momentum chaining is not
 // this function.
+// An app whose screen must fill the window (a table, a split pane, a tool
+// shell) cannot sit under this page scroller: its children are laid out at
+// content height and never shrink. Build the window with `window` and
+// `root(shell)` instead, where the shell is a non-scrolling column.
 fn App(title: &string, build: fn() -> Node, width: int = 0, height: int = 0) {
     init()
     let mut w = width

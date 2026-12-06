@@ -2,6 +2,7 @@
 members = [
     "packages/zeus",
     "packages/zeus-components",
+    "packages/formats",
     "packages/http",
     "packages/maya",
     "packages/raygui",
