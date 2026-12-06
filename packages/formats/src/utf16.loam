@@ -1,0 +1,58 @@
+// UTF-16 text (with a byte-order mark) decoded to UTF-8, a chunk at a time, so a
+// large file converts in bounded memory. A surrogate pair split across two chunks
+// is carried over; an unpaired surrogate becomes U+FFFD.
+
+import "xml.loam" as xml
+
+// The byte-order mark: 0xFEFF as the first unit. `big` tells the order.
+const UTF16_BOM_LE: int = 1
+const UTF16_BOM_BE: int = 2
+
+// Which order a file's first two bytes announce, or 0 when there is no BOM.
+fn bom_order(b: &[]u8) -> int {
+    if b.length >= 2 && b[0] == 255 && b[1] == 254 {
+        return UTF16_BOM_LE
+    }
+    if b.length >= 2 && b[0] == 254 && b[1] == 255 {
+        return UTF16_BOM_BE
+    }
+    return 0
+}
+
+// Decode the UTF-16 units in `b` (pairs of bytes; a trailing odd byte is not read,
+// the caller keeps it for the next chunk) into UTF-8 appended to `out`. `carry` is
+// a high surrogate still waiting for its low half, or -1. Returns the carry for the
+// next chunk. A byte-order mark at the very start of the file is dropped by the
+// caller, not here.
+fn decode_chunk(b: &[]u8, big: bool, carry: int, out: &mut []u8) -> int {
+    let mut pending = carry
+    let mut i = 0
+    while i + 1 < b.length {
+        let unit = if big { int(b[i]) * 256 + int(b[i + 1]) } else { int(b[i + 1]) * 256 + int(b[i]) }
+        i = i + 2
+        if pending >= 0 {
+            if unit >= 56320 && unit <= 57343 {
+                xml.put_utf8(out, 65536 + (pending - 55296) * 1024 + (unit - 56320))
+                pending = -1
+                continue
+            }
+            xml.put_utf8(out, 65533)
+            pending = -1
+        }
+        if unit >= 55296 && unit <= 56319 {
+            pending = unit
+        } else if unit >= 56320 && unit <= 57343 {
+            xml.put_utf8(out, 65533)
+        } else {
+            xml.put_utf8(out, unit)
+        }
+    }
+    return pending
+}
+
+// The end of the text: a high surrogate still waiting is an error (U+FFFD).
+fn finish(carry: int, out: &mut []u8) {
+    if carry >= 0 {
+        xml.put_utf8(out, 65533)
+    }
+}

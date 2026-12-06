@@ -1,0 +1,125 @@
+// Log lines: the level a line reports, and whether it starts with a timestamp.
+// Works on one line of bytes; no I/O.
+//
+// Levels are the fixed table ERROR, WARN, INFO, DEBUG, TRACE, FATAL, as whole
+// words in upper case (`WARNING` counts as WARN, `CRITICAL` as FATAL). The first
+// level word in the line decides, so `[ERROR]`, `ERROR:` and `level=ERROR` all
+// read the same.
+
+const LEVEL_NONE: int = 0
+const LEVEL_TRACE: int = 1
+const LEVEL_DEBUG: int = 2
+const LEVEL_INFO: int = 3
+const LEVEL_WARN: int = 4
+const LEVEL_ERROR: int = 5
+const LEVEL_FATAL: int = 6
+
+// Whether `word` occurs in `line` at `at` as a whole word (no letter or digit on
+// either side).
+fn word_at(line: &[]u8, at: int, word: &string) -> bool {
+    if at + word.length > line.length {
+        return false
+    }
+    for k in 0..word.length {
+        if int(line[at + k]) != int(word[k]) {
+            return false
+        }
+    }
+    if at > 0 && is_word_byte(int(line[at - 1])) {
+        return false
+    }
+    let after = at + word.length
+    if after < line.length && is_word_byte(int(line[after])) {
+        return false
+    }
+    return true
+}
+
+// Whether `c` can be part of a word (letter or digit or underscore).
+fn is_word_byte(c: int) -> bool {
+    return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+}
+
+// The level the line reports (`LEVEL_*`), or LEVEL_NONE when it names none.
+fn level_of(line: &[]u8) -> int {
+    for i in 0..line.length {
+        let c = line[i]
+        if c == 69 && word_at(line, i, &"ERROR") {
+            return LEVEL_ERROR
+        }
+        if c == 87 && (word_at(line, i, &"WARN") || word_at(line, i, &"WARNING")) {
+            return LEVEL_WARN
+        }
+        if c == 73 && word_at(line, i, &"INFO") {
+            return LEVEL_INFO
+        }
+        if c == 68 && word_at(line, i, &"DEBUG") {
+            return LEVEL_DEBUG
+        }
+        if c == 84 && word_at(line, i, &"TRACE") {
+            return LEVEL_TRACE
+        }
+        if c == 70 && word_at(line, i, &"FATAL") {
+            return LEVEL_FATAL
+        }
+        if c == 67 && word_at(line, i, &"CRITICAL") {
+            return LEVEL_FATAL
+        }
+    }
+    return LEVEL_NONE
+}
+
+// The level's name, as the grid shows it.
+fn level_name(level: int) -> string {
+    if level == LEVEL_ERROR {
+        return "ERROR"
+    }
+    if level == LEVEL_WARN {
+        return "WARN"
+    }
+    if level == LEVEL_INFO {
+        return "INFO"
+    }
+    if level == LEVEL_DEBUG {
+        return "DEBUG"
+    }
+    if level == LEVEL_TRACE {
+        return "TRACE"
+    }
+    if level == LEVEL_FATAL {
+        return "FATAL"
+    }
+    return ""
+}
+
+// Whether the line starts with an ISO-style timestamp `YYYY-MM-DD` followed by a
+// space or `T` and `HH:MM`, optionally after blanks. Other formats are not read.
+fn starts_with_timestamp(line: &[]u8) -> bool {
+    let mut i = 0
+    while i < line.length && line[i] == 32 {
+        i = i + 1
+    }
+    if i + 16 > line.length {
+        return false
+    }
+    for k in 0..4 {
+        if !is_digit(int(line[i + k])) {
+            return false
+        }
+    }
+    if line[i + 4] != 45 || line[i + 7] != 45 {
+        return false
+    }
+    if !is_digit(int(line[i + 5])) || !is_digit(int(line[i + 6])) || !is_digit(int(line[i + 8])) || !is_digit(int(line[i + 9])) {
+        return false
+    }
+    let sep = line[i + 10]
+    if sep != 32 && sep != 84 {
+        return false
+    }
+    return is_digit(int(line[i + 11])) && is_digit(int(line[i + 12])) && line[i + 13] == 58 && is_digit(int(line[i + 14])) && is_digit(int(line[i + 15]))
+}
+
+fn is_digit(c: int) -> bool {
+    return c >= 48 && c <= 57
+}

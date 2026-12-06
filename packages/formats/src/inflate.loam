@@ -1,0 +1,472 @@
+// DEFLATE (RFC 1951): the decompressor under ZIP, gzip and XLSX, as a stream. Input
+// arrives in chunks (`feed`), output is taken as it is produced (`take_output`), and
+// the window of the last 32 KB of output is kept for back-references, so a stream of
+// any length decodes in bounded memory. Stored, fixed-Huffman and dynamic-Huffman
+// blocks are all handled.
+//
+// A symbol (and a dynamic block header) is committed only once it is decoded in full.
+// When the input ends partway through one, its bits are given back and the step asks
+// for more input, so chunk boundaries never change the output.
+//
+// Bounded: the total output may not exceed `max_out` bytes (the zip-bomb guard).
+// Malformed input sets `bad`; the output then holds what was decoded before the fault.
+
+import "std:buf"
+
+// The longest code DEFLATE allows, and the back-reference window.
+const MAX_BITS: int = 15
+const WINDOW: int = 32768
+
+// Phases of the stream.
+const PH_HEADER: int = 0
+const PH_STORED: int = 1
+const PH_STORED_COPY: int = 2
+const PH_CODES: int = 3
+
+// Canonical Huffman code: how many codes have each length, and the symbols in code
+// order.
+struct InflateCode {
+    count: []int,
+    symbol: []int,
+}
+
+// A stream decoder. Create with `new`, feed input, step, take output.
+struct Inflater {
+    input: []u8,
+    pos: int,
+    bitbuf: int,
+    bitcnt: int,
+    // An operation ran out of input (the caller gives its bits back and waits).
+    short: bool,
+    bad: bool,
+    phase: int,
+    last: bool,
+    done: bool,
+    stored_left: int,
+    // The codes in use: [0] literal/length, [1] distance, [2] the code-length code of a
+    // dynamic header. Decoding reads them by index, so the stream is borrowed once.
+    codes: []InflateCode,
+    window: []u8,
+    wpos: int,
+    wfill: int,
+    out: []u8,
+    total: i64,
+    max_out: i64,
+}
+
+// The state a symbol read starts from, to give its bits back.
+struct InflateMark {
+    pos: int,
+    bitbuf: int,
+    bitcnt: int,
+}
+
+// The result of a one-shot inflate: `ok` is false on malformed or truncated input;
+// `out` is the decoded bytes; `used` is how many input bytes were consumed.
+struct InflateResult {
+    ok: bool,
+    out: []u8,
+    used: int,
+}
+
+// A fresh decoder that will produce at most `max_out` bytes.
+fn new(max_out: i64) -> Inflater {
+    let mut window = buf.with_len(WINDOW)
+    return Inflater {
+        input: []u8 {},
+        pos: 0,
+        bitbuf: 0,
+        bitcnt: 0,
+        short: false,
+        bad: false,
+        phase: PH_HEADER,
+        last: false,
+        done: false,
+        stored_left: 0,
+        codes: []InflateCode { fixed_literals(), fixed_distances(), fixed_distances() },
+        window: window,
+        wpos: 0,
+        wfill: 0,
+        out: []u8 {},
+        total: 0,
+        max_out: max_out,
+    }
+}
+
+// Append `bytes` to the input. Input already read is dropped, so memory stays bounded.
+fn feed(st: &mut Inflater, bytes: &[]u8) {
+    let mut kept = []u8 {}
+    for k in st.pos..st.input.length {
+        push(kept, st.input[k])
+    }
+    for k in 0..bytes.length {
+        push(kept, bytes[k])
+    }
+    st.input = kept
+    st.pos = 0
+}
+
+// The output produced since the last take, emptied.
+fn take_output(st: &mut Inflater) -> []u8 {
+    let out = take(st.out)
+    st.out = []u8 {}
+    return out
+}
+
+// The state now, to return to if the next symbol turns out to need more input.
+fn mark_of(st: &Inflater) -> InflateMark {
+    return InflateMark { pos: st.pos, bitbuf: st.bitbuf, bitcnt: st.bitcnt }
+}
+
+// Give back the bits read since `m`, and clear the short flag.
+fn restore(st: &mut Inflater, m: &InflateMark) {
+    st.pos = m.pos
+    st.bitbuf = m.bitbuf
+    st.bitcnt = m.bitcnt
+    st.short = false
+}
+
+// Next `n` bits of the input, least significant bit first. Sets `short` (and returns
+// 0) when the input ends first.
+fn bits(st: &mut Inflater, n: int) -> int {
+    if n == 0 {
+        return 0
+    }
+    let mut val = st.bitbuf
+    while st.bitcnt < n {
+        if st.pos >= st.input.length {
+            st.short = true
+            return 0
+        }
+        val = val | (int(st.input[st.pos]) << st.bitcnt)
+        st.pos = st.pos + 1
+        st.bitcnt = st.bitcnt + 8
+    }
+    st.bitbuf = val >> n
+    st.bitcnt = st.bitcnt - n
+    return val & ((1 << n) - 1)
+}
+
+// Build the canonical code for `n` lengths read from `lengths[start..]`.
+fn build_code(lengths: &[]int, start: int, n: int) -> InflateCode {
+    let mut count = []int {}
+    for len in 0..MAX_BITS + 1 {
+        push(count, 0)
+    }
+    for s in 0..n {
+        count[lengths[start + s]] = count[lengths[start + s]] + 1
+    }
+    let mut offs = []int {}
+    for len in 0..MAX_BITS + 1 {
+        push(offs, 0)
+    }
+    for len in 1..MAX_BITS {
+        offs[len + 1] = offs[len] + count[len]
+    }
+    let mut symbol = []int {}
+    for s in 0..n {
+        push(symbol, 0)
+    }
+    for s in 0..n {
+        let len = lengths[start + s]
+        if len != 0 {
+            symbol[offs[len]] = s
+            offs[len] = offs[len] + 1
+        }
+    }
+    return InflateCode { count: count, symbol: symbol }
+}
+
+// The next symbol of `code`, read bit by bit. -1 when the input ran out (`short`) or
+// the code is invalid (`bad`).
+fn decode(st: &mut Inflater, which: int) -> int {
+    let mut value = 0
+    let mut first = 0
+    let mut index = 0
+    for len in 1..MAX_BITS + 1 {
+        value = value | bits(st, 1)
+        if st.short {
+            return -1
+        }
+        let count = st.codes[which].count[len]
+        if value - count < first {
+            return st.codes[which].symbol[index + (value - first)]
+        }
+        index = index + count
+        first = (first + count) << 1
+        value = value << 1
+    }
+    st.bad = true
+    return -1
+}
+
+// Base lengths and extra bits for length symbols 257..285.
+fn length_base(i: int) -> int {
+    let base = []int { 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258 }
+    return base[i]
+}
+
+fn length_extra(i: int) -> int {
+    let extra = []int { 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0 }
+    return extra[i]
+}
+
+// Base distances and extra bits for distance symbols 0..29.
+fn dist_base(i: int) -> int {
+    let base = []int { 1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577 }
+    return base[i]
+}
+
+fn dist_extra(i: int) -> int {
+    let extra = []int { 0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13 }
+    return extra[i]
+}
+
+// Write one byte of output: to the output buffer and the window.
+fn emit(st: &mut Inflater, c: u8) {
+    if st.total >= st.max_out {
+        st.bad = true
+        return
+    }
+    push(st.out, c)
+    st.window[st.wpos] = c
+    st.wpos = (st.wpos + 1) % WINDOW
+    if st.wfill < WINDOW {
+        st.wfill = st.wfill + 1
+    }
+    st.total = st.total + 1
+}
+
+// Copy `len` bytes from `dist` bytes back (overlapping copies repeat the source).
+fn copy_back(st: &mut Inflater, len: int, dist: int) {
+    for k in 0..len {
+        let src = (st.wpos - dist + WINDOW) % WINDOW
+        let c = st.window[src]
+        emit(st, c)
+        if st.bad {
+            return
+        }
+    }
+}
+
+// The fixed literal/length and distance codes of block type 1.
+fn fixed_literals() -> InflateCode {
+    let mut lengths = []int {}
+    for s in 0..288 {
+        let mut len = 8
+        if s >= 144 && s < 256 {
+            len = 9
+        } else if s >= 256 && s < 280 {
+            len = 7
+        }
+        push(lengths, len)
+    }
+    return build_code(&lengths, 0, 288)
+}
+
+fn fixed_distances() -> InflateCode {
+    let mut lengths = []int {}
+    for s in 0..30 {
+        push(lengths, 5)
+    }
+    return build_code(&lengths, 0, 30)
+}
+
+// The literal and distance codes of a dynamic block: a small code gives the lengths
+// of the real codes. Sets `short` when the input ends inside the header.
+fn dynamic_codes(st: &mut Inflater) {
+    let nlen = bits(st, 5) + 257
+    let ndist = bits(st, 5) + 1
+    let ncode = bits(st, 4) + 4
+    let order = []int { 16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15 }
+    let mut code_lengths = []int {}
+    for s in 0..19 {
+        push(code_lengths, 0)
+    }
+    for k in 0..ncode {
+        code_lengths[order[k]] = bits(st, 3)
+    }
+    st.codes[2] = build_code(&code_lengths, 0, 19)
+    let total = nlen + ndist
+    let mut lengths = []int {}
+    for s in 0..total {
+        push(lengths, 0)
+    }
+    let mut at = 0
+    while at < total && !st.short && !st.bad {
+        let sym = decode(st, 2)
+        if sym < 0 {
+            st.codes[0] = build_code(&lengths, 0, nlen)
+            st.codes[1] = build_code(&lengths, nlen, ndist)
+            return
+        }
+        if sym < 16 {
+            lengths[at] = sym
+            at = at + 1
+        } else {
+            let mut value = 0
+            let mut repeat = 0
+            if sym == 16 {
+                if at == 0 {
+                    st.bad = true
+                    break
+                }
+                value = lengths[at - 1]
+                repeat = 3 + bits(st, 2)
+            } else if sym == 17 {
+                repeat = 3 + bits(st, 3)
+            } else {
+                repeat = 11 + bits(st, 7)
+            }
+            if at + repeat > total {
+                st.bad = true
+                break
+            }
+            for k in 0..repeat {
+                lengths[at] = value
+                at = at + 1
+            }
+        }
+    }
+    st.codes[0] = build_code(&lengths, 0, nlen)
+    st.codes[1] = build_code(&lengths, nlen, ndist)
+}
+
+// Advance the stream as far as the input allows. Returns 1 when the last block has
+// ended, 0 when more input is needed, and -1 when the stream is malformed.
+fn step(st: &mut Inflater) -> int {
+    while true {
+        if st.bad {
+            return -1
+        }
+        if st.done {
+            return 1
+        }
+        if st.phase == PH_HEADER {
+            let m = mark_of(st)
+            let b = bits(st, 3)
+            if st.short {
+                restore(st, &m)
+                return 0
+            }
+            st.last = (b & 1) == 1
+            let kind = b >> 1
+            if kind == 0 {
+                st.bitbuf = 0
+                st.bitcnt = 0
+                st.phase = PH_STORED
+            } else if kind == 1 {
+                st.codes[0] = fixed_literals()
+                st.codes[1] = fixed_distances()
+                st.phase = PH_CODES
+            } else if kind == 2 {
+                dynamic_codes(st)
+                if st.short {
+                    restore(st, &m)
+                    return 0
+                }
+                if st.bad {
+                    return -1
+                }
+                st.phase = PH_CODES
+            } else {
+                st.bad = true
+                return -1
+            }
+        } else if st.phase == PH_STORED {
+            if st.pos + 4 > st.input.length {
+                return 0
+            }
+            let len = int(st.input[st.pos]) | (int(st.input[st.pos + 1]) << 8)
+            let nlen = int(st.input[st.pos + 2]) | (int(st.input[st.pos + 3]) << 8)
+            if len != (nlen ^ 65535) {
+                st.bad = true
+                return -1
+            }
+            st.pos = st.pos + 4
+            st.stored_left = len
+            st.phase = PH_STORED_COPY
+        } else if st.phase == PH_STORED_COPY {
+            while st.stored_left > 0 {
+                if st.pos >= st.input.length {
+                    return 0
+                }
+                emit(st, st.input[st.pos])
+                st.pos = st.pos + 1
+                st.stored_left = st.stored_left - 1
+                if st.bad {
+                    return -1
+                }
+            }
+            end_block(st)
+        } else if st.phase == PH_CODES {
+            let m = mark_of(st)
+            let sym = decode(st, 0)
+            if st.short {
+                restore(st, &m)
+                return 0
+            }
+            if st.bad {
+                return -1
+            }
+            if sym < 256 {
+                emit(st, u8(sym))
+            } else if sym == 256 {
+                end_block(st)
+            } else {
+                let li = sym - 257
+                if li >= 29 {
+                    st.bad = true
+                    return -1
+                }
+                let len = length_base(li) + bits(st, length_extra(li))
+                let ds = decode(st, 1)
+                if st.short {
+                    restore(st, &m)
+                    return 0
+                }
+                if ds < 0 || ds >= 30 {
+                    st.bad = true
+                    return -1
+                }
+                let d = dist_base(ds) + bits(st, dist_extra(ds))
+                if st.short {
+                    restore(st, &m)
+                    return 0
+                }
+                if d > st.wfill {
+                    st.bad = true
+                    return -1
+                }
+                copy_back(st, len, d)
+                if st.bad {
+                    return -1
+                }
+            }
+        } else {
+            st.done = true
+        }
+    }
+    return -1
+}
+
+// A block has ended: the stream is done after the last block, else the next header
+// starts.
+fn end_block(st: &mut Inflater) {
+    if st.last {
+        st.done = true
+    } else {
+        st.phase = PH_HEADER
+    }
+}
+
+// Inflate the whole DEFLATE stream in `src`, writing at most `max_out` bytes. The
+// one-shot form of `new` / `feed` / `step` / `take_output`.
+fn inflate(src: &[]u8, max_out: int) -> InflateResult {
+    let mut st = new(i64(max_out))
+    feed(&mut st, src)
+    let r = step(&mut st)
+    let ok = r == 1 && !st.bad
+    let out = take_output(&mut st)
+    return InflateResult { ok: ok, out: out, used: st.pos }
+}

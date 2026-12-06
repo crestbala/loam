@@ -1,0 +1,770 @@
+// XLSX (Office Open XML spreadsheets): read the sheets of a workbook as rows of
+// text cells, from a stream. Pure bytes, no I/O: the caller reads the file, feeds the
+// bytes in chunks, and takes the rows as they complete.
+//
+// What is read: the workbook's sheet list and each sheet's part (through the
+// relationships), the number formats that make a cell a date, and the cells of a
+// sheet row by row. Shared strings are read by `SstReader` (a stream of its own) and
+// resolved by the caller: a cell that points at a shared string comes out as its
+// index (`shared`), so the caller can look the text up where it keeps them.
+//
+// What is not read: formulas (the cached value `<v>` is shown, never evaluated),
+// charts, images, comments, conditional formats, macros (never run), and merged
+// cells beyond their top-left value.
+
+import "zip.loam" as zip
+import "xml.loam" as xml
+import "csv.loam" as csv
+import "std:buf"
+
+// The most bytes one whole part may inflate to when it is read in one piece (the
+// workbook and styles parts). Sheets and shared strings are streamed and have no
+// such limit.
+const XLSX_PART_CAP: int = 268435456
+
+// A row that is still incomplete in the buffer is kept, up to this many bytes; a row
+// longer than that is damaged.
+const XLSX_ROW_CAP: int = 67108864
+
+struct XlsxSheet {
+    name: string,
+    part: string,
+}
+
+// A workbook: its sheets and which cell styles are dates. `ok` is false, with `error`,
+// when the archive is not a readable workbook.
+struct XlsxBook {
+    ok: bool,
+    error: string,
+    sheets: []XlsxSheet,
+    strings: []string,
+    date_style: []bool,
+    fmt_ids: []int,
+    fmt_codes: []string,
+}
+
+// One row of a sheet: its number, its cells from column A (`cells`, with "" where a
+// column is empty), and for each cell the shared-string index it points at (-1 for a
+// cell that holds its own text). `ok` means a row was read; `need` means the buffer
+// ends inside the row (feed more); `error` means the XML is damaged at this row.
+struct XlsxRow {
+    ok: bool,
+    need: bool,
+    error: bool,
+    number: int,
+    cells: []string,
+    shared: []int,
+}
+
+// A sheet read as a stream: the bytes not yet consumed, where the next row starts,
+// and whether the caller has fed the last byte.
+struct SheetReader {
+    buf: []u8,
+    at: int,
+    seq: int,
+    eof: bool,
+    done: bool,
+}
+
+// A shared-strings stream: one item per `si`. `kind` is SST_ITEM (text in `text`),
+// SST_NEED (feed more), or SST_END.
+const SST_NEED: int = 0
+const SST_ITEM: int = 1
+const SST_END: int = 2
+
+struct SstReader {
+    buf: []u8,
+    at: int,
+    eof: bool,
+    in_si: bool,
+    in_t: bool,
+    cur: []u8,
+    done: bool,
+}
+
+struct SstItem {
+    kind: int,
+    text: string,
+}
+
+// The part of the workbook that is read whole (small parts only).
+fn part_bytes(z: &[]u8, list: &ZipList, name: &string) -> []u8 {
+    let found = zip.find(list, name)
+    if !found.ok {
+        return []u8 {}
+    }
+    let r = zip.extract(z, &list.entries[found.index], XLSX_PART_CAP)
+    if !r.ok {
+        return []u8 {}
+    }
+    return r.out
+}
+
+// Open the workbook in the archive `z`.
+fn open(z: &[]u8) -> XlsxBook {
+    let mut book = XlsxBook {
+        ok: false,
+        error: "",
+        sheets: []XlsxSheet {},
+        strings: []string {},
+        date_style: []bool {},
+        fmt_ids: []int {},
+        fmt_codes: []string {},
+    }
+    let list = zip.list(z)
+    if !list.ok {
+        book.error = "Not a ZIP archive: the file is damaged or is not an XLSX."
+        return book
+    }
+    let workbook = part_bytes(z, &list, &"xl/workbook.xml")
+    if workbook.length == 0 {
+        book.error = "No workbook.xml: this is not a spreadsheet."
+        return book
+    }
+    let rels = part_bytes(z, &list, &"xl/_rels/workbook.xml.rels")
+    read_sheets(&mut book, &workbook, &rels)
+    let shared = part_bytes(z, &list, &"xl/sharedStrings.xml")
+    if shared.length > 0 {
+        read_shared_strings(&mut book, &shared)
+    }
+    let styles = part_bytes(z, &list, &"xl/styles.xml")
+    if styles.length > 0 {
+        read_styles(&mut book, &styles)
+    }
+    if book.sheets.length == 0 {
+        book.error = "The workbook has no sheets."
+        return book
+    }
+    book.ok = true
+    return book
+}
+
+// The sheets, in workbook order, with each one's part through the relationships.
+fn read_sheets(book: &mut XlsxBook, workbook: &[]u8, rels: &[]u8) {
+    let mut targets = []string {}
+    let mut ids = []string {}
+    let mut at = 0
+    while true {
+        let t = xml.next_token(rels, at)
+        if t.kind == xml.XML_EOF || t.kind == xml.XML_ERROR {
+            break
+        }
+        if t.kind == xml.XML_START && t.name == "Relationship" {
+            push(ids, xml.attr(&t, "Id"))
+            push(targets, xml.attr(&t, "Target"))
+        }
+        at = t.next
+    }
+    at = 0
+    while true {
+        let t = xml.next_token(workbook, at)
+        if t.kind == xml.XML_EOF || t.kind == xml.XML_ERROR {
+            break
+        }
+        if t.kind == xml.XML_START && t.name == "sheet" {
+            let rid = xml.attr(&t, "id")
+            let mut part = ""
+            for k in 0..ids.length {
+                if ids[k] == rid {
+                    part = sheet_path(&targets[k])
+                }
+            }
+            if part.length > 0 {
+                push(book.sheets, XlsxSheet { name: xml.attr(&t, "name"), part: part })
+            }
+        }
+        at = t.next
+    }
+}
+
+// A relationship target as an archive name: relative to `xl/`, or absolute from
+// the archive root when it starts with `/`.
+fn sheet_path(target: &string) -> string {
+    if target.length > 0 && target[0] == 47 {
+        return slice_s(target, 1, target.length)
+    }
+    return "xl/{{target}}"
+}
+
+fn slice_s(s: &string, from: int, to: int) -> string {
+    let mut out = []u8 {}
+    for k in from..to {
+        push(out, u8(s[k]))
+    }
+    return buf.to_string(&out)
+}
+
+// The shared strings: each `si` is one string, the text of all its `t` runs.
+fn read_shared_strings(book: &mut XlsxBook, shared: &[]u8) {
+    let mut cur = []u8 {}
+    let mut in_si = false
+    let mut in_t = false
+    let mut at = 0
+    while true {
+        let t = xml.next_token(shared, at)
+        if t.kind == xml.XML_EOF || t.kind == xml.XML_ERROR {
+            break
+        }
+        if t.kind == xml.XML_START && t.name == "si" {
+            in_si = true
+            cur = []u8 {}
+        } else if t.kind == xml.XML_START && t.name == "t" && in_si {
+            in_t = true
+        } else if t.kind == xml.XML_TEXT && in_t {
+            buf.push_str(&mut cur, &t.text)
+        } else if t.kind == xml.XML_END && t.name == "t" {
+            in_t = false
+        } else if t.kind == xml.XML_END && t.name == "si" {
+            push(book.strings, buf.to_string(&cur))
+            in_si = false
+        }
+        at = t.next
+    }
+}
+
+// The number formats and the cell styles (`cellXfs`) that are dates.
+fn read_styles(book: &mut XlsxBook, styles: &[]u8) {
+    let mut in_xfs = false
+    let mut at = 0
+    while true {
+        let t = xml.next_token(styles, at)
+        if t.kind == xml.XML_EOF || t.kind == xml.XML_ERROR {
+            break
+        }
+        if t.kind == xml.XML_START && t.name == "numFmt" {
+            push(book.fmt_ids, csv_int(&xml.attr(&t, "numFmtId")))
+            push(book.fmt_codes, xml.attr(&t, "formatCode"))
+        } else if t.kind == xml.XML_START && t.name == "cellXfs" {
+            in_xfs = true
+        } else if t.kind == xml.XML_END && t.name == "cellXfs" {
+            in_xfs = false
+        } else if t.kind == xml.XML_START && t.name == "xf" && in_xfs {
+            let id = csv_int(&xml.attr(&t, "numFmtId"))
+            push(book.date_style, is_date_format(book, id))
+        }
+        at = t.next
+    }
+}
+
+// The integer in `s` (0 when it is not one).
+fn csv_int(s: &string) -> int {
+    if !csv.is_number(s) {
+        return 0
+    }
+    return int(csv.number_value(s))
+}
+
+// Whether format id `id` shows a date: the built-in date ids, or a custom code
+// with a year, day or hour in it.
+fn is_date_format(book: &XlsxBook, id: int) -> bool {
+    if (id >= 14 && id <= 22) || (id >= 45 && id <= 47) {
+        return true
+    }
+    for k in 0..book.fmt_ids.length {
+        if book.fmt_ids[k] == id {
+            return code_has_date(&book.fmt_codes[k])
+        }
+    }
+    return false
+}
+
+// Whether a custom format code has a date part: `y`, `d` or `h` outside quotes
+// and brackets. The `m` of a date is left out on purpose: it also means minutes.
+fn code_has_date(code: &string) -> bool {
+    let mut quoted = false
+    let mut bracket = false
+    for i in 0..code.length {
+        let c = int(code[i])
+        if c == 34 {
+            quoted = !quoted
+        } else if c == 91 {
+            bracket = true
+        } else if c == 93 {
+            bracket = false
+        } else if !quoted && !bracket {
+            if c == 121 || c == 89 || c == 100 || c == 68 || c == 104 || c == 72 {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+// A new cursor at the start of a sheet.
+
+
+// A new reader for a sheet's XML, before any bytes.
+fn sheet_reader() -> SheetReader {
+    return SheetReader { buf: []u8 {}, at: 0, seq: 0, eof: false, done: false }
+}
+
+// Append `bytes` to the sheet's buffer. Consumed bytes are dropped first, so the
+// buffer holds only what is not yet read (and one incomplete row).
+fn sheet_feed(r: &mut SheetReader, bytes: &[]u8) {
+    let mut kept = []u8 {}
+    for k in r.at..r.buf.length {
+        push(kept, r.buf[k])
+    }
+    for k in 0..bytes.length {
+        push(kept, bytes[k])
+    }
+    r.buf = kept
+    r.at = 0
+}
+
+// Say that no more bytes will come: an incomplete row at the end is then damage.
+fn sheet_finish(r: &mut SheetReader) {
+    r.eof = true
+}
+
+// The next row of the sheet. `need` is set when the buffer ends inside the row: feed
+// more and call again (the row is read again from its start). `ok` false with no
+// `need` means the sheet has no more rows (or is damaged, with `error`).
+fn sheet_next(book: &XlsxBook, r: &mut SheetReader) -> XlsxRow {
+    let none = XlsxRow { ok: false, need: false, error: false, number: 0, cells: []string {}, shared: []int {} }
+    if r.done {
+        return none
+    }
+    let start = r.at
+    let mut cur = XlsxCursor { at: start, seq: r.seq, done: false }
+    let row = read_row(book, &r.buf, &mut cur, r.eof)
+    if row.need {
+        if r.buf.length - start > XLSX_ROW_CAP {
+            r.done = true
+            return XlsxRow { ok: false, need: false, error: true, number: 0, cells: []string {}, shared: []int {} }
+        }
+        r.at = start
+        return row
+    }
+    if row.error {
+        r.done = true
+        return row
+    }
+    if !row.ok {
+        r.done = true
+        return none
+    }
+    r.at = cur.at
+    r.seq = cur.seq
+    return row
+}
+
+// The cursor of a row read: where it is, and how many rows came before.
+struct XlsxCursor {
+    at: int,
+    seq: int,
+    done: bool,
+}
+
+// Read the next row of `sheet` from `cur`. Sets `need` when the bytes end inside it
+// (and `eof` is not yet set), `error` when the XML is damaged, and `ok` when a row
+// was read. Advances `cur` past the row only on success.
+fn read_row(book: &XlsxBook, sheet: &[]u8, cur: &mut XlsxCursor, eof: bool) -> XlsxRow {
+    let mut row_el = xml.token_of(xml.XML_EOF, cur.at)
+    let mut at = cur.at
+    while true {
+        let t = xml.next_token_stream(sheet, at, eof)
+        if t.kind == xml.XML_NEED {
+            return XlsxRow { ok: false, need: true, error: false, number: 0, cells: []string {}, shared: []int {} }
+        }
+        if t.kind == xml.XML_EOF {
+            return XlsxRow { ok: false, need: !eof, error: false, number: 0, cells: []string {}, shared: []int {} }
+        }
+        if t.kind == xml.XML_ERROR {
+            return XlsxRow { ok: false, need: false, error: true, number: 0, cells: []string {}, shared: []int {} }
+        }
+        at = t.next
+        if t.kind == xml.XML_START && t.name == "row" {
+            row_el = t
+            break
+        }
+    }
+    let mut number = csv_int(&xml.attr(&row_el, "r"))
+    if number == 0 {
+        number = cur.seq + 1
+    }
+    let mut cells = []string {}
+    let mut shared = []int {}
+    if !row_el.empty {
+        while true {
+            let t = xml.next_token_stream(sheet, at, eof)
+            if t.kind == xml.XML_NEED {
+                return XlsxRow { ok: false, need: true, error: false, number: 0, cells: []string {}, shared: []int {} }
+            }
+            if t.kind == xml.XML_EOF && !eof {
+                return XlsxRow { ok: false, need: true, error: false, number: 0, cells: []string {}, shared: []int {} }
+            }
+            if t.kind == xml.XML_EOF || t.kind == xml.XML_ERROR {
+                return XlsxRow { ok: false, need: false, error: t.kind == xml.XML_ERROR, number: 0, cells: []string {}, shared: []int {} }
+            }
+            at = t.next
+            if t.kind == xml.XML_END && t.name == "row" {
+                break
+            }
+            if t.kind == xml.XML_START && t.name == "c" {
+                let col = column_of(&xml.attr(&t, "r"))
+                let cv = cell_value(book, sheet, &mut at, eof, &t)
+                if cv.need {
+                    return XlsxRow { ok: false, need: true, error: false, number: 0, cells: []string {}, shared: []int {} }
+                }
+                while cells.length <= col {
+                    push(cells, "")
+                    push(shared, -1)
+                }
+                cells[col] = cv.text
+                shared[col] = cv.shared
+            }
+        }
+    }
+    cur.at = at
+    cur.seq = cur.seq + 1
+    return XlsxRow { ok: true, need: false, error: false, number: number, cells: cells, shared: shared }
+}
+
+// The value of one cell: its text, the shared-string index it points at (or -1), and
+// `need` when the bytes end inside the cell.
+struct CellValue {
+    text: string,
+    shared: int,
+    need: bool,
+}
+
+// The text of cell `c` (its start tag is `t`), reading to its end tag. The cached
+// value `<v>` is what is kept (a formula is never evaluated), and an inline string
+// `<is>` is its text.
+fn cell_value(book: &XlsxBook, sheet: &[]u8, at: &mut int, eof: bool, t: &XmlToken) -> CellValue {
+    let kind = xml.attr(t, "t")
+    let style = csv_int(&xml.attr(t, "s"))
+    let mut value = ""
+    let mut inline = []u8 {}
+    let mut in_v = false
+    let mut in_is = false
+    let mut in_t = false
+    let mut here = *at
+    while true {
+        let x = xml.next_token_stream(sheet, here, eof)
+        if x.kind == xml.XML_NEED {
+            return CellValue { text: "", shared: -1, need: true }
+        }
+        if x.kind == xml.XML_EOF && !eof {
+            return CellValue { text: "", shared: -1, need: true }
+        }
+        if x.kind == xml.XML_EOF || x.kind == xml.XML_ERROR {
+            break
+        }
+        here = x.next
+        if x.kind == xml.XML_END && x.name == "c" {
+            break
+        }
+        if x.kind == xml.XML_START && x.name == "v" {
+            in_v = true
+        } else if x.kind == xml.XML_END && x.name == "v" {
+            in_v = false
+        } else if x.kind == xml.XML_START && x.name == "is" {
+            in_is = true
+        } else if x.kind == xml.XML_END && x.name == "is" {
+            in_is = false
+        } else if x.kind == xml.XML_START && x.name == "t" && in_is {
+            in_t = true
+        } else if x.kind == xml.XML_END && x.name == "t" {
+            in_t = false
+        } else if x.kind == xml.XML_START && x.name == "f" {
+            let stop = skip_element(sheet, here, eof, "f")
+            if stop < 0 {
+                return CellValue { text: "", shared: -1, need: true }
+            }
+            here = stop
+        } else if x.kind == xml.XML_TEXT && in_v {
+            value = "{{x.text}}"
+        } else if x.kind == xml.XML_TEXT && in_t {
+            buf.push_str(&mut inline, &x.text)
+        }
+    }
+    *at = here
+    if kind == "s" {
+        return CellValue { text: "", shared: csv_int(&value), need: false }
+    }
+    if kind == "inlineStr" {
+        return CellValue { text: buf.to_string(&inline), shared: -1, need: false }
+    }
+    if kind == "b" {
+        if value == "1" {
+            return CellValue { text: "TRUE", shared: -1, need: false }
+        }
+        return CellValue { text: "FALSE", shared: -1, need: false }
+    }
+    if kind == "str" || kind == "e" {
+        return CellValue { text: value, shared: -1, need: false }
+    }
+    if style > 0 && style < book.date_style.length && book.date_style[style] {
+        return CellValue { text: date_text(&value), shared: -1, need: false }
+    }
+    return CellValue { text: value, shared: -1, need: false }
+}
+
+// Skip the rest of the element `name` that was just opened, from `from`. The position
+// after its end tag, or -1 when the bytes end first.
+fn skip_element(sheet: &[]u8, from: int, eof: bool, name: &string) -> int {
+    let mut here = from
+    while true {
+        let x = xml.next_token_stream(sheet, here, eof)
+        if x.kind == xml.XML_NEED {
+            return -1
+        }
+        if x.kind == xml.XML_EOF && !eof {
+            return -1
+        }
+        if x.kind == xml.XML_EOF || x.kind == xml.XML_ERROR {
+            return here
+        }
+        here = x.next
+        if x.kind == xml.XML_END && x.name == name {
+            return here
+        }
+    }
+    return here
+}
+
+// The column of a cell reference such as `B7` (0 when unreadable).
+fn column_of(reference: &string) -> int {
+    let mut col = 0
+    for i in 0..reference.length {
+        let c = int(reference[i])
+        if c >= 65 && c <= 90 {
+            col = col * 26 + (c - 64)
+        } else if c >= 97 && c <= 122 {
+            col = col * 26 + (c - 96)
+        } else {
+            break
+        }
+    }
+    if col == 0 {
+        return 0
+    }
+    return col - 1
+}
+
+// A new shared-strings reader.
+fn sst_reader() -> SstReader {
+    return SstReader { buf: []u8 {}, at: 0, eof: false, in_si: false, in_t: false, cur: []u8 {}, done: false }
+}
+
+// Append bytes to the shared-strings buffer (consumed bytes dropped first).
+fn sst_feed(r: &mut SstReader, bytes: &[]u8) {
+    let mut kept = []u8 {}
+    for k in r.at..r.buf.length {
+        push(kept, r.buf[k])
+    }
+    for k in 0..bytes.length {
+        push(kept, bytes[k])
+    }
+    r.buf = kept
+    r.at = 0
+}
+
+// Say that no more bytes will come.
+fn sst_finish(r: &mut SstReader) {
+    r.eof = true
+}
+
+// The next shared string: its text when one `si` completes, SST_NEED when the bytes
+// end inside it, or SST_END.
+fn sst_next(r: &mut SstReader) -> SstItem {
+    if r.done {
+        return SstItem { kind: SST_END, text: "" }
+    }
+    let mut here = r.at
+    while true {
+        let t = xml.next_token_stream(&r.buf, here, r.eof)
+        if t.kind == xml.XML_NEED {
+            if r.buf.length - r.at > XLSX_ROW_CAP {
+                r.done = true
+                return SstItem { kind: SST_END, text: "" }
+            }
+            return SstItem { kind: SST_NEED, text: "" }
+        }
+        if t.kind == xml.XML_EOF && !r.eof {
+            return SstItem { kind: SST_NEED, text: "" }
+        }
+        if t.kind == xml.XML_EOF || t.kind == xml.XML_ERROR {
+            r.done = true
+            return SstItem { kind: SST_END, text: "" }
+        }
+        here = t.next
+        if t.kind == xml.XML_START && t.name == "si" {
+            r.in_si = true
+            r.cur = []u8 {}
+        } else if t.kind == xml.XML_START && t.name == "t" && r.in_si {
+            r.in_t = true
+        } else if t.kind == xml.XML_TEXT && r.in_t {
+            buf.push_str(&mut r.cur, &t.text)
+        } else if t.kind == xml.XML_END && t.name == "t" {
+            r.in_t = false
+        } else if t.kind == xml.XML_END && t.name == "si" {
+            r.in_si = false
+            r.at = here
+            return SstItem { kind: SST_ITEM, text: buf.to_string(&r.cur) }
+        }
+        r.at = here
+    }
+    return SstItem { kind: SST_END, text: "" }
+}
+
+fn date_text(value: &string) -> string {
+    if !csv.is_number(value) {
+        return "{{value}}"
+    }
+    let serial = csv.number_value(value)
+    let days = int(serial)
+    let mut secs = int((serial - f64(days)) * f64(86400) + f64(0.5))
+    let mut day_count = days - 25569
+    if secs >= 86400 {
+        day_count = day_count + 1
+        secs = secs - 86400
+    }
+    let date = civil_date(day_count)
+    if secs == 0 {
+        return date
+    }
+    let h = secs / 3600
+    let m = (secs / 60) % 60
+    let s = secs % 60
+    return "{{date}} {{pad2(h)}}:{{pad2(m)}}:{{pad2(s)}}"
+}
+
+// `YYYY-MM-DD` for `days` since 1970-01-01 (Howard Hinnant's civil-date algorithm).
+fn civil_date(days: int) -> string {
+    let z = days + 719468
+    let era = if z >= 0 { z / 146097 } else { (z - 146096) / 146097 }
+    let doe = z - era * 146097
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+    let mut year = yoe + era * 400
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100)
+    let mp = (5 * doy + 2) / 153
+    let day = doy - (153 * mp + 2) / 5 + 1
+    let month = if mp < 10 { mp + 3 } else { mp - 9 }
+    if month <= 2 {
+        year = year + 1
+    }
+    return "{{pad4(year)}}-{{pad2(month)}}-{{pad2(day)}}"
+}
+
+// Two digits, zero-padded.
+fn pad2(n: int) -> string {
+    if n < 10 {
+        return "0{{n}}"
+    }
+    return "{{n}}"
+}
+
+// Four digits, zero-padded.
+fn pad4(n: int) -> string {
+    if n < 10 {
+        return "000{{n}}"
+    }
+    if n < 100 {
+        return "00{{n}}"
+    }
+    if n < 1000 {
+        return "0{{n}}"
+    }
+    return "{{n}}"
+}
+
+// The XML of sheet `index` (0-based, in workbook order), or an empty slice when
+// the sheet cannot be read.
+fn sheet_xml(z: &[]u8, book: &XlsxBook, index: int) -> []u8 {
+    if index < 0 || index >= book.sheets.length {
+        return []u8 {}
+    }
+    let list = zip.list(z)
+    if !list.ok {
+        return []u8 {}
+    }
+    return part_bytes(z, &list, &book.sheets[index].part)
+}
+
+// Append `row` to `out` as one CSV line (comma-separated, quoted where needed,
+// ending in a newline). Empty cells stay empty.
+
+// Append `row` to `out` as one CSV line (comma-separated, quoted where needed,
+// ending in a newline). Empty cells stay empty.
+fn append_csv_line(row: &XlsxRow, out: &mut []u8) {
+    for k in 0..row.cells.length {
+        if k > 0 {
+            push(out, u8(44))
+        }
+        csv.append_field(out, &row.cells[k], 44)
+    }
+    push(out, u8(10))
+}
+
+// The whole bytes of the archive entry `name` (small entries: the workbook, the
+// styles, the shared strings of a small book).
+fn part_for(z: &[]u8, name: &string) -> []u8 {
+    let list = zip.list(z)
+    if !list.ok {
+        return []u8 {}
+    }
+    return part_bytes(z, &list, name)
+}
+
+// A workbook from its three parts (the workbook, its relationships, and the styles),
+// without the shared strings (the caller streams those). `ok` is false with `error`
+// when the workbook has no sheets.
+fn book_from_parts(workbook: &[]u8, rels: &[]u8, styles: &[]u8) -> XlsxBook {
+    let mut book = XlsxBook {
+        ok: false,
+        error: "",
+        sheets: []XlsxSheet {},
+        strings: []string {},
+        date_style: []bool {},
+        fmt_ids: []int {},
+        fmt_codes: []string {},
+    }
+    if workbook.length == 0 {
+        book.error = "No workbook.xml: this is not a spreadsheet."
+        return book
+    }
+    read_sheets(&mut book, workbook, rels)
+    if styles.length > 0 {
+        read_styles(&mut book, styles)
+    }
+    if book.sheets.length == 0 {
+        book.error = "The workbook has no sheets."
+        return book
+    }
+    book.ok = true
+    return book
+}
+
+// Append `v` as 8 little-endian bytes.
+fn put_u64(out: &mut []u8, v: i64) {
+    let mut x = v
+    for i in 0..8 {
+        push(out, u8(x % 256))
+        x = x / 256
+    }
+}
+
+// The 8-byte little-endian value at `b[at..]`.
+fn get_u64(b: &[]u8, at: int) -> i64 {
+    let mut v: i64 = 0
+    let mut i = 7
+    while i >= 0 {
+        v = v * 256 + i64(b[at + i])
+        i = i - 1
+    }
+    return v
+}
+
+// The 4-byte little-endian value at `b[at..]`.
+fn get_u32(b: &[]u8, at: int) -> int {
+    let mut v = 0
+    let mut i = 3
+    while i >= 0 {
+        v = v * 256 + int(b[at + i])
+        i = i - 1
+    }
+    return v
+}

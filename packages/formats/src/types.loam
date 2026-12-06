@@ -1,0 +1,61 @@
+// Column types, guessed from a sample of a column's cells. A column is a number
+// when every non-empty cell reads as one, a date when every non-empty cell starts
+// with an ISO date (`YYYY-MM-DD`), and text otherwise. Empty cells do not count.
+// Sorting and the filter operators use the type.
+
+import "csv.loam" as csv
+
+const TYPE_TEXT: int = 0
+const TYPE_NUMBER: int = 1
+const TYPE_DATE: int = 2
+
+// The type of the sample (`cells` is the column's values, in file order).
+fn guess(cells: &[]string) -> int {
+    let mut seen = 0
+    let mut all_numbers = true
+    let mut all_dates = true
+    for i in 0..cells.length {
+        let c = &cells[i]
+        if c.length == 0 {
+            continue
+        }
+        seen = seen + 1
+        if !csv.is_number(c) {
+            all_numbers = false
+        }
+        if !is_iso_date(c) {
+            all_dates = false
+        }
+    }
+    if seen == 0 {
+        return TYPE_TEXT
+    }
+    if all_numbers {
+        return TYPE_NUMBER
+    }
+    if all_dates {
+        return TYPE_DATE
+    }
+    return TYPE_TEXT
+}
+
+// Whether `s` starts with `YYYY-MM-DD` (what follows it is not checked: a date
+// with a time part is still a date).
+fn is_iso_date(s: &string) -> bool {
+    if s.length < 10 {
+        return false
+    }
+    for k in 0..4 {
+        if !digit(int(s[k])) {
+            return false
+        }
+    }
+    if s[4] != 45 || s[7] != 45 {
+        return false
+    }
+    return digit(int(s[5])) && digit(int(s[6])) && digit(int(s[8])) && digit(int(s[9]))
+}
+
+fn digit(c: int) -> bool {
+    return c >= 48 && c <= 57
+}

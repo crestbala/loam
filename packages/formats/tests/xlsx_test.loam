@@ -1,0 +1,176 @@
+// XLSX on a real workbook (built with zip(1): shared strings with rich runs, a
+// built-in and a custom date style, an inline string, a boolean, a formula with its
+// cached value, a gap in the rows, and a date with a time part). The sheet is read as
+// a stream, fed in small chunks, and must give the same rows as one feed.
+//
+//   ./bin/loamc test packages/formats/tests/xlsx_test.loam
+
+import "std:test"
+import "std:buf"
+import "formats:xlsx"
+
+// The bytes of a hex string (two digits per byte).
+fn hex_bytes(s: &string) -> []u8 {
+    let mut out = []u8 {}
+    let mut k = 0
+    while k + 1 < s.length {
+        let mut v = 0
+        for j in 0..2 {
+            let c = int(s[k + j])
+            let mut d = 0
+            if c >= 48 && c <= 57 {
+                d = c - 48
+            } else {
+                d = c - 87
+            }
+            v = v * 16 + d
+        }
+        push(out, u8(v))
+        k = k + 2
+    }
+    return out
+}
+
+fn workbook() -> []u8 {
+    return hex_bytes(&"504b03040a00000000006bbc855d00000000000000000000000003000000786c2f504b03041400000008006bbc855d14dff6f6c30000003a0100000f000000786c2f776f726b626f6f6b2e786d6c8d90cf4ec3300cc6ef7b8ac87796ae0784aab6bb4c48bb4d021e2024ee1aadb1233b031e9fb03169dc38f9df4fdf67bbdf7ea5c57ca068641a60b36ec020790e918e03bcbd3e3f3cc1765cf59f2ca777e693a938e9007329b9b356fd8cc9e99a33529d4c2cc9955acad16a16744167c49216db36cda34d2e125c153af98f064f53f4b8637f4e48e52a22b8b85297d5396685b1bf38e86f34e4120e7040ce0b82b9f4f6a1de0546ba5813d9870dd8bff40b7aa67047b77774fb43db9b89bdfd615c7d03504b03040a00000000006bbc855d0000000000000000000000000e000000786c2f776f726b7368656574732f504b03041400000008006bbc855db13814839e000000cb00000018000000786c2f776f726b7368656574732f7368656574322e786d6c4d4ed10e82300c7ce72b96bd4b6111a3668c9818bf403f60191316d946ba05fc7c2b0fc68736bdebddb5b27bfb892d16938ba1e5755971668389bd0b43cb1ff7dbeec83b55c835e22b8dd66646fa905a3ee63c9f019219add7a98cb30db47946f43a13c401d28c56f79bc94f20aaea005ebbc095dcb8abce5a498c2b43ba4bacf90e979a334a178417b56fc449948d8445493054a4a6fe6787df5faaf800504b03041400000008006bbc855d6ffb94c0f7000000c401000018000000786c2f776f726b7368656574732f7368656574312e786d6c7591cd6ec3201084ef790ac4a16aa5366be3baea0fdea83feaada7340f401d1ca31ab00039e9db173b15b2a2e6c6ceccce8780af0eba2383745e5953d17c9951224d6db7caec2abaf97cbfb9a72b5cf0bd75dfbe9532909837bea26d08fd2380af5ba9855fda5e9ae834d66911e2e876e07b27c5765ad21db02cbb032d94a1c827ed4d0481dcd93d71911bd57a3c3ce794848afa380f9871189043fde7bdcc3d963c881da988a522360be72745d1f347e880b7257b385356a4b2622a53a65346ae838bbaf2c8031e2e84ee9f7e3884b83a4a89f13a2e37b8de7c5ce6d7ec8a4333c28aff4165029513e8ebe4d6c730ccde0dd287e0e217504b03041400000008006bbc855d4aa2707ac30000002f0100000d000000786c2f7374796c65732e786d6c658f4b0bc2300c80effe8a92fbec7c3044ba7a10069e55f0b0cb58b375d0b463ed44ffbdf5810fcc25c997e62b119b0b1976c6c177cee6309ba6c0d0d64e75b6cde1782892156ce444f87035b8d78881c505eb73d021f46bce7dad912a3f753dda3869dc405588edd072df0f58297f5f22c3e7699a71aa3a0b52d8910a0a9ed56eb421fefa46ec99762ac26c09eca9db3a85395c6394095199285532add744c0a5e02f9914351a736aded645b45e9a2f637a7ffe4366cb7f943d187fc962f5395d4e6e504b03040a00000000006bbc855d00000000000000000000000009000000786c2f5f72656c732f504b03041400000008006bbc855dd0a95a009e000000000100001a000000786c2f5f72656c732f776f726b626f6f6b2e786d6c2e72656c736d8f410ac2301045f73d4598bd9db60b1169da9dd0add40384764c8a6d1232417b7c83205a71357cfe7f0fa66ed76516770a3c392ba1cc0b106407374e564bb8f4a7dd01da26abcf34ab98266c26cf223196259818fd119107438be2dc79b2a9b9bab0a89862d0e8d570539ab02a8a3d866f07341ba7e84609a11b4b10bd0a9aa284870b37364491f175ca3cc901ff73d587c375c65fb67ab3b879a4c99e504b03041400000008006bbc855def3fd77393000000c700000014000000786c2f736861726564537472696e67732e786d6c4d8e410ac2301045f73d45c8de4e752122e914415c892b3d4068c736d024253388c73741292e66f1deff1fc6746f3fab17257631b47a5b375a51e8e3e0c2d8eac7fdb239e80e2bc32c2a3703b77a12598e00dc4fe42dd771a19093674cde4ac634022f89ecc01391f819764db3076f5dd068d8a111bc594f06040d142e978a3e0d567d75fa99eb8a6b53f06ce56f0df933ac3e504b01021e030a00000000006bbc855d000000000000000000000000030000000000000000001000ed4100000000786c2f504b01021e031400000008006bbc855d14dff6f6c30000003a0100000f0000000000000001000000a48121000000786c2f776f726b626f6f6b2e786d6c504b01021e030a00000000006bbc855d0000000000000000000000000e0000000000000000001000ed4111010000786c2f776f726b7368656574732f504b01021e031400000008006bbc855db13814839e000000cb000000180000000000000001000000a4813d010000786c2f776f726b7368656574732f7368656574322e786d6c504b01021e031400000008006bbc855d6ffb94c0f7000000c4010000180000000000000001000000a48111020000786c2f776f726b7368656574732f7368656574312e786d6c504b01021e031400000008006bbc855d4aa2707ac30000002f0100000d0000000000000001000000a4813e030000786c2f7374796c65732e786d6c504b01021e030a00000000006bbc855d000000000000000000000000090000000000000000001000ed412c040000786c2f5f72656c732f504b01021e031400000008006bbc855dd0a95a009e000000000100001a0000000000000001000000a48153040000786c2f5f72656c732f776f726b626f6f6b2e786d6c2e72656c73504b01021e031400000008006bbc855def3fd77393000000c7000000140000000000000001000000a48129050000786c2f736861726564537472696e67732e786d6c504b0506000000000900090032020000ee0500000000")
+}
+
+// The text of cell `k` of a row: a shared string is looked up in the book.
+fn text_at(book: &XlsxBook, row: &XlsxRow, k: int) -> string {
+    if k >= row.cells.length {
+        return ""
+    }
+    if row.shared[k] >= 0 {
+        return "{{book.strings[row.shared[k]]}}"
+    }
+    return "{{row.cells[k]}}"
+}
+
+// Every row of sheet `index`, read in chunks of `step` bytes.
+fn read_rows(z: &[]u8, book: &XlsxBook, index: int, step: int) -> []XlsxRow {
+    let xml_bytes = xlsx.sheet_xml(z, book, index)
+    let mut rd = xlsx.sheet_reader()
+    let mut rows = []XlsxRow {}
+    let mut at = 0
+    while at < xml_bytes.length {
+        let mut piece = []u8 {}
+        let stop = if at + step < xml_bytes.length { at + step } else { xml_bytes.length }
+        for k in at..stop {
+            push(piece, xml_bytes[k])
+        }
+        xlsx.sheet_feed(&mut rd, &piece)
+        at = stop
+        let mut more = true
+        while more {
+            let row = xlsx.sheet_next(book, &mut rd)
+            if row.need || !row.ok {
+                more = false
+            } else {
+                push(rows, row)
+            }
+        }
+    }
+    xlsx.sheet_finish(&mut rd)
+    let mut more = true
+    while more {
+        let row = xlsx.sheet_next(book, &mut rd)
+        if row.ok {
+            push(rows, row)
+        } else {
+            more = false
+        }
+    }
+    return rows
+}
+
+#[test]
+fn lists_sheets_in_workbook_order() {
+    let z = workbook()
+    let book = xlsx.open(&z)
+    assert(book.ok)
+    assert_eq_int(book.sheets.length, 2)
+    assert(book.sheets[0].name == "People")
+    assert(book.sheets[1].name == "Second")
+}
+
+#[test]
+fn reads_rows_with_shared_strings_and_gaps() {
+    let z = workbook()
+    let book = xlsx.open(&z)
+    let rows = read_rows(&z, &book, 0, 1000000)
+    assert_eq_int(rows.length, 4)
+    assert_eq_int(rows[0].number, 1)
+    assert(text_at(&book, &rows[0], 0) == "Name")
+    assert(text_at(&book, &rows[0], 1) == "Date")
+    assert(text_at(&book, &rows[1], 0) == "Ada L")
+    assert(text_at(&book, &rows[1], 1) == "2024-01-01")
+    assert(text_at(&book, &rows[2], 0) == "x&y")
+    assert(text_at(&book, &rows[2], 2) == "3")
+    assert_eq_int(rows[3].number, 5)
+    assert(text_at(&book, &rows[3], 0) == "TRUE")
+}
+
+#[test]
+fn chunked_feed_gives_the_same_rows() {
+    let z = workbook()
+    let book = xlsx.open(&z)
+    let whole = read_rows(&z, &book, 0, 1000000)
+    let chunked = read_rows(&z, &book, 0, 7)
+    assert_eq_int(chunked.length, whole.length)
+    for i in 0..whole.length {
+        assert_eq_int(chunked[i].number, whole[i].number)
+        assert(text_at(&book, &chunked[i], 0) == text_at(&book, &whole[i], 0))
+    }
+}
+
+#[test]
+fn date_with_time_part() {
+    let z = workbook()
+    let book = xlsx.open(&z)
+    let rows = read_rows(&z, &book, 1, 3)
+    assert(text_at(&book, &rows[0], 0) == "2024-01-01 12:00:00")
+}
+
+#[test]
+fn rows_write_as_csv_lines() {
+    let z = workbook()
+    let book = xlsx.open(&z)
+    let rows = read_rows(&z, &book, 0, 1000000)
+    let mut resolved = []string {}
+    for k in 0..rows[0].cells.length {
+        push(resolved, text_at(&book, &rows[0], k))
+    }
+    let line = XlsxRow { ok: true, need: false, error: false, number: 1, cells: resolved, shared: []int {} }
+    let mut out = []u8 {}
+    xlsx.append_csv_line(&line, &mut out)
+    assert(buf.to_string(&out) == "Name,Date\n")
+}
+
+#[test]
+fn shared_strings_stream_in_order() {
+    let z = workbook()
+    let list = xlsx.part_for(&z, "xl/sharedStrings.xml")
+    let mut r = xlsx.sst_reader()
+    xlsx.sst_feed(&mut r, &list)
+    xlsx.sst_finish(&mut r)
+    let a = xlsx.sst_next(&mut r)
+    assert_eq_int(a.kind, xlsx.SST_ITEM)
+    assert(a.text == "Name")
+    let b = xlsx.sst_next(&mut r)
+    assert(b.text == "Ada L")
+    let c = xlsx.sst_next(&mut r)
+    assert(c.text == "Date")
+    assert_eq_int(xlsx.sst_next(&mut r).kind, xlsx.SST_END)
+}
+
+#[test]
+fn book_from_parts_lists_sheets_without_strings() {
+    let z = workbook()
+    let wb = xlsx.part_for(&z, &"xl/workbook.xml")
+    let rels = xlsx.part_for(&z, &"xl/_rels/workbook.xml.rels")
+    let styles = xlsx.part_for(&z, &"xl/styles.xml")
+    let book = xlsx.book_from_parts(&wb, &rels, &styles)
+    assert(book.ok)
+    assert_eq_int(book.sheets.length, 2)
+    assert(book.sheets[1].part == "xl/worksheets/sheet2.xml")
+}
