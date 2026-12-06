@@ -443,6 +443,7 @@ int32_t loam_mediastate_native_caps(void) {
     if (media_host.pick_audio) bits |= 32;
     if (media_host.voice) bits |= 64;
     if (media_host.fullscreen) bits |= 128;
+    if (media_host.pick_file) bits |= 512;
     return bits;
 }
 
@@ -484,6 +485,10 @@ void loam_mediastate_native_pick(void) {
 
 void loam_mediastate_native_pick_audio(void) {
     if (media_host.pick_audio) media_host.pick_audio();
+}
+
+void loam_mediastate_native_pick_file(void) {
+    if (media_host.pick_file) media_host.pick_file();
 }
 
 int32_t loam_mediastate_native_voice(int32_t what, const loam_str *src, const loam_str *out_path) {

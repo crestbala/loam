@@ -11,6 +11,7 @@ let mut calcs: int = 0
 let mut setups: int = 0
 let mut peeks: int = 0
 let mut blind: int = 0
+let mut nested_runs: int = 0
 
 fn eq(what: string, got: int, want: int) {
     if got != want {
@@ -100,6 +101,20 @@ fn main() {
     eq("component did not re-run", setups, 1)
     eq("effect saw the set", runs, 3)
     eq("derivation saw the set", doubled.get(), 8)
+
+    // An effect woken inside another effect's untrack block keeps its inputs: its run
+    // there must not drop the edges it records, or it never runs again.
+    let woken = zeus.signal(0)
+    zeus.effect(fn() {
+        nested_runs = nested_runs + 1
+        woken.get()
+    })
+    zeus.effect(fn() {
+        zeus.untrack(fn() { woken.set(woken.get() + 1) })
+    })
+    let before_outer_write = nested_runs
+    woken.set(10)
+    eq("nested effect re-ran after untrack", nested_runs, before_outer_write + 1)
 
     fmt.println("zeus reactive ok")
 }
