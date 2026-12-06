@@ -1,0 +1,154 @@
+// Export: the current view, written to a new file as CSV or JSON Lines. It streams
+// row by row through a fixed buffer, so memory stays bounded whatever the view
+// holds, and it never writes to the source file (`host/file.loam` refuses to
+// overwrite an existing path).
+
+import "../host/file.loam" as file
+import "formats:csv" as csv
+import "formats:json" as json
+import "std:buf"
+import "std:str"
+import "std:sys"
+import "../core/path.loam" as paths
+
+const FORMAT_CSV: int = 0
+const FORMAT_JSONL: int = 1
+
+// Flush the output buffer once it holds this many bytes.
+const FLUSH_BYTES: int = 65536
+
+// The state of one export. `active` is true from `start` until the last flush
+// (or a failure). `cursor` and `end` are view positions.
+struct ExportJob {
+    active: bool,
+    failed: bool,
+    message: string,
+    path: string,
+    format: int,
+    columns: []int,
+    names: []string,
+    cursor: i64,
+    end: i64,
+    written: i64,
+    out: FileWriter,
+    pending: []u8,
+    delim: int,
+    // An export asked for before the view was final: it starts by itself when the view is
+    // final (see `jobs.queued_export_step`). The columns it was asked for are kept with it.
+    queued: bool,
+    queued_format: int,
+    queued_columns: []int,
+}
+
+// An idle export: nothing running, nothing written.
+fn idle() -> ExportJob {
+    return ExportJob {
+        active: false,
+        failed: false,
+        message: "",
+        path: "",
+        format: FORMAT_CSV,
+        columns: []int {},
+        names: []string {},
+        cursor: 0,
+        end: 0,
+        written: 0,
+        out: FileWriter { handle: 0 },
+        pending: []u8 {},
+        delim: 44,
+        queued: false,
+        queued_format: FORMAT_CSV,
+        queued_columns: []int {},
+    }
+}
+
+// A path next to `source`, named `<stem>-export<ext>`, that does not exist yet.
+// A second export gets `-export-2`, and so on, so nothing is ever replaced.
+fn pick_path(origin: &string, format: int) -> string {
+    let stem = source_stem(origin)
+    let mut ext = ".csv"
+    if format == FORMAT_JSONL {
+        ext = ".jsonl"
+    }
+    let dir = source_dir(origin)
+    let mut n = 1
+    while n < 1000 {
+        let mut name = "{{stem}}-export{{ext}}"
+        if n > 1 {
+            name = "{{stem}}-export-{{n}}{{ext}}"
+        }
+        let candidate = "{{dir}}{{name}}"
+        if sys.exists(&candidate) == 0 {
+            return candidate
+        }
+        n = n + 1
+    }
+    return "{{dir}}{{stem}}-export-overflow{{ext}}"
+}
+
+// The directory part of `path`, with its trailing separator ("" when it has none).
+fn source_dir(path: &string) -> string {
+    return paths.dir_of(path)
+}
+
+// The file name of `path` without its directory or its last extension.
+fn source_stem(path: &string) -> string {
+    let name = paths.file_name_of(path)
+    let mut dot = -1
+    for i in 0..name.length {
+        if name[i] == 46 {
+            dot = i
+        }
+    }
+    if dot <= 0 {
+        return name
+    }
+    return paths.slice_of(&name, 0, dot)
+}
+
+// The output line for `cells` (already cut to the chosen columns) in the
+// export's format, ending in a newline.
+fn line_bytes(job: &ExportJob, cells: &[]string) -> []u8 {
+    let mut out = []u8 {}
+    if job.format == FORMAT_JSONL {
+        push(out, u8(123))
+        for k in 0..job.columns.length {
+            if k > 0 {
+                push(out, u8(44))
+            }
+            json.append_string(out, &job.names[k])
+            push(out, u8(58))
+            json.append_string(out, &cells[k])
+        }
+        push(out, u8(125))
+    } else {
+        for k in 0..cells.length {
+            if k > 0 {
+                push(out, u8(job.delim))
+            }
+            csv.append_field(out, &cells[k], job.delim)
+        }
+    }
+    push(out, u8(10))
+    return out
+}
+
+// The header line of a CSV export: the chosen column names. A JSON Lines file
+// has no header, so this is empty for it.
+fn header_bytes(job: &ExportJob) -> []u8 {
+    if job.format == FORMAT_JSONL {
+        return []u8 {}
+    }
+    return line_bytes(job, &job.names)
+}
+
+// Write `job.pending` to the file and empty it. False when the write failed.
+fn flush(job: &mut ExportJob) -> bool {
+    if job.pending.length == 0 {
+        return true
+    }
+    let ok = file.write_all(&job.out, &job.pending)
+    job.written = job.written + i64(job.pending.length)
+    job.pending = []u8 {}
+    return ok
+}

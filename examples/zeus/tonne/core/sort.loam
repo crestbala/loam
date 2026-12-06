@@ -1,0 +1,463 @@
+// Sort (tables): an external merge sort over the view. Phase 0 reads the view's
+// rows in slices of SORT_RUN_ROWS, sorts each slice in memory and writes it to the
+// cache as a sorted run. Phase 1 merges the runs, each with a small read buffer, and
+// writes the order as a permutation file: one 8-byte little-endian record number per
+// view position. The view reads positions through the block cache, so a sorted table
+// never needs its rows in memory. Both phases run in steps with a time budget, and a
+// cancelled sort removes its runs and its permutation.
+//
+// A sort covers the view as it is when it starts. Changing the filter ends the sort
+// (the view changes shape); a header click starts a new one.
+
+import "sort_types.loam" as types
+import "../host/file.loam" as file
+import "../view/table.loam" as table
+import "formats:csv" as csv
+import "std:async"
+import "std:buf"
+import "std:sys"
+
+// Rows held in memory per run.
+const SORT_RUN_ROWS: int = 262144
+// Bytes read per refill while merging.
+const SORT_READ_BYTES: int = 65536
+
+// Begin sorting the view by column `col`. `numeric` compares values as numbers
+// (empty cells always go last); `desc` reverses the order. False when the sort
+// cannot start yet; the reason is in `t.sort.message`.
+fn start(t: &mut Table, col: int, numeric: bool, desc: bool) -> bool {
+    return start_with(t, col, numeric, desc, SORT_RUN_ROWS)
+}
+
+// `start`, with `run_rows` rows per run (a test uses few, to exercise the merge).
+fn start_with(t: &mut Table, col: int, numeric: bool, desc: bool, run_rows: int) -> bool {
+    if !t.idx.done || table.filter_busy_of(t) {
+        t.sort.message = "Wait for indexing and filtering to finish, then sort."
+        return false
+    }
+    cancel(t)
+    let dir = table.cache_dir()
+    sys.mkdir(dir)
+    let key = table.hash_text("{{sys.stamp(table.origin_path(t))}}|sort|{{col}}|{{t.filtered}}|{{table.view_count(t)}}|{{desc}}|{{numeric}}")
+    let mut job = types.idle()
+    job.active = true
+    job.col = col
+    job.numeric = numeric
+    job.desc = desc
+    job.total = table.view_count(t)
+    job.run_rows = run_rows
+    job.dir = "{{dir}}/{{key}}"
+    sys.mkdir(job.dir)
+    job.out_path = "{{job.dir}}/order.bin"
+    job.message = "Sorting…"
+    t.sort = job
+    table.end_sorted(t)
+    return true
+}
+
+// Whether item `a` (key `ka`, record `ra`) goes before `b`. Empty keys go last, and
+// equal keys keep record order, so the sort is stable.
+fn before(ka: &string, ra: i64, kb: &string, rb: i64, numeric: bool, desc: bool) -> bool {
+    if ka.length == 0 && kb.length == 0 {
+        return ra < rb
+    }
+    if ka.length == 0 {
+        return false
+    }
+    if kb.length == 0 {
+        return true
+    }
+    let c = compare_keys(ka, kb, numeric)
+    if c == 0 {
+        return ra < rb
+    }
+    if desc {
+        return c > 0
+    }
+    return c < 0
+}
+
+// -1, 0 or 1: how `a` compares with `b`. Numbers compare as numbers when both read
+// as numbers; text compares byte by byte otherwise.
+fn compare_keys(a: &string, b: &string, numeric: bool) -> int {
+    if numeric && csv.is_number(a) && csv.is_number(b) {
+        let x = csv.number_value(a)
+        let y = csv.number_value(b)
+        if x < y {
+            return -1
+        }
+        if x > y {
+            return 1
+        }
+        return 0
+    }
+    let n = if a.length < b.length { a.length } else { b.length }
+    for i in 0..n {
+        let ca = int(a[i])
+        let cb = int(b[i])
+        if ca < cb {
+            return -1
+        }
+        if ca > cb {
+            return 1
+        }
+    }
+    if a.length < b.length {
+        return -1
+    }
+    if a.length > b.length {
+        return 1
+    }
+    return 0
+}
+
+// The order of `items`: a permutation of their indexes, sorted by `before`. A
+// bottom-up merge sort over index arrays, so the strings are not moved.
+fn sort_order(items: &[]SortItem, numeric: bool, desc: bool) -> []int {
+    let n = items.length
+    let mut order = []int {}
+    let mut tmp = []int {}
+    for i in 0..n {
+        push(order, i)
+        push(tmp, 0)
+    }
+    let mut width = 1
+    while width < n {
+        let mut lo = 0
+        while lo < n {
+            let mid = if lo + width < n { lo + width } else { n }
+            let hi = if lo + 2 * width < n { lo + 2 * width } else { n }
+            let mut i = lo
+            let mut j = mid
+            let mut k = lo
+            while i < mid && j < hi {
+                let a = order[i]
+                let b = order[j]
+                if before(&items[b].key, items[b].row, &items[a].key, items[a].row, numeric, desc) {
+                    tmp[k] = b
+                    j = j + 1
+                } else {
+                    tmp[k] = a
+                    i = i + 1
+                }
+                k = k + 1
+            }
+            while i < mid {
+                tmp[k] = order[i]
+                i = i + 1
+                k = k + 1
+            }
+            while j < hi {
+                tmp[k] = order[j]
+                j = j + 1
+                k = k + 1
+            }
+            lo = lo + 2 * width
+        }
+        for c in 0..n {
+            order[c] = tmp[c]
+        }
+        width = width * 2
+    }
+    return order
+}
+
+// Append `v` as 8 little-endian bytes.
+fn put_u64(out: &mut []u8, v: i64) {
+    let mut x = v
+    for i in 0..8 {
+        push(out, u8(x % 256))
+        x = x / 256
+    }
+}
+
+// The 8-byte little-endian value at `b[at..]`.
+fn get_u64(b: &[]u8, at: int) -> i64 {
+    let mut v: i64 = 0
+    let mut i = 7
+    while i >= 0 {
+        v = v * 256 + i64(b[at + i])
+        i = i - 1
+    }
+    return v
+}
+
+// Write the items in `order` to a new run file, as (record, key length, key).
+fn write_run(path: &string, items: &[]SortItem, order: &[]int) -> bool {
+    let w = file.create_new(path)
+    if w.handle == 0 {
+        return false
+    }
+    let mut w2 = w
+    let mut out = []u8 {}
+    let mut ok = true
+    for p in 0..order.length {
+        let row = items[order[p]].row
+        let key = "{{items[order[p]].key}}"
+        put_u64(&mut out, row)
+        for b in 0..4 {
+            push(out, u8((key.length / b_pow(b)) % 256))
+        }
+        buf.push_str(&mut out, &key)
+        if out.length >= SORT_READ_BYTES {
+            if !file.write_all(&w2, &out) {
+                ok = false
+                break
+            }
+            out = []u8 {}
+        }
+    }
+    if ok && !file.write_all(&w2, &out) {
+        ok = false
+    }
+    let closed = file.close_write(&mut w2)
+    return ok && closed
+}
+
+// 256^b, for the length bytes.
+fn b_pow(b: int) -> int {
+    if b == 0 {
+        return 1
+    }
+    if b == 1 {
+        return 256
+    }
+    if b == 2 {
+        return 65536
+    }
+    return 16777216
+}
+
+// Advance the sort by one step: read rows, or merge runs, until the deadline.
+// Call once per frame while `busy`.
+fn step(t: &mut Table, deadline: i64) {
+    if !t.sort.active || t.sort.failed {
+        return
+    }
+    if t.sort.phase == 0 {
+        read_step(t, deadline)
+    }
+    if t.sort.active && t.sort.phase == 1 {
+        merge_step(t, deadline)
+    }
+}
+
+// Phase 0: read view rows into memory, and flush a run each time SORT_RUN_ROWS are
+// held (and at the end).
+fn read_step(t: &mut Table, deadline: i64) {
+    let mut n = 0
+    while t.sort.cursor < t.sort.total {
+        if n % 64 == 0 && async.now_ms() >= deadline {
+            return
+        }
+        let cells = table.cells_at(t, t.sort.cursor)
+        let mut key = ""
+        if t.sort.col < cells.length {
+            key = "{{cells[t.sort.col]}}"
+        }
+        let record = table.record_of(t, t.sort.cursor)
+        push(t.sort.items, SortItem { key: key, row: record })
+        t.sort.cursor = t.sort.cursor + 1
+        n = n + 1
+        if t.sort.items.length >= t.sort.run_rows || t.sort.cursor == t.sort.total {
+            if !flush_run(t) {
+                fail(t, "Could not write a sort run to the cache.")
+                return
+            }
+        }
+    }
+    t.sort.phase = 1
+    t.sort.cursor = 0
+    open_runs(t)
+}
+
+// Sort the items held and write them as the next run file.
+fn flush_run(t: &mut Table) -> bool {
+    let order = sort_order(&t.sort.items, t.sort.numeric, t.sort.desc)
+    // A run holds about the key bytes plus 12 bytes a row. If the disk cannot take it,
+    // the sort stops and says how much room it needs.
+    let mut need: i64 = 0
+    for i in 0..t.sort.items.length {
+        need = need + i64(t.sort.items[i].key.length) + 12
+    }
+    if !table.room_for(need, "") {
+        t.sort.message = "{{table.cache_error}}"
+        return false
+    }
+    let path = "{{t.sort.dir}}/run-{{t.sort.run_paths.length}}.bin"
+    let ok = write_run(&path, &t.sort.items, &order)
+    if ok {
+        push(t.sort.run_paths, path)
+    }
+    t.sort.items = []SortItem {}
+    return ok
+}
+
+// Open every run for merging, and load its first record.
+fn open_runs(t: &mut Table) {
+    t.sort.runs = []SortRun {}
+    for r in 0..t.sort.run_paths.length {
+        let h = file.open_read(&t.sort.run_paths[r])
+        let mut run = SortRun {
+            handle: h,
+            at: 0,
+            size: h.size,
+            buf: []u8 {},
+            pos: 0,
+            len: 0,
+            has: false,
+            key: "",
+            row: 0,
+        }
+        advance(&mut run)
+        push(t.sort.runs, run)
+    }
+    let w = file.create_new(&t.sort.out_path)
+    t.sort.out = w
+    if w.handle == 0 {
+        fail(t, "Could not create the sorted order file.")
+    }
+}
+
+// Make at least `need` unread bytes available in the run's buffer. The unread bytes
+// are kept at the front; more is read from the file. False at the end of the run.
+fn fill(run: &mut SortRun, need: int) -> bool {
+    if run.len - run.pos >= need {
+        return true
+    }
+    let mut kept = []u8 {}
+    for k in run.pos..run.len {
+        push(kept, run.buf[k])
+    }
+    let mut chunk = buf.with_len(SORT_READ_BYTES)
+    let n = file.read_at(&run.handle, run.at, &mut chunk, SORT_READ_BYTES)
+    run.at = run.at + u64(n)
+    for k in 0..n {
+        push(kept, chunk[k])
+    }
+    let kept_len = kept.length
+    run.buf = kept
+    run.pos = 0
+    run.len = kept_len
+    return run.len - run.pos >= need
+}
+
+// Load the next record of a run into `run.row` and `run.key`, or clear `has`.
+fn advance(run: &mut SortRun) {
+    if !fill(run, 12) {
+        run.has = false
+        return
+    }
+    let klen = get_u32(&run.buf, run.pos + 8)
+    if !fill(run, 12 + klen) {
+        run.has = false
+        return
+    }
+    run.row = get_u64(&run.buf, run.pos)
+    run.key = slice_bytes(&run.buf, run.pos + 12, run.pos + 12 + klen)
+    run.pos = run.pos + 12 + klen
+    run.has = true
+}
+
+// Phase 1: repeatedly take the first record among the runs, write its record number,
+// and advance that run, until the deadline or the end.
+fn merge_step(t: &mut Table, deadline: i64) {
+    let mut n = 0
+    while true {
+        if n % 256 == 0 && async.now_ms() >= deadline {
+            return
+        }
+        let mut best = -1
+        for r in 0..t.sort.runs.length {
+            if !t.sort.runs[r].has {
+                continue
+            }
+            if best < 0 || before(&t.sort.runs[r].key, t.sort.runs[r].row, &t.sort.runs[best].key, t.sort.runs[best].row, t.sort.numeric, t.sort.desc) {
+                best = r
+            }
+        }
+        if best < 0 {
+            finish(t)
+            return
+        }
+        let mut out = []u8 {}
+        put_u64(&mut out, t.sort.runs[best].row)
+        let ok = file.write_all(&t.sort.out, &out)
+        t.sort.written = t.sort.written + 1
+        if !ok {
+            fail(t, "Could not write the sorted order: the disk may be full.")
+            return
+        }
+        advance(&mut t.sort.runs[best])
+        n = n + 1
+    }
+}
+
+// The merge is complete: close the order file, point the view at it, and remove the
+// runs.
+fn finish(t: &mut Table) {
+    let closed = file.close_write(&mut t.sort.out)
+    if !closed {
+        fail(t, "Could not finish the sorted order file.")
+        return
+    }
+    remove_runs(t)
+    let path = "{{t.sort.out_path}}"
+    table.begin_sorted(t, &path)
+    t.sort.active = false
+    t.sort.message = "Sorted."
+}
+
+// Remove the run files and the run list.
+fn remove_runs(t: &mut Table) {
+    for r in 0..t.sort.run_paths.length {
+        sys.remove_path(&t.sort.run_paths[r])
+    }
+    t.sort.run_paths = []string {}
+    t.sort.runs = []SortRun {}
+}
+
+// Stop with an error: remove the partial files and say why.
+fn fail(t: &mut Table, why: &string) {
+    file.close_write(&mut t.sort.out)
+    remove_runs(t)
+    sys.remove_path(&t.sort.out_path)
+    t.sort.active = false
+    t.sort.failed = true
+    t.sort.message = "{{why}}"
+}
+
+// Cancel the sort in progress: remove its runs and its order file, and say so.
+// Cancel the sort in progress, or forget a finished one's state: remove its runs
+// and its order file, and say so.
+fn cancel(t: &mut Table) {
+    if !t.sort.active {
+        return
+    }
+    file.close_write(&mut t.sort.out)
+    remove_runs(t)
+    sys.remove_path(&t.sort.out_path)
+    t.sort.active = false
+    t.sort.failed = true
+    t.sort.message = "Sort cancelled. The partial files were removed."
+}
+
+// The bytes `b[from..to]` as a string.
+fn slice_bytes(b: &[]u8, from: int, to: int) -> string {
+    let mut out = []u8 {}
+    for k in from..to {
+        push(out, b[k])
+    }
+    return buf.to_string(&out)
+}
+
+// The 4-byte little-endian value at `b[at..]`.
+fn get_u32(b: &[]u8, at: int) -> int {
+    let mut v = 0
+    let mut i = 3
+    while i >= 0 {
+        v = v * 256 + int(b[at + i])
+        i = i - 1
+    }
+    return v
+}

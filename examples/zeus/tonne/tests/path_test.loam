@@ -1,0 +1,43 @@
+// Paths for Windows and POSIX alike: the folder and the name of a path, and the names an
+// export takes beside its source.
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/path_test.loam
+
+import "std:test"
+import "../core/path.loam" as paths
+import "../view/export.loam" as export
+
+#[test]
+fn a_windows_path_splits_into_folder_and_name() {
+    let p = "C:\\data\\sales.csv"
+    assert(paths.file_name_of(&p) == "sales.csv")
+    assert(paths.dir_of(&p) == "C:\\data\\")
+    assert(paths.parent_name_of(&p) == "data")
+}
+
+#[test]
+fn a_posix_path_splits_the_same_way() {
+    let p = "/data/reports/sales.csv"
+    assert(paths.file_name_of(&p) == "sales.csv")
+    assert(paths.dir_of(&p) == "/data/reports/")
+    assert(paths.parent_name_of(&p) == "reports")
+}
+
+#[test]
+fn a_bare_name_has_no_folder() {
+    let p = "sales.csv"
+    assert(paths.dir_of(&p) == "")
+    assert(paths.parent_name_of(&p) == "")
+}
+
+#[test]
+fn an_export_stem_ignores_dots_in_the_folders() {
+    let windows = "C:\\my.dir\\sales.csv"
+    assert(export.source_stem(&windows) == "sales")
+    assert(export.source_dir(&windows) == "C:\\my.dir\\")
+    let no_ext = "C:\\my.dir\\sales"
+    assert(export.source_stem(&no_ext) == "sales")
+    let posix = "/home/me/my.dir/data.v2.csv"
+    assert(export.source_stem(&posix) == "data.v2")
+    assert(export.source_dir(&posix) == "/home/me/my.dir/")
+}

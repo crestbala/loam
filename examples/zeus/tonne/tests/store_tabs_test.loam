@@ -1,0 +1,188 @@
+// The screen's tabs and search, driven through the store with no window: each tab keeps
+// its own table and view, and a tab coming back shows what it showed.
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/store_tabs_test.loam
+
+import "std:test"
+import "std:sys"
+import "../ui/store.loam" as store
+import "../view/jobs.loam" as jobs
+import "../view/table.loam" as table
+
+fn scratch(name: &string, body: &string) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-store-{{name}}"
+    sys.remove_path(path)
+    sys.write_file(path, body)
+    return path
+}
+
+// Close every tab, so each test starts with no file open (the tests share the store).
+fn start_clean() {
+    while store.tabs.length > 0 {
+        store.close_active_tab()
+    }
+}
+
+// Run the background work of every tab until it is done (one frame of work each time).
+fn settle_all() {
+    let mut guard = 0
+    while guard < 20000 {
+        store.on_frame()
+        guard = guard + 1
+    }
+}
+
+#[test]
+fn opening_a_second_file_adds_a_tab_and_shows_it() {
+    start_clean()
+    let a = scratch("alpha.csv", "id,word\n1,apple\n2,pear\n")
+    let b = scratch("beta.csv", "id,word\n1,plum\n")
+    store.open_file(&a)
+    store.open_file(&b)
+    assert_eq_int(store.tabs.length, 2)
+    assert_eq_int(store.active_tab, 1)
+    assert(store.doc.path == b)
+}
+
+#[test]
+fn opening_an_open_file_shows_its_tab_and_adds_none() {
+    start_clean()
+    let a = scratch("again.csv", "id\n1\n")
+    store.open_file(&a)
+    let before = store.tabs.length
+    store.open_file(&a)
+    assert_eq_int(store.tabs.length, before)
+    assert(store.doc.path == a)
+}
+
+#[test]
+fn a_tab_keeps_its_search_across_a_switch() {
+    start_clean()
+    let a = scratch("search_a.csv", "id,word\n1,apple\n2,pear\n3,apple pie\n")
+    let b = scratch("search_b.csv", "id,word\n1,plum\n")
+    store.open_file(&a)
+    store.apply_search("apple")
+    settle_all()
+    assert_eq_int(int(jobs.match_total(&store.doc)), 2)
+    store.open_file(&b)
+    assert(store.doc.needle == "")
+    assert(store.tabs[0].view.search == "apple")
+    store.switch_tab(0)
+    assert(store.doc.path == a)
+    assert(store.doc.needle == "apple")
+    assert_eq_int(int(jobs.match_total(&store.doc)), 2)
+}
+
+#[test]
+fn a_tab_keeps_its_scroll_and_column_page() {
+    start_clean()
+    let a = scratch("scroll_a.csv", "a,b,c\n1,2,3\n4,5,6\n7,8,9\n")
+    let b = scratch("scroll_b.csv", "x\n1\n")
+    store.open_file(&a)
+    // Row 3 (the third line, after the header): the grid scrolls to view position 2.
+    let row = "3"
+    assert(store.go_to_row(&row))
+    store.open_file(&b)
+    assert_eq_int(store.tabs[0].view.scroll, 2 * store.ROW_H)
+    store.switch_tab(0)
+    assert(store.doc.path == a)
+    assert_eq_int(store.tabs[1].view.scroll, 0)
+    assert_eq_int(store.tabs[0].view.scroll, 0)
+}
+
+#[test]
+fn a_background_tab_keeps_indexing() {
+    start_clean()
+    let a = scratch("bg_a.csv", "id\n1\n2\n3\n")
+    let b = scratch("bg_b.csv", "id\n4\n")
+    store.open_file(&a)
+    store.open_file(&b)
+    // Tab 0 is in the background now: its index finishes while tab 1 is shown.
+    let mut guard = 0
+    while !store.tabs[0].table.idx.done && guard < 20000 {
+        store.on_frame()
+        guard = guard + 1
+    }
+    assert(store.tabs[0].table.idx.done)
+}
+
+#[test]
+fn closing_the_active_tab_shows_its_neighbour() {
+    start_clean()
+    let a = scratch("close_a.csv", "id\n1\n")
+    let b = scratch("close_b.csv", "id\n2\n")
+    let c = scratch("close_c.csv", "id\n3\n")
+    store.open_file(&a)
+    store.open_file(&b)
+    store.open_file(&c)
+    store.switch_tab(1)
+    store.close_tab(1)
+    assert_eq_int(store.tabs.length, 2)
+    assert_eq_int(store.active_tab, 1)
+    assert(store.doc.path == c)
+    assert(store.tabs[0].origin == a)
+}
+
+#[test]
+fn closing_a_background_tab_keeps_the_active_one() {
+    start_clean()
+    let a = scratch("bgclose_a.csv", "id\n1\n")
+    let b = scratch("bgclose_b.csv", "id\n2\n")
+    store.open_file(&a)
+    store.open_file(&b)
+    store.close_tab(0)
+    assert_eq_int(store.tabs.length, 1)
+    assert_eq_int(store.active_tab, 0)
+    assert(store.doc.path == b)
+}
+
+#[test]
+fn closing_the_last_tab_shows_the_open_panel() {
+    start_clean()
+    let a = scratch("last.csv", "id\n1\n")
+    store.open_file(&a)
+    store.close_active_tab()
+    assert_eq_int(store.tabs.length, 0)
+    assert_eq_int(store.active_tab, -1)
+    assert(store.doc.path.length == 0)
+}
+
+#[test]
+fn next_and_previous_tabs_wrap() {
+    start_clean()
+    let a = scratch("cyc_a.csv", "id\n1\n")
+    let b = scratch("cyc_b.csv", "id\n2\n")
+    store.open_file(&a)
+    store.open_file(&b)
+    store.cycle_tab(1)
+    assert_eq_int(store.active_tab, 0)
+    store.cycle_tab(-1)
+    assert_eq_int(store.active_tab, 1)
+}
+
+#[test]
+fn only_matches_turns_the_view_into_the_search_hits() {
+    start_clean()
+    let a = scratch("only_store.csv", "id,word\n1,apple\n2,pear\n3,apple pie\n")
+    store.open_file(&a)
+    store.apply_search("apple")
+    store.toggle_match_only()
+    settle_all()
+    assert_eq_int(int(table.view_count(&store.doc)), 2)
+    store.toggle_match_only()
+    settle_all()
+    assert_eq_int(int(table.view_count(&store.doc)), 3)
+}
+
+#[test]
+fn a_step_reveals_the_column_that_holds_the_match() {
+    start_clean()
+    let a = scratch("reveal.csv", "a,b,c,d,e,f,g,h,i,j\n1,2,3,4,5,6,7,8,9,hit\n")
+    store.open_file(&a)
+    store.apply_search("hit")
+    settle_all()
+    store.step_match(1)
+    assert_eq_int(store.current_col, 9)
+    assert_eq_int(store.current_pos, 0)
+}

@@ -1,0 +1,119 @@
+import "formats:csv" as csv
+
+// Column conditions: a row is kept when every condition holds (AND). Pure
+// functions over one row's cells, so the table's filter job and the tests use
+// the same rule.
+
+// The operators, as the filter bar offers them. `OP_LABELS` gives their text.
+const OP_EQ: int = 0
+const OP_NE: int = 1
+const OP_CONTAINS: int = 2
+const OP_GT: int = 3
+const OP_LT: int = 4
+const OP_EMPTY: int = 5
+const OP_NOT_EMPTY: int = 6
+
+// One condition on one column. `value` is ignored by `empty` and `not empty`.
+struct Condition {
+    col: int,
+    op: int,
+    value: string,
+}
+
+// The text of each operator, in `OP_*` order.
+fn op_labels() -> []string {
+    return []string { "=", "≠", "contains", ">", "<", "empty", "not empty" }
+}
+
+// Whether `cell` holds `value` case-insensitively, byte by byte. ASCII letters
+// fold; other bytes compare as they are.
+fn contains_fold(cell: &string, value: &string) -> bool {
+    if value.length == 0 {
+        return true
+    }
+    if value.length > cell.length {
+        return false
+    }
+    for i in 0..cell.length - value.length + 1 {
+        let mut same = true
+        for k in 0..value.length {
+            if fold(int(cell[i + k])) != fold(int(value[k])) {
+                same = false
+                break
+            }
+        }
+        if same {
+            return true
+        }
+    }
+    return false
+}
+
+// `c` with an ASCII capital letter made lower-case.
+fn fold(c: int) -> int {
+    if c >= 65 && c <= 90 {
+        return c + 32
+    }
+    return c
+}
+
+// Whether one condition holds for `cell`. `>` and `<` compare as numbers when
+// both sides read as numbers, and as text otherwise.
+fn holds(cond: &Condition, cell: &string) -> bool {
+    if cond.op == OP_EMPTY {
+        return cell.length == 0
+    }
+    if cond.op == OP_NOT_EMPTY {
+        return cell.length > 0
+    }
+    if cond.op == OP_CONTAINS {
+        return contains_fold(cell, &cond.value)
+    }
+    if cond.op == OP_EQ {
+        return cell == cond.value
+    }
+    if cond.op == OP_NE {
+        return cell != cond.value
+    }
+    let numeric = csv.is_number(cell) && csv.is_number(&cond.value)
+    if numeric {
+        let a = csv.number_value(cell)
+        let b = csv.number_value(&cond.value)
+        if cond.op == OP_GT {
+            return a > b
+        }
+        return a < b
+    }
+    if cond.op == OP_GT {
+        return text_less(&cond.value, cell)
+    }
+    return text_less(cell, &cond.value)
+}
+
+// Whether `a` sorts before `b`, byte by byte (so plain text compares as a
+// dictionary does for ASCII, and by code point for UTF-8).
+fn text_less(a: &string, b: &string) -> bool {
+    let n = if a.length < b.length { a.length } else { b.length }
+    for i in 0..n {
+        if a[i] != b[i] {
+            return int(a[i]) < int(b[i])
+        }
+    }
+    return a.length < b.length
+}
+
+// Whether a row with these `cells` passes every condition. A cell past the end
+// of the row is empty, so a short row fails `not empty` and passes `empty`.
+fn passes(conds: &[]Condition, cells: &[]string) -> bool {
+    for i in 0..conds.length {
+        let col = conds[i].col
+        if col < cells.length {
+            if !holds(&conds[i], &cells[col]) {
+                return false
+            }
+        } else if !holds(&conds[i], &"") {
+            return false
+        }
+    }
+    return true
+}

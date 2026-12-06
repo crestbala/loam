@@ -1,0 +1,75 @@
+// The tab list's rules: the titles of the open files, and the tab a close leaves active.
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/tabs_test.loam
+
+import "std:test"
+import "../view/tab_model.loam" as tab_model
+
+#[test]
+fn titles_are_the_file_names() {
+    let paths = []string { "/data/a/x.csv", "/data/b/y.log" }
+    let names = tab_model.titles(&paths)
+    assert_eq_int(names.length, 2)
+    assert(names[0] == "x.csv")
+    assert(names[1] == "y.log")
+}
+
+#[test]
+fn a_clashing_name_gets_its_folder() {
+    let paths = []string { "/data/sales/q1.csv", "/data/archive/q1.csv", "/data/notes.log" }
+    let names = tab_model.titles(&paths)
+    assert(names[0] == "sales/q1.csv")
+    assert(names[1] == "archive/q1.csv")
+    assert(names[2] == "notes.log")
+}
+
+#[test]
+fn a_clash_at_the_top_keeps_the_name() {
+    let paths = []string { "sales.csv", "sales.csv" }
+    let names = tab_model.titles(&paths)
+    assert(names[0] == "sales.csv")
+    assert(names[1] == "sales.csv")
+}
+
+#[test]
+fn windows_separators_split_names_too() {
+    let paths = []string { "C:\\work\\one\\rows.csv" }
+    let names = tab_model.titles(&paths)
+    assert(names[0] == "rows.csv")
+}
+
+#[test]
+fn closing_the_active_tab_activates_its_right_neighbour() {
+    // Tabs 0 1 2, tab 1 active and closed: tab 2 (now at index 1) takes over.
+    assert_eq_int(tab_model.active_after_close(3, 1, 1), 1)
+    // Tabs 0 1, the first active and closed: the one that was second is now first.
+    assert_eq_int(tab_model.active_after_close(2, 0, 0), 0)
+}
+
+#[test]
+fn closing_the_last_active_tab_activates_its_left_neighbour() {
+    assert_eq_int(tab_model.active_after_close(3, 2, 2), 1)
+    assert_eq_int(tab_model.active_after_close(2, 1, 1), 0)
+}
+
+#[test]
+fn closing_another_tab_keeps_the_active_one() {
+    // Active tab 0 stays at 0 when tab 1 goes.
+    assert_eq_int(tab_model.active_after_close(3, 0, 1), 0)
+    // Active tab 2 moves to 1 when tab 0 goes.
+    assert_eq_int(tab_model.active_after_close(3, 2, 0), 1)
+    // Active tab 1 stays at 1 when tab 2 goes.
+    assert_eq_int(tab_model.active_after_close(3, 1, 2), 1)
+}
+
+#[test]
+fn no_tab_is_left_after_the_last_close() {
+    assert_eq_int(tab_model.active_after_close(1, 0, 0), -1)
+}
+
+#[test]
+fn index_of_finds_an_open_path() {
+    let paths = []string { "/a.csv", "/b.csv" }
+    assert_eq_int(tab_model.index_of(&paths, "/b.csv"), 1)
+    assert_eq_int(tab_model.index_of(&paths, "/c.csv"), -1)
+}
