@@ -1,0 +1,22 @@
+// Paths with non-ASCII characters: `std:sys` writes, checks, reads and removes a file whose
+// name is UTF-8. On Windows this needs the UTF-8 locale that the generated entry sets (see
+// `loam_argv_set` in codegen): the C runtime's narrow calls then read the name as UTF-8.
+//
+//   ./bin/loamc test packages/loam/tests/inlang/utf8_path_tests.loam
+
+import "std:test"
+import "std:sys"
+
+const DIR: string = "tmp/utf8-paths"
+const NAME: string = "tmp/utf8-paths/café-naïve-日本.txt"
+
+#[test]
+fn a_non_ascii_file_name_round_trips() {
+    sys.mkdir(DIR)
+    sys.remove_path(NAME)
+    assert(sys.write_file(NAME, "hello, ünïcode") == 0)
+    assert(sys.exists(NAME) == 1)
+    assert(sys.read_file(NAME) == "hello, ünïcode")
+    sys.remove_path(NAME)
+    assert(sys.exists(NAME) == 0)
+}

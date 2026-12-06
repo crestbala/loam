@@ -1,0 +1,550 @@
+// std:regex: regular expressions. A pattern is parsed into a small syntax tree,
+// compiled to a program of byte tests and jumps, and run by a Pike simulation (all
+// threads advance together, one byte at a time). The cost is linear in the length of
+// the text times the size of the program, with no backtracking, so no pattern can
+// make a search take exponential time.
+//
+// Use: `compile(pattern)` gives a `Regex`. Check `ok`; when it is false, `error` says
+// why. `matches(rx, bytes, n)` is true when the pattern matches anywhere in
+// `bytes[0..n]`: `^` means the start of those bytes, and `$` their end.
+//
+// Syntax: literal bytes; `.` (any byte but a line break); `[...]` with ranges and a
+// leading `^` to negate; `\d \w \s` and their negations `\D \W \S`; escapes `\n \t \r`
+// and `\` before any other byte means that byte; groups `( )`; alternation `|`;
+// quantifiers `* + ? {m} {m,} {m,n}`; anchors `^` (start of the text) and `$` (end).
+// Letters match either case (ASCII).
+//
+// Not supported: capture groups (a group only groups), backreferences, lookaround.
+//
+// Loam has no `export`: every top-level name is public. The public surface is `compile`,
+// `matches`, and the `Regex` fields `ok` and `error`. The other constants, the structs
+// `RxInst`, `RxClass` and `RxParser`, and the helpers are the engine's own, and may change.
+
+const RX_CHAR: int = 1
+const RX_ANY: int = 2
+const RX_CLASS: int = 3
+const RX_SPLIT: int = 4
+const RX_JUMP: int = 5
+const RX_BOL: int = 6
+const RX_EOL: int = 7
+const RX_MATCH: int = 8
+
+// Syntax node kinds.
+const NODE_EMPTY: int = 0
+const NODE_CHAR: int = 1
+const NODE_ANY: int = 2
+const NODE_CLASS: int = 3
+const NODE_BOL: int = 4
+const NODE_EOL: int = 5
+const NODE_CAT: int = 6
+const NODE_ALT: int = 7
+const NODE_REPEAT: int = 8
+
+// Longest pattern accepted (bytes), and the most program instructions.
+const RX_MAX_PATTERN: int = 512
+const RX_MAX_PROGRAM: int = 20000
+
+// One instruction: `op`, and `a` (the byte, class index, or jump target) with `b`
+// (the second target of a split).
+struct RxInst {
+    op: int,
+    a: int,
+    b: int,
+}
+
+// A byte class: `ranges` holds pairs (low, high), and `negated` inverts the test.
+struct RxClass {
+    ranges: []int,
+    negated: bool,
+}
+
+// A compiled pattern. `ok` is false with `error` set when the pattern does not parse.
+struct Regex {
+    ok: bool,
+    error: string,
+    prog: []RxInst,
+    classes: []RxClass,
+}
+
+// The parser: the pattern, a cursor, the syntax tree (parallel arrays indexed by node
+// number) and the classes it has built.
+struct RxParser {
+    pat: string,
+    at: int,
+    error: string,
+    kind: []int,
+    left: []int,
+    right: []int,
+    lo: []int,
+    hi: []int,
+    value: []int,
+    classes: []RxClass,
+}
+
+// The program, as the Pike simulation runs it.
+fn rx_fold(c: int) -> int {
+    if c >= 65 && c <= 90 {
+        return c + 32
+    }
+    return c
+}
+
+// A new syntax node; returns its number.
+fn node(p: &mut RxParser, kind: int, left: int, right: int, lo: int, hi: int, value: int) -> int {
+    push(p.kind, kind)
+    push(p.left, left)
+    push(p.right, right)
+    push(p.lo, lo)
+    push(p.hi, hi)
+    push(p.value, value)
+    return p.kind.length - 1
+}
+
+// Compile `pat` into a program. The result says whether it parsed.
+fn compile(pat: &string) -> Regex {
+    let mut rx = Regex { ok: false, error: "", prog: []RxInst {}, classes: []RxClass {} }
+    if pat.length > RX_MAX_PATTERN {
+        rx.error = "The pattern is longer than 512 bytes."
+        return rx
+    }
+    let mut p = RxParser {
+        pat: "{{pat}}",
+        at: 0,
+        error: "",
+        kind: []int {},
+        left: []int {},
+        right: []int {},
+        lo: []int {},
+        hi: []int {},
+        value: []int {},
+        classes: []RxClass {},
+    }
+    let root = parse_alt(&mut p)
+    if p.error.length == 0 && p.at < p.pat.length {
+        p.error = "Unmatched ) in the pattern."
+    }
+    if p.error.length > 0 {
+        rx.error = "{{p.error}}"
+        return rx
+    }
+    let mut prog = []RxInst {}
+    emit_node(&p, root, &mut prog)
+    emit_op(&mut prog, RX_MATCH, 0, 0)
+    if prog.length > RX_MAX_PROGRAM {
+        rx.error = "The pattern is too large."
+        return rx
+    }
+    rx.ok = true
+    rx.prog = prog
+    rx.classes = p.classes
+    return rx
+}
+
+// alt := seq ( '|' seq )*
+fn parse_alt(p: &mut RxParser) -> int {
+    let mut left = parse_seq(p)
+    while p.error.length == 0 && p.at < p.pat.length && p.pat[p.at] == 124 {
+        p.at = p.at + 1
+        let right = parse_seq(p)
+        left = node(p, NODE_ALT, left, right, 0, 0, 0)
+    }
+    return left
+}
+
+// seq := repeat* (up to a `|`, a `)`, or the end)
+fn parse_seq(p: &mut RxParser) -> int {
+    let mut cur = node(p, NODE_EMPTY, 0, 0, 0, 0, 0)
+    while p.error.length == 0 && p.at < p.pat.length && p.pat[p.at] != 124 && p.pat[p.at] != 41 {
+        let r = parse_repeat(p)
+        cur = node(p, NODE_CAT, cur, r, 0, 0, 0)
+    }
+    return cur
+}
+
+// repeat := atom quantifier?
+fn parse_repeat(p: &mut RxParser) -> int {
+    let atom = parse_atom(p)
+    if p.error.length > 0 || p.at >= p.pat.length {
+        return atom
+    }
+    let q = p.pat[p.at]
+    if q == 42 {
+        p.at = p.at + 1
+        return node(p, NODE_REPEAT, atom, 0, 0, -1, 0)
+    }
+    if q == 43 {
+        p.at = p.at + 1
+        return node(p, NODE_REPEAT, atom, 0, 1, -1, 0)
+    }
+    if q == 63 {
+        p.at = p.at + 1
+        return node(p, NODE_REPEAT, atom, 0, 0, 1, 0)
+    }
+    if q == 123 {
+        return brace_repeat(p, atom)
+    }
+    return atom
+}
+
+// `{m}`, `{m,}` or `{m,n}` after an atom.
+fn brace_repeat(p: &mut RxParser, atom: int) -> int {
+    p.at = p.at + 1
+    let low = read_int(p)
+    let mut high = low
+    if p.at < p.pat.length && p.pat[p.at] == 44 {
+        p.at = p.at + 1
+        if p.at < p.pat.length && p.pat[p.at] == 125 {
+            high = -1
+        } else {
+            high = read_int(p)
+        }
+    }
+    if p.at >= p.pat.length || p.pat[p.at] != 125 || low < 0 || (high >= 0 && high < low) || high > 1000 || low > 1000 {
+        p.error = "A {m,n} quantifier is malformed."
+        return atom
+    }
+    p.at = p.at + 1
+    return node(p, NODE_REPEAT, atom, 0, low, high, 0)
+}
+
+// A decimal number at the cursor (0 when there is none).
+fn read_int(p: &mut RxParser) -> int {
+    let mut v = 0
+    let mut any = false
+    while p.at < p.pat.length && p.pat[p.at] >= 48 && p.pat[p.at] <= 57 {
+        v = v * 10 + int(p.pat[p.at]) - 48
+        p.at = p.at + 1
+        any = true
+        if v > 100000 {
+            v = 100000
+        }
+    }
+    if !any {
+        return 0
+    }
+    return v
+}
+
+// atom := '(' alt ')' | '[' class ']' | '.' | '^' | '$' | '\' escape | byte
+fn parse_atom(p: &mut RxParser) -> int {
+    let c = int(p.pat[p.at])
+    if c == 40 {
+        p.at = p.at + 1
+        let inner = parse_alt(p)
+        if p.error.length > 0 {
+            return inner
+        }
+        if p.at >= p.pat.length || p.pat[p.at] != 41 {
+            p.error = "A ( group is missing its )."
+            return inner
+        }
+        p.at = p.at + 1
+        return inner
+    }
+    if c == 91 {
+        p.at = p.at + 1
+        return parse_class(p)
+    }
+    if c == 46 {
+        p.at = p.at + 1
+        return node(p, NODE_ANY, 0, 0, 0, 0, 0)
+    }
+    if c == 94 {
+        p.at = p.at + 1
+        return node(p, NODE_BOL, 0, 0, 0, 0, 0)
+    }
+    if c == 36 {
+        p.at = p.at + 1
+        return node(p, NODE_EOL, 0, 0, 0, 0, 0)
+    }
+    if c == 42 || c == 43 || c == 63 || c == 123 {
+        p.error = "A quantifier has nothing to repeat."
+        return node(p, NODE_EMPTY, 0, 0, 0, 0, 0)
+    }
+    if c == 92 {
+        return parse_escape(p)
+    }
+    p.at = p.at + 1
+    return node(p, NODE_CHAR, 0, 0, 0, 0, rx_fold(c))
+}
+
+// A backslash escape outside a class.
+fn parse_escape(p: &mut RxParser) -> int {
+    p.at = p.at + 1
+    if p.at >= p.pat.length {
+        p.error = "The pattern ends with a backslash."
+        return node(p, NODE_EMPTY, 0, 0, 0, 0, 0)
+    }
+    let e = int(p.pat[p.at])
+    p.at = p.at + 1
+    if e == 100 || e == 119 || e == 115 || e == 68 || e == 87 || e == 83 {
+        let ci = class_for_escape(p, e)
+        return node(p, NODE_CLASS, 0, 0, 0, 0, ci)
+    }
+    return node(p, NODE_CHAR, 0, 0, 0, 0, rx_fold(literal_escape(e)))
+}
+
+// The byte a `\x` escape stands for when it is not a class (`\n`, `\t`, `\r`, or
+// the byte itself).
+fn literal_escape(e: int) -> int {
+    if e == 110 {
+        return 10
+    }
+    if e == 116 {
+        return 9
+    }
+    if e == 114 {
+        return 13
+    }
+    return e
+}
+
+// The class for `\d \w \s` (and the negated capitals), as a new class number.
+fn class_for_escape(p: &mut RxParser, e: int) -> int {
+    let mut ranges = []int {}
+    let lower = rx_fold(e)
+    if lower == 100 {
+        push(ranges, 48)
+        push(ranges, 57)
+    } else if lower == 119 {
+        push(ranges, 48)
+        push(ranges, 57)
+        push(ranges, 65)
+        push(ranges, 90)
+        push(ranges, 97)
+        push(ranges, 122)
+        push(ranges, 95)
+        push(ranges, 95)
+    } else {
+        push(ranges, 9)
+        push(ranges, 13)
+        push(ranges, 32)
+        push(ranges, 32)
+    }
+    let negated = e == 68 || e == 87 || e == 83
+    push(p.classes, RxClass { ranges: ranges, negated: negated })
+    return p.classes.length - 1
+}
+
+// A bracket class: `[` (already consumed) then items and `]`.
+fn parse_class(p: &mut RxParser) -> int {
+    let mut ranges = []int {}
+    let mut negated = false
+    if p.at < p.pat.length && p.pat[p.at] == 94 {
+        negated = true
+        p.at = p.at + 1
+    }
+    let mut first = true
+    while true {
+        if p.at >= p.pat.length {
+            p.error = "A [ class is missing its ]."
+            break
+        }
+        let c = int(p.pat[p.at])
+        if c == 93 && !first {
+            p.at = p.at + 1
+            break
+        }
+        first = false
+        let mut lo = c
+        p.at = p.at + 1
+        if c == 92 && p.at < p.pat.length {
+            let e = int(p.pat[p.at])
+            p.at = p.at + 1
+            if e == 100 || e == 119 || e == 115 {
+                let ci = class_for_escape(p, e)
+                let cls = &p.classes[ci]
+                for k in 0..cls.ranges.length {
+                    push(ranges, cls.ranges[k])
+                }
+                continue
+            }
+            lo = literal_escape(e)
+        }
+        let mut hi = lo
+        if p.at + 1 < p.pat.length && p.pat[p.at] == 45 && p.pat[p.at + 1] != 93 {
+            p.at = p.at + 1
+            hi = int(p.pat[p.at])
+            p.at = p.at + 1
+            if hi == 92 && p.at < p.pat.length {
+                hi = literal_escape(int(p.pat[p.at]))
+                p.at = p.at + 1
+            }
+            if hi < lo {
+                p.error = "A [ class range runs backwards."
+                break
+            }
+        }
+        push(ranges, rx_fold(lo))
+        push(ranges, rx_fold(hi))
+        if rx_fold(lo) != lo || rx_fold(hi) != hi {
+            push(ranges, lo)
+            push(ranges, hi)
+        }
+    }
+    push(p.classes, RxClass { ranges: ranges, negated: negated })
+    return node(p, NODE_CLASS, 0, 0, 0, 0, p.classes.length - 1)
+}
+
+// Append an instruction, returning its index.
+fn emit_op(prog: &mut []RxInst, op: int, a: int, b: int) -> int {
+    push(prog, RxInst { op: op, a: a, b: b })
+    return prog.length - 1
+}
+
+// Compile syntax node `n` into `prog`.
+fn emit_node(p: &RxParser, n: int, prog: &mut []RxInst) {
+    let kind = p.kind[n]
+    if kind == NODE_EMPTY {
+        return
+    }
+    if kind == NODE_CHAR {
+        emit_op(prog, RX_CHAR, p.value[n], 0)
+    } else if kind == NODE_ANY {
+        emit_op(prog, RX_ANY, 0, 0)
+    } else if kind == NODE_CLASS {
+        emit_op(prog, RX_CLASS, p.value[n], 0)
+    } else if kind == NODE_BOL {
+        emit_op(prog, RX_BOL, 0, 0)
+    } else if kind == NODE_EOL {
+        emit_op(prog, RX_EOL, 0, 0)
+    } else if kind == NODE_CAT {
+        emit_node(p, p.left[n], prog)
+        emit_node(p, p.right[n], prog)
+    } else if kind == NODE_ALT {
+        let split = emit_op(prog, RX_SPLIT, 0, 0)
+        prog[split].a = prog.length
+        emit_node(p, p.left[n], prog)
+        let jump = emit_op(prog, RX_JUMP, 0, 0)
+        prog[split].b = prog.length
+        emit_node(p, p.right[n], prog)
+        prog[jump].a = prog.length
+    } else {
+        emit_repeat(p, n, prog)
+    }
+}
+
+// A repeat: its minimum copies, then either a loop (no maximum) or the optional
+// copies up to the maximum, each skippable to the end.
+fn emit_repeat(p: &RxParser, n: int, prog: &mut []RxInst) {
+    let child = p.left[n]
+    let low = p.lo[n]
+    let high = p.hi[n]
+    for i in 0..low {
+        emit_node(p, child, prog)
+    }
+    if high < 0 {
+        let top = emit_op(prog, RX_SPLIT, 0, 0)
+        prog[top].a = prog.length
+        emit_node(p, child, prog)
+        emit_op(prog, RX_JUMP, top, 0)
+        prog[top].b = prog.length
+        return
+    }
+    let mut splits = []int {}
+    for i in low..high {
+        let s = emit_op(prog, RX_SPLIT, 0, 0)
+        prog[s].a = prog.length
+        push(splits, s)
+        emit_node(p, child, prog)
+    }
+    for k in 0..splits.length {
+        prog[splits[k]].b = prog.length
+    }
+}
+
+// Whether the program matches anywhere in `bytes[0..n]`. Threads advance together
+// through the text; a new thread starts at every position, so the match may begin
+// anywhere (`^` still requires the start of the row).
+fn matches(rx: &Regex, bytes: &[]u8, n: int) -> bool {
+    let mut mark = []int {}
+    for i in 0..rx.prog.length {
+        push(mark, 0)
+    }
+    let mut gen = 1
+    let mut clist = []int {}
+    add_thread(rx, &mut clist, &mut mark, gen, 0, 0, n)
+    let mut pos = 0
+    while true {
+        for k in 0..clist.length {
+            if rx.prog[clist[k]].op == RX_MATCH {
+                return true
+            }
+        }
+        if pos >= n {
+            return false
+        }
+        let raw = int(bytes[pos])
+        let c = rx_fold(raw)
+        gen = gen + 1
+        let mut nlist = []int {}
+        for k in 0..clist.length {
+            let pc = clist[k]
+            let inst = rx.prog[pc]
+            if inst.op == RX_CHAR && inst.a == c {
+                add_thread(rx, &mut nlist, &mut mark, gen, pc + 1, pos + 1, n)
+            } else if inst.op == RX_ANY && raw != 10 {
+                add_thread(rx, &mut nlist, &mut mark, gen, pc + 1, pos + 1, n)
+            } else if inst.op == RX_CLASS && class_has(&rx.classes[inst.a], raw) {
+                add_thread(rx, &mut nlist, &mut mark, gen, pc + 1, pos + 1, n)
+            }
+        }
+        add_thread(rx, &mut nlist, &mut mark, gen, 0, pos + 1, n)
+        clist = nlist
+        pos = pos + 1
+    }
+    return false
+}
+
+// Add the thread at `pc` to `list`, following jumps, splits and the anchors that hold
+// at `pos`. Each instruction joins a list once per generation.
+fn add_thread(rx: &Regex, list: &mut []int, mark: &mut []int, gen: int, pc: int, pos: int, n: int) {
+    if mark[pc] == gen {
+        return
+    }
+    mark[pc] = gen
+    let inst = rx.prog[pc]
+    if inst.op == RX_JUMP {
+        add_thread(rx, list, mark, gen, inst.a, pos, n)
+    } else if inst.op == RX_SPLIT {
+        add_thread(rx, list, mark, gen, inst.a, pos, n)
+        add_thread(rx, list, mark, gen, inst.b, pos, n)
+    } else if inst.op == RX_BOL {
+        if pos == 0 {
+            add_thread(rx, list, mark, gen, pc + 1, pos, n)
+        }
+    } else if inst.op == RX_EOL {
+        if pos == n {
+            add_thread(rx, list, mark, gen, pc + 1, pos, n)
+        }
+    } else {
+        push(list, pc)
+    }
+}
+
+// Whether byte `c` is in the class (letters match either case), inverted when the
+// class is negated.
+fn class_has(cls: &RxClass, c: int) -> bool {
+    let lower = rx_fold(c)
+    let mut upper = lower
+    if lower >= 97 && lower <= 122 {
+        upper = lower - 32
+    }
+    let found = in_ranges(cls, c) || in_ranges(cls, lower) || in_ranges(cls, upper)
+    if cls.negated {
+        return !found
+    }
+    return found
+}
+
+// Whether `c` lies in one of the class's (low, high) pairs.
+fn in_ranges(cls: &RxClass, c: int) -> bool {
+    let mut k = 0
+    while k + 1 < cls.ranges.length {
+        if c >= cls.ranges[k] && c <= cls.ranges[k + 1] {
+            return true
+        }
+        k = k + 2
+    }
+    return false
+}
