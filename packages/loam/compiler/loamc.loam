@@ -962,9 +962,52 @@ fn cocoa_frameworks() -> []string {
     return out
 }
 
+// The application manifest of every Windows program: UTF-8 as the process's ANSI code page
+// (`activeCodePage`, Windows 10 version 1903 and later). The C runtime's narrow calls (fopen,
+// _mkdir, stat, getenv, popen) then take and return UTF-8 names, which Loam's strings are.
+// Microsoft: "Use UTF-8 code pages in Windows apps".
+const UTF8_MANIFEST: string = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<assembly xmlns=\"urn:schemas-microsoft-com:asm.v1\" manifestVersion=\"1.0\">\n  <application xmlns=\"urn:schemas-microsoft-com:asm.v3\">\n    <windowsSettings>\n      <activeCodePage xmlns=\"http://schemas.microsoft.com/SMI/2019/WindowsSettings\">UTF-8</activeCodePage>\n    </windowsSettings>\n  </application>\n</assembly>\n"
+
+// On Windows, link the UTF-8 manifest into the program: it is written beside the program,
+// compiled to a resource with `zig rc`, and passed to the linker. False when that fails.
+fn windows_manifest_args(binpath: &string, args: &mut []string) -> bool {
+    if !on_windows() {
+        return true
+    }
+    let mut cut = -1
+    for i in 0..binpath.length {
+        if binpath[i] == 47 {
+            cut = i
+        }
+    }
+    let mut dir = "."
+    if cut > 0 {
+        dir = str.slice(binpath, 0, cut)
+    }
+    let manifest = "{{dir}}/loam_utf8.manifest"
+    let rc = "{{dir}}/loam_utf8.rc"
+    let res = "{{dir}}/loam_utf8.res"
+    if sys.write_file(&manifest, &UTF8_MANIFEST) != 0 {
+        return false
+    }
+    if sys.write_file(&rc, &"1 24 \"{{manifest}}\"\n") != 0 {
+        return false
+    }
+    let argv = []string { "zig", "rc", "{{rc}}", "{{res}}" }
+    if sys.run(&argv) != 0 {
+        return false
+    }
+    push(args, "{{res}}")
+    return true
+}
+
 // What the C compiler gets for a host build: the optimizer and string
 // flags, then output and inputs. `false` when a host object failed.
 fn link_args(cpath: &string, binpath: string, copt: &[]string, ld: &[]string, extra_link: &[]string, app_in: &[]string, args: &mut []string) -> bool {
+    // Before any use of `binpath`: the manifest is written beside the program.
+    if !windows_manifest_args(&binpath, args) {
+        return false
+    }
     push_all(args, copt)
     if uses_zeuscore() {
         let headless = want_headless()
