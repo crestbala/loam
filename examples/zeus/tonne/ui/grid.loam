@@ -1,0 +1,165 @@
+// The grid: a header over the visible columns, and the rows under a scroll
+// body. Only the window `store.refresh_grid` built is on screen, so the node
+// count is a screen of rows, whatever the file holds. A click on a cell opens
+// its full value.
+
+import "zeus"
+import "std:result"
+import "zui"
+import "zui:colors"
+import "zui:spacing"
+import "store.loam" as store
+import "formats:log" as log
+
+fn Grid() -> Node {
+    return zeus.Box(style = Style(
+        direction = Direction.Column,
+        height = px(store.TABLE_H),
+        background = zeus.paper(),
+        radius = 8,
+        borderWidth = 1,
+        borderColor = colors.rule(),
+    )) {
+        Header()
+        Body()
+    }
+}
+
+// The column titles of the visible page, with the row-number column first. Fixed height:
+// it does not shrink, so the body takes the rest of the grid.
+fn Header() -> Node {
+    return zui.Show(when = !store.is_lines(), style = fn() -> Style { return Style(shrink = 0) }) {
+        zeus.Box(style = Style(
+        direction = Direction.Row,
+        height = px(30),
+        align = Align.Center,
+        background = colors.plate(),
+        borderBottom = 1,
+        borderColor = colors.rule(),
+    )) {
+        // The level edge's 4 pixels, so the header lines up with the rows.
+        zeus.Box(style = Style(width = px(4))) {}
+        zeus.Box(style = Style(width = px(store.NUM_W), padding = Space.Xs)) {
+            zeus.Text("#", style = Style(font = spacing.FONT_CAPTION, color = colors.dim()))
+        }
+        zeus.Each(store.grid_names, fn(i: int, name: string) -> Node {
+            return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center)) {
+                zeus.Box(
+                    style = fn() -> Style { return Style(width = px(store.page_width(i) - 6), padding = Space.Xs) },
+                    on_click = fn() { store.sort_click(store.col_page.get() * store.cols_per_page() + i) },
+                ) {
+                    zeus.Text("{{name}}", style = Style(
+                        font = spacing.FONT_CAPTION,
+                        color = zeus.ink(),
+                        ellipsis = true,
+                    ))
+                }
+                zeus.Box(
+                    style = Style(width = px(6), height = px(30)),
+                    on_click = fn() { store.resize_begin() },
+                    on_drag = fn() { store.resize_move(store.col_page.get() * store.cols_per_page() + i) },
+                ) {}
+            }
+        })
+    }
+    }
+}
+
+// The rows under the scroll. Two spacers stand in for the rows above and below
+// the window, so the scroll bar spans the whole file.
+fn Body() -> Node {
+    let body = zui.Scroll(style = Style(grow = 1, shrink = 1), bind = result.some(store.scroll)) {
+        zeus.Box(style = Style(direction = Direction.Column)) {
+            Spacer(store.grid_top)
+            zeus.Each(store.grid, fn(i: int, row: GridRow) -> Node {
+                return RowView(row)
+            })
+            Spacer(store.grid_bottom)
+        }
+    }
+    store.set_grid_body(body.id)
+    return body
+}
+
+// Empty space `height` pixels tall, reading its height from a signal.
+fn Spacer(height: Signal<int>) -> Node {
+    return zeus.Box(style = fn() -> Style { return Style(height = px(height.get())) })
+}
+
+// One row: its number, then the cells of the visible page.
+fn RowView(row: GridRow) -> Node {
+    let position = row.position
+    let number = row.number
+    let mut number_label = "{{number}}"
+    if row.ragged {
+        number_label = "{{number}} !"
+    }
+    let mut cells = row.cells
+    let mut hits = row.hits
+    let current_cell = row.current_cell
+    return zeus.Box(style = Style(
+        direction = Direction.Row,
+        height = px(store.ROW_H),
+        align = Align.Center,
+        borderBottom = 1,
+        borderColor = colors.wash(),
+    )) {
+        level_marker(row.level)
+        zeus.Box(style = Style(width = px(store.NUM_W), padding = Space.Xs)) {
+            zeus.Text(number_label, style = Style(font = spacing.FONT_CAPTION, color = colors.dim()))
+        }
+        for c in 0..cells.length {
+            let text = take(cells[c])
+            let current = c == current_cell
+            let hit = hits[c]
+            zeus.Box(
+                // A thunk: the width is read when the page's widths change, as the header's is.
+                style = fn() -> Style { return cell_style(c, hit, current) },
+                on_click = fn() { store.show_cell(i64(position), c) },
+            ) {
+                zeus.Text("{{text}}", style = Style(
+                    font = spacing.FONT_CONTROL,
+                    color = if current { colors.on_accent() } else { zeus.ink() },
+                    ellipsis = true,
+                ))
+            }
+        }
+    }
+}
+
+// A 4-pixel edge at the start of a log row: danger for errors and fatal lines, warn for
+// warnings, nothing otherwise. The text keeps its contrast (a full row tint did not).
+fn level_marker(level: int) -> Node {
+    // One return: the branching is inside the builder (an early return would skip the view
+    // frames of this builder).
+    return zeus.Box(style = Style(width = px(4), height = px(store.ROW_H))) {
+        if level == log.LEVEL_ERROR || level == log.LEVEL_FATAL {
+            zeus.Box(style = Style(width = px(4), height = px(store.ROW_H), background = colors.danger_edge())) {}
+        } else if level == log.LEVEL_WARN {
+            zeus.Box(style = Style(width = px(4), height = px(store.ROW_H), background = colors.warn())) {}
+        }
+    }
+}
+
+// The style of one cell: a fixed column width, or the whole row for a one-column
+// table (a log or a text file), so a line is not wrapped into the next. A cell that holds
+// the search is tinted; the current match is filled with the accent.
+fn cell_style(c: int, hit: bool, current: bool) -> Style {
+    let fill = cell_fill(hit, current)
+    if store.doc.cols == 1 {
+        return Style(grow = 1, padding = Space.Xs, background = fill)
+    }
+    return Style(width = px(store.page_width(c)), padding = Space.Xs, background = fill)
+}
+
+// The fill of a cell: the accent for the current match, the warn wash for another hit,
+// none otherwise.
+fn cell_fill(hit: bool, current: bool) -> string {
+    if current {
+        return zeus.accent()
+    }
+    if hit {
+        return colors.tint_bg(zeus.Tint.Warn)
+    }
+    return ""
+}

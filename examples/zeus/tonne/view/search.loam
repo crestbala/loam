@@ -1,0 +1,94 @@
+// The search's byte rules. A row is searched as its raw bytes (`contains_bytes`, a scan
+// quick enough for a 5 GB file), so a match may sit in any cell, quotes and delimiters
+// included. A cell is tested on its own text (`cell_hit`): that is how the grid shows
+// which cell of a matching row holds the search, and which column to bring into view.
+// Plain text ignores ASCII case; a regular expression (`std:regex`) matches the
+// cell text, so a `^` or `$` anchors the cell rather than the row.
+
+import "filter.loam" as filter
+import "std:regex" as regex
+
+// Whether `hay[0..n]` contains `needle`, ignoring ASCII case.
+fn contains_bytes(hay: &[]u8, n: int, needle: &string) -> bool {
+    let m = needle.length
+    if m == 0 {
+        return true
+    }
+    if m > n {
+        return false
+    }
+    let first = filter.fold(int(needle[0]))
+    let mut i = 0
+    while i + m <= n {
+        if filter.fold(int(hay[i])) == first {
+            let mut same = true
+            for k in 1..m {
+                if filter.fold(int(hay[i + k])) != filter.fold(int(needle[k])) {
+                    same = false
+                    break
+                }
+            }
+            if same {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Whether the text `hay` contains `needle`, ignoring ASCII case.
+fn contains_text(hay: &string, needle: &string) -> bool {
+    let m = needle.length
+    if m == 0 {
+        return true
+    }
+    if m > hay.length {
+        return false
+    }
+    let first = filter.fold(int(needle[0]))
+    let mut i = 0
+    while i + m <= hay.length {
+        if filter.fold(int(hay[i])) == first {
+            let mut same = true
+            for k in 1..m {
+                if filter.fold(int(hay[i + k])) != filter.fold(int(needle[k])) {
+                    same = false
+                    break
+                }
+            }
+            if same {
+                return true
+            }
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// Whether one cell's text holds the search: the regular expression when `regex_on`
+// (an invalid one holds nothing), else the needle as text.
+fn cell_hit(cell: &string, needle: &string, regex_on: bool, rx: &Regex) -> bool {
+    if regex_on {
+        if !rx.ok {
+            return false
+        }
+        let mut bytes = []u8 {}
+        for k in 0..cell.length {
+            push(bytes, u8(cell[k]))
+        }
+        return regex.matches(rx, &bytes, bytes.length)
+    }
+    return contains_text(cell, needle)
+}
+
+// The column of the first cell that holds the search, or -1 when no cell does (the raw
+// row matched across a delimiter, or the search is empty).
+fn first_hit(cells: &[]string, needle: &string, regex_on: bool, rx: &Regex) -> int {
+    for c in 0..cells.length {
+        if cell_hit(&cells[c], needle, regex_on, rx) {
+            return c
+        }
+    }
+    return -1
+}

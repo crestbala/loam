@@ -1,0 +1,5 @@
+2026-12-05 10:00:01 INFO server started
+2026-12-05 10:00:02 DEBUG cache warm
+2026-12-05 10:00:03 WARN disk at 91%
+2026-12-05 10:00:04 ERROR upload failed: timeout
+2026-12-05 10:00:05 INFO retry 1

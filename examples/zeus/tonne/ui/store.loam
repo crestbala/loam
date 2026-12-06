@@ -1,0 +1,1699 @@
+// The screen's state and the actions on it. The table (`doc`) is the one owner
+// of the file; signals carry what the screen shows. Signals are created at
+// module init, so they live as long as the process.
+//
+// The grid is a window: `scroll` is the pixel offset of the body, and only the
+// rows under it (plus a margin) are built. The scroll height is the row count
+// times the row height, capped at SCROLL_CAP pixels (a 32-bit layout limit);
+// past the cap the offset maps to rows proportionally.
+
+import "zeus"
+import "std:async"
+import "std:sys"
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+import "../core/sort.loam" as sort
+import "../core/disk_cache.loam" as disk_cache
+import "../view/tree.loam" as tree
+import "../core/xlsx_extract.loam" as xlsx_extract
+import "zeus:media" as media
+import "std:list"
+import "../view/tree_types.loam" as tree_types
+import "../view/filter.loam" as filter
+import "../view/export.loam" as export
+import "../view/search.loam" as search
+import "../view/tab_model.loam" as tab_model
+import "../core/path.loam" as paths
+import "../core/source.loam" as source
+import "../host/file.loam" as file
+import "../core/row_set.loam" as sets
+import "formats:csv" as csv
+import "formats:sniff" as detect
+
+const ROW_H: int = 26
+// Rows built at once: a screen of rows plus margin.
+const VISIBLE_ROWS: int = 80
+// The narrowest a column may be: the table shows as many columns as fit at this width
+// (`fit_step`), and `col_page` moves the window across the others.
+const MIN_COL_W: int = 120
+// The fit, measured from the table's width each frame by `fit_step`.
+let mut fit_cols: int = 6
+let mut fit_w: int = 150
+let mut fit_body_w: int = 0
+let mut fit_for: int = -1
+let mut grid_body_id: int = 0
+const COL_W: int = 150
+const NUM_W: int = 72
+// The table's fixed height, in points. The page scrolls when the window is shorter
+// than the screen, so the table keeps this height whatever the window or the row count.
+const TABLE_H: int = 360
+// The most a scroll body can be tall, in pixels.
+const SCROLL_CAP: int = 1000000000
+// How long one frame may spend on background jobs.
+const FRAME_BUDGET_MS: i64 = 8
+// Columns the export dialog can pick.
+const MAX_EXPORT_COLS: int = 256
+
+// Delimiter choices, in the order the toolbar lists them. The last is one column
+// of whole lines (a delimiter of 0 never splits a line).
+fn delim_labels() -> []string {
+    return []string { "Comma", "Tab", "Semicolon", "Pipe", "One column" }
+}
+
+// One row of the grid: its data row number (1-based) and the cells of the
+// visible column page.
+struct GridRow {
+    number: int,
+    position: int,
+    // The log level of a text line (`log.LEVEL_*`), 0 when none.
+    level: int,
+    // The row has a different number of cells than the table has columns.
+    ragged: bool,
+    // The row is not indexed yet (the file is still being read).
+    pending: bool,
+    cells: []string,
+    // Per cell of the page: the cell holds the search.
+    hits: []bool,
+    // The page's cell that is the current match (-1 when it is not on this page).
+    current_cell: int,
+}
+
+// The open file. Replaced by `open_file` and `reopen`.
+let mut doc: Table = table.blank("")
+
+let scroll = zeus.signal(0)
+let col_page = zeus.signal(0)
+// Bumped when the rows, the matches or the filter change, so the grid rebuilds.
+let revision = zeus.signal(0)
+let grid = zeus.signal([]GridRow {})
+let grid_names = zeus.signal([]string {})
+let grid_top = zeus.signal(0)
+// Bumped per file, so the column pickers rebuild with the new column names.
+let file_seq = zeus.signal(0)
+let grid_bottom = zeus.signal(0)
+let col_text = zeus.signal("")
+let status = zeus.signal("")
+let file_name = zeus.signal("Tonne")
+// The column names, for the export dialog's checks.
+let column_names = zeus.signal([]string {})
+// The sheets of an open workbook (empty for other files), for the sheet picker.
+let sheet_names = zeus.signal([]string {})
+let has_file = zeus.signal(false)
+// Which pane shows: 0 the open panel, 1 the table, 2 the JSON tree. Set by `show_table`.
+let pane_kind = zeus.signal(0)
+let open_path = zeus.signal("")
+let open_error = zeus.signal("")
+
+let search_text = zeus.signal("")
+let match_text = zeus.signal("")
+let current_match = zeus.signal(-1)
+// Show only the rows that hold the search (the matches-only view).
+let only_matches = zeus.signal(false)
+// The current match's view position and its cell's column (-1 when there is none).
+let mut current_pos: int = -1
+let mut current_col: int = -1
+// A Next or Prev step that waits for its match to be found (0 when none waits).
+let mut pending_step: int = 0
+// The background tab that gets this frame's share of work next.
+let mut bg_next: int = 0
+// The last grid refresh found rows whose bytes were not ready yet (the web).
+let mut grid_waiting: bool = false
+
+let filter_col = zeus.signal(0)
+let filter_op = zeus.signal(0)
+let filter_value = zeus.signal("")
+let filter_labels = zeus.signal([]string {})
+let filter_count = zeus.signal(0)
+
+let delim_idx = zeus.signal(0)
+let header_on = zeus.signal(true)
+
+let goto_open = zeus.signal(false)
+let goto_text = zeus.signal("")
+
+let export_open = zeus.signal(false)
+let export_format = zeus.signal(0)
+let export_pick = make_export_pick()
+let export_msg = zeus.signal("")
+// Whether an export is queued or running (the status line's Cancel button shows then).
+let export_busy = zeus.signal(false)
+// True while the table's choices are being set from the table (see `refresh_table_signals`).
+let mut syncing_choices: bool = false
+
+let cell_open = zeus.signal(false)
+let cell_head = zeus.signal("")
+let cell_value = zeus.signal("")
+
+// One check per column for the export dialog. A pool, made once: a dialog can
+// show any number of columns up to MAX_EXPORT_COLS.
+fn make_export_pick() -> []Signal<bool> {
+    let mut out = []Signal<bool> {}
+    for i in 0..MAX_EXPORT_COLS {
+        push(out, zeus.signal(true))
+    }
+    return out
+}
+
+// The column names, as the pickers list them.
+fn column_labels() -> []string {
+    let mut out = []string {}
+    for c in 0..doc.cols {
+        push(out, "{{doc.names[c]}}")
+    }
+    return out
+}
+
+// The delimiter byte for a toolbar choice.
+fn delim_code(choice: int) -> int {
+    if choice == 0 {
+        return 44
+    }
+    if choice == 1 {
+        return 9
+    }
+    if choice == 2 {
+        return 59
+    }
+    if choice == 3 {
+        return 124
+    }
+    return 0
+}
+
+// The toolbar choice for a delimiter byte.
+fn delim_choice(delim: int) -> int {
+    if delim == 9 {
+        return 1
+    }
+    if delim == 59 {
+        return 2
+    }
+    if delim == 124 {
+        return 3
+    }
+    if delim == 0 {
+        return 4
+    }
+    return 0
+}
+
+// `n` with thousands separators: 1234567 -> "1,234,567".
+fn grouped(n: i64) -> string {
+    let text = "{{n}}"
+    let mut out = ""
+    let mut count = 0
+    let mut i = text.length - 1
+    while i >= 0 {
+        if count > 0 && count % 3 == 0 {
+            out = ",{{out}}"
+        }
+        out = "{{str_char(text, i)}}{{out}}"
+        count = count + 1
+        i = i - 1
+    }
+    return out
+}
+
+// The one character at `i` of `s`, as a string.
+fn str_char(s: &string, i: int) -> string {
+    let mut b = []u8 {}
+    push(b, u8(s[i]))
+    return string_from_bytes(b)
+}
+
+// A byte count for people: "512 B", "3.2 MB", "5.1 GB".
+fn size_text(bytes: u64) -> string {
+    let kb = f64(bytes) / 1024.0
+    if kb < 1.0 {
+        return "{{bytes}} B"
+    }
+    let mb = kb / 1024.0
+    if mb < 1.0 {
+        return "{{int(kb)}} KB"
+    }
+    let gb = mb / 1024.0
+    if gb < 1.0 {
+        return "{{f64_text(mb)}} MB"
+    }
+    return "{{f64_text(gb)}} GB"
+}
+
+// One decimal place: 3.25 -> "3.2".
+fn f64_text(v: f64) -> string {
+    let whole = int(v)
+    let tenth = int((v - f64(whole)) * 10.0)
+    return "{{whole}}.{{tenth}}"
+}
+
+// The pixel height of a scroll body holding `rows` rows.
+fn content_height(rows_n: i64) -> int {
+    let full = rows_n * i64(ROW_H)
+    if full > i64(SCROLL_CAP) {
+        return SCROLL_CAP
+    }
+    return int(full)
+}
+
+// The scroll offset that puts view position `k` at the top of the body.
+fn scroll_of(k: i64) -> int {
+    let rows_n = table.display_count(&doc)
+    if rows_n * i64(ROW_H) > i64(SCROLL_CAP) {
+        return int(k * i64(SCROLL_CAP) / rows_n)
+    }
+    return int(k) * ROW_H
+}
+
+// Show the table in `doc`, just opened or read again: the top of the grid, the first
+// columns, no filter inputs, no dialogs. `keep_search` keeps the search text and runs it
+// again over the new table (the same file, read again).
+fn show_table(keep_search: bool) {
+    scroll.set(0)
+    col_page.set(0)
+    file_changed.set(false)
+    reset_widths()
+    sort_col.set(-1)
+    sort_dir.set(0)
+    filter_value.set("")
+    filter_col.set(0)
+    filter_op.set(0)
+    forget_match()
+    if keep_search {
+        jobs.set_needle(&mut doc, "{{search_text.get()}}")
+    } else {
+        search_text.set("")
+    }
+    refresh_table_signals()
+}
+
+// The screen's signals for the table in `doc`. The view is not touched here: that is
+// `show_table` for a table just opened, and `restore_view` for a tab coming back.
+fn refresh_table_signals() {
+    column_names.set(column_labels())
+    sheet_names.set(copy_names(&doc.sheets))
+    // The delimiter and the header are set together: the reopen check must not run between
+    // the two writes, when one of them still holds the previous table's value.
+    syncing_choices = true
+    delim_idx.set(delim_choice(doc.delim))
+    header_on.set(doc.has_header)
+    syncing_choices = false
+    has_file.set(holds_file(&doc) && doc.error.length == 0)
+    if !holds_file(&doc) || doc.error.length > 0 {
+        pane_kind.set(0)
+    } else if table.is_tree(&doc) {
+        pane_kind.set(2)
+    } else {
+        pane_kind.set(1)
+    }
+    open_error.set("{{doc.error}}")
+    export_msg.set("{{doc.export.message}}")
+    export_busy.set(doc.export.active || doc.export.queued)
+    regex_mode.set(doc.regex_on)
+    only_matches.set(doc.match_only)
+    file_name.set(doc_title())
+    refresh_filter_labels()
+    file_seq.set(file_seq.get() + 1)
+    revision.set(revision.get() + 1)
+}
+
+// The title of the open table: its file name, or "Tonne" with no file open.
+fn doc_title() -> string {
+    if active_tab < 0 || active_tab >= tabs.length {
+        return "Tonne"
+    }
+    return "{{tabs[active_tab].name}}"
+}
+
+// Open `path` in a tab. A file that is already open is shown in its tab. A new file gets
+// a tab after the others and becomes the active one. A file that cannot be shown opens its
+// tab with the reason.
+fn open_file(path: &string) {
+    open_named(path, &paths.file_name_of(path))
+}
+
+// Open `path` in a tab named `name`. A pick on the web names the file the browser gave: its
+// path is an object URL, which has no name of its own.
+fn open_named(path: &string, name: &string) {
+    let existing = tab_model.index_of(&tab_origins(), path)
+    if existing >= 0 {
+        switch_tab(existing)
+        return
+    }
+    let started = async.now_ms()
+    let fresh = open_by_kind(path)
+    add_tab(fresh, async.now_ms() - started, name)
+}
+
+// Open the file at `path` in the way its kind needs (the table opens its own kinds).
+fn open_by_kind(path: &string) -> Table {
+    return table.open_with(path, -1, -1)
+}
+
+// Read the file again with the delimiter and header the toolbar shows. The filter and the
+// search stay: the filter's conditions name columns, and columns are still there.
+fn reopen() {
+    let path = "{{doc.path}}"
+    let origin = "{{doc.origin}}"
+    let sheet = doc.sheet
+    let sheets = copy_names(&doc.sheets)
+    let delim = delim_code(delim_idx.get())
+    let mut header = 0
+    if header_on.get() {
+        header = 1
+    }
+    let conds = copy_conds(&doc.conds)
+    let regex_on = doc.regex_on
+    let only = doc.match_only
+    close_doc()
+    doc = table.open_with(&path, delim, header)
+    doc.origin = "{{origin}}"
+    doc.sheet = sheet
+    doc.sheets = sheets
+    doc.regex_on = regex_on
+    doc.match_only = only
+    jobs.set_conditions(&mut doc, conds)
+    show_table(true)
+}
+
+// Whether the toolbar's delimiter and header differ from the table's. The effect
+// that watches them reopens the file when they do.
+fn choices_differ() -> bool {
+    if syncing_choices || !has_file.get() {
+        return false
+    }
+    if delim_code(delim_idx.get()) != doc.delim {
+        return true
+    }
+    return header_on.get() != doc.has_header
+}
+
+// Copy a condition list. Conditions hold strings, which move, so a list is
+// copied element by element when it must be kept.
+fn copy_conds(src: &[]Condition) -> []Condition {
+    let mut out = []Condition {}
+    for i in 0..src.length {
+        push(out, Condition { col: src[i].col, op: src[i].op, value: "{{src[i].value}}" })
+    }
+    return out
+}
+
+// The filter bar's chips, one line per condition.
+fn refresh_filter_labels() {
+    let mut labels = []string {}
+    let ops = filter.op_labels()
+    for i in 0..doc.conds.length {
+        let col = doc.conds[i].col
+        let op = doc.conds[i].op
+        let mut name = "?"
+        if col < doc.names.length {
+            name = "{{doc.names[col]}}"
+        }
+        if op == filter.OP_EMPTY || op == filter.OP_NOT_EMPTY {
+            push(labels, "{{name}} {{ops[op]}}")
+        } else {
+            push(labels, "{{name}} {{ops[op]}} {{doc.conds[i].value}}")
+        }
+    }
+    let n = labels.length
+    filter_labels.set(labels)
+    filter_count.set(n)
+}
+
+// Add the filter bar's condition. A comparison needs a value; `empty` does not.
+fn add_condition() {
+    let op = filter_op.get()
+    let value = "{{filter_value.get()}}"
+    if op != filter.OP_EMPTY && op != filter.OP_NOT_EMPTY && value.length == 0 {
+        return
+    }
+    let mut conds = copy_conds(&doc.conds)
+    let col = filter_col.get()
+    push(conds, Condition { col: col, op: op, value: "{{value}}" })
+    apply_conditions(conds)
+    filter_value.set("")
+}
+
+// Remove condition `i`.
+fn remove_condition(i: int) {
+    let all = copy_conds(&doc.conds)
+    let mut conds = []Condition {}
+    for k in 0..all.length {
+        if k != i {
+            push(conds, Condition { col: all[k].col, op: all[k].op, value: "{{all[k].value}}" })
+        }
+    }
+    apply_conditions(conds)
+}
+
+// Start the filter on `conds`, from the top of the grid.
+fn apply_conditions(conds: []Condition) {
+    jobs.set_conditions(&mut doc, conds)
+    scroll.set(0)
+    forget_match()
+    refresh_filter_labels()
+    revision.set(revision.get() + 1)
+}
+
+// The search text changed: find its matches again. A search that is the table's own
+// search already (a tab coming back into view) changes nothing.
+fn apply_search(text: &string) {
+    if doc.needle == "{{text}}" {
+        return
+    }
+    jobs.set_needle(&mut doc, text)
+    forget_match()
+    if doc.match_only {
+        scroll.set(0)
+    }
+    revision.set(revision.get() + 1)
+}
+
+// Forget the current match: the view or the search changed, so its index means nothing.
+fn forget_match() {
+    current_match.set(-1)
+    current_pos = -1
+    current_col = -1
+    pending_step = 0
+}
+
+// Work out where match `at` is: its view position, and the column of its first cell that
+// holds the search (-1 when no cell does, as when the row matched across a delimiter).
+fn locate_match(at: int) {
+    if !has_file.get() || at < 0 || at >= int(jobs.match_total(&doc)) {
+        current_pos = -1
+        current_col = -1
+        return
+    }
+    current_pos = int(jobs.match_position(&doc, i64(at)))
+    let mut t = take(doc)
+    let cells = table.cells_at(&mut t, i64(current_pos))
+    doc = t
+    current_col = search.first_hit(&cells, &doc.needle, doc.regex_on, &doc.regex)
+}
+
+// Show match `at`: its row on top of the grid, and the column that holds it in view.
+fn reveal_match(at: int) {
+    locate_match(at)
+    if current_pos < 0 {
+        return
+    }
+    current_match.set(at)
+    if current_col >= 0 {
+        col_page.set(current_col / cols_per_page())
+    }
+    scroll.set(scroll_of(i64(current_pos)))
+    revision.set(revision.get() + 1)
+}
+
+// Move to the next (`dir` = 1) or previous (-1) match, wrapping at the ends. While the
+// search is still running, a step to a match not found yet waits: `on_frame` takes it
+// when that match comes.
+fn step_match(dir: int) {
+    if !has_file.get() {
+        return
+    }
+    let total = int(jobs.match_total(&doc))
+    let running = jobs.searching(&doc)
+    let cur = current_match.get()
+    if total == 0 || (running && cur < 0 && dir < 0) {
+        if running {
+            pending_step = dir
+        }
+        return
+    }
+    let mut at = cur + dir
+    if cur < 0 {
+        at = if dir > 0 { 0 } else { total - 1 }
+    }
+    if at < 0 || at >= total {
+        if running {
+            pending_step = dir
+            return
+        }
+        if at < 0 {
+            at = total - 1
+        } else {
+            at = 0
+        }
+    }
+    pending_step = 0
+    reveal_match(at)
+}
+
+// The matches-only view: on, the view is the rows that hold the search, so an export writes
+// them; off, every row shows again.
+fn toggle_match_only() {
+    if !has_file.get() {
+        return
+    }
+    let mut t = take(doc)
+    let on = !t.match_only
+    jobs.set_match_only(&mut t, on)
+    doc = t
+    only_matches.set(on)
+    forget_match()
+    scroll.set(0)
+    revision.set(revision.get() + 1)
+}
+
+// Scroll so the data row `n` (1-based, as the grid numbers rows) is on top.
+// With a filter, it goes to the first kept row at or after it.
+fn go_to_row(text: &string) -> bool {
+    if !csv.is_number(text) {
+        return false
+    }
+    let n = int(csv.number_value(text))
+    let base = table.data_base(&doc)
+    let mut k = i64(n) - 1
+    if doc.filtered {
+        k = sets.position_at_or_after(&doc.kept, i64(n) - 1 + base)
+    }
+    let total = table.display_count(&doc)
+    if k >= total {
+        k = total - 1
+    }
+    if k < 0 {
+        k = 0
+    }
+    scroll.set(scroll_of(k))
+    return true
+}
+
+// The grid window for the body scrolled to `y`, with the column page `page`.
+// Runs whenever the view, the scroll or the page changes.
+fn refresh_grid(y: int, page: int, rev: int) {
+    if !has_file.get() {
+        return
+    }
+    // The table leaves the global while it is read, so the reads may use function values.
+    let mut t = take(doc)
+    source.clear_miss(&mut t.src)
+    if table.is_tree(&t) {
+        tree_window(&mut t, y)
+    } else {
+        grid_window(&mut t, y, page)
+    }
+    grid_waiting = source.is_missed(&t.src)
+    doc = t
+    refresh_match_text()
+}
+
+// The grid window of table `t` for the body scrolled to `y`, column page `page`.
+fn grid_window(t: &mut Table, y: int, page: int) {
+    let total = table.view_count(t)
+    let base = table.data_base(t)
+    let height = content_height(total)
+    let mut first: i64 = 0
+    let mut top = 0
+    if total * i64(ROW_H) > i64(SCROLL_CAP) {
+        first = i64(y) * total / i64(SCROLL_CAP)
+        top = y
+    } else {
+        first = i64(y / ROW_H)
+        top = int(first) * ROW_H
+    }
+    if first >= total {
+        first = total - 1
+    }
+    if first < 0 {
+        first = 0
+    }
+    let mut count = i64(VISIBLE_ROWS)
+    if total - first < count {
+        count = total - first
+    }
+    if count < 0 {
+        count = 0
+    }
+    let mut bottom = height - top - int(count) * ROW_H
+    if bottom < 0 {
+        bottom = 0
+    }
+    let c0 = page * fit_cols
+    let mut c1 = c0 + fit_cols
+    if c1 > t.cols {
+        c1 = t.cols
+    }
+    let mut names = []string {}
+    let mut widths = []int {}
+    for c in c0..c1 {
+        push(widths, width_of(c))
+    }
+    for c in c0..c1 {
+        push(names, "{{t.names[c]}}{{sort_mark(c)}}")
+    }
+    let mut out = []GridRow {}
+    let here = i64(current_pos)
+    let mut k = first
+    while k < first + count {
+        let number = table.record_of(t, k) - base + 1
+        let mut cells = table.cells_at(t, k)
+        // The search's highlights for the cells of this page: which cell holds the search,
+        // and which is the current match.
+        let searched = t.needle.length > 0 && !(t.regex_on && !t.regex.ok) && k < table.view_count(t)
+        let mut hits = []bool {}
+        let mut current_cell = -1
+        for c in c0..c1 {
+            let mut hit = false
+            if searched && c < cells.length {
+                hit = search.cell_hit(&cells[c], &t.needle, t.regex_on, &t.regex)
+            }
+            push(hits, hit)
+            if k == here && c == current_col {
+                current_cell = c - c0
+            }
+        }
+        let mut page_cells = []string {}
+        for c in c0..c1 {
+            if k >= table.view_count(t) {
+                if c == c0 {
+                    push(page_cells, "…")
+                } else {
+                    push(page_cells, "")
+                }
+            } else if c < cells.length {
+                push(page_cells, take(cells[c]))
+            } else {
+                push(page_cells, "")
+            }
+        }
+        let level = table.row_level(t, k)
+        let pending = k >= table.view_count(t)
+        let ragged = !pending && cells.length != t.cols
+        push(out, GridRow { number: int(number), position: int(k), level: level, ragged: ragged, pending: pending, cells: page_cells, hits: hits, current_cell: current_cell })
+        k = k + 1
+    }
+    grid.set(out)
+    grid_names.set(names)
+    grid_widths.set(widths)
+    grid_top.set(top)
+    grid_bottom.set(bottom)
+    let last = c1
+    if c1 > c0 {
+        col_text.set("Columns {{c0 + 1}}–{{last}} of {{t.cols}}")
+    } else {
+        col_text.set("")
+    }
+}
+
+// The match count and where the cursor is in it. While the search runs, the count is
+// "found so far", so an empty count is never shown as "no matches" too early.
+// Set the match line only when its text changed (see `refresh_status`).
+fn set_match_text(text: string) {
+    if text != match_text.get() {
+        match_text.set(text)
+    }
+}
+
+fn refresh_match_text() {
+    if doc.needle.length == 0 {
+        set_match_text("")
+        return
+    }
+    if doc.regex_on && !doc.regex.ok {
+        set_match_text("invalid pattern: {{doc.regex.error}}")
+        return
+    }
+    let n = jobs.match_total(&doc)
+    if jobs.searching(&doc) {
+        set_match_text("{{grouped(n)}} found so far")
+        return
+    }
+    if n == 0 {
+        set_match_text("no matches")
+        return
+    }
+    if doc.matches_capped && !doc.match_only {
+        set_match_text("{{grouped(n)}}+ matches (search stopped at the cap)")
+        return
+    }
+    let at = current_match.get()
+    if at < 0 {
+        set_match_text("{{grouped(n)}} matches")
+        return
+    }
+    set_match_text("{{at + 1}} of {{grouped(n)}}")
+}
+
+// The status bar's line: rows, size, indexing and export progress.
+fn refresh_status() {
+    if !has_file.get() {
+        status.set("")
+        return
+    }
+    let mut line = "{{grouped(table.data_rows(&doc))}} rows"
+    if doc.filtered {
+        line = "{{grouped(doc.kept.total)}} of {{grouped(table.data_rows(&doc))}} rows"
+    }
+    line = "{{line}}  ·  {{size_text(table.size_of(&doc))}}"
+    if !doc.idx.done {
+        let pct = table.index_permille(&doc)
+        line = "{{line}}  ·  indexing {{pct / 10}}.{{pct % 10}}%"
+    }
+    if jobs.filter_busy(&doc) {
+        line = "{{line}}  ·  filtering"
+    }
+    if follow_on.get() {
+        line = "{{line}}  ·  following"
+    }
+    if doc.xjob.active {
+        line = "{{line}}  ·  reading the sheet: {{grouped(doc.xjob.rows)}} rows"
+    }
+    if doc.notice.length > 0 {
+        line = "{{line}}  ·  {{doc.notice}}"
+    }
+    line = "{{line}}  ·  opened in {{open_ms}} ms"
+    if doc.sort.active {
+        let mut done: i64 = doc.sort.written
+        if doc.sort.phase == 0 {
+            done = doc.sort.cursor
+        }
+        let mut total: i64 = doc.sort.total
+        if total <= 0 {
+            total = 1
+        }
+        line = "{{line}}  ·  sorting {{done * 100 / total}}%"
+    }
+    if doc.export.active {
+        line = "{{line}}  ·  exporting {{grouped(doc.export.cursor)}} of {{grouped(doc.export.end)}}"
+    }
+    // Set only when the text moved: a signal write repaints the line and its layout.
+    if line != status.get() {
+        status.set(line)
+    }
+}
+
+// The export dialog's checks: every column on, up to the pool's size.
+fn reset_export_pick() {
+    for c in 0..MAX_EXPORT_COLS {
+        export_pick[c].set(c < doc.cols)
+    }
+    export_format.set(0)
+    export_msg.set("")
+}
+
+// Start the export the dialog describes. The dialog stays open on a refusal, so
+// the reason is shown where the user is looking.
+fn start_export_from_dialog() {
+    let mut cols = []int {}
+    let mut c = 0
+    while c < doc.cols && c < MAX_EXPORT_COLS {
+        if export_pick[c].get() {
+            push(cols, c)
+        }
+        c = c + 1
+    }
+    if jobs.start_export(&mut doc, export_format.get(), &cols) {
+        export_open.set(false)
+    }
+    export_msg.set("{{doc.export.message}}")
+    export_busy.set(doc.export.active || doc.export.queued)
+    revision.set(revision.get() + 1)
+}
+
+// Show the full text of cell `col` in view position `k`. The grid shows only the
+// first CELL_CAP bytes; this reads up to one megabyte.
+fn show_cell(k: i64, col: int) {
+    let mut probe = take(doc)
+    let line = table.line_text(&mut probe, k)
+    doc = probe
+    if doc.kind == detect.KIND_TEXT || doc.kind == detect.KIND_JSONL {
+        if line.length > 0 && (line[0] == 123 || line[0] == 91) {
+            open_line_tree(k)
+            return
+        }
+    }
+    let mut t = take(doc)
+    let head = "{{t.names[col]}}"
+    let value = table.full_cell(&mut t, k, col)
+    doc = t
+    cell_head.set("{{head}}")
+    cell_value.set("{{value}}")
+    cell_open.set(true)
+}
+
+// One frame of work: the active tab's jobs, one background tab's share, then a Next or Prev
+// step that was waiting for its match. Runs from the engine's step list.
+fn on_frame() {
+    let active_busy = pump_active()
+    let background_busy = pump_background()
+    if pending_step != 0 {
+        let dir = pending_step
+        pending_step = 0
+        step_match(dir)
+    }
+    // Work left: wake the host for the next frame. A timer does it on every host, where a
+    // spawn only runs in a frame that is already coming.
+    if active_busy || background_busy {
+        async.after(0, fn() {})
+    }
+}
+
+// The active tab's share of a frame: its jobs run for the frame budget, then the screen
+// follows them. Returns whether it still has work.
+fn pump_active() -> bool {
+    if !has_file.get() {
+        return false
+    }
+    // The table leaves the global while the jobs step, so they may use function values.
+    let mut t = take(doc)
+    let rows_before = table.data_rows(&t)
+    let done_before = t.idx.done
+    let matches_before = jobs.match_total(&t)
+    let kept_before = t.kept.total
+    let exporting_before = t.export.active
+    let running_before = jobs.searching(&t)
+    let message_before = "{{t.export.message}}"
+    let busy = jobs.pump(&mut t, FRAME_BUDGET_MS)
+    if "{{t.export.message}}" != message_before {
+        export_msg.set("{{t.export.message}}")
+    }
+    export_busy.set(t.export.active || t.export.queued)
+    // The match count is the status line's, not the grid's: a scan that finds matches frame
+    // after frame updates that line only, and the grid is not rebuilt for it.
+    let matches_now = jobs.match_total(&t) != matches_before || jobs.searching(&t) != running_before
+    let changed = table.data_rows(&t) != rows_before || t.idx.done != done_before || t.kept.total != kept_before || t.export.active != exporting_before
+    doc = t
+    // After the table is back in `doc`: the grid refresh runs inside this write and reads it.
+    // Rows that were not ready (the web) are drawn again while they arrive.
+    if changed || grid_waiting {
+        revision.set(revision.get() + 1)
+    }
+    if matches_now {
+        refresh_match_text()
+    }
+    // A header sort is void once a filter or the search has changed the view under it.
+    if sort_col.get() >= 0 && !doc.sorted && !doc.sort.active {
+        sort_col.set(-1)
+        sort_dir.set(0)
+    }
+    refresh_status()
+    fit_step()
+    return busy
+}
+
+// One background tab's share of a frame, at half the frame budget. The tabs that are not
+// shown keep indexing, searching and exporting: one tab per frame, in turn. Returns whether
+// that tab still has work.
+fn pump_background() -> bool {
+    if tabs.length < 2 {
+        return false
+    }
+    bg_next = (bg_next + 1) % tabs.length
+    if bg_next == active_tab {
+        bg_next = (bg_next + 1) % tabs.length
+    }
+    let mut t = take(tabs[bg_next].table)
+    let busy = jobs.pump(&mut t, FRAME_BUDGET_MS / 2)
+    tabs[bg_next].table = t
+    return busy
+}
+
+// Attach the frame step and the watchers. Called once, before `zeus.App`.
+fn start() {
+    // On the web a file dropped on the page opens, whatever its type.
+    file.accept_any_drops()
+    async.add_step(on_frame)
+    async.interval(FOLLOW_MS, fn() { follow_tick() })
+    async.interval(CHANGE_CHECK_MS, fn() { check_file_changed() })
+    async.interval(PICK_CHECK_MS, fn() { check_picks() })
+    zeus.effect(fn() {
+        let y = scroll.get()
+        let page = col_page.get()
+        let rev = revision.get()
+        zeus.untrack(fn() { refresh_grid(y, page, rev) })
+    })
+    zeus.effect(fn() {
+        let text = "{{search_text.get()}}"
+        zeus.untrack(fn() { apply_search(&text) })
+    })
+    zeus.effect(fn() {
+        let differs = choices_differ()
+        if differs {
+            zeus.untrack(fn() { reopen() })
+        }
+    })
+    zeus.effect(fn() {
+        let open = export_open.get()
+        if open {
+            zeus.untrack(fn() { reset_export_pick() })
+        }
+    })
+}
+
+// A copy of a list of names.
+fn copy_names(src: &[]string) -> []string {
+    let mut out = []string {}
+    for i in 0..src.length {
+        push(out, "{{src[i]}}")
+    }
+    return out
+}
+
+// Show sheet `i` of the open workbook. The workbook is read again for that sheet; the search
+// carries over.
+fn choose_sheet(i: int) {
+    let origin = "{{doc.origin}}"
+    let regex_on = doc.regex_on
+    let only = doc.match_only
+    close_doc()
+    doc = table.open_workbook(&origin, i)
+    doc.regex_on = regex_on
+    doc.match_only = only
+    show_table(true)
+}
+
+// Follow mode: a growing file is re-read every FOLLOW_MS, and the new rows are
+// indexed as they arrive. Scrolling up pauses following (the view is not moved).
+const FOLLOW_MS: int = 500
+
+let follow_on = zeus.signal(false)
+
+// Turn follow mode on or off. Turning it on moves to the end of the file.
+fn toggle_follow() {
+    if !has_file.get() {
+        return
+    }
+    if table.web_host() {
+        export_msg.set("Follow needs the desktop app for now.")
+        return
+    }
+    follow_on.set(!follow_on.get())
+    if follow_on.get() {
+        scroll.set(content_height(table.display_count(&doc)))
+    }
+}
+
+// Follow mode on a background tab: its file is read for growth too, so the tab is right
+// when it comes back into view.
+fn follow_background() {
+    for i in 0..tabs.length {
+        if i != active_tab && tabs[i].view.follow {
+            let mut t = take(tabs[i].table)
+            table.follow_check(&mut t)
+            tabs[i].table = t
+        }
+    }
+}
+
+// One follow check, from a timer: re-read the file's size, and index what was
+// added. When the view was at the bottom, it stays at the bottom.
+fn follow_tick() {
+    follow_background()
+    if !follow_on.get() || !has_file.get() {
+        return
+    }
+    let was_at_bottom = scroll.get() + VISIBLE_ROWS * ROW_H >= content_height(table.display_count(&doc))
+    let mut t = take(doc)
+    let change = table.follow_check(&mut t)
+    doc = t
+    if change == 1 {
+        revision.set(revision.get() + 1)
+        if was_at_bottom {
+            scroll.set(content_height(table.display_count(&doc)))
+        }
+        async.spawn(fn() {})
+    }
+    if change == 2 {
+        status.set("The file was truncated or replaced: it was read again from the start.")
+        revision.set(revision.get() + 1)
+    }
+}
+
+// "File changed" watch: every CHANGE_CHECK_MS, the file\x27s stamp is compared with
+// the one it was read with. Off while following (follow mode reads growth itself).
+const CHANGE_CHECK_MS: int = 2000
+
+let file_changed = zeus.signal(false)
+
+fn check_file_changed() {
+    if !has_file.get() || follow_on.get() || doc.stamp.length == 0 {
+        return
+    }
+    let now_stamp = sys.stamp(table.origin_path(&doc))
+    if now_stamp != doc.stamp {
+        file_changed.set(true)
+    }
+}
+
+// Read the file again, from the start (the sheet of a workbook is kept). The search, the
+// regular expression and the matches-only view carry over.
+fn reload_file() {
+    let origin = table.origin_path(&doc)
+    let sheet = doc.sheet
+    let had_sheets = doc.sheets.length > 0
+    let regex_on = doc.regex_on
+    let only = doc.match_only
+    let started = async.now_ms()
+    file_changed.set(false)
+    close_doc()
+    if had_sheets {
+        doc = table.open_workbook(&origin, sheet)
+    } else {
+        doc = open_by_kind(&origin)
+    }
+    open_ms = async.now_ms() - started
+    doc.regex_on = regex_on
+    doc.match_only = only
+    show_table(true)
+}
+
+// The sort the header shows: the column (-1 for none) and its direction (1 ascending,
+// 2 descending). A header click cycles: off, ascending, descending, off.
+let sort_col = zeus.signal(-1)
+let sort_dir = zeus.signal(0)
+
+// The arrow on a sorted header.
+fn sort_mark(c: int) -> string {
+    if sort_col.get() != c {
+        return ""
+    }
+    if sort_dir.get() == 1 {
+        return " ▲"
+    }
+    return " ▼"
+}
+
+// Whether a sort is running (for the cancel button).
+fn sort_running() -> bool {
+    return has_file.get() && doc.sort.active
+}
+
+// A header click on column `c`: start an ascending sort, then descending, then clear.
+fn sort_click(c: int) {
+    if !has_file.get() {
+        return
+    }
+    if table.web_host() {
+        export_msg.set("Sorting needs the desktop app for now.")
+        return
+    }
+    if doc.export.active {
+        export_msg.set("Wait for the export to finish before sorting.")
+        return
+    }
+    let mut t = take(doc)
+    if sort_col.get() != c || sort_dir.get() == 0 {
+        let numeric = t.col_types.length > c && t.col_types[c] == 1
+        sort_col.set(c)
+        sort_dir.set(1)
+        sort.start(&mut t, c, numeric, false)
+    } else if sort_dir.get() == 1 {
+        let numeric = t.col_types.length > c && t.col_types[c] == 1
+        sort_dir.set(2)
+        sort.start(&mut t, c, numeric, true)
+    } else {
+        sort.cancel(&mut t)
+        table.end_sorted(&mut t)
+        sort_col.set(-1)
+        sort_dir.set(0)
+    }
+    doc = t
+    status_note_sort()
+    revision.set(revision.get() + 1)
+}
+
+// Stop the sort in progress and show its state, if any.
+fn sort_cancel() {
+    let mut t = take(doc)
+    sort.cancel(&mut t)
+    doc = t
+    sort_col.set(-1)
+    sort_dir.set(0)
+    revision.set(revision.get() + 1)
+}
+
+// After a sort starts or ends, put its message on the status line.
+fn status_note_sort() {
+    if doc.sort.message.length > 0 && !doc.sort.active {
+        export_msg.set("{{doc.sort.message}}")
+    }
+}
+
+// The search mode toggle: plain text or a regular expression.
+let regex_mode = zeus.signal(false)
+
+// Switch the search between plain text and a regular expression.
+fn toggle_regex() {
+    if !has_file.get() {
+        return
+    }
+    let mut t = take(doc)
+    jobs.set_regex(&mut t, !t.regex_on)
+    doc = t
+    regex_mode.set(doc.regex_on)
+    forget_match()
+    revision.set(revision.get() + 1)
+}
+
+// Empty the DiskCache folder (the Clear cache button). An open file keeps reading
+// (its handle outlives the removal); its next reopen extracts or converts it again.
+fn clear_cache() {
+    if table.web_host() {
+        export_msg.set("The web keeps no cache folder.")
+        return
+    }
+    disk_cache.clear()
+    export_msg.set("The cache folder is empty.")
+}
+
+// The JSON tree's visible rows, for the tree pane (see `refresh_grid`).
+let tree_rows = zeus.signal([]TreeRow {})
+
+// The tree's window for the body scrolled to `y`. Rows are as tall as grid rows, so
+// the same scroll arithmetic applies.
+fn tree_window(t: &mut Table, y: int) {
+    let total = tree.total(t)
+    let height = content_height(i64(total))
+    let mut first = y / ROW_H
+    if first >= total {
+        first = total - 1
+    }
+    if first < 0 {
+        first = 0
+    }
+    let mut count = VISIBLE_ROWS
+    if total - first < count {
+        count = total - first
+    }
+    if count < 0 {
+        count = 0
+    }
+    let top = first * ROW_H
+    let mut bottom = height - top - count * ROW_H
+    if bottom < 0 {
+        bottom = 0
+    }
+    tree_rows.set(tree.rows(t, first, count))
+    grid_top.set(top)
+    grid_bottom.set(bottom)
+    col_text.set("")
+}
+
+// Expand or collapse the container at `at` in the tree.
+fn tree_toggle(at: int) {
+    let mut t = take(doc)
+    tree.toggle(&mut t, at)
+    doc = t
+    revision.set(revision.get() + 1)
+}
+
+// Show the array of objects as a table (a cache JSON Lines file, opened like any
+// other). The message says why when it cannot.
+fn view_as_table() {
+    if table.web_host() {
+        export_msg.set("A JSON array as a table needs the desktop app for now.")
+        return
+    }
+    let origin = table.origin_path(&doc)
+    let mut t = take(doc)
+    let path = table.json_array_as_table(&mut t)
+    doc = t
+    if path.length == 0 {
+        export_msg.set("Could not write the table to the cache folder.")
+        return
+    }
+    close_doc()
+    doc = table.open_with(&path, -1, -1)
+    doc.origin = "{{origin}}"
+    doc.stamp = sys.stamp(origin)
+    show_table(false)
+}
+
+// Files the host has published: from the Open panel (Ctrl+O) or from a drop on the
+// window. The host counts them; a change means a new file to open. The check runs on a
+// timer, so it needs no frame.
+const PICK_CHECK_MS: int = 300
+
+let mut pick_seen: int = 0
+
+fn check_picks() {
+    let n = int(media.media_picks())
+    if n == pick_seen {
+        return
+    }
+    pick_seen = n
+    let path = media.media_picked_src()
+    if path.length == 0 {
+        return
+    }
+    open_named(&path, &media.media_picked_name())
+}
+
+// Show the host's file dialog for any file (Zeus's `media_pick_file`). The chosen file
+// arrives through `check_picks`, like a drop. A host without such a dialog says so.
+fn open_panel() {
+    if !media.media_can_pick_file() {
+        export_msg.set("Open needs the host's file dialog, which this platform does not have yet. Pass the path on the command line.")
+        return
+    }
+    media.media_pick_file()
+}
+
+// Tabs: one per open file, in the order they were opened. `doc` is the active table. Every
+// other tab keeps its table in `tabs`; the active tab's own slot holds an empty table until
+// another tab takes over (`park_active`).
+
+// What a tab keeps of the screen while another tab is active: the scroll, the column page,
+// the search and filter inputs, the sort, the column widths, follow, and the open time. The
+// table keeps its own conditions, search, regular expression, and matches-only view.
+struct TabView {
+    scroll: int,
+    col_page: int,
+    search: string,
+    current_match: int,
+    filter_col: int,
+    filter_op: int,
+    filter_value: string,
+    sort_col: int,
+    sort_dir: int,
+    widths: []int,
+    follow: bool,
+    file_changed: bool,
+    open_ms: i64,
+}
+
+// One open file: its origin path (the tab bar's name, and "already open"), its table (empty
+// while the tab is active), and its view.
+struct Tab {
+    origin: string,
+    // The file name the tab shows (see `open_named`).
+    name: string,
+    table: Table,
+    view: TabView,
+}
+
+let mut tabs: []Tab = []Tab {}
+// The active tab's index, or -1 with no file open.
+let mut active_tab: int = -1
+// The tab bar: a title per tab, and the active tab's index.
+let tab_titles = zeus.signal([]string {})
+let tab_active = zeus.signal(-1)
+
+// Whether the table holds a file (opened, or refused with a reason).
+fn holds_file(t: &Table) -> bool {
+    return t.path.length > 0
+}
+
+// A copy of a list of ints.
+fn copy_ints(src: &[]int) -> []int {
+    let mut out = []int {}
+    for i in 0..src.length {
+        push(out, src[i])
+    }
+    return out
+}
+
+// The view of a tab that has just opened: the top, no search, no sort.
+fn fresh_view() -> TabView {
+    return TabView {
+        scroll: 0,
+        col_page: 0,
+        search: "",
+        current_match: -1,
+        filter_col: 0,
+        filter_op: 0,
+        filter_value: "",
+        sort_col: -1,
+        sort_dir: 0,
+        widths: []int {},
+        follow: false,
+        file_changed: false,
+        open_ms: 0,
+    }
+}
+
+// The screen's view of the active table, as its tab keeps it.
+fn view_now() -> TabView {
+    return TabView {
+        scroll: scroll.get(),
+        col_page: col_page.get(),
+        // The table's own search: it is what the matches were computed for.
+        search: "{{doc.needle}}",
+        current_match: current_match.get(),
+        filter_col: filter_col.get(),
+        filter_op: filter_op.get(),
+        filter_value: "{{filter_value.get()}}",
+        sort_col: sort_col.get(),
+        sort_dir: sort_dir.get(),
+        widths: copy_ints(&col_widths),
+        follow: follow_on.get(),
+        file_changed: file_changed.get(),
+        open_ms: open_ms,
+    }
+}
+
+// Put tab `v`'s view on the screen. The table is in `doc` already. The search text matches
+// the table's own search, so setting it does not run the search again.
+fn restore_view(v: &TabView) {
+    col_widths = copy_ints(&v.widths)
+    open_ms = v.open_ms
+    scroll.set(v.scroll)
+    col_page.set(v.col_page)
+    filter_col.set(v.filter_col)
+    filter_op.set(v.filter_op)
+    filter_value.set("{{v.filter_value}}")
+    sort_col.set(v.sort_col)
+    sort_dir.set(v.sort_dir)
+    follow_on.set(v.follow)
+    file_changed.set(v.file_changed)
+    search_text.set("{{v.search}}")
+    current_match.set(v.current_match)
+}
+
+// Keep the active table in its tab, with the screen's view of it.
+fn park_active() {
+    if active_tab < 0 || active_tab >= tabs.length {
+        return
+    }
+    tabs[active_tab].view = view_now()
+    tabs[active_tab].table = take(doc)
+}
+
+// Make tab `i`'s table the active one, shown as it was left. The active table must be parked.
+fn load_tab(i: int) {
+    doc = take(tabs[i].table)
+    active_tab = i
+    let saved = take(tabs[i].view)
+    restore_view(&saved)
+    refresh_table_signals()
+    locate_match(current_match.get())
+}
+
+// Add a tab for `fresh` after the others, and make it the active tab. `ms` is how long
+// the file took to open.
+fn add_tab(fresh: Table, ms: i64, name: &string) {
+    park_active()
+    let mut shown = fresh
+    shown.title = "{{name}}"
+    let origin = table.origin_path(&shown)
+    doc = shown
+    push(tabs, Tab { origin: origin, name: "{{name}}", table: table.blank(""), view: fresh_view() })
+    active_tab = tabs.length - 1
+    open_ms = ms
+    show_table(false)
+    refresh_tabs()
+}
+
+// Make tab `i` the active one (a tab click, or the next and previous tab keys).
+fn switch_tab(i: int) {
+    if i < 0 || i >= tabs.length || i == active_tab {
+        return
+    }
+    park_active()
+    load_tab(i)
+    pending_step = 0
+    export_open.set(false)
+    goto_open.set(false)
+    cell_open.set(false)
+    line_open.set(false)
+    refresh_tabs()
+}
+
+// Make the next (`dir` = 1) or previous (-1) tab active, wrapping at the ends.
+fn cycle_tab(dir: int) {
+    if tabs.length < 2 || active_tab < 0 {
+        return
+    }
+    switch_tab((active_tab + dir + tabs.length) % tabs.length)
+}
+
+// Close tab `i`: its jobs are cancelled and its file is closed. Closing the active tab makes
+// the tab after it active (the one before it when it was last). With no tab left, the open
+// panel shows. The other tabs keep their order.
+fn close_tab(i: int) {
+    if i < 0 || i >= tabs.length {
+        return
+    }
+    let count = tabs.length
+    if i == active_tab {
+        release(&mut doc)
+        let dropped = list.remove_at(&mut tabs, i)
+        active_tab = -1
+        let next = tab_model.active_after_close(count, i, i)
+        if next >= 0 {
+            load_tab(next)
+        } else {
+            show_empty()
+        }
+    } else {
+        let mut gone = list.remove_at(&mut tabs, i)
+        release(&mut gone.table)
+        if i < active_tab {
+            active_tab = active_tab - 1
+        }
+    }
+    refresh_tabs()
+}
+
+// Close the active tab: the Close tab button and cmd+w.
+fn close_active_tab() {
+    if active_tab >= 0 {
+        close_tab(active_tab)
+    }
+}
+
+// Close the open table. Its export, queued or running, is cancelled first, so a partial file
+// is removed rather than left behind.
+fn close_doc() {
+    jobs.cancel_export(&mut doc)
+    table.close(&mut doc)
+}
+
+// The Cancel export button: stop the queued or running export of the open table.
+fn cancel_export_now() {
+    if !has_file.get() {
+        return
+    }
+    let mut t = take(doc)
+    jobs.cancel_export(&mut t)
+    doc = t
+    export_msg.set("{{doc.export.message}}")
+    export_busy.set(false)
+}
+
+// Cancel a table's jobs and close its file.
+fn release(t: &mut Table) {
+    jobs.cancel_export(t)
+    xlsx_extract.cancel(&mut t.xjob)
+    sort.cancel(t)
+    table.end_sorted(t)
+    table.close(t)
+}
+
+// No file is open: `doc` is empty and the open panel shows.
+fn show_empty() {
+    doc = table.blank("")
+    forget_match()
+    refresh_table_signals()
+}
+
+// The origin path of each tab, in tab order.
+fn tab_origins() -> []string {
+    let mut out = []string {}
+    for i in 0..tabs.length {
+        push(out, "{{tabs[i].origin}}")
+    }
+    return out
+}
+
+// Refresh the tab bar: a title per tab, in tab order, and which tab is active.
+fn refresh_tabs() {
+    let mut names = []string {}
+    let mut folders = []string {}
+    for i in 0..tabs.length {
+        push(names, "{{tabs[i].name}}")
+        // A web origin is an object URL: it has no folder to show.
+        if table.web_host() {
+            push(folders, "")
+        } else {
+            push(folders, paths.parent_name_of(&tabs[i].origin))
+        }
+    }
+    tab_titles.set(tab_model.titled(&names, &folders))
+    tab_active.set(active_tab)
+}
+
+// The level chips of a log: toggle one level in the mask, and refilter.
+fn toggle_level(lv: int) {
+    if !has_file.get() {
+        return
+    }
+    let mut t = take(doc)
+    let bit = int(i64(1) << i64(lv))
+    let mut mask = t.levels
+    if (mask / bit) % 2 == 1 {
+        mask = mask - bit
+    } else {
+        mask = mask + bit
+    }
+    jobs.set_levels(&mut t, mask)
+    doc = t
+    forget_match()
+    scroll.set(0)
+    refilter_note()
+    revision.set(revision.get() + 1)
+}
+
+// Whether level `lv` is shown (its chip is solid).
+fn level_on(lv: int) -> bool {
+    if !has_file.get() {
+        return false
+    }
+    let bit = int(i64(1) << i64(lv))
+    return (doc.levels / bit) % 2 == 1
+}
+
+// After a filter change on a log, the status line says how many lines are shown.
+fn refilter_note() {
+    refresh_filter_labels()
+}
+
+// Jump to the first line at or after an ISO time (`YYYY-MM-DD HH:MM[:SS]`). False when
+// the text is not a time.
+fn go_to_time(text: &string) -> bool {
+    if text.length < 16 || text[4] != 45 || text[7] != 45 || text[10] != 32 {
+        return false
+    }
+    let mut t = take(doc)
+    let k = table.time_position(&mut t, text)
+    doc = t
+    let total = table.view_count(&doc)
+    let at = if k >= total { total - 1 } else { k }
+    scroll.set(scroll_of(if at < 0 { 0 } else { at }))
+    return true
+}
+
+// The line dialog: a log or JSON Lines row that holds an object, shown as a tree.
+let mut line_tree: Table = table.blank("")
+let line_rows = zeus.signal([]TreeRow {})
+let line_open = zeus.signal(false)
+let line_head = zeus.signal("")
+
+// Open the line at view position `k` as a tree in the line dialog.
+fn open_line_tree(k: i64) {
+    let mut t = take(doc)
+    let d = table.line_document(&mut t, k)
+    doc = t
+    table.close(&mut line_tree)
+    line_tree = d
+    line_head.set("Line {{k + 1}}")
+    refresh_line_tree()
+    line_open.set(true)
+}
+
+// The line dialog's visible rows.
+fn refresh_line_tree() {
+    let rows = tree.rows(&mut line_tree, 0, 400)
+    line_rows.set(rows)
+}
+
+// Expand or collapse a container in the line dialog.
+fn line_toggle(at: int) {
+    tree.toggle(&mut line_tree, at)
+    refresh_line_tree()
+}
+
+// Whether the table shows lines (a log or JSON Lines text with no columns): no header.
+fn is_lines() -> bool {
+    if !has_file.get() {
+        return false
+    }
+    return doc.kind == detect.KIND_TEXT || doc.kind == detect.KIND_JSONL
+}
+
+// How long the last open took, in milliseconds, for the status line.
+let mut open_ms: i64 = 0
+
+// Column widths, per column (`COL_W` at first). The grid shows the page's slice of them.
+let mut col_widths: []int = []int {}
+let grid_widths = zeus.signal([]int {})
+let mut resize_last_x: int = 0
+
+// Reset the widths for the table just opened.
+fn reset_widths() {
+    col_widths = []int {}
+    for c in 0..doc.cols {
+        push(col_widths, 0)
+    }
+}
+
+// The width of column `c`: the width the user dragged it to, else the fitted width.
+fn width_of(c: int) -> int {
+    if c < col_widths.length {
+        if col_widths[c] > 0 {
+            return col_widths[c]
+        }
+    }
+    return fit_w
+}
+
+// The visible columns per page, as fitted to the window.
+fn cols_per_page() -> int {
+    return fit_cols
+}
+
+// The grid body's node, whose laid-out width the fit reads.
+fn set_grid_body(id: int) {
+    grid_body_id = id
+}
+
+// Fits the visible columns to the table's measured width: as many columns of at least
+// MIN_COL_W as the width holds, sharing it evenly, so the table never wraps or runs past
+// the window. The page is kept on a column. Does work only when the width or the column
+// count changes.
+fn fit_step() {
+    let avail = zeus.node_width(grid_body_id)
+    if avail <= 0 || doc.cols <= 0 {
+        return
+    }
+    if avail == fit_body_w && doc.cols == fit_for {
+        return
+    }
+    fit_body_w = avail
+    fit_for = doc.cols
+    // The row also holds the 4-pixel level edge.
+    let room = avail - NUM_W - 4
+    let mut n = room / MIN_COL_W
+    if n < 1 {
+        n = 1
+    }
+    if n > doc.cols {
+        n = doc.cols
+    }
+    fit_cols = n
+    fit_w = room / n
+    let last = (doc.cols - 1) / n
+    if col_page.get() > last {
+        col_page.set(last)
+    }
+    revision.set(revision.get() + 1)
+}
+
+// A drag on a header edge begins: remember where the pointer is.
+fn resize_begin() {
+    resize_last_x = zeus.pointer_x()
+}
+
+// The pointer moved while a header edge is dragged: column `c` follows it.
+fn resize_move(c: int) {
+    let x = zeus.pointer_x()
+    let dx = x - resize_last_x
+    resize_last_x = x
+    if c < col_widths.length {
+        let mut w = width_of(c) + dx
+        if w < 60 {
+            w = 60
+        }
+        col_widths[c] = w
+    }
+    revision.set(revision.get() + 1)
+}
+
+// The width of the page's column `i` (COL_W when the page has no such column yet).
+fn page_width(i: int) -> int {
+    let w = grid_widths.get()
+    if i < w.length {
+        return w[i]
+    }
+    return COL_W
+}

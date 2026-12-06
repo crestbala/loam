@@ -1,0 +1,4 @@
+name = "tonne"
+targets = ["macos", "windows", "web"]
+theme = "theme.loam"
+revalidate = 60

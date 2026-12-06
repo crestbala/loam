@@ -1,0 +1,36 @@
+// The JSON tree's types: a row as the screen shows it, a cached list of a container's
+// children, and the walk that produces rows. Kept apart so the table can hold a tree
+// without importing the tree functions.
+
+import "formats:json" as json
+
+// One row of the tree as the screen shows it.
+struct TreeRow {
+    depth: int,
+    key: string,
+    kind: int,
+    at: int,
+    stop: int,
+    // Children (containers), or 0 for a scalar.
+    count: int,
+    expanded: bool,
+    // The value's text for a scalar; empty for a container.
+    value: string,
+}
+
+// The children of one container, cached while the cache holds it.
+struct TreeKids {
+    at: int,
+    kids: []JsonNode,
+}
+
+// Accumulates the rows of a walk. `pos` counts every visible row so far; rows whose
+// position is in `first .. first + count` are kept. A `full` walk visits everything
+// (it is how the total is counted).
+struct TreeWalk {
+    first: int,
+    count: int,
+    pos: int,
+    full: bool,
+    out: []TreeRow,
+}

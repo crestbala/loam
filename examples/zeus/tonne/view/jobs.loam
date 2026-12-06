@@ -1,0 +1,489 @@
+// Jobs: the work that outlives a frame. Indexing, filtering, searching and
+// exporting are each a step that runs for a time budget and then yields, so the
+// UI never blocks. `pump` runs every step that has work left; the UI calls it
+// once per frame while `pump` reports busy.
+//
+// One owner: every job reads and writes the one `Table`, on the UI thread, so
+// nothing here needs a lock. A new filter or search cancels the old one by
+// resetting its cursor, so an old result can never land in the new view.
+
+import "../core/row_set.loam" as sets
+import "../core/source.loam" as source
+import "formats:csv" as csv
+import "formats:log" as log
+import "../host/file.loam" as file
+import "table.loam" as table
+import "filter.loam" as filter
+import "search.loam" as search
+import "std:regex" as regex
+import "export.loam" as export
+import "../core/sort.loam" as sort
+import "../core/xlsx_extract.loam" as xlsx_extract
+import "std:buf"
+import "std:sys"
+
+// One frame's work, with the time budget the UI gives it. Indexing takes half
+// of it while the index is still being built; the view jobs use the rest.
+fn pump(t: &mut Table, budget_ms: i64) -> bool {
+    let deadline = table.now() + budget_ms
+    // The steps below note in `t.src` when a read was not ready (the web). A step that saw
+    // one changed nothing, and the next frame runs it again: `busy` keeps frames coming.
+    source.clear_miss(&mut t.src)
+    if !t.idx.done {
+        index_build(t, budget_ms / 2 + 1)
+    }
+    extract_step(t, deadline)
+    filter_step(t, deadline)
+    search_step(t, deadline)
+    sort.step(t, deadline)
+    queued_export_step(t)
+    export_step(t, deadline)
+    return busy(t) || source.is_missed(&t.src)
+}
+
+// Whether any job has work left. The UI keeps drawing frames while this holds.
+fn busy(t: &Table) -> bool {
+    if !t.idx.done {
+        return true
+    }
+    if filter_busy(t) {
+        return true
+    }
+    if searching(t) {
+        return true
+    }
+    if t.sort.active {
+        return true
+    }
+    if t.xjob.active {
+        return true
+    }
+    return t.export.active
+}
+
+// Whether the filter still has records to test. Only a filtered view has one.
+fn filter_busy(t: &Table) -> bool {
+    return table.filter_busy_of(t)
+}
+
+// Set the column conditions. An empty list clears the filter. Any search is
+// cleared too: its matches were positions in the old view.
+fn set_conditions(t: &mut Table, conds: []Condition) {
+    // A new filter changes the view: a sort of the old view is void.
+    sort.cancel(t)
+    table.end_sorted(t)
+    t.conds = conds
+    refilter(t)
+}
+
+// Show only the lines of the levels in `mask` (bit per level; 0 shows all).
+fn set_levels(t: &mut Table, mask: int) {
+    sort.cancel(t)
+    table.end_sorted(t)
+    t.levels = mask
+    refilter(t)
+}
+
+// Show only the rows that hold the search (`on`), or every row. The view changes, so a
+// sort of the old view is void.
+fn set_match_only(t: &mut Table, on: bool) {
+    t.match_only = on
+    refilter(t)
+}
+
+// The filter is on when there are conditions, a level mask, or the matches-only view
+// with a search. Recompute the view from the start: the kept rows are emptied, and the
+// matches are recomputed over the new view. A sort of the old view is void.
+fn refilter(t: &mut Table) {
+    sort.cancel(t)
+    table.end_sorted(t)
+    void_export_for_view(t)
+    t.filtered = t.conds.length > 0 || t.levels != 0 || (t.match_only && t.needle.length > 0)
+    t.kept = sets.new()
+    t.filter_next = table.data_base(t)
+    table.touch_view(t)
+    reset_matches(t)
+}
+
+// Set the search text. Empty turns search off. In the matches-only view the search is a
+// filter, so the view is computed again; otherwise matches are recomputed from the first
+// view position on.
+fn set_needle(t: &mut Table, text: &string) {
+    t.needle = "{{text}}"
+    if t.match_only {
+        refilter(t)
+    } else {
+        reset_matches(t)
+    }
+}
+
+// Forget the matches and start the search again from the first view position. The
+// regular expression is compiled from the needle when the search is one.
+fn reset_matches(t: &mut Table) {
+    if t.regex_on {
+        t.regex = regex.compile(&t.needle)
+    }
+    t.matches = sets.new()
+    t.matches_capped = false
+    t.search_next = 0
+}
+
+// Whether a record holds the search: the needle or the regular expression, against the
+// record's raw bytes (which `record_bytes` has read into `t.scratch`, `len` long).
+fn bytes_hit(t: &mut Table, len: int) -> bool {
+    if t.regex_on {
+        return t.regex.ok && regex.matches(&t.regex, &t.scratch, len)
+    }
+    return search.contains_bytes(&t.scratch, len, &t.needle)
+}
+
+// Whether the search still has rows to test, so the matches so far are not all of them.
+// In the matches-only view the search is the filter, so it is done when the filter is.
+fn searching(t: &Table) -> bool {
+    if t.needle.length == 0 {
+        return false
+    }
+    if t.regex_on && !t.regex.ok {
+        return false
+    }
+    if t.match_only {
+        return filter_busy(t)
+    }
+    return t.search_next < table.view_count(t) && !t.matches_capped
+}
+
+// The number of matches so far (the final count once `searching` is false). In the
+// matches-only view, every row of the view is a match.
+fn match_total(t: &Table) -> i64 {
+    if t.needle.length == 0 {
+        return 0
+    }
+    if t.regex_on && !t.regex.ok {
+        return 0
+    }
+    if t.match_only {
+        return table.view_count(t)
+    }
+    return i64(t.matches.total)
+}
+
+// The view position of match `i` (0-based, in view order).
+fn match_position(t: &Table, i: i64) -> i64 {
+    if t.match_only {
+        return i
+    }
+    return sets.at(&t.matches, i)
+}
+
+// Test the records from `filter_next` on, until the index runs out or the
+// deadline passes. A kept record joins `kept` in order.
+fn filter_step(t: &mut Table, deadline: i64) {
+    if !t.filtered {
+        return
+    }
+    let mut n = 0
+    while t.filter_next < t.idx.rows {
+        if n % 64 == 0 && table.now() >= deadline {
+            return
+        }
+        let record = t.filter_next
+        let kept = record_kept(t, record)
+        if source.is_missed(&t.src) {
+            return
+        }
+        if kept {
+            sets.add(&mut t.kept, record)
+        }
+        t.filter_next = record + 1
+        n = n + 1
+    }
+}
+
+// Whether a record stays in the view: it passes the column conditions and the level mask,
+// and in the matches-only view it holds the search.
+fn record_kept(t: &mut Table, record: i64) -> bool {
+    if t.conds.length > 0 {
+        let cells = table.record_cells(t, record)
+        if !filter.passes(&t.conds, &cells) {
+            return false
+        }
+    }
+    if !level_passes(t, record) {
+        return false
+    }
+    if t.match_only && t.needle.length > 0 {
+        let len = table.record_bytes(t, record)
+        return bytes_hit(t, len)
+    }
+    return true
+}
+
+// Test view positions from `search_next` on, until the view runs out or the
+// deadline passes. Waits while the filter is still deciding the view. The matches-only
+// view has no separate scan: its rows are the matches.
+fn search_step(t: &mut Table, deadline: i64) {
+    if t.needle.length == 0 || t.match_only || filter_busy(t) {
+        return
+    }
+    let total = table.view_count(t)
+    if t.regex_on && !t.regex.ok {
+        t.search_next = total
+        return
+    }
+    let mut n = 0
+    while t.search_next < total {
+        if n % 32 == 0 && table.now() >= deadline {
+            return
+        }
+        if t.matches.total >= MATCH_CAP {
+            t.matches_capped = true
+            t.search_next = total
+            return
+        }
+        let record = table.record_of(t, t.search_next)
+        let len = table.record_bytes(t, record)
+        let hit = bytes_hit(t, len)
+        if source.is_missed(&t.src) {
+            return
+        }
+        if hit {
+            sets.add(&mut t.matches, t.search_next)
+        }
+        t.search_next = t.search_next + 1
+        n = n + 1
+    }
+}
+
+// Ask for an export of the whole view to a new file, in `format`, with the columns
+// `columns` (column indexes, in output order). It starts at once when the view is final,
+// so every row of the view is known. Otherwise it waits in a queue and starts by itself
+// when the view is final (`queued_export_step`). False when it cannot be asked for; the
+// reason is in `t.export.message`.
+fn start_export(t: &mut Table, format: int, columns: &[]int) -> bool {
+    if columns.length == 0 {
+        t.export.message = "Choose at least one column."
+        return false
+    }
+    if t.export.active {
+        t.export.message = "An export is already running. Cancel it first."
+        return false
+    }
+    if !view_final(t) {
+        queue_export(t, format, columns)
+        return true
+    }
+    return begin_export(t, format, columns)
+}
+
+// Whether the view is final: the index and the filter are done, and no sort is running, so
+// every row of the view is known and in its place.
+fn view_final(t: &Table) -> bool {
+    return t.idx.done && !filter_busy(t) && !t.sort.active
+}
+
+// Queue an export for when the view is final. A new request replaces the queued one.
+fn queue_export(t: &mut Table, format: int, columns: &[]int) {
+    let mut picked = []int {}
+    for k in 0..columns.length {
+        push(picked, columns[k])
+    }
+    t.export.queued = true
+    t.export.queued_format = format
+    t.export.queued_columns = picked
+    t.export.message = waiting_message(t)
+}
+
+// What a queued export waits for, as the status line says it.
+fn waiting_message(t: &Table) -> string {
+    if !t.idx.done {
+        let pm = table.index_permille(t)
+        return "Export waits for indexing: {{pm / 10}}.{{pm % 10}}%"
+    }
+    if filter_busy(t) {
+        return "Export waits for the filter to finish."
+    }
+    return "Export waits for the sort to finish."
+}
+
+// Start the queued export once the view is final. Runs each frame from `pump`.
+fn queued_export_step(t: &mut Table) {
+    if !t.export.queued || t.export.active {
+        return
+    }
+    if !view_final(t) {
+        t.export.message = waiting_message(t)
+        return
+    }
+    let format = t.export.queued_format
+    let columns = take(t.export.queued_columns)
+    t.export.queued = false
+    begin_export(t, format, &columns)
+}
+
+// Create the file and start writing the view now. False when the file cannot be created;
+// the reason is in `t.export.message`.
+fn begin_export(t: &mut Table, format: int, columns: &[]int) -> bool {
+    // On the web the origin is an object URL, so the export is named after the file's title.
+    let origin = if sys.os() == "wasm" { "{{t.title}}" } else { table.origin_path(t) }
+    let path = export.pick_path(&origin, format)
+    let writer = file.create_new(&path)
+    if writer.handle == 0 {
+        t.export.message = "Could not create {{path}}"
+        return false
+    }
+    let mut names = []string {}
+    for k in 0..columns.length {
+        push(names, "{{t.names[columns[k]]}}")
+    }
+    let mut job = export.idle()
+    job.active = true
+    job.path = path
+    job.format = format
+    let mut picked = []int {}
+    for k in 0..columns.length {
+        push(picked, columns[k])
+    }
+    job.columns = picked
+    job.names = names
+    job.cursor = 0
+    job.end = table.view_count(t)
+    job.out = writer
+    job.message = "Exporting…"
+    t.export = job
+    let head = export.header_bytes(&t.export)
+    buf.push_bytes(&mut t.export.pending, &head)
+    return true
+}
+
+// Stop the export (queued or running). A running one's partial file is removed, so nothing
+// half-written is left.
+fn cancel_export(t: &mut Table) {
+    if t.export.queued {
+        cancel_queued_export(t, "Export cancelled.")
+        return
+    }
+    if !t.export.active {
+        return
+    }
+    file.abort_write(&mut t.export.out)
+    sys.remove_path(&t.export.path)
+    t.export.active = false
+    t.export.failed = true
+    t.export.message = "Export cancelled. The partial file was removed."
+}
+
+// Drop the queued export, with `why` as its message.
+fn cancel_queued_export(t: &mut Table, why: &string) {
+    t.export.queued = false
+    t.export.queued_columns = []int {}
+    t.export.message = "{{why}}"
+}
+
+// A view change voids an export that is queued or running: its rows would no longer be the
+// ones asked for. A running one is stopped, and its partial file removed.
+fn void_export_for_view(t: &mut Table) {
+    if t.export.active {
+        cancel_export(t)
+        t.export.message = "Export cancelled: the view changed while it was running. The partial file was removed."
+    } else if t.export.queued {
+        cancel_queued_export(t, "Export cancelled: the view changed before it could start.")
+    }
+}
+
+// Write view rows from the export cursor until the deadline or the end. The
+// output buffer goes to the file each time it fills. The last flush closes the
+// file and reports the count.
+fn export_step(t: &mut Table, deadline: i64) {
+    if !t.export.active {
+        return
+    }
+    let mut n = 0
+    while t.export.cursor < t.export.end {
+        if n % 64 == 0 && table.now() >= deadline {
+            return
+        }
+        let mut cells = table.cells_at(t, t.export.cursor)
+        if source.is_missed(&t.src) {
+            return
+        }
+        let mut chosen = []string {}
+        for k in 0..t.export.columns.length {
+            let c = t.export.columns[k]
+            if c < cells.length {
+                push(chosen, take(cells[c]))
+            } else {
+                push(chosen, "")
+            }
+        }
+        let line = export.line_bytes(&t.export, &chosen)
+        buf.push_bytes(&mut t.export.pending, &line)
+        t.export.cursor = t.export.cursor + 1
+        n = n + 1
+        if t.export.pending.length >= export.FLUSH_BYTES {
+            if !export.flush(&mut t.export) {
+                fail_export(t, "Write failed: the disk may be full.")
+                return
+            }
+        }
+    }
+    finish_export(t)
+}
+
+// Flush the rest, close the file, and say what was written.
+fn finish_export(t: &mut Table) {
+    if !export.flush(&mut t.export) || !file.close_write(&mut t.export.out) {
+        fail_export(t, "Write failed: the disk may be full.")
+        return
+    }
+    t.export.active = false
+    t.export.message = "Exported {{t.export.end}} rows to {{t.export.path}}"
+}
+
+// Stop after a failed write and remove the partial file.
+fn fail_export(t: &mut Table, why: &string) {
+    file.abort_write(&mut t.export.out)
+    sys.remove_path(&t.export.path)
+    t.export.active = false
+    t.export.failed = true
+    t.export.message = "{{why}}"
+}
+
+// Switch the search between plain text and a regular expression. The pattern is
+// compiled again, and the matches are recomputed (the view too, in the matches-only view).
+fn set_regex(t: &mut Table, on: bool) {
+    t.regex_on = on
+    if t.match_only {
+        refilter(t)
+    } else {
+        reset_matches(t)
+    }
+}
+
+// Advance a workbook extraction, and when its CSV has grown, let the table index the
+// new rows (the table follows the file, as it does for a growing log).
+fn extract_step(t: &mut Table, deadline: i64) {
+    if !t.xjob.active && t.xjob.rows == 0 {
+        return
+    }
+    let before = t.xjob.rows
+    let was_active = t.xjob.active
+    xlsx_extract.step(&mut t.xjob, deadline)
+    if t.xjob.rows != before || (was_active && !t.xjob.active) {
+        table.follow_check(t)
+    }
+}
+
+// Whether a record passes the level mask: always when no mask is set, else when its
+// line reports a level whose bit is in the mask. Only lines have levels.
+fn level_passes(t: &mut Table, record: i64) -> bool {
+    if t.levels == 0 {
+        return true
+    }
+    let w = table.window_of(t, record, 1)
+    if w.length == 0 {
+        return false
+    }
+    let bytes = table.bytes_range(t, w[0].start, w[0].end)
+    let lvl = log.level_of(&bytes)
+    return (t.levels / int(i64(1) << i64(lvl))) % 2 == 1
+}

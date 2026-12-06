@@ -1,0 +1,210 @@
+// The toolbar (file, delimiter, header, go to, export, search) and the filter
+// bar (column conditions). Controls that list column names are rebuilt per file
+// through `Match` on `file_seq`, because their labels are read at build time.
+
+import "zeus"
+import "std:result"
+import "zui"
+import "zui:colors"
+import "zui:spacing"
+import "store.loam" as store
+import "formats:log" as log
+import "formats:sniff" as detect
+import "../view/filter.loam" as filter
+
+fn Toolbar() -> Node {
+    return zui.Card() {
+        zui.Row(Space.Sm) {
+            zeus.Text(fn() -> string { return "{{store.file_name.get()}}" }, style = Style(
+                font = spacing.FONT_TITLE,
+                color = zeus.ink(),
+            ))
+            zui.Grow()
+            zui.Show(when = store.sort_running()) {
+                zui.Button("Cancel sort", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                    store.sort_cancel()
+                })
+            }
+            zui.Button("Go to row", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                store.goto_open.set(true)
+            })
+            zui.Button("Export", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+                store.export_open.set(true)
+            })
+        }
+        zui.Row(Space.Sm) {
+            zui.Select(
+                store.delim_idx,
+                store.delim_labels(),
+                size = zeus.Size.Sm,
+                label = "Delimiter",
+                style = Style(width = px(150)),
+            )
+            zui.Switch(store.header_on, label = "Header row")
+            zeus.Text("Header", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
+            zui.Grow()
+            zui.Button("‹ Columns", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                page_back()
+            })
+            zui.Button("Columns ›", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                page_forward()
+            })
+            zeus.Text(fn() -> string { return "{{store.col_text.get()}}" }, style = Style(
+                font = spacing.FONT_CAPTION,
+                color = colors.mute(),
+            ))
+        }
+        zui.Row(Space.Sm) {
+            zui.SearchInput(
+                store.search_text,
+                placeholder = "Find in rows",
+                size = zeus.Size.Sm,
+                shortcut = "cmd+f",
+                label = "Find in rows",
+                on_submit = result.some(fn(text: string) { store.step_match(1) }),
+                style = Style(grow = 1),
+            )
+            zui.Button("Regex", look = regex_look(), size = zeus.Size.Sm, on_click = fn() {
+                store.toggle_regex()
+            })
+            zui.Button("Only matches", look = matches_only_look(), size = zeus.Size.Sm, on_click = fn() {
+                store.toggle_match_only()
+            })
+            zui.Button("Prev", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                store.step_match(-1)
+            })
+            zui.Button("Next", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                store.step_match(1)
+            })
+            zeus.Text(fn() -> string { return "{{store.match_text.get()}}" }, style = Style(
+                font = spacing.FONT_CAPTION,
+                color = colors.mute(),
+            ))
+        }
+        zui.Show(when = store.file_changed.get()) {
+            zui.Alert("File changed on disk", "Reload to see the new contents.", tint = zeus.Tint.Warn) {
+                zui.Button("Reload", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+                    store.reload_file()
+                })
+            }
+        }
+        zui.Show(when = store.sheet_names.get().length > 1) {
+            SheetPicker()
+        }
+        LevelChips()
+        zui.Match(store.file_seq, fn(seq: int) -> Node {
+            return FilterBar()
+        })
+    }
+}
+
+// Move the visible columns one page left.
+fn page_back() {
+    if store.col_page.get() > 0 {
+        store.col_page.set(store.col_page.get() - 1)
+    }
+}
+
+// Move the visible columns one page right, while columns remain.
+fn page_forward() {
+    let last_page = (store.doc.cols - 1) / store.cols_per_page()
+    if store.col_page.get() < last_page {
+        store.col_page.set(store.col_page.get() + 1)
+    }
+}
+
+// Add a column condition, and the chips of the conditions in place.
+fn FilterBar() -> Node {
+    return zeus.Box(style = Style(direction = Direction.Column, gap = Space.Xs)) {
+        zui.Row(Space.Sm) {
+            zui.Select(
+                store.filter_col,
+                store.column_labels(),
+                size = zeus.Size.Sm,
+                label = "Filter column",
+                style = Style(width = px(180)),
+            )
+            zui.Select(
+                store.filter_op,
+                filter.op_labels(),
+                size = zeus.Size.Sm,
+                label = "Filter operator",
+                style = Style(width = px(130)),
+            )
+            zui.TextInput(
+                store.filter_value,
+                "Value",
+                size = zeus.Size.Sm,
+                label = "Filter value",
+                style = Style(grow = 1),
+                on_submit = result.some(fn(text: string) { store.add_condition() }),
+            )
+            zui.Button("Add filter", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+                store.add_condition()
+            })
+        }
+        zui.RowWrap(Space.Xs) {
+            zui.Show(when = store.filter_count.get() > 0) {
+                zeus.Each(store.filter_labels, fn(i: int, label: string) -> Node {
+                    return zui.Chip("{{label}}", zeus.Tint.Info, on_remove = result.some(fn() {
+                        store.remove_condition(i)
+                    }))
+                })
+            }
+            zui.Show(when = store.filter_count.get() > 1) {
+                zui.Button("Clear filters", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                    store.apply_conditions([]Condition {})
+                })
+            }
+        }
+    }
+}
+
+// The sheet picker of a workbook: one button per sheet, the open one marked.
+fn SheetPicker() -> Node {
+    return zui.RowWrap(Space.Xs) {
+        zeus.Each(store.sheet_names, fn(i: int, name: string) -> Node {
+            return zui.Button("{{name}}", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                store.choose_sheet(i)
+            })
+        })
+    }
+}
+
+// The Regex button looks solid while regular expressions are on.
+fn regex_look() -> int {
+    if store.regex_mode.get() {
+        return zeus.Look.Solid
+    }
+    return zeus.Look.Ghost
+}
+
+// The Only matches button looks solid while the view is only the rows that hold the search.
+fn matches_only_look() -> int {
+    if store.only_matches.get() {
+        return zeus.Look.Solid
+    }
+    return zeus.Look.Ghost
+}
+
+// The level chips of a log: one per level, solid while its level is shown.
+fn LevelChips() -> Node {
+    return zui.Show(when = store.doc.kind == detect.KIND_TEXT) {
+        zui.RowWrap(Space.Xs) {
+            zui.Button("ERROR", look = chip_look(log.LEVEL_ERROR), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_ERROR) })
+            zui.Button("WARN", look = chip_look(log.LEVEL_WARN), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_WARN) })
+            zui.Button("INFO", look = chip_look(log.LEVEL_INFO), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_INFO) })
+            zui.Button("DEBUG", look = chip_look(log.LEVEL_DEBUG), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_DEBUG) })
+            zui.Button("TRACE", look = chip_look(log.LEVEL_TRACE), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_TRACE) })
+            zui.Button("FATAL", look = chip_look(log.LEVEL_FATAL), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_FATAL) })
+        }
+    }
+}
+
+// Solid when the level is shown.
+fn chip_look(lv: int) -> int {
+    if store.level_on(lv) {
+        return zeus.Look.Solid
+    }
+    return zeus.Look.Ghost
+}

@@ -1,0 +1,487 @@
+// The XLSX extraction job: a workbook is read from its file in chunks, and the
+// chosen sheet is streamed into a CSV file in the DiskCache as its rows complete.
+// Shared strings are streamed into a DiskCache file (length-prefixed text) with an
+// offset index (8 bytes per string), so a lookup reads two small pieces, and a small
+// direct-mapped cache keeps the recent ones in RAM.
+//
+// The job runs in steps with a time budget (`step`). The table opens the CSV as soon
+// as it has rows, and follows it as it grows (the table's follow check). A finished
+// extraction leaves a `.done` sidecar; a later open of the same workbook and sheet
+// reuses the CSV without reading the sheet again.
+//
+// No whole part is held in memory: the central directory, the compressed chunks, and
+// the decoded chunks are the only buffers, each bounded.
+
+import "../host/file.loam" as file
+import "source.loam" as source
+import "disk_cache.loam" as disk_cache
+import "formats:zip" as zip
+import "formats:inflate" as inflate
+import "formats:xlsx" as xlsx
+import "std:async"
+import "std:buf"
+import "std:sys"
+
+// Compressed bytes read per step of an entry, and the CSV bytes buffered per write.
+const XJ_READ_CHUNK: int = 262144
+const XJ_WRITE_BYTES: int = 65536
+// Strings kept in RAM for lookups (direct-mapped by string index).
+const XJ_STRING_SLOTS: int = 4096
+
+// One entry being streamed: its compressed bytes, read chunk by chunk, and the decoder.
+struct XjStream {
+    pos: u64,
+    end: u64,
+    method: int,
+    inf: Inflater,
+    started: bool,
+}
+
+struct XlsxJob {
+    active: bool,
+    failed: bool,
+    message: string,
+    // 0: shared strings. 1: the sheet. 2: finished.
+    phase: int,
+    rows: i64,
+    src: Source,
+    list: ZipList,
+    sst_entry: int,
+    sheet_entry: int,
+    sst_stream: XjStream,
+    sheet_stream: XjStream,
+    sst_rd: SstReader,
+    sheet_rd: SheetReader,
+    book: XlsxBook,
+    csv_path: string,
+    out: FileWriter,
+    pending: []u8,
+    // Shared strings: the text file, its offset index, the count, and read handles.
+    strings_path: string,
+    index_path: string,
+    string_out: FileWriter,
+    index_out: FileWriter,
+    string_count: i64,
+    string_bytes: i64,
+    text_src: Source,
+    index_src: Source,
+    cache_index: []int,
+    cache_text: []string,
+    key: string,
+}
+
+// No extraction.
+fn idle() -> XlsxJob {
+    return XlsxJob {
+        active: false,
+        failed: false,
+        message: "",
+        phase: 0,
+        rows: 0,
+        src: source.open(""),
+        list: ZipList { ok: false, entries: []ZipEntry {} },
+        sst_entry: -1,
+        sheet_entry: -1,
+        sst_stream: stream_idle(),
+        sheet_stream: stream_idle(),
+        sst_rd: xlsx.sst_reader(),
+        sheet_rd: xlsx.sheet_reader(),
+        book: XlsxBook { ok: false, error: "", sheets: []XlsxSheet {}, strings: []string {}, date_style: []bool {}, fmt_ids: []int {}, fmt_codes: []string {} },
+        csv_path: "",
+        out: FileWriter { handle: 0 },
+        pending: []u8 {},
+        strings_path: "",
+        index_path: "",
+        string_out: FileWriter { handle: 0 },
+        index_out: FileWriter { handle: 0 },
+        string_count: 0,
+        string_bytes: 0,
+        text_src: source.open(""),
+        index_src: source.open(""),
+        cache_index: []int {},
+        cache_text: []string {},
+        key: "",
+    }
+}
+
+fn stream_idle() -> XjStream {
+    return XjStream { pos: 0, end: 0, method: 0, inf: inflate.new(i64(1) << 40), started: false }
+}
+
+// Start the stream of entry `e`: its data begins after the local header.
+fn stream_open(src: &mut Source, e: &ZipEntry) -> XjStream {
+    // The decoder may not produce more than the entry declares (the zip-bomb guard: a
+    // stream that runs past its declared size is damaged, not extracted further).
+    let mut s = XjStream { pos: 0, end: 0, method: e.method, inf: inflate.new(i64(e.usize)), started: true }
+    let mut head = buf.with_len(30)
+    source.read(src, u64(e.offset), &mut head, 30)
+    let start = zip.data_start(&head)
+    if start < 0 || zip.too_expanded(e) {
+        s.end = 0
+        return s
+    }
+    s.pos = u64(e.offset) + u64(start)
+    s.end = s.pos + u64(e.csize)
+    return s
+}
+
+// The next decoded bytes of a stream: one compressed chunk, decoded. Empty output with
+// `s.pos >= s.end` means the entry has no more bytes.
+fn stream_next(src: &mut Source, s: &mut XjStream) -> []u8 {
+    if s.pos >= s.end {
+        return []u8 {}
+    }
+    let mut n = int(s.end - s.pos)
+    if n > XJ_READ_CHUNK {
+        n = XJ_READ_CHUNK
+    }
+    let mut chunk = buf.with_len(n)
+    let got = source.read(src, s.pos, &mut chunk, n)
+    s.pos = s.pos + u64(got)
+    if s.method == 0 {
+        return chunk
+    }
+    inflate.feed(&mut s.inf, &chunk)
+    inflate.step(&mut s.inf)
+    return inflate.take_output(&mut s.inf)
+}
+
+// Whether the stream has delivered all its bytes.
+fn stream_done(s: &XjStream) -> bool {
+    return s.pos >= s.end
+}
+
+// The entry index of `name` in the job's archive, or -1.
+fn entry_of(list: &ZipList, name: &string) -> int {
+    let found = zip.find(list, name)
+    if found.ok {
+        return found.index
+    }
+    return -1
+}
+
+// Prepare the job for sheet `sheet` of the workbook in `path`: read the directory from
+// the file's tail, read the workbook, and set up the cache files. `cache_dir` is where
+// the strings and the CSV go; `key` names them. False, with `message`, when it cannot.
+fn prepare(job: &mut XlsxJob, path: &string, sheet: int, cache_dir: &string, key: &string) -> bool {
+    job.src = source.open(path)
+    if !source.is_open(&job.src) {
+        job.message = "Cannot open {{path}}"
+        return false
+    }
+    let size = source.size(&job.src)
+    let tail_len = if size < 65558 { int(size) } else { 65558 }
+    let mut tail = buf.with_len(tail_len)
+    source.read(&mut job.src, size - u64(tail_len), &mut tail, tail_len)
+    let located = zip.locate_directory(&tail, i64(size) - i64(tail_len))
+    if !located.ok {
+        job.message = "Not a ZIP archive: the file is damaged or is not an XLSX."
+        return false
+    }
+    let mut cd = buf.with_len(int(located.cd_size))
+    source.read(&mut job.src, u64(located.cd_offset), &mut cd, int(located.cd_size))
+    job.list = zip.list_directory(&cd, located.count)
+    if !job.list.ok {
+        job.message = "The workbook directory is damaged."
+        return false
+    }
+    let book_entry = entry_of(&job.list, &"xl/workbook.xml")
+    if book_entry < 0 {
+        job.message = "No workbook.xml: this is not a spreadsheet."
+        return false
+    }
+    job.book = read_small_book(job, book_entry)
+    if !job.book.ok {
+        job.message = "{{job.book.error}}"
+        return false
+    }
+    if sheet < 0 || sheet >= job.book.sheets.length {
+        job.message = "No such sheet."
+        return false
+    }
+    let sheet_name = "{{job.book.sheets[sheet].part}}"
+    job.sheet_entry = entry_of(&job.list, &sheet_name)
+    if job.sheet_entry < 0 {
+        job.message = "The sheet part is missing from the workbook."
+        return false
+    }
+    job.sst_entry = entry_of(&job.list, &"xl/sharedStrings.xml")
+    job.key = "{{key}}"
+    job.csv_path = "{{cache_dir}}/{{key}}.csv"
+    job.strings_path = "{{cache_dir}}/{{key}}.strings"
+    job.index_path = "{{cache_dir}}/{{key}}.index"
+    return true
+}
+
+// The workbook and its styles, read whole (they are small next to the sheets).
+fn read_small_book(job: &mut XlsxJob, book_entry: int) -> XlsxBook {
+    let workbook = small_entry(job, book_entry)
+    let rels_entry = entry_of(&job.list, &"xl/_rels/workbook.xml.rels")
+    let rels = if rels_entry >= 0 { small_entry(job, rels_entry) } else { []u8 {} }
+    let styles_entry = entry_of(&job.list, &"xl/styles.xml")
+    let styles = if styles_entry >= 0 { small_entry(job, styles_entry) } else { []u8 {} }
+    return xlsx.book_from_parts(&workbook, &rels, &styles)
+}
+
+// A whole small entry (at most the part cap) in memory.
+fn small_entry(job: &mut XlsxJob, index: int) -> []u8 {
+    let e = entry_copy(&job.list.entries[index])
+    if e.usize > xlsx.XLSX_PART_CAP {
+        return []u8 {}
+    }
+    let mut s = stream_open(&mut job.src, &e)
+    let mut out = []u8 {}
+    while !stream_done(&s) {
+        let piece = stream_next(&mut job.src, &mut s)
+        for k in 0..piece.length {
+            push(out, piece[k])
+        }
+    }
+    if s.method == 8 && s.inf.bad {
+        return []u8 {}
+    }
+    return out
+}
+
+// Start the extraction: create the CSV (and the strings, unless they are cached).
+// False when the files cannot be created (the reason is in `message`).
+fn start(job: &mut XlsxJob) -> bool {
+    job.out = file.create_new(&job.csv_path)
+    if job.out.handle == 0 {
+        job.message = "Could not create the cache file."
+        return false
+    }
+    job.string_out = file.create_new(&job.strings_path)
+    job.index_out = file.create_new(&job.index_path)
+    if job.string_out.handle == 0 || job.index_out.handle == 0 {
+        job.message = "Could not create the string cache."
+        return false
+    }
+    job.phase = 0
+    if job.sst_entry < 0 {
+        job.phase = 1
+        close_strings(job)
+    } else {
+        let sst_e = entry_copy(&job.list.entries[job.sst_entry])
+        job.sst_stream = stream_open(&mut job.src, &sst_e)
+    }
+    let sheet_e = entry_copy(&job.list.entries[job.sheet_entry])
+    job.sheet_stream = stream_open(&mut job.src, &sheet_e)
+    job.active = true
+    job.message = "Extracting the sheet…"
+    return true
+}
+
+// Finish the shared strings: close their files and open them for lookups.
+fn close_strings(job: &mut XlsxJob) {
+    file.close_write(&mut job.string_out)
+    file.close_write(&mut job.index_out)
+    job.text_src = source.open(&job.strings_path)
+    job.index_src = source.open(&job.index_path)
+    job.cache_index = []int {}
+    job.cache_text = []string {}
+    for i in 0..XJ_STRING_SLOTS {
+        push(job.cache_index, -1)
+        push(job.cache_text, "")
+    }
+}
+
+// Advance the extraction by one step: shared strings, then the sheet, until the
+// deadline. A finished extraction closes its files and writes the `.done` sidecar.
+fn step(job: &mut XlsxJob, deadline: i64) {
+    if !job.active || job.failed {
+        return
+    }
+    if job.phase == 0 {
+        strings_step(job, deadline)
+        if job.phase == 0 {
+            return
+        }
+    }
+    if job.phase == 1 {
+        sheet_step(job, deadline)
+    }
+}
+
+// Stream the shared strings: each completed item is written to the text file, and its
+// offset to the index.
+fn strings_step(job: &mut XlsxJob, deadline: i64) {
+    while !job.sst_rd.done && async.now_ms() < deadline {
+        if !stream_done(&job.sst_stream) {
+            let piece = stream_next(&mut job.src, &mut job.sst_stream)
+            xlsx.sst_feed(&mut job.sst_rd, &piece)
+            if stream_done(&job.sst_stream) {
+                xlsx.sst_finish(&mut job.sst_rd)
+            }
+        } else if !job.sst_rd.eof {
+            xlsx.sst_finish(&mut job.sst_rd)
+        }
+        let mut more = true
+        while more {
+            let item = xlsx.sst_next(&mut job.sst_rd)
+            if item.kind == xlsx.SST_NEED {
+                more = false
+            } else if item.kind == xlsx.SST_END {
+                more = false
+                job.sst_rd.done = true
+            } else {
+                write_string(job, &item.text)
+            }
+        }
+    }
+    if job.sst_rd.done {
+        close_strings(job)
+        job.phase = 1
+    }
+}
+
+// One string: its offset into the index (8 bytes), and its length and bytes in the
+// text file (4-byte length, then the bytes).
+fn write_string(job: &mut XlsxJob, text: &string) {
+    let mut off = []u8 {}
+    xlsx.put_u64(&mut off, job.string_bytes)
+    file.write_all(&job.index_out, &off)
+    let mut rec = []u8 {}
+    for b in 0..4 {
+        push(rec, u8((text.length / pow256(b)) % 256))
+    }
+    buf.push_str(&mut rec, text)
+    file.write_all(&job.string_out, &rec)
+    job.string_count = job.string_count + 1
+    job.string_bytes = job.string_bytes + i64(rec.length)
+}
+
+// 256^b.
+fn pow256(b: int) -> int {
+    if b == 0 {
+        return 1
+    }
+    if b == 1 {
+        return 256
+    }
+    if b == 2 {
+        return 65536
+    }
+    return 16777216
+}
+
+// The shared string `index`, read from the cache (direct-mapped RAM cache first).
+fn string_at(job: &mut XlsxJob, index: int) -> string {
+    if index < 0 || i64(index) >= job.string_count {
+        return ""
+    }
+    let slot = index % XJ_STRING_SLOTS
+    if job.cache_index[slot] == index {
+        return "{{job.cache_text[slot]}}"
+    }
+    let mut ob = buf.with_len(8)
+    source.read(&mut job.index_src, u64(index) * 8, &mut ob, 8)
+    let off = xlsx.get_u64(&ob, 0)
+    let mut lb = buf.with_len(4)
+    source.read(&mut job.text_src, u64(off), &mut lb, 4)
+    let n = xlsx.get_u32(&lb, 0)
+    let mut tb = buf.with_len(n)
+    source.read(&mut job.text_src, u64(off) + 4, &mut tb, n)
+    let text = buf.to_string(&tb)
+    job.cache_index[slot] = index
+    job.cache_text[slot] = "{{text}}"
+    return text
+}
+
+// Stream the sheet: decoded bytes feed the row reader; each completed row is resolved
+// (shared strings looked up) and written as a CSV line.
+fn sheet_step(job: &mut XlsxJob, deadline: i64) {
+    while async.now_ms() < deadline {
+        if !stream_done(&job.sheet_stream) {
+            let piece = stream_next(&mut job.src, &mut job.sheet_stream)
+            xlsx.sheet_feed(&mut job.sheet_rd, &piece)
+            if stream_done(&job.sheet_stream) {
+                xlsx.sheet_finish(&mut job.sheet_rd)
+            }
+        }
+        let mut more = true
+        while more {
+            let row = xlsx.sheet_next(&job.book, &mut job.sheet_rd)
+            if row.need {
+                more = false
+            } else if row.error {
+                finish_damaged(job)
+                return
+            } else if !row.ok {
+                finish(job)
+                return
+            } else {
+                write_row(job, &row)
+            }
+        }
+    }
+}
+
+// Write one row: shared cells are replaced by their text, then the CSV line goes to
+// the pending buffer (flushed when it is full).
+fn write_row(job: &mut XlsxJob, row: &XlsxRow) {
+    let mut resolved = []string {}
+    for k in 0..row.cells.length {
+        if row.shared[k] >= 0 {
+            push(resolved, string_at(job, row.shared[k]))
+        } else {
+            push(resolved, "{{row.cells[k]}}")
+        }
+    }
+    let line = XlsxRow { ok: true, need: false, error: false, number: row.number, cells: resolved, shared: []int {} }
+    xlsx.append_csv_line(&line, &mut job.pending)
+    job.rows = job.rows + 1
+    if job.pending.length >= XJ_WRITE_BYTES {
+        flush_pending(job)
+    }
+}
+
+// Write the pending CSV bytes to the file.
+fn flush_pending(job: &mut XlsxJob) {
+    file.write_all(&job.out, &job.pending)
+    job.pending = []u8 {}
+}
+
+// The sheet ended: flush, close, and mark the cache complete.
+fn finish(job: &mut XlsxJob) {
+    flush_pending(job)
+    file.close_write(&mut job.out)
+    let mark = "{{job.csv_path}}.done"
+    let mut f = file.create_new(&mark)
+    file.close_write(&mut f)
+    job.phase = 2
+    job.active = false
+    job.message = "Sheet read: {{job.rows}} rows."
+}
+
+// The XML is damaged at the next row: keep the rows before it and say where it stopped.
+fn finish_damaged(job: &mut XlsxJob) {
+    flush_pending(job)
+    file.close_write(&mut job.out)
+    job.phase = 2
+    job.active = false
+    job.failed = true
+    job.message = "Stopped at row {{job.rows + 1}}: file is damaged. The rows before it are shown."
+}
+
+// Stop the extraction and remove its partial files.
+fn cancel(job: &mut XlsxJob) {
+    if !job.active {
+        return
+    }
+    file.close_write(&mut job.out)
+    sys.remove_path(&job.csv_path)
+    job.active = false
+    job.failed = true
+    job.message = "Extraction cancelled."
+}
+
+// Whether a completed extraction for `key` is in the cache (its CSV and sidecar).
+fn cached(cache_dir: &string, key: &string) -> bool {
+    return sys.exists("{{cache_dir}}/{{key}}.csv.done") == 1
+}
+
+// A copy of a zip entry (its fields), so it can be used while the job is borrowed.
+fn entry_copy(e: &ZipEntry) -> ZipEntry {
+    return ZipEntry { name: "{{e.name}}", method: e.method, csize: e.csize, usize: e.usize, offset: e.offset }
+}

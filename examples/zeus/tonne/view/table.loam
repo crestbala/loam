@@ -1,0 +1,1103 @@
+// Table: one open file seen as rows and columns. It owns the source, the sparse
+// row index, the header and column names, and the view: every data row, or
+// only the rows a filter keeps. Work on the view (filtering, searching,
+// exporting) runs as steps in `jobs.loam`; this module only opens the file and
+// reads rows.
+//
+// Record numbers: a physical record is one CSV record of the file, counting the
+// header. A data row is a record after the header. View position `k` is the
+// k-th row of the view; without a filter it is data row `k`.
+
+import "../core/source.loam" as source
+import "formats:records" as records
+import "../core/row_set.loam" as sets
+import "formats:csv" as csv
+import "formats:json" as json
+import "formats:log" as log
+import "formats:types" as types
+import "std:regex" as regex
+import "../core/disk_cache.loam" as disk_cache
+import "tree_types.loam" as tree_types
+import "../core/xlsx_extract.loam" as xlsx_extract
+import "std:async"
+import "formats:json" as json
+import "../core/sort_types.loam" as sort_types
+import "formats:utf16" as utf16
+import "formats:xlsx" as xlsx
+import "../host/file.loam" as file
+import "std:sys"
+import "formats:sniff" as detect
+import "filter.loam" as filter
+import "export.loam" as export
+import "std:async"
+import "std:buf"
+import "std:result"
+
+// How many records opening reads to tell a header from data and to size the
+// columns. The rest of the file is never inspected here.
+const HEADER_SAMPLE: int = 200
+
+// Bytes read from the start of the file to sniff its delimiter and kind.
+const SAMPLE_BYTES: int = 65536
+
+// Matches a search keeps before it stops and says so (10 M).
+const MATCH_CAP: i64 = 10000000
+
+// The most of one cell the cell dialog reads (1 MB).
+const FULL_CELL_CAP: int = 1048576
+
+// The largest workbook read into memory (512 MB).
+const WORKBOOK_CAP: u64 = 536870912
+
+// One open file. `error` is set (and the table is empty) when the file cannot be
+// shown as a table: missing, binary, or empty.
+struct Table {
+    path: string,
+    error: string,
+    kind: int,
+    src: Source,
+    idx: RecordIndex,
+    delim: int,
+    has_header: bool,
+    names: []string,
+    cols: int,
+    // For a workbook: the file it was read from, its sheet names, and the sheet
+    // shown ('path' is then the cache CSV of that sheet). Empty otherwise.
+    origin: string,
+    // The name the file is shown and exported under (the web's picked name, else the file name).
+    title: string,
+    sheets: []string,
+    sheet: int,
+    // The file's stamp when it was read (size and modification time), to tell when
+    // it has changed since.
+    stamp: string,
+    // The first bytes of the file when it was read. A rotation starts the file differently
+    // (see `follow_check`).
+    head: string,
+    // The column types guessed from the first rows (`formats:types`).
+    col_types: []int,
+    // Set when the matches reached MATCH_CAP and the search stopped there.
+    matches_capped: bool,
+    // The sort: its job, and when `sorted`, the permutation file (one record number per
+    // view position, 8 bytes each) read through `perm`.
+    sort: SortJob,
+    sorted: bool,
+    perm: Source,
+    perm_path: string,
+    // A workbook being extracted (see `core/xlsx_extract.loam`), when this table shows one.
+    xjob: XlsxJob,
+    // A JSON document: its bytes, the containers expanded in the tree, and cached children.
+    docbytes: []u8,
+    tree_open: []int,
+    tree_kids: []TreeKids,
+    // The RAM row cache (see `cells_at`) and the epoch of the view it is valid for.
+    rowcache: []RowCacheEntry,
+    epoch: int,
+    // A non-fatal message for the status line, such as where a damaged workbook stopped.
+    notice: string,
+    // The view.
+    conds: []Condition,
+    // For lines (a log): the levels shown, one bit per level (`1 << level`); 0 shows all.
+    levels: int,
+    filtered: bool,
+    kept: RowSet,
+    filter_next: i64,
+    // Search over view positions.
+    needle: string,
+    // The search is a regular expression (`std:regex`) rather than plain text.
+    regex_on: bool,
+    regex: Regex,
+    // The view is only the rows that hold the search: the matches are the view itself,
+    // so an export writes them.
+    match_only: bool,
+    matches: RowSet,
+    search_next: i64,
+    scratch: []u8,
+    export: ExportJob,
+}
+
+// The first record of the file, as the cells of its header or first row. Empty
+// when the file has no records.
+fn record_cells(t: &mut Table, record: i64) -> []string {
+    let w = window_of(t, record, 1)
+    if w.length == 0 {
+        return []string {}
+    }
+    let bytes = bytes_range(t, w[0].start, w[0].end)
+    return cells_of(t, &bytes, csv.CELL_CAP)
+}
+
+// Open `path` as a table, the delimiter and header guessed from the file. Never
+// fails: a file that cannot be shown comes back with `error` set, and the caller
+// shows the message in place of the grid.
+fn open(path: &string) -> Table {
+    return open_with(path, -1, -1)
+}
+
+// Whether this build is the web. There the page supplies the bytes block by block, so the
+// formats that read the whole file or write a cache need the desktop app.
+fn web_host() -> bool {
+    return sys.os() == "wasm"
+}
+
+// The message when a file's first bytes have not arrived yet (the web fetches them block by
+// block, and the page publishes a file once its head is in).
+fn start_loading() -> string {
+    return "The start of the file is still loading. Open it again."
+}
+
+// `open`, with the user's choices over the guesses: `delim` is a delimiter byte
+// (0 for one column of whole lines), or -1 to guess; `header` is 1 or 0, or -1
+// to guess.
+fn open_with(path: &string, delim: int, header: int) -> Table {
+    let mut t = blank(path)
+    if !source.is_open(&t.src) {
+        t.error = "Cannot open {{path}}"
+        return t
+    }
+    let sample = sample_of(&mut t)
+    if source.is_missed(&t.src) {
+        t.error = start_loading()
+        return t
+    }
+    let sniffed = detect.sniff_sample(&sample, detect.is_tsv_name(path))
+    t.kind = sniffed.kind
+    if sniffed.kind == detect.KIND_ZIP {
+        close(&mut t)
+        if web_host() {
+            t.error = "Excel workbooks need the desktop app for now. Save as .csv to open."
+            return t
+        }
+        return open_workbook(path, 0)
+    }
+    if sniffed.kind == detect.KIND_XLS {
+        t.error = "Legacy .xls workbooks are not supported. Save as .xlsx or .csv to open."
+        return t
+    }
+    if sniffed.kind == detect.KIND_JSON_DOC {
+        close(&mut t)
+        if web_host() {
+            t.error = "A single JSON document needs the desktop app for now. JSON Lines opens here."
+            return t
+        }
+        return open_json_doc(path)
+    }
+    if sniffed.kind == detect.KIND_UTF16 {
+        close(&mut t)
+        if web_host() {
+            t.error = "UTF-16 text needs the desktop app for now."
+            return t
+        }
+        return open_utf16(path, utf16.bom_order(&sample) == utf16.UTF16_BOM_BE)
+    }
+    if sniffed.kind == detect.KIND_EMPTY {
+        t.error = "The file is empty."
+        return t
+    }
+    if sniffed.kind == detect.KIND_BINARY {
+        t.error = "Binary file: not text, so it has no rows to show."
+        return t
+    }
+    t.delim = sniffed.delim
+    if delim >= 0 {
+        t.delim = delim
+    }
+    t.idx = records.new(t.delim, t.delim != 0)
+    // The first slice of the index, so the first rows exist before any job runs.
+    index_build(&mut t, 8)
+    if source.is_missed(&t.src) {
+        t.error = start_loading()
+        return t
+    }
+    if t.idx.rows == 0 {
+        t.error = "The file is empty."
+        return t
+    }
+    // A header is judged on the first two records, so index until both exist.
+    while t.idx.rows < 2 && !t.idx.done && !source.is_missed(&t.src) {
+        index_build(&mut t, 8)
+    }
+    if source.is_missed(&t.src) {
+        t.error = start_loading()
+        return t
+    }
+    let first = record_cells(&mut t, 0)
+    let mut second = []string {}
+    if t.idx.rows > 1 {
+        second = record_cells(&mut t, 1)
+    }
+    t.has_header = guess_header(&first, &second)
+    // Text with no delimiter is lines, and its first line is data, not a header.
+    if delim < 0 && sniffed.kind == detect.KIND_TEXT {
+        t.has_header = false
+    }
+    if header >= 0 {
+        t.has_header = header == 1
+    }
+    if t.kind == detect.KIND_JSONL {
+        t.has_header = false
+        t.names = jsonl_names(&mut t)
+        t.cols = t.names.length
+    } else {
+        t.cols = widest(&mut t)
+        t.names = names_of(&t, &first)
+    }
+    t.col_types = column_types(&mut t)
+    t.stamp = sys.stamp(path)
+    t.head = head_of(&mut t)
+    return t
+}
+
+// An empty table on `path`: no rows, nothing read yet. Its source is open when
+// the file is.
+fn blank(path: &string) -> Table {
+    return Table {
+        path: "{{path}}",
+        error: "",
+        kind: detect.KIND_EMPTY,
+        src: source.open(path),
+        idx: records.new(44, true),
+        delim: 44,
+        has_header: false,
+        names: []string {},
+        cols: 0,
+        origin: "",
+        title: "",
+        sheets: []string {},
+        sheet: 0,
+        conds: []Condition {},
+        levels: 0,
+        filtered: false,
+        kept: sets.new(),
+        filter_next: 0,
+        needle: "",
+        regex_on: false,
+        regex: regex.compile(""),
+        match_only: false,
+        matches: sets.new(),
+        search_next: 0,
+        scratch: []u8 {},
+        stamp: "",
+        col_types: []int {},
+        head: "",
+        matches_capped: false,
+        rowcache: row_cache_empty(),
+        docbytes: []u8 {},
+        xjob: xlsx_extract.idle(),
+        tree_open: []int {},
+        tree_kids: []TreeKids {},
+        epoch: 0,
+        notice: "",
+        sort: sort_types.idle(),
+        sorted: false,
+        perm: source.open(""),
+        perm_path: "",
+        export: export.idle(),
+    }
+}
+
+// Whether the first record is a header. It is, unless its cells all read as
+// numbers: a file of numbers with no header line is just data.
+fn guess_header(first: &[]string, second: &[]string) -> bool {
+    for i in 0..first.length {
+        if csv.is_number(&first[i]) {
+            return false
+        }
+    }
+    return first.length > 0 || second.length > 0
+}
+
+// The widest row among the first `HEADER_SAMPLE` records, and the header.
+fn widest(t: &mut Table) -> int {
+    let mut cols = 0
+    let mut n = t.idx.rows
+    if n > i64(HEADER_SAMPLE) {
+        n = i64(HEADER_SAMPLE)
+    }
+    let mut r: i64 = 0
+    while r < n {
+        let c = record_cells(t, r)
+        if c.length > cols {
+            cols = c.length
+        }
+        r = r + 1
+    }
+    return cols
+}
+
+// The column names: the header's cells, or `Column 1…N` without a header. The
+// name list is as wide as the widest row, so every column has a title.
+fn names_of(t: &Table, first: &[]string) -> []string {
+    let mut out = []string {}
+    for k in 0..t.cols {
+        if t.has_header && k < first.length && first[k].length > 0 {
+            push(out, "{{first[k]}}")
+        } else {
+            push(out, "Column {{k + 1}}")
+        }
+    }
+    return out
+}
+
+// The first physical record of the data: 0 with no header, 1 with one.
+fn data_base(t: &Table) -> i64 {
+    if t.has_header {
+        return 1
+    }
+    return 0
+}
+
+// Data rows indexed so far. Exact once the index is done.
+fn data_rows(t: &Table) -> i64 {
+    let n = t.idx.rows - data_base(t)
+    if n < 0 {
+        return 0
+    }
+    return n
+}
+
+// Rows the view holds now: the kept rows when filtered, else every data row.
+fn view_count(t: &Table) -> i64 {
+    if t.filtered {
+        return t.kept.total
+    }
+    return data_rows(t)
+}
+
+// The physical record of view position `k`.
+fn record_of(t: &mut Table, k: i64) -> i64 {
+    if t.sorted {
+        let b = bytes_of_perm(t, k)
+        return get_perm(&b, 0)
+    }
+    if t.filtered {
+        return sets.at(&t.kept, k)
+    }
+    return k + data_base(t)
+}
+
+// The cells of view position `k`, as the grid shows them.
+fn cells_at(t: &mut Table, k: i64) -> []string {
+    let slot = int(k % i64(ROW_CACHE_SLOTS))
+    if k < view_count(t) && t.rowcache[slot].k == k && t.rowcache[slot].epoch == t.epoch {
+        return copy_cells(&t.rowcache[slot].cells)
+    }
+    let record = record_of(t, k)
+    let cells = record_cells(t, record)
+    // A row read while its bytes were still arriving (the web) is not kept.
+    if k < view_count(t) && !source.is_missed(&t.src) {
+        t.rowcache[slot] = RowCacheEntry { k: k, epoch: t.epoch, cells: copy_cells(&cells) }
+    }
+    return cells
+}
+
+// The bytes of physical record `record` in `t.scratch`: the length, and the
+// buffer (valid up to that length).
+fn record_bytes(t: &mut Table, record: i64) -> int {
+    let w = window_of(t, record, 1)
+    if w.length == 0 {
+        return 0
+    }
+    let n = int(w[0].end - w[0].start)
+    if t.scratch.length < n {
+        t.scratch = buf.with_len(n + 4096)
+    }
+    source.read(&mut t.src, w[0].start, &mut t.scratch, n)
+    return n
+}
+
+// Whether every data row has been indexed (rows past the first slice are known).
+fn index_done(t: &Table) -> bool {
+    return t.idx.done
+}
+
+// Stop reading the file. The table must not be used afterwards.
+fn close(t: &mut Table) {
+    source.close(&mut t.src)
+}
+
+// Milliseconds since the program started, for the job budgets.
+fn now() -> i64 {
+    return async.now_ms()
+}
+
+// Size of the file in bytes.
+fn size_of(t: &Table) -> u64 {
+    return source.size(&t.src)
+}
+
+// The whole text of cell `col` in view position `k`, up to FULL_CELL_CAP bytes.
+// The grid shows only CELL_CAP bytes of a cell; this is for the cell dialog.
+fn full_cell(t: &mut Table, k: i64, col: int) -> string {
+    let record = record_of(t, k)
+    let w = window_of(t, record, 1)
+    if w.length == 0 {
+        return ""
+    }
+    let bytes = bytes_range(t, w[0].start, w[0].end)
+    let cells = cells_of(t, &bytes, FULL_CELL_CAP)
+    if col < cells.length {
+        return "{{cells[col]}}"
+    }
+    return ""
+}
+
+// The first bytes of the file (the sniff sample), as one buffer.
+fn sample_of(t: &mut Table) -> []u8 {
+    let mut n = SAMPLE_BYTES
+    if source.size(&t.src) < u64(n) {
+        n = int(source.size(&t.src))
+    }
+    let mut out = buf.with_len(n)
+    source.read(&mut t.src, 0, &mut out, n)
+    return out
+}
+
+// The package reads bytes through this function: the table's source, at an
+// offset. Named, so it passes as a plain function value.
+fn source_read(s: &mut Source, at: u64, dst: &mut []u8, n: int) -> int {
+    return source.read(s, at, dst, n)
+}
+
+// Build the record index for `budget_ms`. True when the index is complete.
+fn index_build(t: &mut Table, budget_ms: i64) -> bool {
+    return records.build_step(&mut t.idx, &mut t.src, source_read, source.size(&t.src), budget_ms)
+}
+
+// The records `first .. first + count` of the file, as byte extents.
+fn window_of(t: &mut Table, first: i64, count: int) -> []RecordBounds {
+    return records.window(&mut t.idx, &mut t.src, source_read, source.size(&t.src), first, count)
+}
+
+// The bytes `start..end` of the file.
+fn bytes_range(t: &mut Table, start: u64, end: u64) -> []u8 {
+    return records.bytes_of(&mut t.src, source_read, start, end)
+}
+
+// How much of the file the index has read, in parts per thousand.
+fn index_permille(t: &Table) -> int {
+    return records.progress_permille(&t.idx, source.size(&t.src))
+}
+
+// The cells of one record's bytes. A delimited record splits on the delimiter (a
+// line with no delimiter is one cell). A JSON Lines record is an object, read by
+// the table's column names.
+fn cells_of(t: &Table, bytes: &[]u8, cap: int) -> []string {
+    if t.kind == detect.KIND_JSONL {
+        return json.cells_for(bytes, &t.names, cap)
+    }
+    return csv.fields_of(bytes, t.delim, t.delim != 0, cap)
+}
+
+// The column names of a JSON Lines table: every key the first HEADER_SAMPLE
+// objects have, in the order they first appear.
+fn jsonl_names(t: &mut Table) -> []string {
+    let mut names = []string {}
+    let mut n = t.idx.rows
+    if n > i64(HEADER_SAMPLE) {
+        n = i64(HEADER_SAMPLE)
+    }
+    let mut r: i64 = 0
+    while r < n {
+        let w = window_of(t, r, 1)
+        if w.length > 0 {
+            let bytes = bytes_range(t, w[0].start, w[0].end)
+            json.keys_of(&bytes, &mut names)
+        }
+        r = r + 1
+    }
+    return names
+}
+
+// The file the user opened: the workbook for a sheet shown from one, else the path.
+fn origin_path(t: &Table) -> string {
+    if t.origin.length > 0 {
+        return "{{t.origin}}"
+    }
+    return "{{t.path}}"
+}
+
+// Set by `open_workbook` when a workbook is damaged; read once by `open_workbook`.
+let mut cache_notice: string = ""
+
+// The per-user cache folder for extracted sheets.
+fn cache_dir() -> string {
+    return disk_cache.dir()
+}
+
+// Why the last cache write was refused (free space, or a sheet larger than the cache).
+let mut cache_error: string = ""
+
+// Make room in the cache for `need` bytes, removing least recently used entries as
+// needed. False, with `cache_error` set, when the disk cannot take it.
+fn room_for(need: i64, keep: &string) -> bool {
+    let free = disk_cache.free_bytes()
+    if free >= 0 && free < need {
+        cache_error = "Not enough disk space for the cache: {{need / 1048576}} MB needed, {{free / 1048576}} MB free."
+        return false
+    }
+    if !disk_cache.make_room(need, keep) {
+        cache_error = "This sheet is larger than the 20 GB cache, so it cannot be opened yet."
+        return false
+    }
+    return true
+}
+
+// A short key for `s`: two 31-bit hashes, written as decimal digits.
+fn hash_text(s: &string) -> string {
+    let mut a: i64 = 0
+    let mut b: i64 = 7
+    for i in 0..s.length {
+        let c = i64(s[i])
+        a = (a * 131 + c) % 2147483647
+        b = (b * 137 + c) % 2147483629
+    }
+    return "{{a}}{{b}}"
+}
+
+// How the file changed since it was last read: 0 unchanged, 1 grew (the new bytes
+// are indexed by the next build step), 2 shrank or was replaced (the index is
+// reset and the file read again from the start).
+fn follow_check(t: &mut Table) -> int {
+    let old = source.size(&t.src)
+    source.reopen(&mut t.src)
+    let now_size = source.size(&t.src)
+    let now_head = head_of(t)
+    let rotated = t.head.length > 0 && !starts_with_bytes(&now_head, &t.head)
+    t.head = now_head
+    if now_size == old && !rotated {
+        return 0
+    }
+    if rotated {
+        t.idx = records.new(t.delim, t.delim != 0)
+        touch_view(t)
+        t.kept = sets.new()
+        t.filter_next = data_base(t)
+        t.matches = sets.new()
+        t.search_next = 0
+        return 2
+    }
+    if now_size > old {
+        records.grew(&mut t.idx)
+        return 1
+    }
+    t.idx = records.new(t.delim, t.delim != 0)
+    touch_view(t)
+    t.kept = sets.new()
+    t.filter_next = data_base(t)
+    t.matches = sets.new()
+    t.search_next = 0
+    return 2
+}
+
+// The log level a text line reports (`log.LEVEL_*`), for the grid's highlight.
+// Only lines (a text file with no delimiter) have one.
+fn row_level(t: &mut Table, k: i64) -> int {
+    if t.kind != detect.KIND_TEXT {
+        return 0
+    }
+    let record = record_of(t, k)
+    let w = window_of(t, record, 1)
+    if w.length == 0 {
+        return 0
+    }
+    let bytes = bytes_range(t, w[0].start, w[0].end)
+    return log.level_of(&bytes)
+}
+
+// A UTF-16 text file, converted once to a UTF-8 cache file, which is then opened
+// as text. The conversion streams in chunks, so its memory is bounded.
+fn open_utf16(path: &string, big: bool) -> Table {
+    let mut bad = blank(path)
+    if !source.is_open(&bad.src) {
+        bad.error = "Cannot open {{path}}"
+        return bad
+    }
+    let cached = cache_utf16(&mut bad.src, path, big)
+    close(&mut bad)
+    if cached.length == 0 {
+        bad.error = if cache_error.length > 0 { "{{cache_error}}" } else { "Could not convert the file to UTF-8 in the cache folder." }
+        return bad
+    }
+    let mut t = open_with(&cached, -1, -1)
+    t.origin = "{{path}}"
+    t.stamp = sys.stamp(path)
+    return t
+}
+
+// The UTF-8 cache file for a UTF-16 file (see `open_utf16`), written if absent.
+fn cache_utf16(src: &mut Source, path: &string, big: bool) -> string {
+    disk_cache.ensure()
+    let dir = cache_dir()
+    let key = hash_text("{{sys.stamp(path)}}|{{path}}|utf8")
+    let final_path = "{{dir}}/{{key}}.txt"
+    if sys.exists(&final_path) == 1 {
+        disk_cache.touch(&final_path)
+        return final_path
+    }
+    let size = source.size(src)
+    if !room_for(i64(size), &final_path) {
+        return ""
+    }
+    let partial = "{{final_path}}.partial"
+    sys.remove_path(&partial)
+    let mut w = file.create_new(&partial)
+    if w.handle == 0 {
+        return ""
+    }
+    let mut at: u64 = 0
+    if size >= 2 {
+        let head = source.byte_at(src, 0)
+        if head == 255 || head == 254 {
+            at = 2
+        }
+    }
+    let mut carry = -1
+    let mut odd = []u8 {}
+    let mut out = []u8 {}
+    let mut ok = true
+    let mut chunk = buf.with_len(65536)
+    while at < size && ok {
+        let n = source.read(src, at, &mut chunk, 65536)
+        if n <= 0 {
+            break
+        }
+        at = at + u64(n)
+        let mut joined = []u8 {}
+        for k in 0..odd.length {
+            push(joined, odd[k])
+        }
+        for k in 0..n {
+            push(joined, chunk[k])
+        }
+        let mut even = joined.length
+        if even % 2 == 1 {
+            even = even - 1
+        }
+        let mut pairs = []u8 {}
+        for k in 0..even {
+            push(pairs, joined[k])
+        }
+        odd = []u8 {}
+        if even < joined.length {
+            push(odd, joined[even])
+        }
+        carry = utf16.decode_chunk(&pairs, big, carry, &mut out)
+        if out.length >= 65536 {
+            if !file.write_all(&w, &out) {
+                ok = false
+            }
+            out = []u8 {}
+        }
+    }
+    utf16.finish(carry, &mut out)
+    if ok && !file.write_all(&w, &out) {
+        ok = false
+    }
+    let closed = file.close_write(&mut w)
+    if !ok || !closed {
+        sys.remove_path(&partial)
+        return ""
+    }
+    if sys.rename(&partial, &final_path) != 0 {
+        sys.remove_path(&partial)
+        return ""
+    }
+    return final_path
+}
+
+// The column types of the table, guessed from its first rows (`formats:types`).
+fn column_types(t: &mut Table) -> []int {
+    let cols = t.cols
+    let mut n = data_rows(t)
+    if n > i64(HEADER_SAMPLE) {
+        n = i64(HEADER_SAMPLE)
+    }
+    let sample = int(n)
+    let mut flat = []string {}
+    let mut r: i64 = 0
+    while r < n {
+        let cells = cells_at(t, r)
+        for c in 0..cols {
+            if c < cells.length {
+                push(flat, "{{cells[c]}}")
+            } else {
+                push(flat, "")
+            }
+        }
+        r = r + 1
+    }
+    let mut out = []int {}
+    for c in 0..cols {
+        let mut column = []string {}
+        for k in 0..sample {
+            push(column, "{{flat[k * cols + c]}}")
+        }
+        push(out, types.guess(&column))
+    }
+    return out
+}
+
+// The row count the scroll bar shows. While the index is still being built, the
+// count of the whole file is estimated from the bytes read so far; a filtered
+// view shows what the filter has kept so far.
+fn display_count(t: &Table) -> i64 {
+    if t.filtered || t.idx.done {
+        return view_count(t)
+    }
+    let scanned = t.idx.scanned
+    let size = source.size(&t.src)
+    if scanned == 0 || size == 0 {
+        return view_count(t)
+    }
+    let estimate = i64(data_rows(t)) * i64(size) / i64(scanned)
+    if estimate < view_count(t) {
+        return view_count(t)
+    }
+    return estimate
+}
+
+// The 8 bytes of the permutation for view position `k`.
+fn bytes_of_perm(t: &mut Table, k: i64) -> []u8 {
+    let mut out = buf.with_len(8)
+    source.read(&mut t.perm, u64(k) * 8, &mut out, 8)
+    return out
+}
+
+// The record number stored at byte 0 of `b` (8 little-endian bytes).
+fn get_perm(b: &[]u8, at: int) -> i64 {
+    let mut v: i64 = 0
+    let mut i = 7
+    while i >= 0 {
+        v = v * 256 + i64(b[at + i])
+        i = i - 1
+    }
+    return v
+}
+
+// Whether the filter still has records to test (the same question as `jobs`).
+fn filter_busy_of(t: &Table) -> bool {
+    return t.filtered && (!t.idx.done || t.filter_next < t.idx.rows)
+}
+
+// Point the view at a finished permutation: positions read the order from `path`,
+// and any search is recomputed over the new order.
+fn begin_sorted(t: &mut Table, path: &string) {
+    end_sorted(t)
+    touch_view(t)
+    t.perm = source.open(path)
+    t.perm_path = "{{path}}"
+    t.sorted = true
+    t.matches = sets.new()
+    t.matches_capped = false
+    t.search_next = 0
+}
+
+// Forget the sorted order: the view returns to its natural order, and the order
+// file is removed.
+fn end_sorted(t: &mut Table) {
+    if !t.sorted {
+        return
+    }
+    touch_view(t)
+    source.close(&mut t.perm)
+    sys.remove_path(&t.perm_path)
+    t.perm_path = ""
+    t.sorted = false
+    t.matches = sets.new()
+    t.matches_capped = false
+    t.search_next = 0
+}
+
+// Decoded rows kept in RAM: a ring of ROW_CACHE_SLOTS entries, indexed by view
+// position. An entry is valid only for the epoch it was decoded in; a change of view
+// (a filter, a sort, a truncated file) moves the epoch on, so stale rows are never
+// returned.
+const ROW_CACHE_SLOTS: int = 512
+
+struct RowCacheEntry {
+    k: i64,
+    epoch: int,
+    cells: []string,
+}
+
+// A copy of a list of cell strings.
+fn copy_cells(src: &[]string) -> []string {
+    let mut out = []string {}
+    for i in 0..src.length {
+        push(out, "{{src[i]}}")
+    }
+    return out
+}
+
+// The view changed shape: rows cached before this are no longer the view's rows.
+fn touch_view(t: &mut Table) {
+    t.epoch = t.epoch + 1
+}
+
+// An empty row cache: ROW_CACHE_SLOTS entries that match no row.
+fn row_cache_empty() -> []RowCacheEntry {
+    let mut out = []RowCacheEntry {}
+    for i in 0..ROW_CACHE_SLOTS {
+        push(out, RowCacheEntry { k: -1, epoch: -1, cells: []string {} })
+    }
+    return out
+}
+
+// The largest JSON document read into memory (512 MB). A document past this is
+// refused with the reason, until the tree reads it in pieces.
+const JSON_DOC_CAP: u64 = 536870912
+
+// Open a JSON document: its bytes are read once, and the tree (`tree.loam`) shows them.
+// A document that does not parse as a whole comes back with `error` set.
+fn open_json_doc(path: &string) -> Table {
+    let mut t = blank(path)
+    let size = source.size(&t.src)
+    if size > JSON_DOC_CAP {
+        t.error = "This JSON document is over 512 MB. Tonne reads a document into memory, so it cannot open it yet."
+        close(&mut t)
+        return t
+    }
+    let mut bytes = buf.with_len(int(size))
+    source.read(&mut t.src, 0, &mut bytes, int(size))
+    close(&mut t)
+    t.kind = detect.KIND_JSON_DOC
+    t.docbytes = bytes
+    t.stamp = sys.stamp(path)
+    let start = json.skip_ws(&t.docbytes, 0)
+    if json.value_end(&t.docbytes, start) < 0 {
+        t.error = "The JSON is damaged or incomplete: it does not parse as one document."
+    }
+    return t
+}
+
+// Whether the table is a JSON tree (a document) rather than rows.
+fn is_tree(t: &Table) -> bool {
+    return t.kind == detect.KIND_JSON_DOC
+}
+
+// Whether the document is an array of objects, which "View as table" can show.
+fn is_object_array(t: &Table) -> bool {
+    if !is_tree(t) {
+        return false
+    }
+    let root = tree_root(t)
+    if root.kind != json.JSON_ARRAY {
+        return false
+    }
+    let items = json.children_of(&t.docbytes, root.at)
+    return items.length > 0 && items[0].kind == json.JSON_OBJECT
+}
+
+// The top-level value, as the tree sees it.
+fn tree_root(t: &Table) -> JsonNode {
+    let at = json.skip_ws(&t.docbytes, 0)
+    let stop = json.value_end(&t.docbytes, at)
+    return JsonNode { kind: json.kind_at(&t.docbytes, at), key: "", at: at, stop: stop }
+}
+
+// The array of objects as a table: each item, compacted to one line, written to the
+// cache as JSON Lines, which then opens as a table. "" when it cannot be written.
+fn json_array_as_table(t: &mut Table) -> string {
+    disk_cache.ensure()
+    let root = tree_root(t)
+    let items = json.children_of(&t.docbytes, root.at)
+    let mut out = []u8 {}
+    for i in 0..items.length {
+        json.compact_into(&mut out, &t.docbytes, items[i].at, items[i].stop)
+        push(out, u8(10))
+    }
+    let key = hash_text("{{sys.stamp(origin_path(t))}}|{{t.path}}|table")
+    let final_path = "{{cache_dir()}}/{{key}}.jsonl"
+    if sys.exists(&final_path) == 1 {
+        disk_cache.touch(&final_path)
+        return final_path
+    }
+    if !room_for(i64(out.length), &final_path) {
+        return ""
+    }
+    let partial = "{{final_path}}.partial"
+    sys.remove_path(&partial)
+    let w = file.create_new(&partial)
+    if w.handle == 0 {
+        return ""
+    }
+    let mut w2 = w
+    let ok = file.write_all(&w2, &out)
+    let closed = file.close_write(&mut w2)
+    if !ok || !closed || sys.rename(&partial, &final_path) != 0 {
+        sys.remove_path(&partial)
+        return ""
+    }
+    return final_path
+}
+
+// Open sheet `sheet` of the workbook at `path`. The sheet is streamed into a cache CSV
+// as it is read: the table opens once that CSV has rows, and then follows it as it grows
+// (`jobs.pump` drives the extraction and the follow check). A finished sheet already in
+// the cache is opened directly. A file that is not a readable workbook comes back with
+// `error` set.
+fn open_workbook(path: &string, sheet: int) -> Table {
+    disk_cache.ensure()
+    let dir = cache_dir()
+    let key = hash_text("{{sys.stamp(path)}}|{{path}}|{{sheet}}")
+    let mut job = xlsx_extract.idle()
+    let already = xlsx_extract.cached(&dir, &key)
+    if !xlsx_extract.prepare(&mut job, path, sheet, &dir, &key) {
+        let mut bad = blank(path)
+        bad.error = "{{job.message}}"
+        xlsx_extract.cancel(&mut job)
+        return bad
+    }
+    if !already {
+        sys.remove_path(&job.csv_path)
+        let need = i64(job.list.entries[job.sheet_entry].usize)
+        if !room_for(need, &job.csv_path) {
+            let mut bad = blank(path)
+            bad.error = "{{cache_error}}"
+            return bad
+        }
+        if !xlsx_extract.start(&mut job) {
+            let mut bad = blank(path)
+            bad.error = "{{job.message}}"
+            return bad
+        }
+        // Read until the first rows exist (or the sheet has none): the first screen
+        // needs them, and they come in well under a second for a normal sheet.
+        let t0 = async.now_ms()
+        while job.active && job.rows == 0 && async.now_ms() < t0 + 2000 {
+            xlsx_extract.step(&mut job, async.now_ms() + 50)
+        }
+    }
+    let names = book_sheet_names(&job)
+    let csv_path = "{{job.csv_path}}"
+    let mut t = open_with(&csv_path, 44, -1)
+    t.origin = "{{path}}"
+    t.sheets = names
+    t.sheet = sheet
+    t.stamp = sys.stamp(path)
+    t.notice = "{{job.message}}"
+    t.xjob = job
+    return t
+}
+
+// The sheet names of the job's workbook.
+fn book_sheet_names(job: &XlsxJob) -> []string {
+    let mut names = []string {}
+    for s in 0..job.book.sheets.length {
+        push(names, "{{job.book.sheets[s].name}}")
+    }
+    return names
+}
+
+// The bytes of the record at view position `k`, as a string (for a line of a log).
+fn line_text(t: &mut Table, k: i64) -> string {
+    let record = record_of(t, k)
+    let w = window_of(t, record, 1)
+    if w.length == 0 {
+        return ""
+    }
+    let bytes = bytes_range(t, w[0].start, w[0].end)
+    return buf.to_string(&bytes)
+}
+
+// The first view position whose line has a timestamp at or after `target` (an ISO
+// `YYYY-MM-DD HH:MM[:SS]` text), by binary search over the view. Lines without a
+// timestamp are passed over. The result is `view_count` when every line is earlier.
+fn time_position(t: &mut Table, target: &string) -> i64 {
+    let mut lo: i64 = 0
+    let mut hi = view_count(t)
+    while lo < hi {
+        let mid = (lo + hi) / 2
+        let mut at = mid
+        let mut stamp = ""
+        while at < hi && stamp.length == 0 {
+            let line = line_text(t, at)
+            if log.starts_with_timestamp(&bytes_of_text(&line)) {
+                stamp = "{{line}}"
+            } else {
+                at = at + 1
+            }
+        }
+        if stamp.length == 0 {
+            hi = mid
+        } else if jobs_text_less(&stamp_of(&stamp), &stamp_of(target)) {
+            lo = at + 1
+        } else {
+            hi = mid
+        }
+    }
+    return lo
+}
+
+// The first 19 characters of a timestamped line, which compare as text in time order.
+fn stamp_of(line: &string) -> string {
+    let mut out = []u8 {}
+    let mut k = 0
+    while k < line.length && k < 19 {
+        push(out, u8(line[k]))
+        k = k + 1
+    }
+    return buf.to_string(&out)
+}
+
+// The bytes of a text, for the byte-level readers.
+fn bytes_of_text(s: &string) -> []u8 {
+    let mut out = []u8 {}
+    for k in 0..s.length {
+        push(out, u8(s[k]))
+    }
+    return out
+}
+
+// A JSON document made of one line of a log or JSON Lines table, for the line dialog.
+fn line_document(t: &mut Table, k: i64) -> Table {
+    let mut d = blank("")
+    d.kind = detect.KIND_JSON_DOC
+    d.docbytes = bytes_of_text(&line_text(t, k))
+    return d
+}
+
+// Whether text `a` sorts before `b`, byte by byte (ISO timestamps sort in time order).
+fn jobs_text_less(a: &string, b: &string) -> bool {
+    let n = if a.length < b.length { a.length } else { b.length }
+    for i in 0..n {
+        if a[i] != b[i] {
+            return a[i] < b[i]
+        }
+    }
+    return a.length < b.length
+}
+
+// How many bytes at the start of a file identify it. A rotation replaces the file, and the
+// new one starts differently (a log's first line carries its own timestamp).
+const HEAD_BYTES: int = 64
+
+// The first bytes of the file as it is now (at most HEAD_BYTES). It reads through the
+// source, so it costs one small read and no subprocess.
+fn head_of(t: &mut Table) -> string {
+    let size = source.size(&t.src)
+    let mut n = HEAD_BYTES
+    if u64(n) > size {
+        n = int(size)
+    }
+    if n <= 0 {
+        return ""
+    }
+    let mut b = buf.with_len(n)
+    source.read(&mut t.src, 0, &mut b, n)
+    return string_from_bytes(b)
+}
+
+// Whether `s` starts with `prefix`.
+fn starts_with_bytes(s: &string, prefix: &string) -> bool {
+    if prefix.length > s.length {
+        return false
+    }
+    for i in 0..prefix.length {
+        if s[i] != prefix[i] {
+            return false
+        }
+    }
+    return true
+}
