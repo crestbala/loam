@@ -1,0 +1,89 @@
+// The regular-expression engine: syntax, case folding, anchors, classes, repeats,
+// and the errors a bad pattern gives.
+//
+//   ./bin/loamc test packages/loam/tests/inlang/regex_tests.loam
+
+import "std:test"
+import "std:buf"
+import "std:regex" as regex
+
+fn bytes_of(s: &string) -> []u8 {
+    let mut out = []u8 {}
+    buf.push_str(&mut out, s)
+    return out
+}
+
+// Whether `pattern` matches `text` (the pattern must compile).
+fn finds(pattern: &string, text: &string) -> bool {
+    let rx = regex.compile(pattern)
+    assert(rx.ok)
+    let b = bytes_of(text)
+    return regex.matches(&rx, &b, b.length)
+}
+
+#[test]
+fn literals_and_alternation() {
+    assert(finds(&"a|b", &"7-a"))
+    assert(!finds(&"a|b", &"xyz"))
+    assert(finds(&"cat|dog", &"hot dog"))
+}
+
+#[test]
+fn case_folds_for_letters() {
+    assert(finds(&"error", &"an ERROR here"))
+    assert(finds(&"ERR(or)?", &"error"))
+    assert(finds(&"[a-c]+", &"XBA"))
+}
+
+#[test]
+fn anchors_and_dot() {
+    assert(finds(&"^ERR", &"error"))
+    assert(!finds(&"^ERR", &"an ERROR here"))
+    assert(finds(&"d.g$", &"dog"))
+    assert(!finds(&"d.g$", &"dogs"))
+}
+
+#[test]
+fn classes_and_escapes() {
+    assert(finds(&"\\d+-\\w", &"7-a"))
+    assert(finds(&"[0-9]{2,3}", &"12345"))
+    assert(!finds(&"^[0-9]+$", &"12a45"))
+    assert(finds(&"[^a-z]", &"abc!"))
+    assert(!finds(&"[^a-z]", &"abc"))
+    assert(finds(&"\\s", &"a b"))
+    assert(!finds(&"\\D", &"123"))
+}
+
+#[test]
+fn repeats() {
+    assert(finds(&"x+y", &"xxxy"))
+    assert(!finds(&"x+y", &"y"))
+    assert(finds(&"colou?r", &"color"))
+    assert(finds(&"^a{2}$", &"aa"))
+    assert(!finds(&"^a{2}$", &"aaa"))
+    assert(finds(&"^a{2,}$", &"aaaa"))
+    assert(!finds(&"^a{2,3}$", &"aaaa"))
+}
+
+#[test]
+fn bad_patterns_say_why() {
+    assert(!regex.compile(&"(").ok)
+    assert(!regex.compile(&"*x").ok)
+    assert(!regex.compile(&"a{3,1}").ok)
+    assert(!regex.compile(&"[z-a]").ok)
+    assert(!regex.compile(&"x\\").ok)
+    let bad = regex.compile(&"(")
+    assert(bad.error.length > 0)
+}
+
+#[test]
+fn a_pattern_that_explodes_in_a_backtracker_is_fast() {
+    // (a|a)* against a long run of a: linear here, exponential for a backtracker.
+    let mut text = []u8 {}
+    for i in 0..2000 {
+        push(text, u8(97))
+    }
+    let rx = regex.compile(&"(a|a)*b")
+    assert(rx.ok)
+    assert(!regex.matches(&rx, &text, text.length))
+}
