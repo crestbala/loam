@@ -1800,6 +1800,7 @@ let RT_VERB_NAMES: []string = []string {
     "loam_string_adopt_u8",
     "loam_buf_push_str",
     "loam_buf_push_bytes",
+    "loam_buf_copy_at",
     "loam_buf_to_string",
     "loam_buf_prefix_to_string",
     "loam_buf_with_len",
@@ -1851,7 +1852,7 @@ let RT_VERB_NAMES: []string = []string {
 }
 
 // `RT_VERB_GROUP[i]`: the group that defines `RT_VERB_NAMES[i]`.
-let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7, 21, 21 }
+let RT_VERB_GROUP: []int = []int { 0, 0, 0, 1, 1, 2, 2, 2, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 5, 6, 6, 6, 6, 6, 7, 7, 7, 8, 9, 10, 11, 11, 11, 12, 13, 14, 15, 15, 16, 17, 17, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 19, 19, 20, 7, 21, 21 }
 const RT_VERB_GROUPS: int = 22
 
 let mut RT_GROUP_USED: []bool = []bool {}
@@ -1999,6 +2000,13 @@ fn rt_verb_def(gi: int) {
             w("    loam_vec_reserve(b, b->len + n, 1, \"buf.push_bytes\", 0);\n")
             w("    memcpy((char *)b->ptr + b->len, src->ptr, (size_t)n);\n")
             w("    b->len += n;\n")
+            w("}\n")
+            w("\n")
+            w("/* Copy `n` bytes of `src` from `from` into `dst` at `at`: the caller keeps both\n")
+            w("   ranges in bounds. One memcpy, where a byte loop would cost a check per byte. */\n")
+            w("static inline void loam_buf_copy_at(loam_vec *dst, int64_t at, const loam_vec *src, int64_t from, int64_t n) {\n")
+            w("    if (n <= 0) return;\n")
+            w("    memcpy((char *)dst->ptr + at, (const char *)src->ptr + from, (size_t)n);\n")
             w("}\n")
             w("\n")
             w("/** A string copy of the bytes; the buffer stays usable. */\n")

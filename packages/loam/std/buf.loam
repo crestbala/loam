@@ -24,6 +24,10 @@ fn push_str(b: &mut []u8, s: &string) {}
 // Append the bytes of `src`.
 fn push_bytes(b: &mut []u8, src: &[]u8) {}
 
+// Copy `n` bytes of `src`, from index `from`, into `dst` at index `at`. The caller keeps both
+// ranges in bounds (a memcpy, not a loop).
+fn copy_at(dst: &mut []u8, at: int, src: &[]u8, from: int, n: int) {}
+
 // Append `n` in decimal.
 fn push_int(b: &mut []u8, n: int) {
     decimal.push_int(b, i64(n))
