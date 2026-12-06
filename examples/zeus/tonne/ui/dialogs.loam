@@ -1,0 +1,186 @@
+// The dialogs (go to row, export, full cell value) and the open panel shown
+// before a file is open. Each reads and writes `store.loam`; none touches the
+// file directly.
+
+import "zeus"
+import "std:result"
+import "zui"
+import "zui:colors"
+import "zui:spacing"
+import "store.loam" as store
+import "../view/tree_types.loam" as tree_types
+import "formats:json" as json
+
+// Jump to a data row by its number.
+fn GoToDialog() -> Node {
+    return zui.Dialog(store.goto_open, title = "Go to row") {
+        zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
+            zui.TextInput(
+                store.goto_text,
+                "Row number",
+                size = zeus.Size.Lg,
+                label = "Row number",
+                on_submit = result.some(fn(text: string) { submit_goto() }),
+            )
+            zui.Row(Space.Sm) {
+                zui.Grow()
+                zui.Button("Cancel", look = zeus.Look.Ghost, on_click = fn() {
+                    store.goto_open.set(false)
+                })
+                zui.Button("Go", look = zeus.Look.Solid, on_click = fn() { submit_goto() })
+            }
+        }
+    }
+}
+
+// Go to the row typed in the dialog, and close the dialog when it is a number.
+fn submit_goto() {
+    let text = "{{store.goto_text.get()}}"
+    if store.go_to_time(&text) || store.go_to_row(&text) {
+        store.goto_open.set(false)
+        store.goto_text.set("")
+    }
+}
+
+// Pick the export's format and columns, then write the view to a new file.
+fn ExportDialog() -> Node {
+    return zui.Dialog(store.export_open, title = "Export view") {
+        zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
+            zui.Segmented(store.export_format, []string { "CSV", "JSON Lines" }, size = zeus.Size.Sm)
+            zeus.Text("Columns", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
+            zeus.Box(style = Style(direction = Direction.Column, gap = Space.Xs, maxHeight = 240)) {
+                zeus.Each(store.column_names, fn(i: int, name: string) -> Node {
+                    return zui.Checkbox("{{name}}", store.export_pick[i], size = zeus.Size.Sm)
+                })
+            }
+            zeus.Text(fn() -> string { return "{{store.export_msg.get()}}" }, style = Style(
+                font = spacing.FONT_CAPTION,
+                color = colors.mute(),
+            ))
+            zui.Row(Space.Sm) {
+                zui.Grow()
+                zui.Button("Cancel", look = zeus.Look.Ghost, on_click = fn() {
+                    store.export_open.set(false)
+                })
+                zui.Button("Export", look = zeus.Look.Solid, on_click = fn() {
+                    store.start_export_from_dialog()
+                })
+            }
+        }
+    }
+}
+
+// The full value of one cell, selectable text.
+fn CellDialog() -> Node {
+    return zui.Dialog(store.cell_open, title = "Cell") {
+        zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
+            zeus.Text(fn() -> string { return "{{store.cell_head.get()}}" }, style = Style(
+                font = spacing.FONT_CAPTION,
+                color = colors.mute(),
+            ))
+            zeus.Text(fn() -> string { return "{{store.cell_value.get()}}" }, style = Style(
+                font = spacing.FONT_CONTROL,
+                color = zeus.ink(),
+            ))
+            zui.Row(Space.Sm) {
+                zui.Grow()
+                zui.Button("Close", look = zeus.Look.Solid, on_click = fn() {
+                    store.cell_open.set(false)
+                })
+            }
+        }
+    }
+}
+
+// The panel before a file is open, or when the file cannot be shown: a path
+// field, Open, and the reason when there is one.
+fn OpenPanel() -> Node {
+    return zui.Card() {
+        zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm, padding = Space.Xs)) {
+            zeus.Text("Open a file", style = Style(font = spacing.FONT_TITLE, color = zeus.ink()))
+            zeus.Text(
+                "CSV, TSV, delimited text and log files. Tonne reads only what is on screen.",
+                style = Style(font = spacing.FONT_CAPTION, color = colors.mute()),
+            )
+            zui.Row(Space.Sm) {
+                zui.TextInput(
+                    store.open_path,
+                    "/path/to/file.csv",
+                    size = zeus.Size.Sm,
+                    label = "File path",
+                    style = Style(grow = 1),
+                    on_submit = result.some(fn(text: string) { open_typed_path() }),
+                )
+                zui.Button("Choose file…", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+                    store.open_panel()
+                })
+            }
+            zui.Show(when = store.open_error.get().length > 0) {
+                zui.Alert("Cannot open this file", store.open_error.get(), tint = zeus.Tint.Warn)
+            }
+        }
+    }
+}
+
+// The panel's Open button: a typed path opens that file; an empty field opens the
+// host's file dialog to choose one.
+fn open_typed_path() {
+    let path = "{{store.open_path.get()}}"
+    if path.length == 0 {
+        store.open_panel()
+        return
+    }
+    store.open_file(&path)
+}
+
+// The line dialog: one log or JSON Lines line that holds an object, as a tree. Click
+// a { } or [ ] row to expand or collapse it.
+fn LineTreeDialog() -> Node {
+    return zui.Dialog(store.line_open, title = "Line") {
+        zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
+            zeus.Text(fn() -> string { return "{{store.line_head.get()}}" }, style = Style(
+                font = spacing.FONT_CAPTION,
+                color = colors.mute(),
+            ))
+            zeus.Box(style = Style(direction = Direction.Column, maxHeight = 360)) {
+                zeus.Each(store.line_rows, fn(i: int, row: TreeRow) -> Node {
+                    return LineRowView(row)
+                })
+            }
+            zui.Row(Space.Sm) {
+                zui.Grow()
+                zui.Button("Close", look = zeus.Look.Solid, on_click = fn() {
+                    store.line_open.set(false)
+                })
+            }
+        }
+    }
+}
+
+// One row of the line tree: indent, a chevron for a container, the key, the value.
+fn LineRowView(row: TreeRow) -> Node {
+    let at = row.at
+    let is_container = row.kind == json.JSON_OBJECT || row.kind == json.JSON_ARRAY
+    let mut glyph = " "
+    let mut summary = "{{row.value}}"
+    if is_container {
+        glyph = "▸"
+        if row.expanded {
+            glyph = "▾"
+        }
+        summary = "{{row.count}} items"
+    }
+    let mut key_label = ""
+    if row.key.length > 0 {
+        key_label = "{{row.key}}:"
+    }
+    return zeus.Box(
+        style = Style(direction = Direction.Row, height = px(store.ROW_H), align = Align.Center),
+        on_click = fn() { store.line_toggle(at) },
+    ) {
+        zeus.Box(style = Style(width = px(row.depth * 16))) {}
+        zeus.Text(glyph, style = Style(width = px(18), font = spacing.FONT_CONTROL, color = colors.mute()))
+        zeus.Text(key_label, style = Style(font = spacing.FONT_CONTROL, color = colors.dim()))
+        zeus.Text(summary, style = Style(font = spacing.FONT_CONTROL, color = zeus.ink()))
+    }
+}

@@ -1,0 +1,207 @@
+// The DiskCache: extracted sheets, converted text, and sort runs, kept in a folder
+// only this user can read (mode 0700). Entries are keyed by the source file's path,
+// size and modification time, so reopening an unchanged file is instant. The folder
+// is capped (DISK_CACHE_CAP, 20 GB); when a write would pass the cap, the least
+// recently used entries are removed first. Using an entry touches it, which is what
+// "recently used" means here.
+
+import "std:sys"
+import "std:str"
+import "std:result"
+import "std:buf"
+
+// The most the cache may hold, in bytes (20 GB).
+const DISK_CACHE_CAP: i64 = 21474836480
+
+// The cache folder for this user, where each platform keeps its caches: ~/Library/Caches/Tonne
+// on macOS, %LOCALAPPDATA%\Tonne\Cache on Windows, and $XDG_CACHE_HOME/Tonne (else
+// ~/.cache/Tonne) on Linux.
+fn dir() -> string {
+    let os = sys.os()
+    if os == "macos" {
+        let home = sys.env("HOME")
+        return "{{home}}/Library/Caches/Tonne"
+    }
+    if os == "windows" {
+        let mut local = sys.env("LOCALAPPDATA")
+        if local.length == 0 {
+            local = sys.env("TEMP")
+        }
+        return "{{local}}\\Tonne\\Cache"
+    }
+    let xdg = sys.env("XDG_CACHE_HOME")
+    if xdg.length > 0 {
+        return "{{xdg}}/Tonne"
+    }
+    let home = sys.env("HOME")
+    return "{{home}}/.cache/Tonne"
+}
+
+// Create the folder if needed. On POSIX it is made readable only by this user; a Windows
+// profile folder is already private to its user.
+fn ensure() {
+    let d = dir()
+    sys.mkdir(d)
+    if sys.os() != "windows" {
+        let argv = []string { "chmod", "700", d }
+        sys.run(&argv)
+    }
+}
+
+// `utime` with a null time sets the modification time to now (`_utime64` on Windows). That
+// time is the recency of a cache entry.
+#[os("posix")]
+#[c("utime")]
+fn c_utime(path: &string, times: i64) -> i32 {}
+
+#[os("windows")]
+#[c("_utime64")]
+fn c_utime(path: &string, times: i64) -> i32 {}
+
+// Mark an entry as used now: its modification time becomes the recency.
+#[os("posix", "windows")]
+fn touch(path: &string) {
+    c_utime(path, 0)
+}
+
+// The web has no cache folder yet: no entry is kept, so there is no recency to mark.
+#[os("wasm")]
+fn touch(path: &string) {
+    return
+}
+
+// The web has no disk to ask: the free space is unknown (-1).
+#[os("wasm")]
+fn free_bytes() -> i64 {
+    return -1
+}
+
+// Free bytes on the disk that holds the cache folder, or -1 when it cannot be read.
+#[os("posix")]
+fn free_bytes() -> i64 {
+    let d = dir()
+    let argv = []string { "df", "-k", "{{d}}" }
+    let out = result.unwrap_or(sys.run_output(&argv), "")
+    let lines = str.split(&out, "\n")
+    if lines.length < 2 {
+        return -1
+    }
+    let cols = str.split(&lines[1], " ")
+    let mut kb: i64 = -1
+    for c in 0..cols.length {
+        if cols[c].length > 0 && csv_digits(&cols[c]) {
+            kb = number(&cols[c])
+        }
+    }
+    return kb * 1024
+}
+
+// `GetDiskFreeSpaceExA`: the free bytes of the disk that holds `dir` (the total and the
+// caller's free count are optional, so they are null here).
+#[os("windows")]
+#[c("GetDiskFreeSpaceExA")]
+fn c_disk_free(folder: &string, avail: &mut []u8, total: i64, free_count: i64) -> i32 {}
+
+#[os("windows")]
+fn free_bytes() -> i64 {
+    let d = dir()
+    let mut avail = buf.with_len(8)
+    if c_disk_free(&d, &mut avail, 0, 0) == 0 {
+        return -1
+    }
+    // A little-endian 64-bit count.
+    let mut v: i64 = 0
+    let mut i = 7
+    while i >= 0 {
+        v = v * 256 + i64(avail[i])
+        i = i - 1
+    }
+    return v
+}
+
+// Whether `s` is all digits (a size or a count in `df` output).
+fn csv_digits(s: &string) -> bool {
+    if s.length == 0 {
+        return false
+    }
+    for i in 0..s.length {
+        if s[i] < 48 || s[i] > 57 {
+            return false
+        }
+    }
+    return true
+}
+
+// The integer in `s` (digits only).
+fn number(s: &string) -> i64 {
+    let mut v: i64 = 0
+    for i in 0..s.length {
+        v = v * 10 + i64(s[i]) - 48
+    }
+    return v
+}
+
+// Bytes the cache folder holds now, and its entries, least recently used first.
+struct CacheEntry {
+    path: string,
+    bytes: i64,
+    when: i64,
+}
+
+// The entries in the cache folder, least recently used first.
+fn entries() -> []CacheEntry {
+    let d = dir()
+    let names = sys.list_dir(d)
+    let mut out = []CacheEntry {}
+    for i in 0..names.length {
+        let p = "{{d}}/{{names[i]}}"
+        if sys.is_dir(p) == 1 {
+            continue
+        }
+        let st = str.split(sys.stamp(p), " ")
+        if st.length < 3 {
+            continue
+        }
+        push(out, CacheEntry { path: p, bytes: number(&st[2]), when: number(&st[0]) })
+    }
+    // Insertion sort by recency: a few hundred entries at most.
+    for i in 1..out.length {
+        let mut j = i
+        while j > 0 && out[j - 1].when > out[j].when {
+            let a_path = "{{out[j - 1].path}}"
+            let a_bytes = out[j - 1].bytes
+            let a_when = out[j - 1].when
+            out[j - 1] = CacheEntry { path: "{{out[j].path}}", bytes: out[j].bytes, when: out[j].when }
+            out[j] = CacheEntry { path: a_path, bytes: a_bytes, when: a_when }
+            j = j - 1
+        }
+    }
+    return out
+}
+
+// Make room for `need` bytes: remove the least recently used entries until the
+// folder would hold them within DISK_CACHE_CAP. `keep` (the entry about to be read or
+// written) is never removed. False when that is not enough.
+fn make_room(need: i64, keep: &string) -> bool {
+    let list = entries()
+    let mut total: i64 = 0
+    for i in 0..list.length {
+        total = total + list[i].bytes
+    }
+    let mut i = 0
+    while total + need > DISK_CACHE_CAP && i < list.length {
+        if list[i].path != keep {
+            sys.remove_path(&list[i].path)
+            total = total - list[i].bytes
+        }
+        i = i + 1
+    }
+    return total + need <= DISK_CACHE_CAP
+}
+
+// Empty the cache folder (the Clear cache button).
+fn clear() {
+    let d = dir()
+    sys.remove_path(d)
+    ensure()
+}

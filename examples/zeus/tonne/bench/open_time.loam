@@ -1,0 +1,101 @@
+// Headless open benchmark: opens a file the way the app does, drives the jobs (no
+// window, no frames), and reports the timings the targets name:
+//   - open: until the first rows are readable (the first screen),
+//   - index: until every row is indexed (and, for a workbook, extracted),
+//   - screen: reading one screen of rows from the middle of the file,
+//   - rss: peak resident memory of this process, in KB.
+//
+//   ./bin/loamc examples/zeus/tonne/bench/open_time.loam -o tmp/tonne-bench
+//   tmp/tonne-bench FILE
+
+import "std:fmt"
+import "std:sys"
+import "std:async"
+import "std:result"
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+import "../view/filter.loam" as filter
+
+#[c("getpid")]
+fn c_getpid() -> i32 {}
+
+// Resident memory of this process, in KB, from ps.
+fn rss_kb() -> int {
+    let pid = c_getpid()
+    let argv = []string { "ps", "-o", "rss=", "-p", "{{pid}}" }
+    let out = result.unwrap_or(sys.run_output(&argv), "0")
+    return int(number(&out))
+}
+
+fn number(s: &string) -> i64 {
+    let mut v: i64 = 0
+    for i in 0..s.length {
+        if s[i] >= 48 && s[i] <= 57 {
+            v = v * 10 + i64(s[i]) - 48
+        }
+    }
+    return v
+}
+
+fn main() {
+    let args = sys.args()
+    let mut path = sys.env("TONNE_BENCH_FILE")
+    if args.length > 1 {
+        path = "{{args[1]}}"
+    }
+    if path.length == 0 {
+        fmt.println("usage: open_time FILE   (or TONNE_BENCH_FILE=FILE)")
+        sys.exit(2)
+    }
+    let t0 = async.now_ms()
+    let mut t = table.open(&path)
+    let t_open = async.now_ms() - t0
+    if t.error.length > 0 {
+        fmt.println("error:", t.error)
+        sys.exit(1)
+    }
+    let mut first_rows: i64 = -1
+    let mut guard = 0
+    while jobs.pump(&mut t, 8) && guard < 10000000 {
+        guard = guard + 1
+        if first_rows < 0 && table.view_count(&t) >= 80 {
+            first_rows = async.now_ms() - t0
+        }
+    }
+    let t_index = async.now_ms() - t0
+    let s0 = async.now_ms()
+    let total = table.view_count(&t)
+    let mid = total / 2
+    let mut k: i64 = 0
+    while k < 80 {
+        if mid + k < total {
+            let cells = table.cells_at(&mut t, mid + k)
+        }
+        k = k + 1
+    }
+    let t_screen = async.now_ms() - s0
+    fmt.println("file", path)
+    fmt.println("rows", total, "indexed", t.idx.done)
+    fmt.println("open_ms", t_open, "first_screen_ms", first_rows, "index_ms", t_index)
+    fmt.println("screen80_ms", t_screen, "rss_kb", rss_kb())
+    let needle = sys.env("TONNE_BENCH_SEARCH")
+    if needle.length > 0 && t.kind == 0 {
+        let s0 = async.now_ms()
+        jobs.set_needle(&mut t, &needle)
+        let mut g2 = 0
+        while jobs.pump(&mut t, 8) && g2 < 100000000 {
+            g2 = g2 + 1
+        }
+        fmt.println("search_ms", async.now_ms() - s0, "matches", t.matches.total)
+        let mut conds = []Condition {}
+        push(conds, Condition { col: 1, op: filter.OP_CONTAINS, value: "{{needle}}" })
+        let f0 = async.now_ms()
+        jobs.set_conditions(&mut t, conds)
+        let mut g3 = 0
+        while jobs.pump(&mut t, 8) && g3 < 100000000 {
+            g3 = g3 + 1
+        }
+        fmt.println("filter_ms", async.now_ms() - f0, "kept", table.view_count(&t))
+    }
+    table.close(&mut t)
+}

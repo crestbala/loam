@@ -1,0 +1,531 @@
+// The view: opening a file as a table, the header and delimiter guesses, column
+// filters, search, and export, end to end on small files.
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/view_test.loam
+
+import "std:test"
+import "std:sys"
+import "std:str"
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+import "../core/sort.loam" as sort
+import "../view/filter.loam" as filter
+import "../view/export.loam" as export
+import "formats:csv" as csv
+import "../core/row_set.loam" as sets
+import "../view/search.loam" as search
+import "std:regex" as regex
+
+// Write `body` to a fresh path under the temp dir and return the path.
+fn scratch(name: &string, body: &string) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-view-{{name}}"
+    sys.remove_path(path)
+    sys.write_file(path, body)
+    return path
+}
+
+// Run every job to completion, the way the UI does frame by frame.
+fn settle(t: &mut Table) {
+    let mut guard = 0
+    while jobs.pump(t, 50) && guard < 100000 {
+        guard = guard + 1
+    }
+}
+
+// The cells of view position `k` as one comma-joined string.
+fn row_text(t: &mut Table, k: i64) -> string {
+    let cells = table.cells_at(t, k)
+    let mut out = ""
+    for i in 0..cells.length {
+        if i > 0 {
+            out = "{{out}},"
+        }
+        out = "{{out}}{{cells[i]}}"
+    }
+    return out
+}
+
+#[test]
+fn header_and_rows() {
+    let path = scratch("people.csv", "name,age,city\nAda,36,London\nLinus,54,Helsinki\n")
+    let mut t = table.open(&path)
+    assert(t.error.length == 0)
+    assert(t.has_header)
+    assert_eq_int(t.cols, 3)
+    assert(t.names[1] == "age")
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 2)
+    assert(row_text(&mut t, 1) == "Linus,54,Helsinki")
+    table.close(&mut t)
+}
+
+#[test]
+fn numeric_first_row_is_data() {
+    let path = scratch("nums.csv", "1,2\n3,4\n")
+    let mut t = table.open(&path)
+    assert(!t.has_header)
+    assert_eq_int(int(table.view_count(&t)), 2)
+    assert(t.names[0] == "Column 1")
+    table.close(&mut t)
+}
+
+#[test]
+fn semicolons_and_tabs_are_sniffed() {
+    let semi = scratch("semi.csv", "a;b;c\n1;2;3\n4;5;6\n")
+    let mut t = table.open(&semi)
+    assert_eq_int(t.delim, 59)
+    assert_eq_int(t.cols, 3)
+    table.close(&mut t)
+    let tabs = scratch("tabs.tsv", "a\tb\n1\t2\n")
+    let mut u = table.open(&tabs)
+    assert_eq_int(u.delim, 9)
+    table.close(&mut u)
+}
+
+#[test]
+fn binary_and_empty_files_are_messages() {
+    let mut bin = []u8 {}
+    push(bin, u8(65))
+    push(bin, u8(0))
+    push(bin, u8(66))
+    sys.write_bytes("tmp/tonne-view-bin.dat", &bin)
+    let mut b = table.open("tmp/tonne-view-bin.dat")
+    assert(str.contains(b.error, "Binary"))
+    let empty = scratch("empty.csv", "")
+    let e = table.open(&empty)
+    assert(str.contains(e.error, "empty"))
+}
+
+#[test]
+fn equals_and_numeric_greater() {
+    let path = scratch("filter.csv", "name,age\nAda,36\nLinus,54\nGrace,85\nAlan,41\n")
+    let mut t = table.open(&path)
+    let mut conds = []Condition {}
+    push(conds, Condition { col: 1, op: filter.OP_GT, value: "40" })
+    jobs.set_conditions(&mut t, conds)
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 3)
+    assert(row_text(&mut t, 0) == "Linus,54")
+    assert(row_text(&mut t, 1) == "Grace,85")
+    assert(row_text(&mut t, 2) == "Alan,41")
+    table.close(&mut t)
+}
+
+#[test]
+fn conditions_are_anded_and_clear() {
+    let path = scratch("and.csv", "x,y\nred,1\nred,2\nblue,2\n")
+    let mut t = table.open(&path)
+    let mut conds = []Condition {}
+    push(conds, Condition { col: 0, op: filter.OP_EQ, value: "red" })
+    push(conds, Condition { col: 1, op: filter.OP_EQ, value: "2" })
+    jobs.set_conditions(&mut t, conds)
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 1)
+    assert(row_text(&mut t, 0) == "red,2")
+    jobs.set_conditions(&mut t, []Condition {})
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 3)
+    table.close(&mut t)
+}
+
+#[test]
+fn search_finds_matching_rows_case_insensitively() {
+    let path = scratch("search.csv", "id,note\n1,Hello there\n2,nothing\n3,HELLO again\n")
+    let mut t = table.open(&path)
+    jobs.set_needle(&mut t, "hello")
+    settle(&mut t)
+    assert_eq_int(int(t.matches.total), 2)
+    assert_eq_int(int(sets.at(&t.matches, 0)), 0)
+    assert_eq_int(int(sets.at(&t.matches, 1)), 2)
+    table.close(&mut t)
+}
+
+#[test]
+fn export_writes_the_view_as_csv_and_jsonl() {
+    let path = scratch("export.csv", "name,note\nAda,\"likes, commas\"\nLinus,\"say \"\"hi\"\"\"\n")
+    let mut t = table.open(&path)
+    let mut conds = []Condition {}
+    push(conds, Condition { col: 0, op: filter.OP_EQ, value: "Linus" })
+    jobs.set_conditions(&mut t, conds)
+    settle(&mut t)
+    let mut cols = []int {}
+    push(cols, 0)
+    push(cols, 1)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    settle(&mut t)
+    let out = sys.read_file(&t.export.path)
+    assert(out == "name,note\nLinus,\"say \"\"hi\"\"\"\n")
+    sys.remove_path(&t.export.path)
+
+    assert(jobs.start_export(&mut t, export.FORMAT_JSONL, &cols))
+    settle(&mut t)
+    let json = sys.read_file(&t.export.path)
+    assert(json == "{\"name\":\"Linus\",\"note\":\"say \\\"hi\\\"\"}\n")
+    sys.remove_path(&t.export.path)
+    table.close(&mut t)
+}
+
+#[test]
+fn export_never_overwrites_a_file() {
+    let path = scratch("keep.csv", "a\n1\n")
+    let mut t = table.open(&path)
+    let mut cols = []int {}
+    push(cols, 0)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    settle(&mut t)
+    let first = "{{t.export.path}}"
+    let mut again = table.open(&path)
+    assert(jobs.start_export(&mut again, export.FORMAT_CSV, &cols))
+    settle(&mut again)
+    assert(again.export.path != first)
+    sys.remove_path(&first)
+    sys.remove_path(&again.export.path)
+    table.close(&mut t)
+    table.close(&mut again)
+}
+
+#[test]
+fn export_path_sits_beside_source() {
+    let path = export.pick_path("/a/b/sales.csv", export.FORMAT_CSV)
+    assert(path == "/a/b/sales-export.csv")
+    assert(export.pick_path("/a/b/sales.csv", export.FORMAT_JSONL) == "/a/b/sales-export.jsonl")
+}
+
+#[test]
+fn json_lines_open_as_a_table() {
+    let path = scratch("people.jsonl", "{\"name\":\"Ada\",\"age\":36}\n{\"name\":\"Linus\",\"city\":\"Helsinki\"}\n")
+    let mut t = table.open(&path)
+    assert(t.error.length == 0)
+    assert_eq_int(t.kind, 4)
+    assert_eq_int(t.cols, 3)
+    assert(t.names[0] == "name")
+    assert(t.names[2] == "city")
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 2)
+    assert(row_text(&mut t, 1) == "Linus,,Helsinki")
+    table.close(&mut t)
+}
+
+#[test]
+fn workbook_opens_its_first_sheet_as_a_table() {
+    let mut t = table.open("examples/zeus/tonne/tests/golden/book.xlsx")
+    assert(t.error.length == 0)
+    assert(t.origin == "examples/zeus/tonne/tests/golden/book.xlsx")
+    assert_eq_int(t.sheets.length, 2)
+    assert(t.sheets[1] == "Second")
+    assert(t.has_header)
+    assert(t.names[0] == "Name")
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 3)
+    assert(row_text(&mut t, 0) == "Ada L,2024-01-01")
+    assert(row_text(&mut t, 1) == "x&y,,3")
+    table.close(&mut t)
+}
+
+#[test]
+fn workbook_second_sheet_has_the_time() {
+    let mut t = table.open_workbook("examples/zeus/tonne/tests/golden/book.xlsx", 1)
+    assert(t.error.length == 0)
+    assert_eq_int(t.sheet, 1)
+    settle(&mut t)
+    // A lone non-numeric row reads as the header (the header toggle changes that).
+    assert(t.names[0] == "2024-01-01 12:00:00")
+    assert_eq_int(int(table.view_count(&t)), 0)
+    table.close(&mut t)
+}
+
+#[test]
+fn a_file_that_is_not_a_workbook_says_so() {
+    let path = scratch("notbook.xlsx", "PK but not really a zip")
+    let t = table.open_workbook(&path, 0)
+    assert(t.error.length > 0)
+}
+
+// Settle a sort the way the UI does: pump until nothing is busy.
+fn settle_sort(t: &mut Table) {
+    let mut guard = 0
+    while jobs.pump(t, 50) && guard < 100000 {
+        guard = guard + 1
+    }
+}
+
+#[test]
+fn numeric_sort_orders_the_view_across_runs() {
+    let path = scratch("sortme.csv", "name,amount\nc,30\na,5\nb,100\nd,\ne,7\nf,-2\ng,50\nh,8\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(sort.start_with(&mut t, 1, true, false, 3))
+    settle_sort(&mut t)
+    assert(t.sorted)
+    assert(row_text(&mut t, 0) == "f,-2")
+    assert(row_text(&mut t, 1) == "a,5")
+    assert(row_text(&mut t, 6) == "b,100")
+    assert(row_text(&mut t, 7) == "d,")
+    table.close(&mut t)
+}
+
+#[test]
+fn descending_text_sort_and_cancel() {
+    let path = scratch("words.csv", "w,n\nbanana,1\napple,2\ncherry,3\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(sort.start_with(&mut t, 0, false, true, 2))
+    settle_sort(&mut t)
+    assert(row_text(&mut t, 0) == "cherry,3")
+    assert(row_text(&mut t, 2) == "apple,2")
+    assert(sort.start_with(&mut t, 0, false, false, 2))
+    sort.cancel(&mut t)
+    assert(!t.sort.active)
+    table.close(&mut t)
+}
+
+#[test]
+fn log_jump_to_time_and_level_mask() {
+    let path = scratch("app.log", "2026-12-05 10:00:01 INFO start\n2026-12-05 10:00:02 DEBUG warm\n2026-12-05 10:00:03 WARN slow\n2026-12-05 10:00:04 ERROR failed\n")
+    let mut t = table.open(&path)
+    assert_eq_int(t.kind, 1)
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 4)
+    assert_eq_int(int(table.time_position(&mut t, &"2026-12-05 10:00:03")), 2)
+    assert_eq_int(int(table.time_position(&mut t, &"2026-12-05 11:00:00")), 4)
+    let errors = 1 * int(i64(1) << i64(5))
+    jobs.set_levels(&mut t, errors)
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 1)
+    assert(row_text(&mut t, 0) == "2026-12-05 10:00:04 ERROR failed")
+    table.close(&mut t)
+}
+
+// Every row of the table as one line, cells joined with `|` (the golden dump format).
+fn dump_rows(t: &mut Table) -> string {
+    let total = table.view_count(t)
+    let mut out = ""
+    let mut k: i64 = 0
+    while k < total {
+        let cells = table.cells_at(t, k)
+        let mut line = ""
+        for c in 0..cells.length {
+            if c > 0 {
+                line = "{{line}}|"
+            }
+            line = "{{line}}{{cells[c]}}"
+        }
+        out = "{{out}}{{line}}\n"
+        k = k + 1
+    }
+    return out
+}
+
+#[test]
+fn golden_sales_csv_rows() {
+    let mut t = table.open("examples/zeus/tonne/tests/golden/sales.csv")
+    settle(&mut t)
+    let expected = sys.read_file("examples/zeus/tonne/tests/golden/sales.expected")
+    assert(dump_rows(&mut t) == expected)
+    table.close(&mut t)
+}
+
+#[test]
+fn golden_app_log_rows() {
+    let mut t = table.open("examples/zeus/tonne/tests/golden/app.log")
+    settle(&mut t)
+    let expected = sys.read_file("examples/zeus/tonne/tests/golden/app.expected")
+    assert(dump_rows(&mut t) == expected)
+    table.close(&mut t)
+}
+
+#[test]
+fn a_cell_holds_the_search_as_text_or_as_a_pattern() {
+    let rx = regex.compile("^h.*o$")
+    let plain = "hello"
+    let needle = "ELL"
+    assert(search.cell_hit(&plain, &needle, false, &rx))
+    // Plain text holds anywhere in the cell.
+    assert(search.cell_hit(&"xhello", &needle, false, &rx))
+    assert(search.cell_hit(&"hello", &"", false, &rx))
+    assert(search.cell_hit(&"hello", &"^h.*o$", true, &rx))
+    assert(!search.cell_hit(&"xhello", &"^h.*o$", true, &rx))
+}
+
+#[test]
+fn the_first_cell_that_holds_the_search_is_the_match_column() {
+    let cells = []string { "7", "Hello there", "x", "hello again" }
+    let rx = regex.compile("")
+    assert_eq_int(search.first_hit(&cells, &"hello", false, &rx), 1)
+    assert_eq_int(search.first_hit(&cells, &"zzz", false, &rx), -1)
+    assert_eq_int(search.first_hit(&cells, &"", false, &rx), 0)
+}
+
+#[test]
+fn the_matches_only_view_is_the_matching_rows() {
+    let path = scratch("only.csv", "id,fruit\n1,apple\n2,banana\n3,Apple pie\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    jobs.set_match_only(&mut t, true)
+    jobs.set_needle(&mut t, "apple")
+    settle(&mut t)
+    assert_eq_int(int(jobs.match_total(&t)), 2)
+    assert_eq_int(int(table.view_count(&t)), 2)
+    assert(row_text(&mut t, 0) == "1,apple")
+    assert(row_text(&mut t, 1) == "3,Apple pie")
+    // Every row of the view is a match, so the positions are the view's own.
+    assert_eq_int(int(jobs.match_position(&t, 1)), 1)
+    // An empty search shows every row again.
+    jobs.set_needle(&mut t, "")
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 3)
+    assert_eq_int(int(jobs.match_total(&t)), 0)
+    table.close(&mut t)
+}
+
+#[test]
+fn the_matches_only_view_keeps_the_column_conditions() {
+    let path = scratch("only_cond.csv", "id,fruit\n1,apple\n2,apple\n3,pear\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    jobs.set_conditions(&mut t, []Condition { Condition { col: 0, op: filter.OP_EQ, value: "2" } })
+    jobs.set_match_only(&mut t, true)
+    jobs.set_needle(&mut t, "apple")
+    settle(&mut t)
+    assert_eq_int(int(table.view_count(&t)), 1)
+    assert(row_text(&mut t, 0) == "2,apple")
+    table.close(&mut t)
+}
+
+#[test]
+fn an_invalid_pattern_finds_nothing_and_stops() {
+    let path = scratch("bad_rx.csv", "a\nx\ny\n")
+    let mut t = table.open(&path)
+    jobs.set_regex(&mut t, true)
+    jobs.set_needle(&mut t, "(")
+    assert(!jobs.searching(&t))
+    assert_eq_int(int(jobs.match_total(&t)), 0)
+    settle(&mut t)
+    assert_eq_int(int(jobs.match_total(&t)), 0)
+    table.close(&mut t)
+}
+
+#[test]
+fn searching_is_true_until_the_scan_reaches_the_end() {
+    let path = scratch("running.csv", "a\nhello\nhello\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    jobs.set_needle(&mut t, "hello")
+    assert(jobs.searching(&t))
+    settle(&mut t)
+    assert(!jobs.searching(&t))
+    assert_eq_int(int(jobs.match_total(&t)), 2)
+    table.close(&mut t)
+}
+
+// A filter that has not run yet makes the view not final, so an export asked for now waits.
+fn queue_filtered_view(t: &mut Table) {
+    let mut conds = []Condition {}
+    push(conds, Condition { col: 0, op: filter.OP_GT, value: "1" })
+    jobs.set_conditions(t, conds)
+}
+
+#[test]
+fn an_export_asked_for_before_the_view_is_final_waits_then_writes_every_row() {
+    let path = scratch("queue.csv", "id,word\n1,a\n2,b\n3,c\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    queue_filtered_view(&mut t)
+    let mut cols = []int {}
+    push(cols, 0)
+    push(cols, 1)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    assert(t.export.queued)
+    assert(!t.export.active)
+    settle(&mut t)
+    assert(!t.export.queued)
+    assert_eq_int(int(t.export.end), 2)
+    let out = sys.read_file(&t.export.path)
+    assert(out == "id,word\n2,b\n3,c\n")
+    sys.remove_path(&t.export.path)
+    table.close(&mut t)
+}
+
+#[test]
+fn a_queued_export_is_void_once_the_view_changes() {
+    let path = scratch("queue_void.csv", "id,word\n1,a\n2,b\n3,c\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    queue_filtered_view(&mut t)
+    let mut cols = []int {}
+    push(cols, 0)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    jobs.set_conditions(&mut t, []Condition {})
+    assert(!t.export.queued)
+    assert(!t.export.active)
+    assert(t.export.message == "Export cancelled: the view changed before it could start.")
+    settle(&mut t)
+    assert(!t.export.active)
+    table.close(&mut t)
+}
+
+#[test]
+fn a_second_export_is_refused_while_one_runs_and_cancel_stops_it() {
+    let path = scratch("second.csv", "id\n1\n2\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    let mut cols = []int {}
+    push(cols, 0)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    assert(t.export.active)
+    assert(!jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    assert(t.export.message == "An export is already running. Cancel it first.")
+    jobs.cancel_export(&mut t)
+    assert(!t.export.active)
+    assert(t.export.message == "Export cancelled. The partial file was removed.")
+    table.close(&mut t)
+}
+
+#[test]
+fn a_running_export_is_stopped_by_a_view_change() {
+    let path = scratch("running_void.csv", "id,word\n1,a\n2,b\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    let mut cols = []int {}
+    push(cols, 0)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    queue_filtered_view(&mut t)
+    assert(!t.export.active)
+    assert(t.export.message == "Export cancelled: the view changed while it was running. The partial file was removed.")
+    table.close(&mut t)
+}
+
+#[test]
+fn cancel_drops_a_queued_export() {
+    let path = scratch("queue_cancel.csv", "id,word\n1,a\n2,b\n3,c\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    queue_filtered_view(&mut t)
+    let mut cols = []int {}
+    push(cols, 0)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    jobs.cancel_export(&mut t)
+    assert(!t.export.queued)
+    assert(t.export.message == "Export cancelled.")
+    settle(&mut t)
+    assert(!t.export.active)
+    table.close(&mut t)
+}
+
+#[test]
+fn follow_sees_growth_and_a_replaced_file() {
+    let path = scratch("follow_id.csv", "id\n1\n2\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    // Same bytes at the start, more after them: growth.
+    sys.write_file(&path, "id\n1\n2\n3\n")
+    assert_eq_int(table.follow_check(&mut t), 1)
+    // Nothing changed: nothing reported.
+    assert_eq_int(table.follow_check(&mut t), 0)
+    // A different file under the same name (its start differs): rotation.
+    sys.write_file(&path, "other header\n1\n2\n3\n4\n")
+    assert_eq_int(table.follow_check(&mut t), 2)
+    table.close(&mut t)
+}
+

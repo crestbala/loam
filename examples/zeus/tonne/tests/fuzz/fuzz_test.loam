@@ -1,0 +1,259 @@
+// Fuzzing for every parser that reads a file: CSV records and cells, the record index,
+// the JSON scanner and tree, XML tokens, DEFLATE (one-shot and streamed), ZIP, and XLSX
+// (workbook, shared strings, sheet rows). Each parser gets seeded mutations of a real
+// sample (bit flips, byte insertions and deletions, truncation) and runs on them. The
+// requirement is that no input makes a parser trap or read outside its bounds: a trap
+// fails the test. Deterministic: the same seed gives the same inputs, so a failure is
+// reproducible from its iteration number.
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/fuzz/fuzz_test.loam
+
+import "std:test"
+import "std:sys"
+import "std:buf"
+import "formats:csv"
+import "formats:records"
+import "formats:json"
+import "formats:xml"
+import "formats:inflate"
+import "formats:zip"
+import "formats:xlsx"
+
+// Mutations per parser. 400 keeps the suite quick; `TONNE_FUZZ_ROUNDS=20000` soaks.
+fn rounds() -> int {
+    let v = sys.env("TONNE_FUZZ_ROUNDS")
+    if v.length == 0 {
+        return 400
+    }
+    return int(number(&v))
+}
+
+fn number(s: &string) -> i64 {
+    let mut n: i64 = 0
+    for i in 0..s.length {
+        if s[i] >= 48 && s[i] <= 57 {
+            n = n * 10 + i64(s[i]) - 48
+        }
+    }
+    return n
+}
+
+// A small deterministic generator (a 31-bit linear congruence).
+struct Rng {
+    s: i64,
+}
+
+fn next(r: &mut Rng) -> int {
+    r.s = (r.s * 1103515245 + 12345) % 2147483648
+    return int(r.s / 65536)
+}
+
+// A seed file's bytes (the seeds live beside this file).
+fn seed(name: &string) -> []u8 {
+    return sys.read_prefix(&"examples/zeus/tonne/tests/fuzz/seeds/{{name}}", 1048576)
+}
+
+// One mutation of `src`: a flipped byte, an insertion, a deletion, or a cut.
+fn mutate(src: &[]u8, r: &mut Rng) -> []u8 {
+    let mut out = []u8 {}
+    if src.length == 0 {
+        push(out, u8(next(r) % 256))
+        return out
+    }
+    let kind = next(r) % 6
+    let at = next(r) % src.length
+    if kind == 0 {
+        for k in 0..src.length {
+            push(out, src[k])
+        }
+        out[at] = u8(next(r) % 256)
+    } else if kind == 1 {
+        for k in 0..src.length {
+            if k == at {
+                push(out, u8(next(r) % 256))
+            }
+            push(out, src[k])
+        }
+    } else if kind == 2 {
+        for k in 0..src.length {
+            if k != at {
+                push(out, src[k])
+            }
+        }
+    } else if kind == 3 {
+        for k in 0..at {
+            push(out, src[k])
+        }
+    } else {
+        for k in 0..src.length {
+            let mut b = src[k]
+            if next(r) % 16 == 0 {
+                b = b ^ 255
+            }
+            push(out, b)
+        }
+    }
+    return out
+}
+
+// Read every record of `bytes` as lines or CSV, the way the index and the cells do.
+fn run_csv(bytes: &[]u8) {
+    let mut src = MemSource { bytes: "{{bytes_text(bytes)}}" }
+    let mut idx = records.new(44, true)
+    records.build_step(&mut idx, &mut src, mem_read, u64(bytes.length), 1000000)
+    let mut k: i64 = 0
+    while k < idx.rows && k < 64 {
+        let w = records.window(&mut idx, &mut src, mem_read, u64(bytes.length), k, 1)
+        if w.length > 0 {
+            let rec = records.bytes_of(&mut src, mem_read, w[0].start, w[0].end)
+            let cells = csv.fields(&rec, 44, csv.CELL_CAP)
+            let mut n = 0
+            while n < cells.length {
+                n = n + 1
+            }
+        }
+        k = k + 1
+    }
+}
+
+// An in-memory source for the record index.
+struct MemSource {
+    bytes: string,
+}
+
+fn mem_read(m: &mut MemSource, at: u64, dst: &mut []u8, n: int) -> int {
+    let mut k = 0
+    while k < n && int(at) + k < m.bytes.length {
+        dst[k] = u8(m.bytes[int(at) + k])
+        k = k + 1
+    }
+    return k
+}
+
+// The bytes of a string-like buffer, as text.
+fn bytes_text(b: &[]u8) -> string {
+    return buf.to_string(b)
+}
+
+#[test]
+fn fuzz_csv_records_and_cells() {
+    let base = seed(&"sales.csv")
+    let mut r = Rng { s: 7 }
+    for i in 0..rounds() {
+        run_csv(&mutate(&base, &mut r))
+    }
+    assert(true)
+}
+
+#[test]
+fn fuzz_json_scanner_and_tree() {
+    let base = seed(&"one.json")
+    let mut r = Rng { s: 11 }
+    for i in 0..rounds() {
+        let b = mutate(&base, &mut r)
+        let stop = json.value_end(&b, 0)
+        if stop >= 0 {
+            let kids = json.children_of(&b, 0)
+            for k in 0..kids.length {
+                let inner = json.children_of(&b, kids[k].at)
+                let mut n = inner.length
+                n = n + 0
+            }
+        }
+        let fields = json.object_fields(&b, 0)
+        let mut out = []u8 {}
+        json.compact_into(&mut out, &b, 0, b.length)
+    }
+    assert(true)
+}
+
+#[test]
+fn fuzz_xml_tokens() {
+    let base = seed(&"sample.xml")
+    let mut r = Rng { s: 13 }
+    for i in 0..rounds() {
+        let b = mutate(&base, &mut r)
+        let mut at = 0
+        let mut steps = 0
+        while steps < 4096 {
+            let t = xml.next_token(&b, at)
+            if t.kind == xml.XML_EOF || t.kind == xml.XML_ERROR {
+                break
+            }
+            if t.next <= at {
+                break
+            }
+            at = t.next
+            steps = steps + 1
+        }
+    }
+    assert(true)
+}
+
+#[test]
+fn fuzz_inflate_one_shot_and_streamed() {
+    let base = seed(&"stream.deflate")
+    let mut r = Rng { s: 17 }
+    for i in 0..rounds() {
+        let b = mutate(&base, &mut r)
+        let one = inflate.inflate(&b, 1 << 20)
+        let mut st = inflate.new(1 << 20)
+        let mut at = 0
+        while at < b.length {
+            let mut piece = []u8 {}
+            let stop = if at + 9 < b.length { at + 9 } else { b.length }
+            for k in at..stop {
+                push(piece, b[k])
+            }
+            inflate.feed(&mut st, &piece)
+            inflate.step(&mut st)
+            let out = inflate.take_output(&mut st)
+            at = stop
+        }
+    }
+    assert(true)
+}
+
+#[test]
+fn fuzz_zip_directory_and_entries() {
+    let base = seed(&"book.xlsx")
+    let mut r = Rng { s: 19 }
+    for i in 0..rounds() {
+        let b = mutate(&base, &mut r)
+        let l = zip.list(&b)
+        if l.ok {
+            for k in 0..l.entries.length {
+                let e = &l.entries[k]
+                let got = zip.extract(&b, e, 1 << 20)
+                let mut n = got.out.length
+                n = n + 0
+            }
+        }
+    }
+    assert(true)
+}
+
+#[test]
+fn fuzz_xlsx_workbook_and_rows() {
+    let base = seed(&"book.xlsx")
+    let mut r = Rng { s: 23 }
+    for i in 0..rounds() {
+        let b = mutate(&base, &mut r)
+        let book = xlsx.open(&b)
+        if book.ok {
+            let sheet = xlsx.sheet_xml(&b, &book, 0)
+            let mut rd = xlsx.sheet_reader()
+            xlsx.sheet_feed(&mut rd, &sheet)
+            xlsx.sheet_finish(&mut rd)
+            let mut rows = 0
+            while rows < 1000 {
+                let row = xlsx.sheet_next(&book, &mut rd)
+                if !row.ok {
+                    break
+                }
+                rows = rows + 1
+            }
+        }
+    }
+    assert(true)
+}

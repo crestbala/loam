@@ -1,0 +1,15 @@
+// The shell: the theme, and the column the screen sits in.
+
+import "zeus"
+import "../theme.loam" as theme
+
+fn Layout(build: fn()) -> Node {
+    theme.install()
+    return zeus.Box(style = Style(
+        direction = Direction.Column,
+        grow = 1,
+        background = zeus.paper(),
+    )) {
+        build()
+    }
+}

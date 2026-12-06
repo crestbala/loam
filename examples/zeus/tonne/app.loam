@@ -1,0 +1,45 @@
+// Tonne: the native entry. `tonne file` opens the file at start-up; with no
+// argument, the open panel asks for a path. `-f` follows a growing file (as in
+// `tail -f`).
+//
+//   ./bin/zeli serve examples/zeus/tonne --target macos
+//   tonne [-f] <file>     (the built app, with the file as its argument)
+
+import "zeus"
+import "zui"
+import "std:sys"
+import "ui/shell.loam" as shell
+import "ui/screen.loam" as screen
+import "ui/store.loam" as store
+
+fn main() {
+    let args = sys.args()
+    let mut follow = false
+    let mut path = ""
+    for i in 1..args.length {
+        if args[i] == "-f" {
+            follow = true
+        } else {
+            path = "{{args[i]}}"
+        }
+    }
+    if path.length > 0 {
+        store.open_file(&path)
+        if follow {
+            store.follow_on.set(true)
+        }
+    }
+    store.start()
+    // The page is a scroll body in the window's column: it takes the window's height, and
+    // its bar appears when the window is shorter than the screen. The table keeps its
+    // fixed height (store.TABLE_H), so resizing the window never changes the table.
+    zeus.logger_mode("all")
+    let title = "Tonne"
+    zeus.window(&title, 1100, 900)
+    zeus.root(shell.Layout(fn() {
+        zui.Scroll(style = Style(grow = 1, shrink = 1)) {
+            screen.Screen()
+        }
+    }))
+    zeus.raw_run()
+}

@@ -1,0 +1,199 @@
+// The screen: header, then either the open panel (no file) or the table (toolbar,
+// grid, status bar), with the dialogs over it. The keys that work everywhere are
+// bound here, on the root.
+
+import "zeus"
+import "zui"
+import "zui:colors"
+import "zui:spacing"
+import "store.loam" as store
+import "toolbar.loam" as toolbar
+import "grid.loam" as grid
+import "dialogs.loam" as dialogs
+import "tree_pane.loam" as tree_pane
+import "fixed.loam" as fixed_layout
+import "../view/table.loam" as table
+
+fn Screen() -> Node {
+    return zeus.Box(
+        style = Style(direction = Direction.Column, grow = 1, gap = Space.Sm, padding = Space.Md, background = zeus.paper()),
+        keys = []KeyBind {
+            zeus.key_bind_global("ctrl+g", "tonne.goto", fn() { store.goto_open.set(true) }),
+            zeus.key_bind_global("ctrl+e", "tonne.export", fn() { open_export() }),
+            zeus.key_bind_global("n", "tonne.next", fn() { store.step_match(1) }),
+            zeus.key_bind_global("shift+n", "tonne.prev", fn() { store.step_match(-1) }),
+            zeus.key_bind_global("f", "tonne.follow", fn() { store.toggle_follow() }),
+            zeus.key_bind_global("ctrl+o", "tonne.open", fn() { store.open_panel() }),
+            zeus.key_bind_global("cmd+w", "tonne.close_tab", fn() { store.close_active_tab() }),
+            zeus.key_bind_global("ctrl+tab", "tonne.next_tab", fn() { store.cycle_tab(1) }),
+            zeus.key_bind_global("ctrl+shift+tab", "tonne.prev_tab", fn() { store.cycle_tab(-1) }),
+        },
+    ) {
+        fixed_layout.fixed(Header())
+        fixed_layout.fixed(TabBar())
+        zui.Show(when = store.pane_kind.get() == 0, style = fill_style()) {
+            dialogs.OpenPanel()
+        }
+        zui.Show(when = store.pane_kind.get() == 1, style = fill_style()) {
+            TablePane()
+        }
+        zui.Show(when = store.pane_kind.get() == 2, style = fill_style()) {
+            tree_pane.TreePane()
+        }
+        dialogs.GoToDialog()
+        dialogs.ExportDialog()
+        dialogs.CellDialog()
+        dialogs.LineTreeDialog()
+    }
+}
+
+// Open the export dialog, when a file is open.
+fn open_export() {
+    if store.has_file.get() {
+        store.export_open.set(true)
+    }
+}
+
+// The app's title row, and the theme switch.
+fn Header() -> Node {
+    return zui.Row(Space.Sm) {
+        zeus.Text("Tonne", style = Style(font = spacing.FONT_HEADING, color = zeus.ink()))
+        zui.Chip("Read-only", zeus.Tint.Ok)
+        zui.Grow()
+        zeus.Text("Big file viewer", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
+        zui.Button("Open", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            store.open_panel()
+        })
+        zui.Button("Close tab", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            store.close_active_tab()
+        })
+        // The web keeps no cache folder, so there is nothing to clear there.
+        zui.Show(when = !table.web_host()) {
+            zui.Button("Clear cache", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                store.clear_cache()
+            })
+        }
+        zui.ThemeSwitch()
+    }
+}
+
+// The pane under the header is chosen by `store.pane_kind` (0 open panel, 1 table, 2
+// JSON tree). Each pane fills the space under the header, so the grid is bounded by the
+// window and the status line stays on screen.
+fn fill_style() -> fn() -> Style {
+    return fn() -> Style {
+        return Style(direction = Direction.Column, grow = 1, shrink = 1, gap = Space.Sm)
+    }
+}
+
+// The toolbar, the grid, and the status line under them.
+fn TablePane() -> Node {
+    return zeus.Box(style = Style(direction = Direction.Column, grow = 1, shrink = 1, gap = Space.Sm)) {
+        fixed_layout.fixed(toolbar.Toolbar())
+        // The status line sits above the grid: the grid takes the rest of the window, so
+        // a line below it would be pushed off screen.
+        fixed_layout.fixed(StatusBar())
+        grid.Grid()
+    }
+}
+
+// Rows, size, indexing and export progress, from the store's status line.
+fn StatusBar() -> Node {
+    return zui.Row(Space.Sm) {
+        zeus.Text(fn() -> string { return "{{store.status.get()}}" }, style = Style(
+            font = spacing.FONT_CAPTION,
+            color = colors.mute(),
+            ellipsis = true,
+        ))
+        zui.Grow()
+        zui.Show(when = store.export_busy.get()) {
+            zui.Button("Cancel export", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                store.cancel_export_now()
+            })
+        }
+        zeus.Text(fn() -> string { return "{{store.export_msg.get()}}" }, style = Style(
+            font = spacing.FONT_CAPTION,
+            color = colors.mute(),
+        ))
+    }
+}
+
+// The tab bar, Zed-style: one tab per open file, in the order they were opened. The active
+// tab sits on the page's colour under an accent rule; every tab has its own close button.
+// Shown while a file is open; the tabs wrap onto more rows when there are many.
+fn TabBar() -> Node {
+    return zui.Show(when = store.tab_titles.get().length > 0) {
+        zeus.Box(style = Style(
+            direction = Direction.Row,
+            wrap = true,
+            align = Align.Center,
+            gap = Space.Xs,
+            background = colors.wash(),
+            borderBottom = 1,
+            borderColor = colors.rule(),
+        )) {
+            zeus.Each(store.tab_titles, fn(i: int, name: string) -> Node {
+                return TabItem(i, name)
+            })
+            // Opens another file in a new tab (the same as Open and Ctrl+O).
+            zeus.Box(
+                style = Style(width = px(30), height = px(30), direction = Direction.Row, align = Align.Center, justify = Align.Center, radius = 4),
+                hoverStyle = fn() -> Style { return Style(background = colors.raised()) },
+                on_click = fn() { store.open_panel() },
+            ) {
+                zeus.Text("+", style = Style(font = spacing.FONT_CONTROL, color = colors.mute()))
+            }
+        }
+    }
+}
+
+// One tab: the file's name and its close button. A click on the tab makes it active, and a
+// click on its close button closes it (the button is the nearer click target).
+fn TabItem(i: int, name: string) -> Node {
+    return zeus.Box(
+        style = fn() -> Style { return tab_style(i) },
+        // Hover shows the tab can be clicked. The active tab keeps its colour.
+        hoverStyle = fn() -> Style { return tab_hover_style(i) },
+        on_click = fn() { store.switch_tab(i) },
+    ) {
+        zeus.Text("{{name}}", style = fn() -> Style { return tab_label_style(i) })
+        zeus.Box(
+            style = Style(width = px(18), height = px(18), direction = Direction.Row, align = Align.Center, justify = Align.Center, radius = 4),
+            hoverStyle = fn() -> Style { return Style(background = colors.raised()) },
+            on_click = fn() { store.close_tab(i) },
+        ) {
+            zeus.Text("×", style = Style(font = spacing.FONT_CONTROL, color = colors.mute()))
+        }
+    }
+}
+
+// The tab's box: the page's colour under an accent rule when it is the active tab, the
+// strip's colour otherwise.
+fn tab_style(i: int) -> Style {
+    if store.tab_active.get() == i {
+        return Style(
+            direction = Direction.Row,
+            align = Align.Center,
+            gap = Space.Xs,
+            padding = Space.Xs,
+            background = zeus.paper(),
+            borderBottom = 2,
+            borderColor = zeus.accent(),
+        )
+    }
+    return Style(direction = Direction.Row, align = Align.Center, gap = Space.Xs, padding = Space.Xs)
+}
+
+// The tab's colour under the pointer: a raised fill for a tab that is not active.
+fn tab_hover_style(i: int) -> Style {
+    if store.tab_active.get() == i {
+        return Style(background = zeus.paper())
+    }
+    return Style(background = colors.raised())
+}
+
+// The tab's name: ink while it is active, muted otherwise.
+fn tab_label_style(i: int) -> Style {
+    let color = if store.tab_active.get() == i { zeus.ink() } else { colors.mute() }
+    return Style(font = spacing.FONT_CONTROL, color = color, ellipsis = true)
+}

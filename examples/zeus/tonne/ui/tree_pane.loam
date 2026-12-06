@@ -1,0 +1,104 @@
+// The JSON tree pane: the document as rows, containers expanded and collapsed by a
+// click, and "View as table" when the document is an array of objects. Rows come
+// from `store.refresh_grid` (the tree branch), so this only lays them out.
+
+import "zeus"
+import "zui"
+import "zui:colors"
+import "zui:spacing"
+import "std:result"
+import "store.loam" as store
+import "../view/table.loam" as table
+import "../view/tree_types.loam" as tree_types
+import "formats:json" as json
+import "fixed.loam" as fixed_layout
+
+// Indent for one level of depth, in pixels.
+const INDENT_PX: int = 16
+
+fn TreePane() -> Node {
+    return zeus.Box(style = Style(direction = Direction.Column, grow = 1, gap = Space.Sm)) {
+        fixed_layout.fixed(TreeToolbar())
+        TreeBody()
+    }
+}
+
+// The file name, and the conversion button for an array of objects.
+fn TreeToolbar() -> Node {
+    return zui.Card() {
+        zui.Row(Space.Sm) {
+            zeus.Text(fn() -> string { return "{{store.file_name.get()}}" }, style = Style(
+                font = spacing.FONT_TITLE,
+                color = zeus.ink(),
+            ))
+            zui.Grow()
+            zui.Show(when = table.is_object_array(&store.doc)) {
+                zui.Show(when = !table.web_host()) {
+                zui.Button("View as table", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+                    store.view_as_table()
+                })
+                }
+            }
+        }
+        zeus.Text("Click a { } or [ ] row to expand or collapse it.", style = Style(
+            font = spacing.FONT_CAPTION,
+            color = colors.mute(),
+        ))
+    }
+}
+
+// The rows under a scroll, with the same spacers as the grid.
+fn TreeBody() -> Node {
+    return zui.Card() {
+        zui.Scroll(style = Style(grow = 1, shrink = 1), bind = result.some(store.scroll)) {
+            zeus.Box(style = Style(direction = Direction.Column)) {
+                TreeSpacer(store.grid_top)
+                zeus.Each(store.tree_rows, fn(i: int, row: TreeRow) -> Node {
+                    return TreeRowView(row)
+                })
+                TreeSpacer(store.grid_bottom)
+            }
+        }
+    }
+}
+
+// Empty space `height` pixels tall, reading the height from a signal.
+fn TreeSpacer(height: Signal<int>) -> Node {
+    return zeus.Box(style = fn() -> Style { return Style(height = px(height.get())) })
+}
+
+// One row: indent, a chevron for a container, the key, and the value or the count.
+fn TreeRowView(row: TreeRow) -> Node {
+    let at = row.at
+    let is_container = row.kind == json.JSON_OBJECT || row.kind == json.JSON_ARRAY
+    let mut glyph = " "
+    let mut summary = "{{row.value}}"
+    let mut key_label = "{{row.key}}"
+    if is_container {
+        glyph = "▸"
+        if row.expanded {
+            glyph = "▾"
+        }
+        let mut open = "{"
+        let mut close = "}"
+        if row.kind == json.JSON_ARRAY {
+            open = "["
+            close = "]"
+        }
+        summary = "{{open}} {{row.count}} {{close}}"
+    }
+    if row.key.length > 0 {
+        key_label = "{{row.key}}:"
+    } else {
+        key_label = ""
+    }
+    return zeus.Box(
+        style = Style(direction = Direction.Row, height = px(store.ROW_H), align = Align.Center),
+        on_click = fn() { store.tree_toggle(at) },
+    ) {
+        zeus.Box(style = Style(width = px(row.depth * INDENT_PX))) {}
+        zeus.Text(glyph, style = Style(width = px(18), font = spacing.FONT_CONTROL, color = colors.mute()))
+        zeus.Text(key_label, style = Style(font = spacing.FONT_CONTROL, color = colors.dim()))
+        zeus.Text(summary, style = Style(font = spacing.FONT_CONTROL, color = zeus.ink()))
+    }
+}
