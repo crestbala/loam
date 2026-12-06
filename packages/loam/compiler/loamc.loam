@@ -986,18 +986,26 @@ fn windows_manifest_args(binpath: &string, args: &mut []string) -> bool {
     }
     let manifest = "{{dir}}/loam_utf8.manifest"
     let rc = "{{dir}}/loam_utf8.rc"
-    let res = "{{dir}}/loam_utf8.res"
     if sys.write_file(&manifest, &UTF8_MANIFEST) != 0 {
         return false
     }
     if sys.write_file(&rc, &"1 24 \"{{manifest}}\"\n") != 0 {
         return false
     }
-    let argv = []string { "zig", "rc", "{{rc}}", "{{res}}" }
+    // The resource compiler is the one that goes with the C compiler: zig rc for a zig
+    // cross build, the MinGW windres for a native Windows build with gcc.
+    let compiler = cc()
+    let mut obj = "{{dir}}/loam_utf8.o"
+    let mut argv = []string { "windres", "-O", "coff", "-i", "{{rc}}", "-o", "{{obj}}" }
+    if compiler.length > 0 && compiler[0] == "zig" {
+        obj = "{{dir}}/loam_utf8.res"
+        argv = []string { "zig", "rc", "{{rc}}", "{{obj}}" }
+    }
     if sys.run(&argv) != 0 {
+        fmt.eprintln("loam: cannot compile the UTF-8 manifest for {{binpath}} (needs {{argv[0]}} on PATH)")
         return false
     }
-    push(args, "{{res}}")
+    push(args, "{{obj}}")
     return true
 }
 
