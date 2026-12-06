@@ -1,0 +1,296 @@
+// Records: where each record of a delimited or line-oriented file starts, found
+// without reading the whole file into memory.
+//
+// A sparse index keeps one checkpoint every ROWS_PER_CHECKPOINT records (the
+// byte offset of that record's first byte). Finding record N jumps to checkpoint
+// floor(N / 1024) and scans forward at most 1023 records. Building the index is
+// a budgeted step, so a multi-gigabyte file is indexed in slices.
+//
+// The package does no I/O. Every function that reads takes the source `src` and
+// a `read` function (for example `fn(&mut Src, u64, &mut []u8, int) -> int`,
+// which copies up to n bytes at an offset and returns the count, short only at
+// the end). The caller supplies the bytes; this module finds the boundaries.
+
+import "csv.loam" as csv
+import "std:async"
+import "std:buf"
+
+const ROWS_PER_CHECKPOINT: int = 1024
+// Bytes read per step while building the index.
+const BUILD_CHUNK: int = 65536
+// Bytes read at once when looking up a record: the first read is small, since most records
+// are short, and each further read doubles, up to LOOKUP_CHUNK (a long record costs log steps).
+const LOOKUP_FIRST: int = 256
+const LOOKUP_CHUNK: int = 4096
+
+// One record's extent: its content is bytes `end` (exclusive), and `next` is the
+// first byte of the following record (past the terminator, CR LF counted once).
+struct RecordSpan {
+    end: u64,
+    next: u64,
+    // A byte the lookup needed is not ready yet (the read returned -1): the span is unknown.
+    missed: bool,
+}
+
+// The content of one record, as bytes `start..end` of the source.
+struct RecordBounds {
+    start: u64,
+    end: u64,
+}
+
+// A checkpoint: where record k*1024 starts, and whether a quoted field was open there
+// (always false at a record start, but stored so a lookup restores the exact state).
+struct Checkpoint {
+    offset: u64,
+    quoted: bool,
+}
+
+// Where a lookup starts scanning: a record start and its quote state.
+struct RecordStart {
+    at: u64,
+    quoted: bool,
+    // The record's start is unknown: a byte the lookup needed is not ready yet.
+    missed: bool,
+}
+
+// The index. `delim` splits fields (0 for none); `quoted` reads CSV quotes. The
+// build state (`state`, `at_start`, `pending_lf`) persists between steps.
+struct RecordIndex {
+    delim: int,
+    quoted: bool,
+    checkpoints: []Checkpoint,
+    // Next byte the build reads.
+    scanned: u64,
+    // Records begun so far. Exact once `done`.
+    rows: i64,
+    done: bool,
+    state: CsvScan,
+    // The next byte begins a record.
+    at_start: bool,
+    // The last record ended with CR, so an LF right after it is the same break.
+    pending_lf: bool,
+    // Where the record being built began. Used to roll back a record that was still
+    // open at the end of the source when the source grows (see `grew`).
+    record_begin: u64,
+    // The last record located, and where it starts (locality for scrolling).
+    anchor_row: i64,
+    anchor_start: u64,
+    // Scratch for reads, sized BUILD_CHUNK.
+    scratch: []u8,
+}
+
+// An empty index for a source split by `delim`. `quoted` is false for lines.
+fn new(delim: int, quoted: bool) -> RecordIndex {
+    return RecordIndex {
+        delim: delim,
+        quoted: quoted,
+        checkpoints: []Checkpoint {},
+        scanned: 0,
+        rows: 0,
+        done: false,
+        state: csv.start(delim, quoted),
+        at_start: true,
+        pending_lf: false,
+        record_begin: 0,
+        anchor_row: -1,
+        anchor_start: 0,
+        scratch: buf.with_len(BUILD_CHUNK),
+    }
+}
+
+// The record that starts at `start` (below `size`), found through `read`.
+fn span_from<S>(idx: &mut RecordIndex, src: &mut S, read: &fn(&mut S, u64, &mut []u8, int) -> int, size: u64, start: u64, quoted: bool) -> RecordSpan {
+    let mut s = csv.start(idx.delim, idx.quoted)
+    s.in_quote = quoted
+    let mut at = start
+    let mut chunk = LOOKUP_FIRST
+    while at < size {
+        let n = read(src, at, &mut idx.scratch, chunk)
+        if chunk < LOOKUP_CHUNK {
+            chunk = chunk * 2
+        }
+        if n < 0 {
+            return RecordSpan { end: at, next: at, missed: true }
+        }
+        if n == 0 {
+            break
+        }
+        for k in 0..n {
+            let c = int(idx.scratch[k])
+            // An ordinary byte outside quotes only ends the field's start: the scanner's
+            // full step is needed for quotes, delimiters and line breaks alone.
+            if !s.in_quote && !s.pending_quote && c != 34 && c != 13 && c != 10 && c != s.delim {
+                s.field_start = false
+                continue
+            }
+            if csv.scan_byte(&mut s, c) == csv.BYTE_RECORD_END {
+                let end = at + u64(k)
+                let mut next = end + 1
+                if c == 13 {
+                    // A CR LF pair is one break: take the LF too.
+                    if k + 1 < n {
+                        if idx.scratch[k + 1] == 10 {
+                            next = next + 1
+                        }
+                    } else if end + 1 < size {
+                        let r = read(src, end + 1, &mut idx.scratch, 1)
+                        if r < 0 {
+                            return RecordSpan { end: at, next: at, missed: true }
+                        }
+                        if r == 1 && idx.scratch[0] == 10 {
+                            next = next + 1
+                        }
+                    }
+                }
+                return RecordSpan { end: end, next: next, missed: false }
+            }
+        }
+        at = at + u64(n)
+    }
+    return RecordSpan { end: size, next: size, missed: false }
+}
+
+// Index records from where the last step stopped, until the source is done or
+// `budget_ms` has passed (the clock is read after each chunk). True when done.
+fn build_step<S>(idx: &mut RecordIndex, src: &mut S, read: fn(&mut S, u64, &mut []u8, int) -> int, size: u64, budget_ms: i64) -> bool {
+    if idx.done {
+        return true
+    }
+    let stop = async.now_ms() + budget_ms
+    while idx.scanned < size {
+        let n = read(src, idx.scanned, &mut idx.scratch, BUILD_CHUNK)
+        // A read that is not ready yet (-1, on the web) changes nothing: the step waits.
+        if n < 0 {
+            return false
+        }
+        if n == 0 {
+            break
+        }
+        for k in 0..n {
+            let c = int(idx.scratch[k])
+            if idx.pending_lf {
+                idx.pending_lf = false
+                if c == 10 {
+                    continue
+                }
+            }
+            if idx.at_start {
+                if idx.rows % i64(ROWS_PER_CHECKPOINT) == 0 {
+                    push(idx.checkpoints, Checkpoint { offset: idx.scanned + u64(k), quoted: idx.state.in_quote })
+                }
+                idx.record_begin = idx.scanned + u64(k)
+                idx.rows = idx.rows + 1
+                idx.at_start = false
+            }
+            if csv.scan_byte(&mut idx.state, c) == csv.BYTE_RECORD_END {
+                idx.at_start = true
+                if c == 13 {
+                    idx.pending_lf = true
+                }
+            }
+        }
+        idx.scanned = idx.scanned + u64(n)
+        if async.now_ms() >= stop {
+            return false
+        }
+    }
+    idx.done = true
+    return true
+}
+
+// Fraction of `size` the build has read, in parts per thousand.
+fn progress_permille(idx: &RecordIndex, size: u64) -> int {
+    if size == 0 {
+        return 1000
+    }
+    return int(idx.scanned * 1000 / size)
+}
+
+// The start of record `row` (below `idx.rows`), scanning forward from the
+// nearest checkpoint, or from the anchor when it is in the same block and before
+// `row`.
+fn start_of<S>(idx: &mut RecordIndex, src: &mut S, read: &fn(&mut S, u64, &mut []u8, int) -> int, size: u64, row: i64) -> RecordStart {
+    let block = row / i64(ROWS_PER_CHECKPOINT)
+    let mut cur = block * i64(ROWS_PER_CHECKPOINT)
+    let cp = idx.checkpoints[int(block)]
+    let mut at = cp.offset
+    let mut quoted = cp.quoted
+    let same_block = idx.anchor_row >= 0 && idx.anchor_row / i64(ROWS_PER_CHECKPOINT) == block
+    if same_block && idx.anchor_row <= row {
+        cur = idx.anchor_row
+        at = idx.anchor_start
+        quoted = false
+    }
+    while cur < row {
+        let span = span_from(idx, src, read, size, at, quoted)
+        // A miss leaves the anchor where it was: a later lookup starts from a real record.
+        if span.missed {
+            return RecordStart { at: at, quoted: false, missed: true }
+        }
+        at = span.next
+        quoted = false
+        cur = cur + 1
+    }
+    idx.anchor_row = row
+    idx.anchor_start = at
+    return RecordStart { at: at, quoted: quoted, missed: false }
+}
+
+// The extents of records `first .. first + count`, clamped to the records indexed
+// so far. One locate, then a forward scan.
+fn window<S>(idx: &mut RecordIndex, src: &mut S, read: fn(&mut S, u64, &mut []u8, int) -> int, size: u64, first: i64, count: int) -> []RecordBounds {
+    let mut out = []RecordBounds {}
+    if first < 0 || first >= idx.rows || count <= 0 {
+        return out
+    }
+    let mut last = first + i64(count)
+    if last > idx.rows {
+        last = idx.rows
+    }
+    let first_at = start_of(idx, src, &read, size, first)
+    if first_at.missed {
+        return []RecordBounds {}
+    }
+    let mut at = first_at.at
+    let mut quoted = first_at.quoted
+    let mut row = first
+    while row < last {
+        let span = span_from(idx, src, &read, size, at, quoted)
+        // Not ready: no rows are returned, so the caller never sees a partial window.
+        if span.missed {
+            return []RecordBounds {}
+        }
+        push(out, RecordBounds { start: at, end: span.end })
+        at = span.next
+        quoted = false
+        row = row + 1
+    }
+    return out
+}
+
+// The bytes `start..end` of the source, as one buffer.
+fn bytes_of<S>(src: &mut S, read: fn(&mut S, u64, &mut []u8, int) -> int, start: u64, end: u64) -> []u8 {
+    let n = int(end - start)
+    let mut out = buf.with_len(n)
+    read(src, start, &mut out, n)
+    return out
+}
+
+// The source grew since the index was built. A record still open at the old end
+// (the file had no final line break) is rolled back to its start, so its new
+// bytes join it; the next build step then indexes the rest. Call this after the
+// source is re-read, before `build_step`.
+fn grew(idx: &mut RecordIndex) {
+    if !idx.at_start && idx.rows > 0 {
+        idx.rows = idx.rows - 1
+        if idx.rows % i64(ROWS_PER_CHECKPOINT) == 0 && idx.checkpoints.length > 0 && idx.checkpoints[idx.checkpoints.length - 1].offset == idx.record_begin {
+            let dropped = pop(idx.checkpoints)
+        }
+        idx.scanned = idx.record_begin
+        idx.state = csv.start(idx.delim, idx.quoted)
+        idx.at_start = true
+        idx.pending_lf = false
+        idx.anchor_row = -1
+    }
+    idx.done = false
+}

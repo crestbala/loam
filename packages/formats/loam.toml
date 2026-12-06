@@ -1,0 +1,5 @@
+[package]
+name = "formats"
+version = "0.1.0"
+description = "File-format parsers in Loam: CSV/TSV, delimiter sniffing, and (next) JSON Lines, DEFLATE, ZIP and XLSX. Byte-level and I/O-free, so any program can use them."
+entry = "src/formats.loam"

@@ -1,0 +1,132 @@
+// The record index on in-memory bytes: boundaries, checkpoints, lookups, and the
+// CR LF pair that straddles a read chunk.
+//
+//   ./bin/loamc test packages/formats/tests/records_test.loam
+
+import "std:test"
+import "std:buf"
+import "formats:records"
+
+// An in-memory source: the read function copies from the bytes.
+struct MemSrc {
+    bytes: []u8,
+}
+
+fn mem_read(m: &mut MemSrc, at: u64, dst: &mut []u8, n: int) -> int {
+    let mut k = 0
+    while k < n && int(at) + k < m.bytes.length {
+        dst[k] = m.bytes[int(at) + k]
+        k = k + 1
+    }
+    return k
+}
+
+fn source_of(s: &string) -> MemSrc {
+    let mut b = []u8 {}
+    buf.push_str(&mut b, s)
+    return MemSrc { bytes: b }
+}
+
+// The text of record `row` in the source, found through the index.
+fn text_of(idx: &mut RecordIndex, src: &mut MemSrc, row: i64) -> string {
+    let size = u64(src.bytes.length)
+    let w = records.window(idx, src, mem_read, size, row, 1)
+    let b = records.bytes_of(src, mem_read, w[0].start, w[0].end)
+    return buf.to_string(&b)
+}
+
+#[test]
+fn quoted_newline_is_inside_one_record() {
+    let mut src = source_of(&"a,b\n\"x\ny\",z\n3,4\n")
+    let mut idx = records.new(44, true)
+    assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
+    assert_eq_int(int(idx.rows), 3)
+    assert(text_of(&mut idx, &mut src, 1) == "\"x\ny\",z")
+}
+
+#[test]
+fn crlf_is_one_break_and_no_trailing_record() {
+    let mut src = source_of(&"a\r\nb\r\n")
+    let mut idx = records.new(44, true)
+    assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
+    assert_eq_int(int(idx.rows), 2)
+    assert(text_of(&mut idx, &mut src, 1) == "b")
+}
+
+#[test]
+fn blank_lines_are_records() {
+    let mut src = source_of(&"a\n\nb\n")
+    let mut idx = records.new(0, false)
+    assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
+    assert_eq_int(int(idx.rows), 3)
+    assert(text_of(&mut idx, &mut src, 1) == "")
+}
+
+#[test]
+fn lines_mode_ignores_quotes() {
+    let mut src = source_of(&"\"one\nthen\n")
+    let mut idx = records.new(0, false)
+    assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
+    assert_eq_int(int(idx.rows), 2)
+    assert(text_of(&mut idx, &mut src, 0) == "\"one")
+}
+
+#[test]
+fn checkpoints_locate_far_rows() {
+    let mut s = ""
+    for i in 0..3000 {
+        s = "{{s}}{{i}}\n"
+    }
+    let mut src = source_of(&s)
+    let mut idx = records.new(44, true)
+    assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
+    assert_eq_int(int(idx.rows), 3000)
+    assert_eq_int(idx.checkpoints.length, 3)
+    assert(text_of(&mut idx, &mut src, 2500) == "2500")
+    assert(text_of(&mut idx, &mut src, 1023) == "1023")
+    assert(text_of(&mut idx, &mut src, 1024) == "1024")
+}
+
+#[test]
+fn crlf_split_across_build_chunks_is_one_break() {
+    // 65535 bytes, then CR at 65535 and LF at 65536: the LF starts the next read.
+    let mut b = []u8 {}
+    for i in 0..65535 {
+        push(b, u8(97))
+    }
+    push(b, u8(13))
+    push(b, u8(10))
+    push(b, u8(98))
+    push(b, u8(10))
+    let mut src = MemSrc { bytes: b }
+    let mut idx = records.new(44, true)
+    assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
+    assert_eq_int(int(idx.rows), 2)
+    assert(text_of(&mut idx, &mut src, 1) == "b")
+}
+
+#[test]
+fn empty_source_has_no_records() {
+    let mut src = source_of(&"")
+    let mut idx = records.new(44, true)
+    assert(records.build_step(&mut idx, &mut src, mem_read, 0, 10000))
+    assert_eq_int(int(idx.rows), 0)
+}
+
+#[test]
+fn growth_joins_an_open_last_record() {
+    // "abc" has no final break, so it is still open; "def\n" completes it.
+    let mut src = source_of(&"x\nabc")
+    let mut idx = records.new(0, false)
+    assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
+    assert_eq_int(int(idx.rows), 2)
+    let mut more = []u8 {}
+    buf.push_str(&mut more, "def\n")
+    for k in 0..more.length {
+        push(src.bytes, more[k])
+    }
+    records.grew(&mut idx)
+    assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
+    assert_eq_int(int(idx.rows), 2)
+    assert(text_of(&mut idx, &mut src, 1) == "abcdef")
+}

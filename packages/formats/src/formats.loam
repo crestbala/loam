@@ -1,0 +1,7 @@
+// formats — file-format parsers, byte-level and free of I/O. A program reads
+// the bytes (from a file, a socket, or memory) and hands them here:
+//
+//   import "formats:csv"     records, cells, numbers, UTF-8 cleanup
+//   import "formats:sniff"   what a sample of bytes is: kind, delimiter, binary
+//
+// Declares nothing: import the module you use.

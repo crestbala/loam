@@ -1,0 +1,511 @@
+// JSON on bytes: find where a value ends without building it, decode strings,
+// and list an object's fields. Depth and length are bounded (JSON_MAX_DEPTH), so
+// a hostile file cannot exhaust the stack. Positions are byte indexes into the
+// slice; -1 means the input is not valid JSON there (or is cut short).
+
+import "std:buf"
+
+// Nesting deeper than this is refused.
+const JSON_MAX_DEPTH: int = 64
+
+// One field of an object: its decoded key, and where its value's bytes lie.
+struct JsonField {
+    key: string,
+    value_at: int,
+    value_end: int,
+}
+
+// The first byte at or after `i` that is not JSON whitespace (or `n`).
+fn skip_ws(b: &[]u8, i: int) -> int {
+    let mut k = i
+    while k < b.length {
+        let c = b[k]
+        if c != 32 && c != 9 && c != 10 && c != 13 {
+            return k
+        }
+        k = k + 1
+    }
+    return k
+}
+
+// Where the JSON value that starts at (after whitespace) `i` ends: the index just
+// past it, or -1 when no valid value starts there.
+fn value_end(b: &[]u8, i: int) -> int {
+    return value_end_at(b, i, 0)
+}
+
+fn value_end_at(b: &[]u8, i: int, depth: int) -> int {
+    if depth > JSON_MAX_DEPTH {
+        return -1
+    }
+    let at = skip_ws(b, i)
+    if at >= b.length {
+        return -1
+    }
+    let c = b[at]
+    if c == 123 {
+        return object_end(b, at, depth)
+    }
+    if c == 91 {
+        return array_end(b, at, depth)
+    }
+    if c == 34 {
+        return string_end(b, at)
+    }
+    if c == 116 {
+        return literal_end(b, at, "true")
+    }
+    if c == 102 {
+        return literal_end(b, at, "false")
+    }
+    if c == 110 {
+        return literal_end(b, at, "null")
+    }
+    return number_end(b, at)
+}
+
+// The end of `{ ... }` starting at `at`.
+fn object_end(b: &[]u8, at: int, depth: int) -> int {
+    let mut i = skip_ws(b, at + 1)
+    if i < b.length && b[i] == 125 {
+        return i + 1
+    }
+    while true {
+        if i >= b.length || b[i] != 34 {
+            return -1
+        }
+        i = string_end(b, i)
+        if i < 0 {
+            return -1
+        }
+        i = skip_ws(b, i)
+        if i >= b.length || b[i] != 58 {
+            return -1
+        }
+        i = value_end_at(b, i + 1, depth + 1)
+        if i < 0 {
+            return -1
+        }
+        i = skip_ws(b, i)
+        if i >= b.length {
+            return -1
+        }
+        if b[i] == 125 {
+            return i + 1
+        }
+        if b[i] != 44 {
+            return -1
+        }
+        i = skip_ws(b, i + 1)
+    }
+    return -1
+}
+
+// The end of `[ ... ]` starting at `at`.
+fn array_end(b: &[]u8, at: int, depth: int) -> int {
+    let mut i = skip_ws(b, at + 1)
+    if i < b.length && b[i] == 93 {
+        return i + 1
+    }
+    while true {
+        i = value_end_at(b, i, depth + 1)
+        if i < 0 {
+            return -1
+        }
+        i = skip_ws(b, i)
+        if i >= b.length {
+            return -1
+        }
+        if b[i] == 93 {
+            return i + 1
+        }
+        if b[i] != 44 {
+            return -1
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// The end of the string whose opening quote is at `at`. Control bytes inside a
+// string are refused, as the grammar requires.
+fn string_end(b: &[]u8, at: int) -> int {
+    let mut i = at + 1
+    while i < b.length {
+        let c = b[i]
+        if c == 34 {
+            return i + 1
+        }
+        if c == 92 {
+            i = i + 2
+        } else if c < 32 {
+            return -1
+        } else {
+            i = i + 1
+        }
+    }
+    return -1
+}
+
+// The end of `true`, `false` or `null` at `at`.
+fn literal_end(b: &[]u8, at: int, word: &string) -> int {
+    if at + word.length > b.length {
+        return -1
+    }
+    for k in 0..word.length {
+        if int(b[at + k]) != int(word[k]) {
+            return -1
+        }
+    }
+    return at + word.length
+}
+
+// The end of a number at `at`: an optional sign, digits, an optional fraction and
+// exponent. Checked loosely (the digits are not converted here).
+fn number_end(b: &[]u8, at: int) -> int {
+    let mut i = at
+    if i < b.length && b[i] == 45 {
+        i = i + 1
+    }
+    let digits_at = i
+    while i < b.length && ((b[i] >= 48 && b[i] <= 57) || b[i] == 46 || b[i] == 101 || b[i] == 69 || b[i] == 43 || b[i] == 45) {
+        i = i + 1
+    }
+    if i == digits_at {
+        return -1
+    }
+    return i
+}
+
+// The text of the string at `at` (its opening quote), with escapes decoded.
+// Invalid escapes and unpaired surrogates become U+FFFD. Returns "" when the
+// string is not valid.
+fn string_value(b: &[]u8, at: int) -> string {
+    let end = string_end(b, at)
+    if end < 0 {
+        return ""
+    }
+    let mut out = []u8 {}
+    let mut i = at + 1
+    while i < end - 1 {
+        let c = b[i]
+        if c != 92 {
+            push(out, c)
+            i = i + 1
+            continue
+        }
+        let e = b[i + 1]
+        if e == 110 {
+            push(out, u8(10))
+        } else if e == 116 {
+            push(out, u8(9))
+        } else if e == 114 {
+            push(out, u8(13))
+        } else if e == 98 {
+            push(out, u8(8))
+        } else if e == 102 {
+            push(out, u8(12))
+        } else if e == 117 {
+            let mut code = hex4(b, i + 2)
+            i = i + 4
+            if code >= 55296 && code <= 56319 && i + 6 < end && b[i + 2] == 92 && b[i + 3] == 117 {
+                let low = hex4(b, i + 4)
+                if low >= 56320 && low <= 57343 {
+                    code = 65536 + (code - 55296) * 1024 + (low - 56320)
+                    i = i + 6
+                }
+            }
+            if code >= 55296 && code <= 57343 {
+                code = 65533
+            }
+            put_utf8(&mut out, code)
+        } else {
+            push(out, u8(e))
+        }
+        i = i + 2
+    }
+    return buf.to_string(&out)
+}
+
+// The four hex digits at `at`, as a number (65533 when they are not hex).
+fn hex4(b: &[]u8, at: int) -> int {
+    let mut v = 0
+    for k in 0..4 {
+        if at + k >= b.length {
+            return 65533
+        }
+        let c = int(b[at + k])
+        let mut d = -1
+        if c >= 48 && c <= 57 {
+            d = c - 48
+        } else if c >= 97 && c <= 102 {
+            d = c - 87
+        } else if c >= 65 && c <= 70 {
+            d = c - 55
+        }
+        if d < 0 {
+            return 65533
+        }
+        v = v * 16 + d
+    }
+    return v
+}
+
+// Append code point `cp` to `out` as UTF-8.
+fn put_utf8(out: &mut []u8, cp: int) {
+    if cp < 128 {
+        push(out, u8(cp))
+    } else if cp < 2048 {
+        push(out, u8(192 + cp / 64))
+        push(out, u8(128 + cp % 64))
+    } else if cp < 65536 {
+        push(out, u8(224 + cp / 4096))
+        push(out, u8(128 + (cp / 64) % 64))
+        push(out, u8(128 + cp % 64))
+    } else {
+        push(out, u8(240 + cp / 262144))
+        push(out, u8(128 + (cp / 4096) % 64))
+        push(out, u8(128 + (cp / 64) % 64))
+        push(out, u8(128 + cp % 64))
+    }
+}
+
+// The fields of the object that starts at `at`, in document order. Empty when the
+// value there is not an object, or is not valid.
+fn object_fields(b: &[]u8, at: int) -> []JsonField {
+    let mut out = []JsonField {}
+    let start_at = skip_ws(b, at)
+    if start_at >= b.length || b[start_at] != 123 {
+        return out
+    }
+    let mut i = skip_ws(b, start_at + 1)
+    if i < b.length && b[i] == 125 {
+        return out
+    }
+    while i < b.length {
+        if b[i] != 34 {
+            return []JsonField {}
+        }
+        let key = string_value(b, i)
+        let key_end = string_end(b, i)
+        if key_end < 0 {
+            return []JsonField {}
+        }
+        let colon = skip_ws(b, key_end)
+        if colon >= b.length || b[colon] != 58 {
+            return []JsonField {}
+        }
+        let value_start = skip_ws(b, colon + 1)
+        let value_stop = value_end(b, value_start)
+        if value_stop < 0 {
+            return []JsonField {}
+        }
+        push(out, JsonField { key: key, value_at: value_start, value_end: value_stop })
+        i = skip_ws(b, value_stop)
+        if i >= b.length {
+            return []JsonField {}
+        }
+        if b[i] == 125 {
+            return out
+        }
+        if b[i] != 44 {
+            return []JsonField {}
+        }
+        i = skip_ws(b, i + 1)
+    }
+    return []JsonField {}
+}
+
+// The cell text of a value: a string decoded, anything else as its bytes.
+fn cell_text(b: &[]u8, value_at: int, value_stop: int) -> string {
+    if value_at < value_stop && b[value_at] == 34 {
+        return string_value(b, value_at)
+    }
+    let mut out = []u8 {}
+    for k in value_at..value_stop {
+        push(out, b[k])
+    }
+    return buf.to_string(&out)
+}
+
+// Append `cell` to `out` as a JSON string literal: quoted, with quotes, backslashes
+// and control characters escaped.
+fn append_string(out: &mut []u8, cell: &string) {
+    push(out, u8(34))
+    for i in 0..cell.length {
+        let c = int(cell[i])
+        if c == 34 || c == 92 {
+            push(out, u8(92))
+            push(out, u8(c))
+        } else if c == 10 {
+            buf.push_str(out, "\\n")
+        } else if c == 13 {
+            buf.push_str(out, "\\r")
+        } else if c == 9 {
+            buf.push_str(out, "\\t")
+        } else if c < 32 {
+            buf.push_str(out, "\\u00")
+            push(out, u8(hex_digit(c / 16)))
+            push(out, u8(hex_digit(c % 16)))
+        } else {
+            push(out, u8(c))
+        }
+    }
+    push(out, u8(34))
+}
+
+// The lower-case hex digit for `v` (0..15).
+fn hex_digit(v: int) -> int {
+    if v < 10 {
+        return 48 + v
+    }
+    return 87 + v
+}
+
+// Add to `names` each key of the object in `line` that it does not have yet, in
+// the order the object gives them. For a JSON Lines file this builds the columns.
+fn keys_of(line: &[]u8, names: &mut []string) {
+    let fields = object_fields(line, 0)
+    for f in 0..fields.length {
+        let key = "{{fields[f].key}}"
+        let mut known = false
+        for n in 0..names.length {
+            if names[n] == key {
+                known = true
+                break
+            }
+        }
+        if !known {
+            push(names, key)
+        }
+    }
+}
+
+// The cells of the object in `line`, in the order of `names`. A key the object
+// lacks is an empty cell. Text longer than `cap` bytes is cut and marked with "…".
+fn cells_for(line: &[]u8, names: &[]string, cap: int) -> []string {
+    let fields = object_fields(line, 0)
+    let mut out = []string {}
+    for n in 0..names.length {
+        let mut cell = ""
+        for f in 0..fields.length {
+            if fields[f].key == names[n] {
+                cell = cell_text(line, fields[f].value_at, fields[f].value_end)
+                break
+            }
+        }
+        if cell.length > cap {
+            let mut cut = []u8 {}
+            for k in 0..cap {
+                push(cut, u8(cell[k]))
+            }
+            buf.push_str(&mut cut, "…")
+            cell = buf.to_string(&cut)
+        }
+        push(out, cell)
+    }
+    return out
+}
+
+// A node of a JSON document: an object, an array, or a scalar. `key` is the member
+// name inside an object ("" otherwise, and for array items); `at` and `stop` bound
+// the node's bytes.
+const JSON_OBJECT: int = 1
+const JSON_ARRAY: int = 2
+const JSON_SCALAR: int = 3
+
+struct JsonNode {
+    kind: int,
+    key: string,
+    at: int,
+    stop: int,
+}
+
+// What the value at `at` (after whitespace) is.
+fn kind_at(b: &[]u8, at: int) -> int {
+    let i = skip_ws(b, at)
+    if i >= b.length {
+        return JSON_SCALAR
+    }
+    if b[i] == 123 {
+        return JSON_OBJECT
+    }
+    if b[i] == 91 {
+        return JSON_ARRAY
+    }
+    return JSON_SCALAR
+}
+
+// The children of the container at `at`, in order: the members of an object (with
+// their keys), or the items of an array. A scalar has none. Items are not decoded;
+// each node is bounded by `value_end`, so a child can be expanded on its own.
+fn children_of(b: &[]u8, at: int) -> []JsonNode {
+    let mut out = []JsonNode {}
+    let kind = kind_at(b, at)
+    if kind == JSON_OBJECT {
+        let fields = object_fields(b, at)
+        for f in 0..fields.length {
+            let v = fields[f].value_at
+            push(out, JsonNode { kind: kind_at(b, v), key: "{{fields[f].key}}", at: v, stop: fields[f].value_end })
+        }
+        return out
+    }
+    if kind != JSON_ARRAY {
+        return out
+    }
+    let mut i = skip_ws(b, at + 1)
+    if i < b.length && b[i] == 93 {
+        return out
+    }
+    while i < b.length {
+        let stop = value_end(b, i)
+        if stop < 0 {
+            return []JsonNode {}
+        }
+        let v = skip_ws(b, i)
+        push(out, JsonNode { kind: kind_at(b, v), key: "", at: v, stop: stop })
+        i = skip_ws(b, stop)
+        if i >= b.length {
+            return []JsonNode {}
+        }
+        if b[i] == 93 {
+            return out
+        }
+        if b[i] != 44 {
+            return []JsonNode {}
+        }
+        i = skip_ws(b, i + 1)
+    }
+    return []JsonNode {}
+}
+
+// How many children the container at `at` has (0 for a scalar or a damaged value).
+fn child_count(b: &[]u8, at: int) -> int {
+    let kids = children_of(b, at)
+    return kids.length
+}
+
+// Append the value `b[at..stop]` to `out` without the whitespace between its tokens
+// (whitespace inside strings is kept). The result is one line when the value is.
+fn compact_into(out: &mut []u8, b: &[]u8, at: int, stop: int) {
+    let mut i = at
+    let mut in_string = false
+    while i < stop {
+        let c = b[i]
+        if in_string {
+            push(out, c)
+            if c == 92 && i + 1 < stop {
+                i = i + 1
+                push(out, b[i])
+            } else if c == 34 {
+                in_string = false
+            }
+        } else if c == 34 {
+            in_string = true
+            push(out, c)
+        } else if c != 32 && c != 9 && c != 10 && c != 13 {
+            push(out, c)
+        }
+        i = i + 1
+    }
+}
