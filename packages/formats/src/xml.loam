@@ -1,0 +1,383 @@
+// XML pull tokenizer over bytes: start tags with attributes, end tags, text, and
+// CDATA. Built for the parts of a spreadsheet (and other OOXML/XML files), so it
+// is small and strict:
+//   - DOCTYPE and every other `<!` declaration is refused (no entity definitions,
+//     so no XXE and no billion-laughs expansion);
+//   - only the five named entities and numeric references are decoded; an unknown
+//     `&...;` stays as written;
+//   - processing instructions and comments are skipped.
+// Namespaces are not resolved: `r:id` keeps its prefix, and `local_name` strips
+// it when a caller wants the part after the colon.
+//
+// The tokenizer returns one token per call and the position to continue from.
+// The caller keeps the depth it needs.
+
+import "std:buf"
+
+const XML_EOF: int = 0
+const XML_TEXT: int = 1
+const XML_START: int = 2
+const XML_END: int = 3
+const XML_ERROR: int = -1
+
+struct XmlAttr {
+    name: string,
+    value: string,
+}
+
+struct XmlToken {
+    kind: int,
+    // The element name (start and end tags).
+    name: string,
+    // The decoded text (text and CDATA tokens).
+    text: string,
+    attrs: []XmlAttr,
+    // A start tag closed by `/>`: there is no matching end tag.
+    empty: bool,
+    // Where the next token starts.
+    next: int,
+}
+
+// A token of the given kind at `next`, with no name, text or attributes.
+fn token_of(kind: int, next: int) -> XmlToken {
+    return XmlToken { kind: kind, name: "", text: "", attrs: []XmlAttr {}, empty: false, next: next }
+}
+
+// Whether `s` occurs at `i` in `b`.
+fn starts(b: &[]u8, i: int, s: &string) -> bool {
+    if i + s.length > b.length {
+        return false
+    }
+    for k in 0..s.length {
+        if int(b[i + k]) != int(s[k]) {
+            return false
+        }
+    }
+    return true
+}
+
+// The index where `s` first occurs at or after `from`, or -1.
+fn find(b: &[]u8, from: int, s: &string) -> int {
+    let mut i = from
+    while i + s.length <= b.length {
+        if starts(b, i, s) {
+            return i
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn is_space(c: int) -> bool {
+    return c == 32 || c == 9 || c == 10 || c == 13
+}
+
+// The text `b[from..to]` with entities decoded.
+fn decode(b: &[]u8, from: int, to: int) -> string {
+    let mut out = []u8 {}
+    let mut i = from
+    while i < to {
+        if b[i] != 38 {
+            push(out, b[i])
+            i = i + 1
+            continue
+        }
+        let semi = find_semi(b, i, to)
+        if semi < 0 {
+            push(out, b[i])
+            i = i + 1
+            continue
+        }
+        let name = slice_string(b, i + 1, semi)
+        if name == "amp" {
+            push(out, u8(38))
+        } else if name == "lt" {
+            push(out, u8(60))
+        } else if name == "gt" {
+            push(out, u8(62))
+        } else if name == "quot" {
+            push(out, u8(34))
+        } else if name == "apos" {
+            push(out, u8(39))
+        } else if name.length > 1 && name[0] == 35 {
+            put_code(&mut out, name)
+        } else {
+            push(out, b[i])
+            i = i + 1
+            continue
+        }
+        i = semi + 1
+    }
+    return buf.to_string(&out)
+}
+
+// The `;` closing an entity that starts at `amp`, when it is near enough to be
+// one (names are short), or -1.
+fn find_semi(b: &[]u8, amp: int, to: int) -> int {
+    let mut i = amp + 1
+    while i < to && i < amp + 12 {
+        if b[i] == 59 {
+            return i
+        }
+        if b[i] == 38 || b[i] == 60 || is_space(int(b[i])) {
+            return -1
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+fn slice_string(b: &[]u8, from: int, to: int) -> string {
+    let mut out = []u8 {}
+    for k in from..to {
+        push(out, b[k])
+    }
+    return buf.to_string(&out)
+}
+
+// Append the character of a numeric reference (`#65` or `#x41`) to `out`. An
+// invalid code point becomes U+FFFD.
+fn put_code(out: &mut []u8, name: &string) {
+    let hex = name.length > 2 && name[1] == 120
+    let mut v = 0
+    let from = 1
+    let start = if hex { 2 } else { 1 }
+    for k in start..name.length {
+        let c = int(name[k])
+        let mut d = -1
+        if c >= 48 && c <= 57 {
+            d = c - 48
+        } else if hex && c >= 97 && c <= 102 {
+            d = c - 87
+        } else if hex && c >= 65 && c <= 70 {
+            d = c - 55
+        }
+        if d < 0 {
+            v = 65533
+            break
+        }
+        v = v * (if hex { 16 } else { 10 }) + d
+        if v > 1114111 {
+            v = 65533
+            break
+        }
+    }
+    if v >= 55296 && v <= 57343 {
+        v = 65533
+    }
+    put_utf8(out, v)
+}
+
+// Append code point `cp` as UTF-8. (Same encoding as json.put_utf8.)
+fn put_utf8(out: &mut []u8, cp: int) {
+    if cp < 128 {
+        push(out, u8(cp))
+    } else if cp < 2048 {
+        push(out, u8(192 + cp / 64))
+        push(out, u8(128 + cp % 64))
+    } else if cp < 65536 {
+        push(out, u8(224 + cp / 4096))
+        push(out, u8(128 + (cp / 64) % 64))
+        push(out, u8(128 + cp % 64))
+    } else {
+        push(out, u8(240 + cp / 262144))
+        push(out, u8(128 + (cp / 4096) % 64))
+        push(out, u8(128 + (cp / 64) % 64))
+        push(out, u8(128 + cp % 64))
+    }
+}
+
+// The name that starts at `i`: up to a space, `/`, `>`, `=` or the end.
+fn name_end(b: &[]u8, i: int) -> int {
+    let mut k = i
+    while k < b.length && !is_space(int(b[k])) && b[k] != 47 && b[k] != 62 && b[k] != 61 {
+        k = k + 1
+    }
+    return k
+}
+
+// The next token at or after `at`.
+fn next_token(b: &[]u8, at: int) -> XmlToken {
+    let mut i = at
+    while i < b.length {
+        if b[i] != 60 {
+            let stop = find(b, i, "<")
+            let end = if stop < 0 { b.length } else { stop }
+            let mut t = token_of(XML_TEXT, end)
+            t.text = decode(b, i, end)
+            return t
+        }
+        if starts(b, i, "<!--") {
+            let e = find(b, i + 4, "-->")
+            if e < 0 {
+                return token_of(XML_ERROR, b.length)
+            }
+            i = e + 3
+            continue
+        }
+        if starts(b, i, "<?") {
+            let e = find(b, i + 2, "?>")
+            if e < 0 {
+                return token_of(XML_ERROR, b.length)
+            }
+            i = e + 2
+            continue
+        }
+        if starts(b, i, "<![CDATA[") {
+            let e = find(b, i + 9, "]]>")
+            if e < 0 {
+                return token_of(XML_ERROR, b.length)
+            }
+            let mut t = token_of(XML_TEXT, e + 3)
+            t.text = slice_string(b, i + 9, e)
+            return t
+        }
+        if starts(b, i, "<!") {
+            // DOCTYPE and other declarations: refused.
+            return token_of(XML_ERROR, b.length)
+        }
+        if starts(b, i, "</") {
+            let name_stop = name_end(b, i + 2)
+            let close = find(b, name_stop, ">")
+            if close < 0 {
+                return token_of(XML_ERROR, b.length)
+            }
+            let mut t = token_of(XML_END, close + 1)
+            t.name = slice_string(b, i + 2, name_stop)
+            return t
+        }
+        return start_tag(b, i)
+    }
+    return token_of(XML_EOF, b.length)
+}
+
+// The start tag at `i` (`<name attr="v" ...>` or `.../>`).
+fn start_tag(b: &[]u8, i: int) -> XmlToken {
+    let name_stop = name_end(b, i + 1)
+    if name_stop == i + 1 {
+        return token_of(XML_ERROR, b.length)
+    }
+    let mut t = token_of(XML_START, b.length)
+    t.name = slice_string(b, i + 1, name_stop)
+    let mut k = name_stop
+    while true {
+        while k < b.length && is_space(int(b[k])) {
+            k = k + 1
+        }
+        if k >= b.length {
+            return token_of(XML_ERROR, b.length)
+        }
+        if b[k] == 62 {
+            t.next = k + 1
+            return t
+        }
+        if b[k] == 47 {
+            if k + 1 < b.length && b[k + 1] == 62 {
+                t.empty = true
+                t.next = k + 2
+                return t
+            }
+            return token_of(XML_ERROR, b.length)
+        }
+        let an = name_end(b, k)
+        if an == k {
+            return token_of(XML_ERROR, b.length)
+        }
+        let attr_name = slice_string(b, k, an)
+        k = an
+        while k < b.length && is_space(int(b[k])) {
+            k = k + 1
+        }
+        if k >= b.length || b[k] != 61 {
+            return token_of(XML_ERROR, b.length)
+        }
+        k = k + 1
+        while k < b.length && is_space(int(b[k])) {
+            k = k + 1
+        }
+        if k >= b.length || (b[k] != 34 && b[k] != 39) {
+            return token_of(XML_ERROR, b.length)
+        }
+        let quote = b[k]
+        let close = find_byte(b, k + 1, quote)
+        if close < 0 {
+            return token_of(XML_ERROR, b.length)
+        }
+        t.attrs = attr_list(t.attrs, attr_name, decode(b, k + 1, close))
+        k = close + 1
+    }
+    return token_of(XML_ERROR, b.length)
+}
+
+// `list` with one more attribute.
+fn attr_list(list: []XmlAttr, name: string, value: string) -> []XmlAttr {
+    let mut out = list
+    push(out, XmlAttr { name: name, value: value })
+    return out
+}
+
+// The index of byte `c` at or after `from`, or -1.
+fn find_byte(b: &[]u8, from: int, c: u8) -> int {
+    for k in from..b.length {
+        if b[k] == c {
+            return k
+        }
+    }
+    return -1
+}
+
+// The attribute `name` of a token (matched on its local name, so `r:id` matches
+// `id`), or "" when absent.
+fn attr(t: &XmlToken, name: &string) -> string {
+    for i in 0..t.attrs.length {
+        if local_name(&t.attrs[i].name) == name {
+            return "{{t.attrs[i].value}}"
+        }
+    }
+    return ""
+}
+
+// The part of a qualified name after its colon, or the whole name.
+fn local_name(name: &string) -> string {
+    let mut cut = -1
+    for i in 0..name.length {
+        if name[i] == 58 {
+            cut = i
+        }
+    }
+    if cut < 0 {
+        return "{{name}}"
+    }
+    return slice_string_s(name, cut + 1, name.length)
+}
+
+// The text of `s[from..to]`.
+fn slice_string_s(s: &string, from: int, to: int) -> string {
+    let mut out = []u8 {}
+    for k in from..to {
+        push(out, u8(s[k]))
+    }
+    return buf.to_string(&out)
+}
+
+// The token kind for "the input ends inside this token": the caller feeds more bytes
+// and reads the token again from the same position.
+const XML_NEED: int = 4
+
+// `next_token` for a stream: a token that may still be completed by bytes not yet
+// fed (an unterminated tag, comment or text at the end of the buffer) is XML_NEED,
+// unless `eof` says no more bytes will come. The text at the end of the buffer is
+// the case that matters: a text run that stops at the end may continue.
+fn next_token_stream(b: &[]u8, at: int, eof: bool) -> XmlToken {
+    if eof {
+        return next_token(b, at)
+    }
+    let t = next_token(b, at)
+    if t.kind == XML_ERROR {
+        return token_of(XML_NEED, at)
+    }
+    if t.kind == XML_TEXT && t.next >= b.length {
+        return token_of(XML_NEED, at)
+    }
+    return t
+}

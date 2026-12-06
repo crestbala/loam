@@ -1,0 +1,166 @@
+// Sniffing: what a sample of a file's bytes is, and how its text is delimited.
+// Takes the first bytes of a file (the caller chooses how many; 64 KB is the
+// usual sample) so it costs the same at any file size. The caller can always
+// override the delimiter and the header choice.
+
+import "csv.loam" as csv
+import "json.loam" as json
+import "utf16.loam" as utf16
+
+// What the file holds.
+const KIND_TABLE: int = 0
+const KIND_TEXT: int = 1
+const KIND_BINARY: int = 2
+const KIND_EMPTY: int = 3
+const KIND_JSONL: int = 4
+// A ZIP archive (an XLSX workbook, most often). Not text: the caller opens the
+// workbook rather than reading rows from it.
+const KIND_ZIP: int = 5
+// UTF-16 text, by its byte-order mark (see utf16.loam). Converted before it is read.
+const KIND_UTF16: int = 7
+// A legacy binary Excel workbook (.xls, the OLE2 container): not supported.
+const KIND_XLS: int = 9
+// One JSON document (an object or an array spanning the file). Read as a tree, or
+// as a table when it is an array of objects.
+const KIND_JSON_DOC: int = 10
+
+// The records a delimiter must explain, and the share of them it must.
+const SNIFF_RECORDS: int = 50
+
+struct Sniff {
+    kind: int,
+    // The field separator byte, or 0 when the text has none (one column).
+    delim: int,
+}
+
+// What the sample holds. `is_tsv` prefers a tab over a comma when both fit.
+fn sniff_sample(sample: &[]u8, is_tsv: bool) -> Sniff {
+    if sample.length == 0 {
+        return Sniff { kind: KIND_EMPTY, delim: 0 }
+    }
+    if sample.length >= 8 && sample[0] == 208 && sample[1] == 207 && sample[2] == 17 && sample[3] == 224 && sample[4] == 161 && sample[5] == 177 && sample[6] == 26 && sample[7] == 225 {
+        return Sniff { kind: KIND_XLS, delim: 0 }
+    }
+    if utf16.bom_order(sample) != 0 {
+        return Sniff { kind: KIND_UTF16, delim: 0 }
+    }
+    if sample.length >= 4 && sample[0] == 80 && sample[1] == 75 && sample[2] == 3 && sample[3] == 4 {
+        return Sniff { kind: KIND_ZIP, delim: 0 }
+    }
+    for i in 0..sample.length {
+        if sample[i] == 0 {
+            return Sniff { kind: KIND_BINARY, delim: 0 }
+        }
+    }
+    if looks_jsonl(sample) {
+        return Sniff { kind: KIND_JSONL, delim: 0 }
+    }
+    let first = json.skip_ws(sample, 0)
+    if first < sample.length && (sample[first] == 123 || sample[first] == 91) && sample_is_json_doc(sample) {
+        return Sniff { kind: KIND_JSON_DOC, delim: 0 }
+    }
+    let mut order = []int { 44, 9, 59, 124 }
+    if is_tsv {
+        order = []int { 9, 44, 59, 124 }
+    }
+    let mut best = 0
+    let mut best_fit = 0
+    for k in 0..order.length {
+        let fit = fit_of(sample, order[k])
+        if fit > best_fit {
+            best_fit = fit
+            best = order[k]
+        }
+    }
+    if best == 0 {
+        return Sniff { kind: KIND_TEXT, delim: 0 }
+    }
+    return Sniff { kind: KIND_TABLE, delim: best }
+}
+
+// How well `delim` explains the sample: the number of the first records with the
+// same field count as the first record, when that count is above one and at
+// least 80% of the records agree. Zero when `delim` does not fit.
+fn fit_of(sample: &[]u8, delim: int) -> int {
+    let counts = csv.field_counts(sample, delim, SNIFF_RECORDS)
+    if counts.length == 0 || counts[0] < 2 {
+        return 0
+    }
+    let mut same = 0
+    for i in 0..counts.length {
+        if counts[i] == counts[0] {
+            same = same + 1
+        }
+    }
+    if same * 5 < counts.length * 4 {
+        return 0
+    }
+    return same
+}
+
+// Whether `path` names a tab-separated file (ends in `.tsv`).
+fn is_tsv_name(path: &string) -> bool {
+    let n = path.length
+    if n < 4 {
+        return false
+    }
+    return path[n - 4] == 46 && path[n - 3] == 116 && path[n - 2] == 115 && path[n - 1] == 118
+}
+
+// Whether the sample is JSON Lines: its first lines (up to 20 non-blank ones) are all
+// whole objects, and there are at least two of them. A file that begins `{` but is one
+// JSON document is not caught here, since its first line is not the whole value.
+fn looks_jsonl(sample: &[]u8) -> bool {
+    let mut seen = 0
+    let mut i = 0
+    while i < sample.length && seen < 20 {
+        // First non-space byte of this line.
+        while i < sample.length && (sample[i] == 32 || sample[i] == 9) {
+            i = i + 1
+        }
+        if i >= sample.length {
+            break
+        }
+        if sample[i] == 10 || sample[i] == 13 {
+            i = i + 1
+            continue
+        }
+        if sample[i] != 123 {
+            return false
+        }
+        seen = seen + 1
+        let start = i
+        while i < sample.length && sample[i] != 10 {
+            i = i + 1
+        }
+        // A complete line is one whole object. The last line of a sample may be cut
+        // short, so only a line that ends in the sample is checked.
+        if i < sample.length {
+            let stop = json.value_end(sample, start)
+            if stop < 0 {
+                return false
+            }
+            let mut k = stop
+            while k < i && (sample[k] == 32 || sample[k] == 9 || sample[k] == 13) {
+                k = k + 1
+            }
+            if k != i {
+                return false
+            }
+        }
+    }
+    // One line is a JSON document (a single object), not a one-row JSON Lines file.
+    return seen > 1
+}
+
+// Whether the sample starts a JSON document (an object or array): its first value
+// ends inside the sample, and only whitespace follows it. A value cut by the sample's
+// end is still taken as a document, since the caller may have read only a prefix.
+fn sample_is_json_doc(sample: &[]u8) -> bool {
+    let stop = json.value_end(sample, 0)
+    if stop < 0 {
+        return true
+    }
+    let rest = json.skip_ws(sample, stop)
+    return rest >= sample.length
+}

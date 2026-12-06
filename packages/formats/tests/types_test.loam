@@ -1,0 +1,80 @@
+// Column type guesses and UTF-16 decoding.
+//
+//   ./bin/loamc test packages/formats/tests/types_test.loam
+
+import "std:test"
+import "std:buf"
+import "formats:types"
+import "formats:utf16"
+import "formats:sniff"
+
+fn strings(a: &string, b: &string, c: &string) -> []string {
+    return []string { "{{a}}", "{{b}}", "{{c}}" }
+}
+
+#[test]
+fn numbers_dates_and_text() {
+    let nums = strings(&"3", &"", &"-2.5")
+    assert_eq_int(types.guess(&nums), types.TYPE_NUMBER)
+    let dates = strings(&"2026-12-05", &"2026-12-06 10:00:00", &"")
+    assert_eq_int(types.guess(&dates), types.TYPE_DATE)
+    let words = strings(&"3", &"x", &"-2.5")
+    assert_eq_int(types.guess(&words), types.TYPE_TEXT)
+    let empty = strings(&"", &"", &"")
+    assert_eq_int(types.guess(&empty), types.TYPE_TEXT)
+}
+
+#[test]
+fn utf16_le_decodes_with_a_surrogate_pair() {
+    // "a€😀" in UTF-16LE: 61 00 AC 20 3D D8 00 DE
+    let mut b = []u8 {}
+    let vals = []int { 97, 0, 172, 32, 61, 216, 0, 222 }
+    for v in 0..vals.length {
+        push(b, u8(vals[v]))
+    }
+    let mut out = []u8 {}
+    let carry = utf16.decode_chunk(&b, false, -1, &mut out)
+    utf16.finish(carry, &mut out)
+    assert(buf.to_string(&out) == "a€😀")
+}
+
+#[test]
+fn utf16_surrogate_split_across_chunks() {
+    // 😀 is D83D DE00; the high half ends the first chunk.
+    let mut first = []u8 {}
+    let vals = []int { 61, 216 }
+    for v in 0..vals.length {
+        push(first, u8(vals[v]))
+    }
+    let mut second = []u8 {}
+    let vals2 = []int { 0, 222 }
+    for v in 0..vals2.length {
+        push(second, u8(vals2[v]))
+    }
+    let mut out = []u8 {}
+    let carry = utf16.decode_chunk(&first, false, -1, &mut out)
+    let carry2 = utf16.decode_chunk(&second, false, carry, &mut out)
+    utf16.finish(carry2, &mut out)
+    assert(buf.to_string(&out) == "😀")
+}
+
+#[test]
+fn utf16_big_endian_bom_is_sniffed() {
+    let mut b = []u8 {}
+    let vals3 = []int { 254, 255, 0, 97 }
+    for v in 0..vals3.length {
+        push(b, u8(vals3[v]))
+    }
+    assert_eq_int(utf16.bom_order(&b), utf16.UTF16_BOM_BE)
+    assert_eq_int(sniff.sniff_sample(&b, false).kind, sniff.KIND_UTF16)
+}
+
+#[test]
+fn legacy_xls_is_recognised() {
+    let mut b = []u8 {}
+    let vals4 = []int { 208, 207, 17, 224, 161, 177, 26, 225, 0, 0 }
+    for v in 0..vals4.length {
+        push(b, u8(vals4[v]))
+    }
+    assert_eq_int(sniff.sniff_sample(&b, false).kind, sniff.KIND_XLS)
+}
