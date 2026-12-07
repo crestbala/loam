@@ -1,10 +1,13 @@
 import "zeus"
 import "zui"
 import "zeus:router"
-import "../../components/vault.loam" as vault
+import "analytics:vault" as vault
+import "../../components/shell.loam" as shell
 
+// The site analytics dashboard, for the owner. The sites are the labels the analytics
+// server stores each site's events under.
 fn Page(p: Params) -> Node {
-    return vault.Vault()
+    return vault.Vault([]string { "www", "tonne" }, shell.content_w())
 }
 
 fn meta(p: Params) -> Meta {

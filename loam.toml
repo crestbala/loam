@@ -8,4 +8,5 @@ members = [
     "packages/raygui",
     "packages/sqlite",
     "packages/crypto",
+    "packages/analytics",
 ]

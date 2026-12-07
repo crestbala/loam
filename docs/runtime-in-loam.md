@@ -1547,7 +1547,7 @@ done, so every R3 step is checked by `thread_tsan`).
         request bytes unread, or more on the way (the rest of a refused
         70 KB body, an h2c client's SETTINGS ACK), the kernel answers with a
         reset. Windows then drops the reply the client had not read yet
-        (`www_analytics`'s 413, `http_listen`'s h2c). The server now does a
+        (the analytics server test's 413, `http_listen`'s h2c). The server now does a
         lingering close on every OS: `net.tcp_shutdown` (new; `SHUT_WR` /
         `SD_SEND`), then reads and drops input until the client closes, for
         at most 2 s or the server timeout, on a list of its own
@@ -1617,7 +1617,7 @@ done, so every R3 step is checked by `thread_tsan`).
       `http_https_live`'s `https ok`. That step's first run showed a real
       OpenSSL handshake on both CPUs, linking `libssl.so.3` (932 and 928
       bytes). On macOS it prints `tls ok` too (SecureTransport). Native
-      `http` (39), `net_`, `async_`, `www_analytics`, `zeus_async`,
+      `http` (39), `net_`, `async_`, the analytics server test, `zeus_async`,
       `zeus_stream`, `c_ffi` and `c_layouts` green; `cross-check.sh` Linux
       and Windows 125/125 on both CPUs. No C deleted: **Runtime stays
       5,359.**
