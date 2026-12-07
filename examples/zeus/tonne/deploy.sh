@@ -6,7 +6,7 @@
 #     examples/zeus/tonne/deploy.sh site    build the web app, and publish it to Vercel
 #     examples/zeus/tonne/deploy.sh check   test that a deploy could run, and change nothing
 #
-# The project and URL default to tonne and https://tonne.vercel.app. Set TONNE_PROJECT
+# The project and URL default to tonne and https://tonne-crestbalas-projects.vercel.app. Set TONNE_PROJECT
 # and TONNE_SITE when Vercel gives it another name. The server must list the URL in
 # SITES (packages/analytics/server/fly.toml) before its beacons are kept.
 set -euo pipefail
@@ -14,7 +14,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 web=$root/examples/zeus/tonne/build/web
 project=${TONNE_PROJECT:-tonne}
-site=${TONNE_SITE:-https://tonne.vercel.app}
+site=${TONNE_SITE:-https://tonne-crestbalas-projects.vercel.app}
 
 say() { printf '\ndeploy: %s\n' "$1"; }
 die() {
