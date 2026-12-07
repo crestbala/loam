@@ -1,13 +1,14 @@
 // The analytics server. Build it for the machine that runs it:
 //
-//     ./bin/loamc www/server/main.loam -o analytics
+//     ./bin/loamc packages/analytics/server/main.loam -o analytics
 //
 // It reads everything from the environment:
 //
 //     PORT                  8080 unless set
 //     HOST                  127.0.0.1 unless set. Fly needs 0.0.0.0
 //     DATABASE_PATH         analytics.db unless set
-//     SITE_ORIGIN           the published site, such as https://example.com
+//     SITES                 the sites that send beacons, as label=origin pairs separated
+//                           by commas: www=https://example.com,tonne=https://tonne.example.com
 //     VAULT_EMAIL           the owner's login
 //     VAULT_PASSWORD_HASH   from hash_password.loam
 //     VAULT_SESSION_SECRET  32 to 64 bytes: `openssl rand -hex 32`
@@ -19,9 +20,9 @@ import "std:fmt"
 import "http"
 import "std:result"
 import "std:sys"
-import "app.loam" as server
-import "auth.loam" as auth
-import "db.loam" as db
+import "../src/app.loam" as server
+import "../src/auth.loam" as auth
+import "../src/db.loam" as db
 
 fn text_int(s: &string, fallback: int) -> int {
     if s.length == 0 || s.length > 5 {
@@ -55,7 +56,7 @@ fn main() {
             session_secret: sys.env("VAULT_SESSION_SECRET"),
             secure_cookie: sys.env("INSECURE_COOKIE") != "1",
         },
-        site_origin: sys.env("SITE_ORIGIN"),
+        sites: sys.env("SITES"),
     }
     if !auth.configured(c.auth) {
         // Beacons still count. Only the vault stays shut.

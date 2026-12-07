@@ -2,7 +2,7 @@
 # `loamc` has no cross target, so the binary has to be built on Linux.
 # This does not deploy.
 #
-# It runs by hand only, not on pushes or PRs. Before `www/deploy.sh server`, push,
+# It runs by hand only, not on pushes or PRs. Before `packages/analytics/deploy.sh server`, push,
 # then run: gh workflow run analytics-server.yml --ref <branch>
 
 name: analytics server
@@ -12,9 +12,8 @@ on:
   #   branches: [master, feat/zeus-web-site-tracking]
   #   paths:
   #     - .github/workflows/analytics-server.yml
-  #     - Makefile
   #     - nob.loam
-  #     - www/server/**
+  #     - packages/analytics/**
   #     - packages/crypto/**
   #     - packages/http/**
   #     - packages/loam/**
@@ -32,11 +31,11 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build the compiler
-        run: make bin/nob
+        run: ./nob.sh
 
       - name: Run the server's tests
         run: |
-          for filter in crypto sqlite http_listen www_analytics; do
+          for filter in crypto sqlite http_listen analytics; do
             ./bin/nob test "$filter"
           done
 
@@ -45,8 +44,8 @@ jobs:
         env:
           LOAM_LINK_EXTRA: -static
         run: |
-          ./bin/loamc www/server/main.loam -o analytics
-          ./bin/loamc www/server/hash_password.loam -o hash-password
+          ./bin/loamc packages/analytics/server/main.loam -o analytics
+          ./bin/loamc packages/analytics/server/hash_password.loam -o hash-password
 
       - name: Check that the binary is static
         run: |
@@ -54,7 +53,7 @@ jobs:
           ! ldd analytics
 
       - name: Run the binary
-        run: www/server/smoke.sh ./analytics ./hash-password
+        run: packages/analytics/server/smoke.sh ./analytics ./hash-password
 
       - uses: actions/upload-artifact@v4
         with:

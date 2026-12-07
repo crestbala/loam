@@ -928,6 +928,16 @@ fn fs_jobs() -> []Job {
     return out
 }
 
+// The analytics server: a program that drives the server over a socket.
+fn analytics_jobs() -> []Job {
+    let mut out = []Job {}
+    let fs = list_loam("{{ROOT}}/packages/analytics/tests")
+    for i in 0..fs.length {
+        push(out, run_job(fs[i], "{{TMP}}/analytics_{{stem_of(fs[i])}}"))
+    }
+    return out
+}
+
 fn watch_jobs() -> []Job {
     let mut out = []Job {}
     push(out, watch_job("{{TESTS}}/watch/watch.loam", "{{TMP}}/watch_probe"))
@@ -1045,6 +1055,8 @@ fn test() -> int {
     failed += pool("fs", fsj)
     let wj = keep_jobs(watch_jobs())
     failed += pool("watch", wj)
+    let anj = keep_jobs(analytics_jobs())
+    failed += pool("analytics", anj)
     let ilj = keep_jobs(inlang_jobs())
     failed += pool("inlang", ilj)
     let ztj = keep_jobs(ztests_jobs())
@@ -1230,7 +1242,7 @@ fn slowest_first(lines: []string, times: &string) -> []string {
 // The fixtures every full run compiles, whichever way it builds them.
 fn program_jobs() -> []Job {
     let mut out = []Job {}
-    let mut groups = [][]Job { pass_jobs(), example_jobs(), oob_jobs(), draw_jobs(), argv_jobs(), fs_jobs(), watch_jobs() }
+    let mut groups = [][]Job { pass_jobs(), example_jobs(), oob_jobs(), draw_jobs(), argv_jobs(), fs_jobs(), watch_jobs(), analytics_jobs() }
     for g in 0..groups.length {
         list.append(&mut out, take(groups[g]))
     }

@@ -6,6 +6,7 @@
 //   tonne [-f] <file>     (the built app, with the file as its argument)
 
 import "zeus"
+import "zeus:analytics"
 import "zui"
 import "std:sys"
 import "ui/shell.loam" as shell
@@ -29,6 +30,9 @@ fn main() {
             store.follow_on.set(true)
         }
     }
+    // Page views and time on the page, for the owner. Clicks stay out: a click is named
+    // by its control's text, and Tonne's tabs show the names of the files open in them.
+    analytics.start(AnalyticsProps { clicks: false })
     store.start()
     // The page is a scroll body in the window's column: it takes the window's height, and
     // its bar appears when the window is shorter than the screen. The table keeps its
