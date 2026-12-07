@@ -22,15 +22,22 @@ import "../core/xlsx_extract.loam" as xlsx_extract
 import "std:buf"
 import "std:sys"
 
-// One frame's work, with the time budget the UI gives it. Indexing takes half
-// of it while the index is still being built; the view jobs use the rest.
+// One frame's work, with the time budget the UI gives it. Indexing takes the whole budget
+// while the index is still being built and nothing else needs the frame; with a search or
+// a filter running it takes half, and the view jobs get the rest.
 fn pump(t: &mut Table, budget_ms: i64) -> bool {
     let deadline = table.now() + budget_ms
     // The steps below note in `t.src` when a read was not ready (the web). A step that saw
     // one changed nothing, and the next frame runs it again: `busy` keeps frames coming.
     source.clear_miss(&mut t.src)
     if !t.idx.done {
-        index_build(t, budget_ms / 2 + 1)
+        // While a search or a filter runs, it has the other half of the frame: over the rows the
+        // index has so far, it moves on as they arrive, rather than waiting for the index.
+        let mut index_ms = budget_ms
+        if t.needle.length > 0 || t.filtered {
+            index_ms = budget_ms / 2 + 1
+        }
+        index_build(t, index_ms)
     }
     extract_step(t, deadline)
     filter_step(t, deadline)
@@ -110,6 +117,7 @@ fn refilter(t: &mut Table) {
 // view position on.
 fn set_needle(t: &mut Table, text: &string) {
     t.needle = "{{text}}"
+    t.needle_bytes = table.bytes_of_text(&t.needle)
     if t.match_only {
         refilter(t)
     } else {
@@ -134,7 +142,7 @@ fn bytes_hit(t: &mut Table, len: int) -> bool {
     if t.regex_on {
         return t.regex.ok && regex.matches(&t.regex, &t.scratch, len)
     }
-    return search.contains_bytes(&t.scratch, len, &t.needle)
+    return search.contains_bytes(&t.scratch, len, &t.needle_bytes)
 }
 
 // Whether the search still has rows to test, so the matches so far are not all of them.
@@ -268,11 +276,18 @@ fn start_export(t: &mut Table, format: int, columns: &[]int) -> bool {
         t.export.message = "An export is already running. Cancel it first."
         return false
     }
-    if !view_final(t) {
+    if !view_final(t) && !can_stream(t) {
         queue_export(t, format, columns)
         return true
     }
     return begin_export(t, format, columns)
+}
+
+// Whether an export can write the view while the view still grows: the index and the filter
+// only append rows, so an unsorted view's positions keep their rows. A sorted view is a
+// permutation of the whole file, so its export waits for the final view.
+fn can_stream(t: &Table) -> bool {
+    return !t.sorted && !t.sort.active
 }
 
 // Whether the view is final: the index and the filter are done, and no sort is running, so
@@ -310,7 +325,7 @@ fn queued_export_step(t: &mut Table) {
     if !t.export.queued || t.export.active {
         return
     }
-    if !view_final(t) {
+    if !view_final(t) && !can_stream(t) {
         t.export.message = waiting_message(t)
         return
     }
@@ -346,7 +361,6 @@ fn begin_export(t: &mut Table, format: int, columns: &[]int) -> bool {
     job.columns = picked
     job.names = names
     job.cursor = 0
-    job.end = table.view_count(t)
     job.out = writer
     job.message = "Exporting…"
     t.export = job
@@ -390,15 +404,15 @@ fn void_export_for_view(t: &mut Table) {
     }
 }
 
-// Write view rows from the export cursor until the deadline or the end. The
-// output buffer goes to the file each time it fills. The last flush closes the
-// file and reports the count.
+// Write view rows from the export cursor until the deadline or the end of the rows so far.
+// The output buffer goes to the file each time it fills. Once the view is final and every
+// row is written, the last flush closes the file and reports the count.
 fn export_step(t: &mut Table, deadline: i64) {
     if !t.export.active {
         return
     }
     let mut n = 0
-    while t.export.cursor < t.export.end {
+    while t.export.cursor < table.view_count(t) {
         if n % 64 == 0 && table.now() >= deadline {
             return
         }
@@ -426,7 +440,9 @@ fn export_step(t: &mut Table, deadline: i64) {
             }
         }
     }
-    finish_export(t)
+    if view_final(t) {
+        finish_export(t)
+    }
 }
 
 // Flush the rest, close the file, and say what was written.
@@ -436,7 +452,7 @@ fn finish_export(t: &mut Table) {
         return
     }
     t.export.active = false
-    t.export.message = "Exported {{t.export.end}} rows to {{t.export.path}}"
+    t.export.message = "Exported {{t.export.cursor}} rows to {{t.export.path}}"
 }
 
 // Stop after a failed write and remove the partial file.
