@@ -1,8 +1,9 @@
-// The analytics server's routes. `main.loam` starts it, and tests drive it. The
-// wasm never imports this.
+// The analytics server's routes. `server/main.loam` starts it, and the tests drive
+// it. The wasm never imports this.
 
 import "http"
 import "std:log"
+import "std:str"
 import "api.loam" as api
 import "auth.loam" as auth
 import "db.loam" as db
@@ -14,10 +15,18 @@ const DAY_MS: i64 = 86400000
 // What the server needs from the environment.
 struct Config {
     auth: Auth,
-    // The site's origin, such as "https://example.com". A rewrite changes `Host`,
-    // so with this set a beacon's `Origin` must equal it. Empty compares `Host`.
-    site_origin: string = "",
+    // The sites that send beacons, as "label=origin" pairs separated by commas, such
+    // as "www=https://example.com,tonne=https://tonne.example.com". The label is what
+    // the reports call the site. A rewrite changes `Host`, so a beacon's `Origin` must
+    // equal one of these origins. Empty compares `Host`, and labels every event "site".
+    sites: string = "",
 }
+
+// The label for a beacon that sent no `Origin`. Browsers send one from a page on any
+// other site, so these come from a script or a tool.
+const NO_ORIGIN_SITE: string = "unknown"
+// The label when `sites` is empty, which is a local run.
+const HOST_SITE: string = "site"
 
 // `clock_gettime`: a `struct timespec` is a 64-bit `tv_sec` then `tv_nsec`
 // in the next word on macOS, Linux and Windows (`c_layouts` checks it),
@@ -35,18 +44,34 @@ fn wall_ms() -> i64 {
     return out[0] * 1000 + (out[1] & i64(4294967295)) / 1000000
 }
 
-// Whether a beacon came from the site. A request with no `Origin` is not from a
-// page on another site, as browsers send one there.
-fn same_origin(c: &Config) -> bool {
+// The label of the `sites` pair whose origin is `origin`, or "" when none is.
+fn label_of(sites: &string, origin: &string) -> string {
+    let pairs = str.split(sites, ",")
+    for i in 0..pairs.length {
+        let pair = &pairs[i]
+        let eq = str.index_of_byte(pair, 61)
+        if eq > 0 && http.eq(origin, str.slice_from(pair, eq + 1)) {
+            return str.slice(pair, 0, eq)
+        }
+    }
+    return ""
+}
+
+// The site a beacon came from, which is the label its events are stored under. ""
+// means the beacon is from no site here, and it is refused.
+fn site_of(c: &Config) -> string {
     let origin = http.req_header("origin")
     if origin.length == 0 {
-        return true
+        return NO_ORIGIN_SITE
     }
-    if c.site_origin.length > 0 {
-        return http.eq(origin, c.site_origin)
+    if c.sites.length == 0 {
+        let host = http.req_header("host")
+        if http.eq(origin, "https://{{host}}") || http.eq(origin, "http://{{host}}") {
+            return HOST_SITE
+        }
+        return ""
     }
-    let host = http.req_header("host")
-    return http.eq(origin, "https://{{host}}") || http.eq(origin, "http://{{host}}")
+    return label_of(&c.sites, origin)
 }
 
 let mut last_prune: i64 = 0
@@ -63,12 +88,13 @@ fn prune_daily(now: i64) {
 }
 
 fn on_track(c: &Config, body: string) -> string {
-    if !same_origin(c) {
+    let site = site_of(c)
+    if site.length == 0 {
         http.set_status(403)
         return ""
     }
     let now = wall_ms()
-    http.set_status(track.receive(body, now))
+    http.set_status(track.receive(body, site, now))
     prune_daily(now)
     return ""
 }
@@ -89,13 +115,13 @@ fn on_stats(c: &Config, req: StatsReq) -> StatsResp {
         refused.status = api.SIGN_IN
         return refused
     }
-    return report.stats(db.connection(), req.days, now)
+    return report.stats(db.connection(), req.days, &req.site, now)
 }
 
 // The app. Handlers are made once here: a closure made per request would leak.
 // Each handler owns its settings: it runs for as long as the app does.
 fn copy(c: &Config) -> Config {
-    return Config { auth: auth.copy(&c.auth), site_origin: "{{c.site_origin}}" }
+    return Config { auth: auth.copy(&c.auth), sites: "{{c.sites}}" }
 }
 
 fn build(c: Config) -> App {

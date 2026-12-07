@@ -1,0 +1,5 @@
+[package]
+name = "analytics"
+version = "0.1.0"
+description = "Site analytics: the beacon server, its report, and the owner's dashboard. Apps report with zeus:analytics, and host the dashboard with analytics:vault."
+entry = "src/api.loam"

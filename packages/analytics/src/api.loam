@@ -40,6 +40,8 @@ struct LogoutResp {
 #[proto]
 struct StatsReq {
     days: int,
+    // The site to report, such as "www" or "tonne". Empty reports every site.
+    site: string,
 }
 
 #[proto]

@@ -2,3 +2,7 @@ name = "tonne"
 targets = ["macos", "windows", "web"]
 theme = "theme.loam"
 revalidate = 60
+# The analytics server. Its beacons go to /api/track on this site, and the rewrite
+# passes them on (see packages/analytics).
+backend = "https://loam-analytics.fly.dev"
+backend_paths = "/api/:path*"

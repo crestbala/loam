@@ -70,7 +70,7 @@ packages/loam/tests/pkg_app/loam.lock
 packages/zeus/node_modules/
 
 # The Linux binary fly.toml deploys.
-/www/server/analytics
+/packages/analytics/server/analytics
 
 # Ignore analytics DB files
 /analytics.db*
