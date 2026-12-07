@@ -6,6 +6,7 @@
 import "std:test"
 import "std:buf"
 import "formats:records"
+import "formats:csv" as csv
 
 // An in-memory source: the read function copies from the bytes.
 struct MemSrc {
@@ -129,4 +130,103 @@ fn growth_joins_an_open_last_record() {
     assert(records.build_step(&mut idx, &mut src, mem_read, u64(src.bytes.length), 10000))
     assert_eq_int(int(idx.rows), 2)
     assert(text_of(&mut idx, &mut src, 1) == "abcdef")
+}
+
+// A pseudo-random byte of CSV syntax: letters, the delimiter, quotes, LF, CR and a space.
+// Each draw is a step of a linear congruential generator in `seed`.
+fn next_byte(seed: &mut i64) -> u8 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648
+    let pick = (*seed / 65536) % 7
+    if pick == 0 {
+        return 97
+    }
+    if pick == 1 {
+        return 44
+    }
+    if pick == 2 {
+        return 34
+    }
+    if pick == 3 {
+        return 10
+    }
+    if pick == 4 {
+        return 13
+    }
+    if pick == 5 {
+        return 32
+    }
+    return 98
+}
+
+// Where each record starts and ends (the break byte, or the end of the file for a last record
+// with no break), found by a byte-at-a-time scan with csv.scan_byte: the reference for the index.
+struct Spans {
+    starts: []i64,
+    ends: []i64,
+}
+
+fn reference_spans(b: &[]u8) -> Spans {
+    let mut starts = []i64 {}
+    let mut ends = []i64 {}
+    let n = b.length
+    let mut s = csv.start(44, true)
+    let mut at_start = true
+    let mut pending_lf = false
+    let mut i = 0
+    while i < n {
+        let c = int(b[i])
+        if pending_lf {
+            pending_lf = false
+            if c == 10 {
+                i = i + 1
+                continue
+            }
+        }
+        if at_start {
+            push(starts, i64(i))
+            at_start = false
+        }
+        if csv.scan_byte(&mut s, c) == csv.BYTE_RECORD_END {
+            push(ends, i64(i))
+            at_start = true
+            if c == 13 {
+                pending_lf = true
+            }
+        }
+        i = i + 1
+    }
+    if !at_start {
+        push(ends, i64(n))
+    }
+    return Spans { starts: starts, ends: ends }
+}
+
+// The index of random CSV-like bytes agrees with the reference on every record: how many
+// there are, and where each starts and ends. Sizes cross the build chunk (65536 bytes), so
+// CR LF pairs and quoted fields straddle chunk boundaries.
+#[test]
+fn index_matches_reference_on_random_csv_bytes() {
+    let mut seed: i64 = 20260101
+    for round in 0..3 {
+        let size = 60000 + round * 45001
+        let mut b = []u8 {}
+        for k in 0..size {
+            push(b, next_byte(&mut seed))
+        }
+        let spans = reference_spans(&b)
+        let starts = spans.starts
+        let ends = spans.ends
+        let mut src = MemSrc { bytes: b }
+        let total = u64(src.bytes.length)
+        let mut idx = records.new(44, true)
+        while !records.build_step(&mut idx, &mut src, mem_read, total, 1000000) {
+        }
+        assert(idx.rows == i64(starts.length))
+        for r in 0..starts.length {
+            let w = records.window(&mut idx, &mut src, mem_read, total, i64(r), 1)
+            assert(w.length == 1)
+            assert(i64(w[0].start) == starts[r])
+            assert(i64(w[0].end) == ends[r])
+        }
+    }
 }

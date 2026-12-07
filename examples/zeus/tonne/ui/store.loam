@@ -118,6 +118,10 @@ let mut pending_step: int = 0
 let mut bg_next: int = 0
 // The last grid refresh found rows whose bytes were not ready yet (the web).
 let mut grid_waiting: bool = false
+// When the grid was last redrawn for rows that arrived, and how often that may happen while the
+// index is still growing.
+let mut grid_drawn_ms: i64 = 0
+const GRID_GROW_MS: i64 = 250
 
 let filter_col = zeus.signal(0)
 let filter_op = zeus.signal(0)
@@ -340,7 +344,52 @@ fn open_named(path: &string, name: &string) {
     }
     let started = async.now_ms()
     let fresh = open_by_kind(path)
+    let loading = table.is_loading(&fresh)
     add_tab(fresh, async.now_ms() - started, name)
+    if loading {
+        push(opening, Opening { origin: "{{tabs[active_tab].origin}}", next_ms: async.now_ms() + i64(OPENING_RETRY_MS) })
+    }
+}
+
+// Open again the tabs whose first bytes had not arrived (the web). One that opens now is
+// shown in its tab; one still waiting is tried again once its wait is over. Returns whether
+// a tab still waits.
+fn retry_opening() -> bool {
+    let now = async.now_ms()
+    let mut i = 0
+    while i < opening.length {
+        let origin = "{{opening[i].origin}}"
+        let tab_at = tab_model.index_of(&tab_origins(), &origin)
+        if tab_at < 0 {
+            list.remove_at(&mut opening, i)
+        } else if now < opening[i].next_ms {
+            i = i + 1
+        } else {
+            let fresh = open_by_kind(&origin)
+            if table.is_loading(&fresh) {
+                opening[i].next_ms = now + i64(OPENING_RETRY_MS)
+                i = i + 1
+            } else {
+                show_opened(tab_at, fresh)
+                list.remove_at(&mut opening, i)
+            }
+        }
+    }
+    return opening.length > 0
+}
+
+// Put a table that has opened into tab `at`: the active tab shows it now, another keeps it
+// for when it is switched to.
+fn show_opened(at: int, fresh: Table) {
+    let mut shown = fresh
+    shown.title = "{{tabs[at].name}}"
+    if at == active_tab {
+        doc = shown
+        show_table(false)
+    } else {
+        tabs[at].table = shown
+    }
+    refresh_tabs()
 }
 
 // Open the file at `path` in the way its kind needs (the table opens its own kinds).
@@ -774,7 +823,7 @@ fn refresh_status() {
         line = "{{line}}  ·  sorting {{done * 100 / total}}%"
     }
     if doc.export.active {
-        line = "{{line}}  ·  exporting {{grouped(doc.export.cursor)}} of {{grouped(doc.export.end)}}"
+        line = "{{line}}  ·  exporting {{grouped(doc.export.cursor)}} rows"
     }
     // Set only when the text moved: a signal write repaints the line and its layout.
     if line != status.get() {
@@ -836,6 +885,7 @@ fn show_cell(k: i64, col: int) {
 fn on_frame() {
     let active_busy = pump_active()
     let background_busy = pump_background()
+    let opening_busy = retry_opening()
     if pending_step != 0 {
         let dir = pending_step
         pending_step = 0
@@ -845,6 +895,10 @@ fn on_frame() {
     // spawn only runs in a frame that is already coming.
     if active_busy || background_busy {
         async.after(0, fn() {})
+    }
+    // A file still waiting for its first bytes is tried again after its wait.
+    if opening_busy {
+        async.after(OPENING_RETRY_MS, fn() {})
     }
 }
 
@@ -875,8 +929,12 @@ fn pump_active() -> bool {
     doc = t
     // After the table is back in `doc`: the grid refresh runs inside this write and reads it.
     // Rows that were not ready (the web) are drawn again while they arrive.
-    if changed || grid_waiting {
+    // While rows are still arriving the grid is redrawn a few times a second, not every frame:
+    // a redraw costs more than the index step that brought the rows.
+    let now = async.now_ms()
+    if (changed && (doc.idx.done || now - grid_drawn_ms >= GRID_GROW_MS)) || grid_waiting {
         revision.set(revision.get() + 1)
+        grid_drawn_ms = now
     }
     if matches_now {
         refresh_match_text()
@@ -1282,6 +1340,17 @@ struct Tab {
     view: TabView,
 }
 
+// A tab whose file has not opened yet (see `retry_opening`): its origin, and the time of its
+// next try.
+struct Opening {
+    origin: string,
+    next_ms: i64,
+}
+
+// How long a tab whose first bytes are still loading waits before it is tried again.
+const OPENING_RETRY_MS: int = 50
+
+let mut opening: []Opening = []Opening {}
 let mut tabs: []Tab = []Tab {}
 // The active tab's index, or -1 with no file open.
 let mut active_tab: int = -1

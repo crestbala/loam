@@ -7,34 +7,12 @@
 
 import "filter.loam" as filter
 import "std:regex" as regex
+import "formats:scan" as scan
 
-// Whether `hay[0..n]` contains `needle`, ignoring ASCII case.
-fn contains_bytes(hay: &[]u8, n: int, needle: &string) -> bool {
-    let m = needle.length
-    if m == 0 {
-        return true
-    }
-    if m > n {
-        return false
-    }
-    let first = filter.fold(int(needle[0]))
-    let mut i = 0
-    while i + m <= n {
-        if filter.fold(int(hay[i])) == first {
-            let mut same = true
-            for k in 1..m {
-                if filter.fold(int(hay[i + k])) != filter.fold(int(needle[k])) {
-                    same = false
-                    break
-                }
-            }
-            if same {
-                return true
-            }
-        }
-        i = i + 1
-    }
-    return false
+// Whether `hay[0..n]` contains `needle` (the needle's bytes), ignoring ASCII case. The scan
+// is the formats kernel: this is the search's inner loop over a 5 GB file.
+fn contains_bytes(hay: &[]u8, n: int, needle: &[]u8) -> bool {
+    return scan.find_fold(hay, n, needle) >= 0
 }
 
 // Whether the text `hay` contains `needle`, ignoring ASCII case.

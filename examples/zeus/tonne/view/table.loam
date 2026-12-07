@@ -104,6 +104,8 @@ struct Table {
     filter_next: i64,
     // Search over view positions.
     needle: string,
+    // The needle as bytes, for the byte scan (`jobs.set_needle` keeps it in step).
+    needle_bytes: []u8,
     // The search is a regular expression (`std:regex`) rather than plain text.
     regex_on: bool,
     regex: Regex,
@@ -141,9 +143,15 @@ fn web_host() -> bool {
 }
 
 // The message when a file's first bytes have not arrived yet (the web fetches them block by
-// block, and the page publishes a file once its head is in).
+// block, and the page publishes a file once its head is in). The store opens it again until
+// they have.
 fn start_loading() -> string {
-    return "The start of the file is still loading. Open it again."
+    return "The start of the file is still loading. It opens when it has arrived."
+}
+
+// Whether `t` did not open yet because its first bytes are still on their way (see `start_loading`).
+fn is_loading(t: &Table) -> bool {
+    return "{{t.error}}" == start_loading()
 }
 
 // `open`, with the user's choices over the guesses: `delim` is a delimiter byte
@@ -271,6 +279,7 @@ fn blank(path: &string) -> Table {
         kept: sets.new(),
         filter_next: 0,
         needle: "",
+        needle_bytes: []u8 {},
         regex_on: false,
         regex: regex.compile(""),
         match_only: false,

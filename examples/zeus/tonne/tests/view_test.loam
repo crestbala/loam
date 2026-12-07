@@ -4,6 +4,7 @@
 //   ./bin/loamc test examples/zeus/tonne/tests/view_test.loam
 
 import "std:test"
+import "std:buf"
 import "std:sys"
 import "std:str"
 import "../view/table.loam" as table
@@ -427,7 +428,7 @@ fn queue_filtered_view(t: &mut Table) {
 }
 
 #[test]
-fn an_export_asked_for_before_the_view_is_final_waits_then_writes_every_row() {
+fn a_filtered_export_streams_and_writes_the_kept_rows() {
     let path = scratch("queue.csv", "id,word\n1,a\n2,b\n3,c\n")
     let mut t = table.open(&path)
     settle(&mut t)
@@ -436,19 +437,49 @@ fn an_export_asked_for_before_the_view_is_final_waits_then_writes_every_row() {
     push(cols, 0)
     push(cols, 1)
     assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
-    assert(t.export.queued)
-    assert(!t.export.active)
-    settle(&mut t)
     assert(!t.export.queued)
-    assert_eq_int(int(t.export.end), 2)
+    assert(t.export.active)
+    settle(&mut t)
+    assert(!t.export.active)
+    assert_eq_int(int(t.export.cursor), 2)
     let out = sys.read_file(&t.export.path)
     assert(out == "id,word\n2,b\n3,c\n")
     sys.remove_path(&t.export.path)
     table.close(&mut t)
 }
 
+// An unsorted export writes while the index is still being built: it starts at once (it is not
+// queued), and the file has every row once the view is final.
 #[test]
-fn a_queued_export_is_void_once_the_view_changes() {
+fn an_unsorted_export_streams_while_the_index_is_still_building() {
+    // Long enough that the first index slice (in `open`) does not finish it.
+    let mut bytes = []u8 {}
+    buf.push_str(&mut bytes, &"id,word\n")
+    for i in 0..1000000 {
+        buf.push_str(&mut bytes, &"{{i}},word{{i}}\n")
+    }
+    let text = buf.to_string(&bytes)
+    let path = scratch("stream.csv", &text)
+    let mut t = table.open(&path)
+    assert(!t.idx.done)
+    let mut cols = []int {}
+    push(cols, 0)
+    push(cols, 1)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    assert(t.export.active)
+    assert(!t.export.queued)
+    settle(&mut t)
+    assert(!t.export.active)
+    assert_eq_int(int(t.export.cursor), 1000000)
+    let out = sys.read_file(&t.export.path)
+    assert(out.length == text.length)
+    assert(out == text)
+    sys.remove_path(&t.export.path)
+    table.close(&mut t)
+}
+
+#[test]
+fn an_export_is_void_once_the_view_changes_while_it_runs() {
     let path = scratch("queue_void.csv", "id,word\n1,a\n2,b\n3,c\n")
     let mut t = table.open(&path)
     settle(&mut t)
@@ -459,7 +490,7 @@ fn a_queued_export_is_void_once_the_view_changes() {
     jobs.set_conditions(&mut t, []Condition {})
     assert(!t.export.queued)
     assert(!t.export.active)
-    assert(t.export.message == "Export cancelled: the view changed before it could start.")
+    assert(t.export.message == "Export cancelled: the view changed while it was running. The partial file was removed.")
     settle(&mut t)
     assert(!t.export.active)
     table.close(&mut t)
@@ -497,7 +528,7 @@ fn a_running_export_is_stopped_by_a_view_change() {
 }
 
 #[test]
-fn cancel_drops_a_queued_export() {
+fn cancel_drops_a_running_export() {
     let path = scratch("queue_cancel.csv", "id,word\n1,a\n2,b\n3,c\n")
     let mut t = table.open(&path)
     settle(&mut t)
@@ -505,11 +536,35 @@ fn cancel_drops_a_queued_export() {
     let mut cols = []int {}
     push(cols, 0)
     assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    assert(t.export.active)
     jobs.cancel_export(&mut t)
-    assert(!t.export.queued)
-    assert(t.export.message == "Export cancelled.")
+    assert(!t.export.active)
+    assert(t.export.failed)
+    assert(t.export.message == "Export cancelled. The partial file was removed.")
     settle(&mut t)
     assert(!t.export.active)
+    table.close(&mut t)
+}
+
+// An export asked for while a sort runs waits for the sorted view, then writes it in order.
+#[test]
+fn a_sorted_export_waits_for_the_sort_then_writes_the_sorted_rows() {
+    let path = scratch("sorted_export.csv", "name,amount\nc,30\na,5\nb,100\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(sort.start_with(&mut t, 1, true, false, 3))
+    assert(t.sort.active)
+    let mut cols = []int {}
+    push(cols, 0)
+    push(cols, 1)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &cols))
+    assert(t.export.queued)
+    assert(!t.export.active)
+    settle(&mut t)
+    assert(!t.export.queued)
+    let out = sys.read_file(&t.export.path)
+    assert(out == "name,amount\na,5\nc,30\nb,100\n")
+    sys.remove_path(&t.export.path)
     table.close(&mut t)
 }
 
