@@ -1,0 +1,239 @@
+// Byte scans for the record index and the search: the CSV record ends of a chunk, the end
+// of one record, and a case-insensitive search. Native builds run the C kernels in scan.c
+// (-O2). The web build runs the same loops in Loam, since C is not built for the web: a run
+// of plain bytes is passed in one inner loop, as in scan.c. Each function answers the byte
+// rules of csv.loam's `scan_byte`.
+
+#![c_source("scan.c", "-O2")]
+
+// The C kernels. Booleans cross as 0 and 1.
+#[os("posix", "windows")]
+#[c("formats_record_ends")]
+fn c_record_ends(p: &[]u8, n: i64, delim: i64, quoted: i64, st: &mut []i64, ends: &mut []i64) -> i64 {}
+
+#[os("posix", "windows")]
+#[c("formats_record_end")]
+fn c_record_end(p: &[]u8, from: i64, n: i64, delim: i64, quoted: i64, st: &mut []i64) -> i64 {}
+
+#[os("posix", "windows")]
+#[c("formats_find_fold")]
+fn c_find_fold(hay: &[]u8, n: i64, needle: &[]u8, m: i64) -> i64 {}
+
+// Every record end in `p[0..n)`, written to `ends` in order; the count is returned. `st` is
+// the scanner's state, kept between chunks: in_quote, pending_quote, field_start, and
+// pending_lf (the last record ended with CR, so an LF right after it is skipped). `ends`
+// must hold n entries.
+fn record_ends(p: &[]u8, n: int, delim: int, quoted: bool, st: &mut []i64, ends: &mut []i64) -> int {
+    return int(c_record_ends(p, i64(n), i64(delim), bool_int(quoted), st, ends))
+}
+
+// The index in `p[from..from+n)` of the CR or LF that ends the record, or -1 when the record
+// goes on past this chunk. `st` is the scanner's state (in_quote, pending_quote, field_start),
+// kept between chunks of one record.
+fn record_end(p: &[]u8, from: int, n: int, delim: int, quoted: bool, st: &mut []i64) -> int {
+    return int(c_record_end(p, i64(from), i64(n), i64(delim), bool_int(quoted), st))
+}
+
+// The first index in `hay[0..n)` where `needle` starts, ASCII case ignored, or -1. An empty
+// needle is found at 0.
+fn find_fold(hay: &[]u8, n: int, needle: &[]u8) -> int {
+    return int(c_find_fold(hay, i64(n), needle, i64(needle.length)))
+}
+
+// The state's bits as numbers, for the kernels' `st`.
+fn bool_int(b: bool) -> i64 {
+    if b {
+        return 1
+    }
+    return 0
+}
+
+// The wasm loops: the same rules as the C kernels, in Loam (the web builds no C).
+#[os("wasm")]
+
+fn c_record_ends(p: &[]u8, n: i64, delim: i64, quoted: i64, st: &mut []i64, ends: &mut []i64) -> i64 {
+    let mut in_quote = st[0] != 0
+    let mut pending = st[1] != 0
+    let mut field_start = st[2] != 0
+    let mut pending_lf = st[3] != 0
+    let mut count: i64 = 0
+    let mut i: i64 = 0
+    while i < n {
+        if !pending_lf && !pending {
+            let mut j = i
+            if in_quote {
+                while j < n && p[j] != 34 {
+                    j = j + 1
+                }
+            } else {
+                while j < n {
+                    let b = i64(p[j])
+                    if b == 34 || b == 13 || b == 10 || b == delim {
+                        break
+                    }
+                    j = j + 1
+                }
+                if j > i {
+                    field_start = false
+                }
+            }
+            i = j
+            if i >= n {
+                break
+            }
+        }
+        let c = i64(p[i])
+        i = i + 1
+        if pending_lf {
+            pending_lf = false
+            if c == 10 {
+                continue
+            }
+        }
+        if pending {
+            pending = false
+            if c == 34 {
+                continue
+            }
+            in_quote = false
+        }
+        if in_quote {
+            if c == 34 {
+                pending = true
+            }
+            continue
+        }
+        if c == 34 && field_start && quoted != 0 {
+            in_quote = true
+            field_start = false
+            continue
+        }
+        if c == delim {
+            field_start = true
+            continue
+        }
+        if c == 13 || c == 10 {
+            field_start = true
+            ends[count] = i - 1
+            count = count + 1
+            if c == 13 {
+                pending_lf = true
+            }
+            continue
+        }
+        field_start = false
+    }
+    st[0] = bool_int(in_quote)
+    st[1] = bool_int(pending)
+    st[2] = bool_int(field_start)
+    st[3] = bool_int(pending_lf)
+    return count
+}
+
+#[os("wasm")]
+
+fn c_record_end(p: &[]u8, from: i64, n: i64, delim: i64, quoted: i64, st: &mut []i64) -> i64 {
+    let mut in_quote = st[0] != 0
+    let mut pending = st[1] != 0
+    let mut field_start = st[2] != 0
+    let mut i: i64 = 0
+    while i < n {
+        if !pending {
+            let mut j = i
+            if in_quote {
+                while j < n && p[from + j] != 34 {
+                    j = j + 1
+                }
+            } else {
+                while j < n {
+                    let b = i64(p[from + j])
+                    if b == 34 || b == 13 || b == 10 || b == delim {
+                        break
+                    }
+                    j = j + 1
+                }
+                if j > i {
+                    field_start = false
+                }
+            }
+            i = j
+            if i >= n {
+                break
+            }
+        }
+        let c = i64(p[from + i])
+        if pending {
+            pending = false
+            if c == 34 {
+                i = i + 1
+                continue
+            }
+            in_quote = false
+        }
+        if in_quote {
+            if c == 34 {
+                pending = true
+            }
+            i = i + 1
+            continue
+        }
+        if c == 34 && field_start && quoted != 0 {
+            in_quote = true
+            field_start = false
+            i = i + 1
+            continue
+        }
+        if c == delim {
+            field_start = true
+            i = i + 1
+            continue
+        }
+        if c == 13 || c == 10 {
+            st[0] = bool_int(in_quote)
+            st[1] = bool_int(pending)
+            st[2] = 1
+            return i
+        }
+        field_start = false
+        i = i + 1
+    }
+    st[0] = bool_int(in_quote)
+    st[1] = bool_int(pending)
+    st[2] = bool_int(field_start)
+    return -1
+}
+
+#[os("wasm")]
+
+fn c_find_fold(hay: &[]u8, n: i64, needle: &[]u8, m: i64) -> i64 {
+    if m <= 0 {
+        return 0
+    }
+    if m > n {
+        return -1
+    }
+    let first = fold(i64(needle[0]))
+    let last = n - m
+    let mut i: i64 = 0
+    while i <= last {
+        if fold(i64(hay[i])) == first {
+            let mut k: i64 = 1
+            while k < m && fold(i64(hay[i + k])) == fold(i64(needle[k])) {
+                k = k + 1
+            }
+            if k == m {
+                return i
+            }
+        }
+        i = i + 1
+    }
+    return -1
+}
+
+// A byte's ASCII lower case.
+fn fold(c: i64) -> i64 {
+    if c >= 65 && c <= 90 {
+        return c + 32
+    }
+    return c
+}
