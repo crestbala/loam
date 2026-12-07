@@ -381,7 +381,10 @@
        holds the entries wasm opened, by id - 1. */
     const HOST_BLOCK = 262144;
     const HOST_HEAD_BLOCKS = 4;
-    const HOST_CACHE_BLOCKS = 64;
+    const HOST_CACHE_BLOCKS = 96;
+    /* After a miss, the blocks after the ones asked for are fetched too (4 MB): a scan reads
+       on in order, so a frame does not wait one fetch per block. */
+    const HOST_READAHEAD_BLOCKS = 16;
     const hostFileByUrl = new Map();
     const hostFileTable = [];
     let hostFilePickInput = null;
@@ -404,6 +407,13 @@
       });
       e.inflight.set(b, p);
       return p;
+    }
+    /* Fetch the blocks after `from`, up to HOST_READAHEAD_BLOCKS of them, that are not here. */
+    function hostFileReadahead(e, from) {
+      const last = Math.min(Math.ceil(e.size / HOST_BLOCK), from + HOST_READAHEAD_BLOCKS);
+      for (let b = from; b < last; b++) {
+        if (!e.blocks.has(b) && !e.inflight.has(b)) hostFileFetch(e, b);
+      }
     }
     /* Publish a picked or dropped file to wasm. Its first blocks are here first: wasm reads
        the header when it opens the file, and a read cannot wait for a fetch. */
@@ -1562,13 +1572,17 @@
         const end = Math.min(at + Number(n), e.size);
         if (end <= at) return 0n;
         let missing = false;
-        for (let b = Math.floor(at / HOST_BLOCK); b * HOST_BLOCK < end; b++) {
+        let b = Math.floor(at / HOST_BLOCK);
+        for (; b * HOST_BLOCK < end; b++) {
           if (!e.blocks.has(b)) {
             hostFileFetch(e, b);
             missing = true;
           }
         }
-        if (missing) return -1n;
+        if (missing) {
+          hostFileReadahead(e, b);
+          return -1n;
+        }
         let done = 0;
         while (at + done < end) {
           const pos = at + done;
