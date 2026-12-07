@@ -1,4 +1,5 @@
-// The owner's analytics. The door in the footer leads here.
+// The owner's analytics dashboard. A host app mounts it with `Vault(sites, chart_w)`:
+// `sites` are the labels to report on, and `chart_w` is the width the charts fill.
 //
 // The password is checked by the server, never here: everything in this module
 // downloads to every visitor who opens the page, so it holds no secret and shows
@@ -12,8 +13,7 @@ import "zui:spacing"
 import "std:str"
 import "zeus"
 import "zui"
-import "../server/api.loam" as api
-import "shell.loam" as shell
+import "api.loam" as api
 
 const CHECKING: int = 0
 const SIGN_IN: int = 1
@@ -51,6 +51,9 @@ let sign_in_error = zeus.signal("")
 let failure = zeus.signal("")
 let busy = zeus.signal(false)
 let range = zeus.signal(1)
+// Which site's numbers show: index 0 is www, 1 is Tonne. Each site is reported on its
+// own, never summed with another.
+let which_site = zeus.signal(0)
 let report = zeus.signal(Report {
     visitors: 0,
     page_views: 0,
@@ -89,6 +92,26 @@ fn range_days(i: int) -> int {
         return 30
     }
     return 90
+}
+
+// The labels of the sites the picker offers, in order. `Vault` sets them from its
+// caller. Each one is the label the server stores that site's events under.
+let mut site_names = []string {}
+
+fn site_label(i: int) -> string {
+    if i >= 0 && i < site_names.length {
+        return "{{site_names[i]}}"
+    }
+    return ""
+}
+
+// A fresh list of the labels, for the picker.
+fn site_options() -> []string {
+    let mut out = []string {}
+    for i in 0..site_names.length {
+        push(out, "{{site_names[i]}}")
+    }
+    return out
 }
 
 fn duration(ms: int) -> string {
@@ -172,7 +195,7 @@ fn fail(text: string) {
 fn load() {
     asked = asked + 1
     let mine = asked
-    let req = StatsReq { days: range_days(range.peek()) }
+    let req = StatsReq { days: range_days(range.peek()), site: site_label(which_site.peek()) }
     http.client("").call_async(api.STATS_RPC, api.encode_StatsReq(req), fn(body: string) {
         if mine != asked {
             return
@@ -272,7 +295,7 @@ fn Ranking(title: &string, cols: []string, rows: Signal<[]Line>) -> Node {
     }
 }
 
-fn Dashboard() -> Node {
+fn Dashboard(chart_w: int) -> Node {
     return zeus.Box(style = Style(direction = Direction.Column, gap = 32, width = pct(100))) {
         zeus.Box(style = Style(
             direction = Direction.Row,
@@ -283,6 +306,7 @@ fn Dashboard() -> Node {
         )) {
             zui.Heading("Site analytics")
             zeus.Box(style = Style(grow = 1))
+            zui.Segmented(which_site, site_options())
             zui.Segmented(range, []string { "7 days", "30 days", "90 days" })
             zui.Button("Sign out", look = zeus.Look.Ghost, on_click = sign_out)
         }
@@ -296,11 +320,11 @@ fn Dashboard() -> Node {
         }
         zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = pct(100))) {
             zui.Title("Traffic by day")
-            zui.LineChartOf(traffic, shell.content_w(), CHART_H, labelEvery = 0, dots = false)
+            zui.LineChartOf(traffic, chart_w, CHART_H, labelEvery = 0, dots = false)
         }
         zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = pct(100))) {
             zui.Title("How long visits last")
-            zui.BarChartOf(lengths, shell.content_w(), CHART_H)
+            zui.BarChartOf(lengths, chart_w, CHART_H)
         }
         Ranking("Pages", []string { "Page", "Views", "Visitors", "Average time" }, pages)
         Ranking("Where visits start", []string { "Page", "Sessions" }, entries)
@@ -315,11 +339,15 @@ fn Dashboard() -> Node {
     }
 }
 
-fn Vault() -> Node {
+// The owner's dashboard. `sites` are the labels to report on, one at a time, and
+// `chart_w` is the width the charts fill. Both come from the app that hosts it.
+fn Vault(sites: []string, chart_w: int) -> Node {
+    site_names = sites
     // The first run asks whether this browser is signed in; later ones follow
-    // the range.
+    // the range and the site.
     zeus.effect(fn() {
         range.get()
+        which_site.get()
         load()
     })
     return zeus.Box(style = Style(direction = Direction.Column, width = pct(100))) {
@@ -330,7 +358,7 @@ fn Vault() -> Node {
             SignIn()
         }
         zui.Show(when = view.get() == REPORT) {
-            Dashboard()
+            Dashboard(chart_w)
         }
         zui.Show(when = view.get() == FAILED) {
             zui.Alert("Analytics unavailable", failure.get(), tint = zeus.Tint.Danger)

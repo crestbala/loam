@@ -1,4 +1,4 @@
-// The analytics server in `www/server`, driven through a real socket. The fixture and
+// The analytics server in `packages/analytics`, driven through a real socket. The fixture and
 // its numbers are the ones the Postgres functions passed, so the SQLite queries have
 // to report the same thing.
 
@@ -11,16 +11,18 @@ import "std:result"
 import "sqlite"
 import "std:str"
 import "std:sys"
-import "../../../../www/server/api.loam" as api
-import "../../../../www/server/app.loam" as server
-import "../../../../www/server/auth.loam" as auth
-import "../../../../www/server/db.loam" as db
-import "../../../../www/server/report.loam" as report
+import "analytics:api" as api
+import "analytics:app" as server
+import "analytics:auth" as auth
+import "analytics:db" as db
+import "analytics:report" as report
 
 const EMAIL = "owner@example.com"
 const PASSWORD = "correct horse battery staple"
 const SECRET = "0123456789abcdef0123456789abcdef"
 const HOST = "site.test"
+// The configured sites: www's origin is HOST, and Tonne's is another.
+const SITES = "www=https://site.test,tonne=https://tonne.test"
 const DAY: i64 = 86400000
 
 fn expect(good: bool, what: &string) {
@@ -91,7 +93,11 @@ fn call(s: &mut Server, path: &string, message: &string, cookie: &string) -> str
 }
 
 fn stats(s: &mut Server, days: int, cookie: &string) -> StatsResp {
-    let raw = call(s, "/Vault/Stats", api.encode_StatsReq(StatsReq { days: days }), cookie)
+    return stats_for(s, days, "", cookie)
+}
+
+fn stats_for(s: &mut Server, days: int, site: &string, cookie: &string) -> StatsResp {
+    let raw = call(s, "/Vault/Stats", api.encode_StatsReq(StatsReq { days: days, site: "{{site}}" }), cookie)
     return api.decode_StatsResp(http.unframe_str(body_of(raw)))
 }
 
@@ -224,6 +230,7 @@ fn fixture(s: &mut Server, now: i64) {
             width: -1,
             ref: "",
             ts: now - DAY * 40,
+            site: "www",
         },
     }
     expect(result.is_ok(db.insert(old)), "an old row")
@@ -405,6 +412,7 @@ fn prunes_old_rows() {
         width: -1,
         ref: "",
         ts: now - DAY * 400,
+        site: "www",
     }
     expect(result.is_ok(db.insert([]EventRow { row })), "an ancient row")
     let before = rows_stored()
@@ -413,12 +421,40 @@ fn prunes_old_rows() {
 }
 
 fn behind_a_rewrite(a: Auth) {
-    let c = Config { auth: a, site_origin: "https://example.com" }
+    let c = Config { auth: a, sites: "www=https://example.com" }
     let mut s = server_start(server.build(c), 0, ListenProps {})
     expect_eq(beacon(&mut s, batch(1, ""), "https://example.com"), 204, "the site, through a rewrite")
     expect_eq(beacon(&mut s, batch(1, ""), "https://{{HOST}}"), 403, "the Host no longer counts")
     expect_eq(beacon(&mut s, batch(1, ""), "https://example.com.evil.test"), 403, "a longer name")
     server_stop(&mut s)
+}
+
+// A database from before sites were labelled gains the column, and its rows are www's.
+fn legacy_rows_are_www() {
+    let path = "analytics_legacy.db"
+    sys.remove_path(path)
+    let mut old = Db {}
+    expect(result.is_ok(sqlite.open(path, OpenProps {}, &mut old)), "legacy: open")
+    expect(result.is_ok(sqlite.exec(old, "CREATE TABLE events (
+        id INTEGER PRIMARY KEY, vid INTEGER NOT NULL, sid INTEGER NOT NULL, pv INTEGER NOT NULL,
+        kind TEXT NOT NULL, path TEXT NOT NULL, name TEXT, data TEXT, ms INTEGER, width INTEGER,
+        ref TEXT, ts INTEGER NOT NULL)")), "legacy: table")
+    expect(result.is_ok(sqlite.exec(old, "INSERT INTO events (vid, sid, pv, kind, path, ts) VALUES (1, 2, 3, 'page', '/old', 1000)")), "legacy: row")
+    expect(result.is_ok(sqlite.close(&mut old)), "legacy: close")
+
+    expect(result.is_ok(db.open(path)), "legacy: the upgrade opens")
+    let mut st = Stmt {}
+    expect(result.is_ok(sqlite.prepare(db.connection(), "SELECT site FROM events WHERE path = '/old'", &mut st)), "legacy: read")
+    let row = st.step()
+    expect(result.is_ok(row) && row.val, "legacy: the row is there")
+    expect(st.column_text(0) == "www", "legacy: the row is www's")
+    sqlite.finalize(&mut st)
+    expect(result.is_ok(db.close()), "legacy: close")
+
+    // Opening again finds the column, and leaves the rows alone.
+    expect(result.is_ok(db.open(path)), "legacy: a second open")
+    expect(result.is_ok(db.close()), "legacy: close again")
+    sys.remove_path(path)
 }
 
 fn not_configured() {
@@ -427,6 +463,33 @@ fn not_configured() {
     expect_eq(login_status(&mut s, EMAIL, PASSWORD), api.UNAVAILABLE, "no secrets, no sign in")
     expect_eq(stats(&mut s, 30, "").status, api.SIGN_IN, "and no report")
     server_stop(&mut s)
+}
+
+// Each site reports on its own: Tonne's beacons change Tonne's numbers and not www's.
+fn sites_are_separate(s: &mut Server, cookie: &string) {
+    let now = server.wall_ms()
+    let tonne = list(
+        ev("page", 71, 701, "/", now, ",\"w\":1200"),
+        ev("click", 71, 701, "/", now, ",\"name\":\"Run\""),
+    )
+    expect_eq(beacon(s, batch(7, tonne), "https://tonne.test"), 204, "Tonne's beacon is kept")
+
+    let app = stats_for(s, 30, "tonne", cookie)
+    expect_eq(app.status, api.OK, "Tonne reports")
+    expect_eq(app.visitors, 1, "Tonne's visitors")
+    expect_eq(app.page_views, 1, "Tonne's page views")
+    expect_eq(app.clicks, 1, "Tonne's clicks")
+    expect(app.page_paths.length == 1 && app.page_paths[0] == "/", "Tonne's pages")
+
+    let www = stats_for(s, 30, "www", cookie)
+    expect_eq(www.visitors, 3, "www is unchanged")
+    expect_eq(www.page_views, 6, "www's page views are unchanged")
+
+    let all = stats_for(s, 30, "", cookie)
+    expect_eq(all.visitors, 4, "every site together")
+    expect_eq(all.page_views, 7, "every site's page views")
+
+    expect_eq(stats_for(s, 30, "nowhere", cookie).visitors, 0, "a site with no events")
 }
 
 fn other_routes(s: &mut Server) {
@@ -472,13 +535,14 @@ fn main() {
     let opened = db.open(":memory:")
     expect(result.is_ok(opened), "open")
     let a = the_auth()
-    let mut s = server_start(server.build(Config { auth: auth.copy(&a) }), 0, ListenProps {})
+    let mut s = server_start(server.build(Config { auth: auth.copy(&a), sites: SITES }), 0, ListenProps {})
     expect(s.fd >= 0, "bind")
 
     bad_input_is_refused(&mut s)
     fixture(&mut s, server.wall_ms())
     let cookie = sessions_and_login(&mut s, a)
     report_matches(&mut s, cookie)
+    sites_are_separate(&mut s, cookie)
     logs_out(&mut s)
     hostile_values(&mut s, cookie)
     prunes_old_rows()
@@ -491,5 +555,6 @@ fn main() {
     not_configured()
     let closed = db.close()
     expect(result.is_ok(closed), "close")
+    legacy_rows_are_www()
     fmt.println("www analytics ok")
 }

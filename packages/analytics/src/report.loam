@@ -34,16 +34,18 @@ fn clamp_days(days: int) -> int {
     return if days > MAX_DAYS { MAX_DAYS } else { days }
 }
 
-fn prepared(db: Db, sql: &string, since: i64, st: &mut Stmt) -> Result<bool> {
+// Every query takes `?1`, the window's start, and `?4`, the site: "" counts all sites.
+fn prepared(db: Db, sql: &string, since: i64, site: &string, st: &mut Stmt) -> Result<bool> {
     sqlite.prepare(db, sql, st)?
+    sqlite.bind_text(*st, 4, site)?
     return sqlite.bind_i64(*st, 1, since)
 }
 
-fn read_totals(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
+fn read_totals(db: Db, since: i64, site: &string, r: &mut StatsResp) -> Result<bool> {
     let mut st = Stmt {}
     prepared(
         db,
-        "WITH e AS (SELECT vid, path, kind, width FROM events WHERE ts > ?1)
+        "WITH e AS (SELECT vid, path, kind, width FROM events WHERE ts > ?1 AND (?4 = '' OR site = ?4))
          SELECT count(DISTINCT vid),
                 count(*) FILTER (WHERE kind = 'page'),
                 (SELECT count(*) FROM (SELECT DISTINCT vid, path FROM e WHERE kind = 'page')),
@@ -54,6 +56,7 @@ fn read_totals(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
                 count(*) FILTER (WHERE kind = 'page' AND width >= 1024)
          FROM e",
         since,
+        site,
         &mut st,
     )?
     let row = st.step()
@@ -72,7 +75,7 @@ fn read_totals(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
     return row
 }
 
-fn read_sessions(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
+fn read_sessions(db: Db, since: i64, site: &string, r: &mut StatsResp) -> Result<bool> {
     let mut st = Stmt {}
     prepared(
         db,
@@ -81,7 +84,7 @@ fn read_sessions(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
                   count(*) FILTER (WHERE kind = 'page') AS pages,
                   count(*) FILTER (WHERE kind IN ('click', 'event')) AS actions,
                   coalesce(sum(ms), 0) AS ms
-           FROM events WHERE ts > ?1 GROUP BY sid
+           FROM events WHERE ts > ?1 AND (?4 = '' OR site = ?4) GROUP BY sid
          )
          SELECT count(*),
                 count(*) FILTER (WHERE pages = 1 AND actions = 0),
@@ -93,6 +96,7 @@ fn read_sessions(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
                 count(*) FILTER (WHERE ms >= 300000)
          FROM s WHERE pages > 0",
         since,
+        site,
         &mut st,
     )?
     let row = st.step()
@@ -110,11 +114,11 @@ fn read_sessions(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
     return row
 }
 
-fn read_pages(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
+fn read_pages(db: Db, since: i64, site: &string, r: &mut StatsResp) -> Result<bool> {
     let mut st = Stmt {}
     prepared(
         db,
-        "WITH e AS (SELECT path, vid, pv, kind, ms FROM events WHERE ts > ?1),
+        "WITH e AS (SELECT path, vid, pv, kind, ms FROM events WHERE ts > ?1 AND (?4 = '' OR site = ?4)),
          views AS (
            SELECT path, count(*) AS views, count(DISTINCT vid) AS visitors
            FROM e WHERE kind = 'page' GROUP BY path
@@ -128,6 +132,7 @@ fn read_pages(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
          FROM views v LEFT JOIN time t USING (path)
          ORDER BY v.views DESC, v.path LIMIT 20",
         since,
+        site,
         &mut st,
     )?
     let mut more = st.step()
@@ -143,9 +148,9 @@ fn read_pages(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
 }
 
 // Rows of a name and a count, into `names` and `counts`.
-fn read_ranked(db: Db, since: i64, sql: &string, names: &mut []string, counts: &mut []int) -> Result<bool> {
+fn read_ranked(db: Db, since: i64, site: &string, sql: &string, names: &mut []string, counts: &mut []int) -> Result<bool> {
     let mut st = Stmt {}
-    prepared(db, sql, since, &mut st)?
+    prepared(db, sql, since, site, &mut st)?
     let mut more = st.step()
     while more.tag == 0 && more.val {
         names.push(st.column_text(0))
@@ -156,14 +161,15 @@ fn read_ranked(db: Db, since: i64, sql: &string, names: &mut []string, counts: &
     return more
 }
 
-fn read_events(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
+fn read_events(db: Db, since: i64, site: &string, r: &mut StatsResp) -> Result<bool> {
     let mut st = Stmt {}
     prepared(
         db,
         "SELECT name, coalesce(data, ''), count(*) AS n FROM events
-         WHERE ts > ?1 AND kind = 'event' AND name IS NOT NULL
+         WHERE ts > ?1 AND (?4 = '' OR site = ?4) AND kind = 'event' AND name IS NOT NULL
          GROUP BY name, data ORDER BY n DESC, name LIMIT 20",
         since,
+        site,
         &mut st,
     )?
     let mut more = st.step()
@@ -178,7 +184,7 @@ fn read_events(db: Db, since: i64, r: &mut StatsResp) -> Result<bool> {
 }
 
 // Every day of the window, so a quiet day shows as zero, not as a gap.
-fn read_daily(db: Db, since: i64, days: int, now: i64, r: &mut StatsResp) -> Result<bool> {
+fn read_daily(db: Db, since: i64, site: &string, days: int, now: i64, r: &mut StatsResp) -> Result<bool> {
     let mut st = Stmt {}
     prepared(
         db,
@@ -187,12 +193,13 @@ fn read_daily(db: Db, since: i64, days: int, now: i64, r: &mut StatsResp) -> Res
          ),
          counts AS (
            SELECT ts / 86400000 * 86400000 AS d, count(*) AS views, count(DISTINCT vid) AS visitors
-           FROM events WHERE ts > ?1 AND kind = 'page' GROUP BY 1
+           FROM events WHERE ts > ?1 AND (?4 = '' OR site = ?4) AND kind = 'page' GROUP BY 1
          )
          SELECT strftime('%Y-%m-%d', days.d / 1000, 'unixepoch'),
                 coalesce(counts.views, 0), coalesce(counts.visitors, 0)
          FROM days LEFT JOIN counts USING (d) ORDER BY days.d",
         since,
+        site,
         &mut st,
     )?
     let today = now / DAY_MS * DAY_MS
@@ -209,17 +216,18 @@ fn read_daily(db: Db, since: i64, days: int, now: i64, r: &mut StatsResp) -> Res
     return more
 }
 
-fn read_all(db: Db, days: int, now: i64, r: &mut StatsResp) -> Result<bool> {
+fn read_all(db: Db, days: int, now: i64, site: &string, r: &mut StatsResp) -> Result<bool> {
     let since = now - i64(days) * DAY_MS
-    read_totals(db, since, r)?
-    read_sessions(db, since, r)?
-    read_pages(db, since, r)?
+    read_totals(db, since, site, r)?
+    read_sessions(db, since, site, r)?
+    read_pages(db, since, site, r)?
     read_ranked(
         db,
         since,
+        site,
         "SELECT path, count(*) AS n FROM (
            SELECT path, row_number() OVER (PARTITION BY sid ORDER BY ts, id) AS place
-           FROM events WHERE ts > ?1 AND kind = 'page'
+           FROM events WHERE ts > ?1 AND (?4 = '' OR site = ?4) AND kind = 'page'
          ) WHERE place = 1 GROUP BY path ORDER BY n DESC, path LIMIT 20",
         &mut r.entry_paths,
         &mut r.entry_sessions,
@@ -227,9 +235,10 @@ fn read_all(db: Db, days: int, now: i64, r: &mut StatsResp) -> Result<bool> {
     read_ranked(
         db,
         since,
+        site,
         "SELECT path, count(*) AS n FROM (
            SELECT path, row_number() OVER (PARTITION BY sid ORDER BY ts DESC, id DESC) AS place
-           FROM events WHERE ts > ?1 AND kind = 'page'
+           FROM events WHERE ts > ?1 AND (?4 = '' OR site = ?4) AND kind = 'page'
          ) WHERE place = 1 GROUP BY path ORDER BY n DESC, path LIMIT 20",
         &mut r.exit_paths,
         &mut r.exit_sessions,
@@ -237,35 +246,38 @@ fn read_all(db: Db, days: int, now: i64, r: &mut StatsResp) -> Result<bool> {
     read_ranked(
         db,
         since,
+        site,
         "SELECT name, count(*) AS n FROM events
-         WHERE ts > ?1 AND kind = 'click' AND name IS NOT NULL
+         WHERE ts > ?1 AND (?4 = '' OR site = ?4) AND kind = 'click' AND name IS NOT NULL
          GROUP BY name ORDER BY n DESC, name LIMIT 20",
         &mut r.click_names,
         &mut r.click_counts,
     )?
-    read_events(db, since, r)?
+    read_events(db, since, site, r)?
     read_ranked(
         db,
         since,
+        site,
         "SELECT ref, count(*) AS n FROM events
-         WHERE ts > ?1 AND kind = 'page' AND ref IS NOT NULL
+         WHERE ts > ?1 AND (?4 = '' OR site = ?4) AND kind = 'page' AND ref IS NOT NULL
          GROUP BY ref ORDER BY n DESC, ref LIMIT 20",
         &mut r.referrer_hosts,
         &mut r.referrer_sessions,
     )?
-    return read_daily(db, since, days, now, r)
+    return read_daily(db, since, site, days, now, r)
 }
 
 fn empty() -> StatsResp {
     return decode_StatsResp("")
 }
 
-// Every number the dashboard shows, for the last `days` days. On failure `status`
-// says so, and nothing else in the reply counts.
-fn stats(db: Db, days: int, now: i64) -> StatsResp {
+// Every number the dashboard shows, for the last `days` days of `site`, or of every
+// site when `site` is "". On failure `status` says so, and nothing else in the reply
+// counts.
+fn stats(db: Db, days: int, site: &string, now: i64) -> StatsResp {
     let mut r = empty()
     r.days = clamp_days(days)
-    let outcome = read_all(db, r.days, now, &mut r)
+    let outcome = read_all(db, r.days, now, site, &mut r)
     let failed = outcome.tag != 0
     r.status = if failed { api.UNAVAILABLE } else { api.OK }
     return r

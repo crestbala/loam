@@ -10,7 +10,9 @@ const KEEP_MS: i64 = DAY_MS * 395
 
 // One event, checked by `track`. An empty `name`, `data`, or `ref` and a negative
 // `ms` or `width` are stored as NULL. The ids are `track.short_id`s: integers keep
-// the table small and make the reports' grouping about twice as fast.
+// the table small and make the reports' grouping about twice as fast. `site` is the
+// label of the site the page is on, such as "www" or "tonne": reports count each
+// site on its own.
 struct EventRow {
     vid: i64,
     sid: i64,
@@ -23,6 +25,7 @@ struct EventRow {
     width: int,
     ref: string,
     ts: i64,
+    site: string,
 }
 
 let mut store = Db {}
@@ -43,8 +46,11 @@ fn open(path: &string) -> Result<bool> {
         ms INTEGER,
         width INTEGER,
         ref TEXT,
-        ts INTEGER NOT NULL
+        ts INTEGER NOT NULL,
+        -- Rows from before sites were labelled came from www, the only site then.
+        site TEXT NOT NULL DEFAULT 'www'
     )")?
+    add_site_column()?
     // Covers what the reports read, so most of them never touch the table.
     sqlite.exec(
         store,
@@ -53,10 +59,27 @@ fn open(path: &string) -> Result<bool> {
     sqlite.exec(store, "CREATE TABLE IF NOT EXISTS login_failures (at INTEGER NOT NULL)")?
     return sqlite.prepare(
         store,
-        "INSERT INTO events (vid, sid, pv, kind, path, name, data, ms, width, ref, ts)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO events (vid, sid, pv, kind, path, name, data, ms, width, ref, ts, site)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         &mut insert_event,
     )
+}
+
+// A table made before sites were labelled has no `site` column. The `ALTER` gives its
+// rows the legacy label, so they stay with www's numbers.
+fn add_site_column() -> Result<bool> {
+    let mut st = Stmt {}
+    sqlite.prepare(store, "SELECT count(*) FROM pragma_table_info('events') WHERE name = 'site'", &mut st)?
+    let row = st.step()
+    let mut has_column = false
+    if result.is_ok(row) && row.val {
+        has_column = st.column_int(0) > 0
+    }
+    sqlite.finalize(&mut st)
+    if has_column {
+        return result.res_ok(true)
+    }
+    return sqlite.exec(store, "ALTER TABLE events ADD COLUMN site TEXT NOT NULL DEFAULT 'www'")
 }
 
 fn close() -> Result<bool> {
@@ -98,6 +121,7 @@ fn write_rows(rows: []EventRow) -> Result<bool> {
         bind_int_or_null(st, 9, r.width)?
         bind_text_or_null(st, 10, r.ref)?
         st.bind_i64(11, r.ts)?
+        st.bind_text(12, r.site)?
         st.run()?
     }
     return result.res_ok(true)

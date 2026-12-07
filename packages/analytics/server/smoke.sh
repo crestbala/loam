@@ -2,7 +2,7 @@
 # Runs a built server through a beacon, a login, and a report, as a real process.
 # It proves a binary works on the machine it is on, with throwaway secrets.
 #
-#     www/server/smoke.sh ./analytics ./hash-password
+#     packages/analytics/server/smoke.sh ./analytics ./hash-password
 set -euo pipefail
 
 server=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")

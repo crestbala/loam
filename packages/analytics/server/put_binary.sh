@@ -2,7 +2,7 @@
 # Puts a Linux build of the server on the Fly volume, and restarts onto it. The
 # binary comes from the analytics-server job. `fly deploy` is only for fly.toml.
 #
-#     www/server/deploy.sh ./analytics
+#     packages/analytics/server/put_binary.sh ./analytics
 set -euo pipefail
 
 app=loam-analytics
