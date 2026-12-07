@@ -17,7 +17,7 @@ primary_region = "sin"
   PORT = "8080"
   DATABASE_PATH = "/data/analytics.db"
   # Each site's label and origin: the sites whose beacons the server keeps.
-  SITES = "www=https://loam-lang.vercel.app,tonne=https://tonne-crestbalas-projects.vercel.app"
+  SITES = "www=https://loam-lang.vercel.app,tonne=https://tonne-bigf.vercel.app,tonne=https://tonne-crestbalas-projects.vercel.app"
 
 [http_service]
   internal_port = 8080
