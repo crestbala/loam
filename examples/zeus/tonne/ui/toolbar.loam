@@ -7,6 +7,7 @@ import "std:result"
 import "zui"
 import "zui:colors"
 import "zui:spacing"
+import "text_size.loam" as text_size
 import "store.loam" as store
 import "formats:log" as log
 import "formats:sniff" as detect
@@ -21,14 +22,14 @@ fn Toolbar() -> Node {
             ))
             zui.Grow()
             zui.Show(when = store.sort_running()) {
-                zui.Button("Cancel sort", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                zui.Button("Cancel sort", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                     store.sort_cancel()
                 })
             }
-            zui.Button("Go to row", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Go to row", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.goto_open.set(true)
             })
-            zui.Button("Export", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Export", look = zeus.Look.Solid, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.export_open.set(true)
             })
         }
@@ -43,10 +44,10 @@ fn Toolbar() -> Node {
             zui.Switch(store.header_on, label = "Header row")
             zeus.Text("Header", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
             zui.Grow()
-            zui.Button("‹ Columns", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("‹ Columns", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 page_back()
             })
-            zui.Button("Columns ›", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Columns ›", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 page_forward()
             })
             zeus.Text(fn() -> string { return "{{store.col_text.get()}}" }, style = Style(
@@ -64,16 +65,16 @@ fn Toolbar() -> Node {
                 on_submit = result.some(fn(text: string) { store.step_match(1) }),
                 style = Style(grow = 1),
             )
-            zui.Button("Regex", look = regex_look(), size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Regex", look = regex_look(), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.toggle_regex()
             })
-            zui.Button("Only matches", look = matches_only_look(), size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Only matches", look = matches_only_look(), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.toggle_match_only()
             })
-            zui.Button("Prev", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Prev", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.step_match(-1)
             })
-            zui.Button("Next", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Next", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.step_match(1)
             })
             zeus.Text(fn() -> string { return "{{store.match_text.get()}}" }, style = Style(
@@ -83,7 +84,7 @@ fn Toolbar() -> Node {
         }
         zui.Show(when = store.file_changed.get()) {
             zui.Alert("File changed on disk", "Reload to see the new contents.", tint = zeus.Tint.Warn) {
-                zui.Button("Reload", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+                zui.Button("Reload", look = zeus.Look.Solid, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                     store.reload_file()
                 })
             }
@@ -139,7 +140,7 @@ fn FilterBar() -> Node {
                 style = Style(grow = 1),
                 on_submit = result.some(fn(text: string) { store.add_condition() }),
             )
-            zui.Button("Add filter", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Add filter", look = zeus.Look.Solid, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.add_condition()
             })
         }
@@ -152,7 +153,7 @@ fn FilterBar() -> Node {
                 })
             }
             zui.Show(when = store.filter_count.get() > 1) {
-                zui.Button("Clear filters", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+                zui.Button("Clear filters", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                     store.apply_conditions([]Condition {})
                 })
             }
@@ -164,7 +165,7 @@ fn FilterBar() -> Node {
 fn SheetPicker() -> Node {
     return zui.RowWrap(Space.Xs) {
         zeus.Each(store.sheet_names, fn(i: int, name: string) -> Node {
-            return zui.Button("{{name}}", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            return zui.Button("{{name}}", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.choose_sheet(i)
             })
         })
@@ -191,12 +192,12 @@ fn matches_only_look() -> int {
 fn LevelChips() -> Node {
     return zui.Show(when = store.doc.kind == detect.KIND_TEXT) {
         zui.RowWrap(Space.Xs) {
-            zui.Button("ERROR", look = chip_look(log.LEVEL_ERROR), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_ERROR) })
-            zui.Button("WARN", look = chip_look(log.LEVEL_WARN), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_WARN) })
-            zui.Button("INFO", look = chip_look(log.LEVEL_INFO), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_INFO) })
-            zui.Button("DEBUG", look = chip_look(log.LEVEL_DEBUG), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_DEBUG) })
-            zui.Button("TRACE", look = chip_look(log.LEVEL_TRACE), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_TRACE) })
-            zui.Button("FATAL", look = chip_look(log.LEVEL_FATAL), size = zeus.Size.Sm, on_click = fn() { store.toggle_level(log.LEVEL_FATAL) })
+            zui.Button("ERROR", look = chip_look(log.LEVEL_ERROR), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() { store.toggle_level(log.LEVEL_ERROR) })
+            zui.Button("WARN", look = chip_look(log.LEVEL_WARN), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() { store.toggle_level(log.LEVEL_WARN) })
+            zui.Button("INFO", look = chip_look(log.LEVEL_INFO), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() { store.toggle_level(log.LEVEL_INFO) })
+            zui.Button("DEBUG", look = chip_look(log.LEVEL_DEBUG), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() { store.toggle_level(log.LEVEL_DEBUG) })
+            zui.Button("TRACE", look = chip_look(log.LEVEL_TRACE), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() { store.toggle_level(log.LEVEL_TRACE) })
+            zui.Button("FATAL", look = chip_look(log.LEVEL_FATAL), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() { store.toggle_level(log.LEVEL_FATAL) })
         }
     }
 }

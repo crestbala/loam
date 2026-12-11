@@ -6,6 +6,7 @@ import "zeus"
 import "zui"
 import "zui:colors"
 import "zui:spacing"
+import "text_size.loam" as text_size
 import "std:result"
 import "store.loam" as store
 import "../view/table.loam" as table
@@ -34,7 +35,7 @@ fn TreeToolbar() -> Node {
             zui.Grow()
             zui.Show(when = table.is_object_array(&store.doc)) {
                 zui.Show(when = !table.web_host()) {
-                zui.Button("View as table", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+                zui.Button("View as table", look = zeus.Look.Solid, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                     store.view_as_table()
                 })
                 }

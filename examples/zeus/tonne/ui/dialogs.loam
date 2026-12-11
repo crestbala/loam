@@ -7,6 +7,7 @@ import "std:result"
 import "zui"
 import "zui:colors"
 import "zui:spacing"
+import "text_size.loam" as text_size
 import "store.loam" as store
 import "../view/tree_types.loam" as tree_types
 import "formats:json" as json
@@ -24,10 +25,10 @@ fn GoToDialog() -> Node {
             )
             zui.Row(Space.Sm) {
                 zui.Grow()
-                zui.Button("Cancel", look = zeus.Look.Ghost, on_click = fn() {
+                zui.Button("Cancel", style = text_size.medium_font(), look = zeus.Look.Ghost, on_click = fn() {
                     store.goto_open.set(false)
                 })
-                zui.Button("Go", look = zeus.Look.Solid, on_click = fn() { submit_goto() })
+                zui.Button("Go", style = text_size.medium_font(), look = zeus.Look.Solid, on_click = fn() { submit_goto() })
             }
         }
     }
@@ -59,10 +60,10 @@ fn ExportDialog() -> Node {
             ))
             zui.Row(Space.Sm) {
                 zui.Grow()
-                zui.Button("Cancel", look = zeus.Look.Ghost, on_click = fn() {
+                zui.Button("Cancel", style = text_size.medium_font(), look = zeus.Look.Ghost, on_click = fn() {
                     store.export_open.set(false)
                 })
-                zui.Button("Export", look = zeus.Look.Solid, on_click = fn() {
+                zui.Button("Export", style = text_size.medium_font(), look = zeus.Look.Solid, on_click = fn() {
                     store.start_export_from_dialog()
                 })
             }
@@ -84,7 +85,7 @@ fn CellDialog() -> Node {
             ))
             zui.Row(Space.Sm) {
                 zui.Grow()
-                zui.Button("Close", look = zeus.Look.Solid, on_click = fn() {
+                zui.Button("Close", style = text_size.medium_font(), look = zeus.Look.Solid, on_click = fn() {
                     store.cell_open.set(false)
                 })
             }
@@ -98,10 +99,6 @@ fn OpenPanel() -> Node {
     return zui.Card() {
         zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm, padding = Space.Xs)) {
             zeus.Text("Open a file", style = Style(font = spacing.FONT_TITLE, color = zeus.ink()))
-            zeus.Text(
-                "CSV, TSV, delimited text and log files. Tonne reads only what is on screen.",
-                style = Style(font = spacing.FONT_CAPTION, color = colors.mute()),
-            )
             zui.Row(Space.Sm) {
                 zui.TextInput(
                     store.open_path,
@@ -111,7 +108,7 @@ fn OpenPanel() -> Node {
                     style = Style(grow = 1),
                     on_submit = result.some(fn(text: string) { open_typed_path() }),
                 )
-                zui.Button("Choose file…", look = zeus.Look.Solid, size = zeus.Size.Sm, on_click = fn() {
+                zui.Button("Choose file…", look = zeus.Look.Solid, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                     store.open_panel()
                 })
             }
@@ -149,7 +146,7 @@ fn LineTreeDialog() -> Node {
             }
             zui.Row(Space.Sm) {
                 zui.Grow()
-                zui.Button("Close", look = zeus.Look.Solid, on_click = fn() {
+                zui.Button("Close", style = text_size.medium_font(), look = zeus.Look.Solid, on_click = fn() {
                     store.line_open.set(false)
                 })
             }
