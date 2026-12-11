@@ -60,7 +60,12 @@ deploy_site() {
     # A build wipes this folder, so it has to be linked again each time.
     cd "$web"
     vercel link --yes --project "$project"
-    vercel deploy --prod --yes
+    # Each deploy gets its own URL, and a deploy does not move the site's own URL (an alias),
+    # so point the alias at the new deployment.
+    deployment=$(vercel deploy --prod --yes | tee /dev/stderr | grep -Eo "https://${project}-[a-z0-9]{9}-[a-z0-9-]+\.vercel\.app" | sed -n 1p)
+    [ -n "$deployment" ] || die "could not read the new deployment's URL from vercel"
+    say "pointing ${site#https://} at $deployment"
+    vercel alias set "$deployment" "${site#https://}"
     say "checking $site"
     check_live_site
     say "live: $site"

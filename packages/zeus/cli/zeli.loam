@@ -2165,7 +2165,8 @@ fn serve_build(appdir: &string, target: &string, wipe: bool) -> BuildStep {
         emit_web_shell(appdir, plain_assets(stem), "")
         compress_web(dir, BR_DEV)
     } else if target == "web" {
-        sys.write_file(join(dir, "index.html"), plain_page(stem, plain_assets(stem)))
+        let page_title = bundle_title(appdir)
+        sys.write_file(join(dir, "index.html"), plain_page(&page_title, plain_assets(stem)))
         // Vercel reads its rewrites here, so a plain app's `backend` reaches the server too.
         sys.write_file(join(dir, "vercel.json"), vercel_config(appdir))
         compress_web(dir, BR_DEV)
@@ -3537,7 +3538,8 @@ fn preview_build(appdir: &string, target: &string, stem: &string) -> bool {
     if sys.exists(join(appdir, "routes")) == 1 {
         return true
     }
-    sys.write_file(join(web, "index.html"), plain_page(stem, plain_assets(stem)))
+    let page_title = bundle_title(appdir)
+    sys.write_file(join(web, "index.html"), plain_page(&page_title, plain_assets(stem)))
     preview_finish(web, plain_assets(stem))
     return true
 }
@@ -4750,7 +4752,8 @@ fn build(appdir: &string, targets: []string, base: &string, full: bool) -> int {
                 // Its Vercel config carries `backend`, and a release is minified like a
                 // routed one.
                 let web = join(join(appdir, "build"), "web")
-                sys.write_file(join(web, "index.html"), plain_page(stem, plain_assets(stem)))
+                let page_title = bundle_title(appdir)
+                sys.write_file(join(web, "index.html"), plain_page(&page_title, plain_assets(stem)))
                 sys.write_file(join(web, "vercel.json"), vercel_config(appdir))
                 if full {
                     preview_finish(web, plain_assets(stem))
