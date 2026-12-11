@@ -1,0 +1,22 @@
+// Tonne's text sizes for descriptions, the footer, and buttons. The shared Zeus scale
+// gives small button labels 12 and medium ones 14, so these are one pixel larger. Only
+// Tonne uses them; the shared tokens stay as they are for the other apps.
+
+import "zeus"
+
+const SMALL: int = 13
+const MEDIUM: int = 15
+
+// The style for a small button label, passed as `style = text_size.small_font()`.
+fn small_font() -> fn() -> Style {
+    return fn() -> Style {
+        return Style(font = SMALL)
+    }
+}
+
+// The style for a medium button label, passed as `style = text_size.medium_font()`.
+fn medium_font() -> fn() -> Style {
+    return fn() -> Style {
+        return Style(font = MEDIUM)
+    }
+}

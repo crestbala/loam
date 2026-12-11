@@ -6,6 +6,7 @@ import "zeus"
 import "zui"
 import "zui:colors"
 import "zui:spacing"
+import "text_size.loam" as text_size
 import "store.loam" as store
 import "toolbar.loam" as toolbar
 import "grid.loam" as grid
@@ -30,6 +31,10 @@ fn Screen() -> Node {
         },
     ) {
         fixed_layout.fixed(Header())
+        // What Tonne does, under the title, while no file is open.
+        zui.Show(when = store.pane_kind.get() == 0) {
+            fixed_layout.fixed(Intro())
+        }
         fixed_layout.fixed(TabBar())
         zui.Show(when = store.pane_kind.get() == 0, style = fill_style()) {
             dialogs.OpenPanel()
@@ -40,11 +45,41 @@ fn Screen() -> Node {
         zui.Show(when = store.pane_kind.get() == 2, style = fill_style()) {
             tree_pane.TreePane()
         }
+        // The tracking notice is on the web only: the analytics client runs there alone.
+        zui.Show(when = table.web_host()) {
+            fixed_layout.fixed(TrackingNotice())
+        }
         dialogs.GoToDialog()
         dialogs.ExportDialog()
         dialogs.CellDialog()
         dialogs.LineTreeDialog()
     }
+}
+
+// What Tonne does: the lines under the title on the open screen.
+fn Intro() -> Node {
+    return zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
+        zeus.Text(
+            "Tonne is a read-only viewer for files too big for Excel or a text editor. It reads only the rows on screen and never changes the file.",
+            style = Style(font = text_size.SMALL, color = colors.mute()),
+        )
+        zeus.Text(
+            "Opens CSV, TSV, delimited text, JSON Lines and log files. Search by plain text or regex, filter tables by column or logs by level, go to a row, and export the view to CSV or JSON Lines.",
+            style = Style(font = text_size.SMALL, color = colors.mute()),
+        )
+        zeus.Text(
+            "The desktop app also opens Excel (.xlsx) and single JSON documents, sorts tables, and follows a growing log with F.",
+            style = Style(font = text_size.SMALL, color = colors.mute()),
+        )
+    }
+}
+
+// The tracking notice under the app, in the smallest caption size.
+fn TrackingNotice() -> Node {
+    return zeus.Text(
+        "Tracking data: this site records page views and time on a page, with the referring site, under a random visitor ID kept in this browser.",
+        style = Style(font = text_size.SMALL, color = colors.mute()),
+    )
 }
 
 // Open the export dialog, when a file is open.
@@ -61,15 +96,15 @@ fn Header() -> Node {
         zui.Chip("Read-only", zeus.Tint.Ok)
         zui.Grow()
         zeus.Text("Big file viewer", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
-        zui.Button("Open", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+        zui.Button("Open", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
             store.open_panel()
         })
-        zui.Button("Close tab", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+        zui.Button("Close tab", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
             store.close_active_tab()
         })
         // The web keeps no cache folder, so there is nothing to clear there.
         zui.Show(when = !table.web_host()) {
-            zui.Button("Clear cache", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Clear cache", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.clear_cache()
             })
         }
@@ -107,7 +142,7 @@ fn StatusBar() -> Node {
         ))
         zui.Grow()
         zui.Show(when = store.export_busy.get()) {
-            zui.Button("Cancel export", look = zeus.Look.Ghost, size = zeus.Size.Sm, on_click = fn() {
+            zui.Button("Cancel export", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.cancel_export_now()
             })
         }
