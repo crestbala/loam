@@ -609,3 +609,39 @@ fn a_sort_left_unfinished_does_not_block_the_next_one() {
     assert(row_text(&mut t, 3) == "b,100")
     table.close(&mut t)
 }
+
+#[test]
+fn numeric_sort_orders_negatives_decimals_text_and_empty_cells() {
+    let body = "name,amount\na,3.25\nb,-12\nc,0.1\nd,\ne,-0.5\nf,abc\ng,1000000\nh,-0\ni,0.10000000000000001\n"
+    let path = scratch("sortkeys.csv", body)
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(sort.start(&mut t, 1, true, false))
+    settle_sort(&mut t)
+    // Numbers in order (equal numbers keep their record order), then text, then empty cells.
+    assert(row_text(&mut t, 0) == "b,-12")
+    assert(row_text(&mut t, 1) == "e,-0.5")
+    assert(row_text(&mut t, 2) == "h,-0")
+    assert(row_text(&mut t, 3) == "c,0.1")
+    assert(row_text(&mut t, 4) == "i,0.10000000000000001")
+    assert(row_text(&mut t, 5) == "a,3.25")
+    assert(row_text(&mut t, 6) == "g,1000000")
+    assert(row_text(&mut t, 7) == "f,abc")
+    assert(row_text(&mut t, 8) == "d,")
+    table.close(&mut t)
+    let mut back = table.open(&path)
+    settle(&mut back)
+    assert(sort.start(&mut back, 1, true, true))
+    settle_sort(&mut back)
+    // Descending reverses the order of values; empty cells still go last.
+    assert(row_text(&mut back, 0) == "f,abc")
+    assert(row_text(&mut back, 1) == "g,1000000")
+    assert(row_text(&mut back, 2) == "a,3.25")
+    assert(row_text(&mut back, 3) == "c,0.1")
+    assert(row_text(&mut back, 4) == "i,0.10000000000000001")
+    assert(row_text(&mut back, 5) == "h,-0")
+    assert(row_text(&mut back, 6) == "e,-0.5")
+    assert(row_text(&mut back, 7) == "b,-12")
+    assert(row_text(&mut back, 8) == "d,")
+    table.close(&mut back)
+}
