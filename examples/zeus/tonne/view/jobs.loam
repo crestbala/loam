@@ -15,6 +15,7 @@ import "../host/file.loam" as file
 import "table.loam" as table
 import "filter.loam" as filter
 import "search.loam" as search
+import "block_scan.loam" as block_scan
 import "std:regex" as regex
 import "export.loam" as export
 import "../core/sort.loam" as sort
@@ -134,6 +135,7 @@ fn reset_matches(t: &mut Table) {
     t.matches = sets.new()
     t.matches_capped = false
     t.search_next = 0
+    t.block.valid = false
 }
 
 // Whether a record holds the search: the needle or the regular expression, against the
@@ -231,6 +233,11 @@ fn record_kept(t: &mut Table, record: i64) -> bool {
 // view has no separate scan: its rows are the matches.
 fn search_step(t: &mut Table, deadline: i64) {
     if t.needle.length == 0 || t.match_only || filter_busy(t) {
+        return
+    }
+    // A plain needle over the whole table: the block pass reads the file in chunks. It leaves
+    // a record longer than a chunk to the row loop below.
+    if block_scan.eligible(t) && block_scan.step(t, deadline) {
         return
     }
     let total = table.view_count(t)

@@ -1,0 +1,192 @@
+// The block pass (view/block_scan.loam) finds the same rows as the per-row search. The oracle
+// is the per-row rule itself: a row holds the needle when its record bytes do.
+//
+//   ./bin/zeli test examples/zeus/tonne
+
+import "std:test"
+import "std:sys"
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+import "../view/search.loam" as search
+import "../core/row_set.loam" as sets
+import "formats:scan" as scan
+
+fn scratch(name: &string, body: &string) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-block-{{name}}"
+    sys.remove_path(path)
+    sys.write_file(path, body)
+    return path
+}
+
+// Run every job to completion, the way the UI does frame by frame.
+fn settle(t: &mut Table) {
+    let mut guard = 0
+    while jobs.pump(t, 50) && guard < 100000 {
+        guard = guard + 1
+    }
+}
+
+// Whether the view position `k` holds the needle, by the per-row rule.
+fn row_holds(t: &mut Table, k: i64) -> bool {
+    let record = table.record_of(t, k)
+    let len = table.record_bytes(t, record)
+    return search.contains_bytes(&t.scratch, len, &t.needle_bytes)
+}
+
+// Compare the matches with the per-row rule on every row. Asserts on the first difference.
+fn check_matches(path: &string, needle: &string) {
+    let mut t = table.open(path)
+    jobs.set_needle(&mut t, needle)
+    settle(&mut t)
+    let total = table.view_count(&t)
+    let mut want: i64 = 0
+    let mut k: i64 = 0
+    while k < total {
+        if row_holds(&mut t, k) {
+            want = want + 1
+        }
+        k = k + 1
+    }
+    assert(t.matches.total == want)
+    let mut at: i64 = 0
+    k = 0
+    while k < total {
+        if row_holds(&mut t, k) {
+            assert(sets.at(&t.matches, at) == k)
+            at = at + 1
+        }
+        k = k + 1
+    }
+    table.close(&mut t)
+}
+
+#[test]
+fn plain_rows_match_as_the_row_rule_says() {
+    let path = scratch("plain.csv", "id,note\n1,Hello there\n2,nothing\n3,HELLO again\n4,hell\n")
+    check_matches(&path, "hello")
+}
+
+#[test]
+fn a_needle_across_a_row_break_is_no_match() {
+    let path = scratch("across.csv", "id,note\n1,alpha\n2,beta\n3,gamma\n")
+    check_matches(&path, "alpha\n2")
+    check_matches(&path, "a,b")
+    check_matches(&path, "2,beta")
+}
+
+#[test]
+fn crlf_rows_and_a_missing_final_break() {
+    let path = scratch("crlf.csv", "id,note\r\n1,red\r\n2,green\r\n3,redder")
+    check_matches(&path, "red")
+    check_matches(&path, "der")
+    check_matches(&path, "\r\n")
+    check_matches(&path, "\n2")
+    check_matches(&path, "\n")
+    check_matches(&path, "\r")
+}
+
+#[test]
+fn a_quoted_newline_is_one_row() {
+    let path = scratch("quoted.csv", "id,note\n1,\"line one\nline two\"\n2,plain\n3,\"one\ntwo, three\"\n")
+    check_matches(&path, "two")
+    check_matches(&path, "line one")
+    check_matches(&path, "plain")
+}
+
+#[test]
+fn blank_lines_and_a_header_only_file() {
+    let path = scratch("blank.csv", "id,note\n\n1,x\n\n2,xx\n")
+    check_matches(&path, "x")
+    let header = scratch("header.csv", "id,note\n")
+    check_matches(&header, "id")
+}
+
+#[test]
+fn a_file_longer_than_a_chunk_matches_every_row() {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-block-long.csv"
+    sys.exec("sh examples/zeus/tonne/tests/gen/csv.sh 30000 {{path}}")
+    check_matches(&path, "person 5")
+    check_matches(&path, "PERSON 99")
+    check_matches(&path, "quotes")
+    check_matches(&path, "zzz")
+}
+
+#[test]
+fn a_row_longer_than_a_chunk_is_still_found() {
+    let path = scratch("huge.csv", "")
+    sys.exec("awk 'BEGIN { print \"a,b\"; printf \"1,\"; for (i = 0; i < 300000; i++) printf \"x\"; print \",needle here\"; print \"2,plain\"; print \"3,needle again\" }' > {{path}}")
+    check_matches(&path, "needle")
+    check_matches(&path, "plain")
+}
+
+// An array of `n` zeros.
+fn zeros(n: int) -> []i64 {
+    let mut out = []i64 {}
+    for i in 0..n {
+        push(out, i64(0))
+    }
+    return out
+}
+
+// The native chunk pass and the Loam one give the same answers on the chunk `body[0..n)`.
+fn same_chunk(body: &string, n: int, at_end: bool, needle: &string) {
+    let p = table.bytes_of_text(body)
+    let needle_bytes = table.bytes_of_text(needle)
+    let size = p.length + 1
+    let mut st_a = zeros(4)
+    let mut st_b = zeros(4)
+    let mut ends_a = zeros(size)
+    let mut ends_b = zeros(size)
+    let mut start_a = zeros(size)
+    let mut start_b = zeros(size)
+    let mut end_a = zeros(size)
+    let mut end_b = zeros(size)
+    let mut matched_a = zeros(size)
+    let mut matched_b = zeros(size)
+    let mut out_a = zeros(2)
+    let mut out_b = zeros(2)
+    let found_a = scan.chunk_rows(&p, n, at_end, 44, true, &mut st_a, &mut ends_a, &mut start_a, &mut end_a, &needle_bytes, &mut matched_a, &mut out_a)
+    let found_b = scan.chunk_rows_loam(&p, i64(n), bool_flag(at_end), 44, 1, &mut st_b, &mut ends_b, &mut start_b, &mut end_b, &needle_bytes, i64(needle_bytes.length), &mut matched_b, &mut out_b)
+    assert(i64(found_a) == found_b)
+    assert(out_a[0] == out_b[0])
+    assert(out_a[1] == out_b[1])
+    for k in 0..found_a {
+        assert(matched_a[k] == matched_b[k])
+    }
+    let recs = int(out_a[0])
+    for rr in 0..recs {
+        assert(start_a[rr] == start_b[rr])
+        assert(end_a[rr] == end_b[rr])
+    }
+}
+
+fn bool_flag(b: bool) -> i64 {
+    if b {
+        return 1
+    }
+    return 0
+}
+
+#[test]
+fn the_native_chunk_pass_matches_the_loam_one() {
+    let body = "id,note\r\n1,\"red\nand blue\"\r\n2,green\n\n3,\"quo\"\"te\"\r\n4,redder,x\r\n5,end"
+    let total = body.length
+    let mut n = 1
+    while n <= total {
+        let red = "red"
+        let e = "e"
+        let nl = "\n"
+        same_chunk(&body, n, false, &red)
+        same_chunk(&body, n, false, &e)
+        same_chunk(&body, n, false, &nl)
+        n = n + 3
+    }
+    let red = "red"
+    let blue = "blue\""
+    let end = "end"
+    same_chunk(&body, total, true, &red)
+    same_chunk(&body, total, true, &blue)
+    same_chunk(&body, total, true, &end)
+}
