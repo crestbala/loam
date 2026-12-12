@@ -1,0 +1,359 @@
+// The filter's block pass. The records from `filter_next` on are read in large chunks, not
+// one lookup per row. Each chunk goes through `scan.chunk_rows`, which splits it into records
+// by the record index's own rule, and each record is tested on its bytes in the chunk: a
+// column condition decodes only the cells it names (`scan.field_bounds`), the level mask reads
+// the line in place, and the matches-only view takes the chunk's needle hits. The rules are
+// the per-row filter's (`jobs.record_kept`); `tests/block_filter_test.loam` holds the two
+// to the same answers.
+//
+// The matches-only view with a plain needle and nothing else to test runs on the native
+// search threads (`scan.search_batch`), over segments between index checkpoints, as the
+// search's block pass does.
+//
+// An export of the view that has caught up with it is written in the same pass: a kept record
+// goes to the export from the chunk it was tested in, so the file is not read a second time.
+//
+// A record longer than a chunk is left to the per-row filter, which reads any length.
+
+import "block_types.loam" as block_types
+import "block_scan.loam" as block_scan
+import "block_export.loam" as block_export
+import "export.loam" as export
+import "../core/source.loam" as source
+import "../core/row_set.loam" as sets
+import "formats:scan" as scan
+import "formats:csv" as csv
+import "formats:log" as log
+import "formats:sniff" as detect
+import "std:buf"
+import "std:regex" as regex
+import "filter.loam" as filter
+import "table.loam" as table
+
+// Whether the pass can take the filter: any filter over the records of a file (a JSON
+// document is a tree, not records).
+fn eligible(t: &Table) -> bool {
+    return t.filtered && t.docbytes.length == 0
+}
+
+// Whether the native threads can take the filter: the matches-only view with a plain needle,
+// and no column condition or level mask to test as well.
+fn native_eligible(t: &Table) -> bool {
+    return t.match_only && t.needle.length > 0 && !t.regex_on && t.conds.length == 0 && t.levels == 0 && !t.fblock.native_off
+}
+
+// The pass's place is no longer known (the view changed): the next step looks it up again.
+fn reset(t: &mut Table) {
+    t.fblock.valid = false
+}
+
+// Test the records from `t.filter_next` on, chunk by chunk, until the deadline or the rows the
+// index has so far. False when the next record is longer than a chunk: the caller tests that
+// one by hand. True otherwise, including when a chunk is not ready yet (the web).
+fn step(t: &mut Table, deadline: i64) -> bool {
+    if t.filter_next >= t.idx.rows {
+        return true
+    }
+    block_scan.ensure_buffers(&mut t.fblock)
+    if !t.fblock.valid || t.fblock.row != t.filter_next {
+        let found = table.window_of(t, t.filter_next, 1)
+        // Not ready (the web, before the bytes arrive): the next frame asks again.
+        if found.length == 0 {
+            return true
+        }
+        t.fblock.at = found[0].start
+        t.fblock.row = t.filter_next
+        t.fblock.valid = true
+    }
+    // An export written in this pass needs the chunks, which the native threads do not give.
+    let exporting = t.export.active && block_export.eligible(t)
+    if native_eligible(t) && !exporting {
+        while t.fblock.row < t.idx.rows && table.now() < deadline {
+            if !native_batch(t) {
+                break
+            }
+        }
+    }
+    // A plain needle's hits come from the chunk scan; anything else is tested per record.
+    let mut needle = []u8 {}
+    if t.match_only && !t.regex_on {
+        needle = copy_bytes(&t.needle_bytes)
+    }
+    let size = source.size(&t.src)
+    while t.fblock.row < t.idx.rows {
+        if table.now() >= deadline {
+            return true
+        }
+        let got = source.read(&mut t.src, t.fblock.at, &mut t.fblock.buf, block_scan.CHUNK)
+        if got < 0 || source.is_missed(&t.src) {
+            return true
+        }
+        if got == 0 {
+            // The index names more rows than the file holds: the per-row filter finds out why.
+            t.fblock.valid = false
+            return false
+        }
+        let at_end = t.fblock.at + u64(got) >= size
+        let found = scan.chunk_rows(&t.fblock.buf, got, at_end, t.idx.state.delim, t.idx.state.quoted, &mut t.fblock.state, &mut t.fblock.ends, &mut t.fblock.row_start, &mut t.fblock.row_end, &needle, &mut t.fblock.matched, &mut t.fblock.out)
+        let records = t.fblock.out[0]
+        if records == 0 {
+            // No whole record fits in the chunk: the per-row filter reads it.
+            t.fblock.valid = false
+            return false
+        }
+        let mut used = records
+        if used > t.idx.rows - t.fblock.row {
+            used = t.idx.rows - t.fblock.row
+        }
+        // The chunk and the export's field scratch leave the table while the records are tested,
+        // so a kept record can be written to the export from the chunk.
+        let chunk = take(t.fblock.buf)
+        let mut export_bounds = take(t.eblock.bounds)
+        if exporting && export_bounds.length < 2 * t.export.widest {
+            export_bounds = block_scan.i64_array(2 * t.export.widest)
+        }
+        let mut write_failed = false
+        let hits = i64(found)
+        let mut hit: i64 = 0
+        let mut r: i64 = 0
+        while r < used {
+            let from = int(t.fblock.row_start[int(r)])
+            let to = int(t.fblock.row_end[int(r)])
+            let mut keep = true
+            if needle.length > 0 {
+                while hit < hits && t.fblock.matched[int(hit)] < r {
+                    hit = hit + 1
+                }
+                keep = hit < hits && t.fblock.matched[int(hit)] == r
+            }
+            if keep {
+                keep = record_passes(t, &chunk, from, to)
+            }
+            if keep {
+                // The export has written every kept row before this one: this one goes now.
+                let write_now = exporting && !write_failed && t.export.cursor == t.kept.total
+                sets.add(&mut t.kept, t.fblock.row + r)
+                if write_now {
+                    if block_export.write_row(t, &chunk, from, to, &mut export_bounds) {
+                        t.export.cursor = t.export.cursor + 1
+                    } else {
+                        write_failed = true
+                    }
+                }
+            }
+            r = r + 1
+        }
+        t.fblock.buf = chunk
+        t.eblock.bounds = export_bounds
+        if exporting {
+            // The export's own pass stands somewhere behind now.
+            t.eblock.valid = false
+        }
+        if write_failed {
+            export.fail(&mut t.export, "Write failed: the disk may be full.")
+        }
+        // The next record starts after the last one used: the chunk's end when all were used,
+        // else the start of the first one left (the index has not reached it yet).
+        if used == records {
+            t.fblock.at = t.fblock.at + u64(t.fblock.out[1])
+        } else {
+            t.fblock.at = t.fblock.at + u64(t.fblock.row_start[int(used)])
+        }
+        t.fblock.row = t.fblock.row + used
+        t.filter_next = t.fblock.row
+    }
+    return true
+}
+
+// Whether the record `chunk[from..to)` passes the column conditions, the level mask,
+// and in the matches-only view with a regular expression, the pattern. A plain needle was
+// tested by the chunk scan already.
+fn record_passes(t: &mut Table, chunk: &[]u8, from: int, to: int) -> bool {
+    if t.conds.length > 0 && !conds_pass(t, chunk, from, to) {
+        return false
+    }
+    if t.levels != 0 {
+        let lvl = log.level_in(chunk, from, to)
+        if (t.levels / int(i64(1) << i64(lvl))) % 2 != 1 {
+            return false
+        }
+    }
+    if t.match_only && t.needle.length > 0 && t.regex_on {
+        if !t.regex.ok {
+            return false
+        }
+        let n = to - from
+        if t.scratch.length < n {
+            t.scratch = buf.with_len(n + 4096)
+        }
+        buf.copy_at(&mut t.scratch, 0, chunk, from, n)
+        return regex.matches(&t.regex, &t.scratch, n)
+    }
+    return true
+}
+
+// Whether the record `chunk[from..to)` passes every column condition. Only the cells
+// the conditions name are decoded, each as `table.cells_of` decodes it. A JSON Lines record
+// is read whole, by the column names.
+fn conds_pass(t: &mut Table, chunk: &[]u8, from: int, to: int) -> bool {
+    if t.kind == detect.KIND_JSONL {
+        let mut bytes = buf.with_len(to - from)
+        buf.copy_at(&mut bytes, 0, chunk, from, to - from)
+        let cells = table.cells_of(t, &bytes, csv.CELL_CAP)
+        return filter.passes(&t.conds, &cells)
+    }
+    let mut widest = 0
+    for i in 0..t.conds.length {
+        if t.conds[i].col + 1 > widest {
+            widest = t.conds[i].col + 1
+        }
+    }
+    if t.fblock.bounds.length < 2 * widest {
+        t.fblock.bounds = block_scan.i64_array(2 * widest)
+    }
+    let quoted = t.delim != 0
+    let n = scan.field_bounds(chunk, from, to, t.delim, quoted, widest, &mut t.fblock.bounds)
+    for i in 0..t.conds.length {
+        let col = t.conds[i].col
+        let mut cell = ""
+        if col < n {
+            let from_at = int(t.fblock.bounds[2 * col])
+            let to_at = int(t.fblock.bounds[2 * col + 1])
+            let decided = raw_holds(&t.conds[i], chunk, from_at, to_at, quoted)
+            if decided == 0 {
+                return false
+            }
+            if decided == 1 {
+                continue
+            }
+            cell = csv.unquote_range(chunk, from_at, to_at, csv.CELL_CAP, quoted)
+        }
+        if !filter.holds(&t.conds[i], &cell) {
+            return false
+        }
+    }
+    return true
+}
+
+// Whether condition `cond` holds for the field `rec[from..to)`, decided on its bytes when the
+// field is plain: ASCII, not quoted, and no longer than CELL_CAP, so its cell text is its bytes.
+// 1 holds, 0 does not, -1 when the cell must be decoded (a field that is not plain, or a
+// `>` / `<`, which reads numbers).
+fn raw_holds(cond: &Condition, rec: &[]u8, from: int, to: int, quoted: bool) -> int {
+    let op = cond.op
+    if op == filter.OP_GT || op == filter.OP_LT {
+        return -1
+    }
+    let n = to - from
+    if n > csv.CELL_CAP || (quoted && n > 0 && rec[from] == 34) {
+        return -1
+    }
+    for i in from..to {
+        if rec[i] >= 128 {
+            return -1
+        }
+    }
+    let mut holds = false
+    if op == filter.OP_EMPTY {
+        holds = n == 0
+    } else if op == filter.OP_NOT_EMPTY {
+        holds = n > 0
+    } else if op == filter.OP_CONTAINS {
+        holds = contains_fold_bytes(rec, from, to, &cond.value)
+    } else {
+        let mut same = n == cond.value.length
+        let mut k = 0
+        while same && k < n {
+            if int(rec[from + k]) != int(cond.value[k]) {
+                same = false
+            }
+            k = k + 1
+        }
+        holds = if op == filter.OP_EQ { same } else { !same }
+    }
+    return if holds { 1 } else { 0 }
+}
+
+// `filter.contains_fold` on the bytes `rec[from..to)`: whether they hold `value`, ASCII case
+// ignored.
+fn contains_fold_bytes(rec: &[]u8, from: int, to: int, value: &string) -> bool {
+    let m = value.length
+    if m == 0 {
+        return true
+    }
+    let mut i = from
+    while i + m <= to {
+        let mut k = 0
+        while k < m && filter.fold(int(rec[i + k])) == filter.fold(int(value[k])) {
+            k = k + 1
+        }
+        if k == m {
+            return true
+        }
+        i = i + 1
+    }
+    return false
+}
+
+// The matches-only view on the native threads: up to SEG_BATCH segments from `t.fblock.row`,
+// each running to the next index checkpoint. Only rows whose segment the index has closed are
+// taken (a segment ends at a checkpoint the index has passed, or at the end of the file once
+// the index is done). False when no segment is ready or the batch fails (the chunk pass then
+// takes the rows; a failure turns the native path off for this table).
+fn native_batch(t: &mut Table) -> bool {
+    let first = t.fblock.row
+    let rows_all = t.idx.rows
+    let size = i64(source.size(&t.src))
+    let mut segs = 0
+    let mut rows: i64 = 0
+    let mut g = first
+    while g < rows_all && segs < block_scan.SEG_BATCH {
+        let mut next = (g / i64(block_scan.SEG_ROWS) + 1) * i64(block_scan.SEG_ROWS)
+        let mut end: i64 = 0
+        if next < rows_all {
+            end = block_scan.checkpoint_at(t, next)
+        } else if t.idx.done {
+            next = rows_all
+            end = size
+        } else {
+            break
+        }
+        if g == first {
+            t.fblock.seg_start[segs] = i64(t.fblock.at)
+        } else {
+            t.fblock.seg_start[segs] = block_scan.checkpoint_at(t, g)
+        }
+        t.fblock.seg_end[segs] = end
+        t.fblock.seg_rows[segs] = next - g
+        t.fblock.seg_out[segs] = rows
+        rows = rows + next - g
+        g = next
+        segs = segs + 1
+    }
+    if segs == 0 {
+        return false
+    }
+    let found = scan.search_batch(&t.path, &t.fblock.seg_start, &t.fblock.seg_end, &t.fblock.seg_rows, &t.fblock.seg_out, segs, &t.needle_bytes, t.idx.state.delim, t.idx.state.quoted, &mut t.fblock.batch_matched, &mut t.fblock.seg_found, block_scan.SEARCH_THREADS)
+    if found < 0 {
+        t.fblock.native_off = true
+        return false
+    }
+    for k in 0..segs {
+        let base = t.fblock.seg_out[k]
+        let count = int(t.fblock.seg_found[k])
+        for j in 0..count {
+            sets.add(&mut t.kept, first + base + t.fblock.batch_matched[int(base) + j])
+        }
+    }
+    t.fblock.row = first + rows
+    t.fblock.at = u64(t.fblock.seg_end[segs - 1])
+    t.filter_next = t.fblock.row
+    return true
+}
+
+// A copy of a byte list.
+fn copy_bytes(src: &[]u8) -> []u8 {
+    let mut out = buf.with_len(src.length)
+    buf.copy_at(&mut out, 0, src, 0, src.length)
+    return out
+}

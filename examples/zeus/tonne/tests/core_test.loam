@@ -1,0 +1,184 @@
+// The core: the row set the filter and the search fill (runs of rows), and the block source
+// every read goes through (blocks, the end of the file, growth seen on a reopen).
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/core_test.loam
+
+import "std:test"
+import "std:buf"
+import "std:sys"
+import "std:fmt"
+import "../core/row_set.loam" as sets
+import "../core/source.loam" as source
+import "../core/disk_cache.loam" as disk_cache
+
+// `got` must equal `want`; on a mismatch the check's name and both values are printed first.
+fn same(got: i64, want: i64, what: &string) {
+    if got != want {
+        fmt.println("{{what}}: got {{got}}, want {{want}}")
+    }
+    assert(got == want)
+}
+
+// A set of the rows in `rows` (increasing).
+fn set_of(rows: &[]i64) -> RowSet {
+    let mut set = sets.new()
+    for i in 0..rows.length {
+        sets.add(&mut set, rows[i])
+    }
+    return set
+}
+
+#[test]
+fn consecutive_rows_share_a_run() {
+    let set = set_of(&[]i64 { 3, 4, 5, 9, 10, 20 })
+    same(set.total, 6, "total")
+    same(i64(set.runs.length), 3, "runs")
+    same(set.runs[0].count, 3, "first run")
+    same(set.runs[1].before, 3, "rows before run 1")
+    same(set.runs[2].before, 5, "rows before run 2")
+}
+
+#[test]
+fn at_maps_each_position_to_its_row() {
+    let rows = []i64 { 0, 1, 2, 7, 8, 100, 101, 102, 103, 5000 }
+    let set = set_of(&rows)
+    for k in 0..rows.length {
+        same(sets.at(&set, i64(k)), rows[k], "at {{k}}")
+    }
+}
+
+#[test]
+fn position_at_or_after_finds_the_next_kept_row() {
+    let set = set_of(&[]i64 { 3, 4, 5, 9, 10, 20 })
+    same(sets.position_at_or_after(&set, 0), 0, "before the first")
+    same(sets.position_at_or_after(&set, 4), 1, "inside a run")
+    same(sets.position_at_or_after(&set, 6), 3, "in a gap")
+    same(sets.position_at_or_after(&set, 20), 5, "the last row")
+    same(sets.position_at_or_after(&set, 21), 6, "past the end")
+    let empty = sets.new()
+    same(sets.position_at_or_after(&empty, 5), 0, "empty set")
+}
+
+#[test]
+fn run_from_walks_in_order_and_recovers_from_a_bad_hint() {
+    let mut rows = []i64 {}
+    let mut r: i64 = 0
+    // Runs of 1, 2, 3, ... rows with a gap after each.
+    for n in 1..40 {
+        for i in 0..n {
+            push(rows, r)
+            r = r + 1
+        }
+        r = r + 3
+    }
+    let set = set_of(&rows)
+    let mut hint = 0
+    for k in 0..rows.length {
+        hint = sets.run_from(&set, i64(k), hint)
+        same(sets.at_run(&set, i64(k), hint), rows[k], "walk {{k}}")
+    }
+    // A hint past the position, or out of range, falls back to the search.
+    let last = set.runs.length - 1
+    same(sets.at_run(&set, 0, sets.run_from(&set, 0, last)), rows[0], "hint past k")
+    same(sets.at_run(&set, 10, sets.run_from(&set, 10, -1)), rows[10], "negative hint")
+    same(sets.at_run(&set, 10, sets.run_from(&set, 10, 9999)), rows[10], "hint past the runs")
+}
+
+// Write `n` bytes, byte i = i % 251, to a fresh file and return its path.
+fn pattern_file(name: &string, n: int) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-core-{{name}}"
+    sys.remove_path(path)
+    let mut bytes = buf.with_len(n)
+    for i in 0..n {
+        bytes[i] = u8(i % 251)
+    }
+    sys.write_bytes(path, &bytes)
+    return path
+}
+
+#[test]
+fn a_read_across_blocks_is_one_contiguous_copy() {
+    let size = source.BLOCK_SIZE * 2 + 1000
+    let path = pattern_file("blocks.bin", size)
+    let mut src = source.open(&path)
+    assert(source.is_open(&src))
+    same(i64(source.size(&src)), i64(size), "size")
+    // A read that starts near the end of block 0 and runs into block 2.
+    let from = source.BLOCK_SIZE - 10
+    let n = source.BLOCK_SIZE + 500
+    let mut dst = buf.with_len(n)
+    same(i64(source.read(&mut src, u64(from), &mut dst, n)), i64(n), "read length")
+    let mut wrong = 0
+    for i in 0..n {
+        if int(dst[i]) != (from + i) % 251 {
+            wrong = wrong + 1
+        }
+    }
+    same(i64(wrong), 0, "wrong bytes")
+    same(i64(source.byte_at(&mut src, u64(source.BLOCK_SIZE))), i64(source.BLOCK_SIZE % 251), "byte_at")
+    assert(!source.is_missed(&src))
+    source.close(&mut src)
+    sys.remove_path(&path)
+}
+
+#[test]
+fn a_read_past_the_end_is_short_and_byte_at_is_minus_one() {
+    let path = pattern_file("end.bin", 100)
+    let mut src = source.open(&path)
+    let mut dst = buf.with_len(64)
+    same(i64(source.read(&mut src, 80, &mut dst, 64)), 20, "short read")
+    same(i64(source.read(&mut src, 100, &mut dst, 64)), 0, "read at the end")
+    same(i64(source.byte_at(&mut src, 99)), i64(99 % 251), "last byte")
+    same(i64(source.byte_at(&mut src, 100)), -1, "past the end")
+    source.close(&mut src)
+    sys.remove_path(&path)
+}
+
+#[test]
+fn reopen_sees_the_file_grow() {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-core-grow.txt"
+    sys.remove_path(path)
+    sys.write_file(path, "abc")
+    let mut src = source.open(&path)
+    same(i64(source.size(&src)), 3, "size before")
+    same(i64(source.byte_at(&mut src, 2)), 99, "c")
+    sys.write_file(path, "abcdef")
+    source.reopen(&mut src)
+    same(i64(source.size(&src)), 6, "size after")
+    same(i64(source.byte_at(&mut src, 5)), 102, "f")
+    source.close(&mut src)
+    sys.remove_path(path)
+}
+
+#[test]
+fn a_missing_file_does_not_open() {
+    let src = source.open("tmp/tonne-core-not-there.bin")
+    assert(!source.is_open(&src))
+}
+
+#[test]
+fn cache_entry_numbers_are_read_from_their_digits() {
+    assert(disk_cache.csv_digits("12345"))
+    assert(!disk_cache.csv_digits("12a"))
+    assert(!disk_cache.csv_digits(""))
+    same(disk_cache.number("12345"), 12345, "number")
+    same(disk_cache.number("0"), 0, "zero")
+}
+
+#[test]
+fn the_cache_folder_is_per_user() {
+    let dir = disk_cache.dir()
+    assert(dir.length > 0)
+    let home = sys.env("HOME")
+    if sys.os() == "macos" {
+        assert(dir == "{{home}}/Library/Caches/Tonne")
+    }
+}
+
+#[test]
+fn the_disk_reports_its_free_space() {
+    // -1 means the host cannot tell; a desktop host can.
+    assert(disk_cache.free_bytes() > 0)
+}

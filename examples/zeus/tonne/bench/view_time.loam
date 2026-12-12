@@ -1,0 +1,57 @@
+// Headless view benchmark: index, then a filter or a matches-only search, then an export of
+// the view, each timed through `jobs.pump` with the app's frame budget.
+//   ./bin/loamc examples/zeus/tonne/bench/view_time.loam -o tmp/tonne-view-bench
+//   tmp/tonne-view-bench FILE MODE VALUE
+// MODE: "filter" keeps rows whose column 3 equals VALUE; "only" keeps rows holding VALUE.
+
+import "std:fmt"
+import "std:sys"
+import "std:async"
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+import "../view/filter.loam" as filter
+
+const FRAME_MS: i64 = 8
+
+fn main() {
+    let args = sys.args()
+    if args.length < 4 {
+        fmt.println("usage: view_time FILE MODE VALUE")
+        return
+    }
+    let path = "{{args[1]}}"
+    let mode = "{{args[2]}}"
+    let value = "{{args[3]}}"
+    let mut t = table.open(&path)
+    let start = async.now_ms()
+    if mode == "filter" {
+        let mut conds = []Condition {}
+        push(conds, Condition { col: 3, op: filter.OP_EQ, value: "{{value}}" })
+        jobs.set_conditions(&mut t, conds)
+    } else {
+        jobs.set_match_only(&mut t, true)
+        jobs.set_needle(&mut t, &value)
+    }
+    let mut columns = []int {}
+    for c in 0..t.cols {
+        push(columns, c)
+    }
+    jobs.start_export(&mut t, 0, &columns)
+    let mut frames = 0
+    let mut index_ms: i64 = -1
+    let mut view_ms: i64 = -1
+    while jobs.pump(&mut t, FRAME_MS) {
+        frames = frames + 1
+        if index_ms < 0 && t.idx.done {
+            index_ms = async.now_ms() - start
+        }
+        if view_ms < 0 && !jobs.filter_busy(&t) && t.idx.done {
+            view_ms = async.now_ms() - start
+        }
+    }
+    let total = async.now_ms() - start
+    fmt.println("index ms", index_ms, "view ms", view_ms, "export done ms", total, "frames", frames)
+    fmt.println("rows", table.data_rows(&t), "kept", table.view_count(&t), "exported", t.export.cursor)
+    fmt.println(t.export.message)
+    table.close(&mut t)
+}

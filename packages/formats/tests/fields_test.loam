@@ -1,0 +1,99 @@
+// One record's field spans (`scan.field_bounds`): the C kernel and the Loam twin the web runs
+// agree, and the spans decode to the cells `csv.fields_of` gives. Also `log.level_in`, the
+// level of a line inside a larger buffer, against `log.level_of` on the line alone.
+//
+//   ./bin/loamc test packages/formats/tests/fields_test.loam
+
+import "std:test"
+import "std:buf"
+import "formats:scan" as scan
+import "formats:csv" as csv
+import "formats:log" as log
+
+// A pseudo-random byte of CSV syntax: letters, the delimiter, quotes, CR, LF, a tab, NUL and
+// a byte that is not UTF-8. Each draw is a step of a linear congruential generator.
+fn next_byte(seed: &mut i64) -> u8 {
+    *seed = (*seed * 1103515245 + 12345) % 2147483648
+    let pick = (*seed / 65536) % 10
+    let table = []u8 { 97, 44, 34, 34, 10, 13, 9, 0, 255, 98 }
+    return table[int(pick)]
+}
+
+fn zeros(n: int) -> []i64 {
+    let mut out = []i64 {}
+    for i in 0..n {
+        push(out, i64(0))
+    }
+    return out
+}
+
+// The field spans of `rec[from..to)` from both kernels, for every `max` up to past the field
+// count, and their texts against `fields_of`.
+fn check_record(rec: &[]u8, from: int, to: int, delim: int, quoted: bool) {
+    let mut slice = []u8 {}
+    for i in from..to {
+        push(slice, rec[i])
+    }
+    let cells = csv.fields_of(&slice, delim, quoted, csv.CELL_CAP)
+    for max in 1..cells.length + 2 {
+        let mut native = zeros(2 * max)
+        let mut reference = zeros(2 * max)
+        let n = scan.field_bounds(rec, from, to, delim, quoted, max, &mut native)
+        let q = if quoted { i64(1) } else { i64(0) }
+        let m = int(scan.field_bounds_loam(rec, i64(from), i64(to), i64(delim), q, i64(max), &mut reference))
+        assert(n == m)
+        let want = if cells.length < max { cells.length } else { max }
+        assert(n == want)
+        for k in 0..n {
+            assert(native[2 * k] == reference[2 * k])
+            assert(native[2 * k + 1] == reference[2 * k + 1])
+            let text = csv.unquote_range(rec, int(native[2 * k]), int(native[2 * k + 1]), csv.CELL_CAP, quoted)
+            assert(text == cells[k])
+        }
+    }
+}
+
+#[test]
+fn field_spans_match_fields_of_on_random_records() {
+    let mut seed: i64 = 7
+    for round in 0..3000 {
+        let len = int((seed / 7) % 24)
+        let mut rec = []u8 {}
+        // A few bytes before and after, so a span never reads outside its record.
+        push(rec, u8(44))
+        push(rec, u8(34))
+        for i in 0..len {
+            push(rec, next_byte(&mut seed))
+        }
+        push(rec, u8(34))
+        push(rec, u8(44))
+        let delim = if round % 3 == 0 { 9 } else if round % 3 == 1 { 44 } else { 0 }
+        check_record(&rec, 2, 2 + len, delim, delim != 0)
+        check_record(&rec, 2, 2 + len, 44, false)
+    }
+}
+
+#[test]
+fn quoted_cells_split_where_fields_of_splits() {
+    let mut rec = []u8 {}
+    buf.push_str(&mut rec, "1,\"a,b\",\"say \"\"hi\"\"\",,\"x\"tail,5\" screen,\"\"")
+    check_record(&rec, 0, rec.length, 44, true)
+    let mut spans = zeros(4)
+    assert(scan.field_bounds(&rec, 0, rec.length, 44, true, 2, &mut spans) == 2)
+    assert(csv.unquote_range(&rec, int(spans[2]), int(spans[3]), csv.CELL_CAP, true) == "a,b")
+}
+
+#[test]
+fn level_of_a_line_inside_a_buffer() {
+    let lines = []string { "x ERROR y", "ERROR", "xERROR", "WARNING: low", "[INFO] go", "TRACE_ no", "no level", "FATAL!", "CRITICAL", "DEBUGGING" }
+    for i in 0..lines.length {
+        let mut alone = []u8 {}
+        buf.push_str(&mut alone, &lines[i])
+        // The line between word bytes: they must not count as its neighbours.
+        let mut wrapped = []u8 {}
+        buf.push_str(&mut wrapped, "AB")
+        buf.push_str(&mut wrapped, &lines[i])
+        buf.push_str(&mut wrapped, "CD")
+        assert(log.level_in(&wrapped, 2, 2 + alone.length) == log.level_of(&alone))
+    }
+}

@@ -1,0 +1,349 @@
+// Opening a file as a table: the delimiter, header, line-ending and encoding guesses, the
+// user's overrides, the messages for files that cannot be shown, and the edge cases of
+// Tonne.md §9 (long cells, invalid UTF-8, ragged rows, a header with no rows, no final
+// newline).
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/open_test.loam
+
+import "std:test"
+import "std:buf"
+import "std:sys"
+import "std:str"
+import "std:fmt"
+import "formats:csv" as csv
+import "formats:types" as types
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+
+// Write `body` to a fresh path under tmp/ and return the path.
+fn scratch(name: &string, body: &string) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-open-{{name}}"
+    sys.remove_path(path)
+    sys.write_file(path, body)
+    return path
+}
+
+// Write `bytes` to a fresh path under tmp/ and return the path.
+fn scratch_bytes(name: &string, bytes: &[]u8) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-open-{{name}}"
+    sys.remove_path(path)
+    sys.write_bytes(path, bytes)
+    return path
+}
+
+// Open `path`, run every job to the end, and return the table.
+fn opened(path: &string) -> Table {
+    let mut t = table.open(path)
+    settle(&mut t)
+    return t
+}
+
+// Run every job to completion, the way the UI does frame by frame.
+fn settle(t: &mut Table) {
+    let mut guard = 0
+    while jobs.pump(t, 50) && guard < 100000 {
+        guard = guard + 1
+    }
+}
+
+// The cells of view position `k`, joined with `|`.
+fn row_text(t: &mut Table, k: i64) -> string {
+    let cells = table.cells_at(t, k)
+    let mut out = ""
+    for i in 0..cells.length {
+        if i > 0 {
+            out = "{{out}}|"
+        }
+        out = "{{out}}{{cells[i]}}"
+    }
+    return out
+}
+
+// `got` must equal `want`; on a mismatch the check's name and both values are printed first.
+fn same(got: i64, want: i64, what: &string) {
+    if got != want {
+        fmt.println("{{what}}: got {{got}}, want {{want}}")
+    }
+    assert(got == want)
+}
+
+// Close the table and remove its file.
+fn done(t: &mut Table, path: &string) {
+    table.close(t)
+    sys.remove_path(path)
+}
+
+#[test]
+fn a_pipe_delimiter_is_sniffed() {
+    let path = scratch("pipe.txt", "a|b|c\n1|2|3\n4|5|6\n")
+    let mut t = opened(&path)
+    assert(t.error.length == 0)
+    same(i64(t.delim), i64(124), "t.delim")
+    same(i64(t.cols), i64(3), "t.cols")
+    assert(row_text(&mut t, 1) == "4|5|6")
+    done(&mut t, &path)
+}
+
+#[test]
+fn lf_crlf_and_cr_line_endings_give_the_same_rows() {
+    let lf = scratch("lf.csv", "name,city\nAda,London\nLinus,Helsinki\n")
+    let crlf = scratch("crlf.csv", "name,city\r\nAda,London\r\nLinus,Helsinki\r\n")
+    let cr = scratch("cr.csv", "name,city\rAda,London\rLinus,Helsinki\r")
+    let paths = []string { lf, crlf, cr }
+    for i in 0..paths.length {
+        let mut t = opened(&paths[i])
+        assert(t.error.length == 0)
+        assert(t.has_header)
+        assert(t.names[1] == "city")
+        same(i64(int(table.view_count(&t))), i64(2), "int(table.view_count(&t))")
+        // No line ending is left on the last cell.
+        assert(row_text(&mut t, 0) == "Ada|London")
+        assert(row_text(&mut t, 1) == "Linus|Helsinki")
+        done(&mut t, &paths[i])
+    }
+}
+
+#[test]
+fn a_last_row_with_no_newline_is_a_row() {
+    let path = scratch("nofinal.csv", "id,word\n1,one\n2,two")
+    let mut t = opened(&path)
+    same(i64(int(table.view_count(&t))), i64(2), "int(table.view_count(&t))")
+    assert(row_text(&mut t, 1) == "2|two")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_header_with_no_rows_opens_with_no_data_rows() {
+    let path = scratch("header_only.csv", "id,name,city\n")
+    let mut t = opened(&path)
+    assert(t.error.length == 0)
+    assert(t.has_header)
+    same(i64(t.cols), i64(3), "t.cols")
+    assert(t.names[2] == "city")
+    same(i64(int(table.view_count(&t))), i64(0), "int(table.view_count(&t))")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_quoted_newline_stays_inside_its_cell() {
+    let path = scratch("quoted_nl.csv", "id,note\n1,\"two\nlines\"\n2,\"a, \"\"b\"\"\"\n")
+    let mut t = opened(&path)
+    same(i64(int(table.view_count(&t))), i64(2), "int(table.view_count(&t))")
+    let first = table.cells_at(&mut t, 0)
+    assert(first[1] == "two\nlines")
+    let second = table.cells_at(&mut t, 1)
+    assert(second[1] == "a, \"b\"")
+    done(&mut t, &path)
+}
+
+#[test]
+fn the_users_delimiter_and_header_override_the_guesses() {
+    let path = scratch("override.csv", "a;b\n1;2\n3;4\n")
+    let mut guessed = opened(&path)
+    same(i64(guessed.delim), i64(59), "guessed.delim")
+    same(i64(guessed.cols), i64(2), "guessed.cols")
+    assert(guessed.has_header)
+    table.close(&mut guessed)
+    // A comma: each line is one cell. No header: the first line is a data row.
+    let mut t = table.open_with(&path, 44, 0)
+    settle(&mut t)
+    same(i64(t.delim), i64(44), "t.delim")
+    same(i64(t.cols), i64(1), "t.cols")
+    assert(!t.has_header)
+    assert(t.names[0] == "Column 1")
+    same(i64(int(table.view_count(&t))), i64(3), "int(table.view_count(&t))")
+    assert(row_text(&mut t, 0) == "a;b")
+    table.close(&mut t)
+    // Delimiter 0: whole lines.
+    let mut lines = table.open_with(&path, 0, 1)
+    settle(&mut lines)
+    same(i64(lines.cols), i64(1), "lines.cols")
+    assert(lines.has_header)
+    same(i64(int(table.view_count(&lines))), i64(2), "int(table.view_count(&lines))")
+    assert(row_text(&mut lines, 1) == "3;4")
+    done(&mut lines, &path)
+}
+
+#[test]
+fn ragged_rows_are_kept_and_the_widest_sets_the_columns() {
+    // Two odd rows in ten: the comma still explains the file (the sniff wants 80%).
+    let path = scratch("ragged.csv", "a,b,c\n1,2\n3,4,5,6\n7,8,9\n1,1,1\n2,2,2\n3,3,3\n4,4,4\n5,5,5\n6,6,6\n")
+    let mut t = opened(&path)
+    same(i64(t.delim), 44, "delim")
+    same(i64(t.cols), 4, "cols")
+    assert(t.names[2] == "c")
+    assert(t.names[3] == "Column 4")
+    same(table.view_count(&t), 9, "rows")
+    same(i64(table.cells_at(&mut t, 0).length), 2, "short row cells")
+    assert(row_text(&mut t, 1) == "3|4|5|6")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_file_too_ragged_to_sniff_opens_as_lines_and_the_delimiter_choice_splits_it() {
+    let path = scratch("very_ragged.csv", "a,b,c\n1,2\n3,4,5,6\n7,8,9\n")
+    let mut lines = opened(&path)
+    same(i64(lines.cols), 1, "sniffed cols")
+    same(table.view_count(&lines), 4, "lines")
+    table.close(&mut lines)
+    let mut t = table.open_with(&path, 44, 1)
+    settle(&mut t)
+    same(i64(t.cols), 4, "cols")
+    same(table.view_count(&t), 3, "rows")
+    assert(row_text(&mut t, 1) == "3|4|5|6")
+    done(&mut t, &path)
+}
+
+#[test]
+fn column_types_are_guessed_from_the_rows() {
+    let path = scratch("types.csv", "amount,date,word\n1,2024-01-02,x\n2.5,2024-02-03,y\n-7,2025-12-31,z\n")
+    let mut t = opened(&path)
+    same(i64(t.col_types.length), i64(3), "t.col_types.length")
+    same(i64(t.col_types[0]), i64(types.TYPE_NUMBER), "t.col_types[0]")
+    same(i64(t.col_types[1]), i64(types.TYPE_DATE), "t.col_types[1]")
+    same(i64(t.col_types[2]), i64(types.TYPE_TEXT), "t.col_types[2]")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_long_cell_is_cut_in_the_grid_and_whole_for_an_export() {
+    let mut long = []u8 {}
+    for i in 0..(csv.CELL_CAP + 1000) {
+        buf.push_str(&mut long, "x")
+    }
+    let text = buf.to_string(&long)
+    let path = scratch("long_cell.csv", "id,body\n1,{{text}}\n")
+    let mut t = opened(&path)
+    let shown = table.cells_at(&mut t, 0)
+    assert(shown[1].length < text.length)
+    assert(str.ends_with(shown[1], "…"))
+    let full = table.full_cells_at(&mut t, 0)
+    same(i64(full[1].length), i64(text.length), "full[1].length")
+    done(&mut t, &path)
+}
+
+#[test]
+fn invalid_utf8_shows_as_replacement_characters() {
+    let mut bytes = []u8 {}
+    buf.push_str(&mut bytes, "name,city\nAda,")
+    push(bytes, u8(255))
+    buf.push_str(&mut bytes, "London\n")
+    let path = scratch_bytes("bad_utf8.csv", &bytes)
+    let mut t = opened(&path)
+    assert(t.error.length == 0)
+    let cells = table.cells_at(&mut t, 0)
+    // U+FFFD is EF BF BD in UTF-8.
+    let want = []u8 { u8(239), u8(191), u8(189), u8(76), u8(111), u8(110), u8(100), u8(111), u8(110) }
+    if cells[1] != buf.to_string(&want) {
+        fmt.println("cell: {{cells[1]}} ({{cells[1].length}} bytes)")
+    }
+    assert(cells[1] == buf.to_string(&want))
+    done(&mut t, &path)
+}
+
+// `text` as UTF-16 with a byte-order mark, little- or big-endian (ASCII text only).
+fn utf16_of(text: &string, big: bool) -> []u8 {
+    let mut out = []u8 {}
+    if big {
+        push(out, u8(254))
+        push(out, u8(255))
+    } else {
+        push(out, u8(255))
+        push(out, u8(254))
+    }
+    for i in 0..text.length {
+        if big {
+            push(out, u8(0))
+            push(out, u8(text[i]))
+        } else {
+            push(out, u8(text[i]))
+            push(out, u8(0))
+        }
+    }
+    return out
+}
+
+#[test]
+fn utf16_files_open_as_text_in_either_byte_order() {
+    let body = "id,word\n1,alpha\n2,beta\n"
+    let little = scratch_bytes("utf16le.csv", &utf16_of(&body, false))
+    let big = scratch_bytes("utf16be.csv", &utf16_of(&body, true))
+    let paths = []string { little, big }
+    for i in 0..paths.length {
+        let mut t = opened(&paths[i])
+        assert(t.error.length == 0)
+        same(i64(t.cols), i64(2), "t.cols")
+        assert(t.names[1] == "word")
+        same(i64(int(table.view_count(&t))), i64(2), "int(table.view_count(&t))")
+        assert(row_text(&mut t, 1) == "2|beta")
+        // The table reads a converted copy; the user sees and exports from the original.
+        assert(table.origin_path(&t) == paths[i])
+        done(&mut t, &paths[i])
+    }
+}
+
+#[test]
+fn a_legacy_xls_file_says_to_save_it_as_xlsx_or_csv() {
+    let magic = []u8 { u8(208), u8(207), u8(17), u8(224), u8(161), u8(177), u8(26), u8(225), u8(0), u8(0) }
+    let path = scratch_bytes("old.xls", &magic)
+    let mut t = table.open(&path)
+    assert(str.contains(t.error, ".xlsx or .csv"))
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_missing_file_is_a_message() {
+    let t = table.open("tmp/tonne-open-not-there.csv")
+    assert(str.contains(t.error, "Cannot open"))
+}
+
+#[test]
+fn the_row_estimate_and_index_progress_end_exact() {
+    // Rows enough that the first slice of the index cannot read them all.
+    let mut body = []u8 {}
+    buf.push_str(&mut body, "id,word\n")
+    for i in 0..60000 {
+        buf.push_str(&mut body, "{{i}},word {{i % 97}}\n")
+    }
+    let path = scratch("estimate.csv", &buf.to_string(&body))
+    let mut t = table.open(&path)
+    let mut guard = 0
+    while !t.idx.done && guard < 100000 {
+        let permille = table.index_permille(&t)
+        assert(permille >= 0 && permille <= 1000)
+        // The estimate never shows fewer rows than are already indexed.
+        assert(table.display_count(&t) >= table.view_count(&t))
+        table.index_build(&mut t, 1)
+        guard = guard + 1
+    }
+    assert(t.idx.done)
+    same(i64(table.index_permille(&t)), i64(1000), "table.index_permille(&t)")
+    same(i64(int(table.display_count(&t))), i64(60000), "int(table.display_count(&t))")
+    same(i64(int(table.view_count(&t))), i64(60000), "int(table.view_count(&t))")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_damaged_workbook_shows_the_rows_before_the_damage_and_says_where_it_stopped() {
+    // golden/damaged.xlsx is golden/book.xlsx with its first sheet's XML cut in row 3. It is
+    // opened twice: a damaged sheet is never marked done in the cache, so the second open
+    // extracts it again over the first one's files.
+    for round in 0..2 {
+        let mut t = table.open("examples/zeus/tonne/tests/golden/damaged.xlsx")
+        if t.error.length > 0 {
+            fmt.println("open {{round}}: {{t.error}}")
+        }
+        assert(t.error.length == 0)
+        settle(&mut t)
+        if !str.contains(t.notice, "Stopped at row 3") {
+            fmt.println("notice: {{t.notice}}")
+        }
+        assert(str.contains(t.notice, "Stopped at row 3"))
+        assert(str.contains(t.notice, "damaged"))
+        same(table.view_count(&t), 1, "rows before the damage")
+        assert(row_text(&mut t, 0) == "Ada L|2024-01-01")
+        table.close(&mut t)
+    }
+}

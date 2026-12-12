@@ -1,0 +1,147 @@
+// The export's block pass. The view's rows are written from large chunks of the file, read in
+// order, rather than looked up one by one: an unsorted view's positions name records in
+// increasing order, so a chunk holds the next rows to write. Each record is written straight
+// from the chunk's bytes (`export.write_record`). A view that keeps few rows jumps ahead
+// through the record index rather than reading the rows in between.
+//
+// A record longer than a chunk is left to the per-row export, which reads any length.
+
+import "block_types.loam" as block_types
+import "block_scan.loam" as block_scan
+import "../core/source.loam" as source
+import "formats:scan" as scan
+import "formats:sniff" as detect
+import "export.loam" as export
+import "table.loam" as table
+import "std:buf"
+
+// What a step reports: the frame is over, the rows so far are written, or the next row waits
+// for its bytes (STEP_OK); the next record is longer than a chunk, so the caller writes that one
+// row by hand (STEP_LONG_RECORD); a write failed (STEP_WRITE_FAILED).
+const STEP_OK: int = 0
+const STEP_LONG_RECORD: int = 1
+const STEP_WRITE_FAILED: int = 2
+
+// A view row further on than this from the chunk's first record is found through the record
+// index, not by reading the records in between.
+const JUMP_ROWS: i64 = 8192
+
+// Whether the pass can take the export: rows in file order (no sort), from records (a JSON
+// document is a tree).
+fn eligible(t: &Table) -> bool {
+    return !t.sorted && !t.sort.active && t.docbytes.length == 0
+}
+
+// Write the record `chunk[from..to)` as the export's next line. A delimited record is written
+// from its bytes (`export.write_record`); a JSON Lines record is read by the column names, as
+// the grid reads it, in full. `bounds` is the field scratch. False when a write failed.
+fn write_row(t: &mut Table, chunk: &[]u8, from: int, to: int, bounds: &mut []i64) -> bool {
+    if t.kind == detect.KIND_JSONL {
+        let mut bytes = buf.with_len(to - from)
+        buf.copy_at(&mut bytes, 0, chunk, from, to - from)
+        let mut cells = table.cells_of(t, &bytes, bytes.length + 1)
+        let mut chosen = []string {}
+        for k in 0..t.export.columns.length {
+            let c = t.export.columns[k]
+            if c < cells.length {
+                push(chosen, take(cells[c]))
+            } else {
+                push(chosen, "")
+            }
+        }
+        let line = export.line_bytes(&t.export, &chosen)
+        return export.append_bytes(&mut t.export, &line)
+    }
+    return export.write_record(&mut t.export, chunk, from, to, t.delim, t.delim != 0, t.cols, bounds)
+}
+
+// Forget where the pass stands (a new export starts).
+fn reset(t: &mut Table) {
+    t.eblock.valid = false
+}
+
+// Write view rows from the export cursor on, until the deadline or the rows the view has so far.
+fn step(t: &mut Table, deadline: i64) -> int {
+    let count = table.view_count(t)
+    if t.export.cursor >= count {
+        return STEP_OK
+    }
+    block_scan.ensure_buffers(&mut t.eblock)
+    if t.eblock.bounds.length < 2 * t.export.widest {
+        t.eblock.bounds = block_scan.i64_array(2 * t.export.widest)
+    }
+    let size = source.size(&t.src)
+    let mut target = table.export_record_of(t, t.export.cursor)
+    while t.export.cursor < count {
+        if table.now() >= deadline {
+            return STEP_OK
+        }
+        if !t.eblock.valid || target < t.eblock.row || target >= t.eblock.row + JUMP_ROWS {
+            let found = table.window_of(t, target, 1)
+            // Not ready (the web, before the bytes arrive): the next frame asks again.
+            if found.length == 0 {
+                return STEP_OK
+            }
+            t.eblock.at = found[0].start
+            t.eblock.row = target
+            t.eblock.valid = true
+        }
+        let got = source.read(&mut t.src, t.eblock.at, &mut t.eblock.buf, block_scan.CHUNK)
+        if got < 0 || source.is_missed(&t.src) {
+            return STEP_OK
+        }
+        if got == 0 {
+            t.eblock.valid = false
+            return STEP_LONG_RECORD
+        }
+        let at_end = t.eblock.at + u64(got) >= size
+        let none = []u8 {}
+        scan.chunk_rows(&t.eblock.buf, got, at_end, t.idx.state.delim, t.idx.state.quoted, &mut t.eblock.state, &mut t.eblock.ends, &mut t.eblock.row_start, &mut t.eblock.row_end, &none, &mut t.eblock.matched, &mut t.eblock.out)
+        let records = t.eblock.out[0]
+        if records == 0 {
+            t.eblock.valid = false
+            return STEP_LONG_RECORD
+        }
+        let mut used = records
+        if used > t.idx.rows - t.eblock.row {
+            used = t.idx.rows - t.eblock.row
+        }
+        // The chunk and the field scratch leave the table while the rows are written, so the
+        // export may write into its own buffer.
+        let chunk = take(t.eblock.buf)
+        let mut bounds = take(t.eblock.bounds)
+        let mut passed = used
+        let mut failed = false
+        let mut r = target - t.eblock.row
+        while r < used {
+            let from = int(t.eblock.row_start[int(r)])
+            let to = int(t.eblock.row_end[int(r)])
+            if !write_row(t, &chunk, from, to, &mut bounds) {
+                failed = true
+                passed = r + 1
+                break
+            }
+            t.export.cursor = t.export.cursor + 1
+            if t.export.cursor >= count {
+                passed = r + 1
+                break
+            }
+            target = table.export_record_of(t, t.export.cursor)
+            r = target - t.eblock.row
+        }
+        t.eblock.buf = chunk
+        t.eblock.bounds = bounds
+        if failed {
+            return STEP_WRITE_FAILED
+        }
+        // The next chunk starts after the records passed: the chunk's end when all were, else the
+        // start of the first one left.
+        if passed == records {
+            t.eblock.at = t.eblock.at + u64(t.eblock.out[1])
+        } else {
+            t.eblock.at = t.eblock.at + u64(t.eblock.row_start[int(passed)])
+        }
+        t.eblock.row = t.eblock.row + passed
+    }
+    return STEP_OK
+}
