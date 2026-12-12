@@ -18,6 +18,7 @@ import "formats:types" as types
 import "std:regex" as regex
 import "../core/disk_cache.loam" as disk_cache
 import "tree_types.loam" as tree_types
+import "block_types.loam" as block_types
 import "../core/xlsx_extract.loam" as xlsx_extract
 import "std:async"
 import "formats:json" as json
@@ -114,6 +115,8 @@ struct Table {
     match_only: bool,
     matches: RowSet,
     search_next: i64,
+    // The block pass over the rows (see `block_scan.loam`), when it can take the search.
+    block: BlockScan,
     scratch: []u8,
     export: ExportJob,
 }
@@ -285,6 +288,7 @@ fn blank(path: &string) -> Table {
         match_only: false,
         matches: sets.new(),
         search_next: 0,
+        block: block_types.idle(),
         scratch: []u8 {},
         stamp: "",
         col_types: []int {},

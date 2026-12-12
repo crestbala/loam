@@ -1,0 +1,121 @@
+// The search's block pass. A plain needle over an unfiltered, unsorted table is found in
+// large chunks of the file, not row by row. Each chunk goes through `scan.chunk_rows`, which
+// splits it into records by the record index's own rule and finds the records that hold the
+// needle wholly (a needle start inside one record's bytes). The per-row search applies the
+// same rule (`search.bytes_hit` on `table.record_bytes`).
+//
+// A chunk ends at a record boundary. A record that is not complete inside the chunk is read
+// again with the next chunk, so a chunk never splits a record. A record longer than the chunk
+// is left to the per-row search (`search_step` in jobs.loam), which reads any length.
+
+import "block_types.loam" as block_types
+import "../core/source.loam" as source
+import "../core/row_set.loam" as sets
+import "formats:scan" as scan
+import "table.loam" as table
+import "std:buf"
+
+// Bytes read per chunk. The per-chunk arrays hold one entry per byte of a chunk.
+const CHUNK: int = 262144
+
+// Allocate the buffers the first time a pass runs.
+fn ensure_buffers(block: &mut BlockScan) {
+    if block.buf.length == CHUNK {
+        return
+    }
+    block.buf = buf.with_len(CHUNK)
+    block.ends = i64_array(CHUNK)
+    block.row_start = i64_array(CHUNK)
+    block.row_end = i64_array(CHUNK)
+    block.matched = i64_array(CHUNK)
+    block.out = i64_array(2)
+    block.state = i64_array(4)
+}
+
+// `n` zeros.
+fn i64_array(n: int) -> []i64 {
+    let mut out = []i64 {}
+    for i in 0..n {
+        push(out, i64(0))
+    }
+    return out
+}
+
+// Whether the pass can take this table: a plain needle, over every row in record order.
+// Anything else (a filter, a sort, a regular expression, a JSON document) takes the per-row
+// search.
+fn eligible(t: &Table) -> bool {
+    if t.needle.length == 0 || t.regex_on || t.filtered || t.sorted || t.match_only {
+        return false
+    }
+    if t.docbytes.length > 0 {
+        return false
+    }
+    return table.index_done(t)
+}
+
+// Search the rows from `t.search_next` on, chunk by chunk, until the deadline. False when the
+// pass cannot take the next chunk (a record longer than a chunk); the caller then searches
+// the rows by hand for this frame. True otherwise, including when a chunk is not ready yet.
+fn step(t: &mut Table, deadline: i64) -> bool {
+    let total = table.view_count(t)
+    if t.search_next >= total {
+        return true
+    }
+    ensure_buffers(&mut t.block)
+    if !t.block.valid || t.block.row != t.search_next {
+        let found = table.window_of(t, table.data_base(t) + t.search_next, 1)
+        // Not ready (the web, before the bytes arrive): the next frame asks again.
+        if found.length == 0 {
+            return true
+        }
+        t.block.at = found[0].start
+        t.block.row = t.search_next
+        t.block.valid = true
+    }
+    let size = source.size(&t.src)
+    while t.block.row < total {
+        if table.now() >= deadline {
+            return true
+        }
+        let got = source.read(&mut t.src, t.block.at, &mut t.block.buf, CHUNK)
+        if got < 0 || source.is_missed(&t.src) {
+            return true
+        }
+        if got == 0 {
+            // The index names more rows than the file holds: the per-row search finds out why.
+            t.block.valid = false
+            return false
+        }
+        let at_end = t.block.at + u64(got) >= size
+        let found = scan.chunk_rows(&t.block.buf, got, at_end, t.idx.state.delim, t.idx.state.quoted, &mut t.block.state, &mut t.block.ends, &mut t.block.row_start, &mut t.block.row_end, &t.needle_bytes, &mut t.block.matched, &mut t.block.out)
+        let records = t.block.out[0]
+        if records == 0 {
+            // No whole record fits in the chunk: the per-row search reads it.
+            t.block.valid = false
+            return false
+        }
+        let rows_left = total - t.block.row
+        let mut used = records
+        if used > rows_left {
+            used = rows_left
+        }
+        for k in 0..found {
+            let rec = t.block.matched[k]
+            if rec >= used {
+                break
+            }
+            if t.matches.total >= MATCH_CAP {
+                t.matches_capped = true
+                t.search_next = total
+                t.block.valid = false
+                return true
+            }
+            sets.add(&mut t.matches, t.block.row + rec)
+        }
+        t.block.at = t.block.at + u64(t.block.out[1])
+        t.block.row = t.block.row + used
+        t.search_next = t.block.row
+    }
+    return true
+}

@@ -584,3 +584,28 @@ fn follow_sees_growth_and_a_replaced_file() {
     table.close(&mut t)
 }
 
+
+#[test]
+fn a_sort_left_unfinished_does_not_block_the_next_one() {
+    let path = scratch("sortresume.csv", "name,amount\nc,30\na,5\nb,100\nd,7\n")
+    let mut first = table.open(&path)
+    settle(&mut first)
+    assert(sort.start_with(&mut first, 1, true, false, 2))
+    // Pump until the first run is written, then stop, as a quit would.
+    let stale = "{{first.sort.dir}}/run-0.bin"
+    let mut pumps = 0
+    while sys.exists(&stale) == 0 && pumps < 100000 {
+        jobs.pump(&mut first, 5)
+        pumps = pumps + 1
+    }
+    assert(sys.exists(&stale) == 1)
+    table.close(&mut first)
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(sort.start_with(&mut t, 1, true, false, 2))
+    settle_sort(&mut t)
+    assert(t.sorted)
+    assert(row_text(&mut t, 0) == "a,5")
+    assert(row_text(&mut t, 3) == "b,100")
+    table.close(&mut t)
+}

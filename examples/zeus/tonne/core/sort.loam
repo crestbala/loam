@@ -48,11 +48,23 @@ fn start_with(t: &mut Table, col: int, numeric: bool, desc: bool, run_rows: int)
     job.run_rows = run_rows
     job.dir = "{{dir}}/{{key}}"
     sys.mkdir(job.dir)
+    clear_stale(&job.dir)
     job.out_path = "{{job.dir}}/order.bin"
     job.message = "Sorting…"
     t.sort = job
     table.end_sorted(t)
     return true
+}
+
+// Remove what a sort that never finished left in its folder: its runs and its order file. A
+// quit or a crash does not run the cleanup, and the new sort creates these files again, so
+// they must not be there (`create_new` would refuse them).
+fn clear_stale(dir: &string) {
+    let names = sys.list_dir(dir)
+    for i in 0..names.length {
+        let p = "{{dir}}/{{names[i]}}"
+        sys.remove_path(&p)
+    }
 }
 
 // Whether item `a` (key `ka`, record `ra`) goes before `b`. Empty keys go last, and
