@@ -44,9 +44,6 @@ const SAMPLE_BYTES: int = 65536
 // Matches a search keeps before it stops and says so (10 M).
 const MATCH_CAP: i64 = 10000000
 
-// The most of one cell the cell dialog reads (1 MB).
-const FULL_CELL_CAP: int = 1048576
-
 // The largest workbook read into memory (512 MB).
 const WORKBOOK_CAP: u64 = 536870912
 
@@ -437,22 +434,6 @@ fn now() -> i64 {
 // Size of the file in bytes.
 fn size_of(t: &Table) -> u64 {
     return source.size(&t.src)
-}
-
-// The whole text of cell `col` in view position `k`, up to FULL_CELL_CAP bytes.
-// The grid shows only CELL_CAP bytes of a cell; this is for the cell dialog.
-fn full_cell(t: &mut Table, k: i64, col: int) -> string {
-    let record = record_of(t, k)
-    let w = window_of(t, record, 1)
-    if w.length == 0 {
-        return ""
-    }
-    let bytes = bytes_range(t, w[0].start, w[0].end)
-    let cells = cells_of(t, &bytes, FULL_CELL_CAP)
-    if col < cells.length {
-        return "{{cells[col]}}"
-    }
-    return ""
 }
 
 // The first bytes of the file (the sniff sample), as one buffer.

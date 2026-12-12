@@ -71,28 +71,6 @@ fn ExportDialog() -> Node {
     }
 }
 
-// The full value of one cell, selectable text.
-fn CellDialog() -> Node {
-    return zui.Dialog(store.cell_open, title = "Cell") {
-        zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
-            zeus.Text(fn() -> string { return "{{store.cell_head.get()}}" }, style = Style(
-                font = spacing.FONT_CAPTION,
-                color = colors.mute(),
-            ))
-            zeus.Text(fn() -> string { return "{{store.cell_value.get()}}" }, style = Style(
-                font = spacing.FONT_CONTROL,
-                color = zeus.ink(),
-            ))
-            zui.Row(Space.Sm) {
-                zui.Grow()
-                zui.Button("Close", style = text_size.medium_font(), look = zeus.Look.Solid, on_click = fn() {
-                    store.cell_open.set(false)
-                })
-            }
-        }
-    }
-}
-
 // The panel before a file is open, or when the file cannot be shown: a path
 // field, Open, and the reason when there is one.
 fn OpenPanel() -> Node {
