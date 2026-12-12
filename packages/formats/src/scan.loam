@@ -24,6 +24,10 @@ fn c_find_fold(hay: &[]u8, n: i64, needle: &[]u8, m: i64) -> i64 {}
 fn c_find_all_fold(hay: &[]u8, n: i64, needle: &[]u8, m: i64, out: &mut []i64) -> i64 {}
 
 #[os("posix", "windows")]
+#[c("formats_search_batch")]
+fn c_search_batch(path: &string, seg_start: &[]i64, seg_end: &[]i64, seg_rows: &[]i64, seg_out: &[]i64, segs: i64, needle: &[]u8, m: i64, delim: i64, quoted: i64, matched: &mut []i64, seg_found: &mut []i64, threads: i64) -> i64 {}
+
+#[os("posix", "windows")]
 #[c("formats_chunk_rows")]
 fn c_chunk_rows(p: &[]u8, n: i64, at_end: i64, delim: i64, quoted: i64, st: &mut []i64, ends: &mut []i64, row_start: &mut []i64, row_end: &mut []i64, needle: &[]u8, m: i64, matched: &mut []i64, out: &mut []i64) -> i64 {}
 
@@ -126,6 +130,18 @@ fn chunk_rows_loam(p: &[]u8, n: i64, at_end: i64, delim: i64, quoted: i64, st: &
         h = h + 1
     }
     return found
+}
+
+// A batch of record-aligned segments of one file, searched on `threads` threads (the native
+// kernel `formats_search_batch`, scan.c). Segment k runs from `seg_start[k]` to `seg_end[k]`
+// (both record starts, or the end of the file) and holds `seg_rows[k]` records; its matches,
+// as record numbers from its first record, go to `matched[seg_out[k] ..]`, and their count to
+// `seg_found[k]`. Returns the number of matches, or -1 when the batch cannot be searched
+// (a file cannot be read, a record is longer than a chunk, or the records are not the rows
+// given). The web build has no threads and returns -1; the caller then runs `chunk_rows`.
+// One caller at a time.
+fn search_batch(path: &string, seg_start: &[]i64, seg_end: &[]i64, seg_rows: &[]i64, seg_out: &[]i64, segs: int, needle: &[]u8, delim: int, quoted: bool, matched: &mut []i64, seg_found: &mut []i64, threads: int) -> int {
+    return int(c_search_batch(path, seg_start, seg_end, seg_rows, seg_out, i64(segs), needle, i64(needle.length), i64(delim), bool_int(quoted), matched, seg_found, i64(threads)))
 }
 
 // The state's bits as numbers, for the kernels' `st`.
@@ -358,4 +374,11 @@ fn fold(c: i64) -> i64 {
         return c + 32
     }
     return c
+}
+
+// The web build has no threads: a batch is not searched (the caller runs the chunk pass).
+#[os("wasm")]
+
+fn c_search_batch(path: &string, seg_start: &[]i64, seg_end: &[]i64, seg_rows: &[]i64, seg_out: &[]i64, segs: i64, needle: &[]u8, m: i64, delim: i64, quoted: i64, matched: &mut []i64, seg_found: &mut []i64, threads: i64) -> i64 {
+    return -1
 }

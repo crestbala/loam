@@ -19,6 +19,15 @@ struct BlockScan {
     out: []i64,
     // The CSV scanner's state for the chunk (see `formats:scan`).
     state: []i64,
+    // A native batch (see `block_scan.loam`): its segments, the matches of each, and whether the
+    // native path is off for this table (a batch failed, or the web has no threads).
+    seg_start: []i64,
+    seg_end: []i64,
+    seg_rows: []i64,
+    seg_out: []i64,
+    seg_found: []i64,
+    batch_matched: []i64,
+    native_off: bool,
 }
 
 // A pass that has not started.
@@ -34,5 +43,12 @@ fn idle() -> BlockScan {
         matched: []i64 {},
         out: []i64 {},
         state: []i64 {},
+        seg_start: []i64 {},
+        seg_end: []i64 {},
+        seg_rows: []i64 {},
+        seg_out: []i64 {},
+        seg_found: []i64 {},
+        batch_matched: []i64 {},
+        native_off: false,
     }
 }
