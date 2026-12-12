@@ -219,7 +219,7 @@ fn conds_pass(t: &mut Table, chunk: &[]u8, from: int, to: int) -> bool {
         if col < n {
             let from_at = int(t.fblock.bounds[2 * col])
             let to_at = int(t.fblock.bounds[2 * col + 1])
-            let decided = raw_holds(&t.conds[i], chunk, from_at, to_at, quoted)
+            let decided = holds_in_place(&t.conds[i], chunk, from_at, to_at, quoted)
             if decided == 0 {
                 return false
             }
@@ -239,7 +239,7 @@ fn conds_pass(t: &mut Table, chunk: &[]u8, from: int, to: int) -> bool {
 // field is plain: ASCII, not quoted, and no longer than CELL_CAP, so its cell text is its bytes.
 // 1 holds, 0 does not, -1 when the cell must be decoded (a field that is not plain, or a
 // `>` / `<`, which reads numbers).
-fn raw_holds(cond: &Condition, rec: &[]u8, from: int, to: int, quoted: bool) -> int {
+fn holds_in_place(cond: &Condition, rec: &[]u8, from: int, to: int, quoted: bool) -> int {
     let op = cond.op
     if op == filter.OP_GT || op == filter.OP_LT {
         return -1
