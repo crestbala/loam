@@ -34,8 +34,11 @@ fn eligible(t: &Table) -> bool {
 
 // Write the record `chunk[from..to)` as the export's next line. A delimited record is written
 // from its bytes (`export.write_record`); a JSON Lines record is read by the column names, as
-// the grid reads it, in full. `bounds` is the field scratch. False when a write failed.
+// the grid reads it, in full; a JSON export copies the record's values (`export.append_json_row`). `bounds` is the field scratch. False when a write failed.
 fn write_row(t: &mut Table, chunk: &[]u8, from: int, to: int, bounds: &mut []i64) -> bool {
+    if t.export.format == export.FORMAT_JSON {
+        return export.append_json_row(&mut t.export, chunk, from, to)
+    }
     if t.kind == detect.KIND_JSONL {
         let mut bytes = buf.with_len(to - from)
         buf.copy_at(&mut bytes, 0, chunk, from, to - from)

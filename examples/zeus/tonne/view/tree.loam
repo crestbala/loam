@@ -70,6 +70,10 @@ fn root_node(t: &Table) -> JsonNode {
 
 // The rows `first .. first + count` of the visible tree, in order.
 fn rows(t: &mut Table, first: int, count: int) -> []TreeRow {
+    // A document still being read has no tree yet.
+    if t.doc_loading {
+        return []TreeRow {}
+    }
     let mut walk = TreeWalk { first: first, count: count, pos: 0, full: false, out: []TreeRow {} }
     let root = root_node(t)
     walk_node(t, &mut walk, &root, 0)
@@ -78,6 +82,9 @@ fn rows(t: &mut Table, first: int, count: int) -> []TreeRow {
 
 // How many rows the tree shows in all (the scroll bar's length).
 fn total(t: &mut Table) -> int {
+    if t.doc_loading {
+        return 0
+    }
     let mut walk = TreeWalk { first: 0, count: 0, pos: 0, full: true, out: []TreeRow {} }
     let root = root_node(t)
     walk_node(t, &mut walk, &root, 0)

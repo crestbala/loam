@@ -85,7 +85,10 @@ struct Table {
     // A workbook being extracted (see `core/xlsx_extract.loam`), when this table shows one.
     xjob: XlsxJob,
     // A JSON document: its bytes, the containers expanded in the tree, and cached children.
+    // While `doc_loading`, the bytes are read up to `doc_loaded` (see `load_doc_step`).
     docbytes: []u8,
+    doc_loading: bool,
+    doc_loaded: int,
     tree_open: []int,
     tree_kids: []TreeKids,
     // The RAM row cache (see `cells_at`) and the epoch of the view it is valid for.
@@ -187,12 +190,16 @@ fn open_with(path: &string, delim: int, header: int) -> Table {
         t.error = "Legacy .xls workbooks are not supported. Save as .xlsx or .csv to open."
         return t
     }
-    if sniffed.kind == detect.KIND_JSON_DOC {
+    // An array of records opens as a table on every host: the source reads each element as
+    // one JSON Lines row, so nothing is read whole and there is no size cap.
+    let mut kind = sniffed.kind
+    if kind == detect.KIND_JSON_DOC && json.starts_object_array(&sample) {
+        source.read_array_rows(&mut t.src)
+        kind = detect.KIND_JSONL
+        t.kind = kind
+    }
+    if kind == detect.KIND_JSON_DOC {
         close(&mut t)
-        if web_host() {
-            t.error = "A single JSON document needs the desktop app for now. JSON Lines opens here."
-            return t
-        }
         return open_json_doc(path)
     }
     if sniffed.kind == detect.KIND_UTF16 {
@@ -300,6 +307,8 @@ fn blank(path: &string) -> Table {
         matches_capped: false,
         rowcache: row_cache_empty(),
         docbytes: []u8 {},
+        doc_loading: false,
+        doc_loaded: 0,
         xjob: xlsx_extract.idle(),
         tree_open: []int {},
         tree_kids: []TreeKids {},
@@ -429,6 +438,22 @@ fn full_cells_at(t: &mut Table, k: i64) -> []string {
     }
     let bytes = bytes_range(t, w[0].start, w[0].end)
     return cells_of(t, &bytes, bytes.length + 1)
+}
+
+// The bytes of view position `k`'s record, in full (for a JSON export).
+fn full_record_at(t: &mut Table, k: i64) -> []u8 {
+    let record = record_of(t, k)
+    let w = window_of(t, record, 1)
+    if w.length == 0 {
+        return []u8 {}
+    }
+    return bytes_range(t, w[0].start, w[0].end)
+}
+
+// Whether the export writes JSON only: the source is a JSON array of records, so its export is
+// one too (`export.FORMAT_JSON`).
+fn exports_json(t: &Table) -> bool {
+    return t.src.array_rows
 }
 
 // The bytes of physical record `record` in `t.scratch`: the length, and the
@@ -872,8 +897,11 @@ fn row_cache_empty() -> []RowCacheEntry {
 // refused with the reason, until the tree reads it in pieces.
 const JSON_DOC_CAP: u64 = 536870912
 
-// Open a JSON document: its bytes are read once, and the tree (`tree.loam`) shows them.
-// A document that does not parse as a whole comes back with `error` set.
+// Open a JSON document: its bytes are read into memory, and the tree (`tree.loam`) shows
+// them. The reading goes on in the jobs' frames (`load_doc_step`), so a large document does
+// not hold up the window, and the web reads its blocks as they arrive. A small one is read
+// here at once. A document that does not parse as a whole comes back with `error` set once
+// it is read.
 fn open_json_doc(path: &string) -> Table {
     let mut t = blank(path)
     let size = source.size(&t.src)
@@ -882,17 +910,59 @@ fn open_json_doc(path: &string) -> Table {
         close(&mut t)
         return t
     }
-    let mut bytes = buf.with_len(int(size))
-    source.read(&mut t.src, 0, &mut bytes, int(size))
-    close(&mut t)
     t.kind = detect.KIND_JSON_DOC
-    t.docbytes = bytes
     t.stamp = sys.stamp(path)
+    // A document has no records: the row index has nothing to do.
+    t.idx.done = true
+    t.docbytes = buf.with_len(int(size))
+    t.doc_loading = true
+    load_doc_step(&mut t, now() + DOC_FIRST_MS)
+    return t
+}
+
+// How long opening reads a JSON document before the jobs' frames take over.
+const DOC_FIRST_MS: i64 = 50
+
+// Read the JSON document on from `doc_loaded`, a block at a time, until the deadline or a
+// block that is not here yet (the web). Once every byte is in, the source is closed and the
+// document is checked as a whole.
+fn load_doc_step(t: &mut Table, deadline: i64) {
+    if !t.doc_loading {
+        return
+    }
+    let size = t.docbytes.length
+    if t.scratch.length < source.BLOCK_SIZE {
+        t.scratch = buf.with_len(source.BLOCK_SIZE)
+    }
+    while t.doc_loaded < size {
+        let want = if size - t.doc_loaded < source.BLOCK_SIZE { size - t.doc_loaded } else { source.BLOCK_SIZE }
+        let got = source.read(&mut t.src, u64(t.doc_loaded), &mut t.scratch, want)
+        if got <= 0 {
+            return
+        }
+        buf.copy_at(&mut t.docbytes, t.doc_loaded, &t.scratch, 0, got)
+        t.doc_loaded = t.doc_loaded + got
+        if now() >= deadline {
+            break
+        }
+    }
+    if t.doc_loaded < size {
+        return
+    }
+    t.doc_loading = false
+    close(t)
     let start = json.skip_ws(&t.docbytes, 0)
     if json.value_end(&t.docbytes, start) < 0 {
         t.error = "The JSON is damaged or incomplete: it does not parse as one document."
     }
-    return t
+}
+
+// How much of a JSON document being opened is read, in parts per thousand.
+fn doc_permille(t: &Table) -> int {
+    if t.docbytes.length == 0 {
+        return 1000
+    }
+    return int(i64(t.doc_loaded) * 1000 / i64(t.docbytes.length))
 }
 
 // Whether the table is a JSON tree (a document) rather than rows.
@@ -900,60 +970,11 @@ fn is_tree(t: &Table) -> bool {
     return t.kind == detect.KIND_JSON_DOC
 }
 
-// Whether the document is an array of objects, which "View as table" can show.
-fn is_object_array(t: &Table) -> bool {
-    if !is_tree(t) {
-        return false
-    }
-    let root = tree_root(t)
-    if root.kind != json.JSON_ARRAY {
-        return false
-    }
-    let items = json.children_of(&t.docbytes, root.at)
-    return items.length > 0 && items[0].kind == json.JSON_OBJECT
-}
-
 // The top-level value, as the tree sees it.
 fn tree_root(t: &Table) -> JsonNode {
     let at = json.skip_ws(&t.docbytes, 0)
     let stop = json.value_end(&t.docbytes, at)
     return JsonNode { kind: json.kind_at(&t.docbytes, at), key: "", at: at, stop: stop }
-}
-
-// The array of objects as a table: each item, compacted to one line, written to the
-// cache as JSON Lines, which then opens as a table. "" when it cannot be written.
-fn json_array_as_table(t: &mut Table) -> string {
-    disk_cache.ensure()
-    let root = tree_root(t)
-    let items = json.children_of(&t.docbytes, root.at)
-    let mut out = []u8 {}
-    for i in 0..items.length {
-        json.compact_into(&mut out, &t.docbytes, items[i].at, items[i].stop)
-        push(out, u8(10))
-    }
-    let key = hash_text("{{sys.stamp(origin_path(t))}}|{{t.path}}|table")
-    let final_path = "{{cache_dir()}}/{{key}}.jsonl"
-    if sys.exists(&final_path) == 1 {
-        disk_cache.touch(&final_path)
-        return final_path
-    }
-    if !room_for(i64(out.length), &final_path) {
-        return ""
-    }
-    let partial = "{{final_path}}.partial"
-    sys.remove_path(&partial)
-    let w = file.create_new(&partial)
-    if w.handle == 0 {
-        return ""
-    }
-    let mut w2 = w
-    let ok = file.write_all(&w2, &out)
-    let closed = file.close_write(&mut w2)
-    if !ok || !closed || sys.rename(&partial, &final_path) != 0 {
-        sys.remove_path(&partial)
-        return ""
-    }
-    return final_path
 }
 
 // The version of the extraction rules, in each sheet's cache key: a sheet extracted under

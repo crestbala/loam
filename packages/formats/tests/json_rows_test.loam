@@ -1,0 +1,132 @@
+// A JSON array read as rows (`json.array_rows_in_place`): each element becomes one line at the
+// same length, whatever the layout (compact, pretty-printed, nested, strings holding `,` `]`
+// `{` `"` and newlines), and the result is the same however the bytes are split into blocks.
+//
+//   ./bin/loamc test packages/formats/tests/json_rows_test.loam
+
+import "std:test"
+import "std:fmt"
+import "std:buf"
+import "formats:json"
+
+fn bytes_of(s: &string) -> []u8 {
+    let mut out = []u8 {}
+    buf.push_str(&mut out, s)
+    return out
+}
+
+// `text` rewritten as rows in one block.
+fn rows_whole(text: &string) -> string {
+    let mut b = bytes_of(text)
+    let n = b.length
+    json.array_rows_in_place(&mut b, n, 0)
+    return buf.to_string(&b)
+}
+
+// `text` rewritten as rows in blocks of `step` bytes, each block in its own buffer, the state
+// carried from one to the next.
+fn rows_in_blocks(text: &string, step: int) -> string {
+    let all = bytes_of(text)
+    let mut out = []u8 {}
+    let mut state = 0
+    let mut at = 0
+    while at < all.length {
+        let n = if all.length - at < step { all.length - at } else { step }
+        let mut block = buf.with_len(n)
+        buf.copy_at(&mut block, 0, &all, at, n)
+        state = json.array_rows_in_place(&mut block, n, state)
+        buf.push_bytes(&mut out, &block)
+        at = at + n
+    }
+    return buf.to_string(&out)
+}
+
+// The lines of `text`, each trimmed of the spaces the rewrite leaves.
+fn trimmed_lines(text: &string) -> []string {
+    let b = bytes_of(text)
+    let mut out = []string {}
+    let mut from = 0
+    for i in 0..b.length + 1 {
+        if i == b.length || b[i] == 10 {
+            let mut s = from
+            let mut e = i
+            while s < e && b[s] == 32 {
+                s = s + 1
+            }
+            while e > s && b[e - 1] == 32 {
+                e = e - 1
+            }
+            let mut line = buf.with_len(e - s)
+            buf.copy_at(&mut line, 0, &b, s, e - s)
+            push(out, buf.to_string(&line))
+            from = i + 1
+        }
+    }
+    return out
+}
+
+fn same_text(got: &string, want: &string, what: &string) {
+    if got != want {
+        fmt.println("{{what}}:\n  got  [{{got}}]\n  want [{{want}}]")
+    }
+    assert(got == want)
+}
+
+#[test]
+fn a_compact_array_becomes_one_element_per_line() {
+    let text = "[{\"a\":1,\"b\":[1,2]},{\"a\":2,\"b\":{\"c\":3}}]"
+    let rows = rows_whole(&text)
+    assert_eq_int(rows.length, text.length)
+    let lines = trimmed_lines(&rows)
+    assert_eq_int(lines.length, 2)
+    same_text(&lines[0], "{\"a\":1,\"b\":[1,2]}", "first")
+    same_text(&lines[1], "{\"a\":2,\"b\":{\"c\":3}}", "second")
+}
+
+#[test]
+fn a_pretty_printed_array_puts_each_element_on_one_line() {
+    let text = "[\n  {\n    \"a\": 1,\n    \"b\": [\n      1,\n      2\n    ]\n  },\r\n  {\n    \"a\": 2\n  }\n]\n"
+    let lines = trimmed_lines(&rows_whole(&text))
+    assert_eq_int(lines.length, 2)
+    same_text(&lines[0], "{     \"a\": 1,     \"b\": [       1,       2     ]   }", "first")
+    same_text(&lines[1], "{     \"a\": 2   }", "second")
+}
+
+#[test]
+fn strings_keep_their_commas_brackets_quotes_and_escapes() {
+    let text = "[{\"s\":\"a, b ] } [ { \\\" \\\\\"},{\"s\":\"\\\\\"},{\"s\":\"x\"}]"
+    let lines = trimmed_lines(&rows_whole(&text))
+    assert_eq_int(lines.length, 3)
+    same_text(&lines[0], "{\"s\":\"a, b ] } [ { \\\" \\\\\"}", "first")
+    // A string that ends in an escaped backslash closes at its quote.
+    same_text(&lines[1], "{\"s\":\"\\\\\"}", "second")
+    same_text(&lines[2], "{\"s\":\"x\"}", "third")
+}
+
+#[test]
+fn every_split_into_blocks_gives_the_same_rows() {
+    let text = "[\n {\"s\":\"a, \\\"b\\\" ]\",\"n\":[1,{\"k\":\"\\\\\"}]},\n {\"s\":\"}{\"}\n]"
+    let whole = rows_whole(&text)
+    for step in 1..text.length + 1 {
+        same_text(&rows_in_blocks(&text, step), &whole, "blocks of {{step}}")
+    }
+}
+
+#[test]
+fn the_state_packs_depth_string_and_escape() {
+    assert_eq_int(json.array_state(0, false, false), 0)
+    assert_eq_int(json.array_state(2, true, true), 11)
+    // After `[{"a":"x\` the parse is two deep, in a string, after a backslash.
+    let mut b = bytes_of(&"[{\"a\":\"x\\")
+    let n = b.length
+    assert_eq_int(json.array_rows_in_place(&mut b, n, 0), json.array_state(2, true, true))
+}
+
+#[test]
+fn only_an_array_that_starts_with_an_object_is_records() {
+    assert(json.starts_object_array(&bytes_of(&"  [ \n {\"a\":1}]")))
+    assert(!json.starts_object_array(&bytes_of(&"[1,2]")))
+    assert(!json.starts_object_array(&bytes_of(&"{\"a\":[{}]}")))
+    assert(!json.starts_object_array(&bytes_of(&"[]")))
+    assert(!json.starts_object_array(&bytes_of(&"")))
+}

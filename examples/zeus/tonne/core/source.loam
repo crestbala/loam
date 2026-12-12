@@ -7,9 +7,14 @@
 // fetched, so a block that is not here yet makes `read` return -1 and sets
 // `missed`. Nothing is cached for it: the caller clears `missed` before a step,
 // leaves its state alone when it is set, and asks again on a later frame.
+//
+// A JSON array of records is read as rows (`read_array_rows`): each block is rewritten as it
+// loads so every element is one line (`json.array_rows_in_place`), at the same length, so
+// every reader sees JSON Lines and offsets still match the file.
 
 import "../host/file.loam" as file
 import "std:buf"
+import "formats:json" as json
 
 const BLOCK_SIZE: int = 262144
 const SLOTS: int = 64
@@ -28,6 +33,10 @@ struct Source {
     slots: []CacheSlot,
     // Set when a read needed a block that is not here yet (see the note above).
     missed: bool,
+    // The file is a JSON array read as rows (see the note above). `array_states[b]` is the
+    // parse state at the first byte of block `b`, known for the blocks read so far in order.
+    array_rows: bool,
+    array_states: []int,
 }
 
 // Open `path` for reading. The handle is zero when the file cannot be opened.
@@ -36,7 +45,47 @@ fn open(path: &string) -> Source {
     for i in 0..SLOTS {
         push(slots, CacheSlot { block: -1, valid: 0, data: []u8 {} })
     }
-    return Source { path: "{{path}}", disk: file.open_read(path), slots: slots, missed: false }
+    return Source { path: "{{path}}", disk: file.open_read(path), slots: slots, missed: false, array_rows: false, array_states: []int {} }
+}
+
+// Read the file from now on as a JSON array of records, one element per line (see the note
+// above). Blocks already cached are dropped, since they hold the bytes as they are.
+fn read_array_rows(src: &mut Source) {
+    src.array_rows = true
+    src.array_states = []int { 0 }
+    for i in 0..src.slots.length {
+        src.slots[i].block = -1
+        src.slots[i].valid = 0
+    }
+}
+
+// Make the parse state at the start of block `block` known, reading the blocks before it in
+// order. False when one of them is not here yet (the web): `missed` is then set.
+fn know_array_state(src: &mut Source, block: i64) -> bool {
+    if i64(src.array_states.length) > block {
+        return true
+    }
+    let mut scratch = buf.with_len(BLOCK_SIZE)
+    while i64(src.array_states.length) <= block {
+        let before = i64(src.array_states.length - 1)
+        let base = u64(before) * u64(BLOCK_SIZE)
+        let got = file.read_at(&src.disk, base, &mut scratch, block_length(src, base))
+        if got < 0 {
+            src.missed = true
+            return false
+        }
+        let end = json.array_rows_in_place(&mut scratch, got, src.array_states[int(before)])
+        push(src.array_states, end)
+    }
+    return true
+}
+
+// The bytes the block at `base` holds: BLOCK_SIZE, or less at the end of the file.
+fn block_length(src: &Source, base: u64) -> int {
+    if src.disk.size - base < u64(BLOCK_SIZE) {
+        return int(src.disk.size - base)
+    }
+    return BLOCK_SIZE
 }
 
 // Size of the file in bytes.
@@ -78,11 +127,18 @@ fn load(src: &mut Source, at: u64) -> int {
             data = buf.with_len(BLOCK_SIZE)
         }
         let base = u64(block) * u64(BLOCK_SIZE)
-        let mut want = BLOCK_SIZE
-        if src.disk.size - base < u64(BLOCK_SIZE) {
-            want = int(src.disk.size - base)
+        let want = block_length(src, base)
+        let mut got = file.read_at(&src.disk, base, &mut data, want)
+        if got >= 0 && src.array_rows {
+            if know_array_state(src, block) {
+                let end = json.array_rows_in_place(&mut data, got, src.array_states[int(block)])
+                if i64(src.array_states.length) == block + 1 && got == want {
+                    push(src.array_states, end)
+                }
+            } else {
+                got = -1
+            }
         }
-        let got = file.read_at(&src.disk, base, &mut data, want)
         src.slots[slot].data = data
         if got < 0 {
             src.missed = true
@@ -140,6 +196,16 @@ fn read(src: &mut Source, at: u64, dst: &mut []u8, n: int) -> int {
 // Open the file again, to see how it has grown (or shrunk) since it was opened.
 // The block cache is cleared, since its partial last block is out of date.
 fn reopen(src: &mut Source) {
+    // A JSON array's parse states hold for the blocks that were whole before: the file only
+    // grows at its end. The state after the last, partial block is worked out again.
+    let whole = int(src.disk.size / u64(BLOCK_SIZE))
+    if src.array_states.length > whole + 1 {
+        let mut kept = []int {}
+        for b in 0..whole + 1 {
+            push(kept, src.array_states[b])
+        }
+        src.array_states = kept
+    }
     file.close_read(&src.disk)
     src.disk = file.open_read(&src.path)
     for i in 0..src.slots.length {

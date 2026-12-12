@@ -168,6 +168,33 @@ fn fuzz_json_scanner_and_tree() {
 }
 
 #[test]
+fn fuzz_json_array_rows() {
+    // Any bytes: the rewrite keeps the length, and a split at any point gives the same bytes.
+    let base = seed(&"one.json")
+    let mut r = Rng { s: 23 }
+    for i in 0..rounds() {
+        let b = mutate(&base, &mut r)
+        let mut whole = buf.with_len(b.length)
+        buf.copy_at(&mut whole, 0, &b, 0, b.length)
+        json.array_rows_in_place(&mut whole, b.length, 0)
+        let cut = if b.length > 0 { next(&mut r) % b.length } else { 0 }
+        let mut first = buf.with_len(cut)
+        buf.copy_at(&mut first, 0, &b, 0, cut)
+        let state = json.array_rows_in_place(&mut first, cut, 0)
+        let mut second = buf.with_len(b.length - cut)
+        buf.copy_at(&mut second, 0, &b, cut, b.length - cut)
+        json.array_rows_in_place(&mut second, b.length - cut, state)
+        for k in 0..b.length {
+            let got = if k < cut { first[k] } else { second[k - cut] }
+            assert(got == whole[k])
+        }
+        // Each row parses as an object or not, without a panic.
+        let names = []string { "a", "b" }
+        json.cells_for(&whole, &names, 64)
+    }
+}
+
+#[test]
 fn fuzz_xml_tokens() {
     let base = seed(&"sample.xml")
     let mut r = Rng { s: 13 }

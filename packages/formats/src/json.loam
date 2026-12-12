@@ -509,3 +509,74 @@ fn compact_into(out: &mut []u8, b: &[]u8, at: int, stop: int) {
         i = i + 1
     }
 }
+
+// A JSON array read as rows: `array_rows_in_place` rewrites a top-level array's bytes so each
+// element is one line, at the same length, so byte offsets still match the file. The opening
+// and closing brackets become spaces, each comma between elements becomes a newline, and a
+// newline outside a string becomes a space (pretty-printed elements span lines). The bytes
+// are rewritten a block at a time: `state` is where the parse stood at the block's first byte
+// (0 at the start of the file), and the state at its end is returned for the next block.
+// A state packs the depth, whether a string is open, and whether its last byte was a
+// backslash (see `array_state`).
+fn array_rows_in_place(b: &mut []u8, n: int, state: int) -> int {
+    let mut depth = state / 4
+    let mut in_string = (state / 2) % 2 == 1
+    let mut escaped = state % 2 == 1
+    for i in 0..n {
+        let c = b[i]
+        if in_string {
+            if escaped {
+                escaped = false
+            } else if c == 92 {
+                escaped = true
+            } else if c == 34 {
+                in_string = false
+            } else if c == 10 || c == 13 {
+                // Not valid JSON, but kept to one row.
+                b[i] = u8(32)
+            }
+        } else if c == 34 {
+            in_string = true
+        } else if c == 123 || c == 91 {
+            if depth == 0 {
+                b[i] = u8(32)
+            }
+            depth = depth + 1
+        } else if c == 125 || c == 93 {
+            if depth == 1 {
+                b[i] = u8(32)
+            }
+            if depth > 0 {
+                depth = depth - 1
+            }
+        } else if c == 44 && depth == 1 {
+            b[i] = u8(10)
+        } else if c == 10 || c == 13 {
+            b[i] = u8(32)
+        }
+    }
+    return array_state(depth, in_string, escaped)
+}
+
+// The parse state `array_rows_in_place` carries from one block to the next.
+fn array_state(depth: int, in_string: bool, escaped: bool) -> int {
+    let mut state = depth * 4
+    if in_string {
+        state = state + 2
+    }
+    if escaped {
+        state = state + 1
+    }
+    return state
+}
+
+// Whether `sample` (the first bytes of a file) starts a top-level array whose first element is
+// an object: the shape of records, which open as a table.
+fn starts_object_array(sample: &[]u8) -> bool {
+    let open = skip_ws(sample, 0)
+    if open >= sample.length || sample[open] != 91 {
+        return false
+    }
+    let first = skip_ws(sample, open + 1)
+    return first < sample.length && sample[first] == 123
+}

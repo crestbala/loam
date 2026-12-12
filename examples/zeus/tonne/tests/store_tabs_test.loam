@@ -624,3 +624,42 @@ fn a_workbook_sheet_tab_opens_that_sheet_and_keeps_the_search() {
     same(i64(store.doc.sheet), 0, "back")
     same(table.view_count(&store.doc), 3, "first sheet rows")
 }
+
+#[test]
+fn a_json_file_shows_records_as_a_table_and_a_document_as_a_tree() {
+    start_clean()
+    let records = scratch_view("records.json", "[\n  {\"id\": 1, \"city\": \"Oslo\"},\n  {\"id\": 2, \"city\": \"Lima\"}\n]\n")
+    store.open_file(&records)
+    settle()
+    same(i64(store.pane_kind.get()), 1, "records: the table")
+    same(table.view_count(&store.doc), 2, "rows")
+    let document = scratch_view("settings.json", "{\"name\": \"tonne\", \"limits\": {\"rows\": 10}}")
+    store.open_file(&document)
+    settle()
+    same(i64(store.pane_kind.get()), 2, "a document: the tree")
+    assert(table.is_tree(&store.doc))
+    assert(!store.doc.doc_loading)
+    assert(store.doc.error.length == 0)
+}
+
+#[test]
+fn the_export_dialog_writes_json_for_a_json_file_and_offers_formats_for_others() {
+    start_clean()
+    let records = scratch_view("export_records.json", "[{\"id\": 1, \"city\": \"Oslo\"}, {\"id\": 2, \"city\": \"Lima\"}]")
+    store.open_file(&records)
+    settle()
+    assert(store.export_json_only.get())
+    // CSV picked in the dialog: a JSON file still exports as JSON.
+    store.export_format.set(0)
+    pick_columns(2)
+    store.start_export_from_dialog()
+    let out = "{{store.doc.export.path}}"
+    settle()
+    assert(str.ends_with(out, "-export.json"))
+    same_text(&sys.read_file(&out), "[\n{\"id\":1,\"city\":\"Oslo\"},\n{\"id\":2,\"city\":\"Lima\"}\n]\n", "json export")
+    sys.remove_path(&out)
+    let csv = scratch_view("export_plain.csv", "id,city\n1,Oslo\n")
+    store.open_file(&csv)
+    settle()
+    assert(!store.export_json_only.get())
+}

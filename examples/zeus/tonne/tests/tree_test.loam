@@ -7,6 +7,7 @@ import "std:test"
 import "std:sys"
 import "std:str"
 import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
 import "../view/tree.loam" as tree
 import "../view/tree_types.loam" as tree_types
 
@@ -52,15 +53,15 @@ fn expanding_shows_children_and_nested_rows() {
 }
 
 #[test]
-fn array_of_objects_becomes_a_table() {
+fn array_of_objects_opens_as_a_table() {
     let path = scratch("people.json", "[{\"name\":\"Ada\",\"age\":36},{\"name\":\"Linus\",\"age\":54}]")
     let mut t = table.open(&path)
-    assert(table.is_object_array(&t))
-    let cached = table.json_array_as_table(&mut t)
-    assert(cached.length > 0)
-    let back = table.open_with(&cached, -1, -1)
-    assert_eq_int(back.kind, 4)
-    assert(back.names[0] == "name")
+    assert(t.error.length == 0)
+    assert(!table.is_tree(&t))
+    assert_eq_int(t.kind, 4)
+    assert(t.names[0] == "name")
+    while jobs.pump(&mut t, 50) {}
+    assert_eq_int(int(table.view_count(&t)), 2)
     table.close(&mut t)
 }
 
