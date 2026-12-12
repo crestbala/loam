@@ -10,6 +10,7 @@ import "../view/jobs.loam" as jobs
 import "../view/search.loam" as search
 import "../core/row_set.loam" as sets
 import "formats:scan" as scan
+import "../view/block_scan.loam" as block_scan
 
 fn scratch(name: &string, body: &string) -> string {
     sys.mkdir("tmp")
@@ -36,7 +37,13 @@ fn row_holds(t: &mut Table, k: i64) -> bool {
 
 // Compare the matches with the per-row rule on every row. Asserts on the first difference.
 fn check_matches(path: &string, needle: &string) {
+    check_matches_with(path, needle, true)
+}
+
+// The same check, with the native threads on or off (off is the path the web build takes).
+fn check_matches_with(path: &string, needle: &string, native: bool) {
     let mut t = table.open(path)
+    t.block.native_off = !native
     jobs.set_needle(&mut t, needle)
     settle(&mut t)
     let total = table.view_count(&t)
@@ -189,4 +196,41 @@ fn the_native_chunk_pass_matches_the_loam_one() {
     same_chunk(&body, total, true, &red)
     same_chunk(&body, total, true, &blue)
     same_chunk(&body, total, true, &end)
+}
+
+// The native path runs on a file of many segments, and its checkpoints are the segment rows.
+#[test]
+fn checkpoint_rows_match_the_segments_and_native_runs() {
+    let path = "tmp/tonne-block-long.csv"
+    sys.mkdir("tmp")
+    sys.exec("sh examples/zeus/tonne/tests/gen/csv.sh 30000 {{path}}")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    let rows = t.idx.rows
+    assert(i64(t.idx.checkpoints.length) == (rows - 1) / i64(block_scan.SEG_ROWS) + 1)
+    jobs.set_needle(&mut t, "person 5")
+    settle(&mut t)
+    assert(!t.block.native_off)
+    assert(t.matches.total > 0)
+    table.close(&mut t)
+}
+
+// Segments longer than a native chunk: a segment's matches are numbered across its chunks.
+#[test]
+fn segments_longer_than_a_native_chunk_number_their_matches() {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-block-wide.csv"
+    sys.exec("awk 'BEGIN { print \"id,text\"; pad = sprintf(\"%0200d\", 0); for (i = 1; i <= 3000; i++) printf \"%d,%s needle %d\\n\", i, pad, i % 3 }' > {{path}}")
+    check_matches(&path, "needle 1")
+    check_matches(&path, "needle 0")
+    check_matches(&path, "needle")
+}
+
+// The web path, which has no native threads: the chunk pass alone matches the rows too.
+#[test]
+fn without_native_threads_the_chunk_pass_matches_the_rows() {
+    let path = scratch("loamonly.csv", "id,note\n1,Hello there\n2,nothing\n3,HELLO again\n4,hell\n")
+    check_matches_with(&path, "hello", false)
+    sys.exec("sh examples/zeus/tonne/tests/gen/csv.sh 30000 tmp/tonne-block-long.csv")
+    check_matches_with(&"tmp/tonne-block-long.csv", "person 5", false)
 }

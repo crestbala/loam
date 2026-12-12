@@ -277,3 +277,169 @@ int64_t formats_chunk_rows(const uint8_t *p, int64_t n, int64_t at_end, int64_t 
     }
     return found;
 }
+
+/* A batch of record-aligned segments of one file, searched for a needle on several threads.
+   Each segment starts at a record start and ends at the next one (or at the end of the file),
+   so its records are the chunk pass's records and each segment runs the chunk pass on its own
+   bytes. The segments are dealt to the threads in turn. Segment k writes the records of its
+   matches, numbered from its first record, to matched[seg_out[k] ...] and their count to
+   seg_found[k]. The buffers are kept between calls, so a batch allocates nothing; one caller
+   at a time (the UI thread). Returns the number of matches, or -1 when a file cannot be read,
+   a record is longer than the chunk, or a segment's records are not the ones it was given
+   (seg_rows). */
+
+#include <stdio.h>
+#include <stdlib.h>
+#ifdef _WIN32
+#define FORMATS_SEEK(f, pos) _fseeki64((f), (long long)(pos), SEEK_SET)
+#else
+#include <pthread.h>
+#include <sys/types.h>
+#define FORMATS_SEEK(f, pos) fseeko((f), (off_t)(pos), SEEK_SET)
+#endif
+
+#define FORMATS_SEG_CHUNK (131072)
+#define FORMATS_SEG_THREADS_MAX (16)
+
+typedef struct {
+    int64_t *ends, *row_start, *row_end, *matched_chunk;
+    uint8_t *bytes;
+} formats_seg_buffers;
+
+static formats_seg_buffers formats_seg_pool[FORMATS_SEG_THREADS_MAX];
+
+typedef struct {
+    const char *path;
+    const int64_t *seg_start, *seg_end, *seg_rows, *seg_out;
+    int64_t segs, first, step;
+    const uint8_t *needle;
+    int64_t m, delim, quoted;
+    int64_t *matched, *seg_found;
+    int64_t slot;
+    int failed;
+} formats_seg_job;
+
+/* The buffers of pool slot `slot`, allocated the first time they are needed. */
+static int formats_seg_buffers_ready(int64_t slot) {
+    formats_seg_buffers *b = &formats_seg_pool[slot];
+    if (b->bytes) return 1;
+    b->ends = malloc(sizeof(int64_t) * FORMATS_SEG_CHUNK);
+    b->row_start = malloc(sizeof(int64_t) * FORMATS_SEG_CHUNK);
+    b->row_end = malloc(sizeof(int64_t) * FORMATS_SEG_CHUNK);
+    b->matched_chunk = malloc(sizeof(int64_t) * FORMATS_SEG_CHUNK);
+    b->bytes = malloc(FORMATS_SEG_CHUNK);
+    if (!b->ends || !b->row_start || !b->row_end || !b->matched_chunk || !b->bytes) {
+        free(b->ends); free(b->row_start); free(b->row_end); free(b->matched_chunk); free(b->bytes);
+        b->ends = b->row_start = b->row_end = b->matched_chunk = NULL;
+        b->bytes = NULL;
+        return 0;
+    }
+    return 1;
+}
+
+/* Run the segments this job owns (first, first + step, ...). Returns 0, or -1 on failure. */
+static int formats_run_segments(formats_seg_job *job) {
+    if (!formats_seg_buffers_ready(job->slot)) return -1;
+    formats_seg_buffers *b = &formats_seg_pool[job->slot];
+    FILE *f = fopen(job->path, "rb");
+    if (!f) return -1;
+    int rc = 0;
+    for (int64_t k = job->first; k < job->segs && rc == 0; k += job->step) {
+        int64_t at = job->seg_start[k];
+        int64_t end = job->seg_end[k];
+        int64_t found = 0;
+        int64_t rows = 0;
+        while (at < end) {
+            int64_t want = end - at < FORMATS_SEG_CHUNK ? end - at : FORMATS_SEG_CHUNK;
+            if (FORMATS_SEEK(f, at) != 0) { rc = -1; break; }
+            size_t got = fread(b->bytes, 1, (size_t)want, f);
+            if (got == 0) { rc = -1; break; }
+            int64_t n = (int64_t)got;
+            int64_t at_end = at + n >= end;
+            int64_t out[2];
+            int64_t st[4];
+            int64_t hits = formats_chunk_rows(b->bytes, n, at_end, job->delim, job->quoted, st,
+                                              b->ends, b->row_start, b->row_end, job->needle, job->m,
+                                              b->matched_chunk, out);
+            int64_t records = out[0];
+            int64_t covered = out[1];
+            if (records == 0) { rc = -1; break; } /* a record longer than the chunk */
+            for (int64_t j = 0; j < hits; j++) {
+                job->matched[job->seg_out[k] + found + j] = rows + b->matched_chunk[j];
+            }
+            found += hits;
+            rows += records;
+            at += covered;
+            if (at_end && at < end) { rc = -1; break; }
+        }
+        if (rc == 0 && rows != job->seg_rows[k]) rc = -1;
+        job->seg_found[k] = found;
+    }
+    fclose(f);
+    return rc;
+}
+
+#ifndef _WIN32
+static void *formats_seg_thread(void *arg) {
+    formats_seg_job *job = (formats_seg_job *)arg;
+    job->failed = formats_run_segments(job) != 0;
+    return NULL;
+}
+#endif
+
+int64_t formats_search_batch(const char *path, const int64_t *seg_start, const int64_t *seg_end,
+                             const int64_t *seg_rows, const int64_t *seg_out, int64_t segs,
+                             const uint8_t *needle, int64_t m, int64_t delim, int64_t quoted,
+                             int64_t *matched, int64_t *seg_found, int64_t threads) {
+    if (segs <= 0) return 0;
+    if (threads < 1) threads = 1;
+    if (threads > FORMATS_SEG_THREADS_MAX) threads = FORMATS_SEG_THREADS_MAX;
+    if (threads > segs) threads = segs;
+    formats_seg_job jobs[FORMATS_SEG_THREADS_MAX];
+    for (int64_t t = 0; t < threads; t++) {
+        jobs[t].path = path;
+        jobs[t].seg_start = seg_start;
+        jobs[t].seg_end = seg_end;
+        jobs[t].seg_rows = seg_rows;
+        jobs[t].seg_out = seg_out;
+        jobs[t].segs = segs;
+        jobs[t].first = t;
+        jobs[t].step = threads;
+        jobs[t].needle = needle;
+        jobs[t].m = m;
+        jobs[t].delim = delim;
+        jobs[t].quoted = quoted;
+        jobs[t].matched = matched;
+        jobs[t].seg_found = seg_found;
+        jobs[t].slot = t;
+        jobs[t].failed = 0;
+    }
+#ifdef _WIN32
+    /* Windows runs the segments in turn on this thread. */
+    int failed = formats_run_segments(&jobs[0]) != 0;
+#else
+    pthread_t tids[FORMATS_SEG_THREADS_MAX];
+    int started[FORMATS_SEG_THREADS_MAX];
+    int failed = 0;
+    for (int64_t t = 0; t < threads; t++) started[t] = 0;
+    for (int64_t t = 1; t < threads; t++) {
+        if (pthread_create(&tids[t], NULL, formats_seg_thread, &jobs[t]) == 0) {
+            started[t] = 1;
+        } else {
+            failed = 1;
+        }
+    }
+    /* The calling thread takes the first share. */
+    if (!failed) failed = formats_run_segments(&jobs[0]) != 0;
+    for (int64_t t = 1; t < threads; t++) {
+        if (started[t]) {
+            pthread_join(tids[t], NULL);
+            if (jobs[t].failed) failed = 1;
+        }
+    }
+#endif
+    if (failed) return -1;
+    int64_t total = 0;
+    for (int64_t k = 0; k < segs; k++) total += seg_found[k];
+    return total;
+}

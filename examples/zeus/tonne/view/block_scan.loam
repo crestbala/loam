@@ -17,6 +17,13 @@ import "std:buf"
 
 // Bytes read per chunk. The per-chunk arrays hold one entry per byte of a chunk.
 const CHUNK: int = 262144
+// Rows per record-index checkpoint (`records.ROWS_PER_CHECKPOINT`): a native batch's segments
+// start and end on these rows; the test `checkpoint_rows_match_the_segments` checks the two agree.
+const SEG_ROWS: int = 1024
+// Segments per native batch, so a batch covers at most SEG_BATCH * SEG_ROWS rows.
+const SEG_BATCH: int = 64
+// Threads that search a native batch.
+const SEARCH_THREADS: int = 4
 
 // Allocate the buffers the first time a pass runs.
 fn ensure_buffers(block: &mut BlockScan) {
@@ -30,6 +37,79 @@ fn ensure_buffers(block: &mut BlockScan) {
     block.matched = i64_array(CHUNK)
     block.out = i64_array(2)
     block.state = i64_array(4)
+    block.seg_start = i64_array(SEG_BATCH)
+    block.seg_end = i64_array(SEG_BATCH)
+    block.seg_rows = i64_array(SEG_BATCH)
+    block.seg_out = i64_array(SEG_BATCH)
+    block.seg_found = i64_array(SEG_BATCH)
+    block.batch_matched = i64_array(SEG_BATCH * SEG_ROWS)
+}
+
+// The record index's checkpoint for global row `row`, which is a multiple of SEG_ROWS below
+// the index's row count.
+fn checkpoint_at(t: &Table, row: i64) -> i64 {
+    return i64(t.idx.checkpoints[int(row / i64(SEG_ROWS))].offset)
+}
+
+// Search the next batch of rows on the native threads: up to SEG_BATCH segments, each the rows
+// from one checkpoint to the next (the first starts at `t.block.at`). The matches are added in
+// view order. False when the batch cannot be used (the native path is then off for this table,
+// and the chunk pass takes the rows); True after a batch, or when the matches reached the cap.
+fn native_batch(t: &mut Table, total: i64) -> bool {
+    let data = i64(table.data_base(t))
+    let first = data + t.search_next
+    let rows_all = t.idx.rows
+    let size = i64(source.size(&t.src))
+    let mut segs = 0
+    let mut rows: i64 = 0
+    let mut g = first
+    while g < rows_all && segs < SEG_BATCH {
+        let mut next = (g / i64(SEG_ROWS) + 1) * i64(SEG_ROWS)
+        if next > rows_all {
+            next = rows_all
+        }
+        if g == first {
+            t.block.seg_start[segs] = i64(t.block.at)
+        } else {
+            t.block.seg_start[segs] = checkpoint_at(t, g)
+        }
+        if next == rows_all {
+            t.block.seg_end[segs] = size
+        } else {
+            t.block.seg_end[segs] = checkpoint_at(t, next)
+        }
+        t.block.seg_rows[segs] = next - g
+        t.block.seg_out[segs] = rows
+        rows = rows + next - g
+        g = next
+        segs = segs + 1
+    }
+    if segs == 0 {
+        return false
+    }
+    let found = scan.search_batch(&t.path, &t.block.seg_start, &t.block.seg_end, &t.block.seg_rows, &t.block.seg_out, segs, &t.needle_bytes, t.idx.state.delim, t.idx.state.quoted, &mut t.block.batch_matched, &mut t.block.seg_found, SEARCH_THREADS)
+    if found < 0 {
+        t.block.native_off = true
+        return false
+    }
+    for k in 0..segs {
+        let base = t.block.seg_out[k]
+        let count = int(t.block.seg_found[k])
+        for j in 0..count {
+            let rec = t.block.batch_matched[int(base) + j]
+            if t.matches.total >= MATCH_CAP {
+                t.matches_capped = true
+                t.search_next = total
+                t.block.valid = false
+                return true
+            }
+            sets.add(&mut t.matches, t.search_next + base + rec)
+        }
+    }
+    t.search_next = t.search_next + rows
+    t.block.row = t.search_next
+    t.block.at = u64(t.block.seg_end[segs - 1])
+    return true
 }
 
 // `n` zeros.
@@ -72,6 +152,16 @@ fn step(t: &mut Table, deadline: i64) -> bool {
         t.block.at = found[0].start
         t.block.row = t.search_next
         t.block.valid = true
+    }
+    // The native threads take whole batches while the frame has time. When they cannot (the
+    // web, or a batch failed), the chunk pass below takes the rows.
+    while !t.block.native_off && t.block.row < total && table.now() < deadline {
+        if !native_batch(t, total) {
+            break
+        }
+        if t.matches_capped {
+            return true
+        }
     }
     let size = source.size(&t.src)
     while t.block.row < total {
