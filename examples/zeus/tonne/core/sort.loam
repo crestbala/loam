@@ -15,6 +15,7 @@ import "../view/table.loam" as table
 import "formats:csv" as csv
 import "std:async"
 import "std:buf"
+import "std:conv"
 import "std:sys"
 
 // Rows held in memory per run.
@@ -69,7 +70,7 @@ fn clear_stale(dir: &string) {
 
 // Whether item `a` (key `ka`, record `ra`) goes before `b`. Empty keys go last, and
 // equal keys keep record order, so the sort is stable.
-fn before(ka: &string, ra: i64, kb: &string, rb: i64, numeric: bool, desc: bool) -> bool {
+fn before(ka: &string, ra: i64, kb: &string, rb: i64, desc: bool) -> bool {
     if ka.length == 0 && kb.length == 0 {
         return ra < rb
     }
@@ -79,7 +80,7 @@ fn before(ka: &string, ra: i64, kb: &string, rb: i64, numeric: bool, desc: bool)
     if kb.length == 0 {
         return true
     }
-    let c = compare_keys(ka, kb, numeric)
+    let c = compare_keys(ka, kb)
     if c == 0 {
         return ra < rb
     }
@@ -89,20 +90,9 @@ fn before(ka: &string, ra: i64, kb: &string, rb: i64, numeric: bool, desc: bool)
     return c < 0
 }
 
-// -1, 0 or 1: how `a` compares with `b`. Numbers compare as numbers when both read
-// as numbers; text compares byte by byte otherwise.
-fn compare_keys(a: &string, b: &string, numeric: bool) -> int {
-    if numeric && csv.is_number(a) && csv.is_number(b) {
-        let x = csv.number_value(a)
-        let y = csv.number_value(b)
-        if x < y {
-            return -1
-        }
-        if x > y {
-            return 1
-        }
-        return 0
-    }
+// -1, 0 or 1: how `a` compares with `b`, byte by byte. The keys are already in their sort
+// form (see `sort_key`), so a number compares as its text does.
+fn compare_keys(a: &string, b: &string) -> int {
     let n = if a.length < b.length { a.length } else { b.length }
     for i in 0..n {
         let ca = int(a[i])
@@ -125,7 +115,7 @@ fn compare_keys(a: &string, b: &string, numeric: bool) -> int {
 
 // The order of `items`: a permutation of their indexes, sorted by `before`. A
 // bottom-up merge sort over index arrays, so the strings are not moved.
-fn sort_order(items: &[]SortItem, numeric: bool, desc: bool) -> []int {
+fn sort_order(items: &[]SortItem, desc: bool) -> []int {
     let n = items.length
     let mut order = []int {}
     let mut tmp = []int {}
@@ -145,7 +135,7 @@ fn sort_order(items: &[]SortItem, numeric: bool, desc: bool) -> []int {
             while i < mid && j < hi {
                 let a = order[i]
                 let b = order[j]
-                if before(&items[b].key, items[b].row, &items[a].key, items[a].row, numeric, desc) {
+                if before(&items[b].key, items[b].row, &items[a].key, items[a].row, desc) {
                     tmp[k] = b
                     j = j + 1
                 } else {
@@ -265,7 +255,7 @@ fn read_step(t: &mut Table, deadline: i64) {
         let cells = table.cells_at(t, t.sort.cursor)
         let mut key = ""
         if t.sort.col < cells.length {
-            key = "{{cells[t.sort.col]}}"
+            key = sort_key(&cells[t.sort.col], t.sort.numeric)
         }
         let record = table.record_of(t, t.sort.cursor)
         push(t.sort.items, SortItem { key: key, row: record })
@@ -285,7 +275,7 @@ fn read_step(t: &mut Table, deadline: i64) {
 
 // Sort the items held and write them as the next run file.
 fn flush_run(t: &mut Table) -> bool {
-    let order = sort_order(&t.sort.items, t.sort.numeric, t.sort.desc)
+    let order = sort_order(&t.sort.items, t.sort.desc)
     // A run holds about the key bytes plus 12 bytes a row. If the disk cannot take it,
     // the sort stops and says how much room it needs.
     let mut need: i64 = 0
@@ -384,7 +374,7 @@ fn merge_step(t: &mut Table, deadline: i64) {
             if !t.sort.runs[r].has {
                 continue
             }
-            if best < 0 || before(&t.sort.runs[r].key, t.sort.runs[r].row, &t.sort.runs[best].key, t.sort.runs[best].row, t.sort.numeric, t.sort.desc) {
+            if best < 0 || before(&t.sort.runs[r].key, t.sort.runs[r].row, &t.sort.runs[best].key, t.sort.runs[best].row, t.sort.desc) {
                 best = r
             }
         }
@@ -472,4 +462,48 @@ fn get_u32(b: &[]u8, at: int) -> int {
         i = i - 1
     }
     return v
+}
+
+// The key a cell sorts by. A text sort keys a cell by its text. A numeric sort keys a
+// number by its IEEE bits, as 16 lowercase hex digits, with the sign bit flipped so the
+// digits order like the numbers (-0 is 0), behind a "0" that puts every number before any
+// text; text in a numeric sort is "1" followed by its text. An empty cell keeps the empty
+// key, which goes last. Keys compare byte by byte, so the merge never parses a cell again.
+fn sort_key(cell: &string, numeric: bool) -> string {
+    if !numeric || cell.length == 0 {
+        return "{{cell}}"
+    }
+    if !csv.is_number(cell) {
+        let mut text = []u8 {}
+        buf.push_str(&mut text, "1")
+        buf.push_str(&mut text, cell)
+        return buf.to_string(&text)
+    }
+    let value = conv.strtod(cell)
+    let mut bits = conv.f64_bits(value)
+    if value == 0.0 {
+        bits = 0
+    }
+    // 2^63, and 2^64 - 1 (written so that neither overflows).
+    let top = u64(4611686018427387904) * 2
+    let all = (top - 1) + top
+    if bits >= top {
+        bits = all - bits
+    } else {
+        bits = bits + top
+    }
+    let digits = "0123456789abcdef"
+    let mut hex = []u8 {}
+    buf.push_str(&mut hex, "0")
+    let mut nibble = []u8 {}
+    let mut v = bits
+    for i in 0..16 {
+        let d = int(v % 16)
+        push(nibble, u8(digits[d]))
+        v = v / 16
+    }
+    for i in 0..16 {
+        push(hex, nibble[15 - i])
+    }
+    return buf.to_string(&hex)
 }
