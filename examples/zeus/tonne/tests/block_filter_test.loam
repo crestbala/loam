@@ -1,0 +1,374 @@
+// The filter's and the export's block passes (view/block_filter.loam, view/block_export.loam)
+// give the per-row answers. The oracle is the per-row rule itself: a record is kept when
+// `jobs.record_kept` says so, and the export file is the header plus `export.line_bytes` of
+// each view row's full cells. Every case runs with the export started before the filter is done
+// (the filter pass writes it) and after (the export's own pass writes it), with frames large
+// and small (a filter that runs while the index is still growing), and with the native search
+// threads on and off (off is the web's path).
+//
+//   ./bin/zeli test examples/zeus/tonne
+
+import "std:test"
+import "std:fmt"
+import "std:buf"
+import "std:sys"
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+import "../view/filter.loam" as filter
+import "../view/export.loam" as export
+import "../core/row_set.loam" as sets
+import "formats:records" as records
+
+fn scratch(name: &string, body: &string) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-bfilter-{{name}}"
+    sys.remove_path(path)
+    sys.write_file(path, body)
+    return path
+}
+
+// Run every job to completion with frames of `budget_ms`, the way the UI does.
+fn settle(t: &mut Table, budget_ms: i64) {
+    let mut guard = 0
+    while jobs.pump(t, budget_ms) && guard < 100000 {
+        guard = guard + 1
+    }
+    if guard >= 100000 {
+        fmt.println("stuck: rows", t.idx.rows, "done", t.idx.done, "filtered", t.filtered, "kept", t.kept.total, "fnext", t.filter_next, "needle", t.needle, "regex", t.regex_on, "only", t.match_only, "search_next", t.search_next, "matches", t.matches.total, "export", t.export.active, t.export.cursor, "conds", t.conds.length, "sort", t.sort.active, "xjob", t.xjob.active, "missed", t.src.missed)
+    }
+    assert(guard < 100000)
+}
+
+// Run the jobs with the index growing one read at a time, and the filter, the search and the
+// export catching up with it after each read: a pass then stops in the middle of a chunk, at
+// the last row the index has. An export starts at frame `export_at` (-1: none).
+fn settle_growing(t: &mut Table, export_at: int, format: int, columns: &[]int) {
+    // Opening indexed the small file already: start the index again, as a large file's would be.
+    t.idx = records.new(t.idx.delim, t.idx.quoted)
+    let mut frame = 0
+    let mut guard = 0
+    while guard < 100000 {
+        if frame == export_at {
+            must(jobs.start_export(t, format, columns), &"export starts")
+        }
+        if !t.idx.done {
+            table.index_build(t, 0)
+        }
+        let far = table.now() + 100000
+        jobs.filter_step(t, far)
+        jobs.search_step(t, far)
+        jobs.queued_export_step(t)
+        jobs.export_step(t, far)
+        frame = frame + 1
+        if frame > export_at && !jobs.busy(t) {
+            return
+        }
+        guard = guard + 1
+    }
+    must(false, &"the jobs settle")
+}
+
+// `assert`, with what failed on the output first.
+fn must(ok: bool, what: &string) {
+    if !ok {
+        fmt.println("FAILED: {{what}}")
+    }
+    assert(ok)
+}
+
+// What a case asks of the view.
+struct Case {
+    conds: []Condition,
+    needle: string,
+    match_only: bool,
+    regex_on: bool,
+    levels: int,
+}
+
+fn plain_case() -> Case {
+    return Case { conds: []Condition {}, needle: "", match_only: false, regex_on: false, levels: 0 }
+}
+
+fn cond(col: int, op: int, value: &string) -> Condition {
+    return Condition { col: col, op: op, value: "{{value}}" }
+}
+
+fn copy_conds(src: &[]Condition) -> []Condition {
+    let mut out = []Condition {}
+    for i in 0..src.length {
+        push(out, cond(src[i].col, src[i].op, &src[i].value))
+    }
+    return out
+}
+
+// Open `path` and set the case's view on it.
+fn open_case(path: &string, c: &Case, native: bool) -> Table {
+    let mut t = table.open(path)
+    assert(t.error.length == 0)
+    t.fblock.native_off = !native
+    if c.regex_on {
+        jobs.set_regex(&mut t, true)
+    }
+    if c.match_only {
+        jobs.set_match_only(&mut t, true)
+    }
+    if c.needle.length > 0 {
+        jobs.set_needle(&mut t, &c.needle)
+    }
+    if c.levels != 0 {
+        jobs.set_levels(&mut t, c.levels)
+    }
+    if c.conds.length > 0 {
+        jobs.set_conditions(&mut t, copy_conds(&c.conds))
+    }
+    return t
+}
+
+// The kept rows must be the records the per-row rule keeps, in order.
+fn check_kept(t: &mut Table) {
+    if !t.filtered {
+        return
+    }
+    let mut at: i64 = 0
+    let mut record = table.data_base(t)
+    while record < t.idx.rows {
+        if jobs.record_kept(t, record) {
+            must(at < t.kept.total, &"kept too few: record {{record}}")
+            must(sets.at(&t.kept, at) == record, &"kept {{sets.at(&t.kept, at)}} where the rows keep {{record}}")
+            at = at + 1
+        }
+        record = record + 1
+    }
+    must(at == t.kept.total, &"kept {{t.kept.total}}, the rows keep {{at}}")
+}
+
+// The export file the per-row rule writes for the view: the header, then each row's full cells.
+fn expected_export(t: &mut Table, format: int, columns: &[]int) -> string {
+    let mut job = export.idle()
+    job.format = format
+    let mut names = []string {}
+    let mut picked = []int {}
+    for k in 0..columns.length {
+        push(names, "{{t.names[columns[k]]}}")
+        push(picked, columns[k])
+    }
+    job.columns = picked
+    job.names = names
+    let mut out = export.header_bytes(&job)
+    let total = table.view_count(t)
+    let mut k: i64 = 0
+    while k < total {
+        let mut cells = table.full_cells_at(t, k)
+        let mut chosen = []string {}
+        for j in 0..columns.length {
+            let c = columns[j]
+            if c < cells.length {
+                push(chosen, take(cells[c]))
+            } else {
+                push(chosen, "")
+            }
+        }
+        let line = export.line_bytes(&job, &chosen)
+        buf.push_bytes(&mut out, &line)
+        k = k + 1
+    }
+    return buf.to_string(&out)
+}
+
+// Run one case every way, and compare the kept rows and the export with the oracle.
+fn check_case(path: &string, c: &Case, format: int, columns: &[]int) {
+    // Frames of 50 ms and of 1 ms, and the growing index (budget 0 here).
+    let budgets = []i64 { 50, 1, 0 }
+    for b in 0..budgets.length {
+        for native_on in 0..2 {
+            for early in 0..2 {
+                let mut t = open_case(path, c, native_on == 1)
+                if budgets[b] == 0 {
+                    // Early: the export starts a few reads in, behind the filter.
+                    settle_growing(&mut t, if early == 1 { 3 } else { -1 }, format, columns)
+                    if early == 0 {
+                        assert(jobs.start_export(&mut t, format, columns))
+                        settle(&mut t, 50)
+                    }
+                } else {
+                    if early == 1 {
+                        assert(jobs.start_export(&mut t, format, columns))
+                    }
+                    settle(&mut t, budgets[b])
+                    if early == 0 {
+                        assert(jobs.start_export(&mut t, format, columns))
+                        settle(&mut t, budgets[b])
+                    }
+                }
+                let state = "budget {{budgets[b]}} native {{native_on}} early {{early}} needle '{{c.needle}}' conds {{c.conds.length}} format {{format}}"
+                must(!t.export.active && !t.export.failed, &"export finished: {{t.export.message}} {{state}}")
+                check_kept(&mut t)
+                let got = sys.read_file(&t.export.path)
+                let want = expected_export(&mut t, format, columns)
+                if got != want {
+                    sys.write_file("tmp/tonne-bfilter-want.txt", &want)
+                    sys.write_file("tmp/tonne-bfilter-got.txt", &got)
+                }
+                must(got == want, &"export file {{state}}")
+                sys.remove_path(&t.export.path)
+                table.close(&mut t)
+            }
+        }
+    }
+}
+
+fn every_column(n: int) -> []int {
+    let mut out = []int {}
+    for i in 0..n {
+        push(out, i)
+    }
+    return out
+}
+
+// Every case on one file: each operator, two conditions together, the matches-only view (plain
+// and a regular expression, alone and with a condition), as CSV with every column, CSV with
+// columns picked out of order, and JSON Lines.
+fn check_file(path: &string, col: int, value: &string, needle: &string) {
+    let mut probe = table.open(path)
+    let cols = probe.cols
+    table.close(&mut probe)
+    let all = every_column(cols)
+    // The last column, then the first (a one-column table has one to pick).
+    let mut picked = []int {}
+    push(picked, cols - 1)
+    if cols > 1 {
+        push(picked, 0)
+    }
+    let ops = []int { filter.OP_EQ, filter.OP_NE, filter.OP_CONTAINS, filter.OP_GT, filter.OP_LT, filter.OP_EMPTY, filter.OP_NOT_EMPTY }
+    for i in 0..ops.length {
+        let mut c = plain_case()
+        push(c.conds, cond(col, ops[i], value))
+        check_case(path, &c, export.FORMAT_CSV, &all)
+    }
+    let mut two = plain_case()
+    push(two.conds, cond(col, filter.OP_NOT_EMPTY, &""))
+    push(two.conds, cond(0, filter.OP_NE, value))
+    check_case(path, &two, export.FORMAT_CSV, &picked)
+    check_case(path, &two, export.FORMAT_JSONL, &all)
+
+    let mut only = plain_case()
+    only.match_only = true
+    only.needle = "{{needle}}"
+    check_case(path, &only, export.FORMAT_CSV, &all)
+    check_case(path, &only, export.FORMAT_JSONL, &picked)
+
+    let mut only_cond = plain_case()
+    only_cond.match_only = true
+    only_cond.needle = "{{needle}}"
+    push(only_cond.conds, cond(col, filter.OP_CONTAINS, value))
+    check_case(path, &only_cond, export.FORMAT_CSV, &all)
+
+    let mut rx = plain_case()
+    rx.match_only = true
+    rx.regex_on = true
+    rx.needle = "{{needle}}$"
+    check_case(path, &rx, export.FORMAT_CSV, &all)
+
+    // No filter at all: the export's own pass writes every row.
+    check_case(path, &plain_case(), export.FORMAT_CSV, &all)
+    check_case(path, &plain_case(), export.FORMAT_CSV, &picked)
+}
+
+#[test]
+fn plain_rows_filter_and_export_as_the_rows_say() {
+    let path = scratch("plain.csv", "id,name,amount\n1,Ada,10\n2,Linus,200\n3,,30\n4,ada,4\n5,Grace,5.5\n")
+    check_file(&path, 1, &"Ada", &"a")
+}
+
+#[test]
+fn quotes_newlines_and_delimiters_inside_cells() {
+    let path = scratch("quoted.csv", "id,note,n\n1,\"line one\nline two\",7\n2,\"say \"\"hi\"\"\",8\n3,\"a,b\",9\n4,5\" screen,10\n5,\"\",11\n6,\"x\"tail,12\n")
+    check_file(&path, 1, &"a,b", &"hi")
+    check_file(&path, 1, &"5\" screen", &"line")
+}
+
+#[test]
+fn crlf_breaks_and_no_final_break() {
+    let path = scratch("crlf.csv", "id,city\r\n1,Oslo\r\n2,Rome\r\n\r\n3,Oslo")
+    check_file(&path, 1, &"Oslo", &"o")
+}
+
+#[test]
+fn ragged_rows_invalid_bytes_and_unicode() {
+    let path = scratch("ragged.csv", "a,b,c\n1,2\n1,2,3,4\n\n\xff\xfe,ok,é\n2,Zoë,\"ü,v\"\n")
+    check_file(&path, 1, &"Zoë", &"ok")
+    check_file(&path, 2, &"3", &"é")
+}
+
+#[test]
+fn tab_separated_cells_with_commas() {
+    let path = scratch("tabs.tsv", "id\tnote\tn\n1\thas, comma\t1\n2\tplain\t2\n3\t\"quoted\ttab\"\t3\n")
+    check_file(&path, 1, &"plain", &"comma")
+}
+
+#[test]
+fn log_lines_and_level_masks() {
+    let path = scratch("app.log", "2026-01-01 10:00 INFO start\n2026-01-01 10:01 ERROR failed, again\nplain line\n2026-01-01 10:02 WARN \"low\" disk\n")
+    let mut errors = plain_case()
+    errors.levels = 1 << 5
+    check_case(&path, &errors, export.FORMAT_CSV, &every_column(1))
+    let mut warn_or_info = plain_case()
+    warn_or_info.levels = (1 << 4) + (1 << 3)
+    warn_or_info.match_only = true
+    warn_or_info.needle = "disk"
+    check_case(&path, &warn_or_info, export.FORMAT_JSONL, &every_column(1))
+    check_file(&path, 0, &"plain line", &"10:0")
+}
+
+#[test]
+fn json_lines_rows_filter_by_name() {
+    let path = scratch("people.jsonl", "{\"name\":\"Ada\",\"age\":36}\n{\"name\":\"Linus\",\"city\":\"Helsinki\"}\n{\"name\":\"Ada\",\"city\":\"London\"}\n")
+    check_file(&path, 0, &"Ada", &"London")
+}
+
+#[test]
+fn a_file_of_many_chunks_filters_while_it_is_indexed() {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-bfilter-long.csv"
+    sys.exec("sh examples/zeus/tonne/tests/gen/csv.sh 12000 {{path}}")
+    let mut city = plain_case()
+    push(city.conds, cond(2, filter.OP_EQ, &"city 7"))
+    check_case(&path, &city, export.FORMAT_CSV, &every_column(5))
+    let mut amount = plain_case()
+    push(amount.conds, cond(3, filter.OP_GT, &"90000"))
+    check_case(&path, &amount, export.FORMAT_CSV, &every_column(5))
+    let mut only = plain_case()
+    only.match_only = true
+    only.needle = "person 99"
+    check_case(&path, &only, export.FORMAT_CSV, &every_column(5))
+    // A view that keeps few rows: the export jumps through the index between them.
+    let mut sparse = plain_case()
+    push(sparse.conds, cond(0, filter.OP_LT, &"3"))
+    push(sparse.conds, cond(0, filter.OP_GT, &"11990"))
+    check_case(&path, &sparse, export.FORMAT_CSV, &every_column(5))
+    let mut ends = plain_case()
+    ends.match_only = true
+    ends.needle = "line 1,"
+    check_case(&path, &ends, export.FORMAT_CSV, &every_column(5))
+}
+
+#[test]
+fn a_record_longer_than_a_chunk_is_kept_and_written_whole() {
+    let path = scratch("huge.csv", "")
+    sys.exec("awk 'BEGIN { print \"a,b\"; printf \"1,\"; for (i = 0; i < 300000; i++) printf \"x\"; print \"\"; print \"2,plain\"; print \"3,needle x\" }' > {{path}}")
+    let mut plain = plain_case()
+    push(plain.conds, cond(1, filter.OP_NE, &"plain"))
+    check_case(&path, &plain, export.FORMAT_CSV, &every_column(2))
+    let mut only = plain_case()
+    only.match_only = true
+    only.needle = "x"
+    check_case(&path, &only, export.FORMAT_JSONL, &every_column(2))
+    // The long cell is written whole: no cut at the grid's cell cap.
+    let mut t = table.open(&path)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &every_column(2)))
+    settle(&mut t, 50)
+    let out = sys.read_file(&t.export.path)
+    assert(out.length > 300000)
+    sys.remove_path(&t.export.path)
+    table.close(&mut t)
+}

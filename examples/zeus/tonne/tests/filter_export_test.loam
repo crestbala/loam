@@ -1,0 +1,410 @@
+// The filter's operators and the export's output and progress: every operator on cells and on
+// short rows, the log level chips, the chosen columns in their order, the formats, the
+// refusals, and the export's percentage, which only moves forward and ends at the last row
+// while the index and the filter still grow under it.
+//
+//   ./bin/loamc test examples/zeus/tonne/tests/filter_export_test.loam
+
+import "std:test"
+import "std:fmt"
+import "std:buf"
+import "std:sys"
+import "std:str"
+import "formats:csv" as csv
+import "formats:log" as log
+import "formats:records" as records
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+import "../view/filter.loam" as filter
+import "../view/export.loam" as export
+
+fn scratch(name: &string, body: &string) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-fx-{{name}}"
+    sys.remove_path(path)
+    sys.write_file(path, body)
+    return path
+}
+
+// Run every job to completion, the way the UI does frame by frame.
+fn settle(t: &mut Table) {
+    let mut guard = 0
+    while jobs.pump(t, 50) && guard < 100000 {
+        guard = guard + 1
+    }
+    assert(guard < 100000)
+}
+
+// `got` must equal `want`; on a mismatch the check's name and both values are printed first.
+fn same(got: i64, want: i64, what: &string) {
+    if got != want {
+        fmt.println("{{what}}: got {{got}}, want {{want}}")
+    }
+    assert(got == want)
+}
+
+// `got` must equal `want`, as text.
+fn same_text(got: &string, want: &string, what: &string) {
+    if got != want {
+        fmt.println("{{what}}:\n  got  [{{got}}]\n  want [{{want}}]")
+    }
+    assert(got == want)
+}
+
+fn cond(col: int, op: int, value: &string) -> Condition {
+    return Condition { col: col, op: op, value: "{{value}}" }
+}
+
+// Whether one condition holds for `cell`.
+fn holds(op: int, value: &string, cell: &string) -> bool {
+    let c = cond(0, op, value)
+    return filter.holds(&c, cell)
+}
+
+// The first cell of each view row, joined with `,`.
+fn first_cells(t: &mut Table) -> string {
+    let mut out = ""
+    let mut k: i64 = 0
+    while k < table.view_count(t) {
+        let cells = table.cells_at(t, k)
+        if k > 0 {
+            out = "{{out}},"
+        }
+        out = "{{out}}{{cells[0]}}"
+        k = k + 1
+    }
+    return out
+}
+
+// The table at `path` with the conditions `conds`, filtered to the end.
+fn filtered(path: &string, conds: []Condition) -> Table {
+    let mut t = table.open(path)
+    jobs.set_conditions(&mut t, conds)
+    settle(&mut t)
+    return t
+}
+
+// Run the export to its end, read its file, and remove it.
+fn export_text(t: &mut Table, format: int, columns: &[]int) -> string {
+    assert(jobs.start_export(t, format, columns))
+    settle(t)
+    assert(!t.export.active)
+    assert(!t.export.failed)
+    let text = sys.read_file(&t.export.path)
+    sys.remove_path(&t.export.path)
+    return text
+}
+
+#[test]
+fn each_operator_holds_on_its_cells() {
+    assert(holds(filter.OP_EQ, "Oslo", "Oslo"))
+    assert(!holds(filter.OP_EQ, "Oslo", "oslo"))
+    assert(holds(filter.OP_NE, "Oslo", "Lima"))
+    assert(!holds(filter.OP_NE, "Oslo", "Oslo"))
+    assert(holds(filter.OP_CONTAINS, "SLO", "Oslo"))
+    assert(holds(filter.OP_CONTAINS, "", "anything"))
+    assert(!holds(filter.OP_CONTAINS, "Oslo!", "Oslo"))
+    assert(holds(filter.OP_EMPTY, "", ""))
+    assert(!holds(filter.OP_EMPTY, "", " "))
+    assert(holds(filter.OP_NOT_EMPTY, "", "x"))
+    assert(!holds(filter.OP_NOT_EMPTY, "", ""))
+}
+
+#[test]
+fn greater_and_less_compare_numbers_as_numbers_and_text_as_text() {
+    // Numbers: 10 is above 9, though "10" sorts before "9" as text.
+    assert(holds(filter.OP_GT, "9", "10"))
+    assert(holds(filter.OP_LT, "10", "9"))
+    assert(holds(filter.OP_GT, "-5", "-1.5"))
+    assert(holds(filter.OP_LT, "2.5", "2.25"))
+    assert(!holds(filter.OP_GT, "3", "3"))
+    // Text: byte order.
+    assert(holds(filter.OP_GT, "apple", "banana"))
+    assert(holds(filter.OP_LT, "b", "a"))
+    // A number against text compares as text.
+    assert(holds(filter.OP_LT, "9x", "10"))
+}
+
+#[test]
+fn a_cell_past_the_end_of_a_short_row_is_empty() {
+    let short = []string { "1" }
+    assert(filter.passes(&[]Condition { cond(2, filter.OP_EMPTY, "") }, &short))
+    assert(!filter.passes(&[]Condition { cond(2, filter.OP_NOT_EMPTY, "") }, &short))
+    assert(!filter.passes(&[]Condition { cond(2, filter.OP_EQ, "x") }, &short))
+    assert(filter.passes(&[]Condition { cond(2, filter.OP_NE, "x") }, &short))
+    assert(filter.passes(&[]Condition {}, &short))
+}
+
+// Ten rows, two of them short and two with an empty city: the operators end to end, with
+// the block pass on the file.
+fn people_file() -> string {
+    return scratch("people.csv", "id,city,amount\n1,Oslo,10\n2,Lima,250\n3,,40\n4,oslo,5\n5,Kyoto,99.5\n6\n7,Lima,-3\n8,,0\n9,OSLO TOWN,1000\n10\n")
+}
+
+#[test]
+fn not_equal_keeps_every_other_row_short_ones_too() {
+    let path = people_file()
+    let mut t = filtered(&path, []Condition { cond(1, filter.OP_NE, "Lima") })
+    same_text(&first_cells(&mut t), "1,3,4,5,6,8,9,10", "kept")
+    table.close(&mut t)
+}
+
+#[test]
+fn contains_folds_ascii_case() {
+    let path = people_file()
+    let mut t = filtered(&path, []Condition { cond(1, filter.OP_CONTAINS, "oSl") })
+    same_text(&first_cells(&mut t), "1,4,9", "kept")
+    table.close(&mut t)
+}
+
+#[test]
+fn less_than_compares_amounts_as_numbers() {
+    let path = people_file()
+    let mut t = filtered(&path, []Condition { cond(2, filter.OP_LT, "40") })
+    // 250, 40, 99.5 and 1000 are not below 40 as numbers. The short rows' empty cell is not a
+    // number, so it compares as text, and "" sorts first.
+    same_text(&first_cells(&mut t), "1,4,6,7,8,10", "kept")
+    table.close(&mut t)
+}
+
+#[test]
+fn empty_and_not_empty_count_short_rows_as_empty() {
+    let path = people_file()
+    let mut empty = filtered(&path, []Condition { cond(1, filter.OP_EMPTY, "") })
+    same_text(&first_cells(&mut empty), "3,6,8,10", "empty")
+    table.close(&mut empty)
+    let mut full = filtered(&path, []Condition { cond(1, filter.OP_NOT_EMPTY, "") })
+    same_text(&first_cells(&mut full), "1,2,4,5,7,9", "not empty")
+    table.close(&mut full)
+}
+
+#[test]
+fn conditions_on_two_columns_are_anded() {
+    let path = people_file()
+    let mut t = filtered(&path, []Condition { cond(1, filter.OP_CONTAINS, "o"), cond(2, filter.OP_GT, "8") })
+    same_text(&first_cells(&mut t), "1,5,9", "kept")
+    table.close(&mut t)
+}
+
+#[test]
+fn level_chips_show_the_levels_they_name_and_none_shows_all() {
+    let path = scratch("levels.log", "2026-01-01 00:00:01 INFO a\n2026-01-01 00:00:02 WARN b\n2026-01-01 00:00:03 ERROR c\n2026-01-01 00:00:04 DEBUG d\n2026-01-01 00:00:05 WARN e\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    let warn = int(i64(1) << i64(log.LEVEL_WARN))
+    let error = int(i64(1) << i64(log.LEVEL_ERROR))
+    jobs.set_levels(&mut t, warn + error)
+    settle(&mut t)
+    same(table.view_count(&t), 3, "warn and error")
+    jobs.set_levels(&mut t, warn)
+    settle(&mut t)
+    same(table.view_count(&t), 2, "warn")
+    jobs.set_levels(&mut t, 0)
+    settle(&mut t)
+    same(table.view_count(&t), 5, "all")
+    table.close(&mut t)
+}
+
+#[test]
+fn chosen_columns_are_written_in_the_order_chosen() {
+    let path = scratch("order.csv", "id,name,city\n1,Ada,London\n2,Linus,Helsinki\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    let text = export_text(&mut t, export.FORMAT_CSV, &[]int { 2, 0 })
+    same_text(&text, "city,id\nLondon,1\nHelsinki,2\n", "csv")
+    table.close(&mut t)
+}
+
+#[test]
+fn a_tab_file_exports_as_csv_with_its_commas_quoted() {
+    let path = scratch("tabs.tsv", "name\tnote\nAda\tone, two\nLinus\tsays \"hi\"\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    same(i64(t.delim), 9, "delim")
+    let text = export_text(&mut t, export.FORMAT_CSV, &[]int { 0, 1 })
+    same_text(&text, "name,note\nAda,\"one, two\"\nLinus,\"says \"\"hi\"\"\"\n", "csv")
+    table.close(&mut t)
+}
+
+#[test]
+fn jsonl_export_escapes_quotes_and_newlines() {
+    let path = scratch("escape.csv", "name,note\nAda,\"say \"\"hi\"\"\nthere\"\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    let text = export_text(&mut t, export.FORMAT_JSONL, &[]int { 0, 1 })
+    same_text(&text, "{\"name\":\"Ada\",\"note\":\"say \\\"hi\\\"\\nthere\"}\n", "jsonl")
+    table.close(&mut t)
+}
+
+#[test]
+fn a_file_with_no_header_exports_its_column_titles() {
+    let path = scratch("noheader.csv", "1,2\n3,4\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(!t.has_header)
+    let text = export_text(&mut t, export.FORMAT_CSV, &[]int { 0, 1 })
+    same_text(&text, "Column 1,Column 2\n1,2\n3,4\n", "csv")
+    table.close(&mut t)
+}
+
+#[test]
+fn an_export_writes_long_cells_whole() {
+    let mut long = []u8 {}
+    for i in 0..(csv.CELL_CAP * 2) {
+        push(long, u8(97 + i % 26))
+    }
+    let cell = buf.to_string(&long)
+    let path = scratch("long.csv", "id,body\n1,{{cell}}\n2,short\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    let text = export_text(&mut t, export.FORMAT_CSV, &[]int { 1 })
+    same_text(&text, "body\n{{cell}}\nshort\n", "csv")
+    table.close(&mut t)
+}
+
+#[test]
+fn an_export_with_no_columns_is_refused() {
+    let path = scratch("nocols.csv", "a\n1\n")
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(!jobs.start_export(&mut t, export.FORMAT_CSV, &[]int {}))
+    assert(str.contains(t.export.message, "at least one column"))
+    assert(!t.export.active)
+    table.close(&mut t)
+}
+
+#[test]
+fn an_idle_table_has_no_export_progress() {
+    let path = scratch("idle.csv", "a\n1\n")
+    let mut t = table.open(&path)
+    same(i64(jobs.export_permille(&mut t)), -1, "idle")
+    table.close(&mut t)
+}
+
+// A file of `rows` rows of about the same length: id, city (one in ten is Oslo), amount.
+fn even_file(name: &string, rows: int) -> string {
+    let cities = []string { "Oslo", "Lima", "Kyoto", "Paris", "Quito", "Dakar", "Hanoi", "Turin", "Perth", "Cairo" }
+    let mut body = []u8 {}
+    buf.push_str(&mut body, "id,city,amount\n")
+    for i in 0..rows {
+        buf.push_str(&mut body, "{{100000 + i}},{{cities[(i * 7) % 10]}},{{1000 + (i * 37) % 9000}}\n")
+    }
+    return scratch(name, &buf.to_string(&body))
+}
+
+// Drive an export started on the first frame, with the index growing one read at a time and
+// the filter and the export catching up after each read. Every frame's percentage is checked:
+// it never goes back, stays under 100% while rows are left, and the file ends complete.
+// Returns the rows written.
+fn drive_export_progress(t: &mut Table, check_mid: bool) -> i64 {
+    // Opening indexed some of the file already: start the index again, as a large file's is.
+    t.idx = records.new(t.idx.delim, t.idx.quoted)
+    assert(jobs.start_export(t, export.FORMAT_CSV, &[]int { 0, 1, 2 }))
+    assert(t.export.active)
+    let mut last = 0
+    let mut frames = 0
+    let mut checked_mid = false
+    while t.export.active && frames < 100000 {
+        if !t.idx.done {
+            table.index_build(t, 0)
+        }
+        let far = table.now() + 100000
+        jobs.filter_step(t, far)
+        jobs.export_step(t, far)
+        if t.export.active {
+            let permille = jobs.export_permille(t)
+            if permille < last {
+                fmt.println("went back: {{last}} -> {{permille}}")
+            }
+            assert(permille >= last)
+            assert(permille <= 999)
+            last = permille
+            // Half way through the file, the estimate of the rows to write is near the truth.
+            if check_mid && !checked_mid && table.index_permille(t) >= 500 {
+                checked_mid = true
+                assert(permille >= 350 && permille <= 650)
+            }
+        }
+        frames = frames + 1
+    }
+    assert(checked_mid == check_mid)
+    assert(!t.export.active)
+    assert(!t.export.failed)
+    return t.export.cursor
+}
+
+#[test]
+fn export_progress_only_moves_forward_while_the_index_grows() {
+    let path = even_file("progress.csv", 40000)
+    let mut t = table.open(&path)
+    let written = drive_export_progress(&mut t, true)
+    same(written, 40000, "rows written")
+    let text = sys.read_file(&t.export.path)
+    same(i64(text.length), i64(sys.read_file(&path).length), "bytes")
+    sys.remove_path(&t.export.path)
+    table.close(&mut t)
+    sys.remove_path(&path)
+}
+
+#[test]
+fn export_progress_follows_the_filter_while_it_runs() {
+    let path = even_file("progress_filter.csv", 40000)
+    let mut t = table.open(&path)
+    jobs.set_conditions(&mut t, []Condition { cond(1, filter.OP_EQ, "Oslo") })
+    let written = drive_export_progress(&mut t, true)
+    same(written, 4000, "rows written")
+    sys.remove_path(&t.export.path)
+    table.close(&mut t)
+    sys.remove_path(&path)
+}
+
+#[test]
+fn export_progress_on_a_final_view_is_exact() {
+    let path = even_file("progress_final.csv", 20000)
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(jobs.start_export(&mut t, export.FORMAT_CSV, &[]int { 0 }))
+    same(i64(jobs.export_permille(&mut t)), 0, "at the start")
+    // Write a quarter of the rows by hand: the percentage is the share written.
+    while t.export.cursor < 5000 {
+        assert(jobs.export_one(&mut t))
+    }
+    same(i64(jobs.export_permille(&mut t)), 250, "a quarter")
+    // A value already shown is never taken back, though the total it was measured against
+    // was an estimate that grew.
+    t.export.shown_permille = 400
+    same(i64(jobs.export_permille(&mut t)), 400, "kept at what was shown")
+    settle(&mut t)
+    assert(!t.export.active)
+    same(t.export.cursor, 20000, "rows written")
+    same(i64(jobs.export_permille(&mut t)), -1, "finished")
+    sys.remove_path(&t.export.path)
+    table.close(&mut t)
+    sys.remove_path(&path)
+}
+
+#[test]
+fn export_progress_does_not_go_back_when_the_rows_get_shorter() {
+    // Long rows in the first half and short ones in the second: the rows the file holds are
+    // estimated from the bytes read, so the estimate grows as the index reaches the short rows.
+    // Matches bunch up late as well: one row in twenty in the first half, every row after.
+    let mut pad = ""
+    for i in 0..300 {
+        pad = "{{pad}}x"
+    }
+    let mut body = []u8 {}
+    buf.push_str(&mut body, "id,city,note\n")
+    for i in 0..40000 {
+        let city = if i >= 20000 || i % 20 == 0 { "Oslo" } else { "Lima" }
+        let note = if i < 20000 { "{{pad}}" } else { "{{str.slice(pad, 0, 60)}}" }
+        buf.push_str(&mut body, "{{100000 + i}},{{city}},{{note}}\n")
+    }
+    let path = scratch("progress_skew.csv", &buf.to_string(&body))
+    let mut t = table.open(&path)
+    jobs.set_conditions(&mut t, []Condition { cond(1, filter.OP_EQ, "Oslo") })
+    let written = drive_export_progress(&mut t, false)
+    same(written, 21000, "rows written")
+    sys.remove_path(&t.export.path)
+    table.close(&mut t)
+    sys.remove_path(&path)
+}
