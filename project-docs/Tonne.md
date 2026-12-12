@@ -114,6 +114,7 @@ Job types: `IndexJob`, `XlsxExtractJob`, `SearchJob`, `FilterJob`, `SortJob`, `E
 - **Lines (log / JSONL):** show only matching rows, or rows at certain levels (ERROR, WARN, …).
 - **Tables (CSV / XLSX):** per-column conditions such as `=`, `≠`, `contains`, `>`, `<`, `empty`, `not empty`, combined with AND.
 - **Output:** a row-number list, in the same format as search results. The view swaps its row mapping; nothing is copied.
+- **Block pass** (`view/block_filter.loam`): the records are read in 256 KB chunks and split by the index's own record rule. A condition decodes only the cells it names (`scan.field_bounds`), and a plain ASCII cell is compared in place. The matches-only view with a plain needle runs on the native search threads. The filter follows the index while it is still growing. A record longer than a chunk falls back to the per-row test.
 
 ### 5.6 Sort (tables)
 Sorting a multi-GB table can't happen in RAM.
@@ -125,7 +126,11 @@ Sorting a multi-GB table can't happen in RAM.
 
 ### 5.7 Export
 - Write the current view (after filter and sort, with chosen columns) to a new CSV or JSONL file.
-- Streams row by row, so memory stays bounded.
+- Streams through a fixed 256 KB output buffer, so memory stays bounded.
+- An unsorted view is written from 256 KB chunks of the file (`view/block_export.loam`). A plain record that holds every column is copied as it is, and other fields are decoded one by one. Cells are written in full: the grid's 4 KB display cap does not apply.
+- An export started while a filter runs first catches up with the rows found so far. After that, the filter pass writes each kept row from the chunk it tested, so the file is not read again.
+- A sorted view is written row by row, in the order of the sort.
+- **Progress:** the status bar shows a bar and a percentage next to Cancel export (`jobs.export_permille`). The total is exact once the view is final. Before that it is estimated: the rows indexed so far, scaled to the file's size; for a filter, the share of tested records kept so far. The percentage never goes back and stays under 100% until the last row is written. A queued export (a sorted view waiting for its sort) sweeps the bar and says "waiting".
 - Never writes to the source file.
 
 ### 5.8 Follow (logs)
@@ -247,7 +252,7 @@ export
 - **Empty file, a header with no rows, or no newline at the end:** handle all three.
 - **Binary or unknown file:** show a one-line message. A hex view is v2.
 - **File changes while open (not in follow mode):** show "File changed: reload".
-- **Corrupt XLSX** (a damaged ZIP or XML): show every row that parsed, plus "Stopped at row N: file is damaged".
+- **Corrupt XLSX** (a damaged ZIP or XML): show every row that parsed, plus "Stopped at row N: file is damaged". A sheet whose XML ends before `</sheetData>`, whether inside a row or between rows, is damaged too. A damaged sheet is never marked done in the cache, so the next open extracts it again over its leftover files.
 - **Low disk space for the DiskCache:** pause the job and tell the user how much space is needed.
 
 ## 10. Security
@@ -338,6 +343,13 @@ tonne/
 - **Fuzz:** every parser, run in CI.
 - **Scale:** generated 5 GB CSV, log, and JSONL files and a 1 GB XLSX, with long lines, CRLF, quoted newlines, invalid UTF-8, and many sheets.
 - **Bench:** open time, frame time, memory, search time, and sort time. Publish the results, losses included, as described in `zeus-proof.md`.
+- **Tonne's tests** (`./bin/zeli test examples/zeus/tonne`, about 37 s, most of it compiling; the store tests compile the whole app, so they share one file):
+  - `open_test`: delimiter sniff (`,` `;` tab `|`), LF / CRLF / CR, no final newline, a header with no rows, quoted newlines, delimiter and header overrides, ragged rows, column types, the 4 KB grid cap against the whole cell in an export, invalid UTF-8, UTF-16 LE and BE, `.xls`, a missing file, the row estimate and index progress, and a damaged workbook opened twice.
+  - `core_test`: the row set (runs, `at`, `position_at_or_after`, `run_from`), the block source (reads across blocks, the end of the file, growth after a reopen), and the cache folder.
+  - `filter_export_test`: every operator (`=` `≠` contains `>` `<` empty, not empty) on cells, short rows and files; ANDed conditions; log levels; the export's columns, formats, quoting, escapes, long cells and refusals; and the export percentage while the index and the filter still grow.
+  - `store_tabs_test`: tabs, search, Next/Prev (wrapping, and waiting for the scan), Go to row, the filter bar, level chips, header sort, the delimiter and header switches, reload after a change, the regex toggle, go to time, workbook sheets, and the export dialog with its bar and Cancel.
+  - `view_test`, `block_filter_test`, `block_scan_test`, `tree_test`, `tabs_test`, `path_test`, and `fuzz/fuzz_test` (run with `zeli fuzz`).
+- **Demo file:** `sh examples/zeus/tonne/tests/gen/demo.sh 2700000 tmp/tonne-demo.csv` writes the same 212 MB, 2.7 M-row CSV every time (orders: name, city, country, amount, date, note, state; every 7th note is quoted). In the web build in headless Chrome, a full export of it takes about 4.5 s and is byte-identical to the source. `country = Finland` plus an export (270,479 rows) takes about 3 s.
 
 ## 13. Milestones
 
@@ -355,6 +367,10 @@ tonne/
 
 **Status (2026-12-12, branch `tonne/search-sort-platform-fixes`).** Measured on one Mac (Apple silicon, 4 search threads) unless noted. Numbers are from our own benchmarks, not from a published comparison.
 
+- **M2 filter and M4 export (1.0 GB CSV of 1.1 billion bytes, 14.7 M rows; `bench/view_time.loam`, native, compute only):** a column filter (`country = Germany`, 1.47 M rows kept) plus a CSV export of the kept rows takes 3.7 s, down from 29.7 s. The matches-only view of the same rows plus the export takes 2.7 s, down from 8.2 s. The new export file is byte-identical to the old one. **Not measured in the desktop app's frames, and not at 5 GB.**
+- **M2 and M4 on the web (same file, headless Chrome, 60 fps throughout):** the index finishes in about 8.5 s (before: about 85 s). Opening the file, adding the filter at once, and exporting takes 15.7 s end to end; the matches-only view plus export takes 17.6 s. A full export of the file takes about 16 s and is byte-identical to the source. Before this pass, the export did not finish within two minutes. The causes: `async.after(0)` from a frame step fired inside the same tick, so the host slept until the next interval timer (66 to 300 ms) between job frames; and the web host read ahead only after a miss.
+- **Export progress:** a bar with the percentage in the status bar; see §5.7.
+- **Scrollbar:** dragging the thumb of a tall grid (a 1 GB file is about 380 M pixels) overflowed 32-bit math in the engine, and the drag did not update the grid's scroll signal. Both are fixed (`zeus_scrollbar_tall_bind` test).
 - **M2 search:** a 335 MB quote-heavy CSV with 556,666 matches searches in 111 ms (was 462 ms). A 5 GB file is extrapolated to about 1.7 s, against the 3 s target. **Not measured at 5 GB.**
 - **M7 sort:** 5 million rows (295 MB) sort to the end in 13.1 s (was 19.5 s). The remaining cost is per-row CSV parsing of the key column. **5 GB not measured.**
 - **M1, M3, M6:** not re-measured in this pass. XLSX (46 MB, 2 M rows): first screen 227 ms, full index 18 s. JSONL (258 MB, 3 M lines): open 9 ms, index 534 ms. Single JSON document and 1 GB sizes not measured.

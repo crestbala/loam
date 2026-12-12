@@ -114,6 +114,11 @@ struct Table {
     search_next: i64,
     // The block pass over the rows (see `block_scan.loam`), when it can take the search.
     block: BlockScan,
+    // The filter's block pass (see `block_filter.loam`), apart from the search's: the two
+    // stand at different rows.
+    fblock: BlockScan,
+    // The export's block pass (see `block_export.loam`).
+    eblock: BlockScan,
     scratch: []u8,
     export: ExportJob,
 }
@@ -286,6 +291,8 @@ fn blank(path: &string) -> Table {
         matches: sets.new(),
         search_next: 0,
         block: block_types.idle(),
+        fblock: block_types.idle(),
+        eblock: block_types.idle(),
         scratch: []u8 {},
         stamp: "",
         col_types: []int {},
@@ -386,6 +393,17 @@ fn record_of(t: &mut Table, k: i64) -> i64 {
     return k + data_base(t)
 }
 
+// `record_of` for the export's cursor, which walks the view in order: a filtered view's row
+// is found from the run the last one was in.
+fn export_record_of(t: &mut Table, k: i64) -> i64 {
+    if t.filtered && !t.sorted {
+        let run = sets.run_from(&t.kept, k, t.export.run_hint)
+        t.export.run_hint = run
+        return sets.at_run(&t.kept, k, run)
+    }
+    return record_of(t, k)
+}
+
 // The cells of view position `k`, as the grid shows them.
 fn cells_at(t: &mut Table, k: i64) -> []string {
     let slot = int(k % i64(ROW_CACHE_SLOTS))
@@ -399,6 +417,18 @@ fn cells_at(t: &mut Table, k: i64) -> []string {
         t.rowcache[slot] = RowCacheEntry { k: k, epoch: t.epoch, cells: copy_cells(&cells) }
     }
     return cells
+}
+
+// The cells of view position `k` in full, for an export: no cell is cut at CELL_CAP, as the
+// grid's are (the row cache is not used, since it holds the grid's cut cells).
+fn full_cells_at(t: &mut Table, k: i64) -> []string {
+    let record = record_of(t, k)
+    let w = window_of(t, record, 1)
+    if w.length == 0 {
+        return []string {}
+    }
+    let bytes = bytes_range(t, w[0].start, w[0].end)
+    return cells_of(t, &bytes, bytes.length + 1)
 }
 
 // The bytes of physical record `record` in `t.scratch`: the length, and the
@@ -926,6 +956,11 @@ fn json_array_as_table(t: &mut Table) -> string {
     return final_path
 }
 
+// The version of the extraction rules, in each sheet's cache key: a sheet extracted under
+// older rules is extracted again (version 2: a sheet cut short is damage, not a complete
+// sheet). The old entries age out of the cache like any other.
+const SHEET_CACHE_VERSION: int = 2
+
 // Open sheet `sheet` of the workbook at `path`. The sheet is streamed into a cache CSV
 // as it is read: the table opens once that CSV has rows, and then follows it as it grows
 // (`jobs.pump` drives the extraction and the follow check). A finished sheet already in
@@ -934,7 +969,7 @@ fn json_array_as_table(t: &mut Table) -> string {
 fn open_workbook(path: &string, sheet: int) -> Table {
     disk_cache.ensure()
     let dir = cache_dir()
-    let key = hash_text("{{sys.stamp(path)}}|{{path}}|{{sheet}}")
+    let key = hash_text("{{sys.stamp(path)}}|{{path}}|{{sheet}}|{{SHEET_CACHE_VERSION}}")
     let mut job = xlsx_extract.idle()
     let already = xlsx_extract.cached(&dir, &key)
     if !xlsx_extract.prepare(&mut job, path, sheet, &dir, &key) {

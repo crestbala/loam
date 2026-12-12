@@ -28,6 +28,8 @@ struct BlockScan {
     seg_found: []i64,
     batch_matched: []i64,
     native_off: bool,
+    // One record's field spans (`scan.field_bounds`), two entries per field.
+    bounds: []i64,
 }
 
 // A pass that has not started.
@@ -50,5 +52,6 @@ fn idle() -> BlockScan {
         seg_found: []i64 {},
         batch_matched: []i64 {},
         native_off: false,
+        bounds: []i64 {},
     }
 }

@@ -174,3 +174,65 @@ fn book_from_parts_lists_sheets_without_strings() {
     assert_eq_int(book.sheets.length, 2)
     assert(book.sheets[1].part == "xl/worksheets/sheet2.xml")
 }
+
+// Feed the first `keep` bytes of sheet `index` as the whole sheet: the rows read, and whether
+// the reader then said the sheet was damaged.
+fn read_cut(z: &[]u8, book: &XlsxBook, index: int, keep: int) -> int {
+    let xml_bytes = xlsx.sheet_xml(z, book, index)
+    let mut piece = []u8 {}
+    for k in 0..keep {
+        push(piece, xml_bytes[k])
+    }
+    let mut rd = xlsx.sheet_reader()
+    xlsx.sheet_feed(&mut rd, &piece)
+    xlsx.sheet_finish(&mut rd)
+    let mut rows = 0
+    while true {
+        let row = xlsx.sheet_next(book, &mut rd)
+        if !row.ok {
+            // Rows read, negative when the sheet ended in damage.
+            return if row.error { -1 - rows } else { rows }
+        }
+        rows = rows + 1
+    }
+    return rows
+}
+
+// The offset just past the `n`th occurrence of `needle` in sheet `index`'s XML (-1: none).
+fn after_nth(z: &[]u8, book: &XlsxBook, index: int, needle: &string, n: int) -> int {
+    let xml_bytes = xlsx.sheet_xml(z, book, index)
+    let mut seen = 0
+    for i in 0..xml_bytes.length - needle.length + 1 {
+        let mut hit = true
+        for k in 0..needle.length {
+            if int(xml_bytes[i + k]) != int(needle[k]) {
+                hit = false
+                break
+            }
+        }
+        if hit {
+            seen = seen + 1
+            if seen == n {
+                return i + needle.length
+            }
+        }
+    }
+    return -1
+}
+
+#[test]
+fn a_sheet_cut_short_is_damage_and_a_whole_one_is_not() {
+    let z = workbook()
+    let book = xlsx.open(&z)
+    let whole = xlsx.sheet_xml(&z, &book, 0).length
+    assert_eq_int(read_cut(&z, &book, 0, whole), 4)
+    // Cut inside the third row, after its first whole cell: two rows, then damage.
+    let in_row = after_nth(&z, &book, 0, &"</c>", 5)
+    assert(in_row > after_nth(&z, &book, 0, &"<row", 3))
+    assert_eq_int(read_cut(&z, &book, 0, in_row), -3)
+    // Cut inside the third row's start tag.
+    assert_eq_int(read_cut(&z, &book, 0, after_nth(&z, &book, 0, &"<row", 3) + 3), -3)
+    // Cut between rows, after the second: the end of the rows never came, so damage too.
+    let between = after_nth(&z, &book, 0, &"</row>", 2)
+    assert_eq_int(read_cut(&z, &book, 0, between), -3)
+}

@@ -74,3 +74,37 @@ fn position_at_or_after(set: &RowSet, row: i64) -> i64 {
     }
     return run.before + (row - run.first)
 }
+
+// The index of the run that holds position `k` (which must be below `total`), searched forward
+// from run `hint` (a run at or before it): a walk through the set in order costs a step per
+// run, not a search per row. A hint past `k` falls back to the search.
+fn run_from(set: &RowSet, k: i64, hint: int) -> int {
+    let mut i = hint
+    if i < 0 || i >= set.runs.length || set.runs[i].before > k {
+        i = run_index(set, k)
+    }
+    while i + 1 < set.runs.length && set.runs[i + 1].before <= k {
+        i = i + 1
+    }
+    return i
+}
+
+// The index of the last run whose `before` is at most `k`.
+fn run_index(set: &RowSet, k: i64) -> int {
+    let mut lo = 0
+    let mut hi = set.runs.length - 1
+    while lo < hi {
+        let mid = (lo + hi + 1) / 2
+        if set.runs[mid].before <= k {
+            lo = mid
+        } else {
+            hi = mid - 1
+        }
+    }
+    return lo
+}
+
+// The row at position `k`, found from run `run` (see `run_from`).
+fn at_run(set: &RowSet, k: i64, run: int) -> i64 {
+    return set.runs[run].first + (k - set.runs[run].before)
+}

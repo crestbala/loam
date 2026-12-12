@@ -141,6 +141,9 @@ let export_pick = make_export_pick()
 let export_msg = zeus.signal("")
 // Whether an export is queued or running (the status line's Cancel button shows then).
 let export_busy = zeus.signal(false)
+// The status bar's export bar: the running export's percentage, or -1 (a sweep) while an
+// export waits in the queue for the view to be final.
+let export_percent = zeus.signal(0)
 // True while the table's choices are being set from the table (see `refresh_table_signals`).
 let mut syncing_choices: bool = false
 
@@ -239,11 +242,10 @@ fn size_text(bytes: u64) -> string {
     return "{{f64_text(gb)}} GB"
 }
 
-// One decimal place: 3.25 -> "3.2".
+// One decimal place, rounded to the nearest tenth: 3.24 -> "3.2", 1.09 -> "1.1".
 fn f64_text(v: f64) -> string {
-    let whole = int(v)
-    let tenth = int((v - f64(whole)) * 10.0)
-    return "{{whole}}.{{tenth}}"
+    let tenths = int(v * 10.0 + 0.5)
+    return "{{tenths / 10}}.{{tenths % 10}}"
 }
 
 // The pixel height of a scroll body holding `rows` rows.
@@ -308,6 +310,7 @@ fn refresh_table_signals() {
     open_error.set("{{doc.error}}")
     export_msg.set("{{doc.export.message}}")
     export_busy.set(doc.export.active || doc.export.queued)
+    export_percent.set(export_percent_of(&mut doc))
     regex_mode.set(doc.regex_on)
     only_matches.set(doc.match_only)
     file_name.set(doc_title())
@@ -841,6 +844,26 @@ fn refresh_status() {
     }
 }
 
+// Set the export bar from a table's export: its percentage while it runs, -1 (a sweep) while
+// it waits in the queue. Written only when the value moved.
+fn show_export_percent(t: &mut Table) {
+    let value = export_percent_of(t)
+    if value != export_percent.get() {
+        export_percent.set(value)
+    }
+}
+
+// The export bar's value for a table (see `show_export_percent`).
+fn export_percent_of(t: &mut Table) -> int {
+    if t.export.active {
+        return jobs.export_permille(t) / 10
+    }
+    if t.export.queued {
+        return -1
+    }
+    return 0
+}
+
 // The export dialog's checks: every column on, up to the pool's size.
 fn reset_export_pick() {
     for c in 0..MAX_EXPORT_COLS {
@@ -866,6 +889,7 @@ fn start_export_from_dialog() {
     }
     export_msg.set("{{doc.export.message}}")
     export_busy.set(doc.export.active || doc.export.queued)
+    export_percent.set(export_percent_of(&mut doc))
     revision.set(revision.get() + 1)
 }
 
@@ -903,6 +927,7 @@ fn pump_active() -> bool {
     let done_before = t.idx.done
     let matches_before = jobs.match_total(&t)
     let kept_before = t.kept.total
+    let filtering_before = jobs.filter_busy(&t)
     let exporting_before = t.export.active
     let running_before = jobs.searching(&t)
     let message_before = "{{t.export.message}}"
@@ -911,17 +936,20 @@ fn pump_active() -> bool {
         export_msg.set("{{t.export.message}}")
     }
     export_busy.set(t.export.active || t.export.queued)
+    show_export_percent(&mut t)
     // The match count is the status line's, not the grid's: a scan that finds matches frame
     // after frame updates that line only, and the grid is not rebuilt for it.
     let matches_now = jobs.match_total(&t) != matches_before || jobs.searching(&t) != running_before
-    let changed = table.data_rows(&t) != rows_before || t.idx.done != done_before || t.kept.total != kept_before || t.export.active != exporting_before
+    let changed = table.data_rows(&t) != rows_before || t.idx.done != done_before || t.kept.total != kept_before || jobs.filter_busy(&t) != filtering_before || t.export.active != exporting_before
     doc = t
     // After the table is back in `doc`: the grid refresh runs inside this write and reads it.
     // Rows that were not ready (the web) are drawn again while they arrive.
-    // While rows are still arriving the grid is redrawn a few times a second, not every frame:
-    // a redraw costs more than the index step that brought the rows.
+    // While rows are still arriving (the index or the filter is still running) the grid is
+    // redrawn a few times a second, not every frame: a redraw costs more than the step that
+    // brought the rows.
     let now = async.now_ms()
-    if (changed && (doc.idx.done || now - grid_drawn_ms >= GRID_GROW_MS)) || grid_waiting {
+    let settled = doc.idx.done && !jobs.filter_busy(&doc)
+    if (changed && (settled || now - grid_drawn_ms >= GRID_GROW_MS)) || grid_waiting {
         revision.set(revision.get() + 1)
         grid_drawn_ms = now
     }
@@ -1526,6 +1554,7 @@ fn cancel_export_now() {
     doc = t
     export_msg.set("{{doc.export.message}}")
     export_busy.set(false)
+    export_percent.set(0)
 }
 
 // Cancel a table's jobs and close its file.

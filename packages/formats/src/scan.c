@@ -97,6 +97,47 @@ static inline int64_t formats_skip_quote(const uint8_t *p, int64_t j, int64_t n)
     return j;
 }
 
+/* The fields of one record p[from..to) (its bytes, without the terminator), as csv.loam's
+   `fields_of` splits them: field k is out[2k]..out[2k+1], quotes included. At most `max`
+   fields are written; returns how many were. A record always has at least one field. It
+   follows scan_byte exactly, so a NUL splits fields when delim is 0, as it does there. */
+int64_t formats_field_bounds(const uint8_t *p, int64_t from, int64_t to, int64_t delim,
+                             int64_t quoted, int64_t max, int64_t *out) {
+    if (max <= 0) return 0;
+    int in_quote = 0, pending = 0, field_start = 1;
+    int64_t count = 0, start = from;
+    for (int64_t i = from; i < to; i++) {
+        uint8_t c = p[i];
+        if (pending) {
+            pending = 0;
+            if (c == 34) continue;
+            in_quote = 0;
+        }
+        if (in_quote) {
+            if (c == 34) pending = 1;
+            continue;
+        }
+        if (c == 34 && field_start && quoted) {
+            in_quote = 1;
+            field_start = 0;
+            continue;
+        }
+        if ((int64_t)c == delim) {
+            out[2 * count] = start;
+            out[2 * count + 1] = i;
+            count++;
+            if (count == max) return count;
+            start = i + 1;
+            field_start = 1;
+            continue;
+        }
+        field_start = c == 13 || c == 10;
+    }
+    out[2 * count] = start;
+    out[2 * count + 1] = to;
+    return count + 1;
+}
+
 /* The end of the record in p[from..from+n): the index (from `from`) of the CR or LF that ends
    it, or -1 when the record goes on past this chunk. `st` is the CSV scanner's state, kept
    between chunks: st[0] in_quote, st[1] pending_quote, st[2] field_start. It follows csv.loam's

@@ -204,6 +204,23 @@ fn write_all(w: &FileWriter, b: &[]u8) -> bool {
     return host_write(w.handle, b, i64(b.length)) == 1
 }
 
+// Append the first `n` bytes of `b` (a reused buffer, filled that far). False on a short write.
+#[os("posix", "windows")]
+fn write_prefix(w: &FileWriter, b: &[]u8, n: int) -> bool {
+    if n <= 0 {
+        return true
+    }
+    return c_fwrite(b, 1, i64(n), w.handle) == i64(n)
+}
+
+#[os("wasm")]
+fn write_prefix(w: &FileWriter, b: &[]u8, n: int) -> bool {
+    if n <= 0 {
+        return true
+    }
+    return host_write(w.handle, b, i64(n)) == 1
+}
+
 // Close the file, once. False when the flush failed (the export is then incomplete), or
 // when it was already closed.
 #[os("posix", "windows")]

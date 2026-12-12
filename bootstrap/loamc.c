@@ -1397,6 +1397,7 @@ struct Timer {
     int64_t at;
     int32_t every;
     loam_fn cb;
+    int64_t made;
 };
 
 struct FutSlot {
@@ -2495,6 +2496,7 @@ __attribute__((unused)) static void loam_steal__Item__string(Item__string *p) {
 loam_vec loam_thread_ch_slots;
 loam_vec loam_async_timers;
 int32_t loam_async_next_tid = 1;
+int64_t loam_async_ticks = 0;
 loam_vec loam_async_spawns;
 loam_vec loam_async_steps;
 int32_t loam_async_io_ops = 0;
@@ -5011,13 +5013,13 @@ bb10:;
     return _l34;
 }
 
-#line 440 "async.loam"
+#line 449 "async.loam"
 Future loam_async_future__string(loam_str init) {
     int32_t _l9;
     loam_str _l10;
     Future _l11;
 bb0:;
-#line 441
+#line 450
     _l10 = init;
     init.ptr = NULL; init.len = 0; init.own = 0;
     _l9 = loam_async_fut_alloc(sizeof(loam_str), 624101530);
@@ -6388,32 +6390,32 @@ bb0:;
 }
 
 void loam_async__init(void) {
-    loam_vec _l7 = {0};
     loam_vec _l8 = {0};
     loam_vec _l9 = {0};
     loam_vec _l10 = {0};
     loam_vec _l11 = {0};
+    loam_vec _l12 = {0};
 bb0:;
-#line 159 "async.loam"
-    _l7.ptr = NULL; _l7.len = 0; _l7.cap = 0;
-    loam_async_timers.ptr = _l7.ptr; loam_async_timers.len = _l7.len; loam_async_timers.cap = _l7.cap;
-    _l7.ptr = NULL; _l7.len = 0; _l7.cap = 0;
-#line 161
+#line 163 "async.loam"
     _l8.ptr = NULL; _l8.len = 0; _l8.cap = 0;
-    loam_async_spawns.ptr = _l8.ptr; loam_async_spawns.len = _l8.len; loam_async_spawns.cap = _l8.cap;
+    loam_async_timers.ptr = _l8.ptr; loam_async_timers.len = _l8.len; loam_async_timers.cap = _l8.cap;
     _l8.ptr = NULL; _l8.len = 0; _l8.cap = 0;
-#line 162
+#line 167
     _l9.ptr = NULL; _l9.len = 0; _l9.cap = 0;
-    loam_async_steps.ptr = _l9.ptr; loam_async_steps.len = _l9.len; loam_async_steps.cap = _l9.cap;
+    loam_async_spawns.ptr = _l9.ptr; loam_async_spawns.len = _l9.len; loam_async_spawns.cap = _l9.cap;
     _l9.ptr = NULL; _l9.len = 0; _l9.cap = 0;
-#line 382
+#line 168
     _l10.ptr = NULL; _l10.len = 0; _l10.cap = 0;
-    loam_async_fut_data.ptr = _l10.ptr; loam_async_fut_data.len = _l10.len; loam_async_fut_data.cap = _l10.cap;
+    loam_async_steps.ptr = _l10.ptr; loam_async_steps.len = _l10.len; loam_async_steps.cap = _l10.cap;
     _l10.ptr = NULL; _l10.len = 0; _l10.cap = 0;
-#line 383
+#line 391
     _l11.ptr = NULL; _l11.len = 0; _l11.cap = 0;
-    loam_async_fut_slots.ptr = _l11.ptr; loam_async_fut_slots.len = _l11.len; loam_async_fut_slots.cap = _l11.cap;
+    loam_async_fut_data.ptr = _l11.ptr; loam_async_fut_data.len = _l11.len; loam_async_fut_data.cap = _l11.cap;
     _l11.ptr = NULL; _l11.len = 0; _l11.cap = 0;
+#line 392
+    _l12.ptr = NULL; _l12.len = 0; _l12.cap = 0;
+    loam_async_fut_slots.ptr = _l12.ptr; loam_async_fut_slots.len = _l12.len; loam_async_fut_slots.cap = _l12.cap;
+    _l12.ptr = NULL; _l12.len = 0; _l12.cap = 0;
     return;
 }
 
@@ -190619,315 +190621,315 @@ bb0:;
     return;
 }
 
-#line 68 "async.loam"
+#line 72 "async.loam"
 static int64_t loam_async_now_ms(void) {
-    int64_t _l7;
+    int64_t _l8;
 bb0:;
-#line 69
-    _l7 = loam_async_now_ms_os();
-    return _l7;
+#line 73
+    _l8 = loam_async_now_ms_os();
+    return _l8;
 }
 
 #if defined(__APPLE__) || defined(__linux__) || defined(_WIN32) || (!defined(__APPLE__) && !defined(__linux__) && !defined(_WIN32) && !defined(__wasm32__))
-#line 74
+#line 78
 static int64_t loam_async_now_ms_os(void) {
-    int64_t _l7;
     int64_t _l8;
-    loam_vec _l9 = {0};
-    loam_vec _l10;
-    int32_t _l11;
+    int64_t _l9;
+    loam_vec _l10 = {0};
+    loam_vec _l11;
     int32_t _l12;
-    loam_vec * _l13;
-    int32_t _l14;
-    bool _l15;
-    int64_t _l16;
-    int32_t _l17;
+    int32_t _l13;
+    loam_vec * _l14;
+    int32_t _l15;
+    bool _l16;
+    int64_t _l17;
     int32_t _l18;
-    int64_t _l19;
+    int32_t _l19;
     int64_t _l20;
     int64_t _l21;
-    int32_t _l22;
+    int64_t _l22;
     int32_t _l23;
-    int64_t _l24;
+    int32_t _l24;
     int64_t _l25;
     int64_t _l26;
     int64_t _l27;
+    int64_t _l28;
 bb0:;
-#line 75
-    _l7 = 0;
-    _l8 = 0;
-    _l9.ptr = NULL; _l9.len = 0; _l9.cap = 0;
-    loam_vec_push(&_l9, &_l7, sizeof(int64_t), "async.loam", 75);
-    loam_vec_push(&_l9, &_l8, sizeof(int64_t), "async.loam", 75);
-    _l10.ptr = _l9.ptr; _l10.len = _l9.len; _l10.cap = _l9.cap;
-    _l9.ptr = NULL; _l9.len = 0; _l9.cap = 0;
-#line 76
-    _l12 = loam_async_c_clock_monotonic();
-    _l13 = &_l10;
-    _l11 = loam_async_c_clock_gettime(_l12, _l13);
-    _l14 = 0;
-    _l15 = (_l11 != _l14);
-    if (_l15) goto bb1; else goto bb2;
-bb1:;
-#line 77
-    _l16 = 0;
-    loam_vec_drop(&_l10);
-    return _l16;
-bb2:;
 #line 79
+    _l8 = 0;
+    _l9 = 0;
+    _l10.ptr = NULL; _l10.len = 0; _l10.cap = 0;
+    loam_vec_push(&_l10, &_l8, sizeof(int64_t), "async.loam", 79);
+    loam_vec_push(&_l10, &_l9, sizeof(int64_t), "async.loam", 79);
+    _l11.ptr = _l10.ptr; _l11.len = _l10.len; _l11.cap = _l10.cap;
+    _l10.ptr = NULL; _l10.len = 0; _l10.cap = 0;
+#line 80
+    _l13 = loam_async_c_clock_monotonic();
+    _l14 = &_l11;
+    _l12 = loam_async_c_clock_gettime(_l13, _l14);
+    _l15 = 0;
+    _l16 = (_l12 != _l15);
+    if (_l16) goto bb1; else goto bb2;
+bb1:;
+#line 81
     _l17 = 0;
-    _l18 = _l10.len;
-    (void)loam_idx(_l17, _l18, "async.loam", 79);
-    _l19 = ((int64_t *)(_l10.ptr))[_l17];
-    _l20 = 1000;
-    _l21 = loam_mul_i64(_l19, _l20, "async.loam", 79);
-    _l22 = 1;
-    _l23 = _l10.len;
-    (void)loam_idx(_l22, _l23, "async.loam", 79);
-    _l24 = ((int64_t *)(_l10.ptr))[_l22];
-    _l25 = 1000000;
-    _l26 = loam_div_i64(_l24, _l25, "async.loam", 79);
-    _l27 = loam_add_i64(_l21, _l26, "async.loam", 79);
-    loam_vec_drop(&_l10);
-    return _l27;
+    loam_vec_drop(&_l11);
+    return _l17;
+bb2:;
+#line 83
+    _l18 = 0;
+    _l19 = _l11.len;
+    (void)loam_idx(_l18, _l19, "async.loam", 83);
+    _l20 = ((int64_t *)(_l11.ptr))[_l18];
+    _l21 = 1000;
+    _l22 = loam_mul_i64(_l20, _l21, "async.loam", 83);
+    _l23 = 1;
+    _l24 = _l11.len;
+    (void)loam_idx(_l23, _l24, "async.loam", 83);
+    _l25 = ((int64_t *)(_l11.ptr))[_l23];
+    _l26 = 1000000;
+    _l27 = loam_div_i64(_l25, _l26, "async.loam", 83);
+    _l28 = loam_add_i64(_l22, _l27, "async.loam", 83);
+    loam_vec_drop(&_l11);
+    return _l28;
 }
 
 #endif
 #if defined(__wasm32__)
-#line 86
+#line 90
 static int64_t loam_async_now_ms_os(void) {
-    int64_t _l7;
+    int64_t _l8;
 bb0:;
-#line 87
-    _l7 = loam_async_wasm_now_ms();
-    return _l7;
+#line 91
+    _l8 = loam_async_wasm_now_ms();
+    return _l8;
 }
 
 #endif
 #if defined(__APPLE__)
-#line 97
+#line 101
 static int32_t loam_async_c_clock_monotonic(void) {
-    int32_t _l7;
+    int32_t _l8;
 bb0:;
-#line 98
-    _l7 = 6;
-    return _l7;
+#line 102
+    _l8 = 6;
+    return _l8;
 }
 
 #endif
 #if defined(__linux__) || defined(_WIN32) || (!defined(__APPLE__) && !defined(__linux__) && !defined(_WIN32) && !defined(__wasm32__))
-#line 103
+#line 107
 static int32_t loam_async_c_clock_monotonic(void) {
-    int32_t _l7;
-bb0:;
-#line 104
-    _l7 = 1;
-    return _l7;
-}
-
-#endif
-#line 386
-static int32_t loam_async_fut_alloc(int32_t n, int64_t key) {
-    int32_t _l9;
-    int32_t _l10;
-    int32_t _l11;
-    int32_t _l12;
-    bool _l13;
-    loam_vec * _l14;
-    int32_t _l15;
-    uint8_t _l16;
-    int32_t _l17;
-    int32_t _l18;
-    loam_vec * _l19;
-    int32_t _l20;
-    FutSlot _l21;
-    int32_t _l22;
-    int32_t _l23;
-    int32_t _l24;
-bb0:;
-#line 387
-    _l9 = loam_async_fut_data.len;
-    _l10 = _l9;
-#line 388
-    _l11 = 0;
-    _l12 = _l11;
-    goto bb1;
-bb1:;
-#line 389
-    _l13 = (_l12 < n);
-    if (_l13) goto bb2; else goto bb3;
-bb2:;
-#line 390
-    _l14 = &loam_async_fut_data;
-    _l15 = 0;
-    _l16 = (uint8_t)_l15;
-    loam_vec_push(_l14, &_l16, sizeof(uint8_t), "async.loam", 390);
-#line 391
-    _l17 = 1;
-    _l18 = loam_add_i32(_l12, _l17, "async.loam", 391);
-    _l12 = _l18;
-    goto bb1;
-bb3:;
-#line 393
-    _l19 = &loam_async_fut_slots;
-    _l20 = 0;
-    _l21 = (FutSlot){ .off = _l10, .length = n, .ready = _l20, .key = key };
-    loam_vec_push(_l19, &_l21, sizeof(FutSlot), "async.loam", 393);
-#line 394
-    _l22 = loam_async_fut_slots.len;
-    _l23 = 1;
-    _l24 = (_l22 - _l23);
-    return _l24;
-}
-
-#line 398
-static int32_t loam_async_fut_live(int32_t id) {
     int32_t _l8;
-    bool _l9;
-    int32_t _l10;
-    bool _l11;
-    int32_t _l12;
-    bool _l13;
-    int32_t _l14;
-    int32_t _l15;
 bb0:;
-#line 399
-    _l10 = 0;
-    _l11 = (id >= _l10);
-    _l9 = _l11;
-    if (_l11) goto bb1; else goto bb2;
-bb1:;
-    _l12 = loam_async_fut_slots.len;
-    _l13 = (id < _l12);
-    _l9 = _l13;
-    goto bb2;
-bb2:;
-    if (_l9) goto bb3; else goto bb4;
-bb3:;
-    _l14 = 1;
-    _l8 = _l14;
-    goto bb5;
-bb4:;
-    _l15 = 0;
-    _l8 = _l15;
-    goto bb5;
-bb5:;
+#line 108
+    _l8 = 1;
     return _l8;
 }
 
-#line 403
-static int32_t loam_async_fut_is_ready(int32_t id) {
-    int32_t _l8;
-    int32_t _l9;
-    bool _l10;
+#endif
+#line 395
+static int32_t loam_async_fut_alloc(int32_t n, int64_t key) {
+    int32_t _l10;
     int32_t _l11;
     int32_t _l12;
     int32_t _l13;
+    bool _l14;
+    loam_vec * _l15;
+    int32_t _l16;
+    uint8_t _l17;
+    int32_t _l18;
+    int32_t _l19;
+    loam_vec * _l20;
+    int32_t _l21;
+    FutSlot _l22;
+    int32_t _l23;
+    int32_t _l24;
+    int32_t _l25;
 bb0:;
-#line 404
-    _l8 = loam_async_fut_live(id);
-    _l9 = 0;
-    _l10 = (_l8 == _l9);
-    if (_l10) goto bb1; else goto bb2;
+#line 396
+    _l10 = loam_async_fut_data.len;
+    _l11 = _l10;
+#line 397
+    _l12 = 0;
+    _l13 = _l12;
+    goto bb1;
 bb1:;
-#line 405
-    _l11 = 0;
-    return _l11;
+#line 398
+    _l14 = (_l13 < n);
+    if (_l14) goto bb2; else goto bb3;
 bb2:;
-#line 407
-    _l12 = loam_async_fut_slots.len;
-    (void)loam_idx(id, _l12, "async.loam", 407);
-    _l13 = ((FutSlot *)(loam_async_fut_slots.ptr))[id].ready;
-    return _l13;
+#line 399
+    _l15 = &loam_async_fut_data;
+    _l16 = 0;
+    _l17 = (uint8_t)_l16;
+    loam_vec_push(_l15, &_l17, sizeof(uint8_t), "async.loam", 399);
+#line 400
+    _l18 = 1;
+    _l19 = loam_add_i32(_l13, _l18, "async.loam", 400);
+    _l13 = _l19;
+    goto bb1;
+bb3:;
+#line 402
+    _l20 = &loam_async_fut_slots;
+    _l21 = 0;
+    _l22 = (FutSlot){ .off = _l11, .length = n, .ready = _l21, .key = key };
+    loam_vec_push(_l20, &_l22, sizeof(FutSlot), "async.loam", 402);
+#line 403
+    _l23 = loam_async_fut_slots.len;
+    _l24 = 1;
+    _l25 = (_l23 - _l24);
+    return _l25;
 }
 
-#line 411
-static void loam_async_fut_unready(int32_t id) {
-    int32_t _l8;
+#line 407
+static int32_t loam_async_fut_live(int32_t id) {
     int32_t _l9;
     bool _l10;
     int32_t _l11;
-    int32_t _l12;
+    bool _l12;
+    int32_t _l13;
+    bool _l14;
+    int32_t _l15;
+    int32_t _l16;
 bb0:;
-#line 412
-    _l8 = loam_async_fut_live(id);
-    _l9 = 0;
-    _l10 = (_l8 != _l9);
-    if (_l10) goto bb1; else goto bb2;
-bb1:;
-#line 413
+#line 408
     _l11 = 0;
-    _l12 = loam_async_fut_slots.len;
-    (void)loam_idx(id, _l12, "async.loam", 413);
-    ((FutSlot *)(loam_async_fut_slots.ptr))[id].ready = _l11;
+    _l12 = (id >= _l11);
+    _l10 = _l12;
+    if (_l12) goto bb1; else goto bb2;
+bb1:;
+    _l13 = loam_async_fut_slots.len;
+    _l14 = (id < _l13);
+    _l10 = _l14;
     goto bb2;
 bb2:;
-    return;
+    if (_l10) goto bb3; else goto bb4;
+bb3:;
+    _l15 = 1;
+    _l9 = _l15;
+    goto bb5;
+bb4:;
+    _l16 = 0;
+    _l9 = _l16;
+    goto bb5;
+bb5:;
+    return _l9;
 }
 
-#line 418
-static void loam_async_fut_mark_ready(int32_t id) {
-    int32_t _l8;
-    int32_t _l9;
-bb0:;
-#line 419
-    _l8 = 1;
-    _l9 = loam_async_fut_slots.len;
-    (void)loam_idx(id, _l9, "async.loam", 419);
-    ((FutSlot *)(loam_async_fut_slots.ptr))[id].ready = _l8;
-    return;
-}
-
-#line 424
-static void loam_async_fut_check(int32_t id, int64_t key) {
+#line 412
+static int32_t loam_async_fut_is_ready(int32_t id) {
     int32_t _l9;
     int32_t _l10;
     bool _l11;
-    loam_str _l12 = {0};
+    int32_t _l12;
     int32_t _l13;
-    int64_t _l14;
-    bool _l15;
-    loam_str _l16 = {0};
+    int32_t _l14;
 bb0:;
-#line 425
+#line 413
     _l9 = loam_async_fut_live(id);
     _l10 = 0;
     _l11 = (_l9 == _l10);
     if (_l11) goto bb1; else goto bb2;
 bb1:;
-#line 426
-    _l12 = ((loam_str){(const char *)"future handle used at the wrong type", 36});
-    loam_panic_str("async.loam", 426, _l12);
+#line 414
+    _l12 = 0;
+    return _l12;
+bb2:;
+#line 416
+    _l13 = loam_async_fut_slots.len;
+    (void)loam_idx(id, _l13, "async.loam", 416);
+    _l14 = ((FutSlot *)(loam_async_fut_slots.ptr))[id].ready;
+    return _l14;
+}
+
+#line 420
+static void loam_async_fut_unready(int32_t id) {
+    int32_t _l9;
+    int32_t _l10;
+    bool _l11;
+    int32_t _l12;
+    int32_t _l13;
+bb0:;
+#line 421
+    _l9 = loam_async_fut_live(id);
+    _l10 = 0;
+    _l11 = (_l9 != _l10);
+    if (_l11) goto bb1; else goto bb2;
+bb1:;
+#line 422
+    _l12 = 0;
+    _l13 = loam_async_fut_slots.len;
+    (void)loam_idx(id, _l13, "async.loam", 422);
+    ((FutSlot *)(loam_async_fut_slots.ptr))[id].ready = _l12;
     goto bb2;
 bb2:;
-#line 428
-    _l13 = loam_async_fut_slots.len;
-    (void)loam_idx(id, _l13, "async.loam", 428);
-    _l14 = ((FutSlot *)(loam_async_fut_slots.ptr))[id].key;
-    _l15 = (_l14 != key);
-    if (_l15) goto bb3; else goto bb4;
-bb3:;
-#line 429
-    _l16 = ((loam_str){(const char *)"future handle used at the wrong type", 36});
-    loam_panic_str("async.loam", 429, _l16);
-    goto bb4;
-bb4:;
-#line 424
-    loam_str_release(&_l16);
-    loam_str_release(&_l12);
     return;
 }
 
-#line 434
-static int32_t loam_async_fut_off(int32_t id) {
-    int32_t _l8;
+#line 427
+static void loam_async_fut_mark_ready(int32_t id) {
     int32_t _l9;
+    int32_t _l10;
 bb0:;
+#line 428
+    _l9 = 1;
+    _l10 = loam_async_fut_slots.len;
+    (void)loam_idx(id, _l10, "async.loam", 428);
+    ((FutSlot *)(loam_async_fut_slots.ptr))[id].ready = _l9;
+    return;
+}
+
+#line 433
+static void loam_async_fut_check(int32_t id, int64_t key) {
+    int32_t _l10;
+    int32_t _l11;
+    bool _l12;
+    loam_str _l13 = {0};
+    int32_t _l14;
+    int64_t _l15;
+    bool _l16;
+    loam_str _l17 = {0};
+bb0:;
+#line 434
+    _l10 = loam_async_fut_live(id);
+    _l11 = 0;
+    _l12 = (_l10 == _l11);
+    if (_l12) goto bb1; else goto bb2;
+bb1:;
 #line 435
-    _l8 = loam_async_fut_slots.len;
-    (void)loam_idx(id, _l8, "async.loam", 435);
-    _l9 = ((FutSlot *)(loam_async_fut_slots.ptr))[id].off;
-    return _l9;
+    _l13 = ((loam_str){(const char *)"future handle used at the wrong type", 36});
+    loam_panic_str("async.loam", 435, _l13);
+    goto bb2;
+bb2:;
+#line 437
+    _l14 = loam_async_fut_slots.len;
+    (void)loam_idx(id, _l14, "async.loam", 437);
+    _l15 = ((FutSlot *)(loam_async_fut_slots.ptr))[id].key;
+    _l16 = (_l15 != key);
+    if (_l16) goto bb3; else goto bb4;
+bb3:;
+#line 438
+    _l17 = ((loam_str){(const char *)"future handle used at the wrong type", 36});
+    loam_panic_str("async.loam", 438, _l17);
+    goto bb4;
+bb4:;
+#line 433
+    loam_str_release(&_l17);
+    loam_str_release(&_l13);
+    return;
+}
+
+#line 443
+static int32_t loam_async_fut_off(int32_t id) {
+    int32_t _l9;
+    int32_t _l10;
+bb0:;
+#line 444
+    _l9 = loam_async_fut_slots.len;
+    (void)loam_idx(id, _l9, "async.loam", 444);
+    _l10 = ((FutSlot *)(loam_async_fut_slots.ptr))[id].off;
+    return _l10;
 }
 
 #line 49 "packages/loam/compiler/loamc.loam"

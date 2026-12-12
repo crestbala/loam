@@ -10,12 +10,14 @@ import "std:buf"
 import "std:str"
 import "std:sys"
 import "../core/path.loam" as paths
+import "formats:scan" as scan
 
 const FORMAT_CSV: int = 0
 const FORMAT_JSONL: int = 1
 
-// Flush the output buffer once it holds this many bytes.
-const FLUSH_BYTES: int = 65536
+// The output buffer: it goes to the file each time it would overflow, so memory stays at this
+// size whatever the view holds.
+const FLUSH_BYTES: int = 262144
 
 // The state of one export. `active` is true from `start` until the last flush
 // (or a failure). `cursor` and `end` are view positions.
@@ -30,8 +32,20 @@ struct ExportJob {
     cursor: i64,
     written: i64,
     out: FileWriter,
+    // The output buffer (FLUSH_BYTES long once the export starts), filled to `fill`.
     pending: []u8,
+    fill: int,
     delim: int,
+    // The highest chosen column plus one, and whether the columns are every column in file
+    // order (a plain record can then be copied whole; see `write_record`).
+    widest: int,
+    every_column: bool,
+    // The kept-rows run the cursor was last found in (see `sets.run_from`).
+    run_hint: int,
+    // The progress last shown, in parts per thousand: it never goes back, though the total
+    // it is measured against is an estimate while the view still grows (see
+    // `jobs.export_permille`).
+    shown_permille: int,
     // An export asked for before the view was final: it starts by itself when the view is
     // final (see `jobs.queued_export_step`). The columns it was asked for are kept with it.
     queued: bool,
@@ -53,7 +67,12 @@ fn idle() -> ExportJob {
         written: 0,
         out: FileWriter { handle: 0 },
         pending: []u8 {},
+        fill: 0,
         delim: 44,
+        widest: 0,
+        every_column: false,
+        run_hint: 0,
+        shown_permille: 0,
         queued: false,
         queued_format: FORMAT_CSV,
         queued_columns: []int {},
@@ -140,13 +159,162 @@ fn header_bytes(job: &ExportJob) -> []u8 {
     return line_bytes(job, &job.names)
 }
 
-// Write `job.pending` to the file and empty it. False when the write failed.
+// Stop after a failed write: the file is dropped and the partial file removed, with `why` as
+// the message.
+fn fail(job: &mut ExportJob, why: &string) {
+    file.abort_write(&mut job.out)
+    sys.remove_path(&job.path)
+    job.active = false
+    job.failed = true
+    job.message = "{{why}}"
+}
+
+// Write the buffer's `fill` bytes to the file and empty it. False when the write failed.
 fn flush(job: &mut ExportJob) -> bool {
-    if job.pending.length == 0 {
+    if job.fill == 0 {
         return true
     }
-    let ok = file.write_all(&job.out, &job.pending)
-    job.written = job.written + i64(job.pending.length)
-    job.pending = []u8 {}
+    let ok = file.write_prefix(&job.out, &job.pending, job.fill)
+    job.written = job.written + i64(job.fill)
+    job.fill = 0
     return ok
+}
+
+// Append `src[from..from + n)` to the output. False when a flush failed.
+fn append_range(job: &mut ExportJob, src: &[]u8, from: int, n: int) -> bool {
+    if n <= 0 {
+        return true
+    }
+    if job.pending.length < FLUSH_BYTES {
+        job.pending = buf.with_len(FLUSH_BYTES)
+    }
+    if job.fill + n > job.pending.length {
+        if !flush(job) {
+            return false
+        }
+        if n > job.pending.length {
+            // Longer than the whole buffer: written on its own.
+            let mut big = buf.with_len(n)
+            buf.copy_at(&mut big, 0, src, from, n)
+            job.written = job.written + i64(n)
+            return file.write_all(&job.out, &big)
+        }
+    }
+    buf.copy_at(&mut job.pending, job.fill, src, from, n)
+    job.fill = job.fill + n
+    return true
+}
+
+// Append all of `src` to the output. False when a flush failed.
+fn append_bytes(job: &mut ExportJob, src: &[]u8) -> bool {
+    return append_range(job, src, 0, src.length)
+}
+
+// Note which columns the export writes (see `ExportJob.widest` and `every_column`), for a
+// table of `cols` columns.
+fn plan_columns(job: &mut ExportJob, cols: int) {
+    let mut widest = 0
+    let mut in_order = job.columns.length == cols
+    for k in 0..job.columns.length {
+        if job.columns[k] + 1 > widest {
+            widest = job.columns[k] + 1
+        }
+        if job.columns[k] != k {
+            in_order = false
+        }
+    }
+    job.widest = widest
+    job.every_column = in_order
+}
+
+// Write the record `rec[from..to)` (its bytes in a chunk of the file, without the terminator)
+// as one output line: the same line `line_bytes` makes from the record's cells, decoded in
+// full (no cell is cut). `delim` and `quoted` split the source's fields; `cols` is its column
+// count; `bounds` is scratch for the field spans, at least 2 * `widest` long. A plain field (ASCII, nothing to quote) is
+// copied as it is; others are decoded and written as `line_bytes` writes them. False when a
+// flush failed.
+fn write_record(job: &mut ExportJob, rec: &[]u8, from: int, to: int, delim: int, quoted: bool, cols: int, bounds: &mut []i64) -> bool {
+    // A plain record holding every column in order, in a comma file: the line is the record.
+    if job.format == FORMAT_CSV && job.every_column && delim == job.delim && plain_fields(rec, from, to, job.delim) == cols {
+        if !append_range(job, rec, from, to - from) {
+            return false
+        }
+        return append_byte(job, 10)
+    }
+    let n = scan.field_bounds(rec, from, to, delim, quoted, job.widest, bounds)
+    if job.format == FORMAT_JSONL {
+        let mut line = []u8 {}
+        push(line, u8(123))
+        for k in 0..job.columns.length {
+            if k > 0 {
+                push(line, u8(44))
+            }
+            json.append_string(line, &job.names[k])
+            push(line, u8(58))
+            let c = job.columns[k]
+            if c < n {
+                let s = int(bounds[2 * c])
+                let e = int(bounds[2 * c + 1])
+                json.append_string(line, &csv.unquote_range(rec, s, e, e - s, quoted))
+            } else {
+                json.append_string(line, &"")
+            }
+        }
+        push(line, u8(125))
+        push(line, u8(10))
+        return append_bytes(job, &line)
+    }
+    for k in 0..job.columns.length {
+        if k > 0 && !append_byte(job, job.delim) {
+            return false
+        }
+        let c = job.columns[k]
+        if c < n {
+            let s = int(bounds[2 * c])
+            let e = int(bounds[2 * c + 1])
+            if plain_fields(rec, s, e, job.delim) == 1 {
+                if !append_range(job, rec, s, e - s) {
+                    return false
+                }
+            } else {
+                let mut field = []u8 {}
+                csv.append_field(field, &csv.unquote_range(rec, s, e, e - s, quoted), job.delim)
+                if !append_bytes(job, &field) {
+                    return false
+                }
+            }
+        }
+    }
+    return append_byte(job, 10)
+}
+
+// Append one byte to the output. False when a flush failed.
+fn append_byte(job: &mut ExportJob, b: int) -> bool {
+    if job.pending.length < FLUSH_BYTES || job.fill + 1 > job.pending.length {
+        if job.pending.length >= FLUSH_BYTES && !flush(job) {
+            return false
+        }
+        if job.pending.length < FLUSH_BYTES {
+            job.pending = buf.with_len(FLUSH_BYTES)
+        }
+    }
+    job.pending[job.fill] = u8(b)
+    job.fill = job.fill + 1
+    return true
+}
+
+// How many fields `rec[from..to)` holds when it is plain: ASCII with no quote, CR or LF, split
+// by `delim`. Such text is its own CSV, byte for byte. 0 when it is not plain.
+fn plain_fields(rec: &[]u8, from: int, to: int, delim: int) -> int {
+    let mut fields = 1
+    for i in from..to {
+        let c = int(rec[i])
+        if c >= 128 || c == 34 || c == 10 || c == 13 {
+            return 0
+        }
+        if c == delim {
+            fields = fields + 1
+        }
+    }
+    return fields
 }

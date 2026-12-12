@@ -31,6 +31,10 @@ fn c_search_batch(path: &string, seg_start: &[]i64, seg_end: &[]i64, seg_rows: &
 #[c("formats_chunk_rows")]
 fn c_chunk_rows(p: &[]u8, n: i64, at_end: i64, delim: i64, quoted: i64, st: &mut []i64, ends: &mut []i64, row_start: &mut []i64, row_end: &mut []i64, needle: &[]u8, m: i64, matched: &mut []i64, out: &mut []i64) -> i64 {}
 
+#[os("posix", "windows")]
+#[c("formats_field_bounds")]
+fn c_field_bounds(p: &[]u8, from: i64, to: i64, delim: i64, quoted: i64, max: i64, out: &mut []i64) -> i64 {}
+
 // Every record end in `p[0..n)`, written to `ends` in order; the count is returned. `st` is
 // the scanner's state, kept between chunks: in_quote, pending_quote, field_start, and
 // pending_lf (the last record ended with CR, so an LF right after it is skipped). `ends`
@@ -44,6 +48,13 @@ fn record_ends(p: &[]u8, n: int, delim: int, quoted: bool, st: &mut []i64, ends:
 // kept between chunks of one record.
 fn record_end(p: &[]u8, from: int, n: int, delim: int, quoted: bool, st: &mut []i64) -> int {
     return int(c_record_end(p, i64(from), i64(n), i64(delim), bool_int(quoted), st))
+}
+
+// The fields of the record `p[from..to)` (without its terminator), as `csv.fields_of` splits
+// them: field k runs from `out[2k]` to `out[2k + 1]`, quotes included, and `csv.unquote_range`
+// gives its text. At most `max` fields are found (`out` holds 2 * max); returns how many.
+fn field_bounds(p: &[]u8, from: int, to: int, delim: int, quoted: bool, max: int, out: &mut []i64) -> int {
+    return int(c_field_bounds(p, i64(from), i64(to), i64(delim), bool_int(quoted), i64(max), out))
 }
 
 // The first index in `hay[0..n)` where `needle` starts, ASCII case ignored, or -1. An empty
@@ -381,4 +392,61 @@ fn fold(c: i64) -> i64 {
 
 fn c_search_batch(path: &string, seg_start: &[]i64, seg_end: &[]i64, seg_rows: &[]i64, seg_out: &[]i64, segs: i64, needle: &[]u8, m: i64, delim: i64, quoted: i64, matched: &mut []i64, seg_found: &mut []i64, threads: i64) -> i64 {
     return -1
+}
+
+// The fields of one record, in Loam for the web (see `field_bounds`).
+#[os("wasm")]
+
+fn c_field_bounds(p: &[]u8, from: i64, to: i64, delim: i64, quoted: i64, max: i64, out: &mut []i64) -> i64 {
+    return field_bounds_loam(p, from, to, delim, quoted, max, out)
+}
+
+// `formats_field_bounds` in Loam: the reference the web runs and the tests compare with.
+fn field_bounds_loam(p: &[]u8, from: i64, to: i64, delim: i64, quoted: i64, max: i64, out: &mut []i64) -> i64 {
+    if max <= 0 {
+        return 0
+    }
+    let mut in_quote = false
+    let mut pending = false
+    let mut field_start = true
+    let mut count: i64 = 0
+    let mut start = from
+    let mut i = from
+    while i < to {
+        let c = i64(p[i])
+        i = i + 1
+        if pending {
+            pending = false
+            if c == 34 {
+                continue
+            }
+            in_quote = false
+        }
+        if in_quote {
+            if c == 34 {
+                pending = true
+            }
+            continue
+        }
+        if c == 34 && field_start && quoted != 0 {
+            in_quote = true
+            field_start = false
+            continue
+        }
+        if c == delim {
+            out[2 * count] = start
+            out[2 * count + 1] = i - 1
+            count = count + 1
+            if count == max {
+                return count
+            }
+            start = i
+            field_start = true
+            continue
+        }
+        field_start = c == 13 || c == 10
+    }
+    out[2 * count] = start
+    out[2 * count + 1] = to
+    return count + 1
 }

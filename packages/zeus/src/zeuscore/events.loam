@@ -753,7 +753,9 @@ fn drag(px: int, py: int) -> int {
         let text_width = arena.bar_track_w(arena.drag_id)
         let thw = arena.bar_thumb_w(arena.drag_id)
         let range = geometry.max2(text_width - thw, 1)
-        let mut nx = arena.drag_as + (px - arena.drag_ay) * maxs / range
+        // 64-bit: a tall or wide content (a virtual grid's millions of pixels) times the
+        // pointer's travel overflows int.
+        let mut nx = arena.drag_as + int(i64(px - arena.drag_ay) * i64(maxs) / i64(range))
         if nx < 0 {
             nx = 0
         }
@@ -769,7 +771,7 @@ fn drag(px: int, py: int) -> int {
     let text_height = arena.bar_track_h(arena.drag_id)
     let thh = arena.bar_thumb_h(arena.drag_id)
     let range = geometry.max2(text_height - thh, 1)
-    let mut ny = arena.drag_as + (py - arena.drag_ay) * maxs / range
+    let mut ny = arena.drag_as + int(i64(py - arena.drag_ay) * i64(maxs) / i64(range))
     if ny < 0 {
         ny = 0
     }
@@ -777,6 +779,11 @@ fn drag(px: int, py: int) -> int {
         ny = maxs
     }
     nodes.scrl[arena.drag_id].scroll_y = ny
+    // A bound scroller tells its signal, as a wheel or a track press does: a virtual list
+    // reads the signal to pick the rows it builds.
+    if nodes.ui[arena.drag_id].bind_sig > 0 {
+        signals.store_sig_paint(nodes.ui[arena.drag_id].bind_sig, ny)
+    }
     scroll.bar_on(arena.drag_id)
     arena.mark_scroll_node(arena.drag_id)
     return 1
