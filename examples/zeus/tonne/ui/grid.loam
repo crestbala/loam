@@ -93,6 +93,9 @@ fn RowView(row: GridRow) -> Node {
     if row.ragged {
         number_label = "{{number}} !"
     }
+    if row.pending {
+        number_label = ""
+    }
     let mut cells = row.cells
     let mut hits = row.hits
     let current_cell = row.current_cell
@@ -106,6 +109,12 @@ fn RowView(row: GridRow) -> Node {
         level_marker(row.level)
         zeus.Box(style = Style(width = px(store.NUM_W), padding = Space.Xs)) {
             zeus.Text(number_label, style = Style(font = spacing.FONT_CAPTION, color = colors.dim()))
+        }
+        // A row whose cells are not here yet: a spinner until they are, then the row is redrawn.
+        if row.pending {
+            zeus.Box(style = Style(padding = Space.Xs)) {
+                zui.Spinner(size = 14, color = colors.dim())
+            }
         }
         for c in 0..cells.length {
             let text = take(cells[c])

@@ -624,6 +624,38 @@ fn go_to_row(text: &string) -> bool {
     return true
 }
 
+// The grid row of view position `k`, loaded: `cells` is the whole row, and the row shows the
+// page's columns `c0..c1`. `here` is the current match's view position.
+fn loaded_row(t: &mut Table, k: i64, cells: []string, c0: int, c1: int, here: i64) -> GridRow {
+    let mut owned = cells
+    let number = table.record_of(t, k) - table.data_base(t) + 1
+    // The search's highlights for the cells of this page: which cell holds the search,
+    // and which is the current match.
+    let searched = t.needle.length > 0 && !(t.regex_on && !t.regex.ok)
+    let mut hits = []bool {}
+    let mut current_cell = -1
+    for c in c0..c1 {
+        let mut hit = false
+        if searched && c < owned.length {
+            hit = search.cell_hit(&owned[c], &t.needle, t.regex_on, &t.regex)
+        }
+        push(hits, hit)
+        if k == here && c == current_col {
+            current_cell = c - c0
+        }
+    }
+    let mut page_cells = []string {}
+    for c in c0..c1 {
+        if c < owned.length {
+            push(page_cells, take(owned[c]))
+        } else {
+            push(page_cells, "")
+        }
+    }
+    let ragged = owned.length != t.cols
+    return GridRow { number: int(number), position: int(k), level: table.row_level(t, k), ragged: ragged, pending: false, cells: page_cells, hits: hits, current_cell: current_cell }
+}
+
 // The grid window for the body scrolled to `y`, with the column page `page`.
 // Runs whenever the view, the scroll or the page changes.
 fn refresh_grid(y: int, page: int, rev: int) {
@@ -645,7 +677,12 @@ fn refresh_grid(y: int, page: int, rev: int) {
 
 // The grid window of table `t` for the body scrolled to `y`, column page `page`.
 fn grid_window(t: &mut Table, y: int, page: int) {
-    let total = table.view_count(t)
+    // The same count the scroll height uses (an estimate while indexing), so the window and
+    // the scroll bar agree. Nothing indexed yet still gets one pending row, which shows a spinner.
+    let mut total = table.display_count(t)
+    if total == 0 && !t.idx.done {
+        total = 1
+    }
     let base = table.data_base(t)
     let height = content_height(total)
     let mut first: i64 = 0
@@ -691,41 +728,17 @@ fn grid_window(t: &mut Table, y: int, page: int) {
     let here = i64(current_pos)
     let mut k = first
     while k < first + count {
-        let number = table.record_of(t, k) - base + 1
-        let mut cells = table.cells_at(t, k)
-        // The search's highlights for the cells of this page: which cell holds the search,
-        // and which is the current match.
-        let searched = t.needle.length > 0 && !(t.regex_on && !t.regex.ok) && k < table.view_count(t)
-        let mut hits = []bool {}
-        let mut current_cell = -1
-        for c in c0..c1 {
-            let mut hit = false
-            if searched && c < cells.length {
-                hit = search.cell_hit(&cells[c], &t.needle, t.regex_on, &t.regex)
-            }
-            push(hits, hit)
-            if k == here && c == current_col {
-                current_cell = c - c0
-            }
+        // A row not indexed yet, or whose bytes are still arriving (the web), is pending: the
+        // grid draws a spinner for it, and the row is built again when its bytes are here.
+        let mut cells = []string {}
+        if k < table.view_count(t) {
+            cells = table.cells_at(t, k)
         }
-        let mut page_cells = []string {}
-        for c in c0..c1 {
-            if k >= table.view_count(t) {
-                if c == c0 {
-                    push(page_cells, "…")
-                } else {
-                    push(page_cells, "")
-                }
-            } else if c < cells.length {
-                push(page_cells, take(cells[c]))
-            } else {
-                push(page_cells, "")
-            }
+        if k >= table.view_count(t) || source.is_missed(&t.src) {
+            push(out, GridRow { number: 0, position: int(k), level: 0, ragged: false, pending: true, cells: []string {}, hits: []bool {}, current_cell: -1 })
+        } else {
+            push(out, loaded_row(t, k, cells, c0, c1, here))
         }
-        let level = table.row_level(t, k)
-        let pending = k >= table.view_count(t)
-        let ragged = !pending && cells.length != t.cols
-        push(out, GridRow { number: int(number), position: int(k), level: level, ragged: ragged, pending: pending, cells: page_cells, hits: hits, current_cell: current_cell })
         k = k + 1
     }
     grid.set(out)
