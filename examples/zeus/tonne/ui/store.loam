@@ -144,9 +144,6 @@ let export_busy = zeus.signal(false)
 // True while the table's choices are being set from the table (see `refresh_table_signals`).
 let mut syncing_choices: bool = false
 
-let cell_open = zeus.signal(false)
-let cell_head = zeus.signal("")
-let cell_value = zeus.signal("")
 
 // One check per column for the export dialog. A pool, made once: a dialog can
 // show any number of columns up to MAX_EXPORT_COLS.
@@ -859,27 +856,6 @@ fn start_export_from_dialog() {
     revision.set(revision.get() + 1)
 }
 
-// Show the full text of cell `col` in view position `k`. The grid shows only the
-// first CELL_CAP bytes; this reads up to one megabyte.
-fn show_cell(k: i64, col: int) {
-    let mut probe = take(doc)
-    let line = table.line_text(&mut probe, k)
-    doc = probe
-    if doc.kind == detect.KIND_TEXT || doc.kind == detect.KIND_JSONL {
-        if line.length > 0 && (line[0] == 123 || line[0] == 91) {
-            open_line_tree(k)
-            return
-        }
-    }
-    let mut t = take(doc)
-    let head = "{{t.names[col]}}"
-    let value = table.full_cell(&mut t, k, col)
-    doc = t
-    cell_head.set("{{head}}")
-    cell_value.set("{{value}}")
-    cell_open.set(true)
-}
-
 // One frame of work: the active tab's jobs, one background tab's share, then a Next or Prev
 // step that was waiting for its match. Runs from the engine's step list.
 fn on_frame() {
@@ -1473,7 +1449,6 @@ fn switch_tab(i: int) {
     pending_step = 0
     export_open.set(false)
     goto_open.set(false)
-    cell_open.set(false)
     line_open.set(false)
     refresh_tabs()
 }

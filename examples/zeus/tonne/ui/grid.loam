@@ -33,7 +33,7 @@ fn Header() -> Node {
         direction = Direction.Row,
         height = px(30),
         align = Align.Center,
-        background = colors.plate(),
+        background = colors.raised(),
         borderBottom = 1,
         borderColor = colors.rule(),
     )) {
@@ -88,7 +88,6 @@ fn Spacer(height: Signal<int>) -> Node {
 
 // One row: its number, then the cells of the visible page.
 fn RowView(row: GridRow) -> Node {
-    let position = row.position
     let number = row.number
     let mut number_label = "{{number}}"
     if row.ragged {
@@ -115,7 +114,6 @@ fn RowView(row: GridRow) -> Node {
             zeus.Box(
                 // A thunk: the width is read when the page's widths change, as the header's is.
                 style = fn() -> Style { return cell_style(c, hit, current) },
-                on_click = fn() { store.show_cell(i64(position), c) },
             ) {
                 zeus.Text("{{text}}", style = Style(
                     font = spacing.FONT_CONTROL,

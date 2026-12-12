@@ -15,9 +15,19 @@ import "tree_pane.loam" as tree_pane
 import "fixed.loam" as fixed_layout
 import "../view/table.loam" as table
 
+// The width of the page on the web, in pixels. The native window fills its width.
+const WEB_PAGE_WIDTH: int = 960
+
 fn Screen() -> Node {
     return zeus.Box(
-        style = Style(direction = Direction.Column, grow = 1, gap = Space.Sm, padding = Space.Md, background = zeus.paper()),
+        style = Style(
+            direction = Direction.Column,
+            grow = 1,
+            gap = Space.Sm,
+            padding = Space.Md,
+            background = zeus.paper(),
+            maxWidth = if table.web_host() { WEB_PAGE_WIDTH } else { -1 },
+        ),
         keys = []KeyBind {
             zeus.key_bind_global("ctrl+g", "tonne.goto", fn() { store.goto_open.set(true) }),
             zeus.key_bind_global("ctrl+e", "tonne.export", fn() { open_export() }),
@@ -31,10 +41,8 @@ fn Screen() -> Node {
         },
     ) {
         fixed_layout.fixed(Header())
-        // What Tonne does, under the title, while no file is open.
-        zui.Show(when = store.pane_kind.get() == 0) {
-            fixed_layout.fixed(Intro())
-        }
+        // What Tonne does, under the title, whether or not a file is open.
+        fixed_layout.fixed(Intro())
         fixed_layout.fixed(TabBar())
         zui.Show(when = store.pane_kind.get() == 0, style = fill_style()) {
             dialogs.OpenPanel()
@@ -45,13 +53,8 @@ fn Screen() -> Node {
         zui.Show(when = store.pane_kind.get() == 2, style = fill_style()) {
             tree_pane.TreePane()
         }
-        // The tracking notice is on the web only: the analytics client runs there alone.
-        zui.Show(when = table.web_host()) {
-            fixed_layout.fixed(TrackingNotice())
-        }
         dialogs.GoToDialog()
         dialogs.ExportDialog()
-        dialogs.CellDialog()
         dialogs.LineTreeDialog()
     }
 }
@@ -72,14 +75,6 @@ fn Intro() -> Node {
             style = Style(font = text_size.SMALL, color = colors.mute()),
         )
     }
-}
-
-// The tracking notice under the app, in the smallest caption size.
-fn TrackingNotice() -> Node {
-    return zeus.Text(
-        "Tracking data: this site records page views and time on a page, with the referring site, under a random visitor ID kept in this browser.",
-        style = Style(font = text_size.SMALL, color = colors.mute()),
-    )
 }
 
 // Open the export dialog, when a file is open.
