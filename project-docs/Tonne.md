@@ -259,7 +259,9 @@ export
 - **Every parser is bounded:** depth limits for JSON and XML, and length limits for lines, cells, and fields.
 - **Fuzz** every parser: CSV, XLSX (ZIP, inflate, XML), JSON, and the row index.
 - **DiskCache privacy:** folder readable only by the user, with "Clear cache" in the app.
-- No network, telemetry, or auto-update in v1.
+- **Native apps (macOS, Windows) make no network calls and send no telemetry.** They have no auto-update.
+- **Web demo only:** the site sends page views and time on the page to the site owner's analytics endpoint, with the referring site and a random visitor ID kept in the browser. Clicks are not reported, so file names in tabs stay private. The page says so under the app (`ui/screen.loam`, `TrackingNotice`). The web demo has no opt-out control yet.
+- Files are never uploaded. Opening, searching, and sorting run on the user's machine.
 - `dicey` appears only in the host's mmap and file APIs.
 
 ## 11. Project Setup and Layout
@@ -275,7 +277,7 @@ Commands (all from the repo root; `examples/zeus/tonne` is the app):
 | Step | Command |
 |---|---|
 | Create (scaffold) | `./bin/zeli new tonne examples/zeus/tonne` |
-| Build per target | `./bin/zeli build examples/zeus/tonne --targets macos,windows` (`web` is not built yet, see §13 M8) |
+| Build per target | `./bin/zeli build examples/zeus/tonne --target macos`, `--target windows`, or `--target web` (one target per run) |
 | Run (dev window) | `./bin/zeli serve examples/zeus/tonne --target macos`, then `tonne [-f] <file>` for the built app |
 | Test (app) | `./bin/zeli test examples/zeus/tonne` |
 | Test (format parsers) | `./bin/zeli test packages/formats` |
@@ -350,6 +352,15 @@ tonne/
 | M6 | JSON (JSONL + single-document tree + view as table) | 1 GB JSON opens and expands lazily |
 | M7 | Sort (external merge) | Sorting 5 GB completes with progress and can be cancelled |
 | M8 | Web demo | Same core on wasm, with a 500 MB sample |
+
+**Status (2026-12-12, branch `tonne/search-sort-platform-fixes`).** Measured on one Mac (Apple silicon, 4 search threads) unless noted. Numbers are from our own benchmarks, not from a published comparison.
+
+- **M2 search:** a 335 MB quote-heavy CSV with 556,666 matches searches in 111 ms (was 462 ms). A 5 GB file is extrapolated to about 1.7 s, against the 3 s target. **Not measured at 5 GB.**
+- **M7 sort:** 5 million rows (295 MB) sort to the end in 13.1 s (was 19.5 s). The remaining cost is per-row CSV parsing of the key column. **5 GB not measured.**
+- **M1, M3, M6:** not re-measured in this pass. XLSX (46 MB, 2 M rows): first screen 227 ms, full index 18 s. JSONL (258 MB, 3 M lines): open 9 ms, index 534 ms. Single JSON document and 1 GB sizes not measured.
+- **M8 web:** builds with `zeli build --target web`. In headless Chrome, a 12.9 MB CSV opened in 14 ms, and a search matched the same count as `grep -c`. **Not in the web build yet:** sort, XLSX, single JSON documents, UTF-16, follow, clear cache, and view as table. The app refuses these on web.
+- **Windows:** builds and links for `x86_64-windows`, and the search threads use `CreateThread`. **Never run:** no Windows machine was available.
+- **Linux:** no zeli target. The search kernel compiles for `aarch64-linux`, but the app is not built there.
 
 ## 14. Not in v1
 Editing, formula evaluation, `.xls`, charts and images, compressed sources (`.gz` / `.zst`), remote files, plugins, themes, AI features, accounts.
