@@ -1,0 +1,43 @@
+// Headless sort benchmark: the external sort the view uses, run to the end with no window.
+//   ./bin/loamc examples/zeus/tonne/bench/sort_time.loam -o tmp/tonne-sort-bench
+//   tmp/tonne-sort-bench FILE COLUMN
+
+import "std:fmt"
+import "std:sys"
+import "std:async"
+import "../view/table.loam" as table
+import "../view/jobs.loam" as jobs
+import "../core/sort.loam" as sort
+
+fn main() {
+    let args = sys.args()
+    if args.length < 3 {
+        fmt.println("usage: sort_time FILE COLUMN")
+        return
+    }
+    let path = "{{args[1]}}"
+    let column = int(csv_number("{{args[2]}}"))
+    let mut t = table.open(&path)
+    while !t.idx.done {
+        jobs.pump(&mut t, 1000)
+    }
+    let t0 = async.now_ms()
+    if !sort.start(&mut t, column, true, false) {
+        fmt.println("sort did not start")
+        return
+    }
+    while jobs.pump(&mut t, 1000) {
+    }
+    let e = async.now_ms() - t0
+    fmt.println("sort ms", e, "rows", table.data_rows(&t), "sorted", t.sorted, "message", t.sort.message)
+    table.close(&mut t)
+}
+
+// A column number from its text.
+fn csv_number(text: &string) -> i64 {
+    let mut n: i64 = 0
+    for k in 0..text.length {
+        n = n * 10 + i64(text[k]) - 48
+    }
+    return n
+}

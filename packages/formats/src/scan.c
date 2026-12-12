@@ -1,6 +1,7 @@
 /* Byte scans for the formats package: the native kernels of scan.loam.
    Each one answers what the Loam loop it replaces answers, byte for byte. */
 #include <stdint.h>
+#include <string.h>
 
 static inline uint8_t formats_fold(uint8_t c) {
     return (c >= 'A' && c <= 'Z') ? (uint8_t)(c + 32) : c;
@@ -21,6 +22,81 @@ int64_t formats_find_fold(const uint8_t *hay, int64_t n, const uint8_t *needle, 
     return -1;
 }
 
+/* The first index in [from, n) holding byte c, or n when there is none. */
+static inline int64_t formats_next(const uint8_t *hay, int64_t from, int64_t n, uint8_t c) {
+    if (from >= n) return n;
+    const uint8_t *p = memchr(hay + from, c, (size_t)(n - from));
+    return p ? (int64_t)(p - hay) : n;
+}
+
+/* Every start in hay[0..n) where needle[0..m) occurs, ASCII case ignored, written to out[] in
+   order; returns how many. A start i is a hit when i + m <= n. The scan jumps between the
+   candidate bytes of the needle's first letter (both cases) with memchr, so a needle that is
+   rare in the text costs one fast pass. `out` must hold n entries. */
+int64_t formats_find_all_fold(const uint8_t *hay, int64_t n, const uint8_t *needle, int64_t m,
+                              int64_t *out) {
+    if (m <= 0 || m > n) return 0;
+    uint8_t lo = formats_fold(needle[0]);
+    uint8_t up = (lo >= 'a' && lo <= 'z') ? (uint8_t)(lo - 32) : lo;
+    int folds = up != lo;
+    int64_t last = n - m + 1; /* a start must be below last */
+    int64_t count = 0;
+    /* The next candidate of each case: the first at or after the scan point, or n. Each is only
+       searched again once the scan has passed it, so no byte is searched twice. */
+    int64_t at_lo = formats_next(hay, 0, n, lo);
+    int64_t at_up = folds ? formats_next(hay, 0, n, up) : n;
+    for (;;) {
+        int64_t i = at_lo < at_up ? at_lo : at_up;
+        if (i >= last) break;
+        int64_t k = 1;
+        while (k < m && formats_fold(hay[i + k]) == formats_fold(needle[k])) k++;
+        if (k == m) out[count++] = i;
+        if (at_lo == i) at_lo = formats_next(hay, i + 1, n, lo);
+        if (at_up == i) at_up = folds ? formats_next(hay, i + 1, n, up) : n;
+    }
+    return count;
+}
+
+/* The first index in [j, n) whose byte is a quote, CR or LF; n when there is none. Outside
+   quotes a delimiter changes only field_start, and the callers read that from the run's last
+   byte, so the run passes over delimiters. Eight bytes are tested at a time: a word with no
+   stop byte is passed over whole, and the bytes of a word that has one are tested one by one. */
+static inline int64_t formats_skip_plain(const uint8_t *p, int64_t j, int64_t n) {
+    const uint64_t ones = 0x0101010101010101ULL;
+    const uint64_t highs = 0x8080808080808080ULL;
+    const uint64_t quote = ones * 34, cr = ones * 13, lf = ones * 10;
+    while (j + 8 <= n) {
+        uint64_t w;
+        memcpy(&w, p + j, 8);
+        uint64_t a = w ^ quote, b = w ^ cr, c = w ^ lf;
+        uint64_t zero = ((a - ones) & ~a) | ((b - ones) & ~b) | ((c - ones) & ~c);
+        if (zero & highs) break;
+        j += 8;
+    }
+    while (j < n) {
+        uint8_t b = p[j];
+        if (b == 34 || b == 13 || b == 10) break;
+        j++;
+    }
+    return j;
+}
+
+/* The first index in [j, n) holding a quote, or n when there is none. */
+static inline int64_t formats_skip_quote(const uint8_t *p, int64_t j, int64_t n) {
+    const uint64_t ones = 0x0101010101010101ULL;
+    const uint64_t highs = 0x8080808080808080ULL;
+    const uint64_t quote = ones * 34;
+    while (j + 8 <= n) {
+        uint64_t w;
+        memcpy(&w, p + j, 8);
+        uint64_t a = w ^ quote;
+        if (((a - ones) & ~a) & highs) break;
+        j += 8;
+    }
+    while (j < n && p[j] != 34) j++;
+    return j;
+}
+
 /* The end of the record in p[from..from+n): the index (from `from`) of the CR or LF that ends
    it, or -1 when the record goes on past this chunk. `st` is the CSV scanner's state, kept
    between chunks: st[0] in_quote, st[1] pending_quote, st[2] field_start. It follows csv.loam's
@@ -36,17 +112,10 @@ int64_t formats_record_end(const uint8_t *p, int64_t from, int64_t n, int64_t de
         /* The same runs as formats_record_ends, skipped in one loop. */
         if (!pending) {
             if (in_quote) {
-                int64_t j = i;
-                while (j < n && p[from + j] != 34) j++;
-                i = j;
+                i = formats_skip_quote(p + from, i, n);
             } else {
-                int64_t j = i;
-                while (j < n) {
-                    uint8_t b = p[from + j];
-                    if (b == 34 || b == 13 || b == 10 || b == delim) break;
-                    j++;
-                }
-                if (j > i) field_start = 0;
+                int64_t j = formats_skip_plain(p + from, i, n);
+                if (j > i) field_start = (p[from + j - 1] == delim);
                 i = j;
             }
             if (i >= n) break;
@@ -99,17 +168,10 @@ int64_t formats_record_ends(const uint8_t *p, int64_t n, int64_t delim, int64_t 
            bytes inside quotes that are not a quote. */
         if (!pending_lf && !pending) {
             if (in_quote) {
-                int64_t j = i;
-                while (j < n && p[j] != 34) j++;
-                i = j;
+                i = formats_skip_quote(p, i, n);
             } else {
-                int64_t j = i;
-                while (j < n) {
-                    uint8_t b = p[j];
-                    if (b == 34 || b == 13 || b == 10 || b == delim) break;
-                    j++;
-                }
-                if (j > i) field_start = 0;
+                int64_t j = formats_skip_plain(p, i, n);
+                if (j > i) field_start = (p[j - 1] == delim);
                 i = j;
             }
             if (i >= n) break;
@@ -150,4 +212,68 @@ int64_t formats_record_ends(const uint8_t *p, int64_t n, int64_t delim, int64_t 
     st[2] = field_start;
     st[3] = pending_lf;
     return count;
+}
+
+/* One chunk of a file, for a search over its records: the records that end inside
+   p[0..n), and the needle's hits. `st` is the record scanner's state (it starts fresh at a
+   record start), `ends` and `hits` are scratch of n entries each, and `row_start` and
+   `row_end` hold the byte span of each record, in order. A record ends at a CR or LF outside
+   quotes; a CR LF pair is one break; the last record of the file (no break) ends at n when
+   `at_end`. A CR at n - 1 whose LF is not in the chunk is left for the next chunk.
+   `out` gets the record count (out[0]) and the bytes the records cover (out[1]).
+   The records that hold the needle wholly (a hit inside one record's span) are written to
+   `matched` as record numbers, in order; the count of them is returned. Returns the
+   same as the Loam chunk pass (`chunk_rows_loam` in formats' scan.loam). */
+int64_t formats_chunk_rows(const uint8_t *p, int64_t n, int64_t at_end, int64_t delim,
+                           int64_t quoted, int64_t *st, int64_t *ends, int64_t *row_start,
+                           int64_t *row_end, const uint8_t *needle, int64_t m, int64_t *matched,
+                           int64_t *out) {
+    st[0] = 0;
+    st[1] = 0;
+    st[2] = 1;
+    st[3] = 0;
+    int64_t breaks = formats_record_ends(p, n, delim, quoted, st, ends);
+    int64_t count = 0;
+    int64_t start = 0;
+    int64_t covered = 0;
+    for (int64_t j = 0; j < breaks; j++) {
+        int64_t at = ends[j];
+        int64_t next = at + 1;
+        if (p[at] == 13) {
+            if (next < n) {
+                if (p[next] == 10) next++;
+            } else if (!at_end) {
+                break;
+            }
+        }
+        row_start[count] = start;
+        row_end[count] = at;
+        count++;
+        start = next;
+        covered = next;
+    }
+    if (at_end && start < n) {
+        row_start[count] = start;
+        row_end[count] = n;
+        count++;
+        covered = n;
+    }
+    out[0] = count;
+    out[1] = covered;
+    /* The hits reuse `ends`, which the breaks no longer need. */
+    int64_t hits = formats_find_all_fold(p, covered, needle, m, ends);
+    int64_t found = 0;
+    int64_t r = 0;
+    int64_t last = -1;
+    for (int64_t h = 0; h < hits; h++) {
+        int64_t at = ends[h];
+        while (r < count && row_end[r] <= at) r++;
+        if (r >= count) break;
+        if (row_start[r] > at) continue;
+        if (at + m > row_end[r]) continue;
+        if (r == last) continue;
+        last = r;
+        matched[found++] = r;
+    }
+    return found;
 }

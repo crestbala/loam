@@ -1,0 +1,38 @@
+// The block pass's state (see `block_scan.loam`), kept apart so the table can hold it
+// without importing the pass.
+
+// Where the pass stands: view position `row` starts at byte `at`, when `valid`. The buffers
+// are kept from one frame to the next, and allocated by the first chunk.
+struct BlockScan {
+    valid: bool,
+    row: i64,
+    at: u64,
+    buf: []u8,
+    // Scratch for one chunk (`scan.chunk_rows`): the record breaks, then the needle starts.
+    ends: []i64,
+    // The byte span of each record of the chunk that ends inside it.
+    row_start: []i64,
+    row_end: []i64,
+    // The records of the chunk that hold the needle, by number within the chunk.
+    matched: []i64,
+    // The chunk's record count (out[0]) and the bytes they cover (out[1]).
+    out: []i64,
+    // The CSV scanner's state for the chunk (see `formats:scan`).
+    state: []i64,
+}
+
+// A pass that has not started.
+fn idle() -> BlockScan {
+    return BlockScan {
+        valid: false,
+        row: 0,
+        at: 0,
+        buf: []u8 {},
+        ends: []i64 {},
+        row_start: []i64 {},
+        row_end: []i64 {},
+        matched: []i64 {},
+        out: []i64 {},
+        state: []i64 {},
+    }
+}
