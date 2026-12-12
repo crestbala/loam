@@ -725,7 +725,8 @@ fn bar_track_press_y(id: int, py: int) {
         return
     }
     let range = geometry.max2(arena.bar_track_h(id) - th, 1)
-    let want = (py - arena.bar_y(id, nodes.box[id].y) - th / 2) * arena.scroll_max(id) / range
+    // 64-bit: see `events.drag`.
+    let want = int(i64(py - arena.bar_y(id, nodes.box[id].y) - th / 2) * i64(arena.scroll_max(id)) / i64(range))
     nodes.scrl[id].scroll_y = geometry.min2(geometry.max2(want, 0), arena.scroll_max(id))
     nodes.scrl[id].vel_y = 0
     nodes.scrl[id].smooth = u8(int(nodes.scrl[id].smooth) & 14)
@@ -742,7 +743,7 @@ fn bar_track_press_x(id: int, px: int) {
         return
     }
     let range = geometry.max2(arena.bar_track_w(id) - tw, 1)
-    let want = (px - arena.bar_hx(id, nodes.box[id].x) - tw / 2) * arena.scroll_max_x(id) / range
+    let want = int(i64(px - arena.bar_hx(id, nodes.box[id].x) - tw / 2) * i64(arena.scroll_max_x(id)) / i64(range))
     nodes.scrl[id].scroll_x = geometry.min2(geometry.max2(want, 0), arena.scroll_max_x(id))
     nodes.scrl[id].vel_x = 0
     nodes.scrl[id].smooth = u8(int(nodes.scrl[id].smooth) & 13)

@@ -35,6 +35,26 @@ fn word_at(line: &[]u8, at: int, word: &string) -> bool {
     return true
 }
 
+// `word_at` on the line `buf[from..to)`: the bytes outside it do not count as neighbours.
+fn word_in(buf: &[]u8, from: int, to: int, at: int, word: &string) -> bool {
+    if at + word.length > to {
+        return false
+    }
+    for k in 0..word.length {
+        if int(buf[at + k]) != int(word[k]) {
+            return false
+        }
+    }
+    if at > from && is_word_byte(int(buf[at - 1])) {
+        return false
+    }
+    let after = at + word.length
+    if after < to && is_word_byte(int(buf[after])) {
+        return false
+    }
+    return true
+}
+
 // Whether `c` can be part of a word (letter or digit or underscore).
 fn is_word_byte(c: int) -> bool {
     return (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
@@ -42,27 +62,33 @@ fn is_word_byte(c: int) -> bool {
 
 // The level the line reports (`LEVEL_*`), or LEVEL_NONE when it names none.
 fn level_of(line: &[]u8) -> int {
-    for i in 0..line.length {
-        let c = line[i]
-        if c == 69 && word_at(line, i, &"ERROR") {
+    return level_in(line, 0, line.length)
+}
+
+// The level of the line `buf[from..to)`, as `level_of` reads that line on its own: a word
+// that runs on past either end is cut at the end.
+fn level_in(buf: &[]u8, from: int, to: int) -> int {
+    for i in from..to {
+        let c = buf[i]
+        if c == 69 && word_in(buf, from, to, i, &"ERROR") {
             return LEVEL_ERROR
         }
-        if c == 87 && (word_at(line, i, &"WARN") || word_at(line, i, &"WARNING")) {
+        if c == 87 && (word_in(buf, from, to, i, &"WARN") || word_in(buf, from, to, i, &"WARNING")) {
             return LEVEL_WARN
         }
-        if c == 73 && word_at(line, i, &"INFO") {
+        if c == 73 && word_in(buf, from, to, i, &"INFO") {
             return LEVEL_INFO
         }
-        if c == 68 && word_at(line, i, &"DEBUG") {
+        if c == 68 && word_in(buf, from, to, i, &"DEBUG") {
             return LEVEL_DEBUG
         }
-        if c == 84 && word_at(line, i, &"TRACE") {
+        if c == 84 && word_in(buf, from, to, i, &"TRACE") {
             return LEVEL_TRACE
         }
-        if c == 70 && word_at(line, i, &"FATAL") {
+        if c == 70 && word_in(buf, from, to, i, &"FATAL") {
             return LEVEL_FATAL
         }
-        if c == 67 && word_at(line, i, &"CRITICAL") {
+        if c == 67 && word_in(buf, from, to, i, &"CRITICAL") {
             return LEVEL_FATAL
         }
     }

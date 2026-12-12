@@ -1,13 +1,23 @@
-// The screen's tabs and search, driven through the store with no window: each tab keeps
-// its own table and view, and a tab coming back shows what it showed.
+// The screen, driven through the store with no window. The tabs and search: each tab keeps
+// its own table and view, and a tab coming back shows what it showed. The actions: go to a
+// row, step through matches, add and remove filter conditions, the level chips, the header
+// sort, the delimiter and header switches, reload after a change, the regex toggle, go to a
+// time, workbook sheets, and the export dialog with its progress bar and Cancel button. Also
+// the status line's number formats and the scroll arithmetic. (One file: each test file that
+// imports the store compiles the whole app.)
 //
 //   ./bin/loamc test examples/zeus/tonne/tests/store_tabs_test.loam
 
+import "zeus"
 import "std:test"
+import "std:fmt"
+import "std:str"
 import "std:sys"
+import "formats:log" as log
 import "../ui/store.loam" as store
 import "../view/jobs.loam" as jobs
 import "../view/table.loam" as table
+import "../view/filter.loam" as filter
 
 fn scratch(name: &string, body: &string) -> string {
     sys.mkdir("tmp")
@@ -185,4 +195,432 @@ fn a_step_reveals_the_column_that_holds_the_match() {
     store.step_match(1)
     assert_eq_int(store.current_col, 9)
     assert_eq_int(store.current_pos, 0)
+}
+
+// Write `body` to a fresh path under tmp/ for the screen-action tests below.
+fn scratch_view(name: &string, body: &string) -> string {
+    sys.mkdir("tmp")
+    let path = "tmp/tonne-sview-{{name}}"
+    sys.remove_path(path)
+    sys.write_file(path, body)
+    return path
+}
+
+// Run frames until the active table's jobs are done.
+fn settle() {
+    let mut guard = 0
+    while guard < 100000 {
+        store.on_frame()
+        if !jobs.busy(&store.doc) {
+            store.on_frame()
+            return
+        }
+        guard = guard + 1
+    }
+    assert(false)
+}
+
+// `got` must equal `want`, as text.
+fn same_text(got: &string, want: &string, what: &string) {
+    if got != want {
+        fmt.println("{{what}}: got [{{got}}], want [{{want}}]")
+    }
+    assert(got == want)
+}
+
+// `got` must equal `want`; on a mismatch the check's name and both values are printed first.
+fn same(got: i64, want: i64, what: &string) {
+    if got != want {
+        fmt.println("{{what}}: got {{got}}, want {{want}}")
+    }
+    assert(got == want)
+}
+
+// Cell `c` of view position `k` of the active table.
+fn cell(k: i64, c: int) -> string {
+    let mut t = take(store.doc)
+    let cells = table.cells_at(&mut t, k)
+    store.doc = t
+    return "{{cells[c]}}"
+}
+
+// Write the active table's export rows by hand up to view position `to`.
+fn export_rows_to(to: i64) {
+    let mut t = take(store.doc)
+    while t.export.cursor < to {
+        assert(jobs.export_one(&mut t))
+    }
+    store.show_export_percent(&mut t)
+    store.doc = t
+}
+
+// The grid's top view position, from the scroll offset (the files here are small, so the
+// scroll is rows times the row height).
+fn top_row() -> int {
+    return store.view_now().scroll / store.ROW_H
+}
+
+#[test]
+fn numbers_are_grouped_and_sizes_read_for_people() {
+    same_text(&store.grouped(0), "0", "grouped 0")
+    same_text(&store.grouped(999), "999", "grouped 999")
+    same_text(&store.grouped(1000), "1,000", "grouped 1000")
+    same_text(&store.grouped(14700000), "14,700,000", "grouped 14700000")
+    same_text(&store.size_text(512), "512 B", "size_text 512")
+    same_text(&store.size_text(2048), "2 KB", "size_text 2048")
+    same_text(&store.size_text(u64(212449781)), "202.6 MB", "size_text u64(212449781)")
+    same_text(&store.size_text(u64(1181116006)), "1.1 GB", "size_text u64(1181116006)")
+}
+
+#[test]
+fn delimiter_choices_round_trip() {
+    let codes = []int { 44, 9, 59, 124, 0 }
+    for i in 0..codes.length {
+        same(i64(store.delim_code(i)), i64(codes[i]), "code {{i}}")
+        same(i64(store.delim_choice(codes[i])), i64(i), "choice {{codes[i]}}")
+    }
+}
+
+#[test]
+fn a_tall_view_scrolls_in_proportion_under_the_cap() {
+    same(i64(store.content_height(10)), i64(10 * store.ROW_H), "small")
+    same(i64(store.content_height(1000000000)), i64(store.SCROLL_CAP), "capped")
+}
+
+#[test]
+fn go_to_row_puts_the_row_on_top_and_a_filter_finds_the_next_kept_row() {
+    start_clean()
+    let path = scratch_view("goto.csv", "id,city\n1,Oslo\n2,Lima\n3,Oslo\n4,Lima\n5,Lima\n6,Oslo\n")
+    store.open_file(&path)
+    settle()
+    assert(store.go_to_row("4"))
+    same(i64(top_row()), 3, "row 4")
+    assert(!store.go_to_row("four"))
+    // Past the end: the last row.
+    assert(store.go_to_row("99"))
+    same(i64(top_row()), 5, "past the end")
+    store.apply_conditions([]Condition { Condition { col: 1, op: filter.OP_EQ, value: "Oslo" } })
+    settle()
+    same(table.view_count(&store.doc), 3, "kept")
+    // Row 4 is not kept: the next kept row, 6, is view position 2.
+    assert(store.go_to_row("4"))
+    same(i64(top_row()), 2, "filtered row 4")
+}
+
+#[test]
+fn next_and_previous_match_wrap_at_the_ends() {
+    start_clean()
+    let path = scratch_view("steps.csv", "id,word\n1,apple\n2,pear\n3,apple\n4,plum\n5,apple\n")
+    store.open_file(&path)
+    store.apply_search("apple")
+    settle()
+    same(jobs.match_total(&store.doc), 3, "matches")
+    store.step_match(1)
+    same(i64(store.view_now().current_match), 0, "first")
+    same(i64(store.current_pos), 0, "first row")
+    store.step_match(1)
+    store.step_match(1)
+    same(i64(store.current_pos), 4, "third row")
+    store.step_match(1)
+    same(i64(store.view_now().current_match), 0, "wrapped forward")
+    store.step_match(-1)
+    same(i64(store.view_now().current_match), 2, "wrapped back")
+    same(i64(top_row()), 4, "scrolled to it")
+}
+
+#[test]
+fn a_step_before_the_search_finds_its_match_waits_for_it() {
+    start_clean()
+    let path = scratch_view("pending.csv", "id,word\n1,pear\n2,apple\n")
+    store.open_file(&path)
+    store.apply_search("apple")
+    // The scan has not run yet: the step waits, and the frame that finds the match takes it.
+    assert(jobs.searching(&store.doc))
+    store.step_match(1)
+    same(i64(store.pending_step), 1, "pending")
+    settle()
+    same(i64(store.pending_step), 0, "taken")
+    same(i64(store.current_pos), 1, "the match's row")
+}
+
+#[test]
+fn conditions_are_added_and_removed_from_the_filter_bar() {
+    start_clean()
+    let path = scratch_view("conds.csv", "id,city,amount\n1,Oslo,10\n2,Lima,20\n3,Oslo,30\n4,,40\n")
+    store.open_file(&path)
+    settle()
+    store.filter_col.set(1)
+    store.filter_op.set(filter.OP_EQ)
+    // A comparison with no value is not added.
+    store.filter_value.set("")
+    store.add_condition()
+    same(i64(store.doc.conds.length), 0, "no value")
+    store.filter_value.set("Oslo")
+    store.add_condition()
+    settle()
+    same(table.view_count(&store.doc), 2, "city = Oslo")
+    // `empty` needs no value.
+    store.filter_col.set(2)
+    store.filter_op.set(filter.OP_GT)
+    store.filter_value.set("15")
+    store.add_condition()
+    settle()
+    same(table.view_count(&store.doc), 1, "and amount > 15")
+    store.remove_condition(0)
+    settle()
+    same(i64(store.doc.conds.length), 1, "one left")
+    same(table.view_count(&store.doc), 3, "amount > 15")
+    store.filter_col.set(1)
+    store.filter_op.set(filter.OP_EMPTY)
+    store.add_condition()
+    settle()
+    same(table.view_count(&store.doc), 1, "and city empty")
+    store.remove_condition(1)
+    store.remove_condition(0)
+    settle()
+    assert(!store.doc.filtered)
+    same(table.view_count(&store.doc), 4, "no filter")
+}
+
+#[test]
+fn level_chips_toggle_their_level() {
+    start_clean()
+    let path = scratch_view("chips.log", "2026-01-01 00:00:01 INFO a\n2026-01-01 00:00:02 ERROR b\n2026-01-01 00:00:03 WARN c\n2026-01-01 00:00:04 ERROR d\n")
+    store.open_file(&path)
+    settle()
+    assert(!store.level_on(log.LEVEL_ERROR))
+    store.toggle_level(log.LEVEL_ERROR)
+    settle()
+    assert(store.level_on(log.LEVEL_ERROR))
+    same(table.view_count(&store.doc), 2, "errors")
+    store.toggle_level(log.LEVEL_WARN)
+    settle()
+    same(table.view_count(&store.doc), 3, "errors and warnings")
+    store.toggle_level(log.LEVEL_ERROR)
+    store.toggle_level(log.LEVEL_WARN)
+    settle()
+    same(table.view_count(&store.doc), 4, "all")
+}
+
+#[test]
+fn go_to_time_finds_the_first_line_at_or_after_it() {
+    start_clean()
+    let path = scratch_view("time.log", "2026-01-01 00:00:01 INFO a\n2026-01-01 00:05:00 INFO b\n2026-01-01 01:00:00 INFO c\n")
+    store.open_file(&path)
+    settle()
+    assert(store.go_to_time("2026-01-01 00:30"))
+    same(i64(top_row()), 2, "00:30")
+    assert(store.go_to_time("2027-01-01 00:00"))
+    same(i64(top_row()), 2, "after the end")
+    assert(!store.go_to_time("yesterday"))
+}
+
+#[test]
+fn a_header_click_sorts_up_then_down_then_clears() {
+    start_clean()
+    let path = scratch_view("sort.csv", "name,amount\nb,10\na,2\nc,30\n")
+    store.open_file(&path)
+    settle()
+    store.sort_click(1)
+    settle()
+    same(i64(store.view_now().sort_dir), 1, "ascending")
+    assert(store.doc.sorted)
+    assert(cell(0, 1) == "2")
+    store.sort_click(1)
+    settle()
+    same(i64(store.view_now().sort_dir), 2, "descending")
+    assert(cell(0, 1) == "30")
+    store.sort_click(1)
+    settle()
+    same(i64(store.view_now().sort_col), -1, "cleared")
+    assert(!store.doc.sorted)
+    assert(cell(0, 0) == "b")
+}
+
+#[test]
+fn the_delimiter_and_header_switches_reopen_the_file() {
+    start_clean()
+    let path = scratch_view("switch.csv", "a;b\n1;2\n")
+    store.open_file(&path)
+    settle()
+    same(i64(store.doc.cols), 2, "sniffed")
+    store.delim_idx.set(0)
+    store.reopen()
+    settle()
+    same(i64(store.doc.delim), 44, "comma")
+    same(i64(store.doc.cols), 1, "one column")
+    store.header_on.set(false)
+    store.reopen()
+    settle()
+    assert(!store.doc.has_header)
+    same(table.view_count(&store.doc), 2, "header row is data")
+}
+
+#[test]
+fn a_changed_file_is_noticed_and_reloaded() {
+    start_clean()
+    let path = scratch_view("changed.csv", "id,word\n1,a\n")
+    store.open_file(&path)
+    settle()
+    store.check_file_changed()
+    assert(!store.view_now().file_changed)
+    // The stamp holds the size, so a longer file is a change at once.
+    sys.write_file(path, "id,word\n1,a\n2,b\n3,c\n")
+    store.check_file_changed()
+    assert(store.view_now().file_changed)
+    store.reload_file()
+    settle()
+    assert(!store.view_now().file_changed)
+    same(table.view_count(&store.doc), 3, "rows after reload")
+}
+
+#[test]
+fn the_regex_toggle_searches_with_a_pattern() {
+    start_clean()
+    let path = scratch_view("regex.csv", "id,code\n1,ab12\n2,abc\n3,x99\n")
+    store.open_file(&path)
+    store.apply_search("[0-9][0-9]")
+    settle()
+    same(jobs.match_total(&store.doc), 0, "as text")
+    store.toggle_regex()
+    settle()
+    assert(store.doc.regex_on)
+    same(jobs.match_total(&store.doc), 2, "as a pattern")
+    store.toggle_regex()
+    settle()
+    same(jobs.match_total(&store.doc), 0, "as text again")
+}
+
+// Tick every column of the export dialog up to `cols`, and no more.
+fn pick_columns(cols: int) {
+    for c in 0..store.MAX_EXPORT_COLS {
+        store.export_pick[c].set(c < cols)
+    }
+}
+
+#[test]
+fn the_export_dialog_writes_the_picked_columns_with_a_progress_bar() {
+    start_clean()
+    let path = scratch_view("dialog.csv", "id,name,city\n1,Ada,London\n2,Linus,Helsinki\n")
+    store.open_file(&path)
+    settle()
+    store.export_format.set(0)
+    pick_columns(0)
+    store.export_pick[2].set(true)
+    store.start_export_from_dialog()
+    assert(store.doc.export.active)
+    assert(store.export_busy.get())
+    same(i64(store.export_percent.get()), 0, "bar at the start")
+    let out = "{{store.doc.export.path}}"
+    settle()
+    assert(!store.doc.export.active)
+    assert(!store.export_busy.get())
+    assert(str.contains(store.export_msg.get(), "Exported 2 rows"))
+    assert(sys.read_file(&out) == "city\nLondon\nHelsinki\n")
+    sys.remove_path(&out)
+}
+
+#[test]
+fn the_export_dialog_refuses_no_columns() {
+    start_clean()
+    let path = scratch_view("nopick.csv", "id\n1\n")
+    store.open_file(&path)
+    settle()
+    pick_columns(0)
+    store.export_open.set(true)
+    store.start_export_from_dialog()
+    assert(!store.doc.export.active)
+    // The dialog stays open, with the reason in it.
+    assert(store.export_open.get())
+    assert(str.contains(store.export_msg.get(), "at least one column"))
+    store.export_open.set(false)
+}
+
+#[test]
+fn the_export_bar_and_the_status_line_show_the_percentage_and_cancel_stops_it() {
+    start_clean()
+    let mut body = "id,word\n"
+    let mut rows = []string {}
+    for i in 0..30000 {
+        push(rows, "{{i}},word {{i % 13}}\n")
+    }
+    let path = scratch_view("bar.csv", "{{body}}{{str.join(&rows, \"\")}}")
+    store.open_file(&path)
+    settle()
+    pick_columns(2)
+    store.start_export_from_dialog()
+    let out = "{{store.doc.export.path}}"
+    // Write about half the rows, then show them the way a frame does.
+    export_rows_to(15000)
+    store.refresh_status()
+    same(i64(store.export_percent.get()), 50, "bar")
+    assert(str.contains(store.status.get(), "exporting 15,000 rows"))
+    store.cancel_export_now()
+    assert(!store.doc.export.active)
+    assert(!store.export_busy.get())
+    same(i64(store.export_percent.get()), 0, "bar after cancel")
+    assert(str.contains(store.export_msg.get(), "cancelled"))
+    // The partial file is removed.
+    same(i64(sys.exists(&out)), 0, "partial file")
+}
+
+#[test]
+fn a_queued_export_sweeps_the_bar_until_it_starts() {
+    start_clean()
+    let path = scratch_view("queued.csv", "name,amount\nb,10\na,2\n")
+    store.open_file(&path)
+    settle()
+    // A sort running: the export waits for the sorted view.
+    store.sort_click(1)
+    pick_columns(2)
+    store.start_export_from_dialog()
+    assert(store.doc.export.queued)
+    assert(store.export_busy.get())
+    same(i64(store.export_percent.get()), -1, "sweep")
+    settle()
+    assert(!store.doc.export.queued)
+    assert(!store.doc.export.active)
+    let out = "{{store.doc.export.path}}"
+    assert(sys.read_file(&out) == "name,amount\na,2\nb,10\n")
+    sys.remove_path(&out)
+    store.sort_click(1)
+    store.sort_click(1)
+}
+
+#[test]
+fn sorting_is_refused_while_an_export_runs() {
+    start_clean()
+    let path = scratch_view("nosort.csv", "name,amount\nb,10\na,2\n")
+    store.open_file(&path)
+    settle()
+    pick_columns(2)
+    store.start_export_from_dialog()
+    assert(store.doc.export.active)
+    let out = "{{store.doc.export.path}}"
+    store.sort_click(0)
+    assert(str.contains(store.export_msg.get(), "Wait for the export"))
+    same(i64(store.view_now().sort_col), -1, "no sort")
+    settle()
+    sys.remove_path(&out)
+}
+
+#[test]
+fn a_workbook_sheet_tab_opens_that_sheet_and_keeps_the_search() {
+    start_clean()
+    store.open_file("examples/zeus/tonne/tests/golden/book.xlsx")
+    settle()
+    same(i64(store.doc.sheets.length), 2, "sheets")
+    assert(store.doc.sheets[1] == "Second")
+    store.search_text.set("2024")
+    store.apply_search("2024")
+    store.choose_sheet(1)
+    settle()
+    same(i64(store.doc.sheet), 1, "sheet")
+    assert(store.doc.names[0] == "2024-01-01 12:00:00")
+    assert(store.doc.needle == "2024")
+    store.search_text.set("")
+    store.choose_sheet(0)
+    settle()
+    same(i64(store.doc.sheet), 0, "back")
+    same(table.view_count(&store.doc), 3, "first sheet rows")
 }

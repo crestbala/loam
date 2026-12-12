@@ -246,6 +246,9 @@ fn small_entry(job: &mut XlsxJob, index: int) -> []u8 {
 // Start the extraction: create the CSV (and the strings, unless they are cached).
 // False when the files cannot be created (the reason is in `message`).
 fn start(job: &mut XlsxJob) -> bool {
+    // Files of an extraction that never finished (a damaged sheet, a cancel, a quit) are
+    // made again from the start: the cache creates files only where none are.
+    remove_partial_files(job)
     job.out = file.create_new(&job.csv_path)
     if job.out.handle == 0 {
         job.message = "Could not create the cache file."
@@ -469,11 +472,22 @@ fn cancel(job: &mut XlsxJob) {
     if !job.active {
         return
     }
-    file.close_write(&mut job.out)
-    sys.remove_path(&job.csv_path)
+    file.abort_write(&mut job.out)
+    file.abort_write(&mut job.string_out)
+    file.abort_write(&mut job.index_out)
+    source.close(&mut job.text_src)
+    source.close(&mut job.index_src)
+    remove_partial_files(job)
     job.active = false
     job.failed = true
     job.message = "Extraction cancelled."
+}
+
+// Remove the sheet's CSV and the shared-string files of an extraction that did not finish.
+fn remove_partial_files(job: &XlsxJob) {
+    sys.remove_path(&job.csv_path)
+    sys.remove_path(&job.strings_path)
+    sys.remove_path(&job.index_path)
 }
 
 // Whether a completed extraction for `key` is in the cache (its CSV and sidecar).

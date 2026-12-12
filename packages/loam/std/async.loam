@@ -44,6 +44,10 @@ struct Timer {
     at: i64,
     every: int,
     cb: fn(),
+    // The tick the timer was made in (`ticks` then). It is not due before the next tick: a
+    // step or a spawn that calls `after(0)` asks for the next frame, and the host only wakes
+    // for a timer still in the table when the tick ends.
+    made: i64,
 }
 
 // A single-use mailbox: created by `future` / `future_str`, filled by
@@ -158,6 +162,8 @@ fn wasm_sleep(ms: i64) {}
 
 let mut timers: []Timer = []Timer {}
 let mut next_tid: int = 1
+// Ticks begun so far (see `Timer.made`).
+let mut ticks: i64 = 0
 let mut spawns: []fn() = []fn() {}
 let mut steps: []fn() = []fn() {}
 let mut io_ops: int = 0
@@ -174,7 +180,7 @@ fn after(ms: int, cb: fn()) -> int {
     if d < 0 {
         d = 0
     }
-    push(timers, Timer { id: id, at: now_ms() + i64(d), every: 0, cb: cb })
+    push(timers, Timer { id: id, at: now_ms() + i64(d), every: 0, cb: cb, made: ticks })
     return id
 }
 
@@ -189,7 +195,7 @@ fn interval(ms: int, cb: fn()) -> int {
     if d < 1 {
         d = 1
     }
-    push(timers, Timer { id: id, at: now_ms() + i64(d), every: d, cb: cb })
+    push(timers, Timer { id: id, at: now_ms() + i64(d), every: d, cb: cb, made: ticks })
     return id
 }
 
@@ -279,8 +285,11 @@ fn detach_timer(idx: int) -> Timer {
 // Advance the async world one frame: run steppers (in-flight socket state
 // machines), then spawns, then timers that are due. Callbacks run on this
 // (the UI) thread. The zeus engine calls this at the top of every
-// `engine_layout`; console programs call it from their own loop.
+// `engine_layout`; console programs call it from their own loop. A timer made
+// during this tick is due from the next one on, so `after(0)` from a step keeps
+// the host drawing frames rather than firing unseen inside the tick that made it.
 fn tick() {
+    ticks = ticks + 1
     let mut n = steps.length
     for i in 0..n {
         steps[i]()
@@ -318,7 +327,7 @@ fn tick() {
     // repeating timer that schedules from its own callback cannot double-arm.
     let mut due = []int {}
     for i in 0..nt {
-        if timers[i].at <= now {
+        if timers[i].at <= now && timers[i].made < ticks {
             push(due, timers[i].id)
         }
     }

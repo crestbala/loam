@@ -382,8 +382,9 @@
     const HOST_BLOCK = 262144;
     const HOST_HEAD_BLOCKS = 4;
     const HOST_CACHE_BLOCKS = 96;
-    /* After a miss, the blocks after the ones asked for are fetched too (4 MB): a scan reads
-       on in order, so a frame does not wait one fetch per block. */
+    /* The blocks after the ones a read asks for are fetched too (4 MB), on a hit as well as a
+       miss: a scan reads on in order, so its next blocks are here before it asks, and a frame
+       does not stop at a fetch every few megabytes. */
     const HOST_READAHEAD_BLOCKS = 16;
     const hostFileByUrl = new Map();
     const hostFileTable = [];
@@ -1579,10 +1580,8 @@
             missing = true;
           }
         }
-        if (missing) {
-          hostFileReadahead(e, b);
-          return -1n;
-        }
+        hostFileReadahead(e, b);
+        if (missing) return -1n;
         let done = 0;
         while (at + done < end) {
           const pos = at + done;

@@ -16,6 +16,8 @@ import "table.loam" as table
 import "filter.loam" as filter
 import "search.loam" as search
 import "block_scan.loam" as block_scan
+import "block_filter.loam" as block_filter
+import "block_export.loam" as block_export
 import "std:regex" as regex
 import "export.loam" as export
 import "../core/sort.loam" as sort
@@ -41,6 +43,12 @@ fn pump(t: &mut Table, budget_ms: i64) -> bool {
         index_build(t, index_ms)
     }
     extract_step(t, deadline)
+    // An export behind the view catches up first, from its own chunks. Once it has every row the
+    // view has so far, the filter pass writes each new row as it finds it (`block_filter`), so
+    // the file is not read again for the export after the filter is done.
+    if t.export.active && t.export.cursor < table.view_count(t) {
+        export_step(t, deadline)
+    }
     filter_step(t, deadline)
     search_step(t, deadline)
     sort.step(t, deadline)
@@ -109,6 +117,7 @@ fn refilter(t: &mut Table) {
     t.filtered = t.conds.length > 0 || t.levels != 0 || (t.match_only && t.needle.length > 0)
     t.kept = sets.new()
     t.filter_next = table.data_base(t)
+    block_filter.reset(t)
     table.touch_view(t)
     reset_matches(t)
 }
@@ -191,6 +200,19 @@ fn filter_step(t: &mut Table, deadline: i64) {
     if !t.filtered {
         return
     }
+    // The block pass takes the records in chunks. A record longer than a chunk is tested here
+    // on its own, and the pass goes on after it.
+    if block_filter.eligible(t) {
+        while t.filter_next < t.idx.rows && table.now() < deadline {
+            if block_filter.step(t, deadline) {
+                return
+            }
+            if !filter_one(t) {
+                return
+            }
+        }
+        return
+    }
     let mut n = 0
     while t.filter_next < t.idx.rows {
         if n % 64 == 0 && table.now() >= deadline {
@@ -207,6 +229,21 @@ fn filter_step(t: &mut Table, deadline: i64) {
         t.filter_next = record + 1
         n = n + 1
     }
+}
+
+// Test the record at `filter_next` on its own and move past it. False when its bytes are not
+// here yet (the web): nothing changed, and the next frame asks again.
+fn filter_one(t: &mut Table) -> bool {
+    let record = t.filter_next
+    let kept = record_kept(t, record)
+    if source.is_missed(&t.src) {
+        return false
+    }
+    if kept {
+        sets.add(&mut t.kept, record)
+    }
+    t.filter_next = record + 1
+    return true
 }
 
 // Whether a record stays in the view: it passes the column conditions and the level mask,
@@ -371,8 +408,13 @@ fn begin_export(t: &mut Table, format: int, columns: &[]int) -> bool {
     job.out = writer
     job.message = "Exporting…"
     t.export = job
+    export.plan_columns(&mut t.export, t.cols)
+    block_export.reset(t)
     let head = export.header_bytes(&t.export)
-    buf.push_bytes(&mut t.export.pending, &head)
+    if !export.append_bytes(&mut t.export, &head) {
+        fail_export(t, "Write failed: the disk may be full.")
+        return false
+    }
     return true
 }
 
@@ -413,43 +455,117 @@ fn void_export_for_view(t: &mut Table) {
 
 // Write view rows from the export cursor until the deadline or the end of the rows so far.
 // The output buffer goes to the file each time it fills. Once the view is final and every
-// row is written, the last flush closes the file and reports the count.
+// row is written, the last flush closes the file and reports the count. An unsorted view is
+// written by the block pass; a record longer than its chunk, and a sorted view, row by row.
 fn export_step(t: &mut Table, deadline: i64) {
     if !t.export.active {
         return
     }
-    let mut n = 0
-    while t.export.cursor < table.view_count(t) {
-        if n % 64 == 0 && table.now() >= deadline {
-            return
-        }
-        let mut cells = table.cells_at(t, t.export.cursor)
-        if source.is_missed(&t.src) {
-            return
-        }
-        let mut chosen = []string {}
-        for k in 0..t.export.columns.length {
-            let c = t.export.columns[k]
-            if c < cells.length {
-                push(chosen, take(cells[c]))
-            } else {
-                push(chosen, "")
-            }
-        }
-        let line = export.line_bytes(&t.export, &chosen)
-        buf.push_bytes(&mut t.export.pending, &line)
-        t.export.cursor = t.export.cursor + 1
-        n = n + 1
-        if t.export.pending.length >= export.FLUSH_BYTES {
-            if !export.flush(&mut t.export) {
+    if block_export.eligible(t) {
+        while t.export.cursor < table.view_count(t) && table.now() < deadline {
+            let status = block_export.step(t, deadline)
+            if status == block_export.STEP_WRITE_FAILED {
                 fail_export(t, "Write failed: the disk may be full.")
                 return
             }
+            if status == block_export.STEP_OK {
+                break
+            }
+            if !export_one(t) {
+                return
+            }
+        }
+    } else {
+        let mut n = 0
+        while t.export.cursor < table.view_count(t) {
+            if n % 64 == 0 && table.now() >= deadline {
+                return
+            }
+            if !export_one(t) {
+                return
+            }
+            n = n + 1
         }
     }
-    if view_final(t) {
+    if t.export.active && t.export.cursor >= table.view_count(t) && view_final(t) {
         finish_export(t)
     }
+}
+
+// How far the running export is, in parts per thousand of the rows it will write. While the
+// view still grows the total is an estimate: the index's rows scaled to the file's size, and
+// for a filter the share of the tested records it kept so far. The value never goes back,
+// and stays under 1000 until the last row is written. -1 when no export is running.
+fn export_permille(t: &mut Table) -> int {
+    if !t.export.active {
+        return -1
+    }
+    let total = export_total_estimate(t)
+    let mut permille = 0
+    if total > 0 {
+        let ratio = t.export.cursor * 1000 / total
+        permille = if ratio > 999 { 999 } else { int(ratio) }
+    }
+    if permille < t.export.shown_permille {
+        permille = t.export.shown_permille
+    }
+    t.export.shown_permille = permille
+    return permille
+}
+
+// The rows the export will write: exact once the view is final, else estimated (see
+// `export_permille`). Never less than the rows the view holds now.
+fn export_total_estimate(t: &Table) -> i64 {
+    let now = table.view_count(t)
+    if view_final(t) {
+        return now
+    }
+    // The file's data records: estimated from the bytes read while the index runs.
+    let mut records = table.data_rows(t)
+    if !t.idx.done {
+        let scanned = i64(t.idx.scanned)
+        let size = i64(table.size_of(t))
+        if scanned > 0 && size > scanned {
+            records = records * size / scanned
+        }
+    }
+    let mut estimate = records
+    if t.filtered {
+        let tested = t.filter_next - table.data_base(t)
+        estimate = now
+        if tested > 0 {
+            estimate = t.kept.total * records / tested
+        }
+    }
+    if estimate < now {
+        return now
+    }
+    return estimate
+}
+
+// Write the row at the export cursor and move past it. False when its bytes are not here yet
+// (the web) or the write failed (the export is then stopped).
+fn export_one(t: &mut Table) -> bool {
+    let mut cells = table.full_cells_at(t, t.export.cursor)
+    if source.is_missed(&t.src) {
+        return false
+    }
+    let mut chosen = []string {}
+    for k in 0..t.export.columns.length {
+        let c = t.export.columns[k]
+        if c < cells.length {
+            push(chosen, take(cells[c]))
+        } else {
+            push(chosen, "")
+        }
+    }
+    let line = export.line_bytes(&t.export, &chosen)
+    if !export.append_bytes(&mut t.export, &line) {
+        fail_export(t, "Write failed: the disk may be full.")
+        return false
+    }
+    t.export.cursor = t.export.cursor + 1
+    return true
 }
 
 // Flush the rest, close the file, and say what was written.
@@ -464,11 +580,7 @@ fn finish_export(t: &mut Table) {
 
 // Stop after a failed write and remove the partial file.
 fn fail_export(t: &mut Table, why: &string) {
-    file.abort_write(&mut t.export.out)
-    sys.remove_path(&t.export.path)
-    t.export.active = false
-    t.export.failed = true
-    t.export.message = "{{why}}"
+    export.fail(&mut t.export, why)
 }
 
 // Switch the search between plain text and a regular expression. The pattern is

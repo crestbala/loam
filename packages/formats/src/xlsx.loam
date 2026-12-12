@@ -357,8 +357,9 @@ struct XlsxCursor {
 }
 
 // Read the next row of `sheet` from `cur`. Sets `need` when the bytes end inside it
-// (and `eof` is not yet set), `error` when the XML is damaged, and `ok` when a row
-// was read. Advances `cur` past the row only on success.
+// (and `eof` is not yet set), `error` when the XML is damaged or ends before
+// `</sheetData>`, and `ok` when a row was read; none of the three at `</sheetData>`.
+// Advances `cur` past the row only on success.
 fn read_row(book: &XlsxBook, sheet: &[]u8, cur: &mut XlsxCursor, eof: bool) -> XlsxRow {
     let mut row_el = xml.token_of(xml.XML_EOF, cur.at)
     let mut at = cur.at
@@ -367,11 +368,16 @@ fn read_row(book: &XlsxBook, sheet: &[]u8, cur: &mut XlsxCursor, eof: bool) -> X
         if t.kind == xml.XML_NEED {
             return XlsxRow { ok: false, need: true, error: false, number: 0, cells: []string {}, shared: []int {} }
         }
+        // The bytes ran out before `</sheetData>`: more are coming, or the sheet was cut short.
         if t.kind == xml.XML_EOF {
-            return XlsxRow { ok: false, need: !eof, error: false, number: 0, cells: []string {}, shared: []int {} }
+            return XlsxRow { ok: false, need: !eof, error: eof, number: 0, cells: []string {}, shared: []int {} }
         }
         if t.kind == xml.XML_ERROR {
             return XlsxRow { ok: false, need: false, error: true, number: 0, cells: []string {}, shared: []int {} }
+        }
+        // The end of the rows: what follows (merged cells, page setup) is not read.
+        if (t.kind == xml.XML_END && t.name == "sheetData") || (t.kind == xml.XML_START && t.name == "sheetData" && t.empty) {
+            return XlsxRow { ok: false, need: false, error: false, number: 0, cells: []string {}, shared: []int {} }
         }
         at = t.next
         if t.kind == xml.XML_START && t.name == "row" {
@@ -394,8 +400,9 @@ fn read_row(book: &XlsxBook, sheet: &[]u8, cur: &mut XlsxCursor, eof: bool) -> X
             if t.kind == xml.XML_EOF && !eof {
                 return XlsxRow { ok: false, need: true, error: false, number: 0, cells: []string {}, shared: []int {} }
             }
+            // The sheet ends inside a row: it was cut short.
             if t.kind == xml.XML_EOF || t.kind == xml.XML_ERROR {
-                return XlsxRow { ok: false, need: false, error: t.kind == xml.XML_ERROR, number: 0, cells: []string {}, shared: []int {} }
+                return XlsxRow { ok: false, need: false, error: true, number: 0, cells: []string {}, shared: []int {} }
             }
             at = t.next
             if t.kind == xml.XML_END && t.name == "row" {

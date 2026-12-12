@@ -137,14 +137,31 @@ fn StatusBar() -> Node {
         ))
         zui.Grow()
         zui.Show(when = store.export_busy.get()) {
-            zui.Button("Cancel export", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
-                store.cancel_export_now()
-            })
+            zui.Row(Space.Sm) {
+                ExportBar()
+                zui.Button("Cancel export", look = zeus.Look.Ghost, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
+                    store.cancel_export_now()
+                })
+            }
         }
         zeus.Text(fn() -> string { return "{{store.export_msg.get()}}" }, style = Style(
             font = spacing.FONT_CAPTION,
             color = colors.mute(),
         ))
+    }
+}
+
+// The export's progress: a short bar and its percentage. A queued export, still waiting for
+// the view to be final, sweeps the bar and shows "waiting".
+fn ExportBar() -> Node {
+    return zui.Row(Space.Xs) {
+        zeus.Box(style = Style(direction = Direction.Row, width = px(140))) {
+            zui.Progress(store.export_percent, size = zeus.Size.Sm, style = Style(width = px(140)))
+        }
+        zeus.Text(fn() -> string {
+            let value = store.export_percent.get()
+            return if value < 0 { "waiting" } else { "{{value}}%" }
+        }, style = Style(font = spacing.FONT_CAPTION, color = colors.mute(), width = px(48)))
     }
 }
 
