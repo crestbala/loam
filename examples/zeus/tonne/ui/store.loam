@@ -141,6 +141,8 @@ let export_pick = make_export_pick()
 let export_msg = zeus.signal("")
 // Whether an export is queued or running (the status line's Cancel button shows then).
 let export_busy = zeus.signal(false)
+// The open table is a JSON array, so its export is JSON only (the dialog offers no choice).
+let export_json_only = zeus.signal(false)
 // The status bar's export bar: the running export's percentage, or -1 (a sweep) while an
 // export waits in the queue for the view to be final.
 let export_percent = zeus.signal(0)
@@ -311,6 +313,7 @@ fn refresh_table_signals() {
     export_msg.set("{{doc.export.message}}")
     export_busy.set(doc.export.active || doc.export.queued)
     export_percent.set(export_percent_of(&mut doc))
+    export_json_only.set(table.exports_json(&doc))
     regex_mode.set(doc.regex_on)
     only_matches.set(doc.match_only)
     file_name.set(doc_title())
@@ -820,6 +823,10 @@ fn refresh_status() {
     if doc.xjob.active {
         line = "{{line}}  ·  reading the sheet: {{grouped(doc.xjob.rows)}} rows"
     }
+    if doc.doc_loading {
+        let pm = table.doc_permille(&doc)
+        line = "{{line}}  ·  reading the document {{pm / 10}}%"
+    }
     if doc.notice.length > 0 {
         line = "{{line}}  ·  {{doc.notice}}"
     }
@@ -930,6 +937,7 @@ fn pump_active() -> bool {
     let filtering_before = jobs.filter_busy(&t)
     let exporting_before = t.export.active
     let running_before = jobs.searching(&t)
+    let loading_before = t.doc_loading
     let message_before = "{{t.export.message}}"
     let busy = jobs.pump(&mut t, FRAME_BUDGET_MS)
     if "{{t.export.message}}" != message_before {
@@ -940,8 +948,13 @@ fn pump_active() -> bool {
     // The match count is the status line's, not the grid's: a scan that finds matches frame
     // after frame updates that line only, and the grid is not rebuilt for it.
     let matches_now = jobs.match_total(&t) != matches_before || jobs.searching(&t) != running_before
-    let changed = table.data_rows(&t) != rows_before || t.idx.done != done_before || t.kept.total != kept_before || jobs.filter_busy(&t) != filtering_before || t.export.active != exporting_before
+    let changed = table.data_rows(&t) != rows_before || t.idx.done != done_before || t.kept.total != kept_before || jobs.filter_busy(&t) != filtering_before || t.export.active != exporting_before || t.doc_loading != loading_before
+    let loaded = loading_before && !t.doc_loading
     doc = t
+    // A JSON document read to its end: the tree shows, or the reason it cannot.
+    if loaded {
+        refresh_table_signals()
+    }
     // After the table is back in `doc`: the grid refresh runs inside this write and reads it.
     // Rows that were not ready (the web) are drawn again while they arrive.
     // While rows are still arriving (the index or the filter is still running) the grid is
@@ -1270,28 +1283,6 @@ fn tree_toggle(at: int) {
     tree.toggle(&mut t, at)
     doc = t
     revision.set(revision.get() + 1)
-}
-
-// Show the array of objects as a table (a cache JSON Lines file, opened like any
-// other). The message says why when it cannot.
-fn view_as_table() {
-    if table.web_host() {
-        export_msg.set("A JSON array as a table needs the desktop app for now.")
-        return
-    }
-    let origin = table.origin_path(&doc)
-    let mut t = take(doc)
-    let path = table.json_array_as_table(&mut t)
-    doc = t
-    if path.length == 0 {
-        export_msg.set("Could not write the table to the cache folder.")
-        return
-    }
-    close_doc()
-    doc = table.open_with(&path, -1, -1)
-    doc.origin = "{{origin}}"
-    doc.stamp = sys.stamp(origin)
-    show_table(false)
 }
 
 // Files the host has published: from the Open panel (Ctrl+O) or from a drop on the

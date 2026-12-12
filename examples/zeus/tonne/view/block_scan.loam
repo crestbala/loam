@@ -155,7 +155,8 @@ fn step(t: &mut Table, deadline: i64) -> bool {
     }
     // The native threads take whole batches while the frame has time. When they cannot (the
     // web, or a batch failed), the chunk pass below takes the rows.
-    while !t.block.native_off && t.block.row < total && table.now() < deadline {
+    // They read the file by its path, so a file the source rewrites (a JSON array) is not theirs.
+    while !t.block.native_off && !t.src.array_rows && t.block.row < total && table.now() < deadline {
         if !native_batch(t, total) {
             break
         }

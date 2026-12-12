@@ -14,6 +14,9 @@ import "formats:scan" as scan
 
 const FORMAT_CSV: int = 0
 const FORMAT_JSONL: int = 1
+// One JSON array, an object per line, its values copied from the source's records (see
+// `append_json_row`). The export of a JSON source.
+const FORMAT_JSON: int = 2
 
 // The output buffer: it goes to the file each time it would overflow, so memory stays at this
 // size whatever the view holds.
@@ -42,6 +45,8 @@ struct ExportJob {
     every_column: bool,
     // The kept-rows run the cursor was last found in (see `sets.run_from`).
     run_hint: int,
+    // Objects written so far to a JSON array (FORMAT_JSON): each after the first follows a comma.
+    json_rows: i64,
     // The progress last shown, in parts per thousand: it never goes back, though the total
     // it is measured against is an estimate while the view still grows (see
     // `jobs.export_permille`).
@@ -72,6 +77,7 @@ fn idle() -> ExportJob {
         widest: 0,
         every_column: false,
         run_hint: 0,
+        json_rows: 0,
         shown_permille: 0,
         queued: false,
         queued_format: FORMAT_CSV,
@@ -86,6 +92,8 @@ fn pick_path(origin: &string, format: int) -> string {
     let mut ext = ".csv"
     if format == FORMAT_JSONL {
         ext = ".jsonl"
+    } else if format == FORMAT_JSON {
+        ext = ".json"
     }
     let dir = source_dir(origin)
     let mut n = 1
@@ -156,7 +164,56 @@ fn header_bytes(job: &ExportJob) -> []u8 {
     if job.format == FORMAT_JSONL {
         return []u8 {}
     }
+    if job.format == FORMAT_JSON {
+        let mut open = []u8 {}
+        push(open, u8(91))
+        return open
+    }
     return line_bytes(job, &job.names)
+}
+
+// What ends the file: the JSON array's closing bracket, on its own line. Nothing for the
+// other formats.
+fn trailer_bytes(job: &ExportJob) -> []u8 {
+    let mut out = []u8 {}
+    if job.format == FORMAT_JSON {
+        buf.push_str(&mut out, "\n]\n")
+    }
+    return out
+}
+
+// Write the JSON record `rec[from..to)` as the array's next object: the chosen columns' keys,
+// each with its value's own bytes, compacted. A number stays a number and a nested value stays
+// nested; a key the record lacks is left out, as the source left it out. False when a flush
+// failed.
+fn append_json_row(job: &mut ExportJob, rec: &[]u8, from: int, to: int) -> bool {
+    let mut bytes = buf.with_len(to - from)
+    buf.copy_at(&mut bytes, 0, rec, from, to - from)
+    let fields = json.object_fields(&bytes, 0)
+    let mut line = []u8 {}
+    if job.json_rows > 0 {
+        push(line, u8(44))
+    }
+    push(line, u8(10))
+    push(line, u8(123))
+    let mut wrote = 0
+    for k in 0..job.names.length {
+        for f in 0..fields.length {
+            if fields[f].key == job.names[k] {
+                if wrote > 0 {
+                    push(line, u8(44))
+                }
+                json.append_string(line, &job.names[k])
+                push(line, u8(58))
+                json.compact_into(&mut line, &bytes, fields[f].value_at, fields[f].value_end)
+                wrote = wrote + 1
+                break
+            }
+        }
+    }
+    push(line, u8(125))
+    job.json_rows = job.json_rows + 1
+    return append_bytes(job, &line)
 }
 
 // Stop after a failed write: the file is dropped and the partial file removed, with `why` as

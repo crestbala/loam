@@ -67,11 +67,11 @@ fn Intro() -> Node {
             style = Style(font = text_size.SMALL, color = colors.mute()),
         )
         zeus.Text(
-            "Opens CSV, TSV, delimited text, JSON Lines and log files. Search by plain text or regex, filter tables by column or logs by level, go to a row, and export the view to CSV or JSON Lines.",
+            "Opens CSV, TSV, delimited text, JSON (.json, an array of records opens as a table), JSON Lines and log files. Search by plain text or regex, filter tables by column or logs by level, go to a row, and export the view to CSV or JSON Lines.",
             style = Style(font = text_size.SMALL, color = colors.mute()),
         )
         zeus.Text(
-            "The desktop app also opens Excel (.xlsx) and single JSON documents, sorts tables, and follows a growing log with F.",
+            "The desktop app also opens Excel (.xlsx), sorts tables, and follows a growing log with F.",
             style = Style(font = text_size.SMALL, color = colors.mute()),
         )
     }
@@ -228,7 +228,17 @@ fn tab_style(i: int) -> Style {
             borderColor = zeus.accent(),
         )
     }
-    return Style(direction = Direction.Row, align = Align.Center, gap = Space.Xs, padding = Space.Xs)
+    // The bar's own background and rule: a restyle keeps a property the new style leaves out,
+    // so a tab that stops being active sets both, or it keeps the active tab's paper and accent.
+    return Style(
+        direction = Direction.Row,
+        align = Align.Center,
+        gap = Space.Xs,
+        padding = Space.Xs,
+        background = colors.wash(),
+        borderBottom = 2,
+        borderColor = colors.rule(),
+    )
 }
 
 // The tab's colour under the pointer: a raised fill for a tab that is not active.

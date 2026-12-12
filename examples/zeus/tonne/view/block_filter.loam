@@ -37,9 +37,10 @@ fn eligible(t: &Table) -> bool {
 }
 
 // Whether the native threads can take the filter: the matches-only view with a plain needle,
-// and no column condition or level mask to test as well.
+// and no column condition or level mask to test as well. The threads read the file by its
+// path, so a file the source rewrites (a JSON array read as rows) is not theirs.
 fn native_eligible(t: &Table) -> bool {
-    return t.match_only && t.needle.length > 0 && !t.regex_on && t.conds.length == 0 && t.levels == 0 && !t.fblock.native_off
+    return t.match_only && t.needle.length > 0 && !t.regex_on && t.conds.length == 0 && t.levels == 0 && !t.fblock.native_off && !t.src.array_rows
 }
 
 // The pass's place is no longer known (the view changed): the next step looks it up again.

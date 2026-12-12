@@ -47,7 +47,13 @@ fn submit_goto() {
 fn ExportDialog() -> Node {
     return zui.Dialog(store.export_open, title = "Export view") {
         zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
-            zui.Segmented(store.export_format, []string { "CSV", "JSON Lines" }, size = zeus.Size.Sm)
+            // A JSON file exports as JSON, so it has no format to pick.
+            zui.Show(when = !store.export_json_only.get()) {
+                zui.Segmented(store.export_format, []string { "CSV", "JSON Lines" }, size = zeus.Size.Sm)
+            }
+            zui.Show(when = store.export_json_only.get()) {
+                zeus.Text("Format: JSON (.json), one array of the rows", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
+            }
             zeus.Text("Columns", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
             zeus.Box(style = Style(direction = Direction.Column, gap = Space.Xs, maxHeight = 240)) {
                 zeus.Each(store.column_names, fn(i: int, name: string) -> Node {

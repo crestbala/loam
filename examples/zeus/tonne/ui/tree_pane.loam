@@ -6,10 +6,8 @@ import "zeus"
 import "zui"
 import "zui:colors"
 import "zui:spacing"
-import "text_size.loam" as text_size
 import "std:result"
 import "store.loam" as store
-import "../view/table.loam" as table
 import "../view/tree_types.loam" as tree_types
 import "formats:json" as json
 import "fixed.loam" as fixed_layout
@@ -24,7 +22,7 @@ fn TreePane() -> Node {
     }
 }
 
-// The file name, and the conversion button for an array of objects.
+// The file name. (An array of objects never comes here: it opens as a table.)
 fn TreeToolbar() -> Node {
     return zui.Card() {
         zui.Row(Space.Sm) {
@@ -32,14 +30,6 @@ fn TreeToolbar() -> Node {
                 font = spacing.FONT_TITLE,
                 color = zeus.ink(),
             ))
-            zui.Grow()
-            zui.Show(when = table.is_object_array(&store.doc)) {
-                zui.Show(when = !table.web_host()) {
-                zui.Button("View as table", look = zeus.Look.Solid, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
-                    store.view_as_table()
-                })
-                }
-            }
         }
         zeus.Text("Click a { } or [ ] row to expand or collapse it.", style = Style(
             font = spacing.FONT_CAPTION,

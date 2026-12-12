@@ -14,6 +14,13 @@ import "formats:csv" as csv
 import "formats:types" as types
 import "../view/table.loam" as table
 import "../view/jobs.loam" as jobs
+import "../view/filter.loam" as filter
+import "../view/export.loam" as export
+import "../view/tree.loam" as tree
+import "../core/source.loam" as source
+import "formats:sniff" as detect
+import "formats:json" as json
+import "formats:records" as records
 
 // Write `body` to a fresh path under tmp/ and return the path.
 fn scratch(name: &string, body: &string) -> string {
@@ -65,6 +72,14 @@ fn row_text(t: &mut Table, k: i64) -> string {
 fn same(got: i64, want: i64, what: &string) {
     if got != want {
         fmt.println("{{what}}: got {{got}}, want {{want}}")
+    }
+    assert(got == want)
+}
+
+// `got` must equal `want`, as text.
+fn same_text(got: &string, want: &string, what: &string) {
+    if got != want {
+        fmt.println("{{what}}:\n  got  [{{got}}]\n  want [{{want}}]")
     }
     assert(got == want)
 }
@@ -346,4 +361,240 @@ fn a_damaged_workbook_shows_the_rows_before_the_damage_and_says_where_it_stopped
         assert(row_text(&mut t, 0) == "Ada L|2024-01-01")
         table.close(&mut t)
     }
+}
+
+// A pretty-printed JSON array of `n` order records, as an analyst's export writes one: nested
+// values, and notes holding a comma, a bracket and escaped quotes on every third record.
+fn orders_array(n: int) -> string {
+    let mut out = []u8 {}
+    buf.push_str(&mut out, "[\n")
+    for i in 0..n {
+        let mut note = "order {{i}}"
+        if i % 3 == 0 {
+            note = "order {{i}}, [gift] \\\"wrapped\\\""
+        }
+        let city = if i % 2 == 0 { "Oslo" } else { "Lima" }
+        buf.push_str(&mut out, "  {\n    \"id\": {{i}},\n    \"city\": \"{{city}}\",\n    \"tags\": [\"a\", {\"k\": {{i % 5}}}],\n    \"note\": \"{{note}}\"\n  }")
+        if i + 1 < n {
+            buf.push_str(&mut out, ",")
+        }
+        buf.push_str(&mut out, "\n")
+    }
+    buf.push_str(&mut out, "]\n")
+    return buf.to_string(&out)
+}
+
+#[test]
+fn a_json_array_of_records_opens_as_a_table() {
+    let path = scratch("orders.json", &orders_array(4))
+    let mut t = opened(&path)
+    assert(t.error.length == 0)
+    assert(!table.is_tree(&t))
+    same(i64(t.kind), i64(detect.KIND_JSONL), "kind")
+    same(i64(t.cols), 4, "cols")
+    assert(t.names[0] == "id" && t.names[3] == "note")
+    same(table.view_count(&t), 4, "rows")
+    // A nested value is its JSON text; a string is decoded.
+    assert(row_text(&mut t, 0) == "0|Oslo|[\"a\", {\"k\": 0}]|order 0, [gift] \"wrapped\"")
+    assert(row_text(&mut t, 3) == "3|Lima|[\"a\", {\"k\": 3}]|order 3, [gift] \"wrapped\"")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_compact_json_array_on_one_line_opens_as_a_table() {
+    let path = scratch("compact.json", "[{\"a\":1,\"b\":\"x,y\"},{\"a\":2,\"b\":\"]\"},{\"a\":3}]")
+    let mut t = opened(&path)
+    same(table.view_count(&t), 3, "rows")
+    assert(row_text(&mut t, 0) == "1|x,y")
+    assert(row_text(&mut t, 1) == "2|]")
+    assert(row_text(&mut t, 2) == "3|")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_json_array_across_many_blocks_keeps_every_record() {
+    // About 1.3 MB: records cross block boundaries, inside strings and nested values too.
+    let n = 9000
+    let path = scratch("orders_big.json", &orders_array(n))
+    let mut t = opened(&path)
+    same(table.view_count(&t), i64(n), "rows")
+    let mut wrong = 0
+    let mut k = 0
+    while k < n {
+        let cells = table.cells_at(&mut t, i64(k))
+        let city = if k % 2 == 0 { "Oslo" } else { "Lima" }
+        if cells[0] != "{{k}}" || cells[1] != city {
+            wrong = wrong + 1
+        }
+        k = k + 1
+    }
+    same(i64(wrong), 0, "wrong rows")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_block_read_before_the_ones_before_it_is_rewritten_the_same() {
+    let path = scratch("jump.json", &orders_array(9000))
+    // In order: every block, as the index reads them.
+    let mut in_order = source.open(&path)
+    source.read_array_rows(&mut in_order)
+    let size = int(source.size(&in_order))
+    let mut want = buf.with_len(size)
+    source.read(&mut in_order, 0, &mut want, size)
+    source.close(&mut in_order)
+    // A jump to the fourth block first: the parse states before it are worked out on the way.
+    let mut jumped = source.open(&path)
+    source.read_array_rows(&mut jumped)
+    let at = source.BLOCK_SIZE * 3 + 100
+    let mut got = buf.with_len(size - at)
+    same(i64(source.read(&mut jumped, u64(at), &mut got, size - at)), i64(size - at), "read")
+    let mut wrong = 0
+    for i in 0..size - at {
+        if got[i] != want[at + i] {
+            wrong = wrong + 1
+        }
+    }
+    same(i64(wrong), 0, "bytes that differ")
+    source.close(&mut jumped)
+    sys.remove_path(&path)
+}
+
+#[test]
+fn a_json_array_filters_and_searches_like_any_table() {
+    let path = scratch("orders_filter.json", &orders_array(30))
+    let mut t = opened(&path)
+    jobs.set_conditions(&mut t, []Condition { Condition { col: 1, op: filter.OP_EQ, value: "Lima" } })
+    settle(&mut t)
+    same(table.view_count(&t), 15, "Lima rows")
+    jobs.set_conditions(&mut t, []Condition {})
+    jobs.set_needle(&mut t, "gift")
+    settle(&mut t)
+    same(jobs.match_total(&t), 10, "matches")
+    done(&mut t, &path)
+}
+
+// Export `t`'s view with the columns `columns` (CSV asked for), read the file, and remove it.
+fn exported(t: &mut Table, columns: &[]int) -> string {
+    assert(jobs.start_export(t, export.FORMAT_CSV, columns))
+    settle(t)
+    assert(!t.export.active && !t.export.failed)
+    assert(str.ends_with(t.export.path, ".json"))
+    let text = sys.read_file(&t.export.path)
+    sys.remove_path(&t.export.path)
+    return text
+}
+
+#[test]
+fn a_json_source_exports_one_json_array_with_its_values_as_they_were() {
+    let path = scratch("orders_export.json", &orders_array(30))
+    let mut t = opened(&path)
+    jobs.set_conditions(&mut t, []Condition { Condition { col: 1, op: filter.OP_EQ, value: "Lima" } })
+    settle(&mut t)
+    // Columns note, id, tags: in that order. A number stays a number, the nested value stays
+    // nested (compacted), and the note keeps its escaped quotes.
+    let text = exported(&mut t, &[]int { 3, 0, 2 })
+    assert(str.starts_with(text, "[\n{\"note\":\"order 1\",\"id\":1,\"tags\":[\"a\",{\"k\":1}]},\n{\"note\":\"order 3, [gift] \\\"wrapped\\\"\",\"id\":3,\"tags\":[\"a\",{\"k\":3}]},\n"))
+    assert(str.ends_with(text, "{\"note\":\"order 29\",\"id\":29,\"tags\":[\"a\",{\"k\":4}]}\n]\n"))
+    // The file is one JSON document: an array of the 15 kept rows.
+    let bytes = []u8 {}
+    let mut b = bytes
+    buf.push_str(&mut b, &text)
+    same(i64(json.value_end(&b, 0)), i64(b.length - 1), "one document")
+    same(i64(json.child_count(&b, 0)), 15, "objects")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_json_export_of_no_rows_is_an_empty_array_and_missing_keys_stay_missing() {
+    let path = scratch("sparse.json", "[{\"a\":1,\"b\":true},{\"a\":2},{\"b\":null}]")
+    let mut t = opened(&path)
+    same_text(&exported(&mut t, &[]int { 1, 0 }), "[\n{\"b\":true,\"a\":1},\n{\"a\":2},\n{\"b\":null}\n]\n", "sparse")
+    jobs.set_conditions(&mut t, []Condition { Condition { col: 0, op: filter.OP_EQ, value: "none" } })
+    settle(&mut t)
+    same_text(&exported(&mut t, &[]int { 0 }), "[\n]\n", "no rows")
+    done(&mut t, &path)
+}
+
+#[test]
+fn a_json_export_started_while_the_index_and_filter_run_writes_the_same_file() {
+    let path = scratch("orders_early.json", &orders_array(9000))
+    let mut late = opened(&path)
+    jobs.set_conditions(&mut late, []Condition { Condition { col: 1, op: filter.OP_EQ, value: "Oslo" } })
+    settle(&mut late)
+    let want = exported(&mut late, &[]int { 0, 3 })
+    table.close(&mut late)
+    // Started on the first frame, with the index growing a read at a time: the filter pass
+    // writes the rows from its chunks.
+    let mut early = table.open(&path)
+    early.idx = records.new(early.idx.delim, early.idx.quoted)
+    jobs.set_conditions(&mut early, []Condition { Condition { col: 1, op: filter.OP_EQ, value: "Oslo" } })
+    assert(jobs.start_export(&mut early, export.FORMAT_JSONL, &[]int { 0, 3 }))
+    same(i64(early.export.format), i64(export.FORMAT_JSON), "format")
+    let mut guard = 0
+    while early.export.active && guard < 100000 {
+        if !early.idx.done {
+            table.index_build(&mut early, 0)
+        }
+        let far = table.now() + 100000
+        jobs.filter_step(&mut early, far)
+        jobs.export_step(&mut early, far)
+        guard = guard + 1
+    }
+    assert(!early.export.active && !early.export.failed)
+    let got = sys.read_file(&early.export.path)
+    sys.remove_path(&early.export.path)
+    same(i64(got.length), i64(want.length), "length")
+    assert(got == want)
+    done(&mut early, &path)
+}
+
+#[test]
+fn a_json_document_is_read_a_block_at_a_time_then_shown_as_a_tree() {
+    // An object at the root: a document, not records. About 1 MB, so several blocks.
+    let mut body = []u8 {}
+    buf.push_str(&mut body, "{\"orders\": ")
+    buf.push_str(&mut body, &orders_array(7000))
+    buf.push_str(&mut body, ", \"count\": 7000}")
+    let path = scratch("doc.json", &buf.to_string(&body))
+    let mut t = table.blank(&path)
+    t.kind = detect.KIND_JSON_DOC
+    t.idx.done = true
+    t.docbytes = buf.with_len(int(source.size(&t.src)))
+    t.doc_loading = true
+    // A deadline already past: each step reads one block.
+    let mut steps = 0
+    let mut last = -1
+    while t.doc_loading {
+        same(i64(tree.total(&mut t)), 0, "no tree while reading")
+        assert(jobs.busy(&t))
+        table.load_doc_step(&mut t, 0)
+        let permille = table.doc_permille(&t)
+        assert(permille > last)
+        last = permille
+        steps = steps + 1
+    }
+    assert(steps > 2)
+    assert(t.error.length == 0)
+    same(i64(tree.total(&mut t)), 1, "the collapsed root")
+    // Opened the usual way, the same document reads to the end and shows the same tree.
+    let mut u = table.open(&path)
+    settle(&mut u)
+    assert(table.is_tree(&u))
+    assert(!u.doc_loading)
+    same(i64(tree.total(&mut u)), 1, "root")
+    table.close(&mut t)
+    done(&mut u, &path)
+}
+
+#[test]
+fn a_json_document_cut_short_says_so_once_it_is_read() {
+    let mut body = []u8 {}
+    buf.push_str(&mut body, "{\"orders\": ")
+    buf.push_str(&mut body, &orders_array(7000))
+    let path = scratch("doc_cut.json", &buf.to_string(&body))
+    let mut t = table.open(&path)
+    settle(&mut t)
+    assert(!t.doc_loading)
+    assert(str.contains(t.error, "damaged"))
+    done(&mut t, &path)
 }

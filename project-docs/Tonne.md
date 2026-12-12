@@ -126,6 +126,7 @@ Sorting a multi-GB table can't happen in RAM.
 
 ### 5.7 Export
 - Write the current view (after filter and sort, with chosen columns) to a new CSV or JSONL file.
+- **A `.json` source exports as `.json` only:** one JSON array, `[`, one object per line with commas between them, then `]` (`export.FORMAT_JSON`, forced in `jobs.start_export`; the dialog shows no format picker). Each object holds the chosen keys in the order picked, with the record's own value bytes compacted, so numbers, booleans, `null` and nested values keep their types. A key the record lacks is left out, as in the source. An export of no rows is `[]`. 139,859 of 1.4 M records (`country = Finland`, 214 MB source) export in about 8 s on the web, and the file parses equal to the same records of the source.
 - Streams through a fixed 256 KB output buffer, so memory stays bounded.
 - An unsorted view is written from 256 KB chunks of the file (`view/block_export.loam`). A plain record that holds every column is copied as it is, and other fields are decoded one by one. Cells are written in full: the grid's 4 KB display cap does not apply.
 - An export started while a filter runs first catches up with the rows found so far. After that, the filter pass writes each kept row from the chunk it tested, so the file is not read again.
@@ -180,8 +181,8 @@ open .xlsx
 
 ### 6.3 JSON
 - **JSON Lines (`.jsonl`, or a file where each line starts with `{`):** shown as lines; clicking a line expands it into a tree. Only expanded lines are parsed.
-- **A single JSON document:** a `JsonStructureJob` records the byte ranges of `{ }` and `[ ]` containers. Children are parsed only when a node is expanded, and arrays show a count without loading their items.
-- **Table mode:** if a JSONL file, or a top-level array, contains objects with similar keys, offer "View as table", which uses TableView.
+- **An array of records (`.json` whose first bytes are `[` then `{`), on every host:** opens as a table at once, with no size cap. The source rewrites each 256 KB block as it loads (`json.array_rows_in_place`): the outer brackets become spaces, each comma between elements a newline, and a newline outside a string a space. Every element is then one JSON Lines row at the same byte offsets, so the index, filter, search, export and progress work unchanged. The parse state (depth, in a string, after a backslash) at each block's start is kept, so a block read out of order is rewritten the same. The native search threads read the file by path, so they are off for these files. A row's object opens as a tree in the row dialog. 214 MB, 1.4 M records: indexed in 1 s native, 3.5 s on the web; `country = Finland` plus an export (139,859 rows, written as a `.json` array; see 5.7) takes about 8 s on the web.
+- **Any other JSON document (an object at the root, an array of plain values), on every host:** read into memory a block at a time in the jobs' frames ("reading the document N%"), up to 512 MB, then shown as a tree. Children are parsed only when a node is expanded, and arrays show a count without loading their items. A document that does not parse says so once it is read.
 
 ### 6.4 Log
 - Highlight levels from a fixed table: ERROR, WARN, INFO, DEBUG, TRACE, FATAL.
@@ -344,12 +345,13 @@ tonne/
 - **Scale:** generated 5 GB CSV, log, and JSONL files and a 1 GB XLSX, with long lines, CRLF, quoted newlines, invalid UTF-8, and many sheets.
 - **Bench:** open time, frame time, memory, search time, and sort time. Publish the results, losses included, as described in `zeus-proof.md`.
 - **Tonne's tests** (`./bin/zeli test examples/zeus/tonne`, about 37 s, most of it compiling; the store tests compile the whole app, so they share one file):
-  - `open_test`: delimiter sniff (`,` `;` tab `|`), LF / CRLF / CR, no final newline, a header with no rows, quoted newlines, delimiter and header overrides, ragged rows, column types, the 4 KB grid cap against the whole cell in an export, invalid UTF-8, UTF-16 LE and BE, `.xls`, a missing file, the row estimate and index progress, and a damaged workbook opened twice.
+  - `open_test`: delimiter sniff (`,` `;` tab `|`), LF / CRLF / CR, no final newline, a header with no rows, quoted newlines, delimiter and header overrides, ragged rows, column types, the 4 KB grid cap against the whole cell in an export, invalid UTF-8, UTF-16 LE and BE, `.xls`, a missing file, the row estimate and index progress, a damaged workbook opened twice, and JSON: arrays of records (compact, pretty-printed, across many blocks, a block read out of order) filtered, searched and exported, and documents read a block at a time into a tree, or found damaged.
   - `core_test`: the row set (runs, `at`, `position_at_or_after`, `run_from`), the block source (reads across blocks, the end of the file, growth after a reopen), and the cache folder.
   - `filter_export_test`: every operator (`=` `≠` contains `>` `<` empty, not empty) on cells, short rows and files; ANDed conditions; log levels; the export's columns, formats, quoting, escapes, long cells and refusals; and the export percentage while the index and the filter still grow.
-  - `store_tabs_test`: tabs, search, Next/Prev (wrapping, and waiting for the scan), Go to row, the filter bar, level chips, header sort, the delimiter and header switches, reload after a change, the regex toggle, go to time, workbook sheets, and the export dialog with its bar and Cancel.
+  - `store_tabs_test`: tabs, search, Next/Prev (wrapping, and waiting for the scan), Go to row, the filter bar, level chips, header sort, the delimiter and header switches, reload after a change, the regex toggle, go to time, workbook sheets, and the export dialog with its bar and Cancel, and its JSON-only format for a `.json` file.
   - `view_test`, `block_filter_test`, `block_scan_test`, `tree_test`, `tabs_test`, `path_test`, and `fuzz/fuzz_test` (run with `zeli fuzz`).
 - **Demo file:** `sh examples/zeus/tonne/tests/gen/demo.sh 2700000 tmp/tonne-demo.csv` writes the same 212 MB, 2.7 M-row CSV every time (orders: name, city, country, amount, date, note, state; every 7th note is quoted). In the web build in headless Chrome, a full export of it takes about 4.5 s and is byte-identical to the source. `country = Finland` plus an export (270,479 rows) takes about 3 s.
+- **JSON demo files:** `tmp/tonne-demo.json` is the same kind of orders as one JSON array (214 MB, 1.4 M records, one per line); `tmp/tonne-demo.jsonl` holds them as JSON Lines. Both open as tables on the web and desktop.
 
 ## 13. Milestones
 
@@ -374,7 +376,7 @@ tonne/
 - **M2 search:** a 335 MB quote-heavy CSV with 556,666 matches searches in 111 ms (was 462 ms). A 5 GB file is extrapolated to about 1.7 s, against the 3 s target. **Not measured at 5 GB.**
 - **M7 sort:** 5 million rows (295 MB) sort to the end in 13.1 s (was 19.5 s). The remaining cost is per-row CSV parsing of the key column. **5 GB not measured.**
 - **M1, M3, M6:** not re-measured in this pass. XLSX (46 MB, 2 M rows): first screen 227 ms, full index 18 s. JSONL (258 MB, 3 M lines): open 9 ms, index 534 ms. Single JSON document and 1 GB sizes not measured.
-- **M8 web:** builds with `zeli build --target web`. In headless Chrome, a 12.9 MB CSV opened in 14 ms, and a search matched the same count as `grep -c`. **Not in the web build yet:** sort, XLSX, single JSON documents, UTF-16, follow, clear cache, and view as table. The app refuses these on web.
+- **M8 web:** builds with `zeli build --target web`. In headless Chrome, a 12.9 MB CSV opened in 14 ms, and a search matched the same count as `grep -c`. **Not in the web build yet:** sort, XLSX, UTF-16, follow, and clear cache. The app refuses these on web. JSON opens on the web: an array of records as a table, any other document as a tree (§6.3).
 - **Windows:** builds and links for `x86_64-windows`, and the search threads use `CreateThread`. **Never run:** no Windows machine was available.
 - **Linux:** no zeli target. The search kernel compiles for `aarch64-linux`, but the app is not built there.
 

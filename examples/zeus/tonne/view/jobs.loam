@@ -43,6 +43,7 @@ fn pump(t: &mut Table, budget_ms: i64) -> bool {
         index_build(t, index_ms)
     }
     extract_step(t, deadline)
+    table.load_doc_step(t, deadline)
     // An export behind the view catches up first, from its own chunks. Once it has every row the
     // view has so far, the filter pass writes each new row as it finds it (`block_filter`), so
     // the file is not read again for the export after the filter is done.
@@ -71,7 +72,7 @@ fn busy(t: &Table) -> bool {
     if t.sort.active {
         return true
     }
-    if t.xjob.active {
+    if t.xjob.active || t.doc_loading {
         return true
     }
     return t.export.active
@@ -306,12 +307,14 @@ fn search_step(t: &mut Table, deadline: i64) {
     }
 }
 
-// Ask for an export of the whole view to a new file, in `format`, with the columns
+// Ask for an export of the whole view to a new file, in `asked_format`, with the columns
 // `columns` (column indexes, in output order). It starts at once when the view is final,
 // so every row of the view is known. Otherwise it waits in a queue and starts by itself
 // when the view is final (`queued_export_step`). False when it cannot be asked for; the
 // reason is in `t.export.message`.
-fn start_export(t: &mut Table, format: int, columns: &[]int) -> bool {
+fn start_export(t: &mut Table, asked_format: int, columns: &[]int) -> bool {
+    // A JSON source is exported as JSON, whatever was asked.
+    let format = if table.exports_json(t) { export.FORMAT_JSON } else { asked_format }
     if columns.length == 0 {
         t.export.message = "Choose at least one column."
         return false
@@ -546,6 +549,18 @@ fn export_total_estimate(t: &Table) -> i64 {
 // Write the row at the export cursor and move past it. False when its bytes are not here yet
 // (the web) or the write failed (the export is then stopped).
 fn export_one(t: &mut Table) -> bool {
+    if t.export.format == export.FORMAT_JSON {
+        let rec = table.full_record_at(t, t.export.cursor)
+        if source.is_missed(&t.src) {
+            return false
+        }
+        if !export.append_json_row(&mut t.export, &rec, 0, rec.length) {
+            fail_export(t, "Write failed: the disk may be full.")
+            return false
+        }
+        t.export.cursor = t.export.cursor + 1
+        return true
+    }
     let mut cells = table.full_cells_at(t, t.export.cursor)
     if source.is_missed(&t.src) {
         return false
@@ -570,7 +585,8 @@ fn export_one(t: &mut Table) -> bool {
 
 // Flush the rest, close the file, and say what was written.
 fn finish_export(t: &mut Table) {
-    if !export.flush(&mut t.export) || !file.close_write(&mut t.export.out) {
+    let tail = export.trailer_bytes(&t.export)
+    if !export.append_bytes(&mut t.export, &tail) || !export.flush(&mut t.export) || !file.close_write(&mut t.export.out) {
         fail_export(t, "Write failed: the disk may be full.")
         return
     }
