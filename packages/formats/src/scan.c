@@ -291,6 +291,7 @@ int64_t formats_chunk_rows(const uint8_t *p, int64_t n, int64_t at_end, int64_t 
 #include <stdio.h>
 #include <stdlib.h>
 #ifdef _WIN32
+#include <windows.h>
 #define FORMATS_SEEK(f, pos) _fseeki64((f), (long long)(pos), SEEK_SET)
 #else
 #include <pthread.h>
@@ -379,11 +380,33 @@ static int formats_run_segments(formats_seg_job *job) {
     return rc;
 }
 
-#ifndef _WIN32
+#ifdef _WIN32
+typedef HANDLE formats_thread;
+static DWORD WINAPI formats_seg_thread(LPVOID arg) {
+    formats_seg_job *job = (formats_seg_job *)arg;
+    job->failed = formats_run_segments(job) != 0;
+    return 0;
+}
+static int formats_thread_start(formats_thread *h, formats_seg_job *job) {
+    *h = CreateThread(NULL, 0, formats_seg_thread, job, 0, NULL);
+    return *h != NULL;
+}
+static void formats_thread_join(formats_thread h) {
+    WaitForSingleObject(h, INFINITE);
+    CloseHandle(h);
+}
+#else
+typedef pthread_t formats_thread;
 static void *formats_seg_thread(void *arg) {
     formats_seg_job *job = (formats_seg_job *)arg;
     job->failed = formats_run_segments(job) != 0;
     return NULL;
+}
+static int formats_thread_start(formats_thread *h, formats_seg_job *job) {
+    return pthread_create(h, NULL, formats_seg_thread, job) == 0;
+}
+static void formats_thread_join(formats_thread h) {
+    pthread_join(h, NULL);
 }
 #endif
 
@@ -414,30 +437,27 @@ int64_t formats_search_batch(const char *path, const int64_t *seg_start, const i
         jobs[t].slot = t;
         jobs[t].failed = 0;
     }
-#ifdef _WIN32
-    /* Windows runs the segments in turn on this thread. */
-    int failed = formats_run_segments(&jobs[0]) != 0;
-#else
-    pthread_t tids[FORMATS_SEG_THREADS_MAX];
+    /* One thread per share; the calling thread takes the first share. A share whose thread
+       could not start is not searched, so the batch fails. Every started thread is joined
+       before the call returns. */
+    formats_thread tids[FORMATS_SEG_THREADS_MAX];
     int started[FORMATS_SEG_THREADS_MAX];
     int failed = 0;
     for (int64_t t = 0; t < threads; t++) started[t] = 0;
     for (int64_t t = 1; t < threads; t++) {
-        if (pthread_create(&tids[t], NULL, formats_seg_thread, &jobs[t]) == 0) {
+        if (formats_thread_start(&tids[t], &jobs[t])) {
             started[t] = 1;
         } else {
             failed = 1;
         }
     }
-    /* The calling thread takes the first share. */
     if (!failed) failed = formats_run_segments(&jobs[0]) != 0;
     for (int64_t t = 1; t < threads; t++) {
         if (started[t]) {
-            pthread_join(tids[t], NULL);
+            formats_thread_join(tids[t]);
             if (jobs[t].failed) failed = 1;
         }
     }
-#endif
     if (failed) return -1;
     int64_t total = 0;
     for (int64_t k = 0; k < segs; k++) total += seg_found[k];
