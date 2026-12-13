@@ -630,9 +630,9 @@ fn forget_sig_meta(signal_id: int) {
     lists.host_forget_sig(signal_id)
 }
 
-// --- targeted invalidation (Phase 4) ---------------------------------------
+// --- targeted invalidation ---------------------------------------------------
 //
-// A write used to mark the whole frame. Now the prop setters (`apply_int` /
+// A write marks only what it touched. The prop setters (`apply_int` /
 // `apply_str`) report the node they wrote and `store_sig` marks exactly those
 // nodes when every effect the write ran reported one, so the damage pass scopes
 // to them and a paint-only property skips layout entirely. Anything it cannot
@@ -786,8 +786,7 @@ fn note_write(id: int) {
 // prop setter or a chaining setter run from an effect (`zeusbase.touched`),
 // a scroll, a structural operator — so an effect run that reported nothing
 // touched nothing: a pure side effect, a forward to a signal that did not
-// move, a `style` whose keys all held. That costs no dirt (it used to cost
-// a frame-wide paint, chrome and layout). What still falls back:
+// move, a `style` whose keys all held. That costs no dirt. What still falls back:
 // - a signal layout reads *directly*, with no effect in between: frame-wide
 // layout;
 // - a write nothing consumed — no effect, bound node or host: frame-wide

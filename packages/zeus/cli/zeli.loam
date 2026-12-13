@@ -1,8 +1,6 @@
 // zeli — the Loam/Zeus CLI, written in Loam.
 //
-// Built as `bin/zeli` by `./nob.sh`, and the only implementation of these commands
-// there is: it was ported from a TypeScript one that has since been removed, so
-// running a CLI command no longer needs a second language or a second runtime.
+// Built as `bin/zeli` by `./nob.sh`.
 //
 //     zeli fmt [dir]        format every .loam under a tree (default: .)
 //     zeli routes <appdir>  write <appdir>/app_routes.loam from routes/
@@ -53,40 +51,6 @@ fn join(dir: &string, name: &string) -> string {
     return "{{dir}}/{{name}}"
 }
 
-// `s` as one word for the shell: single-quoted, with an embedded quote closed,
-// backslash-escaped and reopened (`'` -> `'\''`), which is the only character a
-// single-quoted word cannot carry. This tree really does contain paths like
-// `routes/(marketing)/about/page.loam`, so nothing here may reach `sh` bare.
-fn shell_quote(s: &string) -> string {
-    let mut b = []int {}
-    push(b, 39) /* ' */
-    for i in 0..s.length {
-        let c = s[i]
-        if c == 39 {
-            push(b, 39)
-            push(b, 92) /* \ */
-            push(b, 39)
-            push(b, 39)
-        } else {
-            push(b, c)
-        }
-    }
-    push(b, 39)
-    return string_from_bytes(b)
-}
-
-fn starts_with(s: &string, prefix: &string) -> bool {
-    if prefix.length > s.length {
-        return false
-    }
-    for i in 0..prefix.length {
-        if s[i] != prefix[i] {
-            return false
-        }
-    }
-    return true
-}
-
 // `a` with `b` after it. Strings are values here and a helper cannot append to
 // one, so building text is a pure function returning a new string.
 fn cat(a: &string, b: &string) -> string {
@@ -100,30 +64,6 @@ fn cat(a: &string, b: &string) -> string {
     return string_from_bytes(x)
 }
 
-// `s[a..b]` as a new string (empty when the range is empty or backwards).
-fn slice(s: &string, a: int, b: int) -> string {
-    let mut x = []int {}
-    if a < b {
-        for i in a..b {
-            push(x, s[i])
-        }
-    }
-    return string_from_bytes(x)
-}
-
-fn ends_with(s: &string, suffix: &string) -> bool {
-    if suffix.length > s.length {
-        return false
-    }
-    let off = s.length - suffix.length
-    for i in 0..suffix.length {
-        if s[i + off] != suffix[i] {
-            return false
-        }
-    }
-    return true
-}
-
 // Is this a hidden entry (`.git`, `.zeus`, …)? A walk never enters one.
 fn is_dot(name: &string) -> bool {
     if name.length == 0 {
@@ -133,8 +73,6 @@ fn is_dot(name: &string) -> bool {
 }
 
 // A directory a walk never descends into: build output and vendored packages.
-// Keeping this list identical to the TypeScript CLI's is what makes the two
-// implementations see the same set of files.
 fn skip_dir(name: &string) -> bool {
     if name == "build" {
         return true
@@ -193,8 +131,7 @@ fn formatter_path() -> string {
 // the canonical form back in place.
 // /
 // Files the build generates are left alone: formatting one would only be undone
-// by the next build. The output matches the TypeScript CLI line for line on the
-// success path, which is what the suite checks.
+// by the next build.
 fn fmt(dir: &string) -> int {
     let tool = formatter_path()
     if sys.exists(tool) == 0 {
@@ -239,15 +176,10 @@ fn fmt(dir: &string) -> int {
 
 // --- shared: paths and text ---
 //
-// The TypeScript CLI leans on `node:path` and on `String.replace` / `split` /
-// `trim`. There is no `std:str`, so the few shapes it actually needs live here,
-// written on the byte level like the rest of this file. Every one of them has to
-// agree with its Node counterpart exactly: the commands that use them are the
-// ones whose output the suite diffs against the TypeScript CLI.
+// The path and text shapes the commands need, written on the byte level.
 
 // `p` with `.` segments dropped, `..` resolved against what precedes them, and
-// no trailing `/`. An empty result means "here". `path.resolve` normalises this
-// way, and it is what makes the printed paths equal to the TypeScript CLI's.
+// no trailing `/`. An empty result means "here".
 // /
 // Written as its own scan rather than on `segments`, which is declared further
 // down with the route helpers.
@@ -303,7 +235,7 @@ fn normalize(p: &string) -> string {
 }
 
 // `p` as an absolute path: itself when it already is one, else under the
-// working directory. The `path.resolve` of the TypeScript CLI.
+// working directory.
 fn abs_path(p: &string) -> string {
     if starts_with(p, "/") {
         return normalize(p)
@@ -316,8 +248,7 @@ fn abs_path(p: &string) -> string {
 }
 
 // `p` relative to `base` when `base` is a prefix of it, else `p`. Both are
-// expected to be normalised already. `path.relative`, used to print paths the
-// way the TypeScript CLI does.
+// expected to be normalised already.
 fn rel_to(base: &string, p: &string) -> string {
     if base == "" {
         return "{{p}}"
@@ -335,7 +266,7 @@ fn rel_to(base: &string, p: &string) -> string {
     return rest
 }
 
-// The last segment of `p` (`path.basename`).
+// The last segment of `p`.
 fn base_name(p: &string) -> string {
     let mut cut = -1
     for i in 0..p.length {
@@ -344,31 +275,6 @@ fn base_name(p: &string) -> string {
         }
     }
     return slice(p, cut + 1, p.length)
-}
-
-// `s` without `suf` when it ends with it (`path.basename(p, suf)`).
-fn drop_suffix(s: &string, suf: &string) -> string {
-    if !ends_with(s, suf) {
-        return "{{s}}"
-    }
-    return slice(s, 0, s.length - suf.length)
-}
-
-// `s` without one trailing `/` (`s.replace(/\/$/, "")`). Only one: the pattern
-// has no `g`, and `base` in `--base` can end with a single slash.
-fn strip_slash(s: &string) -> string {
-    if ends_with(s, "/") {
-        return slice(s, 0, s.length - 1)
-    }
-    return "{{s}}"
-}
-
-// `s` without one leading `/` (`s.replace(/^\//, "")`).
-fn strip_lead_slash(s: &string) -> string {
-    if starts_with(s, "/") {
-        return slice(s, 1, s.length)
-    }
-    return "{{s}}"
 }
 
 // `s` split on `\n`. A trailing newline yields no final empty line, which is
@@ -388,7 +294,7 @@ fn split_lines(s: &string) -> []string {
     return out
 }
 
-// `s` split on the byte `ch`, keeping empty pieces (`String.split`).
+// `s` split on the byte `ch`, keeping empty pieces.
 fn split_on(s: &string, ch: int) -> []string {
     let mut out = []string {}
     let mut start = 0
@@ -402,66 +308,8 @@ fn split_on(s: &string, ch: int) -> []string {
     return out
 }
 
-// `s` without leading or trailing whitespace (`String.trim`). Carriage returns
-// count, so a line that came through a CRLF file or a pipe is still clean.
-fn trim(s: &string) -> string {
-    let mut a = 0
-    while a < s.length {
-        let c = s[a]
-        if c == 32 || c == 9 || c == 13 || c == 10 {
-            a += 1
-        } else {
-            break
-        }
-    }
-    let mut b = s.length
-    while b > a {
-        let c = s[b - 1]
-        if c == 32 || c == 9 || c == 13 || c == 10 {
-            b -= 1
-        } else {
-            break
-        }
-    }
-    return slice(s, a, b)
-}
-
-// `1` when `word` sits in `s` at `at` — a local scan, so this needs nothing
-// from the route helpers further down.
-fn at_word(s: &string, at: int, word: &string) -> int {
-    if at + word.length > s.length {
-        return 0
-    }
-    for i in 0..word.length {
-        if s[at + i] != word[i] {
-            return 0
-        }
-    }
-    return 1
-}
-
-// `s` with every occurrence of `from` replaced by `to`. `from` must not be
-// empty; the scan does not rescan what it inserted.
-fn replace_all(s: &string, from: &string, to: &string) -> string {
-    if from.length == 0 {
-        return "{{s}}"
-    }
-    let mut r = ""
-    let mut i = 0
-    while i < s.length {
-        if at_word(s, i, from) == 1 {
-            r = cat(r, to)
-            i += from.length
-        } else {
-            r = cat(r, slice(s, i, i + 1))
-            i += 1
-        }
-    }
-    return r
-}
-
-// `s` safe in an HTML attribute or text node. The order is the TypeScript
-// CLI's: the ampersand first, so the entities it writes are not escaped again.
+// `s` safe in an HTML attribute or text node. The ampersand goes first, so the
+// entities it writes are not escaped again.
 fn esc(s: &string) -> string {
     let mut r = replace_all(s, "&", "&amp;")
     r = replace_all(r, "<", "&lt;")
@@ -470,52 +318,11 @@ fn esc(s: &string) -> string {
     return r
 }
 
-// `needle` in `hay`. The server asks it of a request's content type, and
-// the tests ask it of the injected snippet.
-fn contains_str(hay: &string, needle: &string) -> bool {
-    if needle.length > hay.length {
-        return false
-    }
-    for i in 0..hay.length - needle.length + 1 {
-        let mut same = true
-        for j in 0..needle.length {
-            if hay[i + j] != needle[j] {
-                same = false
-            }
-        }
-        if same {
-            return true
-        }
-    }
-    return false
-}
-
-// Where `needle` first sits in `hay`, or `-1`. `contains_str` answers the
-// yes/no question; this is the one that has to say where, for the ids the CLI
-// reads back out of an artifact the compiler wrote.
-fn idx_of(hay: &string, needle: &string) -> int {
-    if needle.length == 0 || needle.length > hay.length {
-        return -1
-    }
-    for i in 0..hay.length - needle.length + 1 {
-        let mut same = true
-        for j in 0..needle.length {
-            if hay[i + j] != needle[j] {
-                same = false
-            }
-        }
-        if same {
-            return i
-        }
-    }
-    return -1
-}
-
 // The text between `open` and the next `stop` byte, or `""` when `open` is not
 // there. `Info.plist` and `build.gradle` are both read this way: one tagged
 // value out of a file whose shape belongs to the compiler.
 fn between(text: &string, open: &string, stop: int) -> string {
-    let at = idx_of(text, open)
+    let at = str.index_of(text, open)
     if at < 0 {
         return ""
     }
@@ -573,9 +380,9 @@ fn canonical_url(base: &string, p: &string) -> string {
         return "{{p}}"
     }
     if starts_with(p, "/") {
-        return cat(strip_slash(base), p)
+        return cat(str.strip_suffix(base, "/"), p)
     }
-    return cat(cat(strip_slash(base), "/"), p)
+    return cat(cat(str.strip_suffix(base, "/"), "/"), p)
 }
 
 // The repository root. `bin/zeli` sits in `<repo>/bin`, so two levels up from
@@ -600,9 +407,7 @@ fn loam_path() -> string {
     return join(repo_root(), "bin/loamc")
 }
 
-// The TypeScript CLI's `die`: report and exit 2. The message goes to stdout
-// here rather than stderr — `std:fmt` has no stderr writer, and the suite
-// normalises the two streams when it diffs the CLIs.
+// Report and exit 2. The message goes to stdout: `std:fmt` has no stderr writer.
 fn die(msg: &string) {
     say(msg)
     sys.exit(2)
@@ -1222,9 +1027,7 @@ fn chat(msg: &string) {
 //
 // `app_routes.loam` is a build artifact of the `routes/` tree: one import per
 // route file, one builder per page (wrapped in the layouts above it), a route
-// table, and `app()` applying the root layout once around the router. The output
-// is byte-for-byte what the TypeScript CLI produces, which the suite checks by
-// diffing the two on real apps.
+// table, and `app()` applying the root layout once around the router.
 
 fn is_word(c: int) -> int {
     if c >= 97 && c <= 122 {
@@ -1287,28 +1090,15 @@ fn after_spaces(s: &string, i: int) -> int {
     return j
 }
 
-fn match_at(s: &string, i: int, word: &string) -> int {
-    if i + word.length > s.length {
-        return 0
-    }
-    for k in 0..word.length {
-        if s[i + k] != word[k] {
-            return 0
-        }
-    }
-    return 1
-}
-
-// `1` when the source defines `fn <name> (`. This is what the TypeScript CLI
-// tests with `\bfn\s+name\s*\(`, and it decides whether the route table wires
-// up `meta` / `paths` for a page.
+// `1` when the source defines `fn <name> (`. It decides whether the route table
+// wires up `meta` / `paths` for a page.
 fn has_fn(src: &string, name: &string) -> int {
     let mut i = 0
     while i + 2 < src.length {
         if src[i] == 102 && src[i + 1] == 110 {
             if i == 0 || is_word(src[i - 1]) == 0 {
                 let j = after_spaces(src, i + 2)
-                if match_at(src, j, name) == 1 {
+                if str.has_at(src, name, j) {
                     let k = after_spaces(src, j + name.length)
                     if k < src.length {
                         if src[k] == 40 {
@@ -1429,8 +1219,7 @@ fn index_of(keys: &[]string, key: &string) -> int {
     return -1
 }
 
-// `1` when `a` sorts after `b` byte for byte — the order the TypeScript CLI's
-// `Array.sort()` gives for these paths.
+// `1` when `a` sorts after `b` byte for byte.
 fn str_gt(a: &string, b: &string) -> int {
     let mut n = a.length
     if b.length < n {
@@ -1949,8 +1738,8 @@ fn shard_env(appdir: &string, slot: &string) -> string {
 
 // Remove shard caches and linked wasm copies this command will not use.
 //
-// `cc/` used to hold every serve, build, and preview in one directory, and a
-// loose file there is that old layout. A directory whose name is not in
+// `cc/` holds one directory per command; a loose file there is from an older
+// layout. A directory whose name is not in
 // `slots` is another command's cache. `out/<kind>` is the linked wasm a later
 // run reuses; kinds other than `out_kind` are the runs this one replaces.
 // `out_kind` of `""` means this command publishes no wasm.
@@ -2094,7 +1883,7 @@ fn serve_build(appdir: &string, target: &string, wipe: bool) -> BuildStep {
         return step
     }
     let entry = find_entry(appdir)
-    let stem = drop_suffix(base_name(entry), ".loam")
+    let stem = str.strip_suffix(base_name(entry), ".loam")
     let dir = join(join(appdir, "build"), target)
     // Dev splits like a release, so the Network tab shows what visitors get.
     let split = target == "web" && can_split(appdir)
@@ -2193,7 +1982,7 @@ fn self_pid() -> int {
 // /
 // The app cannot be relied on to *hear* the interrupt: a shell starts a
 // background job with `SIGINT` ignored and `exec` inherits that, which is why
-// Ctrl-C used to leave it running. `launch_app` resets the disposition, and this
+// Ctrl-C would leave it running. `launch_app` resets the disposition, and this
 // is the belt to those braces — the watchdog polls both pids and kills the app
 // once either is gone. It exits by itself, so a rebuild leaves none behind.
 fn guard_app(self: int, app: int) -> bool {
@@ -2359,7 +2148,7 @@ fn serve(appdir: &string, target: &string, port: int, build_only: bool) -> int {
         die("zeli: unknown target '{{target}}' (want {{target_list()}})")
     }
     let entry = find_entry(appdir)
-    let stem = drop_suffix(base_name(entry), ".loam")
+    let stem = str.strip_suffix(base_name(entry), ".loam")
     retire_caches(appdir, serve_cache_slots(appdir, target), serve_out_kind(appdir, target))
     ui_open(platform_name(target), !build_only)
     if target == "web" && !build_only {
@@ -2783,7 +2572,7 @@ fn serve_reply(web: &string, pathname: &string, snippet: &string) -> HttpReply {
 // with a compressed copy beside it is answered with that copy, so a throttled
 // Network tab shows the bytes a visitor is sent.
 fn serve_reply_for(web: &string, pathname: &string, snippet: &string, accept: &string) -> HttpReply {
-    let mut rel = strip_lead_slash(pathname)
+    let mut rel = str.strip_prefix(pathname, "/")
     if rel == "" || ends_with(rel, "/") {
         rel = cat(rel, "index.html")
     }
@@ -2986,7 +2775,7 @@ fn serve_http_one(fd: int, web: &string, snippet: &string, rev: int) {
     /* The app's RPC is same-origin (for wasm `default_addr()` returns ""), so a
        browser build POSTs its gRPC-Web call here rather than to the backend.
        Without this it would be answered by the SPA fallback below. */
-    if req.method == "POST" && contains_str(req.ctype, "grpc-web") {
+    if req.method == "POST" && str.contains(req.ctype, "grpc-web") {
         serve_proxy_rpc(fd, serve_rpc_addr(), req.path, req.query, req.ctype, req.body)
         net.tcp_close(fd)
         return
@@ -3491,7 +3280,7 @@ fn preview(appdir: &string, target: &string, port: int, reuse: bool) -> int {
         die("zeli: missing {{loam_path()}} — run `./nob.sh` in {{repo_root()}} first")
     }
     let entry = find_entry(appdir)
-    let stem = drop_suffix(base_name(entry), ".loam")
+    let stem = str.strip_suffix(base_name(entry), ".loam")
     if target == "ios" || target == "android" {
         if reuse {
             die("zeli: --no-build does not apply to {{target}}: installing builds it")
@@ -3565,7 +3354,7 @@ fn preview_vite_build(web: &string, webdir: &string) -> bool {
 
 // What `build` does to a split release, for a web build it did not split.
 fn preview_finish(web: &string, assets: WebAssets) {
-    let loader_js = join(web, strip_lead_slash(assets.loader))
+    let loader_js = join(web, str.strip_prefix(assets.loader, "/"))
     minify_js(loader_js)
     compress_web(web, BR_RELEASE)
     report_web_sizes(web, assets)
@@ -3707,7 +3496,7 @@ fn valid_pkg_name(name: &string) -> bool {
     }
     for i in 1..name.length {
         let c = name[i]
-        if is_alpha(c) == 0 && is_digit(c) == 0 && c != 95 {
+        if is_alpha(c) == 0 && !str.is_digit(c) && c != 95 {
             return false
         }
     }
@@ -4079,7 +3868,6 @@ fn pkg_sync(appdir: &string) -> int {
 
 // --- new: scaffold the app layout ---
 //
-// Byte-for-byte what `zeli new` writes from TypeScript, templates included.
 // Every file that names the app interpolates it.
 
 fn is_alpha(c: int) -> int {
@@ -4088,13 +3876,6 @@ fn is_alpha(c: int) -> int {
     }
     if c >= 65 && c <= 90 {
         return 1 /* A-Z */
-    }
-    return 0
-}
-
-fn is_digit(c: int) -> int {
-    if c >= 48 && c <= 57 {
-        return 1 /* 0-9 */
     }
     return 0
 }
@@ -4113,7 +3894,7 @@ fn valid_name(name: &string) -> bool {
     }
     for i in 1..name.length {
         let c = name[i]
-        if is_alpha(c) == 1 || is_digit(c) == 1 {
+        if is_alpha(c) == 1 || str.is_digit(c) {
             continue
         }
         if c == 95 || c == 45 {
@@ -4136,9 +3917,9 @@ struct ScaffoldFile {
 // router is generated from, a component, an RPC surface and a smoke test.
 // /
 // Every file that names the app interpolates it — `zeus.toml`, `app.loam`, the
-// root layout's nav and the welcome page. A template used to keep a literal
-// `myapp` there, which stayed invisible only because the one scaffolded app in
-// the tree is called `myapp`; the suite now checks the name lands.
+// root layout's nav and the welcome page. A literal `myapp` there would stay
+// invisible while the one scaffolded app in the tree is called `myapp`; the
+// suite checks the name lands.
 fn scaffold_files(name: &string) -> []ScaffoldFile {
     let mut out = []ScaffoldFile {}
     push(out, ScaffoldFile {
@@ -4273,7 +4054,7 @@ fn scaffold(appdir: &string, name: &string) -> int {
 
 // --- build: targets, the compiler gate, and the web shell ---
 
-// The target names, in the order the TypeScript CLI lists them (`ALL_TARGETS`).
+// The target names, in the order `zeli build` lists them.
 // `server` is the native binary a backend runs, so five targets come out of one
 // entry. `windows` is a Windows program, cross-built with zig from a machine that
 // is not Windows (`loamc --target windows`).
@@ -4627,7 +4408,7 @@ fn build(appdir: &string, targets: []string, base: &string, full: bool) -> int {
         }
     }
     let entry = find_entry(appdir)
-    let stem = drop_suffix(base_name(entry), ".loam")
+    let stem = str.strip_suffix(base_name(entry), ".loam")
     let routed = sys.exists(join(appdir, "routes")) == 1
     let mut keep_slots = []string {}
     let mut keep_out = ""
@@ -4773,7 +4554,7 @@ fn build(appdir: &string, targets: []string, base: &string, full: bool) -> int {
             }
         } else {
             let body = trim(jobs[job_of[i]].log)
-            if !said_check && contains_str(body, ": error:") {
+            if !said_check && str.contains(body, ": error:") {
                 say("zeli: {{rel_to(repo_root(), entry)}} failed the compiler check")
                 said_check = true
             }
@@ -4929,8 +4710,7 @@ fn meta_dump_source() -> string {
 }
 
 // A string member of a parsed record, or `""` when the field is absent or is
-// not a string. `JSON.parse` gives the TypeScript CLI `undefined` for a missing
-// key, which reads the same way at every use site here.
+// not a string.
 fn fld(doc: &JsonDoc, key: &string) -> string {
     let v = json.field(doc.nodes, doc.root, key, key)
     if v.ok == 0 {
@@ -4984,7 +4764,7 @@ fn meta_run_cmd(appdir: &string) -> string {
 }
 
 // Run the compiled dump and return the records it printed. Aborts the command
-// on a run failure, exactly where the TypeScript CLI's `die` would.
+// on a run failure.
 fn collect_meta(appdir: &string) -> []MetaRec {
     let mut log = "{{meta_output}}"
     meta_output = ""
@@ -5194,8 +4974,7 @@ fn shell_html(r: &MetaRec, canonical: &string, assets: &WebAssets) -> string {
     push(lines, "<meta property=\"og:description\" content=\"{{desc}}\" />")
     push(lines, "<meta property=\"og:url\" content=\"{{canon}}\" />")
     if r.og_image != "" {
-        /* The TypeScript CLI resolves this against an empty base, which is the
-           identity — the image is used as written. */
+        // The image is used as written.
         let img = esc(r.og_image)
         push(lines, "<meta property=\"og:image\" content=\"{{img}}\" />")
         push(lines, "<meta name=\"twitter:card\" content=\"summary_large_image\" />")
@@ -5678,15 +5457,15 @@ fn report_web_sizes(web: &string, assets: &WebAssets) {
         let file = join(dir, names[i])
         chat("  {{names[i]}}  {{kb_of(file)}}  {{kb_text(wire_size(file))}}")
     }
-    let base = wire_size(join(web, strip_lead_slash(assets.wasm))) +
-        wire_size(join(web, strip_lead_slash(assets.loader)))
+    let base = wire_size(join(web, str.strip_prefix(assets.wasm, "/"))) +
+        wire_size(join(web, str.strip_prefix(assets.loader, "/")))
     let mut least = -1
     let mut most = 0
     for r in 0..assets.routes.length {
         let mut total = base
         let mine = &assets.routes[r]
         for i in 0..mine.length {
-            total += wire_size(join(web, strip_lead_slash(chunk_url(assets, mine[i]))))
+            total += wire_size(join(web, str.strip_prefix(chunk_url(assets, mine[i]), "/")))
         }
         if least < 0 || total < least {
             least = total
@@ -5905,7 +5684,7 @@ fn emit_web_shell(appdir: &string, assets: &WebAssets, base: &string) {
             clean = "{{r.path}}"
         }
         let canon = canonical_url(base, clean)
-        let rel = strip_slash(strip_lead_slash(r.path))
+        let rel = str.strip_suffix(str.strip_prefix(r.path, "/"), "/")
         let mut dir = "{{web}}"
         if rel != "" {
             dir = join(web, rel)
@@ -5926,7 +5705,8 @@ fn emit_web_shell(appdir: &string, assets: &WebAssets, base: &string) {
     push(robots, "User-agent: *")
     push(robots, "Allow: /")
     if base != "" {
-        push(robots, "Sitemap: {{strip_slash(base)}}/sitemap.xml")
+        let site = str.strip_suffix(base, "/")
+        push(robots, "Sitemap: {{site}}/sitemap.xml")
     }
     sys.write_file(join(web, "robots.txt"), join_lines(robots))
     let n = recs.length
@@ -5976,7 +5756,7 @@ fn test_app(appdir: &string, fuzz: bool) -> int {
     for i in 0..files.length {
         let cmd = loam_cmd("ZEUS_HEADLESS=1 MAYA_HEADLESS=1", "test {{shell_quote(&files[i])}}")
         let out = run_here("{{cmd}}; echo zeli-exit $?")
-        let ok = contains_str(&out, "zeli-exit 0") && contains_str(&out, "passed") && !contains_str(&out, "panic")
+        let ok = str.contains(&out, "zeli-exit 0") && str.contains(&out, "passed") && !str.contains(&out, "panic")
         if ok {
             say("zeli: ok {{rel_to(appdir, &files[i])}}")
         } else {
@@ -6005,9 +5785,9 @@ fn bench_app(appdir: &string) -> int {
     sys.mkdir(join(appdir, "build"))
     sys.mkdir(out_dir)
     for i in 0..files.length {
-        let bin = join(out_dir, drop_suffix(base_name(&files[i]), ".loam"))
+        let bin = join(out_dir, str.strip_suffix(base_name(&files[i]), ".loam"))
         let built = run_here(loam_cmd("", "{{shell_quote(&files[i])}} -o {{shell_quote(&bin)}}"))
-        if !contains_str(&built, "->") {
+        if !str.contains(&built, "->") {
             say("zeli: bench build failed: {{rel_to(appdir, &files[i])}}")
             say(built)
             return 1

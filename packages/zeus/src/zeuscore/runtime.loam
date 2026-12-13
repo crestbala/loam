@@ -781,16 +781,6 @@ fn invoke_int_fn(id: int) -> int {
     return v
 }
 
-fn invoke_bool_fn(id: int) -> int {
-    if !kind_is(id, KIND_BOOL) {
-        return 0
-    }
-    dispatch_begin()
-    let v = bool_fns[handler_rows[id]]()
-    dispatch_end()
-    return if v { 1 } else { 0 }
-}
-
 fn invoke_str_fn(id: int) -> string {
     if !kind_is(id, KIND_STR) {
         return ""

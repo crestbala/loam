@@ -250,6 +250,21 @@ fn measure_text(id: int) {
     nodes.box[id].text_height = text_height
 }
 
+// A node's measured size: its natural size, unless an explicit width or height
+// is set, and then clamped to its min / max.
+fn set_inner_size(id: int, natural_width: int, natural_height: int) {
+    let mut inner_width = natural_width
+    let mut inner_height = natural_height
+    if nodes.lay[id].explicit_width >= 0 {
+        inner_width = nodes.lay[id].explicit_width
+    }
+    if nodes.lay[id].explicit_height >= 0 {
+        inner_height = nodes.lay[id].explicit_height
+    }
+    nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
+    nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
+}
+
 fn measure_node(id: int) {
     if id <= 0 {
         return
@@ -269,113 +284,26 @@ fn measure_node(id: int) {
     }
     let k = int(nodes.tree[id].kind)
     let nk = nodes.tree[id].kids.length
-    if k == 3 {
+    if k == 3 || k == 10 {
         measure_text(id)
-        let mut inner_width = nodes.box[id].text_width + nodes.box_pad_x(id)
-        let mut inner_height = nodes.box[id].text_height + nodes.box_pad_y(id)
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
+        set_inner_size(
+            id,
+            nodes.box[id].text_width + nodes.box_pad_x(id),
+            nodes.box[id].text_height + nodes.box_pad_y(id),
+        )
         return
     }
     if k == 4 {
         measure_text(id)
-        let mut inner_width = nodes.box[id].text_width + i32(nodes.lay[id].pad_l) +
-            i32(nodes.lay[id].pad_r)
-        let mut inner_height = nodes.box[id].text_height + i32(nodes.lay[id].pad_t) +
-            i32(nodes.lay[id].pad_b)
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
+        set_inner_size(
+            id,
+            nodes.box[id].text_width + i32(nodes.lay[id].pad_l) + i32(nodes.lay[id].pad_r),
+            nodes.box[id].text_height + i32(nodes.lay[id].pad_t) + i32(nodes.lay[id].pad_b),
+        )
         return
     }
-    if k == 10 {
-        measure_text(id)
-        let mut inner_width = nodes.box[id].text_width + nodes.box_pad_x(id)
-        let mut inner_height = nodes.box[id].text_height + nodes.box_pad_y(id)
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
-        return
-    }
-    if k == 5 {
-        let mut inner_width = 0
-        let mut inner_height = 0
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
-        return
-    }
-    if k == 6 {
-        let mut inner_width = 0
-        let mut inner_height = 0
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
-        return
-    }
-    if k == 7 {
-        let mut inner_width = 0
-        let mut inner_height = 0
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
-        return
-    }
-    if k == 8 {
-        let mut inner_width = 0
-        let mut inner_height = 0
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
-        return
-    }
-    if k == 12 {
-        let mut inner_width = 0
-        let mut inner_height = 0
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
+    if k == 5 || k == 6 || k == 7 || k == 8 || k == 12 || k == 13 {
+        set_inner_size(id, 0, 0)
         return
     }
     if k == 14 {
@@ -395,33 +323,11 @@ fn measure_node(id: int) {
                 nodes.lay[id].aspect_h = sh
             }
         }
-        let mut inner_width = sw
-        let mut inner_height = 0
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
         /* No explicit height: the box height follows the aspect ratio at the
            width layout gives it, which is not known yet. Report 0 here and
            let the parent `grow_to_children` upward — claiming `sh` would
            reserve the source height and leave a gap under a shrunk image. */
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
-        return
-    }
-    if k == 13 {
-        let mut inner_width = 0
-        let mut inner_height = 0
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
+        set_inner_size(id, sw, 0)
         return
     }
     for i in 0..nk {
@@ -452,16 +358,11 @@ fn measure_node(id: int) {
         if nflow > 0 {
             rows = (nflow + cols - 1) / cols
         }
-        let mut inner_width = cols * cw + gx * geometry.max2(cols - 1, 0) + nodes.box_pad_x(id)
-        let mut inner_height = rows * rh + gy * geometry.max2(rows - 1, 0) + nodes.box_pad_y(id)
-        if nodes.lay[id].explicit_width >= 0 {
-            inner_width = nodes.lay[id].explicit_width
-        }
-        if nodes.lay[id].explicit_height >= 0 {
-            inner_height = nodes.lay[id].explicit_height
-        }
-        nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-        nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
+        set_inner_size(
+            id,
+            cols * cw + gx * geometry.max2(cols - 1, 0) + nodes.box_pad_x(id),
+            rows * rh + gy * geometry.max2(rows - 1, 0) + nodes.box_pad_y(id),
+        )
         return
     }
     let mut acc = 0
@@ -493,23 +394,11 @@ fn measure_node(id: int) {
             }
         }
     }
-    let mut inner_width = 0
-    let mut inner_height = 0
     if int(nodes.lay[id].dir) == 0 {
-        inner_width = acc + nodes.box_pad_x(id)
-        inner_height = cross + nodes.box_pad_y(id)
+        set_inner_size(id, acc + nodes.box_pad_x(id), cross + nodes.box_pad_y(id))
     } else {
-        inner_width = cross + nodes.box_pad_x(id)
-        inner_height = acc + nodes.box_pad_y(id)
+        set_inner_size(id, cross + nodes.box_pad_x(id), acc + nodes.box_pad_y(id))
     }
-    if nodes.lay[id].explicit_width >= 0 {
-        inner_width = nodes.lay[id].explicit_width
-    }
-    if nodes.lay[id].explicit_height >= 0 {
-        inner_height = nodes.lay[id].explicit_height
-    }
-    nodes.box[id].inner_width = arena.clamp_w(id, inner_width)
-    nodes.box[id].inner_height = arena.clamp_h(id, inner_height)
 }
 
 fn layout_flex_row(id: int) {

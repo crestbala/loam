@@ -334,7 +334,7 @@ struct AnimRec {
     // of the laid-out height paint shows, 0..100, clipped from the top with
     // the content slid up by the hidden part. Layout sees the full box at
     // once; only paint catches up, so an opening disclosure never re-lays
-    // out per frame (the "animated height" the audit deferred).
+    // out per frame.
     reveal: u8,
     an_reveal: u8,
     // 1 = press overlay while this node is `down_id` (buttons).
@@ -729,17 +729,6 @@ fn invalidate_path(id: int) {
     }
 }
 
-// Paint-marked node bits: bit 0 = this node, bit 3 = a descendant of it.
-fn node_paint_bits(id: int) -> int {
-    if id <= 0 {
-        return 0
-    }
-    if id >= tree.length {
-        return 0
-    }
-    return int(tree[id].dirty) & 9
-}
-
 fn box_pad_x(id: int) -> int {
     let pl = i32(lay[id].pad_l)
     let pr = i32(lay[id].pad_r)
@@ -790,38 +779,6 @@ fn has_h(id: int) -> int {
         return 1
     }
     if int(lay[id].h_pct) >= 0 {
-        return 1
-    }
-    return 0
-}
-
-fn fills_cross(c: int, row: int) -> int {
-    let k = int(tree[c].kind)
-    if k == 3 {
-        if row == 0 {
-            return 1
-        }
-        return 0
-    }
-    if k == 1 {
-        return 1
-    }
-    if k == 2 {
-        return 1
-    }
-    if k == 5 {
-        return 1
-    }
-    if k == 6 {
-        return 1
-    }
-    if k == 10 {
-        return 1
-    }
-    if k == 11 {
-        return 1
-    }
-    if k == 13 {
         return 1
     }
     return 0

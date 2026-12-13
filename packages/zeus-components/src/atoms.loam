@@ -17,6 +17,7 @@ import "zeus-components:spacing"
 import "zeus:zeus_constants"
 import "std:async"
 import "std:fmt"
+import "std:str"
 import "zeus:flow"
 
 struct GridProps {
@@ -345,15 +346,7 @@ fn Chip(label: Signal<string>, kind: int, p: ChipProps) -> Node {
         )
         if removable {
             Box(
-                style = Style(
-                    width = px(18),
-                    height = px(18),
-                    shrink = 0,
-                    align = Align.Center,
-                    justify = Align.Center,
-                    radius = RAD_CONTROL,
-                    cursor = "pointer",
-                ),
+                style = icon_square_style(18),
                 on_click = shared_handler(remove),
                 role = "button",
                 label = "Remove {{label.get()}}",
@@ -1126,22 +1119,27 @@ fn sort_desc(sort: int) -> bool {
     return sort < 0
 }
 
+// A square, centred, clickable box `side` px across: the hit area of an icon button.
+fn icon_square_style(side: int) -> Style {
+    return Style(
+        width = px(side),
+        height = px(side),
+        shrink = 0,
+        align = Align.Center,
+        justify = Align.Center,
+        radius = RAD_CONTROL,
+        cursor = "pointer",
+    )
+}
+
 // A copy of `s` with ASCII letters lowercased ("Hello" → "hello").
 fn lowercase(s: &string) -> string {
-    let mut b = []int {}
-    for i in 0..s.length {
-        push(b, lower_byte(s[i]))
-    }
-    return string_from_bytes(b)
+    return str.to_lower(s)
 }
 
 // A copy of `s` with ASCII letters uppercased ("hello" → "HELLO").
 fn uppercase(s: &string) -> string {
-    let mut b = []int {}
-    for i in 0..s.length {
-        push(b, upper_byte(s[i]))
-    }
-    return string_from_bytes(b)
+    return str.to_upper(s)
 }
 
 fn upper_byte(c: int) -> int {

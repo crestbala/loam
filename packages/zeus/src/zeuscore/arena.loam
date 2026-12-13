@@ -60,8 +60,6 @@ let mut drag_ay: int = 0
 
 let mut drag_as: int = 0
 
-let mut pulse_t: int = 0
-
 let mut ptr_x: int = 0
 
 let mut ptr_y: int = 0
@@ -100,7 +98,7 @@ let mut safe_l: int = 0
 
 // --- rebuild-scope bookkeeping ---
 // `Each` / `refit` hosts rebuild their subtree from a builder. Anything the
-// builder allocates — signals (`sig_new`) and interned handlers (recorded via
+// builder allocates — signals and interned handlers (recorded via
 // `record_intern`) — is owned by the host node for as long as the build
 // stands; tearing the host down (rebuild or drop) frees those ids and makes
 // them recyclable, so streaming lists do not grow the arena.
@@ -410,7 +408,7 @@ struct Track {
     dur: int,
     easing: int,
     state: int,
-    // Spring state, used when `easing` names a spring (`spring_of`): position
+    // Spring state, used when `easing` names a spring: position
     // and velocity in 1/256 of the track's unit, per second for the velocity.
     // Kept apart from `current_value` so a retarget inherits the speed.
     pos: int,
@@ -1202,21 +1200,6 @@ fn size_fit(n: int) {
     }
 }
 
-// Copy size_buffer into size_layout so nested flex layout can reuse size_buffer.
-fn size_commit(n: int) {
-    size_fit(n)
-    let have = size_layout.length
-    if n > have {
-        let extra = n - have
-        for i in 0..extra {
-            push(size_layout, 0)
-        }
-    }
-    for i in 0..n {
-        size_layout[i] = size_buffer[i]
-    }
-}
-
 fn want_show(id: int) -> int {
     if id <= 0 {
         return 0
@@ -1283,17 +1266,6 @@ fn anchor_to(id: int, target: int, side: int, gap: int) {
     }
     nodes.pin[id].anchor_gap = u16(g)
     nodes.pin[id].flip = u8(1)
-    mark_layout()
-}
-
-fn set_anchor_flip(id: int, on: int) {
-    if id <= 0 {
-        return
-    }
-    if id >= nodes.tree.length {
-        return
-    }
-    nodes.pin[id].flip = u8(on)
     mark_layout()
 }
 
@@ -1577,7 +1549,7 @@ fn ptr_in_box(id: int) -> int {
 // The topmost floater under the pointer that captures it, or 0. An overlay
 // (kind 9) is a full-window layer: it captures only when it paints a scrim or
 // takes clicks (a modal), so a toast layer does not swallow the page. A node
-// with `pointer_pass` set never captures.
+// with `ptr_pass` set never captures.
 let mut ptr_cover: int = 0
 
 // Screen offset of `ptr_cover` (the scroll its in-place floater keeps).
@@ -1668,16 +1640,15 @@ fn update_ptr_cover() {
 
 fn paint_alpha(id: int) -> int {
     let mut a = int(nodes.look[id].opacity)
-    // `pulse` used to be an alpha sawtooth here; the shimmer is now a
-    // directional band painted over the fill (`scene.paint_shimmer`), so a
-    // skeleton keeps its opacity.
+    // `pulse` is not an alpha sawtooth: the shimmer is a directional band
+    // painted over the fill (`scene.paint_shimmer`), so a skeleton keeps its
+    // opacity.
     if int(nodes.anim[id].enter_fade) != 0 {
         a = a * int(nodes.anim[id].show_amt) / 100
     }
-    // A fading floater only used to dim its own fill; child Text stayed at
-    // 255 until the node dropped, so labels hung over the heading after the
-    // panel was gone. Walk enter_fade ancestors so the subtree shares that
-    // alpha. Kind 9 is the scrim: it fades its own fill, and the panel it
+    // A fading floater dims its whole subtree: walk enter_fade ancestors so child
+    // Text shares the alpha (else labels hang over the heading after the panel
+    // is gone). Kind 9 is the scrim: it fades its own fill, and the panel it
     // hosts carries enter_fade for the content — multiplying both would
     // square the Dialog / Drawer / Toast exit.
     let mut p = nodes.tree[id].parent
@@ -2384,12 +2355,7 @@ fn state_unwatch(id: int) {
     }
 }
 
-// Watched nodes, for tests: churn must not grow it.
-fn state_watch_count() -> int {
-    return state_ids.length
-}
-
-// --- read-only queries and state used by layout, paint and input (moved from the extras) ---
+// --- read-only queries and state used by layout, paint and input ---
 
 // 1 once any node has set `scheme`; 1 once any has set `dens_sid`.
 let mut scheme_scoped: int = 0

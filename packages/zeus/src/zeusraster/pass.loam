@@ -89,14 +89,6 @@ fn raster_font_ascender_px(px: int) -> int {
     return i32(i64(rs_font_asc) * i64(px) / i64(rs_font_upm))
 }
 
-fn raster_glyphs_drawn() -> int {
-    return rs_glyphs_drawn
-}
-
-fn raster_glyphs_missing() -> int {
-    return rs_glyphs_missing
-}
-
 // Draw one text op: glyph by glyph through the atlas, at a quarter-pixel pen so
 // small text gets subpixel positioning, compositing with the same
 // gamma-correct blend as everything else.
@@ -683,10 +675,6 @@ fn rasterize(scale: int, br: int, bg: int, bb: int) -> int {
             rs_note_unhandled(d.kind)
         }
     }
-    return rs_drawn
-}
-
-fn raster_scene_count() -> int {
     return rs_drawn
 }
 

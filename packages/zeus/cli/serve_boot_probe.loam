@@ -13,6 +13,7 @@
 import "std:fmt"
 import "http"
 import "std:net"
+import "std:str"
 import "std:sys"
 import "zeli.loam" as zeli
 
@@ -189,7 +190,7 @@ fn sse_wait(fd: int, want: &string, ms: int) -> bool {
                 return false
             }
             acc = cat(acc, chunk)
-            if zeli.contains_str(acc, want) {
+            if str.contains(acc, want) {
                 return true
             }
         }
@@ -211,9 +212,9 @@ fn main() {
     /* 1. A route serves its own shell, with the reload snippet injected. */
     let blog = exchange(port, "GET", "/blog", "", "")
     check(status_of(blog) == 200, "a route serves a shell")
-    check(zeli.contains_str(body_of(blog), "</body>"), "and it is a shell")
+    check(str.contains(body_of(blog), "</body>"), "and it is a shell")
     check(
-        zeli.contains_str(body_of(blog), zeli.live_path()),
+        str.contains(body_of(blog), zeli.live_path()),
         "the shell subscribes to the live channel",
     )
 
@@ -247,14 +248,14 @@ fn main() {
     /* 6. The proxy forwards a gRPC-Web call and relays the reply as framed. */
     let posted = exchange(port, "POST", "/Blog/Posts", "application/grpc-web+proto", "x")
     check(
-        zeli.contains_str(body_of(posted), "GRPCWEB-BODY"),
+        str.contains(body_of(posted), "GRPCWEB-BODY"),
         "the proxy relays the backend's reply",
     )
     let seen = sys.read_file(backend_log)
-    check(zeli.contains_str(seen, "x-grpc-web: 1"), "the upstream call carries the grpc-web header")
-    check(zeli.contains_str(seen, "POST /Blog/Posts"), "the upstream call keeps the path")
+    check(str.contains(seen, "x-grpc-web: 1"), "the upstream call carries the grpc-web header")
+    check(str.contains(seen, "POST /Blog/Posts"), "the upstream call keeps the path")
     check(
-        zeli.contains_str(seen, "Content-Type: application/grpc-web+proto"),
+        str.contains(seen, "Content-Type: application/grpc-web+proto"),
         "the upstream call keeps the content type",
     )
 

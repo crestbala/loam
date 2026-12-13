@@ -218,6 +218,24 @@ fn svg_rect_sub(x: float, y: float, w: float, h: float, rx: float) {
     svg_sub_close()
 }
 
+// The numbers the last `svg_read_args` read.
+let mut svg_arg: [6]float = [6]float { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }
+
+// Read `count` numbers (at most 6) from `d` at `p` into `svg_arg`. The position
+// after them, or -1 when one is missing.
+fn svg_read_args(d: &string, p: int, count: int) -> int {
+    let mut at = p
+    for i in 0..count {
+        let n = svg_num(d, at)
+        if n.ok == 0 {
+            return -1
+        }
+        svg_arg[i] = n.val
+        at = n.next
+    }
+    return at
+}
+
 // Parse an SVG `d` string (user space) into flattened device subpaths.
 fn svg_parse_d(d: &string) {
     let mut cx = 0.0
@@ -258,17 +276,13 @@ fn svg_parse_d(d: &string) {
             op = cmd - 32
         }
         if op == SVG_CMD_M {
-            let n1 = svg_num(d, p)
-            if n1.ok == 0 {
+            let next = svg_read_args(d, p, 2)
+            if next < 0 {
                 break
             }
-            let n2 = svg_num(d, n1.next)
-            if n2.ok == 0 {
-                break
-            }
-            p = n2.next
-            let mut nx = n1.val
-            let mut ny = n2.val
+            p = next
+            let mut nx = svg_arg[0]
+            let mut ny = svg_arg[1]
             if rel == 1 {
                 nx = nx + cx
                 ny = ny + cy
@@ -295,17 +309,13 @@ fn svg_parse_d(d: &string) {
             pu = pu - 32
         }
         if op == SVG_CMD_L {
-            let n1 = svg_num(d, p)
-            if n1.ok == 0 {
+            let next = svg_read_args(d, p, 2)
+            if next < 0 {
                 break
             }
-            let n2 = svg_num(d, n1.next)
-            if n2.ok == 0 {
-                break
-            }
-            p = n2.next
-            let mut nx = n1.val
-            let mut ny = n2.val
+            p = next
+            let mut nx = svg_arg[0]
+            let mut ny = svg_arg[1]
             if rel == 1 {
                 nx = nx + cx
                 ny = ny + cy
@@ -314,61 +324,41 @@ fn svg_parse_d(d: &string) {
             cy = ny
             svg_sub_pt(cx, cy)
         } else if op == SVG_CMD_H {
-            let n1 = svg_num(d, p)
-            if n1.ok == 0 {
+            let next = svg_read_args(d, p, 1)
+            if next < 0 {
                 break
             }
-            p = n1.next
-            let mut nx = n1.val
+            p = next
+            let mut nx = svg_arg[0]
             if rel == 1 {
                 nx = nx + cx
             }
             cx = nx
             svg_sub_pt(cx, cy)
         } else if op == SVG_CMD_V {
-            let n1 = svg_num(d, p)
-            if n1.ok == 0 {
+            let next = svg_read_args(d, p, 1)
+            if next < 0 {
                 break
             }
-            p = n1.next
-            let mut ny = n1.val
+            p = next
+            let mut ny = svg_arg[0]
             if rel == 1 {
                 ny = ny + cy
             }
             cy = ny
             svg_sub_pt(cx, cy)
         } else if op == SVG_CMD_C {
-            let n1 = svg_num(d, p)
-            if n1.ok == 0 {
+            let next = svg_read_args(d, p, 6)
+            if next < 0 {
                 break
             }
-            let n2 = svg_num(d, n1.next)
-            if n2.ok == 0 {
-                break
-            }
-            let n3 = svg_num(d, n2.next)
-            if n3.ok == 0 {
-                break
-            }
-            let n4 = svg_num(d, n3.next)
-            if n4.ok == 0 {
-                break
-            }
-            let n5 = svg_num(d, n4.next)
-            if n5.ok == 0 {
-                break
-            }
-            let n6 = svg_num(d, n5.next)
-            if n6.ok == 0 {
-                break
-            }
-            p = n6.next
-            let mut x1 = n1.val
-            let mut y1 = n2.val
-            let mut x2 = n3.val
-            let mut y2 = n4.val
-            let mut x = n5.val
-            let mut y = n6.val
+            p = next
+            let mut x1 = svg_arg[0]
+            let mut y1 = svg_arg[1]
+            let mut x2 = svg_arg[2]
+            let mut y2 = svg_arg[3]
+            let mut x = svg_arg[4]
+            let mut y = svg_arg[5]
             if rel == 1 {
                 x1 = x1 + cx
                 y1 = y1 + cy
@@ -383,27 +373,15 @@ fn svg_parse_d(d: &string) {
             cx = x
             cy = y
         } else if op == SVG_CMD_S {
-            let n1 = svg_num(d, p)
-            if n1.ok == 0 {
+            let next = svg_read_args(d, p, 4)
+            if next < 0 {
                 break
             }
-            let n2 = svg_num(d, n1.next)
-            if n2.ok == 0 {
-                break
-            }
-            let n3 = svg_num(d, n2.next)
-            if n3.ok == 0 {
-                break
-            }
-            let n4 = svg_num(d, n3.next)
-            if n4.ok == 0 {
-                break
-            }
-            p = n4.next
-            let mut x2 = n1.val
-            let mut y2 = n2.val
-            let mut x = n3.val
-            let mut y = n4.val
+            p = next
+            let mut x2 = svg_arg[0]
+            let mut y2 = svg_arg[1]
+            let mut x = svg_arg[2]
+            let mut y = svg_arg[3]
             if rel == 1 {
                 x2 = x2 + cx
                 y2 = y2 + cy
@@ -422,27 +400,15 @@ fn svg_parse_d(d: &string) {
             cx = x
             cy = y
         } else if op == SVG_CMD_Q {
-            let n1 = svg_num(d, p)
-            if n1.ok == 0 {
+            let next = svg_read_args(d, p, 4)
+            if next < 0 {
                 break
             }
-            let n2 = svg_num(d, n1.next)
-            if n2.ok == 0 {
-                break
-            }
-            let n3 = svg_num(d, n2.next)
-            if n3.ok == 0 {
-                break
-            }
-            let n4 = svg_num(d, n3.next)
-            if n4.ok == 0 {
-                break
-            }
-            p = n4.next
-            let mut qx = n1.val
-            let mut qy = n2.val
-            let mut x = n3.val
-            let mut y = n4.val
+            p = next
+            let mut qx = svg_arg[0]
+            let mut qy = svg_arg[1]
+            let mut x = svg_arg[2]
+            let mut y = svg_arg[3]
             if rel == 1 {
                 qx = qx + cx
                 qy = qy + cy
@@ -459,17 +425,13 @@ fn svg_parse_d(d: &string) {
             cx = x
             cy = y
         } else if op == SVG_CMD_T {
-            let n1 = svg_num(d, p)
-            if n1.ok == 0 {
+            let next = svg_read_args(d, p, 2)
+            if next < 0 {
                 break
             }
-            let n2 = svg_num(d, n1.next)
-            if n2.ok == 0 {
-                break
-            }
-            p = n2.next
-            let mut x = n1.val
-            let mut y = n2.val
+            p = next
+            let mut x = svg_arg[0]
+            let mut y = svg_arg[1]
             if rel == 1 {
                 x = x + cx
                 y = y + cy

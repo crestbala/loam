@@ -1,7 +1,7 @@
 # Zeus refactor plan: a small, simple core, with Zeus's extras on top
 
-Status: proposal (2026-10-31). Nothing in this document has been done yet
-except where it says **Done**.
+Status: phases 0 to 4 are done and phase 5 is done on macOS and Canvas2D; the record is in
+`AGENTS/Zeus-Goals.md`. The text below is the plan as written on 2026-10-31.
 
 ## Goal
 

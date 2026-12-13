@@ -18,7 +18,7 @@ let mut hit_in_floater: int = 0
 // Which thumb the last hit walk landed on: 1 vertical, 2 horizontal, 0 none.
 // Recorded where the test ran, in the scroller's own parent coordinates — a
 // nested scroller under a scrolled page cannot be re-tested with the window
-// point, which is what `click` used to do (and missed by the page's offset).
+// point, which would miss the page's offset.
 let mut hit_bar: int = 0
 
 // The floater the last `scroll_target` stopped in, 0 for none.

@@ -713,10 +713,6 @@ fn take_layout_anim_moved() -> int {
     return v
 }
 
-fn live_layout_anims_count() -> int {
-    return live_layout_anims
-}
-
 // `colors.animate`: move a signal's *state* to `to` once (effects run once),
 // then interpolate its paint value on the track pool. A layout prop that
 // the same write lands on (width / height / a pin) stays at `from` and

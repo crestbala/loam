@@ -16,6 +16,7 @@
 // 1 when it gave up waiting.
 import "std:fmt"
 import "std:net"
+import "std:str"
 import "std:sys"
 import "zeli.loam" as zeli
 
@@ -46,7 +47,7 @@ fn main() {
         let raw = zeli.read_request(fd)
         all = cat(all, cat(raw, "\n----\n"))
         sys.write_file(log, all)
-        if zeli.contains_str(raw, "/fail") {
+        if str.contains(raw, "/fail") {
             /* Hang up unanswered: the proxy has to turn silence into a 502. */
             net.tcp_close(fd)
             continue

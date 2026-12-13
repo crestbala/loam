@@ -1099,7 +1099,7 @@ fn sync_chrome_scan() {
             let w = arena.shown_in_tree(i)
             if int(nodes.anim[i].enter_fade) == 1 {
                 // First observation after a build: settle. Cold boot writes the
-                // final value and nothing animates (audit §10).
+                // final value and nothing animates.
                 if w != 0 {
                     nodes.anim[i].show_amt = u8(100)
                 } else {

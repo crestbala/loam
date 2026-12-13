@@ -959,7 +959,7 @@ fn run(effect_id: int) {
         return
     }
     // A memo's body computes its value; run it directly (the eager entry points:
-    // `run_node`, a fresh `computed`, the first pull after a batch).
+    // a fresh `computed`, the first pull after a batch).
     if memo_out[effect_id] != 0 {
         memo_recompute(effect_id, 1)
         return
@@ -1103,16 +1103,6 @@ fn pull(signal_id: int) {
         return
     }
     memo_recompute(effect_id, 0)
-}
-
-fn run_node(node_id: int) {
-    boot()
-    let n = node_ids.length
-    for i in 1..n {
-        if node_ids[i] == node_id {
-            run(i)
-        }
-    }
 }
 
 fn notify(signal_id: int) {

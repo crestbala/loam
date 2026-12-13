@@ -2000,15 +2000,7 @@ struct NumberInputProps {
 // A small square ± button inside a field.
 fn StepButton(markup: string, label: string, size: int, on_click: fn(), enabled: bool) -> Node {
     return Box(
-        style = Style(
-            width = px(control_h(size) - 8),
-            height = px(control_h(size) - 8),
-            shrink = 0,
-            align = Align.Center,
-            justify = Align.Center,
-            radius = RAD_CONTROL,
-            cursor = "pointer",
-        ),
+        style = icon_square_style(control_h(size) - 8),
         on_click = on_click,
         role = "button",
         label = label,
@@ -2257,15 +2249,7 @@ fn PasswordInput(value: Signal<string>, p: PasswordInputProps) -> Node {
             },
         )
         Box(
-            style = Style(
-                width = px(control_h(p.size) - 8),
-                height = px(control_h(p.size) - 8),
-                shrink = 0,
-                align = Align.Center,
-                justify = Align.Center,
-                radius = RAD_CONTROL,
-                cursor = "pointer",
-            ),
+            style = icon_square_style(control_h(p.size) - 8),
             on_click = fn() { reveal.set(!reveal.get()) },
             role = "button",
             label = if reveal.get() { "Hide password" } else { "Show password" },
@@ -2639,15 +2623,7 @@ fn Banner(message: Signal<string>, p: BannerProps) -> Node {
         p.children()
         if has_x {
             Box(
-                style = Style(
-                    width = px(28),
-                    height = px(28),
-                    shrink = 0,
-                    align = Align.Center,
-                    justify = Align.Center,
-                    radius = RAD_CONTROL,
-                    cursor = "pointer",
-                ),
+                style = icon_square_style(28),
                 on_click = fn() { open.set(false) },
                 role = "button",
                 label = "Dismiss",

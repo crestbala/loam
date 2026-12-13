@@ -10,9 +10,6 @@ import "mediastate.loam"
 import "std:buf"
 import "std:sys"
 
-fn plat_run() {
-    run_os()
-}
 // 1 with no window to draw in: no host run loop is bound, or
 // `ZEUS_HEADLESS` is set (read once).
 fn plat_headless() -> int {
@@ -37,12 +34,6 @@ fn plat_set_font_family(name: &string) {
     font_family = "{{name}}"
     set_font_family_os(name)
     mediastate.host_redraw()
-}
-// Register a font the host does not already have: `src` is a file path or,
-// on the web, a URL. Returns 1 when the host accepted it. Call before
-// `plat_set_font_family(name)`.
-fn plat_load_font(family: &string, src: &string) -> int {
-    return load_font_os(family, src)
 }
 fn plat_measure_int(v: int, px: int, w: &mut int, h: &mut int) {
     if native_measure_bound() == 0 {
@@ -69,25 +60,9 @@ fn plat_measure_span(s: &string, from: int, to: int, px: int, w: &mut int, h: &m
     }
     default_measure(span_c_len(s, a, b), px, w, h)
 }
-// Bytes of a font file for in-tree metrics (`std:font`) from a host hook (a
-// URL fetch on the web). Empty when no hook answers; `zeus.use_font` then
-// reads `src` as a path, and keeps host measurement if that is empty too
-// (`packages/zeus/src/zeuscore/metrics.loam`).
-fn plat_font_bytes(src: &string) -> string {
-    return font_bytes_os(src)
-}
 fn plat_set_window(title: &string, width: int, height: int) {
     window_title = "{{title}}"
     set_window_size_os(width, height)
-}
-// Update the host window title without reopening it (router `Meta.title`).
-fn plat_set_title(title: &string) {
-    set_title_os(title)
-}
-// Update one piece of the page's metadata (`Meta`, by field name). "" removes
-// it. Only a browser has a `<head>`; other hosts ignore this.
-fn plat_set_head(key: &string, value: &string) {
-    set_head_os(key, value)
 }
 // Window chrome: 0 the host's title bar, 1 drawn by the app (`TitleBar`).
 fn plat_set_chrome(mode: int) {
@@ -108,11 +83,6 @@ fn plat_clipboard_write(text: &string) {
 
 fn plat_clipboard_last() -> string {
     return "{{clipboard_text}}"
-}
-// 1 when shortcuts follow Apple conventions (⌘, ⌥, ⇧ glyphs): macOS, iOS,
-// and a browser on an Apple platform.
-fn plat_apple_keys() -> int {
-    return apple_keys_os()
 }
 // Host view size in points (browser canvas or native content view). On
 // desktop hosts before the window exists this is the device screen's work
@@ -145,21 +115,6 @@ fn plat_view_height() -> int {
     }
     return window_h
 }
-// Intrinsic size of the decoded image at `src` in layout points: 0 while the
-// host is still decoding it (remote loads) or cannot decode it at all.
-// Layout reads it so an `Image` with no explicit `width` keeps the source
-// aspect ratio and shrinks to the container (device) width instead of
-// collapsing to zero height. Hosts answer from their decode cache; a remote
-// image reports 0 for a frame or two, then the host's own redraw re-lays out.
-fn plat_image_size(src: &string, w: &mut int, h: &mut int) {
-    image_size_os(src, w, h)
-}
-// Open a host image picker. Returns a path / blob URL immediately, or empty
-// if the host completes later via `engine_picked_image`. `w`/`h` are the
-// image's intrinsic size in layout points (0 if still loading).
-fn plat_pick_image(w: &mut int, h: &mut int) -> string {
-    return pick_image_os(w, h)
-}
 // Media playback (video and audio), decoded and played by the host: an
 // HTMLVideoElement on the web, AVPlayer on macOS. `slot` (1..7) names one
 // player. An `Image` whose src is `"media:<slot>"` paints that player's
@@ -182,27 +137,11 @@ fn plat_media_get(slot: int, what: int) -> int {
 fn plat_media_text(slot: int, what: int) -> string {
     return mediastate.text(slot, what)
 }
-// Open the host's file picker (or accept a dropped file) for media. The
-// result arrives later: `plat_media_get(0, MEDIA_GET_PICKED)` moves.
-fn plat_media_pick() {
-    mediastate.pick()
-}
-// Open a Finder-style panel limited to audio, several files at once.
-// Hosts without one fall back to `plat_media_pick`.
-fn plat_media_pick_audio() {
-    mediastate.pick_audio()
-}
 // One file arrived, the way a drop does. Several calls queue. The pick
 // counter advances one file at a time, after the previous file's text has
 // been read.
 fn plat_media_dropped(name: &string, src: &string) {
     mediastate.picked(name, src)
-}
-// Voice tools, async. `what` 1 maps where a voice is in `src`, 2 writes
-// `src` minus its voice. 1 when started; `out`, then `out.done` or
-// `out.fail`, appear later. 0 when the host has no such tool.
-fn plat_media_voice(what: int, src: &string, out: &string) -> int {
-    return mediastate.voice(what, src, out)
 }
 // Enter (1) or leave (0) full screen, or ask (-1). Returns 1 when full screen.
 fn plat_fullscreen(on: int) -> int {
@@ -237,72 +176,6 @@ fn plat_now_ms() -> int {
 // Move that clock forward: a test's way through a timeline without waiting.
 fn plat_clock_skip(ms: int) {
     clock_skipped = clock_skipped + i64(ms)
-}
-// Router history: mirror a pushed / replaced entry into the host's own
-// back stack (browser history, Cocoa/Android back button).
-fn plat_history_push(path: &string) {
-    history_push_os(path)
-}
-
-fn plat_history_replace(path: &string) {
-    history_replace_os(path)
-}
-
-fn plat_history_back() {
-    history_back_os()
-}
-
-// 1 when route `index`'s code is loaded. Always 1 where code is not split.
-fn plat_chunks_ready(index: int) -> int {
-    return chunks_ready_os(index)
-}
-// Start loading route `index`'s code. The host answers through
-// `router.engine_chunks_done`.
-fn plat_chunks_load(index: int) {
-    chunks_load_os(index)
-}
-// Fetch route `index`'s code ahead of a navigation that may not happen.
-fn plat_chunks_preload(index: int) {
-    chunks_preload_os(index)
-}
-// The light / dark choice the user saved: 0 light, 1 dark, -1 none yet.
-fn plat_appearance_load() -> int {
-    return appearance_load_os()
-}
-// Remember the user's light / dark choice across visits.
-fn plat_appearance_save(dark: int) {
-    appearance_save_os(dark)
-}
-// Send analytics to `endpoint`. `local` also reports from a loopback host.
-// Web only, like the two below: elsewhere these do nothing.
-fn plat_track_start(endpoint: &string, local: int) {
-    track_start_os(endpoint, local)
-}
-// Report one thing. `kind`: 0 page (`name` is the path), 1 click, 2 event.
-fn plat_track_send(kind: int, name: &string, data: &string) {
-    track_send_os(kind, name, data)
-}
-// Opt this browser out of analytics (1) or back in (0).
-fn plat_track_opt_out(off: int) {
-    track_opt_out_os(off)
-}
-// 1 when this browser is opted out.
-fn plat_track_opted_out() -> int {
-    return track_opted_out_os()
-}
-// 1 when `ZEUS_LAYOUT_VERIFY=1` asks layout to check its memo. Always 0 in a web
-// release, which leaves the check's code out of the download.
-fn plat_layout_verify() -> int {
-    return layout_verify_os()
-}
-// Open a URL outside the app. A no-op on hosts without a browser to hand it to.
-fn plat_open_external(url: &string) {
-    open_external_os(url)
-}
-// The path a host wants the app to start on (the browser's URL), "" for none.
-// Read before the first build, so a deep link never builds another page first.
-fn plat_boot_path() -> string {
-    return boot_path_os()
 }
 // 1 = overlay scroll hosts (iOS/Android): thumb drag is disabled in input
 // and the track/thumb is not painted — panes scroll by touch only.
@@ -363,7 +236,7 @@ fn at_least_zero(v: int) -> int {
     return if v < 0 { 0 } else { v }
 }
 
-// Fallback line box when no host measure hook is bound (`measure_default`).
+// Fallback line box when no host measure hook is bound.
 fn default_measure(len: int, px: int, w: &mut int, h: &mut int) {
     let size = if px < 8 { 8 } else { px }
     *w = len * (size * 6 / 10)
@@ -548,12 +421,12 @@ fn native_blit(px_buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {}
 // does nothing, and what a native host provides is a C hook in `zeus_host.c`.
 
 #[os("wasm")]
-fn run_os() {
+fn plat_run() {
     return
 }
 
 #[os("posix", "windows")]
-fn run_os() {
+fn plat_run() {
     native_run()
 }
 
@@ -587,18 +460,25 @@ fn set_font_family_os(name: &string) {
     native_set_font_family(name)
 }
 
+// Register a font the host does not already have: `src` is a file path or,
+// on the web, a URL. Returns 1 when the host accepted it. Call before
+// `plat_set_font_family(name)`.
 #[os("wasm")]
-fn load_font_os(family: &string, src: &string) -> int {
+fn plat_load_font(family: &string, src: &string) -> int {
     return if js_load_font(family, src) != 0 { 1 } else { 0 }
 }
 
 #[os("posix", "windows")]
-fn load_font_os(family: &string, src: &string) -> int {
+fn plat_load_font(family: &string, src: &string) -> int {
     return native_load_font(family, src)
 }
 
+// Bytes of a font file for in-tree metrics (`std:font`) from a host hook (a
+// URL fetch on the web). Empty when no hook answers; `zeus.use_font` then
+// reads `src` as a path, and keeps host measurement if that is empty too
+// (`packages/zeus/src/zeuscore/metrics.loam`).
 #[os("wasm")]
-fn font_bytes_os(src: &string) -> string {
+fn plat_font_bytes(src: &string) -> string {
     if src.length > 0 {
         js_font_fetch(src)
     }
@@ -606,12 +486,18 @@ fn font_bytes_os(src: &string) -> string {
 }
 
 #[os("posix", "windows")]
-fn font_bytes_os(src: &string) -> string {
+fn plat_font_bytes(src: &string) -> string {
     return ""
 }
 
+// Intrinsic size of the decoded image at `src` in layout points: 0 while the
+// host is still decoding it (remote loads) or cannot decode it at all.
+// Layout reads it so an `Image` with no explicit `width` keeps the source
+// aspect ratio and shrinks to the container (device) width instead of
+// collapsing to zero height. Hosts answer from their decode cache; a remote
+// image reports 0 for a frame or two, then the host's own redraw re-lays out.
 #[os("wasm")]
-fn image_size_os(src: &string, w: &mut int, h: &mut int) {
+fn plat_image_size(src: &string, w: &mut int, h: &mut int) {
     image_size_pair[0] = 0
     image_size_pair[1] = 0
     js_image_size(src, &mut image_size_pair)
@@ -620,12 +506,15 @@ fn image_size_os(src: &string, w: &mut int, h: &mut int) {
 }
 
 #[os("posix", "windows")]
-fn image_size_os(src: &string, w: &mut int, h: &mut int) {
+fn plat_image_size(src: &string, w: &mut int, h: &mut int) {
     native_image_size(src, w, h)
 }
 
+// Open a host image picker. Returns a path / blob URL immediately, or empty
+// if the host completes later via `engine_picked_image`. `w`/`h` are the
+// image's intrinsic size in layout points (0 if still loading).
 #[os("wasm")]
-fn pick_image_os(w: &mut int, h: &mut int) -> string {
+fn plat_pick_image(w: &mut int, h: &mut int) -> string {
     *w = 0
     *h = 0
     js_pick_image()
@@ -633,7 +522,7 @@ fn pick_image_os(w: &mut int, h: &mut int) -> string {
 }
 
 #[os("posix", "windows")]
-fn pick_image_os(w: &mut int, h: &mut int) -> string {
+fn plat_pick_image(w: &mut int, h: &mut int) -> string {
     return native_pick_image(w, h)
 }
 
@@ -647,13 +536,14 @@ fn blit_os(buf: &[]u8, w: int, h: int, gen: int, scale: int) -> int {
     return native_blit(buf, w, h, gen, scale)
 }
 
+// Update the host window title without reopening it (router `Meta.title`).
 #[os("wasm")]
-fn set_title_os(title: &string) {
+fn plat_set_title(title: &string) {
     js_set_title(title)
 }
 
 #[os("posix", "windows")]
-fn set_title_os(title: &string) {
+fn plat_set_title(title: &string) {
     window_title = "{{title}}"
     native_title_changed(title)
 }
@@ -732,185 +622,207 @@ fn view_height_os() -> int {
     return 0
 }
 
+// Update one piece of the page's metadata (`Meta`, by field name). "" removes
+// it. Only a browser has a `<head>`; other hosts ignore this.
 #[os("wasm")]
-fn set_head_os(key: &string, value: &string) {
+fn plat_set_head(key: &string, value: &string) {
     js_set_head(key, value)
 }
 
 #[os("posix", "windows")]
-fn set_head_os(key: &string, value: &string) {
+fn plat_set_head(key: &string, value: &string) {
     return
 }
 
+// 1 when shortcuts follow Apple conventions (⌘, ⌥, ⇧ glyphs): macOS, iOS,
+// and a browser on an Apple platform.
 #[os("wasm")]
-fn apple_keys_os() -> int {
+fn plat_apple_keys() -> int {
     return js_apple_keys()
 }
 
 #[os("apple")]
-fn apple_keys_os() -> int {
+fn plat_apple_keys() -> int {
     return 1
 }
 
 // A headless run tests the Apple glyphs, so its snapshots are the same on
 // every machine.
 #[os("linux", "android", "other", "windows")]
-fn apple_keys_os() -> int {
+fn plat_apple_keys() -> int {
     return if plat_headless() != 0 { 1 } else { 0 }
 }
 
+// Router history: mirror a pushed / replaced entry into the host's own
+// back stack (browser history, Cocoa/Android back button).
 #[os("wasm")]
-fn history_push_os(path: &string) {
+fn plat_history_push(path: &string) {
     js_history_push(path)
 }
 
 #[os("posix", "windows")]
-fn history_push_os(path: &string) {
+fn plat_history_push(path: &string) {
     return
 }
 
 #[os("wasm")]
-fn history_replace_os(path: &string) {
+fn plat_history_replace(path: &string) {
     js_history_replace(path)
 }
 
 #[os("posix", "windows")]
-fn history_replace_os(path: &string) {
+fn plat_history_replace(path: &string) {
     return
 }
 
 #[os("wasm")]
-fn history_back_os() {
+fn plat_history_back() {
     js_history_back()
 }
 
 #[os("posix", "windows")]
-fn history_back_os() {
+fn plat_history_back() {
     return
 }
 
+// 1 when route `index`'s code is loaded. Always 1 where code is not split.
 #[os("wasm")]
-fn chunks_ready_os(index: int) -> int {
+fn plat_chunks_ready(index: int) -> int {
     return js_chunks_ready(index)
 }
 
 #[os("posix", "windows")]
-fn chunks_ready_os(index: int) -> int {
+fn plat_chunks_ready(index: int) -> int {
     return 1
 }
 
+// Start loading route `index`'s code. The host answers through
+// `router.engine_chunks_done`.
 #[os("wasm")]
-fn chunks_load_os(index: int) {
+fn plat_chunks_load(index: int) {
     js_chunks_load(index)
 }
 
 #[os("posix", "windows")]
-fn chunks_load_os(index: int) {
+fn plat_chunks_load(index: int) {
     return
 }
 
+// Fetch route `index`'s code ahead of a navigation that may not happen.
 #[os("wasm")]
-fn chunks_preload_os(index: int) {
+fn plat_chunks_preload(index: int) {
     js_chunks_preload(index)
 }
 
 #[os("posix", "windows")]
-fn chunks_preload_os(index: int) {
+fn plat_chunks_preload(index: int) {
     return
 }
 
+// The light / dark choice the user saved: 0 light, 1 dark, -1 none yet.
 #[os("wasm")]
-fn appearance_load_os() -> int {
+fn plat_appearance_load() -> int {
     return js_appearance_load()
 }
 
 #[os("posix", "windows")]
-fn appearance_load_os() -> int {
+fn plat_appearance_load() -> int {
     return -1
 }
 
+// Remember the user's light / dark choice across visits.
 #[os("wasm")]
-fn appearance_save_os(dark: int) {
+fn plat_appearance_save(dark: int) {
     js_appearance_save(dark)
 }
 
 #[os("posix", "windows")]
-fn appearance_save_os(dark: int) {
+fn plat_appearance_save(dark: int) {
     return
 }
 
+// Send analytics to `endpoint`. `local` also reports from a loopback host.
+// Web only, like the two below: elsewhere these do nothing.
 #[os("wasm")]
-fn track_start_os(endpoint: &string, local: int) {
+fn plat_track_start(endpoint: &string, local: int) {
     js_track_start(endpoint, local)
 }
 
 #[os("posix", "windows")]
-fn track_start_os(endpoint: &string, local: int) {
+fn plat_track_start(endpoint: &string, local: int) {
     return
 }
 
+// Report one thing. `kind`: 0 page (`name` is the path), 1 click, 2 event.
 #[os("wasm")]
-fn track_send_os(kind: int, name: &string, data: &string) {
+fn plat_track_send(kind: int, name: &string, data: &string) {
     js_track_send(kind, name, data)
 }
 
 #[os("posix", "windows")]
-fn track_send_os(kind: int, name: &string, data: &string) {
+fn plat_track_send(kind: int, name: &string, data: &string) {
     return
 }
 
+// Opt this browser out of analytics (1) or back in (0).
 #[os("wasm")]
-fn track_opt_out_os(off: int) {
+fn plat_track_opt_out(off: int) {
     js_track_opt_out(off)
 }
 
 #[os("posix", "windows")]
-fn track_opt_out_os(off: int) {
+fn plat_track_opt_out(off: int) {
     return
 }
 
+// 1 when this browser is opted out.
 #[os("wasm")]
-fn track_opted_out_os() -> int {
+fn plat_track_opted_out() -> int {
     return js_track_opted_out()
 }
 
 #[os("posix", "windows")]
-fn track_opted_out_os() -> int {
+fn plat_track_opted_out() -> int {
     return 0
 }
 
 // A browser has no environment to ask.
+// 1 when `ZEUS_LAYOUT_VERIFY=1` asks layout to check its memo. Always 0 in a web
+// release, which leaves the check's code out of the download.
 #[os("wasm")]
-fn layout_verify_os() -> int {
+fn plat_layout_verify() -> int {
     return 0
 }
 
-// -1 until `layout_verify_os` first reads the environment.
+// -1 until `plat_layout_verify` first reads the environment.
 let mut layout_verify_state: int = -1
 
 #[os("posix", "windows")]
-fn layout_verify_os() -> int {
+fn plat_layout_verify() -> int {
     if layout_verify_state < 0 {
         layout_verify_state = if sys.env("ZEUS_LAYOUT_VERIFY") == "1" { 1 } else { 0 }
     }
     return layout_verify_state
 }
 
+// Open a URL outside the app. A no-op on hosts without a browser to hand it to.
 #[os("wasm")]
-fn open_external_os(url: &string) {
+fn plat_open_external(url: &string) {
     js_open_external(url)
 }
 
 #[os("posix", "windows")]
-fn open_external_os(url: &string) {
+fn plat_open_external(url: &string) {
     return
 }
 
 // The longest start path the browser's is read up to.
 const BOOT_PATH_CAP: int = 2048
 
+// The path a host wants the app to start on (the browser's URL), "" for none.
+// Read before the first build, so a deep link never builds another page first.
 #[os("wasm")]
-fn boot_path_os() -> string {
+fn plat_boot_path() -> string {
     let mut path = buf.with_len(BOOT_PATH_CAP)
     let got = js_boot_path(&mut path, path.length)
     if got <= 0 {
@@ -920,7 +832,7 @@ fn boot_path_os() -> string {
 }
 
 #[os("posix", "windows")]
-fn boot_path_os() -> string {
+fn plat_boot_path() -> string {
     return ""
 }
 

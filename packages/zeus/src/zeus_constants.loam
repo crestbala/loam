@@ -2,9 +2,9 @@
 // virtual-list overscan that `zeusbase` reads, and the inline SVG icon set
 // (lucide, CC BY 4.0) the widgets reference.
 //
-// Everything else that used to live here — the type scale, leading, radii,
-// control sizes, stacking order, and the tooltip / dialog / pagination / chart /
-// calendar dimensions — is in `zeus-components/src/spacing.loam`.
+// The type scale, leading, radii, control sizes, stacking order, and the
+// tooltip / dialog / pagination / chart / calendar dimensions are in
+// `zeus-components/src/spacing.loam`.
 
 // --- virtual lists --------------------------------------------------------
 // Rows kept mounted beyond the visible window, so a fast flick does not show
