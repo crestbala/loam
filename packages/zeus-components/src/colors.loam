@@ -785,7 +785,7 @@ fn ensure_role_colors() {
 
     // The flat role names every existing call site uses now resolve onto the
     // neutral ramp, so there is one source of truth for the chrome. The
-    // mapping is where the audit's contrast finding is fixed: `dim` was
+    // mapping is where a contrast failure was fixed: `dim` was
     // `#a9b2bc`, which is 2.15:1 on white and failed AA everywhere it was
     // used for captions and placeholders. It is now step 10 (7.2:1 on white)
     // and `mute` is step 11 (11.5:1); both clear AA on steps 1-3.
@@ -813,79 +813,6 @@ fn ensure_role_colors() {
     theme_hex(ROLE.Danger, DANGER_L.ink, DANGER_D.ink)
     theme_hex(ROLE.DangerSolid, DANGER_L.fill, DANGER_D.fill)
     theme_hex(ROLE.DangerEdge, DANGER_L.line, DANGER_D.line)
-}
-
-// Every (ink, surface) pair the design system can produce, checked against
-// WCAG AA and reported as `pass`/`FAIL` lines. This is the §2 contrast
-// requirement made executable rather than asserted in prose — the in-language
-// test runs it for both appearances and fails on any `FAIL`.
-fn tokens_contrast_report() -> string {
-    ensure_role_colors()
-    let mut out = ""
-    let dark = appearance().get()
-    let mut surfaces = []int {}
-    let mut snames = []string {}
-    push(surfaces, role_rgb_now(ROLE.N1))
-    push(snames, "n1")
-    push(surfaces, role_rgb_now(ROLE.N2))
-    push(snames, "n2")
-    push(surfaces, role_rgb_now(ROLE.N3))
-    push(snames, "n3")
-
-    let mut inks = []int {}
-    let mut inames = []string {}
-    push(inks, role_rgb_now(ROLE.N11))
-    push(inames, "n11")
-    push(inks, role_rgb_now(ROLE.N12))
-    push(inames, "n12")
-    push(inks, role_rgb_now(ROLE.OkS11))
-    push(inames, "ok_ink")
-    push(inks, role_rgb_now(ROLE.WarnS11))
-    push(inames, "warn_ink")
-    push(inks, role_rgb_now(ROLE.DangerS11))
-    push(inames, "danger_ink")
-    push(inks, role_rgb_now(ROLE.InfoS11))
-    push(inames, "info_ink")
-    push(inks, role_rgb_now(ROLE.A11))
-    push(inames, "a11")
-
-    for si in 0..surfaces.length {
-        for ii in 0..inks.length {
-            let r = contrast_ratio(inks[ii], surfaces[si])
-            let mut verdict = "pass"
-            if r < 450 {
-                verdict = "FAIL"
-            }
-            out = "{{out}}{{inames[ii]}} on {{snames[si]}}: {{r}} {{verdict}}\n"
-        }
-    }
-    // Text drawn on a solid fill: the accent's own ink, and white on each
-    // semantic solid.
-    let pairs_fg = []int {
-        role_rgb_now(ROLE.OnAccent), role_rgb_now(ROLE.OnOk),
-        role_rgb_now(ROLE.OnWarn), role_rgb_now(ROLE.OnDanger),
-        role_rgb_now(ROLE.OnInfo),
-    }
-    let pairs_bg = []int {
-        role_rgb_now(ROLE.A9), role_rgb_now(ROLE.OkS9),
-        role_rgb_now(ROLE.WarnS9), role_rgb_now(ROLE.DangerS9),
-        role_rgb_now(ROLE.InfoS9),
-    }
-    let pair_names = []string {
-        "on_accent/a9", "on_ok/ok_s9", "on_warn/warn_s9",
-        "on_danger/danger_s9", "on_info/info_s9",
-    }
-    for i in 0..pairs_fg.length {
-        let r = contrast_ratio(pairs_fg[i], pairs_bg[i])
-        // Text on a solid control fill is UI text on a component: AA's 3:1
-        // component threshold is the one that applies, not body text's 4.5:1.
-        let mut verdict = "pass"
-        if r < 300 {
-            verdict = "FAIL"
-        }
-        out = "{{out}}{{pair_names[i]}}: {{r}} {{verdict}}\n"
-    }
-    return out
 }
 
 // Resolve a role to a packed rgb for the appearance in effect. The paint

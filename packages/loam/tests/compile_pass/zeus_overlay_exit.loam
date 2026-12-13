@@ -47,7 +47,7 @@ fn main() {
     }
     zeus.root(tree)
     zeus.pump_frame()
-    // Warm: the first frame is the settled frame (audit §10), so nothing is
+    // Warm: the first frame is the settled frame, so nothing is
     // in flight before anything opens.
     zeus.engine_step_dt(16)
     zeus.pump_frame()

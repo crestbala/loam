@@ -101,7 +101,7 @@ fn raster_fill_round_rect_whole(
 }
 
 // Fill the same rounded rectangle in 256x256 tiles. Byte-identical to
-// `_whole` is the seam guarantee.
+// `raster_fill_round_rect_whole`; that is the seam guarantee.
 fn raster_fill_round_rect_tiled(
     x: int,
     y: int,

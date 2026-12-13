@@ -1671,12 +1671,6 @@ fn DatePicker(y: Signal<int>, m: Signal<int>, d: Signal<int>, p: DatePickerProps
     // the sheet is open, in case focus outlives the close. The key bindings
     // call the module-level steppers with Copy state (never a closure), and
     // the rails call small local forwarders that each have exactly one owner.
-    fn step_month(delta: int) {
-        step_month_to(y, m, d, open, delta)
-    }
-    fn step_day(delta: int) {
-        step_day_to(y, m, d, open, delta)
-    }
     fn prev_month() {
         step_month_to(y, m, d, open, -1)
     }
@@ -2641,15 +2635,7 @@ fn Notification(title: Signal<string>, body: Signal<string>, tint: int, on_dismi
             Text(body, style = Style(wrap = true, font = FONT_CONTROL, color = ink()))
         }
         Box(
-            style = Style(
-                width = px(28),
-                height = px(28),
-                shrink = 0,
-                align = Align.Center,
-                justify = Align.Center,
-                radius = RAD_CONTROL,
-                cursor = "pointer",
-            ),
+            style = icon_square_style(28),
             on_click = on_dismiss,
             role = "button",
             label = fn() -> string { return "Dismiss {{title.get()}}" },
@@ -2941,6 +2927,18 @@ fn carousel_jump(sources: Signal<[]string>, index: Signal<int>, i: int) {
     }
 }
 
+// Move `delta` slides, wrapping at both ends.
+fn carousel_step(sources: Signal<[]string>, index: Signal<int>, delta: int) {
+    let n = sources.get().length
+    if n > 1 {
+        let mut m = (index.peek() + delta) % n
+        if m < 0 {
+            m = m + n
+        }
+        index.set(m)
+    }
+}
+
 // How far the strip is shifted: the shown slide's offset in frame widths.
 fn carousel_shift(sources: Signal<[]string>, index: Signal<int>, frame_w: Signal<int>) -> int {
     let n = sources.get().length
@@ -3041,24 +3039,10 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
     let clabel = p.label
     let keys = []KeyBind {
         key_bind("left", "carousel.prev", fn() {
-            let n = sources.get().length
-            if n > 1 {
-                let mut m = (index.peek() - 1) % n
-                if m < 0 {
-                    m = m + n
-                }
-                index.set(m)
-            }
+            carousel_step(sources, index, -1)
         }),
         key_bind("right", "carousel.next", fn() {
-            let n = sources.get().length
-            if n > 1 {
-                let mut m = (index.peek() + 1) % n
-                if m < 0 {
-                    m = m + n
-                }
-                index.set(m)
-            }
+            carousel_step(sources, index, 1)
         }),
         key_bind("home", "carousel.first", fn() {
             let n = sources.get().length
@@ -3166,14 +3150,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                     Size.Sm,
                     "Previous image",
                     on_click = fn() {
-                        let n = sources.get().length
-                        if n > 1 {
-                            let mut m = (index.peek() - 1) % n
-                            if m < 0 {
-                                m = m + n
-                            }
-                            index.set(m)
-                        }
+                        carousel_step(sources, index, -1)
                     },
                     style = Style(background = plate(), radius = RAD_FULL),
                 )
@@ -3195,14 +3172,7 @@ fn Carousel(sources: Signal<[]string>, p: CarouselProps) -> Node {
                     Size.Sm,
                     "Next image",
                     on_click = fn() {
-                        let n = sources.get().length
-                        if n > 1 {
-                            let mut m = (index.peek() + 1) % n
-                            if m < 0 {
-                                m = m + n
-                            }
-                            index.set(m)
-                        }
+                        carousel_step(sources, index, 1)
                     },
                     style = Style(background = plate(), radius = RAD_FULL),
                 )

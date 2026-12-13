@@ -113,19 +113,6 @@ fn defined_name(src: &string, from: int, to: int) -> string {
     return str.slice(src, a, open)
 }
 
-// True when `src[at..]` starts with `prefix`.
-fn has_at(src: &string, at: int, prefix: &string) -> bool {
-    if at + prefix.length > src.length {
-        return false
-    }
-    for i in 0..prefix.length {
-        if src[at + i] != prefix[i] {
-            return false
-        }
-    }
-    return true
-}
-
 // Add every `loam_*` / `zeus_*` name in `src[from..to]` to function `f`'s calls.
 fn scan_body(g: &mut Graph, f: int, src: &string, from: int, to: int) {
     let mut i = from
@@ -135,7 +122,7 @@ fn scan_body(g: &mut Graph, f: int, src: &string, from: int, to: int) {
             while i < to && is_ident(src[i]) {
                 i = i + 1
             }
-            if has_at(src, a, "loam_") || has_at(src, a, "zeus_") {
+            if str.has_at(src, "loam_", a) || str.has_at(src, "zeus_", a) {
                 let name = str.slice(src, a, i)
                 let id = intern(g, name)
                 push(g.calls[f], id)
@@ -210,7 +197,7 @@ fn roots_of(g: &mut Graph, runtime: &string) -> []int {
             while i < runtime.length && is_ident(runtime[i]) {
                 i = i + 1
             }
-            if has_at(runtime, a, "loam_") {
+            if str.has_at(runtime, "loam_", a) {
                 let name = str.slice(runtime, a, i)
                 if map.has(g.ids, name) {
                     push(out, map.at(g.ids, name))

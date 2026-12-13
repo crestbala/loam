@@ -8,9 +8,6 @@ import "std:str"
 import "svgpath.loam"
 import "metrics.loam"
 
-// 1 when this op needs a host alpha layer. Text has no alpha argument, so
-// present() wraps it in `plat_alpha` / `plat_restore` — extra host calls,
-// not extra draw-list ops (`draw_count` stays the open-panel count).
 // Ints per op in the frame buffer: `kind x y w h rgb radius alpha font value`
 // and the op's string index (-1 when it has none). The fields are the `Draw`
 // record's; the kinds a host would have to compute (3, 4, 5) are lowered in

@@ -62,33 +62,22 @@ fn cell_new_str(value: string) -> Cell { return cell_new(value) }
 fn cell_new_bool(value: bool) -> Cell { return cell_new(value) }
 fn cell_new_float(value: float) -> Cell { return cell_new(value) }
 
-// A cell id reserved with nothing bound yet.
-fn cell_reserve(id: int) -> Cell {
-    return Cell { id: id, n: 0, gen: 0 }
-}
-
 // Read a cell's value.
 // /
 // One function per kind, and each spells `__sig_load` directly — a thin generic
 // forwarder cannot work here, because `cell_get<T>(c)` has nothing to infer `T`
 // from: a return position does not drive inference ("cannot infer type parameter
-// 'T'"). So the kind is named at the binding, which is exactly what the compiler
-// used to do for `__sig_load` when it emitted the typed call itself.
-// /
-// `get_str` reads in place: the cell keeps its one string.
+// 'T'"). So the kind is named at the binding.
 fn cell_get_int(c: Cell) -> int {
     return __sig_load(c.id)
 }
 
+// A string cell is read in place: the cell keeps its one string.
 fn cell_get_str(c: Cell) -> &string {
     return __sig_ref(c.id)
 }
 
 fn cell_get_bool(c: Cell) -> bool {
-    return __sig_load(c.id)
-}
-
-fn cell_get_float(c: Cell) -> float {
     return __sig_load(c.id)
 }
 
@@ -216,17 +205,8 @@ fn cell_new_list_int(value: []int) -> Cell {
     return Cell { id: __sig_push(value), n: n, gen: 1 }
 }
 
-fn cell_new_list_str(value: []string) -> Cell {
-    let n = __sizeof(value)
-    return Cell { id: __sig_push(value), n: n, gen: 1 }
-}
-
 // The list in cell `c`, read in place (see `zeus.get`).
 fn cell_get_list_int(c: Cell) -> &[]int {
-    return __sig_ref(c.id)
-}
-
-fn cell_get_list_str(c: Cell) -> &[]string {
     return __sig_ref(c.id)
 }
 
@@ -235,17 +215,6 @@ fn cell_write_list_int(c: &mut Cell, value: []int) -> int {
     if c.gen != 0 && c.n == n && c.id != 0 {
         let held: &[]int = __sig_ref(c.id)
         if same_list_int(held, &value) != 0 {
-            return 0
-        }
-    }
-    return cell_write_impl(c, value, n)
-}
-
-fn cell_write_list_str(c: &mut Cell, value: []string) -> int {
-    let n = __sizeof(value)
-    if c.gen != 0 && c.n == n && c.id != 0 {
-        let held: &[]string = __sig_ref(c.id)
-        if same_list_str(held, &value) != 0 {
             return 0
         }
     }
@@ -262,20 +231,6 @@ fn cell_write_list_str(c: &mut Cell, value: []string) -> int {
 // actually asks — "is this the same state?" — so re-writing an equal list is a
 // no-op, just as re-writing an equal string is.
 fn same_list_int(a: &[]int, b: &[]int) -> int {
-    if a.length != b.length {
-        return 0
-    }
-    let mut i = 0
-    while i < a.length {
-        if a[i] != b[i] {
-            return 0
-        }
-        i = i + 1
-    }
-    return 1
-}
-
-fn same_list_str(a: &[]string, b: &[]string) -> int {
     if a.length != b.length {
         return 0
     }

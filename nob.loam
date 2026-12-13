@@ -1944,7 +1944,7 @@ fn ig_build_exits() {
     let ty = "{{d}}/type.out"
     let badstat = rc("{{shq(ZELI)}} build {{shq(d)}}/app --targets nope > {{shq(bt)}} 2>&1")
     let typestat = rc("{{shq(ZELI)}} build {{shq(d)}}/bad --targets web > {{shq(ty)}} 2>&1")
-    if badstat != 2 || typestat != 1 || !file_has(bt, "unknown target 'nope' (want web, macos, ios, android, server)") || !file_has(ty, "failed the compiler check") {
+    if badstat != 2 || typestat != 1 || !file_has(bt, "unknown target 'nope' (want web, macos, ios, android, server, windows)") || !file_has(ty, "failed the compiler check") {
         bad2("zeli build (exit codes / messages)", bt, ty)
         return
     }
@@ -2538,7 +2538,7 @@ fn ig_core_size() {
         bad("core size (the core is over 8,000 lines)", l)
         return
     }
-    ok("core size (the core is 7,838 lines, limit 8,000)")
+    ok("core size (the core is within 8,000 lines)")
 }
 
 fn ig_arena_lint() {

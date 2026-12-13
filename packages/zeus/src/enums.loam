@@ -327,7 +327,7 @@ enum ROLE {
     // accent. 1-2 backgrounds, 3-5 component fills (rest / hover / active),
     // 6-8 borders (subtle / default / strong), 9-10 solid fills, 11-12 text.
     // Steps 11 and 12 are the only ones text is ever drawn in, and both are
-    // checked against steps 1-3 by `tokens_contrast_report`.
+    // checked against steps 1-3 by `zeus_token_tests`.
     N1 = 40, N2 = 41, N3 = 42, N4 = 43, N5 = 44, N6 = 45,
     N7 = 46, N8 = 47, N9 = 48, N10 = 49, N11 = 50, N12 = 51,
     A1 = 52, A2 = 53, A3 = 54, A4 = 55, A5 = 56, A6 = 57,

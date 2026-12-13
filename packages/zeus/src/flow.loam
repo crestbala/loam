@@ -802,7 +802,7 @@ fn kfor_build_row<T>(host: int, i: int, k: &string, build: &fn(int, T) -> Node, 
 }
 
 // How many items `Each` has walked since startup. An untouched list does not
-// add to this (`zeus_list_key_guard`).
+// add to this.
 let mut kfor_derivations: int = 0
 
 fn each_scanned() -> int {

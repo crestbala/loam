@@ -254,13 +254,6 @@ fn key_set(host: int, k: &string, node: int) {
     kt_place(host, "{{k}}", node, key_serial)
 }
 
-fn key_count(host: int) -> int {
-    if host < 0 || host >= key_cnt.length {
-        return 0
-    }
-    return key_cnt[host]
-}
-
 fn key_clear(host: int) {
     if host < 0 || host >= arena.key_head.length {
         return
@@ -556,8 +549,8 @@ fn hosts_for_signal(sig_id: int) -> int {
 }
 
 // --- host refresh registry ---
-// A host refresh hook (`list_fn`) used to be found by walking every arena node
-// on every layout. Now each hook is reachable from one of two lists:
+// A host refresh hook (`list_fn`) is reachable from one of two lists, so a
+// layout never walks every arena node to find it:
 //
 // * `poll_hosts` — hooks whose input is geometry (a refit's measured width, a
 //   windowed list's scroll window, `on_resize`). They still run after every

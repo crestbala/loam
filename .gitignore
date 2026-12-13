@@ -77,3 +77,4 @@ packages/zeus/node_modules/
 
 # Local test data for Tonne (CSV, XLSX, log files, scratch output): never committed.
 /tmp/
+packages/zeus/hosts/android/build/

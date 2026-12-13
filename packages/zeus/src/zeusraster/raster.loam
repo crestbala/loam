@@ -237,11 +237,6 @@ fn raster_ensure(lw: int, lh: int, scale: int) {
     }
 }
 
-fn raster_ready() -> int {
-    raster_build()
-    return 1
-}
-
 // Table accessors so callers never touch the vectors directly. `raster_srgb_to_lin`
 // returns the 12-bit linear value; `raster_lin_to_srgb` takes one.
 fn raster_srgb_to_lin(b: int) -> int {
@@ -393,12 +388,6 @@ fn raster_dither(x: int, y: int) -> int {
     let xi = x & 7
     let yi = y & 7
     return bayer8[yi * 8 + xi]
-}
-
-// Quantize a 0..255 float channel to a byte with ordered dithering.
-fn raster_quantize(x: int, y: int, v: float) -> int {
-    let d = float(raster_dither(x, y) - 31) / 64.0
-    return raster_clamp_byte(i32(v + d + 0.5))
 }
 
 // --- geometry: flattened convex paths, analytic coverage (Phase 4) ---------
@@ -1007,21 +996,10 @@ fn raster_fill_gradient_tiled(
 ) {
     raster_build()
     raster_grad_arm(c0, c1, axis, gx0, gy0, gx1, gy1)
-    let mut ty = 0
-    while ty < fb_h {
-        let text_height = raster_min_i(ty + RASTER_TILE, fb_h) - ty
-        let mut tx = 0
-        while tx < fb_w {
-            let text_width = raster_min_i(tx + RASTER_TILE, fb_w) - tx
-            raster_tile_region(tx, ty, text_width, text_height)
-            if reg_x1 > reg_x0 {
-                if reg_y1 > reg_y0 {
-                    raster_fill_path(reg_x0, reg_y0, reg_x1, reg_y1, 0, 0, 0, alpha)
-                }
-            }
-            tx = tx + RASTER_TILE
+    for tile in 0..raster_tile_count() {
+        if raster_tile_select(tile) {
+            raster_fill_path(reg_x0, reg_y0, reg_x1, reg_y1, 0, 0, 0, alpha)
         }
-        ty = ty + RASTER_TILE
     }
     raster_grad_disarm()
 }
@@ -1055,61 +1033,51 @@ fn raster_clip_box(x0: int, y0: int, x1: int, y1: int) {
     clip_on = 1
 }
 
-fn raster_clip_active() -> int {
-    return clip_on
-}
-
-// Intersect a tile with the clip. Returns the effective region by writing the
-// four globals below; empty when x1<=x0 or y1<=y0.
+// The damage-clipped region of the current tile, written to the four globals.
 let mut reg_x0: int = 0
 let mut reg_y0: int = 0
 let mut reg_x1: int = 0
 let mut reg_y1: int = 0
 
-fn raster_tile_region(tx: int, ty: int, text_width: int, text_height: int) {
+// How many RASTER_TILE squares cover the surface.
+fn raster_tile_count() -> int {
+    let cols = (fb_w + RASTER_TILE - 1) / RASTER_TILE
+    let rows = (fb_h + RASTER_TILE - 1) / RASTER_TILE
+    return cols * rows
+}
+
+// Select tile `tile` (row-major) and intersect it with the clip, writing the
+// region globals. True when something of it is left to draw. The tile is a
+// write clip, never a geometry clip.
+fn raster_tile_select(tile: int) -> bool {
+    let cols = (fb_w + RASTER_TILE - 1) / RASTER_TILE
+    let tx = tile % cols * RASTER_TILE
+    let ty = tile / cols * RASTER_TILE
     let mut x0 = tx
     let mut y0 = ty
-    let mut x1 = tx + text_width
-    let mut y1 = ty + text_height
+    let mut x1 = raster_min_i(tx + RASTER_TILE, fb_w)
+    let mut y1 = raster_min_i(ty + RASTER_TILE, fb_h)
     if clip_on != 0 {
-        if x0 < clip_x0 {
-            x0 = clip_x0
-        }
-        if y0 < clip_y0 {
-            y0 = clip_y0
-        }
-        if x1 > clip_x1 {
-            x1 = clip_x1
-        }
-        if y1 > clip_y1 {
-            y1 = clip_y1
-        }
+        x0 = raster_max_i(x0, clip_x0)
+        y0 = raster_max_i(y0, clip_y0)
+        x1 = raster_min_i(x1, clip_x1)
+        y1 = raster_min_i(y1, clip_y1)
     }
     reg_x0 = x0
     reg_y0 = y0
     reg_x1 = x1
     reg_y1 = y1
+    return x1 > x0 && y1 > y0
 }
 
 // Fill the current path in 256x256 tiles, honoring the damage clip. Must be
 // byte-identical to `raster_fill_whole` inside the clip: the tile is a write
 // clip, never a geometry clip.
 fn raster_fill_tiled(cr: int, cg: int, cb: int, alpha: int) {
-    let mut ty = 0
-    while ty < fb_h {
-        let text_height = raster_min_i(ty + RASTER_TILE, fb_h) - ty
-        let mut tx = 0
-        while tx < fb_w {
-            let text_width = raster_min_i(tx + RASTER_TILE, fb_w) - tx
-            raster_tile_region(tx, ty, text_width, text_height)
-            if reg_x1 > reg_x0 {
-                if reg_y1 > reg_y0 {
-                    raster_fill_path(reg_x0, reg_y0, reg_x1, reg_y1, cr, cg, cb, alpha)
-                }
-            }
-            tx = tx + RASTER_TILE
+    for tile in 0..raster_tile_count() {
+        if raster_tile_select(tile) {
+            raster_fill_path(reg_x0, reg_y0, reg_x1, reg_y1, cr, cg, cb, alpha)
         }
-        ty = ty + RASTER_TILE
     }
 }
 
@@ -1216,34 +1184,23 @@ fn raster_fill_multi(cr: int, cg: int, cb: int, alpha: int) {
     if nc == 0 {
         return
     }
-    let mut ty = 0
-    while ty < fb_h {
-        let text_height = raster_min_i(ty + RASTER_TILE, fb_h) - ty
-        let mut tx = 0
-        while tx < fb_w {
-            let text_width = raster_min_i(tx + RASTER_TILE, fb_w) - tx
-            raster_tile_region(tx, ty, text_width, text_height)
+    for tile in 0..raster_tile_count() {
+        if raster_tile_select(tile) {
             let rx0 = reg_x0
             let ry0 = reg_y0
             let rx1 = reg_x1
             let ry1 = reg_y1
-            if rx1 > rx0 {
-                if ry1 > ry0 {
-                    let rw = rx1 - rx0
-                    let rh = ry1 - ry0
-                    raster_cov_zero(rw, rh)
-                    let mut c = 0
-                    while c < nc {
-                        raster_mc_load(c)
-                        raster_accum_path(rx0, ry0, rw, rh, mc_sign[c])
-                        c = c + 1
-                    }
-                    raster_composite_cov(rx0, ry0, rw, rh, cr, cg, cb, alpha)
-                }
+            let rw = rx1 - rx0
+            let rh = ry1 - ry0
+            raster_cov_zero(rw, rh)
+            let mut c = 0
+            while c < nc {
+                raster_mc_load(c)
+                raster_accum_path(rx0, ry0, rw, rh, mc_sign[c])
+                c = c + 1
             }
-            tx = tx + RASTER_TILE
+            raster_composite_cov(rx0, ry0, rw, rh, cr, cg, cb, alpha)
         }
-        ty = ty + RASTER_TILE
     }
 }
 
@@ -1615,29 +1572,18 @@ fn raster_stroke_round_rect(
         sh = raster_snap(y + h) - sy
         t = 1.0
     }
-    let mut ty = 0
-    while ty < fb_h {
-        let text_height = raster_min_i(ty + RASTER_TILE, fb_h) - ty
-        let mut tx = 0
-        while tx < fb_w {
-            let text_width = raster_min_i(tx + RASTER_TILE, fb_w) - tx
-            raster_tile_region(tx, ty, text_width, text_height)
+    for tile in 0..raster_tile_count() {
+        if raster_tile_select(tile) {
             let rx0 = reg_x0
             let ry0 = reg_y0
             let rx1 = reg_x1
             let ry1 = reg_y1
-            if rx1 > rx0 {
-                if ry1 > ry0 {
-                    let rw = rx1 - rx0
-                    let rh = ry1 - ry0
-                    raster_cov_zero(rw, rh)
-                    raster_accum_ring(sx, sy, sw, sh, rad, t, rx0, ry0, rw, rh)
-                    raster_composite_cov(rx0, ry0, rw, rh, cr, cg, cb, alpha)
-                }
-            }
-            tx = tx + RASTER_TILE
+            let rw = rx1 - rx0
+            let rh = ry1 - ry0
+            raster_cov_zero(rw, rh)
+            raster_accum_ring(sx, sy, sw, sh, rad, t, rx0, ry0, rw, rh)
+            raster_composite_cov(rx0, ry0, rw, rh, cr, cg, cb, alpha)
         }
-        ty = ty + RASTER_TILE
     }
 }
 
@@ -1822,62 +1768,51 @@ fn raster_shadow_rect(
         pass = 1
     }
     let support = pass * 3
-    let mut ty = 0
-    while ty < fb_h {
-        let text_height = raster_min_i(ty + RASTER_TILE, fb_h) - ty
-        let mut tx = 0
-        while tx < fb_w {
-            let text_width = raster_min_i(tx + RASTER_TILE, fb_w) - tx
-            raster_tile_region(tx, ty, text_width, text_height)
+    for tile in 0..raster_tile_count() {
+        if raster_tile_select(tile) {
             let rx0 = reg_x0
             let ry0 = reg_y0
             let rx1 = reg_x1
             let ry1 = reg_y1
-            if rx1 > rx0 {
-                if ry1 > ry0 {
-                    let rw = rx1 - rx0
-                    let rh = ry1 - ry0
-                    let ex0 = raster_max_i(rx0 - support, 0)
-                    let ey0 = raster_max_i(ry0 - support, 0)
-                    let ex1 = raster_min_i(rx1 + support, fb_w)
-                    let ey1 = raster_min_i(ry1 + support, fb_h)
-                    let exw = ex1 - ex0
-                    let exh = ey1 - ey0
-                    if exw > 0 {
-                        if exh > 0 {
-                            raster_shadow_ensure(exw * exh)
-                            raster_round_rect(x + dx, y + dy, w, h, rad)
-                            raster_mask_fill(ex0, ey0, exw, exh)
-                            let mut p = 0
-                            while p < 3 {
-                                raster_box_h(exw, exh, pass)
-                                raster_box_v(exw, exh, pass)
-                                p = p + 1
-                            }
-                            let mut yy = 0
-                            while yy < rh {
-                                let gy = ry0 + yy
-                                let mut xx = 0
-                                while xx < rw {
-                                    let gx = rx0 + xx
-                                    let c = int(shmask[(gy - ey0) * exw + (gx - ex0)])
-                                    if c > 0 {
-                                        let a = c * alpha / 255
-                                        if a > 0 {
-                                            raster_blend(gx, gy, cr, cg, cb, a)
-                                        }
-                                    }
-                                    xx = xx + 1
+            let rw = rx1 - rx0
+            let rh = ry1 - ry0
+            let ex0 = raster_max_i(rx0 - support, 0)
+            let ey0 = raster_max_i(ry0 - support, 0)
+            let ex1 = raster_min_i(rx1 + support, fb_w)
+            let ey1 = raster_min_i(ry1 + support, fb_h)
+            let exw = ex1 - ex0
+            let exh = ey1 - ey0
+            if exw > 0 {
+                if exh > 0 {
+                    raster_shadow_ensure(exw * exh)
+                    raster_round_rect(x + dx, y + dy, w, h, rad)
+                    raster_mask_fill(ex0, ey0, exw, exh)
+                    let mut p = 0
+                    while p < 3 {
+                        raster_box_h(exw, exh, pass)
+                        raster_box_v(exw, exh, pass)
+                        p = p + 1
+                    }
+                    let mut yy = 0
+                    while yy < rh {
+                        let gy = ry0 + yy
+                        let mut xx = 0
+                        while xx < rw {
+                            let gx = rx0 + xx
+                            let c = int(shmask[(gy - ey0) * exw + (gx - ex0)])
+                            if c > 0 {
+                                let a = c * alpha / 255
+                                if a > 0 {
+                                    raster_blend(gx, gy, cr, cg, cb, a)
                                 }
-                                yy = yy + 1
                             }
+                            xx = xx + 1
                         }
+                        yy = yy + 1
                     }
                 }
             }
-            tx = tx + RASTER_TILE
         }
-        ty = ty + RASTER_TILE
     }
 }
 

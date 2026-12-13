@@ -2,9 +2,7 @@
 // change-driven reload applies, the SSE frame the server pushes, and the snippet
 // that waits for one instead of asking.
 //
-// No port is bound here — the request handler is exercised once the server
-// lands, and `zeli serve --build-only` has its own differential gate against the
-// TypeScript CLI.
+// No port is bound here; `nob integration serve_build` covers `zeli serve --build-only`.
 //
 //     loamc test packages/zeus/cli/serve_tests.loam
 
@@ -13,11 +11,6 @@ import "std:sys"
 import "std:test"
 import "zeli.loam" as zeli
 import "chunks.loam" as chunks
-
-// Shorthand, so the assertions below read as the behaviour they check.
-fn has(hay: &string, needle: &string) -> bool {
-    return zeli.contains_str(hay, needle)
-}
 
 #[test]
 fn watches_app_and_framework_sources() {
@@ -68,10 +61,10 @@ fn sse_frame_carries_the_revision() {
 #[test]
 fn snippet_subscribes_and_waits() {
     let s = zeli.live_snippet()
-    test.assert(has(s, zeli.live_path()))
-    test.assert(has(s, "EventSource"))
-    test.assert(!has(s, "setInterval"))
-    test.assert(!has(s, "fetch("))
+    test.assert(str.contains(s, zeli.live_path()))
+    test.assert(str.contains(s, "EventSource"))
+    test.assert(!str.contains(s, "setInterval"))
+    test.assert(!str.contains(s, "fetch("))
 }
 
 // --- the live channel ---
@@ -79,12 +72,12 @@ fn snippet_subscribes_and_waits() {
 #[test]
 fn a_subscription_is_left_open() {
     let head = zeli.live_head()
-    test.assert(has(head, "200 OK"))
-    test.assert(has(head, "Content-Type: text/event-stream"))
+    test.assert(str.contains(head, "200 OK"))
+    test.assert(str.contains(head, "Content-Type: text/event-stream"))
     /* No length and no close: the reply's whole purpose is to keep the
        connection, and a length would tell the page it is complete. */
-    test.assert(!has(head, "Content-Length"))
-    test.assert(!has(head, "Connection: close"))
+    test.assert(!str.contains(head, "Content-Length"))
+    test.assert(!str.contains(head, "Connection: close"))
 }
 
 // --- the reply the serve server frames ---
@@ -92,13 +85,13 @@ fn a_subscription_is_left_open() {
 #[test]
 fn a_reply_carries_a_length_and_no_policy() {
     let r = zeli.serve_http_reply(200, "text/html; charset=utf-8", "<p>hi</p>")
-    test.assert(has(r, "HTTP/1.1 200 OK"))
-    test.assert(has(r, "Content-Length: 9"))
-    test.assert(has(r, "Cache-Control: no-store"))
+    test.assert(str.contains(r, "HTTP/1.1 200 OK"))
+    test.assert(str.contains(r, "Content-Length: 9"))
+    test.assert(str.contains(r, "Cache-Control: no-store"))
     /* `http.http_reply` hardens every reply with `Content-Security-Policy:
        default-src 'none'`, which would block the app's own loader.js and the
        injected snippet. This reply must not. */
-    test.assert(!has(r, "Content-Security-Policy"))
+    test.assert(!str.contains(r, "Content-Security-Policy"))
 }
 
 // --- the upstream RPC address ---
@@ -151,17 +144,17 @@ fn serves_the_root_shell_with_the_snippet() {
     fixture(root)
     let r = zeli.serve_reply(root, "/", snip)
     test.assert_eq_int(r.status, 200)
-    test.assert(has(r.content_type, "text/html"))
-    test.assert(has(r.body, snip))
-    test.assert(has(r.body, "canvas id=\"zeus\""))
+    test.assert(str.contains(r.content_type, "text/html"))
+    test.assert(str.contains(r.body, snip))
+    test.assert(str.contains(r.body, "canvas id=\"zeus\""))
 }
 
 #[test]
 fn a_nested_path_serves_its_own_index() {
     let root = "packages/loam/tests/tmp/serveweb"
     fixture(root)
-    test.assert(has(zeli.serve_reply(root, "/blog", snip).body, "<h1>blog</h1>"))
-    test.assert(has(zeli.serve_reply(root, "/blog/", snip).body, "<h1>blog</h1>"))
+    test.assert(str.contains(zeli.serve_reply(root, "/blog", snip).body, "<h1>blog</h1>"))
+    test.assert(str.contains(zeli.serve_reply(root, "/blog/", snip).body, "<h1>blog</h1>"))
 }
 
 #[test]
@@ -180,7 +173,7 @@ fn an_unknown_path_falls_back_to_the_shell() {
     fixture(root)
     let r = zeli.serve_reply(root, "/does-not-exist", snip)
     test.assert_eq_int(r.status, 200)
-    test.assert(has(r.body, snip))
+    test.assert(str.contains(r.body, snip))
 }
 
 #[test]
@@ -188,7 +181,7 @@ fn the_snippet_lands_before_the_closing_body() {
     let root = "packages/loam/tests/tmp/serveweb"
     fixture(root)
     let body = zeli.serve_reply(root, "/blog/", snip).body
-    test.assert(has(body, "<!--LIVE--></body>"))
+    test.assert(str.contains(body, "<!--LIVE--></body>"))
 }
 
 // --- compressed replies ---
@@ -242,27 +235,27 @@ fn a_page_that_takes_a_snippet_is_never_a_compressed_copy() {
     sys.write_file(cat(root, "/index.html.br"), "BR")
     let dev = zeli.serve_reply_for(root, "/", snip, "br")
     test.assert_eq_str(dev.encoding, "")
-    test.assert(has(dev.body, snip))
+    test.assert(str.contains(dev.body, snip))
     /* `preview` has no snippet, so it sends what a host would. */
     let prod = zeli.serve_reply_for(root, "/", "", "br")
     test.assert_eq_str(prod.encoding, "br")
-    test.assert(has(prod.content_type, "text/html"))
+    test.assert(str.contains(prod.content_type, "text/html"))
 }
 
 #[test]
 fn an_encoded_reply_says_so() {
     let r = zeli.serve_http_encoded(200, "application/wasm", "br", "no-cache", "x")
-    test.assert(has(r, "Content-Encoding: br\r\n"))
-    test.assert(has(r, "Vary: Accept-Encoding\r\n"))
-    test.assert(has(r, "Cache-Control: no-cache\r\n"))
-    test.assert(!has(zeli.serve_http_reply(200, "text/plain", "x"), "Content-Encoding"))
+    test.assert(str.contains(r, "Content-Encoding: br\r\n"))
+    test.assert(str.contains(r, "Vary: Accept-Encoding\r\n"))
+    test.assert(str.contains(r, "Cache-Control: no-cache\r\n"))
+    test.assert(!str.contains(zeli.serve_http_reply(200, "text/plain", "x"), "Content-Encoding"))
 }
 
 // --- preview ---
 
 #[test]
 fn preview_caches_as_the_release_headers_ask() {
-    test.assert(has(zeli.preview_cache("/_zeus/app.abc.wasm"), "immutable"))
+    test.assert(str.contains(zeli.preview_cache("/_zeus/app.abc.wasm"), "immutable"))
     test.assert_eq_str(zeli.preview_cache("/"), "no-cache")
     test.assert_eq_str(zeli.preview_cache("/app.wasm"), "no-cache")
 }
@@ -273,9 +266,9 @@ fn vercel_gets_the_release_headers_too() {
     sys.remove_path(dir)
     sys.mkdir(dir)
     let v = zeli.vercel_config(dir)
-    test.assert(has(v, "/_zeus/(.*)"))
-    test.assert(has(v, "immutable"))
-    test.assert(!has(v, "rewrites"))
+    test.assert(str.contains(v, "/_zeus/(.*)"))
+    test.assert(str.contains(v, "immutable"))
+    test.assert(!str.contains(v, "rewrites"))
     sys.remove_path(dir)
 }
 
@@ -289,17 +282,17 @@ fn a_backend_becomes_vercel_rewrites() {
         "backend = \"https://api.test\"\nbackend_paths = \"/api/:path* /Rpc/:path+\"\n",
     )
     let v = zeli.vercel_config(dir)
-    test.assert(has(v, "{\"source\":\"/api/:path*\",\"destination\":\"https://api.test/api/:path*\"}"))
-    test.assert(has(v, "{\"source\":\"/Rpc/:path+\",\"destination\":\"https://api.test/Rpc/:path+\"}"))
+    test.assert(str.contains(v, "{\"source\":\"/api/:path*\",\"destination\":\"https://api.test/api/:path*\"}"))
+    test.assert(str.contains(v, "{\"source\":\"/Rpc/:path+\",\"destination\":\"https://api.test/Rpc/:path+\"}"))
     sys.remove_path(dir)
 }
 
 #[test]
 fn a_plain_page_names_its_files_up_front() {
     let h = zeli.plain_page("a<b", zeli.plain_assets("app"))
-    test.assert(has(h, "<title>a&lt;b</title>"))
-    test.assert(has(h, "rel=\"preload\" href=\"/loader.js\" as=\"script\""))
-    test.assert(has(h, "data-wasm=\"/app.wasm\""))
+    test.assert(str.contains(h, "<title>a&lt;b</title>"))
+    test.assert(str.contains(h, "rel=\"preload\" href=\"/loader.js\" as=\"script\""))
+    test.assert(str.contains(h, "data-wasm=\"/app.wasm\""))
 }
 
 // --- stripping the loader ---
@@ -349,9 +342,9 @@ fn page_colour_is_css_hex() {
 #[test]
 fn hashed_assets_cache_forever_and_pages_do_not() {
     let h = zeli.web_headers()
-    test.assert(has(h, "/_zeus/*\n  Cache-Control: public, max-age=31536000, immutable"))
+    test.assert(str.contains(h, "/_zeus/*\n  Cache-Control: public, max-age=31536000, immutable"))
     /* The catch-all rule sets no cache, so a page is checked on every visit. */
-    test.assert(has(h, "\n/*\n  X-Content-Type-Options: nosniff"))
+    test.assert(str.contains(h, "\n/*\n  X-Content-Type-Options: nosniff"))
 }
 
 // --- route chunks ---
@@ -455,10 +448,10 @@ fn a_route_with_nothing_unique_needs_no_chunks() {
 #[test]
 fn a_saved_appearance_is_read_with_the_key_the_loader_writes() {
     let s = zeli.appearance_script()
-    test.assert(has(s, "zeus-appearance"))
-    test.assert(has(s, "--zeus-paper"))
+    test.assert(str.contains(s, "zeus-appearance"))
+    test.assert(str.contains(s, "--zeus-paper"))
     let loader = sys.read_file("packages/zeus/hosts/web/loader.js")
-    test.assert(has(loader, "APPEARANCE_KEY = \"zeus-appearance\""))
+    test.assert(str.contains(loader, "APPEARANCE_KEY = \"zeus-appearance\""))
 }
 
 fn chunk_of(name: string, users: int) -> Chunk {
@@ -546,8 +539,8 @@ fn ints_round_trip_through_text() {
 #[test]
 fn an_id_is_read_out_of_a_tagged_text() {
     let plist = "<key>CFBundleExecutable</key><string>app</string>\n<key>CFBundleIdentifier</key><string>com.loam.demo</string>\n"
-    test.assert(zeli.idx_of(plist, "CFBundleIdentifier") > 0)
-    test.assert_eq_int(zeli.idx_of(plist, "nope"), -1)
+    test.assert(str.index_of(plist, "CFBundleIdentifier") > 0)
+    test.assert_eq_int(str.index_of(plist, "nope"), -1)
     test.assert_eq_str(
         zeli.between(plist, "<key>CFBundleIdentifier</key><string>", 60 /* < */ ),
         "com.loam.demo",
@@ -610,9 +603,9 @@ fn run_jobs_reports_each_command_in_order() {
     sys.remove_path(dir)
     let jobs = zeli.run_jobs(dir, []string { "echo one", "echo two; exit 3", "echo three" })
     test.assert(jobs.length == 3)
-    test.assert(jobs[0].ok && has(jobs[0].log, "one"))
-    test.assert(!jobs[1].ok && has(jobs[1].log, "two"))
-    test.assert(jobs[2].ok && has(jobs[2].log, "three"))
+    test.assert(jobs[0].ok && str.contains(jobs[0].log, "one"))
+    test.assert(!jobs[1].ok && str.contains(jobs[1].log, "two"))
+    test.assert(jobs[2].ok && str.contains(jobs[2].log, "three"))
     sys.remove_path(dir)
 }
 
@@ -634,7 +627,7 @@ fn run_jobs_takes_more_than_one_exec_can_hold() {
     test.assert(jobs.length == 12)
     for i in 0..12 {
         test.assert(jobs[i].ok)
-        test.assert(has(jobs[i].log, "job{{i}}"))
+        test.assert(str.contains(jobs[i].log, "job{{i}}"))
     }
     sys.remove_path(dir)
 }
@@ -669,10 +662,10 @@ fn the_compiler_reports_its_steps() {
     sys.write_file(src, "fn main() {\n}\n")
     sys.exec("LOAM_PROGRESS={{dir}}/log {{zeli.loam_path()}} {{src}} -o {{dir}}/p 2>&1")
     let log = sys.read_file("{{dir}}/log")
-    test.assert(has(log, "check\n"))
-    test.assert(has(log, "modules "))
-    test.assert(has(log, "codegen\n"))
-    test.assert(has(log, "cc\n"))
+    test.assert(str.contains(log, "check\n"))
+    test.assert(str.contains(log, "modules "))
+    test.assert(str.contains(log, "codegen\n"))
+    test.assert(str.contains(log, "cc\n"))
     sys.remove_path(dir)
 }
 
@@ -733,13 +726,13 @@ fn a_command_keeps_only_its_own_cache() {
 #[test]
 fn serve_and_build_do_not_share_a_shard_slot() {
     let root = "/tmp/zeli_shard_slot"
-    test.assert(has(zeli.shard_env(root, "serve-web"), "/.zeus/cc/serve-web"))
-    test.assert(has(zeli.shard_env(root, "build"), "/.zeus/cc/build"))
-    test.assert(has(zeli.shard_env(root, "meta"), "/.zeus/cc/meta"))
-    test.assert(has(zeli.server_build_env(root), "/.zeus/cc/server"))
-    test.assert(has(zeli.serve_build_env(root, "web"), "/.zeus/cc/serve-web"))
-    test.assert(has(zeli.serve_build_env(root, "macos"), "/.zeus/cc/serve-macos"))
-    test.assert(has(zeli.serve_build_env(root, "macos"), "LOAM_DEV=1 "))
+    test.assert(str.contains(zeli.shard_env(root, "serve-web"), "/.zeus/cc/serve-web"))
+    test.assert(str.contains(zeli.shard_env(root, "build"), "/.zeus/cc/build"))
+    test.assert(str.contains(zeli.shard_env(root, "meta"), "/.zeus/cc/meta"))
+    test.assert(str.contains(zeli.server_build_env(root), "/.zeus/cc/server"))
+    test.assert(str.contains(zeli.serve_build_env(root, "web"), "/.zeus/cc/serve-web"))
+    test.assert(str.contains(zeli.serve_build_env(root, "macos"), "/.zeus/cc/serve-macos"))
+    test.assert(str.contains(zeli.serve_build_env(root, "macos"), "LOAM_DEV=1 "))
     let plain = "/tmp/zeli_shard_app"
     sys.remove_path(plain)
     sys.mkdir(plain)

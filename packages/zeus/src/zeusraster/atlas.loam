@@ -370,12 +370,6 @@ fn atlas_evict_one() -> int {
     return 1
 }
 
-fn atlas_drop_all() {
-    while at_tail != -1 {
-        atlas_drop(at_tail)
-    }
-}
-
 // Repack the live entries MRU-first, dropping any that will not seat. Pixels
 // go through scratch first, so overlapping source and destination regions in
 // the single atlas buffer are never a problem.
@@ -878,14 +872,6 @@ fn atlas_failure_count() -> int {
     return at_failures
 }
 
-fn at_lru_head() -> int {
-    return at_head
-}
-
-fn at_lru_tail() -> int {
-    return at_tail
-}
-
 // --- string interning + measurement cache ----------------------------------
 //
 // Strings are interned once into a fixed-capacity table and the measurement
@@ -1078,14 +1064,6 @@ fn meas_count() -> int {
 
 fn meas_capacity() -> int {
     return MEAS_CACHE_CAP
-}
-
-fn meas_hit_count() -> int {
-    return meas_hits
-}
-
-fn meas_miss_count() -> int {
-    return meas_misses
 }
 
 fn meas_eviction_count() -> int {

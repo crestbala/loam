@@ -149,13 +149,6 @@ fn RouterDefaultError(msg: string) -> Node {
 
 // --- byte helpers (strings are bytes) ---
 
-fn r_is_slash(b: int) -> int {
-    if b == 47 {
-        return 1
-    }
-    return 0
-}
-
 fn r_seg_end(s: &string, i: int, end: int) -> int {
     let mut j = i
     while j < end {
@@ -192,9 +185,8 @@ fn r_starts_slash(s: &string) -> int {
 
 // Result buffers for `match_route`.
 // /
-// `match_route` used to return a struct holding `[]string`; copying its slice
-// fields out of the returned value corrupts under wasm codegen, so the match
-// writes into these module buffers instead and returns just `ok`. Read them
+// `match_route` returns just `ok`: copying slice fields out of a returned struct
+// corrupts under wasm codegen, so the match writes into these module buffers. Read them
 // with `match_keys()` / `match_vals()` immediately after a successful match.
 let mut mr_keys: []string = []string {}
 let mut mr_vals: []string = []string {}

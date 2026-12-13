@@ -442,7 +442,8 @@ fn paint() {
     arena.ensure()
     arena.damage_frame_begin()
     // The first paint completes the first frame: tracks scheduled before it have
-    // already settled to their final value (cold boot, audit §10).
+    // already settled to their final value: nothing animates at launch, only
+    // state changes in a running app do.
     arena.anim_booted = 1
     if arena.paint_dirty == 0 {
         // Nothing changed since the last frame: the draw list is still correct.
