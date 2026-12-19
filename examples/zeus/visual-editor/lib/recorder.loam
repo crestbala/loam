@@ -1,0 +1,42 @@
+// Voice recording: ffmpeg reads the microphone (AVFoundation's default input)
+// into an AAC file until it is told to stop. Native macOS only.
+//
+// The job runs detached. `start` leaves ffmpeg's pid in `<out>.pid`; `stop`
+// sends it SIGINT, so ffmpeg closes the file properly; `<out>.done` appears
+// once it has.
+
+import "std:str"
+import "std:sys"
+import "probe.loam" as probe
+
+// The system's default microphone.
+const MIC: string = "-f avfoundation -i :default"
+
+// The `sh` job that records from `input` (ffmpeg input args) into `out`.
+fn command(input: &string, out: &string) -> string {
+    let o = str.shell_quote(out)
+    let rec = "ffmpeg -nostdin -v error -y {{input}} -c:a aac -b:a 160k {{o}}"
+    return "{{probe.PATH_FIX}}{{rec}} & echo $! > {{o}}.pid; wait $!; touch {{o}}.done"
+}
+
+fn start(input: &string, out: &string) {
+    sys.remove_path("{{out}}.done")
+    sys.exec("sh -c {{str.shell_quote(command(input, out))}} >/dev/null 2>&1 &")
+}
+
+fn stop(out: &string) {
+    let pid = str.trim(sys.read_file("{{out}}.pid"))
+    if pid != "" {
+        sys.exec("kill -INT {{pid}}")
+    }
+}
+
+// True once the recording in `out` is closed. The markers go with it.
+fn finished(out: &string) -> bool {
+    if sys.exists("{{out}}.done") != 1 {
+        return false
+    }
+    sys.remove_path("{{out}}.done")
+    sys.remove_path("{{out}}.pid")
+    return true
+}

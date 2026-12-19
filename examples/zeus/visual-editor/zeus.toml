@@ -1,0 +1,7 @@
+name = "visual-editor"
+title = "Visual Editor"
+bundle_id = "com.loam.visual-editor"
+version = "1.0"
+targets = ["macos"]
+routes = "routes"
+theme = "theme.loam"

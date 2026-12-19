@@ -1,0 +1,17 @@
+// The app's mark and the glyphs the shared `zui.IC_*` set lacks. Same rules
+// as zui's: 24-unit viewBox, 2-unit strokes in `currentColor`, only paths
+// and circles.
+
+const LOGO: string = "<svg viewBox='0 0 24 24'><path fill='none' stroke='currentColor' stroke-width='1.6' d='M2.5 7Q2.5 3.5 6 3.5H18Q21.5 3.5 21.5 7V17Q21.5 20.5 18 20.5H6Q2.5 20.5 2.5 17Z'/><path fill='currentColor' d='M10 8.6V15.4C10 16 10.6 16.3 11.1 16L16.4 12.6C16.9 12.3 16.9 11.7 16.4 11.4L11.1 8C10.6 7.7 10 8 10 8.6Z'/></svg>"
+
+// A letter T: add a title.
+const IC_TEXT: string = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 6V5H19V6M12 5V19M9 19H15'/></svg>"
+
+// A sound wave with a gap: cut silences.
+const IC_WAVE: string = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 12V12M6 9V15M9 6V18M15 8V16M18 10V14M21 12V12'/></svg>"
+
+// A speech box with lines: captions.
+const IC_CAPTIONS: string = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 5H19Q21 5 21 7V15Q21 17 19 17H10L6 20V17H5Q3 17 3 15V7Q3 5 5 5Z'/><path d='M7 10H11M13 10H17M7 13H14'/></svg>"
+
+// A disk: save.
+const IC_SAVE: string = "<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M5 4H16L20 8V19Q20 20 19 20H5Q4 20 4 19V5Q4 4 5 4Z'/><path d='M8 4V9H15V4M8 20V14H16V20'/></svg>"

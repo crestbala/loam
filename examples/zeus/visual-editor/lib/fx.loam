@@ -1,0 +1,243 @@
+// A clip's effects as one space-free token, so it fits a line of the edit:
+// `-` for none, else `key=value` pairs joined by `;`. Pure string work.
+//
+//   z=0:100:500:500,2000:200:300:400   zoom keyframes: source ms, scale %, centre x, y (‰)
+//   rw=c:500:500                       reframe for an aspect (w t s p): c crop / f fit, focus x, y (‰)
+//   eq=0:100:100                       colour: brightness (-100..100), contrast %, saturation %
+//   shape=circle pos=820:780 size=280  picture-in-picture: mask, centre (‰ of the frame), width (‰)
+//   st=title in=fade pos=500:450       text: style, entrance, centre
+//   gain=100                           sound level, %
+
+import "std:str"
+import "std:conv"
+import "std:result"
+
+const NONE: string = "-"
+
+fn num(s: &string, fallback: int) -> int {
+    let r = conv.parse_int(s)
+    if r.tag == result.ResultTag.Err {
+        return fallback
+    }
+    return r.val
+}
+
+// The value under `key`, or "" when it is not set.
+fn get(fx: &string, key: &string) -> string {
+    if fx == NONE {
+        return ""
+    }
+    let pairs = str.split(fx, ";")
+    for i in 0..pairs.length {
+        let eq = str.index_of_byte(pairs[i], 61 /* = */ )
+        if eq > 0 && pairs[i].slice(0, eq) == key {
+            return pairs[i].slice_from(eq + 1)
+        }
+    }
+    return ""
+}
+
+fn get_int(fx: &string, key: &string, fallback: int) -> int {
+    let v = get(fx, key)
+    return if v == "" { fallback } else { num(v, fallback) }
+}
+
+// `fx` with `key` set to `value`; an empty value takes the key out. Keys keep
+// their order; a new key goes last.
+fn set(fx: &string, key: &string, value: &string) -> string {
+    let mut out = []string {}
+    let mut found = false
+    if fx != NONE {
+        let pairs = str.split(fx, ";")
+        for i in 0..pairs.length {
+            let eq = str.index_of_byte(pairs[i], 61 /* = */ )
+            if eq > 0 && pairs[i].slice(0, eq) == key {
+                found = true
+                if value != "" {
+                    push(out, "{{key}}={{value}}")
+                }
+            } else if pairs[i] != "" {
+                push(out, "{{pairs[i]}}")
+            }
+        }
+    }
+    if !found && value != "" {
+        push(out, "{{key}}={{value}}")
+    }
+    if out.length == 0 {
+        return NONE
+    }
+    return str.join(out, ";")
+}
+
+// A pair `a:b` in permille, or the fallback pair.
+struct Point {
+    x: int,
+    y: int,
+}
+
+fn get_point(fx: &string, key: &string, fx_default: int, fy_default: int) -> Point {
+    let v = get(fx, key)
+    let parts = str.split(v, ":")
+    if parts.length != 2 {
+        return Point { x: fx_default, y: fy_default }
+    }
+    return Point { x: num(parts[0], fx_default), y: num(parts[1], fy_default) }
+}
+
+// --- zoom keyframes ---------------------------------------------------------
+
+// Scale `s` percent (100 = the whole picture), centred on (x, y) permille of
+// the source, at source time `t` ms.
+struct Key {
+    t: int,
+    s: int,
+    x: int,
+    y: int,
+}
+
+fn whole(t: int) -> Key {
+    return Key { t: t, s: 100, x: 500, y: 500 }
+}
+
+fn keys(fx: &string) -> []Key {
+    let mut out = []Key {}
+    let v = get(fx, "z")
+    if v == "" {
+        return out
+    }
+    let items = str.split(v, ",")
+    for i in 0..items.length {
+        let p = str.split(items[i], ":")
+        if p.length == 4 {
+            push(out, Key { t: num(p[0], 0), s: num(p[1], 100), x: num(p[2], 500), y: num(p[3], 500) })
+        }
+    }
+    return out
+}
+
+fn write_keys(fx: &string, list: &[]Key) -> string {
+    let mut parts = []string {}
+    for i in 0..list.length {
+        let k = &list[i]
+        push(parts, "{{k.t}}:{{k.s}}:{{k.x}}:{{k.y}}")
+    }
+    return set(fx, "z", str.join(parts, ","))
+}
+
+// `fx` with keyframe `k` added (replacing one within `near` ms), in time order.
+fn put_key(fx: &string, k: Key, near: int) -> string {
+    let old = keys(fx)
+    let mut out = []Key {}
+    let mut placed = false
+    for i in 0..old.length {
+        let o = &old[i]
+        if o.t - k.t <= near && k.t - o.t <= near {
+            continue
+        }
+        if !placed && o.t > k.t {
+            push(out, Key { t: k.t, s: k.s, x: k.x, y: k.y })
+            placed = true
+        }
+        push(out, Key { t: o.t, s: o.s, x: o.x, y: o.y })
+    }
+    if !placed {
+        push(out, Key { t: k.t, s: k.s, x: k.x, y: k.y })
+    }
+    return write_keys(fx, out)
+}
+
+// `fx` without the keyframe within `near` ms of `t`.
+fn drop_key(fx: &string, t: int, near: int) -> string {
+    let old = keys(fx)
+    let mut out = []Key {}
+    for i in 0..old.length {
+        let o = &old[i]
+        if !(o.t - t <= near && t - o.t <= near) {
+            push(out, Key { t: o.t, s: o.s, x: o.x, y: o.y })
+        }
+    }
+    return write_keys(fx, out)
+}
+
+// Ease in and out over 0..1000: slow at both keyframes, quick between.
+fn ease(u: int) -> int {
+    let v = i64(u)
+    return int(v * v * (i64(3000) - i64(2) * v) / i64(1000000))
+}
+
+fn mix(a: int, b: int, e: int) -> int {
+    return a + int(i64(b - a) * i64(e) / i64(1000))
+}
+
+// The zoom at source time `t`: held before the first key and after the last,
+// eased between neighbours. No keys: the whole picture.
+fn zoom_at(fx: &string, t: int) -> Key {
+    let list = keys(fx)
+    if list.length == 0 {
+        return whole(t)
+    }
+    if t <= list[0].t {
+        return Key { t: t, s: list[0].s, x: list[0].x, y: list[0].y }
+    }
+    for i in 1..list.length {
+        let b = &list[i]
+        if t < b.t {
+            let a = &list[i - 1]
+            let e = ease(int(i64(t - a.t) * i64(1000) / i64(b.t - a.t)))
+            return Key { t: t, s: mix(a.s, b.s, e), x: mix(a.x, b.x, e), y: mix(a.y, b.y, e) }
+        }
+    }
+    let z = &list[list.length - 1]
+    return Key { t: t, s: z.s, x: z.x, y: z.y }
+}
+
+// --- reframe ----------------------------------------------------------------
+
+// How a cut fills a frame of another shape: `fit` shows all of it over a
+// blurred copy; otherwise it is cropped around (x, y) permille.
+struct Frame {
+    fit: bool,
+    x: int,
+    y: int,
+}
+
+fn frame(fx: &string, aspect: &string) -> Frame {
+    let v = get(fx, "r{{aspect}}")
+    let p = str.split(v, ":")
+    if p.length != 3 {
+        return Frame { fit: false, x: 500, y: 500 }
+    }
+    return Frame { fit: p[0] == "f", x: num(p[1], 500), y: num(p[2], 500) }
+}
+
+fn set_frame(fx: &string, aspect: &string, f: &Frame) -> string {
+    let mode = if f.fit { "f" } else { "c" }
+    if !f.fit && f.x == 500 && f.y == 500 {
+        return set(fx, "r{{aspect}}", "")
+    }
+    return set(fx, "r{{aspect}}", "{{mode}}:{{f.x}}:{{f.y}}")
+}
+
+// --- colour -----------------------------------------------------------------
+
+struct Color {
+    bright: int,
+    contrast: int,
+    sat: int,
+}
+
+fn color(fx: &string) -> Color {
+    let p = str.split(get(fx, "eq"), ":")
+    if p.length != 3 {
+        return Color { bright: 0, contrast: 100, sat: 100 }
+    }
+    return Color { bright: num(p[0], 0), contrast: num(p[1], 100), sat: num(p[2], 100) }
+}
+
+fn set_color(fx: &string, c: &Color) -> string {
+    if c.bright == 0 && c.contrast == 100 && c.sat == 100 {
+        return set(fx, "eq", "")
+    }
+    return set(fx, "eq", "{{c.bright}}:{{c.contrast}}:{{c.sat}}")
+}

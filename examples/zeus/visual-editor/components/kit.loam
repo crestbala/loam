@@ -1,0 +1,110 @@
+// Small building blocks the panels share. None reads the store.
+
+import "zeus"
+import "zui"
+import { WHITE, SOFT, FAINT, ACCENT, ON_ACCENT, BUTTON_HOVER, CHIP, LINE } "../theme.loam"
+
+// Centre `build`'s content horizontally. Column children stretch to the
+// column's width, so `align = Center` has nothing to centre; a row sizes its
+// children to their content and `justify` centres them.
+fn Centered(build: fn()) -> Node {
+    return zeus.Box(style = Style(
+        direction = Direction.Row,
+        justify = Align.Center,
+        align = Align.Center,
+        width = pct(100),
+    )) {
+        build()
+    }
+}
+
+// A labelled button; `primary` is the amber call to action.
+fn Pill(icon: string, text: &string, primary: bool, run: fn()) -> Node {
+    return zeus.Box(
+        style = Style(
+            direction = Direction.Row,
+            gap = 8,
+            align = Align.Center,
+            paddingY = 8,
+            paddingX = 14,
+            radius = 999,
+            cursor = "pointer",
+            background = if primary { ACCENT } else { BUTTON_HOVER },
+        ),
+        pressScale = true,
+        role = "button",
+        label = text,
+        on_click = run,
+    ) {
+        zui.Icon(icon, 18, if primary { ON_ACCENT } else { WHITE })
+        zeus.Text(text, style = Style(font = 13, color = if primary { ON_ACCENT } else { WHITE }))
+    }
+}
+
+// A small choice: amber while `on()` holds. One effect reads `on` into a
+// signal the props share, so the chip follows the store.
+fn Chip(text: &string, on: fn() -> bool, run: fn()) -> Node {
+    let lit = zeus.signal(false)
+    zeus.effect(fn() { lit.set(on()) })
+    return zeus.Box(
+        style = Style(
+            paddingY = 5,
+            paddingX = 10,
+            radius = 999,
+            cursor = "pointer",
+            background = if lit.get() { ACCENT } else { CHIP },
+            borderWidth = 1,
+            borderColor = if lit.get() { ACCENT } else { LINE },
+        ),
+        hoverStyle = Style(background = if lit.get() { ACCENT } else { BUTTON_HOVER }),
+        role = "button",
+        label = text,
+        on_click = run,
+    ) {
+        zeus.Text(text, style = Style(font = 12, color = if lit.get() { ON_ACCENT } else { SOFT }))
+    }
+}
+
+fn never() -> bool {
+    return false
+}
+
+// A titled group of controls in the inspector.
+fn Section(title: &string, build: fn()) -> Node {
+    return zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = pct(100))) {
+        zeus.Text(title, style = Style(font = 11, color = FAINT))
+        build()
+    }
+}
+
+// Chips in a row that wraps.
+fn ChipRow(build: fn()) -> Node {
+    return zeus.Box(style = Style(direction = Direction.Row, gap = 6, wrap = true, width = pct(100))) {
+        build()
+    }
+}
+
+// A full-width action with an icon.
+fn Action(icon: string, text: &string, run: fn()) -> Node {
+    return zeus.Box(
+        style = Style(
+            direction = Direction.Row,
+            gap = 10,
+            align = Align.Center,
+            paddingY = 8,
+            paddingX = 12,
+            radius = 8,
+            cursor = "pointer",
+            background = CHIP,
+            width = pct(100),
+        ),
+        hoverStyle = Style(background = BUTTON_HOVER),
+        pressScale = true,
+        role = "button",
+        label = text,
+        on_click = run,
+    ) {
+        zui.Icon(icon, 16, SOFT)
+        zeus.Text(text, style = Style(font = 13, color = WHITE))
+    }
+}

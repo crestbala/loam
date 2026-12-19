@@ -1,0 +1,39 @@
+// Theme tokens. Visual Editor is dark in both appearances: a dim room keeps
+// the picture the brightest thing on screen. One accent (amber) marks what is
+// live: the playhead, the chosen cut, the main action.
+// The palette consts are what the components paint with.
+
+import "zeus"
+
+const WHITE: string = "#FFFFFF"
+// Secondary text: names, times.
+const SOFT: string = "#C9CDD6"
+// Tertiary text: captions, ruler labels.
+const FAINT: string = "#7C8191"
+const BLACK: string = "#000000"
+// The tool bar and the timeline.
+const PANEL: string = "#16181D"
+const LINE: string = "#262932"
+const BUTTON_HOVER: string = "#2A2D37"
+// A cut on the track, and the chosen one.
+const CLIP: string = "#2C3A57"
+const CLIP_CHOSEN: string = "#3B5282"
+// The lanes' items: text, overlay picture, voice, music.
+const TEXT_ITEM: string = "#5A4386"
+const CAPTION_ITEM: string = "#3E4150"
+const OVERLAY_ITEM: string = "#2E6672"
+const VOICE: string = "#2D5B4F"
+const MUSIC: string = "#6A4C2E"
+const RECORD: string = "#F0524F"
+const ACCENT: string = "#F5B544"
+// A chosen chip in the inspector.
+const CHIP: string = "#22252E"
+// Text on the accent.
+const ON_ACCENT: string = "#1A1305"
+const ACCENT_RGB: int = 0xF5B544
+
+fn install() {
+    zeus.theme(ROLE.Accent, ACCENT_RGB, ACCENT_RGB)
+    zeus.theme(ROLE.Paper, 0x16181D, 0x16181D)
+    zeus.theme(ROLE.Ink, 0xF3F4F6, 0xF3F4F6)
+}

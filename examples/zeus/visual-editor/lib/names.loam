@@ -1,0 +1,34 @@
+// The name to show for a media path. Pure string work on `std:str`.
+
+import "std:str"
+
+// Last path segment: `/Users/me/Movies/a b.mkv` → `a b.mkv`.
+fn file_name(path: &string) -> string {
+    return path.slice_from(str.last_index_of_byte(path, 47 /* / */ ) + 1)
+}
+
+// A short stable key for `path` (FNV-1a, 32 bits, as hex), for file names
+// derived from it.
+fn key(path: &string) -> string {
+    let mut h = i64(2166136261)
+    for i in 0..path.length {
+        h = ((h ^ i64(path[i])) * i64(16777619)) & i64(4294967295)
+    }
+    let digits = "0123456789abcdef"
+    let mut out = ""
+    for k in 0..8 {
+        let nibble = int((h >> i64(28 - k * 4)) & i64(15))
+        out = "{{out}}{{digits.slice(nibble, nibble + 1)}}"
+    }
+    return out
+}
+
+// The poster frame's file for `src` inside `dir`.
+fn poster_path(dir: &string, src: &string) -> string {
+    return "{{dir}}/poster-{{key(src)}}.jpg"
+}
+
+// The waveform picture's file for `src` inside `dir`.
+fn wave_path(dir: &string, src: &string) -> string {
+    return "{{dir}}/wave-{{key(src)}}.png"
+}

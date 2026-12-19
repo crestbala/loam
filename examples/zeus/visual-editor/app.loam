@@ -1,0 +1,42 @@
+// Visual Editor — a video editor for talking-head and screen-recording videos:
+// cut, caption, zoom, reframe, export for YouTube and LinkedIn.
+//
+//   zeli serve examples/zeus/visual-editor --target macos
+//   visual-editor [file ...]      (the built app; each file is added in order,
+//                                  a .vep opens as the project; it always
+//                                  starts fresh, nothing kept from last time)
+//
+// `zeli routes` generates app_routes.loam from routes/; this file mounts it.
+//
+//   lib/         pure helpers: the edit (cuts, lanes, fx, project), presets, text
+//                cards, clocks, names, ffprobe, the ffmpeg export, silence and
+//                captions
+//   edit/        the store (signals + actions) and the key bindings
+//   components/  the widgets; each reads the store
+//   tests/       unit tests
+
+import "zeus"
+import "std:sys"
+import "app_routes.loam" as approutes
+import "edit/store.loam" as editor
+import "lib/names.loam" as names
+
+fn main() {
+    editor.start()
+    let args = sys.args()
+    for i in 1..args.length {
+        if !args[i].starts_with("-") {
+            editor.import_file(args[i], names.file_name(args[i]))
+        }
+    }
+    // The editor draws its own title bar (routes/layout.loam).
+    zeus.window_chrome(zeus.CHROME_CUSTOM)
+    zeus.App(
+        "Visual Editor",
+        fn() {
+            approutes.app()
+        },
+        1280,
+        800,
+    )
+}

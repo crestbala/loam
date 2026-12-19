@@ -1,0 +1,107 @@
+// A minimal PNG writer for RGBA pixels: deflate's stored blocks (no
+// compression), so it needs only CRC-32 and Adler-32. The preview shows text
+// cards through it; they are small and short-lived, so size does not matter.
+
+import "std:buf"
+import "std:sys"
+
+let mut crc_table: []i64 = []i64 {}
+
+fn crc_init() {
+    if crc_table.length == 256 {
+        return
+    }
+    for n in 0..256 {
+        let mut c = i64(n)
+        for k in 0..8 {
+            c = if (c & i64(1)) != i64(0) { i64(0xEDB88320) ^ (c >> i64(1)) } else { c >> i64(1) }
+        }
+        push(crc_table, c)
+    }
+}
+
+fn crc(b: &[]u8, from: int, to: int) -> i64 {
+    crc_init()
+    let mut c = i64(0xFFFFFFFF)
+    for i in from..to {
+        c = crc_table[int((c ^ i64(b[i])) & i64(255))] ^ (c >> i64(8))
+    }
+    return c ^ i64(0xFFFFFFFF)
+}
+
+fn put_u32(b: &mut []u8, v: i64) {
+    push(b, u8(int((v >> i64(24)) & i64(255))))
+    push(b, u8(int((v >> i64(16)) & i64(255))))
+    push(b, u8(int((v >> i64(8)) & i64(255))))
+    push(b, u8(int(v & i64(255))))
+}
+
+// One chunk: length, type, data, CRC over type and data.
+fn chunk(out: &mut []u8, kind: &string, data: &[]u8) {
+    put_u32(out, i64(data.length))
+    let start = out.length
+    buf.push_str(out, kind)
+    buf.push_bytes(out, data)
+    put_u32(out, crc(out, start, out.length))
+}
+
+// Write `w`×`h` straight-alpha RGBA `px` as a PNG at `path`.
+fn save(path: &string, w: int, h: int, px: &[]u8) -> bool {
+    let mut out = []u8 {}
+    let sig = []int { 137, 80, 78, 71, 13, 10, 26, 10 }
+    for i in 0..8 {
+        push(out, u8(sig[i]))
+    }
+    let mut ihdr = []u8 {}
+    put_u32(&mut ihdr, i64(w))
+    put_u32(&mut ihdr, i64(h))
+    // 8 bits, colour type 6 (RGBA), deflate, adaptive filter, no interlace.
+    let tail = []int { 8, 6, 0, 0, 0 }
+    for i in 0..5 {
+        push(ihdr, u8(tail[i]))
+    }
+    chunk(&mut out, "IHDR", ihdr)
+
+    // The raw scanlines: a 0 (no filter) byte, then the row.
+    let row = w * 4
+    let mut raw = []u8 {}
+    for y in 0..h {
+        push(raw, u8(0))
+        buf.push_bytes(&mut raw, slice_bytes(px, y * row, row))
+    }
+    // zlib: header, stored blocks of at most 65535 bytes, Adler-32.
+    let mut z = []u8 {}
+    push(z, u8(0x78))
+    push(z, u8(0x01))
+    let mut at = 0
+    while at < raw.length || raw.length == 0 {
+        let n = if raw.length - at > 65535 { 65535 } else { raw.length - at }
+        let last = at + n >= raw.length
+        push(z, u8(if last { 1 } else { 0 }))
+        push(z, u8(n & 255))
+        push(z, u8((n >> 8) & 255))
+        push(z, u8((n ^ 0xFFFF) & 255))
+        push(z, u8(((n ^ 0xFFFF) >> 8) & 255))
+        buf.push_bytes(&mut z, slice_bytes(raw, at, n))
+        at = at + n
+        if raw.length == 0 {
+            break
+        }
+    }
+    let mut a = i64(1)
+    let mut b = i64(0)
+    for i in 0..raw.length {
+        a = (a + i64(raw[i])) % i64(65521)
+        b = (b + a) % i64(65521)
+    }
+    put_u32(&mut z, (b << i64(16)) | a)
+    chunk(&mut out, "IDAT", z)
+    chunk(&mut out, "IEND", []u8 {})
+    return sys.write_bytes(path, out) == 0
+}
+
+fn slice_bytes(src: &[]u8, from: int, n: int) -> []u8 {
+    let mut out = buf.with_len(n)
+    buf.copy_at(&mut out, 0, src, from, n)
+    return out
+}

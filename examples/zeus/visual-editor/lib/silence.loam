@@ -1,0 +1,99 @@
+// Silence cut: find the quiet gaps in the voice (the main track's sound plus
+// the voice lane) and take them out of the timeline, keeping a little air
+// either side of each word. Detection is ffmpeg's `silencedetect` on the
+// voice bus (`render.voice_command`); everything after is pure.
+
+import "std:str"
+import "probe.loam" as probe
+import "lanes.loam" as lanes
+
+// Quieter than this counts as silence.
+const NOISE_DB: int = -35
+// Gaps shorter than this are breathing, not silence.
+const MIN_GAP_MS: int = 600
+// Silence left in place on each side of a cut.
+const PAD_MS: int = 150
+
+struct Span {
+    from: int,
+    to: int,
+}
+
+// The `sh` that writes `silencedetect`'s findings for `wav` to `out`.
+fn command(wav: &string, out: &string) -> string {
+    let detect = "silencedetect=noise={{NOISE_DB}}dB:d={{seconds_text(MIN_GAP_MS)}}"
+    let run = "ffmpeg -nostdin -hide_banner -nostats -i {{str.shell_quote(wav)}} -af {{detect}} -f null - 2>&1"
+    return "{{probe.PATH_FIX}}{{run}} | grep silence_ > {{str.shell_quote(out)}}; true"
+}
+
+fn seconds_text(ms: int) -> string {
+    let millis = str.pad_start("{{ms % 1000}}", 3, 48 /* 0 */ )
+    return "{{ms / 1000}}.{{millis}}"
+}
+
+fn value_after(row: &string, key: &string) -> int {
+    let at = str.index_of(row, key)
+    if at < 0 {
+        return -1
+    }
+    let rest = str.trim(row.slice_from(at + key.length))
+    let sp = str.index_of_byte(rest, 32 /* space */ )
+    return probe.parse_seconds(if sp < 0 { rest } else { rest.slice(0, sp) })
+}
+
+// `silence_start: 1.2` / `silence_end: 2.5 | …` lines as spans; a start with
+// no end runs to `total`.
+fn parse(text: &string, total: int) -> []Span {
+    let mut out = []Span {}
+    let rows = str.lines(text)
+    let mut open = -1
+    for i in 0..rows.length {
+        let s = value_after(rows[i], "silence_start:")
+        if s >= 0 {
+            open = s
+            continue
+        }
+        let e = value_after(rows[i], "silence_end:")
+        if e >= 0 && open >= 0 {
+            push(out, Span { from: open, to: e })
+            open = -1
+        }
+    }
+    if open >= 0 && open < total {
+        push(out, Span { from: open, to: total })
+    }
+    return out
+}
+
+// What to take out: each gap less `pad` at both ends (no pad at the very
+// start or end of the edit), dropping what is left shorter than `min_ms`.
+fn plan(gaps: &[]Span, total: int, pad: int, min_ms: int) -> []Span {
+    let mut out = []Span {}
+    for i in 0..gaps.length {
+        let a = if gaps[i].from <= 0 { 0 } else { gaps[i].from + pad }
+        let b = if gaps[i].to >= total { total } else { gaps[i].to - pad }
+        if b - a >= min_ms {
+            push(out, Span { from: a, to: b })
+        }
+    }
+    return out
+}
+
+// `edl` with every span taken out, last first so earlier times hold.
+fn apply(edl: &string, spans: &[]Span) -> string {
+    let mut out = "{{edl}}"
+    let mut i = spans.length - 1
+    while i >= 0 {
+        out = lanes.remove_span(out, spans[i].from, spans[i].to)
+        i = i - 1
+    }
+    return out
+}
+
+fn removed_ms(spans: &[]Span) -> int {
+    let mut n = 0
+    for i in 0..spans.length {
+        n = n + spans[i].to - spans[i].from
+    }
+    return n
+}

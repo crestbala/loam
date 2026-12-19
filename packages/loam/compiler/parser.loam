@@ -2020,7 +2020,8 @@ fn import_node(p: &mut Parser, alias: string, path: string, loc: Loc) -> int {
     return add(p, n)
 }
 
-// `import { A, B as C } "path"` (the `{` is consumed). No `from`.
+// `import { A, B as C } "path"` (the `{` is consumed), with an optional
+// trailing comma. No `from`.
 fn parse_named_import(p: &mut Parser, start: Loc) -> int {
     let mut loc = start
     let mut names = []int {}
@@ -2046,7 +2047,9 @@ fn parse_named_import(p: &mut Parser, start: Loc) -> int {
             nn.has_text = true
             let ni = add(p, nn)
             push(names, ni)
-            if !eat(p, Tok.Comma) {
+            // A trailing comma ends the list: `loam-fmt` writes one when it
+            // puts each name on its own line.
+            if !eat(p, Tok.Comma) || check(p, Tok.Rbrace) {
                 break
             }
         }

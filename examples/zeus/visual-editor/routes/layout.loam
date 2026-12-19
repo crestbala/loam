@@ -1,0 +1,44 @@
+// Root shell: the title bar, then the editor filling the rest. Dark theme,
+// whatever the system appearance.
+
+import "zeus"
+import "zui"
+import "../theme.loam" as theme
+
+fn Layout(build: fn()) -> Node {
+    theme.install()
+    return zeus.Box(style = Style(
+        direction = Direction.Column,
+        width = pct(100),
+        height = pct(100),
+        background = theme.BLACK,
+    )) {
+        TitleBar()
+        build()
+    }
+}
+
+// The window's title bar (`zeus.window_chrome(CHROME_CUSTOM)` in app.loam):
+// the name centred on the whole window, under the window buttons.
+fn TitleBar() -> Node {
+    return zui.TitleBar(style = Style(background = theme.PANEL)) {
+        zeus.Box(style = Style(
+            position = pos_absolute(),
+            top = 0,
+            bottom = 0,
+            left = -zeus.titlebar().lead,
+            right = -titlebar_trail(),
+            direction = Direction.Row,
+            align = Align.Center,
+            justify = Align.Center,
+        )) {
+            zeus.Text("Visual Editor", style = Style(font = 13, color = theme.SOFT))
+        }
+    }
+}
+
+// The bar's right padding (`zui.TitleBar` keeps 12 dp clear at least).
+fn titlebar_trail() -> int {
+    let t = zeus.titlebar().trail
+    return if t > 12 { t } else { 12 }
+}

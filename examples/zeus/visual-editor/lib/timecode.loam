@@ -1,0 +1,61 @@
+// Time as an editor reads it. Pure: no signals, no host.
+
+import "std:str"
+
+fn pad2(n: int) -> string {
+    return str.pad_start("{{n}}", 2, 48 /* 0 */ )
+}
+
+// `m:ss`, or `h:mm:ss` past an hour. Negative times read as 0:00.
+fn clock(ms: int) -> string {
+    let s = (if ms < 0 { 0 } else { ms }) / 1000
+    let h = s / 3600
+    let m = s % 3600 / 60
+    if h > 0 {
+        return "{{h}}:{{pad2(m)}}:{{pad2(s % 60)}}"
+    }
+    return "{{m}}:{{pad2(s % 60)}}"
+}
+
+// `m:ss.cc`: the playhead's reading, to the hundredth.
+fn precise(ms: int) -> string {
+    let t = if ms < 0 { 0 } else { ms }
+    return "{{clock(t)}}.{{pad2(t % 1000 / 10)}}"
+}
+
+// A speed in percent as a multiplier: 100 → `1×`, 150 → `1.5×`, 25 → `0.25×`.
+fn rate_label(pct: int) -> string {
+    if pct % 100 == 0 {
+        return "{{pct / 100}}×"
+    }
+    if pct % 10 == 0 {
+        return "{{pct / 100}}.{{pct % 100 / 10}}×"
+    }
+    return "{{pct / 100}}.{{pad2(pct % 100)}}×"
+}
+
+// A ruler step at least `min_ms` long, from the sizes people count in.
+fn tick_step(min_ms: int) -> int {
+    let steps = []int {
+        100,
+        200,
+        500,
+        1000,
+        2000,
+        5000,
+        10000,
+        15000,
+        30000,
+        60000,
+        120000,
+        300000,
+        600000,
+        1800000,
+    }
+    for i in 0..steps.length {
+        if steps[i] >= min_ms {
+            return steps[i]
+        }
+    }
+    return 3600000
+}

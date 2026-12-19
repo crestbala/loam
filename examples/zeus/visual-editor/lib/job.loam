@@ -1,0 +1,72 @@
+// A detached `sh` job the UI polls: it leaves `<base>.done` or `<base>.fail`
+// when it ends, and its errors in `<base>.log`. Used for the slow helpers
+// (silence detection, transcripts) so the window keeps drawing.
+
+import "std:str"
+import "std:sys"
+
+const PENDING: int = 0
+const DONE: int = 1
+const FAILED: int = -1
+
+fn start(script: &string, base: &string) {
+    let b = str.shell_quote(base)
+    sys.remove_path("{{base}}.done")
+    sys.remove_path("{{base}}.fail")
+    let wrapped = "( {{script}} ) >{{b}}.log 2>&1 && touch {{b}}.done || touch {{b}}.fail"
+    sys.exec("sh -c {{str.shell_quote(wrapped)}} >/dev/null 2>&1 & echo $! > {{b}}.pid")
+}
+
+// Stop the job and everything it started (ffmpeg, whisper, curl).
+fn stop(base: &string) {
+    let pid = str.trim(sys.read_file("{{base}}.pid"))
+    if pid != "" {
+        let tree = "kill_tree() { for c in $(pgrep -P $1); do kill_tree $c; done; kill $1 2>/dev/null; }; kill_tree {{pid}}"
+        sys.exec("sh -c {{str.shell_quote(tree)}}")
+    }
+    sys.remove_path("{{base}}.pid")
+    sys.remove_path("{{base}}.log")
+    sys.remove_path("{{base}}.done")
+    sys.remove_path("{{base}}.fail")
+}
+
+// The last `progress = N%` a job printed (whisper.cpp's `-pp`), or -1.
+fn percent(base: &string) -> int {
+    let text = sys.read_file("{{base}}.log")
+    let at = str.last_index_of(text, "progress = ")
+    if at < 0 {
+        return -1
+    }
+    let rest = text.slice_from(at + 11)
+    let mut n = 0
+    let mut i = 0
+    while i < rest.length && str.is_digit(rest[i]) {
+        n = n * 10 + rest[i] - 48
+        i = i + 1
+    }
+    return if i == 0 { -1 } else { n }
+}
+
+// `DONE`, `FAILED` or `PENDING`; each end is reported once.
+fn check(base: &string) -> int {
+    if sys.exists("{{base}}.done") == 1 {
+        sys.remove_path("{{base}}.done")
+        sys.remove_path("{{base}}.log")
+        sys.remove_path("{{base}}.pid")
+        return DONE
+    }
+    if sys.exists("{{base}}.fail") == 1 {
+        sys.remove_path("{{base}}.fail")
+        sys.remove_path("{{base}}.pid")
+        return FAILED
+    }
+    return PENDING
+}
+
+// The first line of a failed job's errors, for the status line.
+fn error(base: &string) -> string {
+    let text = str.trim(sys.read_file("{{base}}.log"))
+    sys.remove_path("{{base}}.log")
+    let nl = str.index_of_byte(text, 10 /* \n */ )
+    return if nl < 0 { text } else { text.slice(0, nl) }
+}

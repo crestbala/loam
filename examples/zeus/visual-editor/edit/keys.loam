@@ -1,0 +1,80 @@
+// Keyboard: every shortcut, and the rows the help sheet shows for them.
+// Bindings call into the store; nothing here holds state. Typing into a text
+// box never reaches these (the keymap leaves typed keys to the box).
+
+import "zeus"
+import "store.loam" as editor
+
+fn keymap() -> []KeyBind {
+    return []KeyBind {
+        zeus.key_bind_global("space", "edit.toggle", fn() { editor.toggle() }),
+        zeus.key_bind_global("j", "edit.shuttle_back", fn() { editor.shuttle_back() }),
+        zeus.key_bind_global("k", "edit.shuttle_stop", fn() { editor.pause() }),
+        zeus.key_bind_global("l", "edit.shuttle_fwd", fn() { editor.shuttle_forward() }),
+        zeus.key_bind_global("left", "edit.back", fn() { editor.skip(-editor.SKIP_MS) }),
+        zeus.key_bind_global("right", "edit.fwd", fn() { editor.skip(editor.SKIP_MS) }),
+        zeus.key_bind_global("shift+left", "edit.back5", fn() { editor.skip(-5 * editor.SKIP_MS) }),
+        zeus.key_bind_global("shift+right", "edit.fwd5", fn() { editor.skip(5 * editor.SKIP_MS) }),
+        zeus.key_bind_global("up", "edit.prev_edit", fn() { editor.jump_edit(-1) }),
+        zeus.key_bind_global("down", "edit.next_edit", fn() { editor.jump_edit(1) }),
+        zeus.key_bind_global(",", "edit.frame_back", fn() { editor.step_frame(-1) }),
+        zeus.key_bind_global(".", "edit.frame_fwd", fn() { editor.step_frame(1) }),
+        zeus.key_bind_global("home", "edit.home", fn() { editor.seek_to(0) }),
+        zeus.key_bind_global("end", "edit.end", fn() { editor.seek_to(editor.total()) }),
+        zeus.key_bind_global("s", "edit.split", fn() { editor.split() }),
+        zeus.key_bind_global("i", "edit.trim_in", fn() { editor.trim_in() }),
+        zeus.key_bind_global("o", "edit.trim_out", fn() { editor.trim_out() }),
+        zeus.key_bind_global("delete", "edit.delete", fn() { editor.delete_cut() }),
+        zeus.key_bind_global("backspace", "edit.backspace", fn() { editor.delete_cut() }),
+        zeus.key_bind_global("shift+delete", "edit.ripple", fn() { editor.ripple_delete() }),
+        zeus.key_bind_global("shift+backspace", "edit.ripple_bs", fn() { editor.ripple_delete() }),
+        zeus.key_bind_global("[", "edit.earlier", fn() { editor.move_cut(-1) }),
+        zeus.key_bind_global("]", "edit.later", fn() { editor.move_cut(1) }),
+        zeus.key_bind_global("n", "edit.snap", fn() { editor.toggle_snap() }),
+        zeus.key_bind_global("u", "edit.lift", fn() { editor.lift() }),
+        zeus.key_bind_global("m", "edit.swap_sound", fn() { editor.swap_sound_lane() }),
+        zeus.key_bind_global("t", "edit.title", fn() { editor.add_text("title") }),
+        zeus.key_bind_global("z", "edit.zoom_key", fn() { editor.zoom_key(if editor.zoom_now() > 100 { editor.zoom_now() } else { 200 }) }),
+        zeus.key_bind_global("shift+z", "edit.zoom_clear", fn() { editor.clear_zoom(false) }),
+        zeus.key_bind_global("f", "edit.fit", fn() { editor.toggle_fit() }),
+        zeus.key_bind_global("cmd+z", "edit.undo", fn() { editor.undo() }),
+        zeus.key_bind_global("cmd+shift+z", "edit.redo", fn() { editor.redo() }),
+        zeus.key_bind_global("=", "edit.zoom_in", fn() { editor.zoom(1) }),
+        zeus.key_bind_global("-", "edit.zoom_out", fn() { editor.zoom(-1) }),
+        zeus.key_bind_global("cmd+o", "edit.add", fn() { editor.pick() }),
+        zeus.key_bind_global("cmd+s", "edit.save", fn() { editor.save_project() }),
+        zeus.key_bind_global("cmd+e", "edit.export", fn() { editor.export() }),
+        zeus.key_bind_global("r", "edit.record", fn() { editor.toggle_recording() }),
+        zeus.key_bind_global("shift+,", "edit.slower", fn() { editor.step_speed(-1) }),
+        zeus.key_bind_global("shift+.", "edit.faster", fn() { editor.step_speed(1) }),
+        zeus.key_bind_global("h", "edit.help", fn() { editor.help.set(!editor.help.peek()) }),
+        zeus.key_bind_global("escape", "edit.escape", fn() { editor.escape() }),
+    }
+}
+
+// The help sheet, as flat pairs: (keys, what they do).
+fn rows() -> []string {
+    return []string {
+        "Space", "Play / pause",
+        "J  K  L", "Back / stop / forward (again: faster)",
+        "← →  ⇧← ⇧→", "Back / forward 1 s / 5 s",
+        "↑ ↓", "Previous / next edit point",
+        ", .", "Previous / next frame",
+        "S", "Split at the playhead",
+        "I  O", "Start / end the cut here",
+        "Delete  ⇧Delete", "Delete / ripple delete",
+        "[  ]", "Move the cut earlier / later",
+        "<  >", "Slower / faster cut",
+        "N", "Snapping on / off",
+        "U", "Lift a clip onto the overlay lane (PiP)",
+        "M", "Move a sound between voice and music",
+        "T", "Add a title at the playhead",
+        "Z  ⇧Z", "Zoom keyframe here / remove it",
+        "F", "Fit or crop the cut in this shape",
+        "R", "Record a voice / stop",
+        "⌘Z  ⇧⌘Z", "Undo / redo",
+        "+  -", "Zoom the timeline (or its − + buttons)",
+        "⌘O  ⌘S", "Add media / save the project",
+        "⌘E", "Export in the project's format",
+    }
+}

@@ -25,6 +25,7 @@ packages/zeus-components/
     atoms.loam        one visual unit each (no component inside)
     molecules.loam    a small group of atoms acting as one control
     organisms.loam    a whole section of a screen
+    icons.loam        media and editing glyphs (`zui.IC_*`)
 ```
 
 - **`atoms.loam`** — type scale (`Overline`, `Display`, `Heading`, `Title`,
@@ -226,8 +227,20 @@ zui.Tree(items, selected, open)
 
 `packages/zeus/src/zeus.loam` is the runtime (signals, `Box`, `Text`, layout,
 input). It does not forward the design-system widgets. `Look`, `Size`, `Tint`,
-and the `IC_*` icon strings stay on `zeus`, because those declarations live
-in the modules that file imports.
+and the `IC_*` icon strings zeus's own widgets draw stay on `zeus`, because
+those declarations live in the modules that file imports. The media and
+editing glyphs (`IC_PLAY`, `IC_PAUSE`, `IC_STOP`, `IC_SCISSORS`, `IC_TRASH`,
+`IC_UNDO`, `IC_REDO`, `IC_ZOOM_IN`, `IC_ZOOM_OUT`, `IC_MIC`, `IC_KEYBOARD`,
+`IC_FOLDER_PLUS`, `IC_UPLOAD`) live in `src/icons.loam` and are reached as
+`zui.IC_*`:
+
+```
+zui.IconButton(zui.IC_UNDO, zeus.Look.Ghost, zeus.Size.Md, "Undo",
+    enabled = can_undo.get(), on_click = fn() { undo() })
+```
+
+`enabled` follows its signal: while false the button dims to 40% and takes no
+click, hover or press.
 
 Struct type names used by the widgets (`TreeItem`, `Notice`, `CommandItem`,
 `TimelineItem`, `MenuRow`) resolve through the `zui` import. Enum members such

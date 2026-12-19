@@ -1,0 +1,456 @@
+// The placed lanes: things that sit at a time over the main track rather than
+// in its sequence. Pure: lines of the edit in, lines out.
+//
+//   p <lane> <at> <from> <to> <full> <fx> <src>
+//
+// `lane` is `o` (overlay picture: a facecam, an image), `t` (text: titles,
+// lower thirds, code callouts, captions), `v` (voice) or `m` (music). `at`
+// is where it starts on the timeline, `from..to` the part of its file that
+// plays (for text, just its length: `from` is 0), `full` the file's length
+// (0: no limit, as for text and stills), `fx` its options (`fx.loam`), `src`
+// the file, or for text the words with `\n` for a line break.
+//
+// A lane's items are kept in start order, so item `k` is the k-th from the left.
+
+import "std:str"
+import "std:buf"
+import "std:list"
+import "cuts.loam" as cuts
+
+const OVERLAY: string = "o"
+const TEXT: string = "t"
+const VOICE: string = "v"
+const MUSIC: string = "m"
+
+struct Item {
+    lane: string,
+    at: int,
+    from: int,
+    to: int,
+    full: int,
+    fx: string,
+    src: string,
+}
+
+fn copy(it: &Item) -> Item {
+    return Item {
+        lane: "{{it.lane}}",
+        at: it.at,
+        from: it.from,
+        to: it.to,
+        full: it.full,
+        fx: "{{it.fx}}",
+        src: "{{it.src}}",
+    }
+}
+
+fn none() -> Item {
+    return Item { lane: "", at: 0, from: 0, to: 0, full: 0, fx: "-", src: "" }
+}
+
+fn length(it: &Item) -> int {
+    return it.to - it.from
+}
+
+fn end(it: &Item) -> int {
+    return it.at + it.to - it.from
+}
+
+fn is_item_line(line: &string) -> bool {
+    return line.starts_with("p ")
+}
+
+fn parse_line(line: &string) -> Item {
+    let f = cuts.fields(line, 7)
+    if f.length < 8 {
+        return none()
+    }
+    return Item {
+        lane: "{{f[1]}}",
+        at: cuts.read_ms(f[2]),
+        from: cuts.read_ms(f[3]),
+        to: cuts.read_ms(f[4]),
+        full: cuts.read_ms(f[5]),
+        fx: if f[6] == "" { "-" } else { "{{f[6]}}" },
+        src: "{{f[7]}}",
+    }
+}
+
+fn line(it: &Item) -> string {
+    return "p {{it.lane}} {{it.at}} {{it.from}} {{it.to}} {{it.full}} {{it.fx}} {{it.src}}\n"
+}
+
+// Every item on `lane`, in start order.
+fn items(edl: &string, lane: &string) -> []Item {
+    let mut out = []Item {}
+    let rows = str.lines(edl)
+    for i in 0..rows.length {
+        if is_item_line(rows[i]) && rows[i].slice(2, 4) == "{{lane}} " {
+            push(out, parse_line(rows[i]))
+        }
+    }
+    return out
+}
+
+fn count(edl: &string, lane: &string) -> int {
+    return items(edl, lane).length
+}
+
+fn item_at(edl: &string, lane: &string, k: int) -> Item {
+    let all = items(edl, lane)
+    if k < 0 || k >= all.length {
+        return none()
+    }
+    return copy(&all[k])
+}
+
+// `edl` with `lane` holding exactly `placed`, sorted by start (a stable sort,
+// so items starting together keep their order).
+fn set_lane(edl: &string, lane: &string, placed: &[]Item) -> string {
+    let mut out = ""
+    let rows = str.lines(edl)
+    for i in 0..rows.length {
+        let mine = is_item_line(rows[i]) && rows[i].slice(2, 4) == "{{lane}} "
+        if !mine && !str.is_blank(rows[i]) {
+            out = "{{out}}{{rows[i]}}\n"
+        }
+    }
+    // Insertion sort of the indices: lanes hold tens of items, not thousands.
+    let mut order = []int {}
+    for k in 0..placed.length {
+        push(order, k)
+        let mut j = order.length - 1
+        while j > 0 && placed[order[j - 1]].at > placed[k].at {
+            order[j] = order[j - 1]
+            j = j - 1
+        }
+        order[j] = k
+    }
+    for k in 0..order.length {
+        out = "{{out}}{{line(&placed[order[k]])}}"
+    }
+    return out
+}
+
+// The item on `lane` playing at timeline time `t` (the latest to start, when
+// several overlap), or -1.
+fn under(edl: &string, lane: &string, t: int) -> int {
+    let all = items(edl, lane)
+    let mut found = -1
+    for k in 0..all.length {
+        if t >= all[k].at && t < end(&all[k]) {
+            found = k
+        }
+    }
+    return found
+}
+
+// Where an item that starts at `at` with source `src` sits on its lane, or -1.
+fn index_of(edl: &string, lane: &string, at: int, src: &string) -> int {
+    let all = items(edl, lane)
+    for k in 0..all.length {
+        if all[k].at == at && all[k].src == src {
+            return k
+        }
+    }
+    return -1
+}
+
+// Add `it` to its lane. Too short to keep: the edit as it is.
+fn add(edl: &string, it: Item) -> string {
+    if length(&it) < cuts.MIN_MS {
+        return "{{edl}}"
+    }
+    let mut all = items(edl, it.lane)
+    let lane = "{{it.lane}}"
+    let mut placed = it
+    if placed.at < 0 {
+        placed.at = 0
+    }
+    push(all, placed)
+    return set_lane(edl, lane, all)
+}
+
+// `edl` with item `k` of `lane` replaced by `with` (none, one or several).
+fn replace(edl: &string, lane: &string, k: int, with: []Item) -> string {
+    let all = items(edl, lane)
+    if k < 0 || k >= all.length {
+        return "{{edl}}"
+    }
+    let mut out = []Item {}
+    for j in 0..all.length {
+        if j != k {
+            push(out, copy(&all[j]))
+        }
+    }
+    let mut extra = with
+    while extra.length > 0 {
+        push(out, list.remove_at(&mut extra, 0))
+    }
+    return set_lane(edl, lane, out)
+}
+
+fn one(it: Item) -> []Item {
+    let mut l = []Item {}
+    push(l, it)
+    return l
+}
+
+// Move item `k` to start at `at` (never before 0).
+fn move_to(edl: &string, lane: &string, k: int, at: int) -> string {
+    let mut it = item_at(edl, lane, k)
+    if it.lane == "" {
+        return "{{edl}}"
+    }
+    it.at = if at < 0 { 0 } else { at }
+    return replace(edl, lane, k, one(it))
+}
+
+// Give item `k` the source range `from..to`. Moving `from` moves the start
+// with it, so the rest stays where it was on the timeline. Held inside the
+// file and at least `MIN_MS` long.
+fn trim(edl: &string, lane: &string, k: int, from: int, to: int) -> string {
+    let mut it = item_at(edl, lane, k)
+    if it.lane == "" {
+        return "{{edl}}"
+    }
+    let lo = if from < 0 { 0 } else { from }
+    // Text has no source: only its start (at >= 0) limits the left edge.
+    let low = if it.at - (it.from - lo) < 0 { it.from - it.at } else { lo }
+    let hi = if it.full > 0 && to > it.full { it.full } else { to }
+    if hi - low < cuts.MIN_MS {
+        return "{{edl}}"
+    }
+    it.at = it.at + (low - it.from)
+    it.from = low
+    it.to = hi
+    return replace(edl, lane, k, one(it))
+}
+
+// Cut item `k` in two at timeline time `t`; too near either end: no change.
+fn split(edl: &string, lane: &string, k: int, t: int) -> string {
+    let it = item_at(edl, lane, k)
+    if it.lane == "" || t - it.at < cuts.MIN_MS || end(&it) - t < cuts.MIN_MS {
+        return "{{edl}}"
+    }
+    let cut = it.from + (t - it.at)
+    let mut two = []Item {}
+    let mut a = copy(&it)
+    a.to = cut
+    let mut b = copy(&it)
+    b.at = t
+    b.from = cut
+    // Text: both halves keep the words and start their own clock.
+    if it.lane == TEXT {
+        b.from = 0
+        b.to = it.to - cut
+    }
+    push(two, a)
+    push(two, b)
+    return replace(edl, lane, k, two)
+}
+
+fn remove(edl: &string, lane: &string, k: int) -> string {
+    return replace(edl, lane, k, []Item {})
+}
+
+// Remove item `k` and pull the items after it on its lane left by its length.
+fn ripple_remove(edl: &string, lane: &string, k: int) -> string {
+    let all = items(edl, lane)
+    if k < 0 || k >= all.length {
+        return "{{edl}}"
+    }
+    let gap = length(&all[k])
+    let from = end(&all[k])
+    let mut out = []Item {}
+    for j in 0..all.length {
+        if j == k {
+            continue
+        }
+        let mut it = copy(&all[j])
+        if it.at >= from {
+            it.at = it.at - gap
+        }
+        push(out, it)
+    }
+    return set_lane(edl, lane, out)
+}
+
+fn set_fx(edl: &string, lane: &string, k: int, fx: &string) -> string {
+    let mut it = item_at(edl, lane, k)
+    if it.lane == "" {
+        return "{{edl}}"
+    }
+    it.fx = "{{fx}}"
+    return replace(edl, lane, k, one(it))
+}
+
+fn set_src(edl: &string, lane: &string, k: int, src: &string) -> string {
+    let mut it = item_at(edl, lane, k)
+    if it.lane == "" {
+        return "{{edl}}"
+    }
+    it.src = "{{src}}"
+    return replace(edl, lane, k, one(it))
+}
+
+// --- text ---------------------------------------------------------------------
+
+// Words as they sit on a line: `\` and line breaks escaped.
+fn escape(text: &string) -> string {
+    return str.replace_all(str.replace_all(text, "\\", "\\\\"), "\n", "\\n")
+}
+
+fn unescape(src: &string) -> string {
+    let mut out = []u8 {}
+    let mut i = 0
+    while i < src.length {
+        let c = src[i]
+        if c == 92 /* \ */ && i + 1 < src.length {
+            let n = src[i + 1]
+            push(out, u8(if n == 110 /* n */ { 10 } else { n }))
+            i = i + 2
+        } else {
+            push(out, u8(c))
+            i = i + 1
+        }
+    }
+    return buf.to_string(out)
+}
+
+// A text item: `style` is title, lower, code or cap.
+fn text_item(at: int, len: int, style: &string, text: &string) -> Item {
+    return Item {
+        lane: "{{TEXT}}",
+        at: at,
+        from: 0,
+        to: len,
+        full: 0,
+        fx: "st={{style}}",
+        src: escape(text),
+    }
+}
+
+// --- across lanes ---------------------------------------------------------------
+
+// What `remove_span` does to a lane. Picture and voice stay in sync with the
+// main track, so they are cut; text shrinks; music is a bed and stays.
+fn follows_main(lane: &string) -> bool {
+    return lane != MUSIC
+}
+
+// Take timeline `t0..t1` out of every lane but music: items inside go, items
+// across the span lose the part inside it, items after it move left.
+fn remove_span_lanes(edl: &string, t0: int, t1: int) -> string {
+    let gap = t1 - t0
+    if gap <= 0 {
+        return "{{edl}}"
+    }
+    let mut out = "{{edl}}"
+    let lanes = []string { OVERLAY, TEXT, VOICE }
+    for l in 0..lanes.length {
+        let all = items(out, lanes[l])
+        let mut next = []Item {}
+        for k in 0..all.length {
+            let it = &all[k]
+            let e = end(it)
+            if e <= t0 {
+                push(next, copy(it))
+            } else if it.at >= t1 {
+                let mut moved = copy(it)
+                moved.at = it.at - gap
+                push(next, moved)
+            } else if lanes[l] == TEXT {
+                // Shrink by the overlap; whatever is left starts at or before t0.
+                let lo = if it.at > t0 { it.at } else { t0 }
+                let hi = if e < t1 { e } else { t1 }
+                let mut kept = copy(it)
+                kept.at = if it.at > t0 { t0 } else { it.at }
+                kept.to = it.to - (hi - lo)
+                if length(&kept) >= cuts.MIN_MS {
+                    push(next, kept)
+                }
+            } else {
+                if it.at < t0 {
+                    let mut left = copy(it)
+                    left.to = it.from + (t0 - it.at)
+                    push(next, left)
+                }
+                if e > t1 {
+                    let mut right = copy(it)
+                    right.from = it.from + (t1 - it.at)
+                    right.at = t0
+                    push(next, right)
+                }
+            }
+        }
+        out = set_lane(out, lanes[l], next)
+    }
+    return out
+}
+
+// The whole edit without timeline `t0..t1`: the main track closes up and the
+// lanes that follow it go with it.
+fn remove_span(edl: &string, t0: int, t1: int) -> string {
+    return remove_span_lanes(cuts.remove_span(edl, t0, t1), t0, t1)
+}
+
+// Push every following lane's items that start at or after `t` by `delta`
+// (negative pulls them left, never before `t`).
+fn shift_from(edl: &string, t: int, delta: int) -> string {
+    if delta == 0 {
+        return "{{edl}}"
+    }
+    let mut out = "{{edl}}"
+    let lanes = []string { OVERLAY, TEXT, VOICE }
+    for l in 0..lanes.length {
+        let all = items(out, lanes[l])
+        let mut next = []Item {}
+        for k in 0..all.length {
+            let mut it = copy(&all[k])
+            if it.at >= t {
+                it.at = it.at + delta
+                if it.at < t && delta < 0 {
+                    it.at = t
+                }
+            }
+            push(next, it)
+        }
+        out = set_lane(out, lanes[l], next)
+    }
+    return out
+}
+
+// --- snapping -------------------------------------------------------------------
+
+// Everything an edge may snap to: the edit points, the playhead, and every
+// item's start and end (except item `skip` on lane `skip_lane`).
+fn snap_points(edl: &string, head: int, skip_lane: &string, skip: int) -> []int {
+    let mut out = cuts.bounds(edl)
+    push(out, head)
+    let lanes = []string { OVERLAY, TEXT, VOICE, MUSIC }
+    for l in 0..lanes.length {
+        let all = items(edl, lanes[l])
+        for k in 0..all.length {
+            if !(lanes[l] == skip_lane && k == skip) {
+                push(out, all[k].at)
+                push(out, end(&all[k]))
+            }
+        }
+    }
+    return out
+}
+
+// `t`, or the nearest point within `tol` ms.
+fn snap(t: int, points: &[]int, tol: int) -> int {
+    let mut best = t
+    let mut gap = tol + 1
+    for i in 0..points.length {
+        let d = if points[i] > t { points[i] - t } else { t - points[i] }
+        if d < gap {
+            gap = d
+            best = points[i]
+        }
+    }
+    return best
+}

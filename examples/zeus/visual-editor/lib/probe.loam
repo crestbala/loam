@@ -1,0 +1,217 @@
+// What ffprobe says about a file: length, picture size, whether it has sound.
+// Native only; Visual Editor needs ffmpeg (`brew install ffmpeg`).
+
+import "std:str"
+import "std:sys"
+
+// An app opened from Finder gets launchd's PATH (`/usr/bin:/bin:…`), which
+// misses Homebrew; every command runs with its bin dirs appended.
+const PATH_FIX: string = "PATH=\"$PATH:/opt/homebrew/bin:/usr/local/bin\"; "
+
+// True when `ffmpeg` and `ffprobe` are on the PATH.
+fn available() -> bool {
+    let both = "command -v ffmpeg ffprobe 2>/dev/null | wc -l"
+    return str.trim(sys.exec("{{PATH_FIX}}{{both}}")) == "2"
+}
+
+fn ask(args: &string, path: &string) -> string {
+    let out = sys.exec(
+        "{{PATH_FIX}}ffprobe -v error {{args}} {{str.shell_quote(path)}} 2>/dev/null",
+    )
+    return str.trim(out)
+}
+
+// `12.345000` seconds → 12345 ms. Anything unreadable is 0.
+fn parse_seconds(text: &string) -> int {
+    let dot = str.index_of_byte(text, 46 /* . */ )
+    let whole = if dot < 0 { "{{text}}" } else { text.slice(0, dot) }
+    let mut frac = if dot < 0 { "" } else { text.slice_from(dot + 1) }
+    frac = str.pad_end(frac, 3, 48 /* 0 */ ).slice(0, 3)
+    let mut ms = 0
+    for i in 0..whole.length {
+        if !str.is_digit(whole[i]) {
+            return 0
+        }
+        ms = ms * 10 + whole[i] - 48
+    }
+    ms = ms * 1000
+    for i in 0..3 {
+        if !str.is_digit(frac[i]) {
+            return ms
+        }
+        ms = ms + (frac[i] - 48) * (if i == 0 { 100 } else if i == 1 { 10 } else { 1 })
+    }
+    return ms
+}
+
+// The file's length in ms; 0 when it is not media.
+fn duration_ms(path: &string) -> int {
+    return parse_seconds(ask("-show_entries format=duration -of csv=p=0", path))
+}
+
+// `1920x1080` → (1920, 1080); 0, 0 when unreadable.
+struct Size {
+    w: int,
+    h: int,
+}
+
+fn parse_size(text: &string) -> Size {
+    let x = str.index_of_byte(text, 120 /* x */ )
+    if x <= 0 {
+        return Size { w: 0, h: 0 }
+    }
+    return Size { w: digits(text.slice(0, x)), h: digits(text.slice_from(x + 1)) }
+}
+
+fn digits(s: &string) -> int {
+    let mut n = 0
+    for i in 0..s.length {
+        if !str.is_digit(s[i]) {
+            return 0
+        }
+        n = n * 10 + s[i] - 48
+    }
+    return n
+}
+
+fn picture_size(path: &string) -> Size {
+    let args = "-select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0"
+    return parse_size(ask(args, path))
+}
+
+fn has_audio(path: &string) -> bool {
+    return ask("-select_streams a:0 -show_entries stream=codec_type -of csv=p=0", path) == "audio"
+}
+
+// What the editor needs to know about a file, from one ffprobe call.
+struct Info {
+    ms: int,
+    w: int,
+    h: int,
+    audio: bool,
+    video: bool,
+}
+
+// ffprobe's `key=value` lines (`-of default=nw=1`) as an `Info`. The first
+// picture stream gives the size; cover art in an MP3 does not make it a video.
+fn parse_info(text: &string) -> Info {
+    let mut out = Info { ms: 0, w: 0, h: 0, audio: false, video: false }
+    let rows = str.lines(text)
+    let mut kind = ""
+    for i in 0..rows.length {
+        let row = str.trim(rows[i])
+        if row.starts_with("codec_type=") {
+            kind = row.slice_from(11)
+            if kind == "audio" {
+                out.audio = true
+            }
+        } else if row.starts_with("width=") && kind == "video" && out.w == 0 {
+            out.w = digits(row.slice_from(6))
+        } else if row.starts_with("height=") && kind == "video" && out.h == 0 {
+            out.h = digits(row.slice_from(7))
+        } else if row.starts_with("duration=") && out.ms == 0 {
+            out.ms = parse_seconds(row.slice_from(9))
+        }
+    }
+    out.video = out.w > 0 && out.h > 0
+    return out
+}
+
+let mut info_paths: []string = []string {}
+let mut info_seen: []Info = []Info {}
+
+// `path`'s length, picture size and sound, asked once per path.
+fn info(path: &string) -> Info {
+    for i in 0..info_paths.length {
+        if info_paths[i] == path {
+            let k = &info_seen[i]
+            return Info { ms: k.ms, w: k.w, h: k.h, audio: k.audio, video: k.video }
+        }
+    }
+    let args = "-show_entries stream=codec_type,width,height:format=duration -of default=nw=1"
+    let got = parse_info(ask(args, path))
+    push(info_paths, "{{path}}")
+    push(info_seen, Info { ms: got.ms, w: got.w, h: got.h, audio: got.audio, video: got.video })
+    return got
+}
+
+// What a file is, from its name: `video`, `image`, `audio`, `project` or "".
+fn kind_of(path: &string) -> string {
+    let dot = str.last_index_of_byte(path, 46 /* . */ )
+    if dot < 0 {
+        return ""
+    }
+    let ext = str.to_lower(path.slice_from(dot + 1))
+    if ext == "mp4" || ext == "mov" || ext == "m4v" || ext == "mkv" || ext == "webm" || ext == "avi" {
+        return "video"
+    }
+    if ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "heic" || ext == "webp" {
+        return "image"
+    }
+    if ext == "wav" || ext == "mp3" || ext == "m4a" || ext == "aac" || ext == "aiff" || ext == "flac" {
+        return "audio"
+    }
+    if ext == "vep" {
+        return "project"
+    }
+    return ""
+}
+
+// Where the editor keeps what it makes for itself: recordings, poster
+// frames, waveforms, preview cards. Worked out once ($TMPDIR is fixed for
+// the run) and created on first use.
+let mut work_dir_path: string = ""
+
+fn work_dir() -> string {
+    if work_dir_path == "" {
+        let mut tmp = sys.env("TMPDIR")
+        if tmp == "" {
+            tmp = "/tmp"
+        }
+        work_dir_path = "{{tmp.trim_end_byte(47)}}/visual-editor"
+        // Views ask for this on every edit: made once, natively, never by
+        // a shell (a `mkdir -p` per caption card took seconds per edit).
+        sys.mkdir(work_dir_path)
+    }
+    return "{{work_dir_path}}"
+}
+
+// A small frame from early in `src`, as a JPEG at `out` (written once).
+fn poster(src: &string, out: &string) {
+    if sys.exists(out) == 1 {
+        return
+    }
+    let scale = "-vf scale=-2:96 -frames:v 1 -q:v 4"
+    let grab = "ffmpeg -nostdin -v error -y -ss 0.5 -i {{str.shell_quote(src)}} {{scale}} {{str.shell_quote(out)}}"
+    let again = "ffmpeg -nostdin -v error -y -i {{str.shell_quote(src)}} {{scale}} {{str.shell_quote(out)}}"
+    // A clip shorter than half a second has no frame there: take its first.
+    sys.exec(
+        "{{PATH_FIX}}{{grab}} 2>/dev/null; [ -s {{str.shell_quote(out)}} ] || {{again}} 2>/dev/null",
+    )
+}
+
+// Pixels of waveform per second of sound: enough to see words at the
+// timeline's closer zooms. Capped so an hour stays a small file.
+const WAVE_PX_PER_S: int = 50
+const WAVE_MAX_W: int = 16000
+
+// `src`'s sound as a waveform PNG at `out`, drawn in the background: a long
+// recording takes seconds to decode, and the window must keep drawing. The
+// file appears whole (written beside, then moved) when it is done.
+fn start_wave(src: &string, out: &string, ms: int) {
+    if sys.exists(out) == 1 {
+        return
+    }
+    let by_length = ms * WAVE_PX_PER_S / 1000
+    let width = if by_length < 400 { 400 } else if by_length > WAVE_MAX_W { WAVE_MAX_W } else { by_length }
+    let part = "{{out}}.part.png"
+    // Square-root scale lifts quiet speech so its words show as shapes.
+    let draw = "aformat=channel_layouts=mono,showwavespic=s={{width}}x64:colors=0xB4C2E0:scale=sqrt"
+    let run = "ffmpeg -nostdin -v error -y -i {{str.shell_quote(src)}} -filter_complex {{str.shell_quote(draw)}} -frames:v 1 {{str.shell_quote(part)}} && mv {{str.shell_quote(part)}} {{str.shell_quote(out)}}"
+    let script = "{{PATH_FIX}}{{run}}"
+    sys.exec("sh -c {{str.shell_quote(script)}} >/dev/null 2>&1 &")
+}
+
+fn exists(path: &string) -> bool {
+    return sys.exists(path) == 1
+}

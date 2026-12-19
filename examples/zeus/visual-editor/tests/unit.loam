@@ -1,0 +1,522 @@
+// Unit tests for Visual Editor's pure helpers (`lib/`). No window, no host player.
+//
+//   ./bin/loamc test examples/zeus/visual-editor/tests/unit.loam
+
+import "std:test"
+import "std:str"
+import "std:sys"
+import "../lib/cuts.loam" as cuts
+import "../lib/names.loam" as names
+import "../lib/probe.loam" as probe
+import "../lib/recorder.loam" as recorder
+import "../lib/render.loam" as render
+import "../lib/timecode.loam" as timecode
+import "../lib/lanes.loam" as lanes
+import "../lib/fx.loam" as fx
+import "../lib/formats.loam" as formats
+import "../lib/project.loam" as project
+import "../lib/silence.loam" as silence
+import "../lib/captions.loam" as captions
+import "../lib/card.loam" as card
+import "zeus"
+
+fn two() -> string {
+    let a = cuts.append("", "/m/a b.mp4", 10000)
+    return cuts.append(a, "/m/c.mov", 4000)
+}
+
+#[test]
+fn append_builds_whole_file_cuts() {
+    let e = two()
+    test.assert_eq_int(cuts.count(e), 2)
+    test.assert_eq_int(cuts.total(e), 14000)
+    test.assert_eq_str(cuts.cut_at(e, 0).src, "/m/a b.mp4")
+    test.assert_eq_int(cuts.start_of(e, 1), 10000)
+    test.assert_eq_str(cuts.append("", "/x", 5), "")
+}
+
+#[test]
+fn locate_maps_time_to_cut() {
+    let e = two()
+    test.assert_eq_int(cuts.locate(e, 0), 0)
+    test.assert_eq_int(cuts.locate(e, 9999), 0)
+    test.assert_eq_int(cuts.locate(e, 10000), 1)
+    test.assert_eq_int(cuts.locate(e, 99999), 1)
+    test.assert_eq_int(cuts.locate("", 0), -1)
+}
+
+#[test]
+fn split_cuts_in_two() {
+    let e = cuts.split(two(), 4000)
+    test.assert_eq_int(cuts.count(e), 3)
+    test.assert_eq_int(cuts.total(e), 14000)
+    test.assert_eq_int(cuts.cut_at(e, 0).to, 4000)
+    test.assert_eq_int(cuts.cut_at(e, 1).from, 4000)
+    test.assert_eq_int(cuts.cut_at(e, 1).to, 10000)
+    test.assert_eq_str(cuts.cut_at(e, 1).src, "/m/a b.mp4")
+}
+
+#[test]
+fn split_near_an_edge_changes_nothing() {
+    let e = two()
+    test.assert_eq_str(cuts.split(e, 0), e)
+    test.assert_eq_str(cuts.split(e, 50), e)
+    test.assert_eq_str(cuts.split(e, 9950), e)
+    test.assert_eq_str(cuts.split("", 500), "")
+}
+
+#[test]
+fn trim_keeps_range_inside_the_file() {
+    let e = cuts.trim(two(), 0, 1000, 6000)
+    test.assert_eq_int(cuts.total(e), 9000)
+    test.assert_eq_int(cuts.cut_at(e, 0).from, 1000)
+    let wide = cuts.trim(e, 0, -500, 99999)
+    test.assert_eq_int(cuts.cut_at(wide, 0).from, 0)
+    test.assert_eq_int(cuts.cut_at(wide, 0).to, 10000)
+    test.assert_eq_str(cuts.trim(e, 0, 3000, 3050), e)
+    test.assert_eq_str(cuts.trim(e, 7, 0, 500), e)
+}
+
+#[test]
+fn remove_and_move() {
+    let e = two()
+    let gone = cuts.remove(e, 0)
+    test.assert_eq_int(cuts.count(gone), 1)
+    test.assert_eq_str(cuts.cut_at(gone, 0).src, "/m/c.mov")
+    let swapped = cuts.move(e, 0, 1)
+    test.assert_eq_str(cuts.cut_at(swapped, 0).src, "/m/c.mov")
+    test.assert_eq_int(cuts.start_of(swapped, 1), 4000)
+    test.assert_eq_str(cuts.move(e, 0, -1), e)
+    test.assert_eq_str(cuts.move(e, 1, 1), e)
+}
+
+#[test]
+fn ffprobe_text() {
+    test.assert_eq_int(probe.parse_seconds("12.345000"), 12345)
+    test.assert_eq_int(probe.parse_seconds("7"), 7000)
+    test.assert_eq_int(probe.parse_seconds("0.5"), 500)
+    test.assert_eq_int(probe.parse_seconds("N/A"), 0)
+    test.assert_eq_int(probe.parse_size("1920x1080").w, 1920)
+    test.assert_eq_int(probe.parse_size("1920x1080").h, 1080)
+    test.assert_eq_int(probe.parse_size("").w, 0)
+}
+
+#[test]
+fn sound_tempo() {
+    test.assert_eq_str(render.tempo(100), "")
+    test.assert_eq_str(render.tempo(150), "atempo=1.50,")
+    test.assert_eq_str(render.tempo(200), "atempo=2.00,")
+    test.assert_eq_str(render.tempo(50), "atempo=0.50,")
+    test.assert_eq_str(render.tempo(25), "atempo=0.5,atempo=0.50,")
+}
+
+#[test]
+fn speed_changes_length() {
+    let e = cuts.set_speed(two(), 0, 200)
+    test.assert_eq_int(cuts.cut_at(e, 0).speed, 200)
+    test.assert_eq_int(cuts.total(e), 9000)
+    test.assert_eq_int(cuts.start_of(e, 1), 5000)
+    test.assert_eq_int(cuts.source_at(e, 0, 1000), 2000)
+    test.assert_eq_int(cuts.head_at(e, 0, 2000), 1000)
+    let half = cuts.split(e, 1000)
+    test.assert_eq_int(cuts.cut_at(half, 0).to, 2000)
+    test.assert_eq_int(cuts.cut_at(half, 1).speed, 200)
+    test.assert_eq_int(cuts.total(half), 9000)
+    test.assert(cuts.continues(half, 0))
+    let slow = cuts.set_speed(half, 1, 50)
+    test.assert(!cuts.continues(slow, 0))
+    test.assert_eq_int(cuts.total(slow), 1000 + 16000 + 4000)
+    test.assert_eq_str(cuts.set_speed(e, 0, 0), e)
+}
+
+#[test]
+fn playback_mapping() {
+    let e = cuts.trim(two(), 0, 2000, 6000)
+    test.assert_eq_int(cuts.head_at(e, 0, 2000), 0)
+    test.assert_eq_int(cuts.head_at(e, 0, 5000), 3000)
+    test.assert_eq_int(cuts.head_at(e, 1, 1000), 5000)
+    test.assert_eq_int(cuts.source_at(e, 0, 3000), 5000)
+    test.assert(!cuts.ended(e, 0, 5999))
+    test.assert(cuts.ended(e, 0, 6000))
+    test.assert(!cuts.continues(e, 0))
+    let cut = cuts.split(e, 1000)
+    test.assert(cuts.continues(cut, 0))
+    test.assert(!cuts.continues(cut, 2))
+}
+
+#[test]
+fn clocks() {
+    test.assert_eq_str(timecode.clock(65000), "1:05")
+    test.assert_eq_str(timecode.clock(-4), "0:00")
+    test.assert_eq_str(timecode.clock(3723000), "1:02:03")
+    test.assert_eq_str(timecode.precise(65432), "1:05.43")
+    test.assert_eq_str(timecode.precise(900), "0:00.90")
+    test.assert_eq_str(timecode.rate_label(100), "1×")
+    test.assert_eq_str(timecode.rate_label(150), "1.5×")
+    test.assert_eq_str(timecode.rate_label(25), "0.25×")
+    test.assert_eq_int(timecode.tick_step(1), 100)
+    test.assert_eq_int(timecode.tick_step(1500), 2000)
+    test.assert_eq_int(timecode.tick_step(99999999), 3600000)
+}
+
+#[test]
+fn file_names() {
+    test.assert_eq_str(names.file_name("/Users/me/Movies/a b.mkv"), "a b.mkv")
+    test.assert_eq_str(names.file_name("clip.mov"), "clip.mov")
+    test.assert_eq_str(names.key(""), "811c9dc5")
+    test.assert_eq_str(names.key("a"), "e40c292c")
+    test.assert_eq_str(names.poster_path("/w", "a"), "/w/poster-e40c292c.jpg")
+}
+
+#[test]
+fn record_job() {
+    let c = recorder.command(recorder.MIC, "/t/v 1.m4a")
+    test.assert(c.contains(
+        "ffmpeg -nostdin -v error -y -f avfoundation -i :default -c:a aac -b:a 160k '/t/v 1.m4a' & echo $! > '/t/v 1.m4a'.pid; wait $!; touch '/t/v 1.m4a'.done",
+    ))
+}
+
+// --- the new model ---------------------------------------------------------------
+
+fn facts_for(paths: []string, audio: []bool) -> Facts {
+    let mut f = Facts { paths: []string {}, infos: []Info {} }
+    for i in 0..paths.length {
+        push(f.paths, "{{paths[i]}}")
+        push(f.infos, Info { ms: 10000, w: 1280, h: 720, audio: audio[i], video: true })
+    }
+    return f
+}
+
+#[test]
+fn stills_have_no_limit() {
+    let e = cuts.append_still("", "/m/a.png")
+    test.assert_eq_int(cuts.total(e), cuts.STILL_MS)
+    test.assert(cuts.is_still(&cuts.cut_at(e, 0)))
+    let long = cuts.trim(e, 0, 0, 60000)
+    test.assert_eq_int(cuts.total(long), 60000)
+    test.assert(!cuts.continues(cuts.split(long, 1000), 0))
+}
+
+#[test]
+fn cut_effects_survive_edits() {
+    let e = cuts.set_fx(two(), 0, "z=0:200:300:300")
+    let s = cuts.split(e, 4000)
+    test.assert_eq_str(cuts.cut_at(s, 0).fx, "z=0:200:300:300")
+    test.assert_eq_str(cuts.cut_at(s, 1).fx, "z=0:200:300:300")
+    test.assert_eq_str(cuts.cut_at(s, 2).fx, "-")
+    test.assert_eq_int(cuts.count(cuts.set_speed(s, 1, 200)), 3)
+}
+
+#[test]
+fn remove_span_on_the_main_track() {
+    let e = cuts.remove_span(two(), 9000, 11000)
+    test.assert_eq_int(cuts.total(e), 12000)
+    test.assert_eq_int(cuts.cut_at(e, 0).to, 9000)
+    test.assert_eq_int(cuts.cut_at(e, 1).from, 1000)
+    let inside = cuts.remove_span(two(), 2000, 3000)
+    test.assert_eq_int(cuts.count(inside), 3)
+    test.assert_eq_int(cuts.cut_at(inside, 1).from, 3000)
+    test.assert_eq_int(cuts.count(cuts.remove_span(two(), 0, 10000)), 1)
+    let fast = cuts.set_speed(two(), 0, 200)
+    let f2 = cuts.remove_span(fast, 1000, 2000)
+    test.assert_eq_int(cuts.cut_at(f2, 0).to, 2000)
+    test.assert_eq_int(cuts.cut_at(f2, 1).from, 4000)
+    test.assert_eq_int(cuts.bounds(two()).length, 3)
+}
+
+#[test]
+fn fx_tokens() {
+    test.assert_eq_str(fx.set("-", "a", "1"), "a=1")
+    test.assert_eq_str(fx.set("a=1;b=2", "a", "3"), "a=3;b=2")
+    test.assert_eq_str(fx.set("a=1", "a", ""), "-")
+    test.assert_eq_str(fx.get("a=1;bb=x:y", "bb"), "x:y")
+    test.assert_eq_str(fx.get("-", "a"), "")
+    test.assert_eq_int(fx.get_int("size=300", "size", 7), 300)
+    test.assert_eq_int(fx.get_point("pos=120:880", "pos", 0, 0).y, 880)
+    let f = fx.set_frame("-", "t", &Frame { fit: true, x: 300, y: 500 })
+    test.assert(fx.frame(f, "t").fit)
+    test.assert(!fx.frame(f, "w").fit)
+    test.assert_eq_str(fx.set_frame(f, "t", &Frame { fit: false, x: 500, y: 500 }), "-")
+    test.assert_eq_int(fx.color("eq=10:120:80").contrast, 120)
+}
+
+#[test]
+fn zoom_keyframes_ease() {
+    let a = fx.put_key("-", Key { t: 1000, s: 100, x: 500, y: 500 }, 10)
+    let b = fx.put_key(a, Key { t: 3000, s: 300, x: 200, y: 800 }, 10)
+    test.assert_eq_int(fx.keys(b).length, 2)
+    test.assert_eq_int(fx.zoom_at(b, 0).s, 100)
+    test.assert_eq_int(fx.zoom_at(b, 2000).s, 200)
+    test.assert_eq_int(fx.zoom_at(b, 2000).x, 350)
+    test.assert(fx.zoom_at(b, 1200).s < 110)
+    test.assert_eq_int(fx.zoom_at(b, 9000).y, 800)
+    // A key near an old one replaces it.
+    let c = fx.put_key(b, Key { t: 3005, s: 150, x: 500, y: 500 }, 10)
+    test.assert_eq_int(fx.keys(c).length, 2)
+    test.assert_eq_int(fx.zoom_at(c, 5000).s, 150)
+    test.assert_eq_int(fx.keys(fx.drop_key(c, 1000, 10)).length, 1)
+    test.assert_eq_int(fx.zoom_at("-", 5).s, 100)
+}
+
+#[test]
+fn lanes_keep_start_order() {
+    let mut e = two()
+    e = lanes.add(e, lanes.text_item(5000, 1000, "title", "b"))
+    e = lanes.add(e, lanes.text_item(1000, 1000, "title", "a"))
+    test.assert_eq_int(lanes.count(e, "t"), 2)
+    test.assert_eq_str(lanes.item_at(e, "t", 0).src, "a")
+    test.assert_eq_int(lanes.under(e, "t", 5500), 1)
+    test.assert_eq_int(lanes.under(e, "t", 3000), -1)
+    test.assert_eq_int(lanes.index_of(e, "t", 5000, "b"), 1)
+    // Main-track edits keep the lanes.
+    test.assert_eq_int(lanes.count(cuts.split(e, 3000), "t"), 2)
+    let moved = lanes.move_to(e, "t", 0, 9000)
+    test.assert_eq_str(lanes.item_at(moved, "t", 1).src, "a")
+    test.assert_eq_str(lanes.add(e, lanes.text_item(0, 50, "title", "x")), e)
+}
+
+#[test]
+fn lane_trim_split_ripple() {
+    let it = Item { lane: "v", at: 1000, from: 500, to: 3500, full: 4000, fx: "-", src: "/v.wav" }
+    let e = lanes.add(two(), it)
+    let left = lanes.trim(e, "v", 0, 1000, 3500)
+    test.assert_eq_int(lanes.item_at(left, "v", 0).at, 1500)
+    let wide = lanes.trim(e, "v", 0, 0, 9000)
+    test.assert_eq_int(lanes.item_at(wide, "v", 0).from, 0)
+    test.assert_eq_int(lanes.item_at(wide, "v", 0).to, 4000)
+    test.assert_eq_int(lanes.item_at(wide, "v", 0).at, 500)
+    let cut = lanes.split(e, "v", 0, 2000)
+    test.assert_eq_int(lanes.count(cut, "v"), 2)
+    test.assert_eq_int(lanes.item_at(cut, "v", 1).from, 1500)
+    test.assert_eq_int(lanes.item_at(cut, "v", 1).at, 2000)
+    let later = lanes.add(cut, Item { lane: "v", at: 6000, from: 0, to: 1000, full: 0, fx: "-", src: "/w.wav" })
+    let rippled = lanes.ripple_remove(later, "v", 1)
+    test.assert_eq_int(lanes.count(rippled, "v"), 2)
+    test.assert_eq_int(lanes.item_at(rippled, "v", 1).at, 6000 - 2000)
+    test.assert_eq_str(lanes.unescape(lanes.escape("a\nb
+c")), "a\nb
+c")
+}
+
+#[test]
+fn span_removal_follows_the_picture() {
+    let mut e = two()
+    e = lanes.add(e, Item { lane: "v", at: 1000, from: 0, to: 4000, full: 4000, fx: "-", src: "/v" })
+    e = lanes.add(e, Item { lane: "m", at: 0, from: 0, to: 14000, full: 14000, fx: "-", src: "/m" })
+    e = lanes.add(e, lanes.text_item(2500, 2000, "cap", "hello"))
+    e = lanes.add(e, lanes.text_item(8000, 1000, "title", "later"))
+    let r = lanes.remove_span(e, 2000, 3000)
+    test.assert_eq_int(cuts.total(r), 13000)
+    // The voice is cut in two around the span and closes up.
+    test.assert_eq_int(lanes.count(r, "v"), 2)
+    test.assert_eq_int(lanes.item_at(r, "v", 1).at, 2000)
+    test.assert_eq_int(lanes.item_at(r, "v", 1).from, 2000)
+    // Text shrinks by the overlap; later text moves left; music stays.
+    test.assert_eq_int(lanes.item_at(r, "t", 0).at, 2000)
+    test.assert_eq_int(lanes.length(&lanes.item_at(r, "t", 0)), 1500)
+    test.assert_eq_int(lanes.item_at(r, "t", 1).at, 7000)
+    test.assert_eq_int(lanes.length(&lanes.item_at(r, "m", 0)), 14000)
+    let shifted = lanes.shift_from(e, 5000, -500)
+    test.assert_eq_int(lanes.item_at(shifted, "t", 1).at, 7500)
+}
+
+#[test]
+fn snapping() {
+    let e = lanes.add(two(), lanes.text_item(5000, 1000, "title", "a"))
+    let pts = lanes.snap_points(e, 7777, "", -1)
+    test.assert_eq_int(lanes.snap(9950, pts, 100), 10000)
+    test.assert_eq_int(lanes.snap(7700, pts, 100), 7777)
+    test.assert_eq_int(lanes.snap(8500, pts, 100), 8500)
+    test.assert_eq_int(lanes.snap(5980, pts, 100), 6000)
+    let skip = lanes.snap_points(e, 0, "t", 0)
+    test.assert_eq_int(lanes.snap(5980, skip, 100), 5980)
+}
+
+#[test]
+fn project_header_and_files() {
+    let e = project.set_format(two(), "vertical")
+    test.assert_eq_str(project.format_id(e), "vertical")
+    test.assert_eq_int(project.preset(e).h, 1920)
+    test.assert_eq_int(cuts.count(e), 2)
+    test.assert_eq_str(project.format_id(two()), "yt1080")
+    let a = project.set_audio(e, &Audio { norm: false, denoise: true, duck: true })
+    test.assert(!project.audio(a).norm && project.audio(a).denoise)
+    test.assert(project.audio(two()).norm)
+    test.assert_eq_str(project.format_id(cuts.split(a, 3000)), "vertical")
+    let path = "/tmp/visual-editor-unit.vep"
+    test.assert(project.save(path, a))
+    test.assert_eq_str(project.load(path), a)
+    sys.remove_path(path)
+    test.assert_eq_str(project.load("/nope.vep"), "")
+}
+
+#[test]
+fn presets() {
+    test.assert_eq_int(formats.presets().length, 7)
+    test.assert_eq_int(formats.preset("yt4k_60").fps, 60)
+    test.assert_eq_int(formats.preset("square").w, 1080)
+    test.assert_eq_str(formats.preset("portrait").aspect, "p")
+    test.assert_eq_str(formats.preset("???").id, "yt1080")
+    test.assert_eq_str(formats.aspect_label("t"), "9:16")
+}
+
+#[test]
+fn shape_and_quality() {
+    // A 16:9 project keeps its size and rate when 16:9 is chosen again.
+    test.assert_eq_str(formats.for_shape("yt4k_60", "w"), "yt4k_60")
+    test.assert_eq_str(formats.for_shape("vertical", "w"), "yt1080")
+    test.assert_eq_str(formats.for_shape("yt4k", "t"), "vertical")
+    test.assert_eq_str(formats.for_shape("yt1080", "p"), "portrait")
+    // Size and rate pick among the four 16:9 presets, each one real.
+    test.assert_eq_str(formats.wide(true, true), "yt4k_60")
+    test.assert_eq_str(formats.wide(false, true), "yt1080_60")
+    test.assert_eq_str(formats.preset(formats.wide(true, false)).id, "yt4k")
+    test.assert(formats.is_big("yt4k") && !formats.is_big("yt1080_60"))
+    test.assert(formats.is_fast("yt1080_60") && !formats.is_fast("vertical"))
+    test.assert_eq_int(formats.shapes().length, 4)
+}
+
+#[test]
+fn probe_info_text() {
+    let i = probe.parse_info("codec_type=video\nwidth=1920\nheight=1080\ncodec_type=audio\nduration=12.500000\n")
+    test.assert(i.video && i.audio)
+    test.assert_eq_int(i.w, 1920)
+    test.assert_eq_int(i.ms, 12500)
+    let mp3 = probe.parse_info("codec_type=audio\nduration=3.0\n")
+    test.assert(!mp3.video)
+    test.assert_eq_str(probe.kind_of("/a/B.MOV"), "video")
+    test.assert_eq_str(probe.kind_of("x.jpeg"), "image")
+    test.assert_eq_str(probe.kind_of("x.mp3"), "audio")
+    test.assert_eq_str(probe.kind_of("x.vep"), "project")
+    test.assert_eq_str(probe.kind_of("x"), "")
+}
+
+#[test]
+fn export_graph_main_track() {
+    let e = "1000 3500 9000 100 - /m/a.mp4\n0 2000 2000 200 - /m/b.mov\n"
+    let f = facts_for([]string { "/m/a.mp4", "/m/b.mov" }, []bool { true, false })
+    let b = render.build(e, &formats.preset("yt1080"), f, "/o/x.mp4", true)
+    let g = render.graph_text(b)
+    test.assert(g.contains("[0:v:0]setpts=(PTS-STARTPTS)*100/100,fps=30,crop=w='min(iw,ih*1920/1080)'"))
+    test.assert(g.contains("scale=1920:1080,setsar=1,fps=30,format=yuv420p[v0]"))
+    test.assert(g.contains("[0:a:0]aresample=48000"))
+    test.assert(g.contains("[1:v:0]setpts=(PTS-STARTPTS)*100/200,"))
+    test.assert(g.contains("anullsrc=r=48000:cl=stereo,atrim=duration=1.000[a1]"))
+    test.assert(g.contains("[v0][a0][v1][a1]concat=n=2:v=1:a=1[base0][cut]"))
+    test.assert(g.contains("[cut]anull[voice]"))
+    test.assert(g.contains("[voice]loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[a]"))
+    test.assert(g.contains("[base0]format=yuv420p,trim=duration=3.500[v]"))
+    test.assert_eq_str(render.input_args(b), " -ss 1.000 -t 2.500 -i '/m/a.mp4' -ss 0.000 -t 2.000 -i '/m/b.mov'")
+    test.assert_eq_str(render.seconds(61005), "61.005")
+}
+
+#[test]
+fn export_graph_layers() {
+    let mut e = cuts.append("", "/m/a.mp4", 10000)
+    e = cuts.set_fx(e, 0, "z=1000:100:500:500,3000:200:250:250;rt=f:500:500")
+    e = lanes.add(e, Item { lane: "o", at: 2000, from: 0, to: 4000, full: 4000, fx: "shape=circle", src: "/m/cam.mov" })
+    e = lanes.add(e, Item { lane: "v", at: 1500, from: 0, to: 2000, full: 2000, fx: "-", src: "/t/v 1.m4a" })
+    e = lanes.add(e, Item { lane: "m", at: 0, from: 0, to: 9000, full: 9000, fx: "-", src: "/m/song.mp3" })
+    e = lanes.add(e, lanes.text_item(500, 2000, "title", "Hi"))
+    e = project.set_audio(e, &Audio { norm: true, denoise: true, duck: true })
+    let f = facts_for([]string { "/m/a.mp4", "/m/cam.mov", "/t/v 1.m4a", "/m/song.mp3" }, []bool { true, true, true, true })
+    let wide = render.graph_text(render.build(e, &formats.preset("yt1080"), f, "/o/x.mp4", true))
+    test.assert(wide.contains("zoompan=z='if(lt(it,1.000),100/100,"))
+    test.assert(wide.contains(":d=1:s=1280x720:fps=30,"))
+    // The fit setting belongs to 9:16 only: 16:9 crops.
+    test.assert(!wide.contains("gblur"))
+    test.assert(wide.contains("alphamerge,setpts=PTS-STARTPTS+2.000/TB[op0]"))
+    test.assert(wide.contains("overlay=x=1286:y=504:eof_action=pass:enable='between(t,2.000,6.000)'[base1]"))
+    test.assert(wide.contains("[1:a:0]aresample=48000,aformat=channel_layouts=stereo,volume=100/100,adelay=2000:all=1[ov0]"))
+    test.assert(wide.contains("fade=t=in:st=0:d=0.300:alpha=1"))
+    test.assert(wide.contains("[cut][ov0][vx0]amix=inputs=3:duration=first:normalize=0,afftdn=nr=12:nf=-50[voice]"))
+    test.assert(wide.contains("[bed][vkey]sidechaincompress="))
+    test.assert(wide.contains("volume=35/100"))
+    let tall = render.graph_text(render.build(e, &formats.preset("vertical"), f, "/o/x.mp4", true))
+    test.assert(tall.contains("split=2[f0a][f0b]"))
+    test.assert(tall.contains("gblur=sigma=40"))
+    let voice = render.graph_text(render.build(e, &formats.preset("vertical"), f, "/o/x.wav", false))
+    test.assert(!voice.contains("[v0]"))
+    test.assert(voice.contains("concat=n=1:v=0:a=1[cut]"))
+    test.assert(voice.ends_with("amix=inputs=3:duration=first:normalize=0,afftdn=nr=12:nf=-50[vbus]"))
+}
+
+#[test]
+fn silence_spans() {
+    let text = "[silencedetect @ 0x1] silence_start: 0\n[silencedetect @ 0x1] silence_end: 1.2 | silence_duration: 1.2\n[silencedetect @ 0x1] silence_start: 4.5\n[silencedetect @ 0x1] silence_end: 5.5 | silence_duration: 1\n[silencedetect @ 0x1] silence_start: 9.3\n"
+    let gaps = silence.parse(text, 10000)
+    test.assert_eq_int(gaps.length, 3)
+    test.assert_eq_int(gaps[1].from, 4500)
+    test.assert_eq_int(gaps[2].to, 10000)
+    let cut = silence.plan(gaps, 10000, 150, 300)
+    test.assert_eq_int(cut.length, 3)
+    test.assert_eq_int(cut[0].from, 0)
+    test.assert_eq_int(cut[0].to, 1050)
+    test.assert_eq_int(cut[1].from, 4650)
+    test.assert_eq_int(cut[2].to, 10000)
+    test.assert_eq_int(silence.plan(gaps, 10000, 150, 800).length, 1)
+    let e = silence.apply(cuts.append("", "/m/a.mp4", 10000), cut)
+    test.assert_eq_int(cuts.total(e), 10000 - silence.removed_ms(cut))
+    test.assert_eq_int(cuts.count(e), 2)
+}
+
+fn whisper_json() -> string {
+    return "{\"transcription\":[{\"offsets\":{\"from\":0,\"to\":400},\"text\":\" So\"},{\"offsets\":{\"from\":400,\"to\":700},\"text\":\" um,\"},{\"offsets\":{\"from\":800,\"to\":1200},\"text\":\" today\"},{\"offsets\":{\"from\":1200,\"to\":1500},\"text\":\" we\"},{\"offsets\":{\"from\":1500,\"to\":2100},\"text\":\" ship.\"},{\"offsets\":{\"from\":3500,\"to\":3900},\"text\":\" [MUSIC]\"},{\"offsets\":{\"from\":4000,\"to\":4500},\"text\":\" Next\"}]}"
+}
+
+#[test]
+fn whisper_words_to_captions() {
+    let words = captions.parse(whisper_json())
+    test.assert_eq_int(words.length, 6)
+    test.assert_eq_str(words[1].text, "um,")
+    test.assert(captions.is_filler(words[1].text))
+    test.assert(!captions.is_filler("Umbrella"))
+    let fill = captions.fillers(words)
+    test.assert_eq_int(fill.length, 1)
+    test.assert_eq_int(fill[0].from, 400)
+    let caps = captions.group(words, 32, 3000)
+    test.assert_eq_int(caps.length, 2)
+    test.assert_eq_str(caps[0].text, "So today we ship.")
+    test.assert_eq_int(caps[0].from, 0)
+    test.assert_eq_int(caps[0].to, 2600)
+    test.assert_eq_str(caps[1].text, "Next")
+    let short = captions.group(words, 10, 3000)
+    test.assert_eq_str(short[0].text, "So today")
+    let commas = captions.parse("{\"transcription\":[{\"offsets\":{\"from\":0,\"to\":300},\"text\":\" We\"},{\"offsets\":{\"from\":300,\"to\":700},\"text\":\" ship,\"},{\"offsets\":{\"from\":700,\"to\":900},\"text\":\" it\"},{\"offsets\":{\"from\":900,\"to\":1200},\"text\":\" works\"}]}")
+    let by_clause = captions.group(commas, 14, 3000)
+    test.assert_eq_int(by_clause.length, 2)
+    test.assert_eq_str(by_clause[0].text, "We ship,")
+    let e = captions.apply(lanes.add(two(), lanes.text_item(0, 900, "title", "keep")), caps)
+    test.assert_eq_int(lanes.count(e, "t"), 3)
+    let again = captions.apply(e, caps)
+    test.assert_eq_int(lanes.count(again, "t"), 3)
+    test.assert_eq_int(captions.parse("not json").length, 0)
+    // The model arrives whole or not at all.
+    let get = captions.download_command("/a b/m.bin")
+    test.assert(get.starts_with("mkdir -p '/a b' && curl -fsSL --retry 2 -o '/a b/m.bin.part' "))
+    test.assert(get.ends_with(" && mv '/a b/m.bin.part' '/a b/m.bin'"))
+    test.assert(captions.own_model().ends_with("/Library/Application Support/visual-editor/ggml-base.en.bin"))
+}
+
+#[test]
+fn cards_lay_out() {
+    let t = lanes.text_item(0, 2000, "title", "Hello")
+    let p = card.place(t, 1920, 1080, "w")
+    test.assert(p.w > 200 && p.h > 80)
+    test.assert_eq_int(p.x, 960 - p.w / 2)
+    let big = card.place(t, 3840, 2160, "w")
+    test.assert(big.w > p.w * 19 / 10 && big.w < p.w * 21 / 10)
+    let cap = lanes.text_item(0, 2000, "cap", "a long caption that wraps onto a second line in a tall frame")
+    let one = card.layout(cap, 1920, 1080)
+    let tall = card.layout(cap, 1080, 1920)
+    test.assert_eq_int(one.lines.length, 1)
+    test.assert(tall.lines.length >= 2)
+    test.assert_eq_str(card.entrance("st=cap"), "none")
+    test.assert_eq_str(card.entrance("st=title"), "fade")
+    test.assert_eq_str(card.entrance("st=title;in=slide"), "slide")
+    test.assert_eq_int(card.ease_ms(600), 200)
+    test.assert_eq_int(card.pos("st=lower", "w").x, 290)
+    test.assert_eq_int(card.pos("st=lower;pos=100:900", "w").x, 100)
+    test.assert_eq_int(card.round_cover(0, 0, 0, 0, 100, 100, 50), 0)
+    test.assert_eq_int(card.round_cover(50, 50, 0, 0, 100, 100, 50), 255)
+}

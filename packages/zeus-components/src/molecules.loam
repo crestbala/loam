@@ -182,6 +182,9 @@ fn button_border_color(look: int) -> string {
 // (`IconButton(IC_X, Look.Ghost, Size.Md, "Close")`).
 struct IconButtonProps {
     on_click: Option<fn()> = none,
+    // `enabled = can_undo.get()` follows state: while false the button dims
+    // to 40% and takes no click, hover or press.
+    enabled: Signal<bool> = true,
     // Style, merged over the recipe's own: `style = Style(radius = 4)`.
     style: Option<fn() -> Style> = none,
     // Keyboard actions on this element (`key_bind(...)`, `key_bind_click(...)`).
@@ -191,8 +194,9 @@ struct IconButtonProps {
 fn IconButton(markup: string, look: int, size: int, label: string, p: IconButtonProps) -> Node {
     // Read before the box takes the style.
     let icon_ink = text_color(style_of(p.style), button_color(look))
-    return // `hoverFade`: the square stays a hover target without a handler.
-    Box(
+    let on = p.enabled
+    // `hoverFade`: the square stays a hover target without a handler.
+    let button = Box(
         style = Style(
             width = px(control_h(size)),
             height = px(control_h(size)),
@@ -203,7 +207,8 @@ fn IconButton(markup: string, look: int, size: int, label: string, p: IconButton
             borderWidth = button_border_width(look),
             borderColor = opt_color(button_border_color(look)),
             background = opt_color(button_background(look)),
-            cursor = "pointer",
+            cursor = if on.get() { "pointer" } else { "default" },
+            opacity = if on.get() { 100 } else { 40 },
         ),
         restyle = p.style,
         on_click = p.on_click,
@@ -215,8 +220,11 @@ fn IconButton(markup: string, look: int, size: int, label: string, p: IconButton
         hoverFade = true,
         keys = p.keys,
     ) {
-        Icon(markup, control_icon(size), icon_ink)
+        Icon("{{markup}}", control_icon(size), icon_ink)
     }
+    // The shared overlay is what turns click, hover and press off.
+    effect(fn() { disabled(button, !on.get()) })
+    return button
 }
 
 // Options for `Switch`.

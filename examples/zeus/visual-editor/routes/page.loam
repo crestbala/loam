@@ -1,0 +1,16 @@
+// The one screen: the editor.
+
+import "zeus"
+import "zeus:router"
+import "../components/screen.loam" as screen
+
+fn Page(p: Params) -> Node {
+    return screen.Editor()
+}
+
+fn meta(p: Params) -> Meta {
+    return Meta {
+        title: "Visual Editor",
+        description: "A small video editor: cut, trim, reorder, export.",
+    }
+}

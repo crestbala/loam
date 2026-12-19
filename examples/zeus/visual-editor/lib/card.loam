@@ -1,0 +1,479 @@
+// Text cards: titles, lower thirds, code callouts and captions, drawn in Loam
+// (std:font outlines through the Zeus glyph rasterizer) into RGBA images that
+// the export lays over the picture. No CoreText, no ffmpeg text filters. The
+// preview reads the same layout (`look`, `pos`) so what you place is what
+// you get. Also the picture-in-picture masks (`mask`).
+//
+// Sizes are given for a frame whose short side is 1080 and scaled with it.
+
+import "std:buf"
+import "std:font"
+import "std:str"
+import "std:sys"
+import "std:unicode"
+import "zeus"
+import "zeus:zeusraster"
+import "fx.loam" as fx
+import "lanes.loam" as lanes
+import "png.loam" as png
+
+const SANS_BOLD: string = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+const SANS: string = "/System/Library/Fonts/Supplemental/Arial.ttf"
+const MONO: string = "/System/Library/Fonts/Supplemental/Andale Mono.ttf"
+
+const ACCENT: int = 0xF5B544
+
+// The text styles, in the order the inspector offers them.
+fn styles() -> []string {
+    return []string { "title", "lower", "code", "cap" }
+}
+
+fn style_label(style: &string) -> string {
+    if style == "lower" {
+        return "Lower third"
+    }
+    if style == "code" {
+        return "Code"
+    }
+    if style == "cap" {
+        return "Caption"
+    }
+    return "Title"
+}
+
+fn style(item_fx: &string) -> string {
+    let s = fx.get(item_fx, "st")
+    return if s == "" { "title" } else { s }
+}
+
+// How a style looks at 1080: first line's size, the rest's, ink, box.
+struct CardLook {
+    px: int,
+    sub_px: int,
+    mono: bool,
+    ink: int,
+    sub_ink: int,
+    box: int,
+    box_alpha: int,
+    radius: int,
+    pad_x: int,
+    pad_y: int,
+    // Width of the accent bar on the left; 0 for none.
+    bar: int,
+    // Lines wrap at this share of the frame's width (‰); 0: never.
+    wrap: int,
+}
+
+fn look(style: &string) -> CardLook {
+    if style == "lower" {
+        return CardLook {
+            px: 52, sub_px: 34, mono: false, ink: 0xFFFFFF, sub_ink: 0xC9CDD6,
+            box: 0x11131A, box_alpha: 225, radius: 10, pad_x: 28, pad_y: 18, bar: 8, wrap: 700,
+        }
+    }
+    if style == "code" {
+        return CardLook {
+            px: 36, sub_px: 36, mono: true, ink: 0xE6EDF3, sub_ink: 0xE6EDF3,
+            box: 0x0D1117, box_alpha: 238, radius: 14, pad_x: 26, pad_y: 22, bar: 6, wrap: 0,
+        }
+    }
+    if style == "cap" {
+        return CardLook {
+            px: 54, sub_px: 54, mono: false, ink: 0xFFFFFF, sub_ink: 0xFFFFFF,
+            box: 0x000000, box_alpha: 170, radius: 12, pad_x: 18, pad_y: 10, bar: 0, wrap: 820,
+        }
+    }
+    return CardLook {
+        px: 84, sub_px: 44, mono: false, ink: 0xFFFFFF, sub_ink: 0xE4E6EB,
+        box: 0x0B0D12, box_alpha: 150, radius: 18, pad_x: 40, pad_y: 26, bar: 0, wrap: 800,
+    }
+}
+
+// Where a style sits by default (its centre, ‰ of the frame), per shape.
+fn default_pos(style: &string, aspect: &string) -> Point {
+    let tall = aspect == "t" || aspect == "p"
+    if style == "lower" {
+        return if tall { Point { x: 500, y: 720 } } else { Point { x: 290, y: 820 } }
+    }
+    if style == "code" {
+        return Point { x: 500, y: if tall { 360 } else { 300 } }
+    }
+    if style == "cap" {
+        return Point { x: 500, y: if tall { 760 } else { 870 } }
+    }
+    return Point { x: 500, y: if tall { 420 } else { 440 } }
+}
+
+fn pos(item_fx: &string, aspect: &string) -> Point {
+    let d = default_pos(style(item_fx), aspect)
+    return fx.get_point(item_fx, "pos", d.x, d.y)
+}
+
+// How a card comes in and goes: `fade`, `slide` or `none`. Captions just cut.
+fn entrance(item_fx: &string) -> string {
+    let e = fx.get(item_fx, "in")
+    if e != "" {
+        return e
+    }
+    return if style(item_fx) == "cap" { "none" } else { "fade" }
+}
+
+// The fade / slide time at either end, in ms (never more than a third of the card).
+fn ease_ms(len: int) -> int {
+    return if len / 3 < 300 { len / 3 } else { 300 }
+}
+
+// `n` at 1080, for a frame whose short side is `short`.
+fn scaled(n: int, short: int) -> int {
+    return n * short / 1080
+}
+
+// --- fonts ----------------------------------------------------------------------
+
+let mut font_paths: []string = []string {}
+let mut font_data: []string = []string {}
+
+fn font_file(path: &string) -> int {
+    for i in 0..font_paths.length {
+        if font_paths[i] == path {
+            return i
+        }
+    }
+    push(font_paths, "{{path}}")
+    push(font_data, sys.read_file(path))
+    return font_paths.length - 1
+}
+
+fn face(lk: &CardLook, first: bool) -> int {
+    if lk.mono {
+        return font_file(MONO)
+    }
+    return font_file(if first { SANS_BOLD } else { SANS })
+}
+
+// True when every font the cards use is on this Mac.
+fn fonts_ready() -> bool {
+    return sys.exists(SANS_BOLD) == 1 && sys.exists(SANS) == 1 && sys.exists(MONO) == 1
+}
+
+fn text_w(f: int, px: int, text: &string) -> int {
+    let s = &font_data[f]
+    let mut w = 0
+    let mut i = 0
+    while i < text.length {
+        w = w + font.advance_px(s, font.glyph_index(s, unicode.codepoint(text, i)), px)
+        i = unicode.next_cp(text, i)
+    }
+    return w
+}
+
+fn line_h(f: int, px: int) -> int {
+    let s = &font_data[f]
+    let upm = font.units_per_em(s)
+    if upm <= 0 {
+        return px
+    }
+    return (font.ascender(s) - font.descender(s)) * px / upm + px / 8
+}
+
+fn ascent(f: int, px: int) -> int {
+    let s = &font_data[f]
+    let upm = font.units_per_em(s)
+    return if upm <= 0 { px } else { font.ascender(s) * px / upm + px / 16 }
+}
+
+// `text` broken into lines: at each `\n`, and between words past `max_w` px
+// (0: only at `\n`).
+fn wrap(f: int, px: int, text: &string, max_w: int) -> []string {
+    let mut out = []string {}
+    let paras = str.split(text, "\n")
+    for p in 0..paras.length {
+        if max_w <= 0 {
+            push(out, "{{paras[p]}}")
+            continue
+        }
+        let words = str.split(paras[p], " ")
+        let mut cur = ""
+        for w in 0..words.length {
+            let next = if cur == "" { "{{words[w]}}" } else { "{{cur}} {{words[w]}}" }
+            if cur != "" && text_w(f, px, next) > max_w {
+                push(out, cur)
+                cur = "{{words[w]}}"
+            } else {
+                cur = next
+            }
+        }
+        push(out, cur)
+    }
+    return out
+}
+
+// --- the canvas -------------------------------------------------------------------
+
+// Straight-alpha RGBA, row by row.
+struct Canvas {
+    w: int,
+    h: int,
+    px: []u8,
+}
+
+fn canvas(w: int, h: int) -> Canvas {
+    return Canvas { w: w, h: h, px: buf.with_len(w * h * 4) }
+}
+
+// Lay colour `rgb` at coverage `a` (0..255) over pixel (x, y).
+fn over(c: &mut Canvas, x: int, y: int, rgb: int, a: int) {
+    if a <= 0 || x < 0 || y < 0 || x >= c.w || y >= c.h {
+        return
+    }
+    let i = (y * c.w + x) * 4
+    let da = int(c.px[i + 3])
+    let out_a = a + da * (255 - a) / 255
+    if out_a <= 0 {
+        return
+    }
+    let src = []int { (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255 }
+    for k in 0..3 {
+        let d = int(c.px[i + k])
+        c.px[i + k] = u8((src[k] * a + d * da * (255 - a) / 255) / out_a)
+    }
+    c.px[i + 3] = u8(out_a)
+}
+
+// How much of pixel (x, y) a rounded box `x0, y0, w, h` with corner `r`
+// covers, 0..255: whole inside, eased at the corners.
+fn round_cover(x: int, y: int, x0: int, y0: int, w: int, h: int, r: int) -> int {
+    let lx = x - x0
+    let ly = y - y0
+    if lx < 0 || ly < 0 || lx >= w || ly >= h {
+        return 0
+    }
+    let cx = if lx < r { r } else if lx >= w - r { w - r - 1 } else { lx }
+    let cy = if ly < r { r } else if ly >= h - r { h - r - 1 } else { ly }
+    if cx == lx || cy == ly {
+        return 255
+    }
+    // Inside a corner: distance from the corner's centre, with a one-pixel ramp.
+    let dx = float(lx - cx)
+    let dy = float(ly - cy)
+    let d = float(r) - sqrt_f(dx * dx + dy * dy)
+    if d >= 0.5 {
+        return 255
+    }
+    if d <= -0.5 {
+        return 0
+    }
+    return int((d + 0.5) * 255.0)
+}
+
+fn sqrt_f(v: float) -> float {
+    if v <= 0.0 {
+        return 0.0
+    }
+    let mut g = v
+    for i in 0..20 {
+        g = 0.5 * (g + v / g)
+    }
+    return g
+}
+
+fn fill_round(c: &mut Canvas, x0: int, y0: int, w: int, h: int, r: int, rgb: int, alpha: int) {
+    for y in y0..y0 + h {
+        for x in x0..x0 + w {
+            let cov = round_cover(x, y, x0, y0, w, h, r)
+            if cov > 0 {
+                over(c, x, y, rgb, cov * alpha / 255)
+            }
+        }
+    }
+}
+
+// Draw `text` with its baseline at `baseline`, starting at `x`.
+fn draw_text(c: &mut Canvas, f: int, px: int, x: int, baseline: int, text: &string, rgb: int) {
+    let s = &font_data[f]
+    let upm = font.units_per_em(s)
+    if upm <= 0 {
+        return
+    }
+    let sc = float(px) / float(upm)
+    let top = baseline - ascent(f, px)
+    let tall = line_h(f, px) + px / 4
+    let mut pen = x
+    let mut i = 0
+    while i < text.length {
+        let gid = font.glyph_index(s, unicode.codepoint(text, i))
+        let adv = font.advance_px(s, gid, px)
+        let o = font.glyph_outline(s, gid)
+        if o.ok == 1 {
+            // One glyph per mask, so any size fits the rasterizer's tile.
+            let x0 = pen - px / 4
+            let x1 = pen + adv + px / 4
+            zeusraster.raster_multi_begin()
+            zeusraster.raster_multi_add_glyph(o.xs, o.ys, o.on, o.ends, float(pen), float(baseline), sc)
+            if zeusraster.raster_multi_to_mask(x0, top, x1, top + tall) == 1 {
+                for my in 0..zeusraster.raster_mask_h() {
+                    for mx in 0..zeusraster.raster_mask_w() {
+                        let cov = zeusraster.raster_mask_get(mx, my)
+                        if cov > 0 {
+                            over(c, x0 + mx, top + my, rgb, cov)
+                        }
+                    }
+                }
+            }
+        }
+        pen = pen + adv
+        i = unicode.next_cp(text, i)
+    }
+}
+
+// --- cards ----------------------------------------------------------------------
+
+// A card laid out for a frame: its lines and the box around them.
+struct CardLayout {
+    lines: []string,
+    // Line `i` is a later paragraph's, drawn at the smaller size.
+    sub: []bool,
+    w: int,
+    h: int,
+}
+
+fn layout(item: &Item, frame_w: int, frame_h: int) -> CardLayout {
+    let short = if frame_w < frame_h { frame_w } else { frame_h }
+    let lk = look(style(item.fx))
+    let pad_x = scaled(lk.pad_x, short)
+    let pad_y = scaled(lk.pad_y, short)
+    let bar = scaled(lk.bar, short)
+    let max_text = if lk.wrap > 0 { frame_w * lk.wrap / 1000 - pad_x * 2 - bar } else { 0 }
+    let first = face(&lk, true)
+    let rest = face(&lk, false)
+    let px = scaled(lk.px, short)
+    let sub_px = scaled(lk.sub_px, short)
+    let text = lanes.unescape(item.src)
+    // The first line (a name, a title) keeps the big size; later lines are
+    // the smaller one. Captions and code are one size throughout.
+    let paras = str.split(text, "\n")
+    let mut lines = []string {}
+    let mut sub = []bool {}
+    let mut w = 0
+    let mut h = 0
+    for p in 0..paras.length {
+        let f = if p == 0 { first } else { rest }
+        let size = if p == 0 { px } else { sub_px }
+        let parts = wrap(f, size, paras[p], max_text)
+        for k in 0..parts.length {
+            let lw = text_w(f, size, parts[k])
+            if lw > w {
+                w = lw
+            }
+            h = h + line_h(f, size)
+            push(lines, "{{parts[k]}}")
+            push(sub, p > 0)
+        }
+    }
+    return CardLayout { lines: lines, sub: sub, w: w + pad_x * 2 + bar, h: h + pad_y * 2 }
+}
+
+// Draw `item`'s card with its box's top-left at (ox, oy).
+fn draw(c: &mut Canvas, item: &Item, frame_w: int, frame_h: int, ox: int, oy: int) {
+    let short = if frame_w < frame_h { frame_w } else { frame_h }
+    let lk = look(style(item.fx))
+    let lay = layout(item, frame_w, frame_h)
+    let bar = scaled(lk.bar, short)
+    fill_round(c, ox, oy, lay.w, lay.h, scaled(lk.radius, short), lk.box, lk.box_alpha)
+    if bar > 0 {
+        fill_round(c, ox, oy, bar, lay.h, 0, ACCENT, 255)
+    }
+    let mut y = oy + scaled(lk.pad_y, short)
+    let x = ox + bar + scaled(lk.pad_x, short)
+    for i in 0..lay.lines.length {
+        let sub = lay.sub[i]
+        let f = face(&lk, !sub)
+        let size = scaled(if sub { lk.sub_px } else { lk.px }, short)
+        draw_text(c, f, size, x, y + ascent(f, size), lay.lines[i], if sub { lk.sub_ink } else { lk.ink })
+        y = y + line_h(f, size)
+    }
+}
+
+// Where a card's image sits in the frame.
+struct Spot {
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}
+
+// Centre the card on its position, kept inside the frame.
+fn place(item: &Item, frame_w: int, frame_h: int, aspect: &string) -> Spot {
+    let lay = layout(item, frame_w, frame_h)
+    let p = pos(item.fx, aspect)
+    let mut x = frame_w * p.x / 1000 - lay.w / 2
+    let mut y = frame_h * p.y / 1000 - lay.h / 2
+    x = if x + lay.w > frame_w { frame_w - lay.w } else { x }
+    y = if y + lay.h > frame_h { frame_h - lay.h } else { y }
+    return Spot { x: if x < 0 { 0 } else { x }, y: if y < 0 { 0 } else { y }, w: lay.w, h: lay.h }
+}
+
+fn save_pam(c: &Canvas, path: &string) -> bool {
+    let mut b = []u8 {}
+    buf.push_str(&mut b, "P7\nWIDTH {{c.w}}\nHEIGHT {{c.h}}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n")
+    buf.push_bytes(&mut b, c.px)
+    return sys.write_bytes(path, b) == 0
+}
+
+// Write `item`'s card as an RGBA image at `path`; where it goes in the frame.
+fn render(item: &Item, frame_w: int, frame_h: int, aspect: &string, path: &string) -> Spot {
+    let at = place(item, frame_w, frame_h, aspect)
+    let mut c = canvas(at.w, at.h)
+    draw(&mut c, item, frame_w, frame_h, 0, 0)
+    save_pam(c, path)
+    return at
+}
+
+// The same card as a PNG, for the preview to show.
+fn render_png(item: &Item, frame_w: int, frame_h: int, aspect: &string, path: &string) -> Spot {
+    let at = place(item, frame_w, frame_h, aspect)
+    let mut c = canvas(at.w, at.h)
+    draw(&mut c, item, frame_w, frame_h, 0, 0)
+    png.save(path, c.w, c.h, c.px)
+    return at
+}
+
+// The captions' band: the frame's width, tall enough for the tallest
+// caption, centred where the captions sit.
+fn band_h(caps: &[]Item, frame_w: int, frame_h: int) -> int {
+    let mut h = 2
+    for i in 0..caps.length {
+        let lay = layout(&caps[i], frame_w, frame_h)
+        if lay.h > h {
+            h = lay.h
+        }
+    }
+    return h + h % 2
+}
+
+// One caption drawn centred in a band image (or nothing, for `item` none: the
+// gap between captions).
+fn render_band(item: &Item, frame_w: int, frame_h: int, band: int, path: &string) {
+    let mut c = canvas(frame_w, band)
+    if item.lane != "" {
+        let lay = layout(item, frame_w, frame_h)
+        draw(&mut c, item, frame_w, frame_h, (frame_w - lay.w) / 2, (band - lay.h) / 2)
+    }
+    save_pam(c, path)
+}
+
+// --- picture-in-picture masks -------------------------------------------------------
+
+// A greyscale mask `w`×`h` at `path`: white where the picture shows. `shape`
+// is circle, round (rounded corners) or rect.
+fn mask(path: &string, w: int, h: int, shape: &string) -> bool {
+    let r = if shape == "circle" { (if w < h { w } else { h }) / 2 } else if shape == "round" { (if w < h { w } else { h }) / 8 } else { 0 }
+    let mut b = []u8 {}
+    buf.push_str(&mut b, "P5\n{{w}} {{h}}\n255\n")
+    for y in 0..h {
+        for x in 0..w {
+            push(b, u8(round_cover(x, y, 0, 0, w, h, r)))
+        }
+    }
+    return sys.write_bytes(path, b) == 0
+}

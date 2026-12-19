@@ -1,0 +1,226 @@
+// Auto captions with whisper.cpp, run locally: the voice bus as 16 kHz WAV
+// in, one segment per word out (`-ml 1 -sow -oj`), grouped here into short
+// caption cards on the text lane, each editable afterwards. The same words
+// find the filler sounds (um, uh…) that `fillers` turns into spans to cut.
+//
+// whisper.cpp: `brew install whisper-cpp`. The model (`ggml-base.en.bin`)
+// is fetched on first use (`download_command`), or found in `model_dirs()`.
+
+import "std:str"
+import "std:sys"
+import "std:json"
+import "probe.loam" as probe
+import "lanes.loam" as lanes
+import "silence.loam" as silence
+
+struct Word {
+    from: int,
+    to: int,
+    text: string,
+}
+
+// Where a model may live; the first `ggml-*.bin` found is used.
+fn model_dirs() -> []string {
+    let home = sys.env("HOME")
+    return []string {
+        "{{home}}/Library/Application Support/visual-editor",
+        "{{home}}/.cache/whisper.cpp",
+        "{{home}}/.cache/whisper",
+        "/opt/homebrew/share/whisper-cpp",
+        "/opt/homebrew/share/whisper.cpp/models",
+        "/usr/local/share/whisper-cpp",
+    }
+}
+
+// The model the app fetches itself when none is found: English, base size
+// (142 MB), the usual balance of speed and accuracy for one voice.
+const MODEL_NAME: string = "ggml-base.en.bin"
+const MODEL_URL: string = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin"
+const MODEL_BYTES: int = 147964211
+
+// Where the fetched model goes (the first of `model_dirs`).
+fn own_model() -> string {
+    let home = sys.env("HOME")
+    return "{{home}}/Library/Application Support/visual-editor/{{MODEL_NAME}}"
+}
+
+// The `sh` that downloads the model to `dest`: into `<dest>.part`, renamed
+// once whole, so an interrupted download is never taken for a model.
+fn download_command(dest: &string) -> string {
+    let d = str.shell_quote(dest)
+    let part = str.shell_quote("{{dest}}.part")
+    let dir = str.shell_quote(dest.slice(0, str.last_index_of_byte(dest, 47 /* / */ )))
+    return "mkdir -p {{dir}} && curl -fsSL --retry 2 -o {{part}} {{MODEL_URL}} && mv {{part}} {{d}}"
+}
+
+// The model file, or "" when there is none. English-only models first:
+// they are faster and better at English.
+fn find_model() -> string {
+    let dirs = model_dirs()
+    let wanted = []string { "ggml-base.en.bin", "ggml-small.en.bin", "ggml-tiny.en.bin", "ggml-base.bin", "ggml-small.bin", "ggml-medium.en.bin" }
+    for d in 0..dirs.length {
+        for w in 0..wanted.length {
+            let p = "{{dirs[d]}}/{{wanted[w]}}"
+            if sys.exists(p) == 1 {
+                return p
+            }
+        }
+        let names = sys.list_dir(dirs[d])
+        for n in 0..names.length {
+            if names[n].starts_with("ggml-") && names[n].ends_with(".bin") {
+                return "{{dirs[d]}}/{{names[n]}}"
+            }
+        }
+    }
+    return ""
+}
+
+// The whisper command on this Mac, or "".
+fn find_tool() -> string {
+    let found = str.trim(sys.exec("{{probe.PATH_FIX}}command -v whisper-cli || command -v whisper-cpp"))
+    let nl = str.index_of_byte(found, 10 /* \n */ )
+    return if nl < 0 { found } else { found.slice(0, nl) }
+}
+
+// The `sh` that transcribes `wav` into `<base>.json`.
+fn command(tool: &string, model: &string, wav: &string, base: &string) -> string {
+    let t = str.shell_quote(tool)
+    let m = str.shell_quote(model)
+    let run = "{{t}} -m {{m}} -f {{str.shell_quote(wav)}} -ml 1 -sow -oj -np -pp -of {{str.shell_quote(base)}}"
+    return "{{probe.PATH_FIX}}{{run}}"
+}
+
+// whisper.cpp's JSON: `transcription[i].offsets.from/to` (ms) and `.text`.
+fn parse(text: string) -> []Word {
+    let mut out = []Word {}
+    let doc = json.parse(text)
+    if doc.ok != 1 {
+        return out
+    }
+    let list = json.field(doc.nodes, doc.root, "transcription", "transcription")
+    if list.ok != 1 {
+        return out
+    }
+    let n = json.child_count(doc.nodes, list.id)
+    for i in 0..n {
+        let seg = json.index(doc.nodes, list.id, i, "seg")
+        let offs = json.field(doc.nodes, seg.id, "offsets", "offsets")
+        let from = json.as_int(doc.nodes, json.field(doc.nodes, offs.id, "from", "from").id, "from")
+        let to = json.as_int(doc.nodes, json.field(doc.nodes, offs.id, "to", "to").id, "to")
+        let words = json.as_str(doc.nodes, json.field(doc.nodes, seg.id, "text", "text").id, "text")
+        let w = str.trim(words.s)
+        // Blank segments and whisper's bracketed notes ([MUSIC]) are not words.
+        if from.ok == 1 && to.ok == 1 && w != "" && !w.starts_with("[") && !w.starts_with("(") {
+            push(out, Word { from: int(from.n), to: int(to.n), text: w })
+        }
+    }
+    return out
+}
+
+// The word without punctuation, lower case: `Um,` → `um`.
+fn bare(word: &string) -> string {
+    let mut out = ""
+    let low = str.to_lower(word)
+    for i in 0..low.length {
+        let c = low[i]
+        if (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 39 {
+            out = "{{out}}{{low.slice(i, i + 1)}}"
+        }
+    }
+    return out
+}
+
+fn is_filler(word: &string) -> bool {
+    let w = bare(word)
+    let all = []string { "um", "umm", "uh", "uhh", "uhm", "erm", "er", "ah", "ahh", "hmm", "mm", "mhm" }
+    for i in 0..all.length {
+        if w == all[i] {
+            return true
+        }
+    }
+    return false
+}
+
+// The filler words as spans to cut.
+fn fillers(words: &[]Word) -> []Span {
+    let mut out = []Span {}
+    for i in 0..words.length {
+        if is_filler(words[i].text) && words[i].to > words[i].from {
+            push(out, Span { from: words[i].from, to: words[i].to })
+        }
+    }
+    return out
+}
+
+// A caption: `at`..`to` on the timeline and its words.
+struct Caption {
+    from: int,
+    to: int,
+    text: string,
+}
+
+// Words grouped into captions of at most `max_chars` characters and
+// `max_ms`, broken early at a pause, after a sentence, or after a comma
+// once the caption is half full. Fillers are
+// left out of the words shown.
+fn group(words: &[]Word, max_chars: int, max_ms: int) -> []Caption {
+    let mut out = []Caption {}
+    let mut text = ""
+    let mut from = 0
+    let mut to = 0
+    for i in 0..words.length {
+        let w = &words[i]
+        if is_filler(w.text) {
+            continue
+        }
+        let next = if text == "" { "{{w.text}}" } else { "{{text}} {{w.text}}" }
+        let pause = text != "" && w.from - to > 700
+        if text != "" && (next.length > max_chars || w.to - from > max_ms || pause) {
+            push(out, Caption { from: from, to: to, text: text })
+            text = "{{w.text}}"
+            from = w.from
+        } else {
+            if text == "" {
+                from = w.from
+            }
+            text = next
+        }
+        to = w.to
+        let sentence = text.ends_with(".") || text.ends_with("?") || text.ends_with("!")
+        // A comma past half a caption is a good place to turn the card.
+        let clause = text.ends_with(",") && text.length * 2 > max_chars
+        if sentence || clause {
+            push(out, Caption { from: from, to: to, text: text })
+            text = ""
+        }
+    }
+    if text != "" {
+        push(out, Caption { from: from, to: to, text: text })
+    }
+    // Hold each caption until the next one (up to half a second), so they
+    // do not flicker between words.
+    for i in 0..out.length {
+        let limit = if i + 1 < out.length { out[i + 1].from } else { out[i].to + 500 }
+        let hold = out[i].to + 500
+        out[i].to = if hold < limit { hold } else { limit }
+    }
+    return out
+}
+
+// `edl` with its old captions replaced by `caps`.
+fn apply(edl: &string, caps: &[]Caption) -> string {
+    let all = lanes.items(edl, lanes.TEXT)
+    let mut keep = []Item {}
+    for k in 0..all.length {
+        if !all[k].fx.contains("st=cap") {
+            push(keep, lanes.copy(&all[k]))
+        }
+    }
+    for i in 0..caps.length {
+        let c = &caps[i]
+        if c.to - c.from >= 100 {
+            push(keep, lanes.text_item(c.from, c.to - c.from, "cap", c.text))
+        }
+    }
+    return lanes.set_lane(edl, lanes.TEXT, keep)
+}
