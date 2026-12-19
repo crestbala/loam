@@ -1,0 +1,136 @@
+// The tool bar is the transport, in three parts: history (undo, redo) on the
+// left; split and play in the middle; the time, the shortcut sheet and Export
+// on the right. The sides take equal widths, so play sits at the window's
+// centre. Everything else has one home: the inspector (adding, cleaning up,
+// shape, sound, the chosen item) or the timeline (its zoom). Every action
+// also has a key (H shows them).
+
+import "zeus"
+import "zui"
+import "../edit/store.loam" as editor
+import "../lib/timecode.loam" as timecode
+import { WHITE, SOFT, PANEL, LINE, RECORD } "../theme.loam"
+import { Pill } "kit.loam"
+
+fn Toolbar() -> Node {
+    return zeus.Box(style = Style(
+        direction = Direction.Row,
+        align = Align.Center,
+        gap = 6,
+        width = pct(100),
+        height = px(56),
+        paddingX = 16,
+        background = PANEL,
+        borderTop = 1,
+        borderColor = LINE,
+    )) {
+        Side(false, fn() {
+            Tool(zui.IC_UNDO, "Undo (⌘Z)", editor.can_undo, fn() { editor.undo() })
+            Tool(zui.IC_REDO, "Redo (⇧⌘Z)", editor.can_redo, fn() { editor.redo() })
+        })
+        Tool(zui.IC_SCISSORS, "Split at playhead (S)", editor.editable, fn() { editor.split() })
+        PlayButton()
+        RecordButton()
+        Side(true, fn() {
+            Clock()
+            zui.IconButton(
+                zui.IC_KEYBOARD,
+                zeus.Look.Ghost,
+                zeus.Size.Md,
+                "Shortcuts (H)",
+                on_click = fn() { editor.help.set(!editor.help.peek()) },
+            )
+            Pill(zui.IC_UPLOAD, "Export", true, fn() {
+                if editor.editable.peek() {
+                    editor.export_menu.set(!editor.export_menu.peek())
+                } else {
+                    editor.export()
+                }
+            })
+        })
+    }
+}
+
+// A ghost icon button that is usable only while `on` holds.
+fn Tool(icon: string, label: string, on: Signal<bool>, run: fn()) -> Node {
+    return zui.IconButton(
+        icon,
+        zeus.Look.Ghost,
+        zeus.Size.Md,
+        label,
+        enabled = on.get(),
+        on_click = run,
+    )
+}
+
+// One side of the bar: an equal share of the width whatever it holds.
+fn Side(end: bool, build: fn()) -> Node {
+    return zeus.set_flex_basis_zero(zeus.Box(style = Style(
+        direction = Direction.Row,
+        align = Align.Center,
+        justify = if end { Align.End } else { Align.Start },
+        gap = 4,
+        grow = 1,
+    )) {
+        build()
+    })
+}
+
+// The playhead and the length; while recording, how long the take is.
+fn Clock() -> Node {
+    return zeus.Box(style = Style(direction = Direction.Row, paddingRight = 8)) {
+        zeus.Text(
+            fn() -> string {
+                if editor.recording.get() {
+                    return "● {{timecode.precise(editor.rec_ms.get())}}"
+                }
+                let s = editor.shuttle.get()
+                let rate = if s == 0 || s == 100 { "" } else if s < 0 { "◀ {{timecode.rate_label(-s)}}  " } else { "▶ {{timecode.rate_label(s)}}  " }
+                return "{{rate}}{{timecode.precise(editor.head.get())}} / {{timecode.clock(editor.total())}}"
+            },
+            style = Style(font = 13, color = if editor.recording.get() { RECORD } else { SOFT }),
+        )
+    }
+}
+
+// Play ↔ pause: a white disc. Only one of the two is shown, and both are the
+// same size, so swapping never moves anything.
+fn PlayButton() -> Node {
+    return zeus.Box(style = Style(direction = Direction.Row, marginX = 6)) {
+        zeus.Box(visible = !editor.playing.get()) {
+            Disc(zui.IC_PLAY, "Play (Space)")
+        }
+        zeus.Box(visible = editor.playing.get()) {
+            Disc(zui.IC_PAUSE, "Pause (Space)")
+        }
+    }
+}
+
+fn Disc(icon: string, label: string) -> Node {
+    return zui.IconButton(
+        icon,
+        zeus.Look.Solid,
+        zeus.Size.Lg,
+        label,
+        on_click = fn() { editor.toggle() },
+        style = Style(radius = 999, background = WHITE, color = "#111318"),
+    )
+}
+
+// While a take records, a red stop button beside play ends it (R starts one;
+// the inspector's "Record voice" too). Nothing shows otherwise, but the slot
+// keeps its width so play stays centred.
+fn RecordButton() -> Node {
+    return zeus.Box(style = Style(direction = Direction.Row, width = px(36))) {
+        zeus.Box(visible = editor.recording.get()) {
+            zui.IconButton(
+                zui.IC_STOP,
+                zeus.Look.Solid,
+                zeus.Size.Md,
+                "Stop recording (R)",
+                on_click = fn() { editor.toggle_recording() },
+                style = Style(radius = 999, background = RECORD, color = WHITE),
+            )
+        }
+    }
+}

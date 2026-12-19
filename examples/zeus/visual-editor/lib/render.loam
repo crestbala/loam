@@ -1,0 +1,569 @@
+// Export: the edit written as one MP4 by ffmpeg, at a preset's size and rate.
+//
+// Picture: every main cut is a trimmed input at its speed, zoomed by its
+// keyframes (`zoompan`), cropped or fitted to the preset's shape around its
+// focus (`fx.frame`), colour-adjusted, then all are joined by `concat`. Over
+// that go the overlay lane (picture-in-picture through a mask image), the
+// text cards (images drawn by `card.loam`, faded or slid in) and the
+// captions (one stream of same-size card images, `ffconcat`).
+//
+// Sound: the main cuts' sound (silence for a cut with none) with the voice
+// lane and any overlay sound mixed over it is the voice bus, optionally
+// denoised. The music lane is mixed under it, ducked while the voice talks.
+// The whole is brought to -14 LUFS.
+//
+// The graph goes to a file (`-/filter_complex`), the images next to it in
+// `<out>.parts/`. The job runs detached so the UI keeps going: ffmpeg's
+// `-progress` file says how far it is (`progress`); `<out>.done` /
+// `<out>.fail` say how it ended (`check`).
+
+import "std:str"
+import "std:sys"
+import "cuts.loam" as cuts
+import "lanes.loam" as lanes
+import "fx.loam" as fx
+import "card.loam" as card
+import "probe.loam" as probe
+import "project.loam" as project
+
+const PENDING: int = 0
+const DONE: int = 1
+const FAILED: int = -1
+
+// 1234 → `1.234`.
+fn seconds(ms: int) -> string {
+    let m = if ms < 0 { 0 } else { ms }
+    let millis = str.pad_start("{{m % 1000}}", 3, 48 /* 0 */ )
+    return "{{m / 1000}}.{{millis}}"
+}
+
+// `speed` percent as a decimal: 150 → `1.50`.
+fn decimal(speed: int) -> string {
+    let cents = str.pad_start("{{speed % 100}}", 2, 48 /* 0 */ )
+    return "{{speed / 100}}.{{cents}}"
+}
+
+// The `atempo` steps (each ends in a comma) that play sound at `speed`
+// percent; one step takes 0.5..2.0, so slower speeds chain halvings.
+fn tempo(speed: int) -> string {
+    let mut s = speed
+    let mut out = ""
+    while s < 50 {
+        out = "{{out}}atempo=0.5,"
+        s = s * 2
+    }
+    while s > 200 {
+        out = "{{out}}atempo=2.0,"
+        s = s / 2
+    }
+    if s != 100 {
+        out = "{{out}}atempo={{decimal(s)}},"
+    }
+    return out
+}
+
+fn even(n: int) -> int {
+    return if n < 2 { 2 } else { n - n % 2 }
+}
+
+// --- what the files are -----------------------------------------------------------
+
+// The probed facts for each file the edit uses, side by side.
+struct Facts {
+    paths: []string,
+    infos: []Info,
+}
+
+fn fact(f: &Facts, src: &string) -> Info {
+    for i in 0..f.paths.length {
+        if f.paths[i] == src {
+            let k = &f.infos[i]
+            return Info { ms: k.ms, w: k.w, h: k.h, audio: k.audio, video: k.video }
+        }
+    }
+    return Info { ms: 0, w: 0, h: 0, audio: false, video: false }
+}
+
+fn add_fact(f: &mut Facts, src: &string) {
+    for i in 0..f.paths.length {
+        if f.paths[i] == src {
+            return
+        }
+    }
+    push(f.paths, "{{src}}")
+    push(f.infos, probe.info(src))
+}
+
+// Ask ffprobe about every file in `edl` (once per file per session).
+fn gather(edl: &string) -> Facts {
+    let mut f = Facts { paths: []string {}, infos: []Info {} }
+    let list = cuts.parse(edl)
+    for i in 0..list.length {
+        add_fact(&mut f, list[i].src)
+    }
+    let ls = []string { lanes.OVERLAY, lanes.VOICE, lanes.MUSIC }
+    for l in 0..ls.length {
+        let all = lanes.items(edl, ls[l])
+        for k in 0..all.length {
+            add_fact(&mut f, all[k].src)
+        }
+    }
+    return f
+}
+
+// --- the graph -------------------------------------------------------------------
+
+// What a build adds up: the input args and the graph statements.
+struct Build {
+    inputs: []string,
+    parts: []string,
+}
+
+fn input(b: &mut Build, args: &string) -> int {
+    push(b.inputs, "{{args}}")
+    return b.inputs.length - 1
+}
+
+fn emit(b: &mut Build, stmt: &string) {
+    push(b.parts, "{{stmt}}")
+}
+
+// A trimmed file input; a still image loops for `len` ms at `fps`.
+fn clip_input(b: &mut Build, src: &string, from: int, len: int, still: bool, fps: int) -> int {
+    if still {
+        return input(b, "-loop 1 -framerate {{fps}} -t {{seconds(len)}} -i {{str.shell_quote(src)}}")
+    }
+    return input(b, "-ss {{seconds(from)}} -t {{seconds(len)}} -i {{str.shell_quote(src)}}")
+}
+
+// `value` at `it` seconds, eased between keyframes (same curve as `fx.zoom_at`).
+fn key_expr(times: &[]string, values: &[]int, scale: int) -> string {
+    let n = values.length
+    let mut out = "{{values[n - 1]}}/{{scale}}"
+    let mut i = n - 1
+    while i > 0 {
+        let a = "{{times[i - 1]}}"
+        let span = "({{times[i]}}-{{a}})"
+        let u = "((it-{{a}})/{{span}})"
+        let e = "{{u}}*{{u}}*(3-2*{{u}})"
+        let v0 = values[i - 1]
+        let v1 = values[i]
+        let seg = "({{v0}}+({{v1 - v0}})*{{e}})/{{scale}}"
+        out = "if(lt(it,{{times[i]}}),{{seg}},{{out}})"
+        i = i - 1
+    }
+    return "if(lt(it,{{times[0]}}),{{values[0]}}/{{scale}},{{out}})"
+}
+
+// The zoom filter for cut `c` (its keyframes in its own clock), or "".
+fn zoom_filter(c: &Cut, w: int, h: int, fps: int) -> string {
+    let ks = fx.keys(c.fx)
+    if ks.length == 0 {
+        return ""
+    }
+    let mut times = []string {}
+    let mut ss = []int {}
+    let mut xs = []int {}
+    let mut ys = []int {}
+    for i in 0..ks.length {
+        let local = int(i64(ks[i].t - c.from) * i64(100) / i64(c.speed))
+        push(times, seconds(local))
+        push(ss, if ks[i].s < 100 { 100 } else { ks[i].s })
+        push(xs, ks[i].x)
+        push(ys, ks[i].y)
+    }
+    let z = key_expr(times, ss, 100)
+    let cx = key_expr(times, xs, 1000)
+    let cy = key_expr(times, ys, 1000)
+    let x = "max(0,min(iw-iw/zoom,({{cx}})*iw-iw/zoom/2))"
+    let y = "max(0,min(ih-ih/zoom,({{cy}})*ih-ih/zoom/2))"
+    return "zoompan=z='{{z}}':x='{{x}}':y='{{y}}':d=1:s={{w}}x{{h}}:fps={{fps}},"
+}
+
+// Main cut `i` (input `n`) as `[v<i>]` at the preset's size.
+fn main_video(b: &mut Build, i: int, n: int, c: &Cut, size: &Info, pr: &Preset) {
+    let still = cuts.is_still(c)
+    let pace = if still { "" } else { "setpts=(PTS-STARTPTS)*100/{{c.speed}}," }
+    let sw = even(if size.w > 0 { size.w } else { pr.w })
+    let sh = even(if size.h > 0 { size.h } else { pr.h })
+    let zoom = zoom_filter(c, sw, sh, pr.fps)
+    let prep = if zoom == "" { "" } else { "scale={{sw}}:{{sh}},{{zoom}}" }
+    let col = fx.color(c.fx)
+    let eq = if col.bright == 0 && col.contrast == 100 && col.sat == 100 {
+        ""
+    } else {
+        ",eq=brightness={{col.bright}}/100:contrast={{col.contrast}}/100:saturation={{col.sat}}/100"
+    }
+    let tail = "setsar=1,fps={{pr.fps}},format=yuv420p{{eq}}"
+    let fr = fx.frame(c.fx, pr.aspect)
+    let head = "[{{n}}:v:0]{{pace}}fps={{pr.fps}},{{prep}}"
+    if fr.fit {
+        // All of the picture, over a blurred copy of itself filling the frame.
+        emit(b, "{{head}}split=2[f{{i}}a][f{{i}}b]")
+        emit(b, "[f{{i}}a]scale={{pr.w}}:{{pr.h}}:force_original_aspect_ratio=increase,crop={{pr.w}}:{{pr.h}},gblur=sigma=40[f{{i}}g]")
+        emit(b, "[f{{i}}b]scale={{pr.w}}:{{pr.h}}:force_original_aspect_ratio=decrease[f{{i}}c]")
+        emit(b, "[f{{i}}g][f{{i}}c]overlay=(W-w)/2:(H-h)/2,{{tail}}[v{{i}}]")
+        return
+    }
+    let crop = "crop=w='min(iw,ih*{{pr.w}}/{{pr.h}})':h='min(ih,iw*{{pr.h}}/{{pr.w}})':x='(iw-ow)*{{fr.x}}/1000':y='(ih-oh)*{{fr.y}}/1000'"
+    emit(b, "{{head}}{{crop}},scale={{pr.w}}:{{pr.h}},{{tail}}[v{{i}}]")
+}
+
+const STEREO: string = "aresample=48000,aformat=channel_layouts=stereo"
+
+// Main cut `i`'s sound as `[a<i>]`: its own, or silence as long as the cut.
+fn main_audio(b: &mut Build, i: int, n: int, c: &Cut, has_sound: bool) {
+    let gain = fx.get_int(c.fx, "gain", 100)
+    let vol = if gain == 100 { "" } else { ",volume={{gain}}/100" }
+    if has_sound && !cuts.is_still(c) {
+        emit(b, "[{{n}}:a:0]{{tempo(c.speed)}}{{STEREO}}{{vol}}[a{{i}}]")
+    } else {
+        emit(b, "anullsrc=r=48000:cl=stereo,atrim=duration={{seconds(cuts.length(c))}}[a{{i}}]")
+    }
+}
+
+// Picture-in-picture defaults: a rounded box in the lower right, 30% wide.
+fn pip_shape(item_fx: &string) -> string {
+    let s = fx.get(item_fx, "shape")
+    return if s == "" { "round" } else { s }
+}
+
+fn pip_size(item_fx: &string, aspect: &string) -> int {
+    return fx.get_int(item_fx, "size", if aspect == "t" { 420 } else { 300 })
+}
+
+fn pip_pos(item_fx: &string, aspect: &string) -> Point {
+    return fx.get_point(item_fx, "pos", if aspect == "t" { 500 } else { 820 }, if aspect == "t" { 180 } else { 760 })
+}
+
+// The overlay's box in the frame: centre from its fx, kept inside.
+fn pip_box(it: &Item, size: &Info, pr: &Preset) -> Spot {
+    let w = even(pr.w * pip_size(it.fx, pr.aspect) / 1000)
+    let shape = pip_shape(it.fx)
+    let sw = if size.w > 0 { size.w } else { 16 }
+    let sh = if size.h > 0 { size.h } else { 9 }
+    let h = if shape == "circle" { w } else { even(w * sh / sw) }
+    let p = pip_pos(it.fx, pr.aspect)
+    let mut x = pr.w * p.x / 1000 - w / 2
+    let mut y = pr.h * p.y / 1000 - h / 2
+    x = if x + w > pr.w { pr.w - w } else if x < 0 { 0 } else { x }
+    y = if y + h > pr.h { pr.h - h } else if y < 0 { 0 } else { y }
+    return Spot { x: x, y: y, w: w, h: h }
+}
+
+fn enable(at: int, len: int) -> string {
+    return "enable='between(t,{{seconds(at)}},{{seconds(at + len)}})'"
+}
+
+// Where the parts of an export live: masks, cards, the caption list.
+fn parts_dir(out: &string) -> string {
+    return "{{out}}.parts"
+}
+
+fn mask_path(out: &string, k: int) -> string {
+    return "{{parts_dir(out)}}/mask-{{k}}.pgm"
+}
+
+fn card_path(out: &string, k: int) -> string {
+    return "{{parts_dir(out)}}/card-{{k}}.pam"
+}
+
+fn caps_path(out: &string) -> string {
+    return "{{parts_dir(out)}}/captions.ffconcat"
+}
+
+// Text items that are not captions, and the captions, apart.
+fn split_text(edl: &string, caps: bool) -> []Item {
+    let all = lanes.items(edl, lanes.TEXT)
+    let mut out = []Item {}
+    for k in 0..all.length {
+        if (card.style(all[k].fx) == "cap") == caps {
+            push(out, lanes.copy(&all[k]))
+        }
+    }
+    return out
+}
+
+// The whole graph for `edl` at preset `pr`; `with_video` false builds only
+// the voice bus (for transcripts and silence detection), as `[vbus]`.
+fn build(edl: &string, pr: &Preset, facts: &Facts, out: &string, with_video: bool) -> Build {
+    let mut b = Build { inputs: []string {}, parts: []string {} }
+    let list = cuts.parse(edl)
+    let n = list.length
+    let mut joined = ""
+    for i in 0..n {
+        let c = &list[i]
+        let info = fact(facts, c.src)
+        let k = clip_input(&mut b, c.src, c.from, c.to - c.from, cuts.is_still(c), pr.fps)
+        if with_video {
+            main_video(&mut b, i, k, c, &info, pr)
+        }
+        main_audio(&mut b, i, k, c, info.audio)
+        joined = if with_video { "{{joined}}[v{{i}}][a{{i}}]" } else { "{{joined}}[a{{i}}]" }
+    }
+    let total = cuts.total(edl)
+    if with_video {
+        emit(&mut b, "{{joined}}concat=n={{n}}:v=1:a=1[base0][cut]")
+    } else {
+        emit(&mut b, "{{joined}}concat=n={{n}}:v=0:a=1[cut]")
+    }
+    let mut base = 0
+    let mut voices = []string { "[cut]" }
+
+    // The overlay lane: picture through its mask, and its sound on the voice bus.
+    let overlays = lanes.items(edl, lanes.OVERLAY)
+    for k in 0..overlays.length {
+        let it = &overlays[k]
+        let info = fact(facts, it.src)
+        let still = probe.kind_of(it.src) == "image"
+        let len = lanes.length(it)
+        let m = clip_input(&mut b, it.src, it.from, len, still, pr.fps)
+        if with_video {
+            let box = pip_box(it, &info, pr)
+            let mk = input(&mut b, "-loop 1 -framerate {{pr.fps}} -t {{seconds(len)}} -i {{str.shell_quote(mask_path(out, k))}}")
+            let shift = "setpts=PTS-STARTPTS+{{seconds(it.at)}}/TB"
+            emit(&mut b, "[{{m}}:v:0]setpts=PTS-STARTPTS,fps={{pr.fps}},scale={{box.w}}:{{box.h}}:force_original_aspect_ratio=increase,crop={{box.w}}:{{box.h}},format=yuva420p[o{{k}}]")
+            emit(&mut b, "[{{mk}}:v]format=gray,scale={{box.w}}:{{box.h}}[om{{k}}]")
+            emit(&mut b, "[o{{k}}][om{{k}}]alphamerge,{{shift}}[op{{k}}]")
+            emit(&mut b, "[base{{base}}][op{{k}}]overlay=x={{box.x}}:y={{box.y}}:eof_action=pass:{{enable(it.at, len)}}[base{{base + 1}}]")
+            base = base + 1
+        }
+        if info.audio && !still {
+            let gain = fx.get_int(it.fx, "gain", 100)
+            emit(&mut b, "[{{m}}:a:0]{{STEREO}},volume={{gain}}/100,adelay={{it.at}}:all=1[ov{{k}}]")
+            push(voices, "[ov{{k}}]")
+        }
+    }
+
+    // Titles, lower thirds, code callouts.
+    if with_video {
+        let texts = split_text(edl, false)
+        for k in 0..texts.length {
+            let it = &texts[k]
+            let len = lanes.length(it)
+            let at = card.place(it, pr.w, pr.h, pr.aspect)
+            let m = input(&mut b, "-loop 1 -framerate {{pr.fps}} -t {{seconds(len)}} -i {{str.shell_quote(card_path(out, k))}}")
+            let how = card.entrance(it.fx)
+            let e = card.ease_ms(len)
+            let fades = if how == "none" {
+                ""
+            } else {
+                "fade=t=in:st=0:d={{seconds(e)}}:alpha=1,fade=t=out:st={{seconds(len - e)}}:d={{seconds(e)}}:alpha=1,"
+            }
+            emit(&mut b, "[{{m}}:v]format=rgba,{{fades}}setpts=PTS-STARTPTS+{{seconds(it.at)}}/TB[t{{k}}]")
+            let short = if pr.w < pr.h { pr.w } else { pr.h }
+            let x = if how == "slide" {
+                "'{{at.x}}-{{short / 12}}*pow(1-min(1,max(0,(t-{{seconds(it.at)}})/{{seconds(e)}})),3)'"
+            } else {
+                "{{at.x}}"
+            }
+            emit(&mut b, "[base{{base}}][t{{k}}]overlay=x={{x}}:y={{at.y}}:eof_action=pass:{{enable(it.at, len)}}[base{{base + 1}}]")
+            base = base + 1
+        }
+        // Captions: one stream of band images, laid over at the band's place.
+        let caps = split_text(edl, true)
+        if caps.length > 0 {
+            let band = card.band_h(caps, pr.w, pr.h)
+            let p = card.pos(caps[0].fx, pr.aspect)
+            let y0 = pr.h * p.y / 1000 - band / 2
+            let y = if y0 + band > pr.h { pr.h - band } else if y0 < 0 { 0 } else { y0 }
+            let m = input(&mut b, "-f concat -safe 0 -i {{str.shell_quote(caps_path(out))}}")
+            emit(&mut b, "[{{m}}:v]format=rgba,fps={{pr.fps}}[caps]")
+            emit(&mut b, "[base{{base}}][caps]overlay=x=0:y={{y}}:eof_action=pass[base{{base + 1}}]")
+            base = base + 1
+        }
+        emit(&mut b, "[base{{base}}]format=yuv420p,trim=duration={{seconds(total)}}[v]")
+    }
+
+    // The voice lane.
+    let said = lanes.items(edl, lanes.VOICE)
+    for k in 0..said.length {
+        let it = &said[k]
+        let m = clip_input(&mut b, it.src, it.from, lanes.length(it), false, pr.fps)
+        let gain = fx.get_int(it.fx, "gain", 100)
+        emit(&mut b, "[{{m}}:a:0]{{STEREO}},volume={{gain}}/100,adelay={{it.at}}:all=1[vx{{k}}]")
+        push(voices, "[vx{{k}}]")
+    }
+    let audio = project.audio(edl)
+    let joined_voices = str.join(voices, "")
+    let mix = if voices.length == 1 {
+        "anull"
+    } else {
+        "amix=inputs={{voices.length}}:duration=first:normalize=0"
+    }
+    let clean = if audio.denoise { ",afftdn=nr=12:nf=-50" } else { "" }
+    if !with_video {
+        emit(&mut b, "{{joined_voices}}{{mix}}{{clean}}[vbus]")
+        return b
+    }
+    emit(&mut b, "{{joined_voices}}{{mix}}{{clean}}[voice]")
+
+    // The music lane, under the voice.
+    let music = lanes.items(edl, lanes.MUSIC)
+    let mut beds = ""
+    for k in 0..music.length {
+        let it = &music[k]
+        if it.at >= total {
+            continue
+        }
+        let m = clip_input(&mut b, it.src, it.from, lanes.length(it), false, pr.fps)
+        let gain = fx.get_int(it.fx, "gain", 35)
+        emit(&mut b, "[{{m}}:a:0]{{STEREO}},volume={{gain}}/100,adelay={{it.at}}:all=1[mx{{k}}]")
+        beds = "{{beds}}[mx{{k}}]"
+    }
+    let level = if audio.norm { "loudnorm=I=-14:TP=-1.5:LRA=11," } else { "" }
+    if beds == "" {
+        emit(&mut b, "[voice]{{level}}aresample=48000[a]")
+        return b
+    }
+    let beds_n = str.count(beds, "[mx")
+    let bed_mix = if beds_n == 1 { "anull" } else { "amix=inputs={{beds_n}}:duration=longest:normalize=0" }
+    emit(&mut b, "{{beds}}{{bed_mix}}[bed]")
+    if audio.duck {
+        emit(&mut b, "[voice]asplit=2[vmain][vkey]")
+        emit(&mut b, "[bed][vkey]sidechaincompress=threshold=0.02:ratio=8:attack=20:release=400[ducked]")
+        emit(&mut b, "[vmain][ducked]amix=inputs=2:duration=first:normalize=0,{{level}}aresample=48000[a]")
+    } else {
+        emit(&mut b, "[voice][bed]amix=inputs=2:duration=first:normalize=0,{{level}}aresample=48000[a]")
+    }
+    return b
+}
+
+fn graph_text(b: &Build) -> string {
+    return str.join(b.parts, ";\n")
+}
+
+fn input_args(b: &Build) -> string {
+    let mut out = ""
+    for i in 0..b.inputs.length {
+        out = "{{out}} {{b.inputs[i]}}"
+    }
+    return out
+}
+
+// --- the images the graph reads -------------------------------------------------------
+
+// Masks, text cards and the captions list for `edl` at `pr`, into `out`'s parts dir.
+fn prepare(edl: &string, pr: &Preset, facts: &Facts, out: &string) {
+    let dir = parts_dir(out)
+    sys.exec("rm -rf {{str.shell_quote(dir)}}; mkdir -p {{str.shell_quote(dir)}}")
+    let overlays = lanes.items(edl, lanes.OVERLAY)
+    for k in 0..overlays.length {
+        let box = pip_box(&overlays[k], &fact(facts, overlays[k].src), pr)
+        card.mask(mask_path(out, k), box.w, box.h, pip_shape(overlays[k].fx))
+    }
+    let texts = split_text(edl, false)
+    for k in 0..texts.length {
+        card.render(&texts[k], pr.w, pr.h, pr.aspect, card_path(out, k))
+    }
+    let caps = split_text(edl, true)
+    if caps.length == 0 {
+        return
+    }
+    let band = card.band_h(caps, pr.w, pr.h)
+    let gap = "{{dir}}/gap.pam"
+    card.render_band(&lanes.none(), pr.w, pr.h, band, gap)
+    let mut list = "ffconcat version 1.0\n"
+    let mut t = 0
+    for k in 0..caps.length {
+        let c = &caps[k]
+        if c.at > t {
+            list = "{{list}}file 'gap.pam'\nduration {{seconds(c.at - t)}}\n"
+            t = c.at
+        }
+        let len = lanes.end(c) - t
+        if len <= 0 {
+            continue
+        }
+        card.render_band(c, pr.w, pr.h, band, "{{dir}}/cap-{{k}}.pam")
+        list = "{{list}}file 'cap-{{k}}.pam'\nduration {{seconds(len)}}\n"
+        t = lanes.end(c)
+    }
+    let rest = cuts.total(edl) - t
+    list = "{{list}}file 'gap.pam'\nduration {{seconds(if rest > 0 { rest } else { 40 })}}\nfile 'gap.pam'\n"
+    sys.write_file(caps_path(out), list)
+}
+
+fn encoder(pr: &Preset) -> string {
+    // 4K at veryfast takes a long while on a laptop; faster keeps it bearable.
+    let speed = if pr.w * pr.h > 1920 * 1080 { "faster" } else { "veryfast" }
+    return "-c:v libx264 -preset {{speed}} -crf 20 -profile:v high -pix_fmt yuv420p -r {{pr.fps}} -g {{pr.fps * 2}} -c:a aac -b:a 192k -ar 48000 -movflags +faststart"
+}
+
+// The `sh` job that writes `out` from `edl` at `pr`, progress going to
+// `out.progress`. `still` writes one frame (a thumbnail) instead.
+fn command(edl: &string, out: &string, pr: &Preset, still: bool) -> string {
+    let facts = gather(edl)
+    prepare(edl, pr, facts, out)
+    let b = build(edl, pr, facts, out, true)
+    let graph = "{{parts_dir(out)}}/graph.txt"
+    // A still has no sound: the mix still runs, into a sink.
+    let sink = if still { ";\n[a]anullsink" } else { "" }
+    sys.write_file(graph, "{{graph_text(b)}}{{sink}}")
+    let o = str.shell_quote(out)
+    let enc = if still { "-frames:v 1 -update 1 -q:v 2" } else { encoder(pr) }
+    let maps = if still { "-map '[v]'" } else { "-map '[v]' -map '[a]'" }
+    let run = "ffmpeg -nostdin -v error -y -progress {{o}}.progress -nostats{{input_args(b)}} -/filter_complex {{str.shell_quote(graph)}} {{maps}} {{enc}} {{o}}"
+    let tidy = "rm -rf {{str.shell_quote(parts_dir(out))}}"
+    return "{{probe.PATH_FIX}}{{run}} && {{tidy}} && touch {{o}}.done || touch {{o}}.fail"
+}
+
+// The voice bus of `edl` as 16 kHz mono WAV at `out` (for whisper and silence
+// detection), as an `sh` job like `command`.
+fn voice_command(edl: &string, out: &string) -> string {
+    let facts = gather(edl)
+    let pr = project.preset(edl)
+    let b = build(edl, pr, facts, out, false)
+    let dir = parts_dir(out)
+    sys.exec("mkdir -p {{str.shell_quote(dir)}}")
+    let graph = "{{dir}}/graph.txt"
+    sys.write_file(graph, graph_text(b))
+    let o = str.shell_quote(out)
+    let run = "ffmpeg -nostdin -v error -y{{input_args(b)}} -/filter_complex {{str.shell_quote(graph)}} -map '[vbus]' -ac 1 -ar 16000 -c:a pcm_s16le {{o}}"
+    return "{{probe.PATH_FIX}}{{run}}"
+}
+
+fn start(edl: &string, out: &string, pr: &Preset, still: bool) {
+    let job = command(edl, out, pr, still)
+    let log = str.shell_quote("{{out}}.log")
+    sys.exec("sh -c {{str.shell_quote(job)}} >/dev/null 2>{{log}} &")
+}
+
+// The first line ffmpeg wrote about a failed job (its log goes with it).
+fn error(out: &string) -> string {
+    let text = str.trim(sys.read_file("{{out}}.log"))
+    sys.remove_path("{{out}}.log")
+    let nl = str.index_of_byte(text, 10 /* \n */ )
+    return if nl < 0 { text } else { text.slice(0, nl) }
+}
+
+// The last `out_time_ms=` ffmpeg reported, in ms (the field counts µs).
+fn progress(out: &string) -> int {
+    let text = sys.read_file("{{out}}.progress")
+    let at = str.last_index_of(text, "out_time_ms=")
+    if at < 0 {
+        return 0
+    }
+    let rest = text.slice_from(at + 12)
+    let end = str.index_of_byte(rest, 10 /* \n */ )
+    let micros = probe.digits(if end < 0 { "{{rest}}" } else { rest.slice(0, end) })
+    return micros / 1000
+}
+
+// `DONE`, `FAILED` or `PENDING` for the job writing `out`. A finished job's
+// markers are removed, so each outcome is reported once.
+fn check(out: &string) -> int {
+    if sys.exists("{{out}}.done") == 1 {
+        sys.remove_path("{{out}}.done")
+        sys.remove_path("{{out}}.progress")
+        sys.remove_path("{{out}}.log")
+        return DONE
+    }
+    if sys.exists("{{out}}.fail") == 1 {
+        sys.remove_path("{{out}}.fail")
+        sys.remove_path("{{out}}.progress")
+        sys.exec("rm -rf {{str.shell_quote(parts_dir(out))}}")
+        return FAILED
+    }
+    return PENDING
+}

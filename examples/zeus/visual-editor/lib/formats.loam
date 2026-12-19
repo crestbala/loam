@@ -1,0 +1,96 @@
+// Export presets: the sizes and rates each place wants. One project exports
+// to any of them; a cut keeps its own crop per frame shape (`fx.frame`).
+//
+// The aspect ids: `w` 16:9, `t` 9:16, `s` 1:1, `p` 4:5.
+
+struct Preset {
+    id: string,
+    label: string,
+    // A few characters, for chips.
+    short: string,
+    w: int,
+    h: int,
+    fps: int,
+    aspect: string,
+}
+
+fn p(id: &string, label: &string, short: &string, w: int, h: int, fps: int, aspect: &string) -> Preset {
+    return Preset { id: "{{id}}", label: "{{label}}", short: "{{short}}", w: w, h: h, fps: fps, aspect: "{{aspect}}" }
+}
+
+fn presets() -> []Preset {
+    return []Preset {
+        p("yt1080", "YouTube 1080p · 30", "16:9 1080p", 1920, 1080, 30, "w"),
+        p("yt1080_60", "YouTube 1080p · 60", "1080p60", 1920, 1080, 60, "w"),
+        p("yt4k", "YouTube 4K · 30", "4K", 3840, 2160, 30, "w"),
+        p("yt4k_60", "YouTube 4K · 60", "4K60", 3840, 2160, 60, "w"),
+        p("vertical", "Shorts / LinkedIn 9:16", "9:16", 1080, 1920, 30, "t"),
+        p("square", "LinkedIn 1:1", "1:1", 1080, 1080, 30, "s"),
+        p("portrait", "LinkedIn 4:5", "4:5", 1080, 1350, 30, "p"),
+    }
+}
+
+const DEFAULT: string = "yt1080"
+
+// The preset with `id`; YouTube 1080p for an unknown id.
+fn preset(id: &string) -> Preset {
+    let all = presets()
+    for i in 0..all.length {
+        if all[i].id == id {
+            return p(all[i].id, all[i].label, all[i].short, all[i].w, all[i].h, all[i].fps, all[i].aspect)
+        }
+    }
+    return preset(DEFAULT)
+}
+
+// A short name for the shape, for file names and chips.
+fn aspect_label(aspect: &string) -> string {
+    if aspect == "t" {
+        return "9:16"
+    }
+    if aspect == "s" {
+        return "1:1"
+    }
+    if aspect == "p" {
+        return "4:5"
+    }
+    return "16:9"
+}
+
+// The shapes, in the order the inspector offers them: 16:9, 9:16, 1:1, 4:5.
+fn shapes() -> []string {
+    return []string { "w", "t", "s", "p" }
+}
+
+// The preset to switch to for `aspect` from `current`: a 16:9 project keeps
+// its size and rate; the other shapes have one preset each.
+fn for_shape(current: &string, aspect: &string) -> string {
+    if preset(current).aspect == aspect {
+        return "{{current}}"
+    }
+    if aspect == "t" {
+        return "vertical"
+    }
+    if aspect == "s" {
+        return "square"
+    }
+    if aspect == "p" {
+        return "portrait"
+    }
+    return "{{DEFAULT}}"
+}
+
+// The 16:9 preset at 4K or 1080p, 60 or 30 frames a second.
+fn wide(big: bool, fast: bool) -> string {
+    let size = if big { "yt4k" } else { "yt1080" }
+    let rate = if fast { "_60" } else { "" }
+    return "{{size}}{{rate}}"
+}
+
+fn is_big(id: &string) -> bool {
+    return preset(id).w > 1920
+}
+
+fn is_fast(id: &string) -> bool {
+    return preset(id).fps > 30
+}

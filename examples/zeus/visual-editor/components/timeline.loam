@@ -1,0 +1,413 @@
+// The timeline: a ruler, then the lanes top to bottom — text, overlay, the
+// main track, voice, music — and the playhead across all of them. A lane
+// takes room only while it holds something (the main track always), so a
+// plain cut is one row. Sound shows as its waveform. One drag
+// handler on the whole area (`editor.track_drag`): press on an edge to trim
+// it, on a lane item to move it, anywhere else to choose what is under the
+// pointer and move the playhead there. Edges snap while snapping is on (N).
+
+import "zeus"
+import "zui"
+import "../edit/store.loam" as editor
+import "../lib/cuts.loam" as cuts
+import "../lib/lanes.loam" as lanes
+import "../lib/card.loam" as card
+import "../lib/names.loam" as names
+import "../lib/probe.loam" as probe
+import "../lib/timecode.loam" as timecode
+import "logo.loam"
+import {
+    WHITE,
+    SOFT,
+    FAINT,
+    PANEL,
+    LINE,
+    CLIP,
+    CLIP_CHOSEN,
+    TEXT_ITEM,
+    CAPTION_ITEM,
+    OVERLAY_ITEM,
+    VOICE,
+    MUSIC,
+    RECORD,
+    ACCENT,
+    ON_ACCENT,
+} "../theme.loam"
+
+const TICK: string = "#3A3E4A"
+// Enough ruler labels for the widest window at 80 dp apart.
+const TICK_SLOTS: int = 40
+// The poster frames live here (`probe.poster` writes them on import).
+let posters = probe.work_dir()
+
+let tick_ids = zeus.signal(editor.count_up(TICK_SLOTS))
+
+fn Timeline() -> Node {
+    zeus.on_mount(fn() {
+        zeus.on_resize(editor.track_ref, fn() { editor.measure() })
+        zeus.on_drag(editor.track_ref, fn() { editor.track_drag() })
+    })
+    return zeus.Box(
+        style = Style(
+            width = pct(100),
+            paddingX = 16,
+            paddingTop = 8,
+            paddingBottom = 12,
+            background = PANEL,
+            borderTop = 1,
+            borderColor = LINE,
+        ),
+        // Nothing to show before the first video: the welcome has the room.
+        visible = editor.editable.get(),
+    ) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 8, width = pct(100))) {
+        LaneNames()
+        zeus.Box(
+            ref = editor.track_ref,
+            style = Style(
+                grow = 1,
+                shrink = 1,
+                height = px(editor.track_h()),
+                overflow = Overflow.Hidden,
+                cursor = "pointer",
+            ),
+            role = "slider",
+            label = "Timeline",
+        ) {
+            LaneBands()
+            zui.Each(tick_ids, fn(k: int, id: int) -> Node {
+                return Tick(k)
+            })
+            zui.Each(editor.text_slots, fn(k: int, id: int) -> Node {
+                return LaneItem(editor.LANE_TEXT, k)
+            })
+            zui.Each(editor.overlay_slots, fn(k: int, id: int) -> Node {
+                return LaneItem(editor.LANE_OVERLAY, k)
+            })
+            zui.Each(editor.slots, fn(i: int, id: int) -> Node {
+                return Clip(i)
+            })
+            zui.Each(editor.voice_slots, fn(k: int, id: int) -> Node {
+                return LaneItem(editor.LANE_VOICE, k)
+            })
+            zui.Each(editor.music_slots, fn(k: int, id: int) -> Node {
+                return LaneItem(editor.LANE_MUSIC, k)
+            })
+            Take()
+            Playhead()
+        }
+        }
+    }
+}
+
+// The lanes' names, left of the track, level with each lane; over them, on
+// the ruler's row, the timeline's zoom.
+fn LaneNames() -> Node {
+    return zeus.Box(style = Style(width = px(78), height = px(editor.track_h()))) {
+        zeus.Box(style = Style(
+            position = pos_absolute(),
+            top = -4,
+            left = -6,
+            direction = Direction.Row,
+        )) {
+            ZoomButton(zui.IC_ZOOM_OUT, "Zoom out (-)", -1)
+            ZoomButton(zui.IC_ZOOM_IN, "Zoom in (+)", 1)
+        }
+        LaneName(editor.LANE_TEXT, "Text", logo.IC_TEXT)
+        LaneName(editor.LANE_OVERLAY, "Overlay", logo.LOGO)
+        LaneName(editor.LANE_MAIN, "Video", logo.LOGO)
+        LaneName(editor.LANE_VOICE, "Voice", zui.IC_MIC)
+        LaneName(editor.LANE_MUSIC, "Music", logo.IC_WAVE)
+    }
+}
+
+fn ZoomButton(icon: string, label: string, dir: int) -> Node {
+    return zui.IconButton(icon, zeus.Look.Ghost, zeus.Size.Sm, label, on_click = fn() { editor.zoom(dir) })
+}
+
+fn LaneName(lane: int, name: string, icon: string) -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = editor.lane_top(lane),
+            left = 0,
+            right = 0,
+            height = px(editor.lane_h(lane)),
+            direction = Direction.Row,
+            align = Align.Center,
+            gap = 6,
+        ),
+        visible = editor.lane_shown(lane),
+    ) {
+        zui.Icon(icon, 13, FAINT)
+        zeus.Text(name, style = Style(font = 11, color = SOFT))
+    }
+}
+
+// Faint bands that mark where each lane runs.
+fn LaneBands() -> Node {
+    return zeus.Box(style = Style(position = pos_absolute(), top = 0, left = 0, right = 0, bottom = 0)) {
+        Band(editor.LANE_TEXT)
+        Band(editor.LANE_OVERLAY)
+        Band(editor.LANE_VOICE)
+        Band(editor.LANE_MUSIC)
+    }
+}
+
+fn Band(lane: int) -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = editor.lane_top(lane) + 1,
+            left = 0,
+            right = 0,
+            height = px(editor.lane_full_h(lane) - 2),
+            radius = 4,
+            background = "#1A1D23",
+        ),
+        visible = editor.lane_shown(lane),
+    )
+}
+
+// `src`'s waveform, placed so the part this cut or item plays fills it:
+// `skip_ms` of the file is before its start, `file_ms` is the whole file,
+// both already in timeline time. Its parent clips the rest.
+fn Wave(src: fn() -> string, skip_ms: fn() -> int, file_ms: fn() -> int, top: int, height: int) -> Node {
+    return zeus.Box(style = Style(
+        position = pos_absolute(),
+        top = top,
+        left = -editor.px_of(skip_ms()),
+        opacity = 55,
+    )) {
+        zui.Image(
+            fn() -> string { return editor.wave_src(src()) },
+            fit = Fit.Stretch,
+            style = Style(width = px(editor.px_of(file_ms())), height = px(height)),
+        )
+    }
+}
+
+// Ruler labels sit at whole steps; the step grows as the window widens.
+fn tick_ms(k: int) -> int {
+    let w = editor.track_w.get()
+    let step = timecode.tick_step(if w > 0 { editor.span() * 80 / w } else { 1000 })
+    let first = editor.first_ms()
+    return (first + step - 1) / step * step + k * step
+}
+
+fn Tick(k: int) -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = 0,
+            left = editor.x_of(tick_ms(k)),
+            height = px(editor.RULER_H - 6),
+            direction = Direction.Row,
+            gap = 4,
+        ),
+        visible = editor.editable.get() && tick_ms(k) <= editor.first_ms() + editor.span(),
+    ) {
+        zeus.Box(style = Style(width = px(1), height = px(editor.RULER_H - 6), background = TICK))
+        zeus.Text(timecode.clock(tick_ms(k)), style = Style(font = 10, color = FAINT))
+    }
+}
+
+// Cut `i` as it is now. Read inside a prop, so the prop follows the edit.
+fn cut(i: int) -> Cut {
+    return editor.cut(i)
+}
+
+// One cut: its file's poster frame, name, length, speed when not 1×, and
+// the waveform of the part it plays.
+// Every value is read inside its prop (a `let` here would be read once, at
+// build, and go stale after an edit).
+fn Clip(i: int) -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = editor.lane_top(editor.LANE_MAIN) + 2,
+            left = editor.x_of(editor.cut_start(i)),
+            width = px(editor.px_of(cuts.length(&cut(i))) - 2),
+            height = px(editor.VIDEO_H - 4),
+            radius = 6,
+            direction = Direction.Row,
+            gap = 10,
+            overflow = Overflow.Hidden,
+            background = if editor.is_chosen(editor.LANE_MAIN, i) { CLIP_CHOSEN } else { CLIP },
+            borderWidth = if editor.is_chosen(editor.LANE_MAIN, i) { 2 } else { 0 },
+            borderColor = ACCENT,
+        ),
+        label = names.file_name(cut(i).src),
+    ) {
+        Wave(
+            fn() -> string { return cut(i).src },
+            fn() -> int { return cut(i).from * 100 / cut(i).speed },
+            fn() -> int { return cut(i).full * 100 / cut(i).speed },
+            24,
+            editor.VIDEO_H - 28,
+        )
+        zui.Image(
+            fn() -> string {
+                let c = cut(i)
+                return if cuts.is_still(&c) { "{{c.src}}" } else { names.poster_path(posters, c.src) }
+            },
+            fit = Fit.Cover,
+            style = Style(width = px(72), height = px(editor.VIDEO_H - 4)),
+        )
+        zeus.Box(style = Style(direction = Direction.Row, gap = 6, align = Align.Center, paddingTop = 5, height = px(22), shrink = 1)) {
+            zeus.Text(
+                names.file_name(cut(i).src),
+                style = Style(font = 12, color = WHITE, ellipsis = true, shrink = 1),
+            )
+            zeus.Text(
+                timecode.clock(cuts.length(&cut(i))),
+                style = Style(font = 11, color = SOFT),
+            )
+            Badge(timecode.rate_label(cut(i).speed), cut(i).speed != 100)
+            Badge("zoom", cut(i).fx.contains("z="))
+        }
+    }
+}
+
+fn Badge(text: string, on: bool) -> Node {
+    return zeus.Box(style = Style(paddingX = 5, radius = 4, background = ACCENT), visible = on) {
+        zeus.Text(text, style = Style(font = 10, color = ON_ACCENT))
+    }
+}
+
+// Lane item `k` as it is now.
+fn item(lane: int, k: int) -> Item {
+    return editor.item_on(lane, k)
+}
+
+fn item_color(lane: int, k: int) -> string {
+    if lane == editor.LANE_TEXT {
+        return if card.style(item(lane, k).fx) == "cap" { "{{CAPTION_ITEM}}" } else { "{{TEXT_ITEM}}" }
+    }
+    if lane == editor.LANE_OVERLAY {
+        return "{{OVERLAY_ITEM}}"
+    }
+    return if lane == editor.LANE_VOICE { "{{VOICE}}" } else { "{{MUSIC}}" }
+}
+
+// What an item says on the lane: text's first line, else the file's name.
+fn item_label(lane: int, k: int) -> string {
+    let it = item(lane, k)
+    if lane == editor.LANE_TEXT {
+        let words = lanes.unescape(it.src)
+        let nl = str_index(words, 10)
+        return if nl < 0 { words } else { words.slice(0, nl) }
+    }
+    return names.file_name(it.src)
+}
+
+fn str_index(s: &string, c: int) -> int {
+    for i in 0..s.length {
+        if s[i] == c {
+            return i
+        }
+    }
+    return -1
+}
+
+fn item_icon(lane: int) -> string {
+    if lane == editor.LANE_TEXT {
+        return "{{logo.IC_TEXT}}"
+    }
+    if lane == editor.LANE_OVERLAY {
+        return "{{logo.LOGO}}"
+    }
+    return "{{zui.IC_MIC}}"
+}
+
+// Whether lane item `k` is in the timeline's window. Items outside it are
+// not drawn: a long talk's captions are hundreds of nodes.
+fn item_in_view(lane: int, k: int) -> bool {
+    let it = item(lane, k)
+    let first = editor.first_ms()
+    return it.at < first + editor.span() && lanes.end(&it) > first
+}
+
+// Whether lane item `k` is wide enough to show its icon and label. Zoomed
+// out, a caption is a few dp wide: its colour is all that can be seen, so
+// that is all that is drawn.
+fn item_roomy(lane: int, k: int) -> bool {
+    return editor.px_of(lanes.length(&item(lane, k))) >= 28
+}
+
+// An item on one of the placed lanes.
+fn LaneItem(lane: int, k: int) -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = editor.lane_top(lane) + 2,
+            left = editor.x_of(item(lane, k).at),
+            width = px(editor.px_of(lanes.length(&item(lane, k))) - 2),
+            height = px(editor.lane_h(lane) - 4),
+            radius = 5,
+            paddingX = 6,
+            direction = Direction.Row,
+            align = Align.Center,
+            gap = 5,
+            overflow = Overflow.Hidden,
+            background = item_color(lane, k),
+            borderWidth = if editor.is_chosen(lane, k) { 2 } else { 0 },
+            borderColor = ACCENT,
+        ),
+        visible = item_in_view(lane, k),
+        label = item_label(lane, k),
+    ) {
+        zeus.Box(style = Style(position = pos_absolute(), top = 0, left = 0), visible = lane == editor.LANE_VOICE || lane == editor.LANE_MUSIC) {
+            Wave(
+                fn() -> string { return if lane == editor.LANE_VOICE || lane == editor.LANE_MUSIC { item(lane, k).src } else { "" } },
+                fn() -> int { return item(lane, k).from },
+                fn() -> int { return item(lane, k).full },
+                0,
+                editor.lane_full_h(lane) - 4,
+            )
+        }
+        zeus.Box(
+            style = Style(direction = Direction.Row, align = Align.Center, gap = 5, shrink = 1),
+            visible = item_roomy(lane, k),
+        ) {
+            zui.Icon(item_icon(lane), 12, SOFT)
+            zeus.Text(item_label(lane, k), style = Style(font = 11, color = WHITE, ellipsis = true, shrink = 1))
+        }
+    }
+}
+
+// The take being recorded, growing from where it began to the playhead.
+fn Take() -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = editor.lane_top(editor.LANE_VOICE) + 2,
+            left = editor.x_of(editor.head.get() - editor.rec_ms.get()),
+            width = px(editor.px_of(editor.rec_ms.get())),
+            height = px(editor.VOICE_H - 4),
+            radius = 5,
+            background = RECORD,
+            opacity = 70,
+        ),
+        visible = editor.recording.get(),
+    )
+}
+
+// A line across every lane, with a knob on the ruler to show where to grab.
+fn Playhead() -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = 0,
+            bottom = 0,
+            left = editor.x_of(editor.head.get()) - 5,
+            width = px(10),
+            direction = Direction.Column,
+            align = Align.Center,
+        ),
+        visible = editor.editable.get(),
+    ) {
+        zeus.Box(style = Style(width = px(10), height = px(10), radius = 3, background = ACCENT))
+        zeus.Box(style = Style(width = px(2), grow = 1, background = ACCENT))
+    }
+}

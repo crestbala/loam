@@ -1,0 +1,56 @@
+// The editor screen: the preview with the inspector on its right, then the
+// tool bar and the timeline.
+
+import "zeus"
+import "../edit/keys.loam" as shortcuts
+import "../edit/store.loam" as editor
+import "stage.loam" as stage
+import "inspector.loam" as inspector
+import "toolbar.loam" as toolbar
+import "timeline.loam" as timeline
+
+let editor_ref = zeus.ref()
+
+fn Editor() -> Node {
+    // The router hosts the page in two plain column boxes that size to their
+    // content; the editor asks every ancestor to stretch so the stage gets
+    // the window's height.
+    zeus.on_mount(fn() {
+        let mut n = zeus.parent_of(zeus.ref_node(editor_ref))
+        while n.id > 0 {
+            zeus.grow(n, 1)
+            n = zeus.parent_of(n)
+        }
+    })
+    return zeus.Box(
+        ref = editor_ref,
+        style = Style(
+            direction = Direction.Column,
+            grow = 1,
+            width = pct(100),
+            height = pct(100),
+            overflow = Overflow.Hidden,
+        ),
+        keys = shortcuts.keymap(),
+        label = "Video editor",
+    ) {
+        // The inspector is pinned to the row's right edge rather than laid
+        // out in it: its content then never sets the row's height, so the
+        // tool bar and timeline stay in the window however much it holds.
+        // The stage keeps clear of it by a margin.
+        zeus.Box(style = Style(direction = Direction.Row, grow = 1, shrink = 1, width = pct(100), overflow = Overflow.Hidden)) {
+            zeus.Box(style = Style(
+                direction = Direction.Row,
+                grow = 1,
+                shrink = 1,
+                height = pct(100),
+                marginRight = if editor.editable.get() { inspector.WIDTH } else { 0 },
+            )) {
+                stage.Stage()
+            }
+            inspector.Inspector()
+        }
+        toolbar.Toolbar()
+        timeline.Timeline()
+    }
+}

@@ -1,6 +1,7 @@
 // zui — the components package's public entry point. The widgets live in
-// `atoms` / `molecules` / `organisms`; this module imports all three so a caller
-// can `import "zui"` and reach any of them as `zui.Card`.
+// `atoms` / `molecules` / `organisms`, the media and editing icons in `icons`;
+// this module imports them all so a caller can `import "zui"` and reach any of
+// them as `zui.Card` or `zui.IC_PLAY`.
 //
 // It declares nothing and imports only the tiers, so it adds no dependency of
 // its own. Tiers use each other directly (`organisms` imports `molecules`), so
@@ -9,3 +10,4 @@
 import "zeus-components:atoms"
 import "zeus-components:molecules"
 import "zeus-components:organisms"
+import "zeus-components:icons"

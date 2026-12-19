@@ -1,0 +1,85 @@
+// What part of a cut's picture the frame shows at a moment: its zoom
+// (`fx.zoom_at`), then its crop or fit for the frame's shape (`fx.frame`).
+// The export's filters do the same steps (`render.main_video`), so the
+// preview and the file agree. Pure.
+
+import "fx.loam" as fx
+
+// A rectangle of the source picture, in source pixels; `fit` shows all of it
+// inside the frame rather than filling the frame.
+struct SourceView {
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    fit: bool,
+}
+
+fn clamp(v: int, lo: int, hi: int) -> int {
+    if v < lo {
+        return lo
+    }
+    return if v > hi { hi } else { v }
+}
+
+// The view of a `sw`×`sh` picture with effects `cut_fx` at source time `t`,
+// for a `fw`×`fh` frame of shape `aspect`.
+fn view(cut_fx: &string, sw: int, sh: int, fw: int, fh: int, aspect: &string, t: int) -> SourceView {
+    let z = fx.zoom_at(cut_fx, t)
+    let s = if z.s < 100 { 100 } else { z.s }
+    let zw = sw * 100 / s
+    let zh = sh * 100 / s
+    let zx = clamp(sw * z.x / 1000 - zw / 2, 0, sw - zw)
+    let zy = clamp(sh * z.y / 1000 - zh / 2, 0, sh - zh)
+    let fr = fx.frame(cut_fx, aspect)
+    if fr.fit {
+        return SourceView { x: zx, y: zy, w: zw, h: zh, fit: true }
+    }
+    let by_h = int(i64(zh) * i64(fw) / i64(fh))
+    let cw = if by_h < zw { by_h } else { zw }
+    let by_w = int(i64(zw) * i64(fh) / i64(fw))
+    let ch = if by_w < zh { by_w } else { zh }
+    return SourceView { x: zx + (zw - cw) * fr.x / 1000, y: zy + (zh - ch) * fr.y / 1000, w: cw, h: ch, fit: false }
+}
+
+// Where the whole `sw`×`sh` picture goes so that view `v` lands on a frame
+// `bw`×`bh` dp: left, top, width, height in dp.
+struct PicturePlace {
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}
+
+fn place(v: &SourceView, sw: int, sh: int, bw: int, bh: int) -> PicturePlace {
+    if v.w <= 0 || v.h <= 0 {
+        return PicturePlace { x: 0, y: 0, w: bw, h: bh }
+    }
+    // Scale k = num / den, the same on both axes.
+    let mut num = bw
+    let mut den = v.w
+    if v.fit && i64(v.h) * i64(bw) > i64(v.w) * i64(bh) {
+        num = bh
+        den = v.h
+    } else if !v.fit {
+        num = bw
+        den = v.w
+    }
+    let w = int(i64(sw) * i64(num) / i64(den))
+    let h = int(i64(sh) * i64(num) / i64(den))
+    let shown_w = int(i64(v.w) * i64(num) / i64(den))
+    let shown_h = int(i64(v.h) * i64(num) / i64(den))
+    let x = (bw - shown_w) / 2 - int(i64(v.x) * i64(num) / i64(den))
+    let y = (bh - shown_h) / 2 - int(i64(v.y) * i64(num) / i64(den))
+    return PicturePlace { x: x, y: y, w: w, h: h }
+}
+
+// The focus (‰) that centres the crop on source point (px, py), for view `v`
+// of a `sw`×`sh` picture zoomed to `zw`×`zh` at (zx, zy).
+fn focus_for(target: int, crop: int, zoom_start: int, zoom_len: int) -> int {
+    let room = zoom_len - crop
+    if room <= 0 {
+        return 500
+    }
+    return clamp(int(i64(target - zoom_start - crop / 2) * i64(1000) / i64(room)), 0, 1000)
+}

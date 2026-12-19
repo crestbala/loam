@@ -1,0 +1,56 @@
+// `IconButton(..., enabled = sig.get())` follows the signal: while false the
+// button paints at 40% and a click does nothing; once true it clicks again.
+// The media and editing glyphs are `zui.IC_*`.
+import "std:fmt"
+import "std:sys"
+import "zeus"
+import "zui"
+
+let can = zeus.signal(false)
+let mut hits: int = 0
+
+fn check(what: string, ok: bool) {
+    if !ok {
+        fmt.println("FAIL", what)
+        sys.exit(1)
+    }
+}
+
+fn frames() {
+    for i in 0..3 {
+        zeus.pump_frame()
+    }
+}
+
+fn click_undo() {
+    zeus.engine_click_text("Undo")
+    frames()
+}
+
+fn main() {
+    zeus.window("icon-button", 400, 200)
+    zeus.root(zeus.Box(style = Style(direction = Direction.Row, gap = 8, padding = 20)) {
+        zui.IconButton(
+            zui.IC_UNDO,
+            zeus.Look.Ghost,
+            zeus.Size.Md,
+            "Undo",
+            enabled = can.get(),
+            on_click = fn() { hits += 1 },
+        )
+        zui.IconButton(zui.IC_PLAY, zeus.Look.Solid, zeus.Size.Lg, "Play")
+    })
+    frames()
+    click_undo()
+    check("a disabled button ignores the click", hits == 0)
+    can.set(true)
+    frames()
+    click_undo()
+    check("an enabled button clicks", hits == 1)
+    can.set(false)
+    frames()
+    click_undo()
+    check("disabled again ignores the click", hits == 1)
+    check("the play glyph is on screen", zeus.text_visible("Play"))
+    fmt.println("ok")
+}

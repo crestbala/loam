@@ -1,0 +1,20 @@
+    <!-- Added to Visual Editor.app's Info.plist by `zeli build`. Voice
+         recording reads the microphone through ffmpeg, a child of the app,
+         so the app asks for it. Video files list it under Open With. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Visual Editor records your voice over the picture when you press Record.</string>
+    <key>LSApplicationCategoryType</key><string>public.app-category.video</string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Video</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.movie</string>
+                <string>public.mpeg-4</string>
+                <string>com.apple.quicktime-movie</string>
+            </array>
+        </dict>
+    </array>

@@ -1,0 +1,108 @@
+// The project's own settings, as header lines of the edit, and the project
+// file. Pure apart from `save` / `load`.
+//
+//   format <preset id>              the shape and size the preview shows and Export uses
+//   audio <norm> <denoise> <duck>   1 / 0: loudness to -14 LUFS, voice noise reduction,
+//                                   music ducked under the voice
+//
+// A project file is the edit itself after one comment line.
+
+import "std:str"
+import "std:sys"
+import "formats.loam" as formats
+
+const MAGIC: string = "# visual-editor project 1"
+
+fn header(edl: &string, key: &string) -> string {
+    let rows = str.lines(edl)
+    for i in 0..rows.length {
+        if rows[i].starts_with("{{key}} ") {
+            return rows[i].slice_from(key.length + 1)
+        }
+    }
+    return ""
+}
+
+// `edl` with header `key` set to `value` (first, before every other line).
+fn set_header(edl: &string, key: &string, value: &string) -> string {
+    let mut out = "{{key}} {{value}}\n"
+    let rows = str.lines(edl)
+    for i in 0..rows.length {
+        if !rows[i].starts_with("{{key}} ") && !str.is_blank(rows[i]) {
+            out = "{{out}}{{rows[i]}}\n"
+        }
+    }
+    return out
+}
+
+fn format_id(edl: &string) -> string {
+    let id = header(edl, "format")
+    return if id == "" { "{{formats.DEFAULT}}" } else { id }
+}
+
+fn preset(edl: &string) -> Preset {
+    return formats.preset(format_id(edl))
+}
+
+fn set_format(edl: &string, id: &string) -> string {
+    return set_header(edl, "format", id)
+}
+
+struct Audio {
+    norm: bool,
+    denoise: bool,
+    duck: bool,
+}
+
+// Loudness and ducking are on until turned off; noise reduction is opt-in
+// (it can thin a clean voice).
+fn audio(edl: &string) -> Audio {
+    let p = str.split(header(edl, "audio"), " ")
+    if p.length != 3 {
+        return Audio { norm: true, denoise: false, duck: true }
+    }
+    return Audio { norm: p[0] == "1", denoise: p[1] == "1", duck: p[2] == "1" }
+}
+
+fn bit(b: bool) -> string {
+    return if b { "1" } else { "0" }
+}
+
+fn set_audio(edl: &string, a: &Audio) -> string {
+    return set_header(edl, "audio", "{{bit(a.norm)}} {{bit(a.denoise)}} {{bit(a.duck)}}")
+}
+
+// --- files ------------------------------------------------------------------
+
+fn save(path: &string, edl: &string) -> bool {
+    // Write beside, then rename: a crash mid-write never leaves half a project.
+    let tmp = "{{path}}.part"
+    // Both return 0 on success, like the libc calls under them.
+    if sys.write_file(tmp, "{{MAGIC}}\n{{edl}}") != 0 {
+        return false
+    }
+    return sys.rename(tmp, path) == 0
+}
+
+// The edit in a project file; "" when it is missing or not a project.
+fn load(path: &string) -> string {
+    if sys.exists(path) != 1 {
+        return ""
+    }
+    let text = sys.read_file(path)
+    if !text.starts_with(MAGIC) {
+        return ""
+    }
+    let mut out = ""
+    let rows = str.lines(text)
+    for i in 0..rows.length {
+        if !rows[i].starts_with("#") && !str.is_blank(rows[i]) {
+            out = "{{out}}{{rows[i]}}\n"
+        }
+    }
+    return out
+}
+
+fn is_project(path: &string) -> bool {
+    return path.ends_with(".vep")
+}

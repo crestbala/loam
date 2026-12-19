@@ -1,0 +1,460 @@
+// The inspector, right of the preview: what can be changed about what is
+// chosen, and nothing else. With nothing chosen it is the project: its shape,
+// the clean-up passes, what to add, the sound. With a clip, text, overlay or
+// sound chosen it shows that item's settings under a header that removes it
+// or lets it go.
+//
+// It sits over the editor's row (pinned to its right edge), so however much
+// it holds, the toolbar and timeline below keep their place; it scrolls.
+
+import "zeus"
+import "zui"
+import "../edit/store.loam" as editor
+import "../lib/cuts.loam" as cuts
+import "../lib/card.loam" as card
+import "../lib/formats.loam" as formats
+import "../lib/timecode.loam" as timecode
+import "logo.loam"
+import { WHITE, SOFT, FAINT, PANEL, LINE } "../theme.loam"
+import { Chip, ChipRow, Section, Action, never } "kit.loam"
+
+const WIDTH: int = 296
+
+fn Inspector() -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = 0,
+            bottom = 0,
+            right = 0,
+            width = px(WIDTH),
+            direction = Direction.Column,
+            background = PANEL,
+            borderLeft = 1,
+            borderColor = LINE,
+            overflow = Overflow.Hidden,
+        ),
+        visible = editor.editable.get(),
+        label = "Inspector",
+    ) {
+        Header()
+        zui.Scroll(style = Style(grow = 1, shrink = 1, width = pct(100))) {
+            zeus.Box(style = Style(direction = Direction.Column, gap = 22, paddingX = 16, paddingTop = 4, paddingBottom = 20, width = pct(100))) {
+                ProjectPanel()
+                ClipPanel()
+                TextPanel()
+                OverlayPanel()
+                SoundPanel()
+            }
+        }
+    }
+}
+
+fn nothing_chosen() -> bool {
+    return editor.sel_lane.get() == editor.LANE_NONE || editor.selected.get() < 0
+}
+
+fn showing(lane: int) -> bool {
+    let none = nothing_chosen()
+    return if lane == editor.LANE_NONE { none } else { !none && editor.sel_lane.get() == lane }
+}
+
+// What the panel is about; with something chosen, remove it or let it go.
+fn Header() -> Node {
+    return zeus.Box(style = Style(
+        direction = Direction.Row,
+        align = Align.Center,
+        gap = 2,
+        width = pct(100),
+        height = px(48),
+        paddingLeft = 16,
+        paddingRight = 8,
+    )) {
+        zeus.Text(editor.chosen_title(), style = Style(font = 14, color = WHITE, ellipsis = true, grow = 1, shrink = 1))
+        zeus.Box(style = Style(direction = Direction.Row, gap = 2), visible = !nothing_chosen()) {
+            zui.IconButton(zui.IC_TRASH, zeus.Look.Ghost, zeus.Size.Sm, "Remove (Delete)", on_click = fn() { editor.delete_cut() })
+            zui.IconButton(zeus.IC_X, zeus.Look.Ghost, zeus.Size.Sm, "Done (Esc)", on_click = fn() { editor.choose_on(editor.LANE_NONE, -1) })
+        }
+    }
+}
+
+// --- the project ---------------------------------------------------------------------
+
+fn ProjectPanel() -> Node {
+    return zeus.Box(
+        style = Style(direction = Direction.Column, gap = 22, width = pct(100)),
+        visible = showing(editor.LANE_NONE),
+    ) {
+        Section("Shape", fn() {
+            ChipRow(fn() {
+                for i in 0..formats.shapes().length {
+                    ShapeChoice(i)
+                }
+            })
+            ChipRow(fn() {
+                Quality("1080p", 0)
+                Quality("4K", 1)
+                Quality("30 fps", 2)
+                Quality("60 fps", 3)
+            })
+        })
+        Section("Clean up", fn() {
+            Action(logo.IC_WAVE, "Cut silences", fn() { editor.cut_silences() })
+            Action(logo.IC_WAVE, "Cut filler words (um, uh)", fn() { editor.cut_fillers() })
+            Action(logo.IC_CAPTIONS, "Auto captions", fn() { editor.auto_captions() })
+        })
+        Section("Add at the playhead", fn() {
+            ChipRow(fn() {
+                Chip("+ Media (⌘O)", never, fn() { editor.pick() })
+                for i in 0..card.styles().length {
+                    AddText(i)
+                }
+                Chip("Record voice (R)", never, fn() { editor.toggle_recording() })
+            })
+        })
+        Section("Sound", fn() {
+            SoundSwitch("Loudness −14 LUFS", 0)
+            SoundSwitch("Reduce noise", 1)
+            SoundSwitch("Lower music under voice", 2)
+        })
+        Action(logo.IC_SAVE, "Save project (⌘S)", fn() { editor.save_project() })
+    }
+}
+
+fn shape_at(i: int) -> string {
+    return "{{formats.shapes()[i]}}"
+}
+
+fn ShapeChoice(i: int) -> Node {
+    return Chip(formats.aspect_label(shape_at(i)), fn() -> bool { return editor.preset().aspect == shape_at(i) }, fn() {
+        editor.set_format(formats.for_shape(editor.preset().id, shape_at(i)))
+    })
+}
+
+// The 16:9 size and rate: 0 1080p, 1 4K, 2 30 fps, 3 60 fps. Only 16:9 has
+// a choice (the vertical and square shapes are 1080 wide at 30).
+fn quality_on(which: int) -> bool {
+    let id = editor.preset().id
+    return if which == 0 { !formats.is_big(id) } else if which == 1 { formats.is_big(id) } else if which == 2 { !formats.is_fast(id) } else { formats.is_fast(id) }
+}
+
+fn Quality(text: string, which: int) -> Node {
+    return zeus.Box(visible = editor.preset().aspect == "w") {
+        Chip(text, fn() -> bool { return quality_on(which) }, fn() {
+            let id = editor.preset().id
+            let big = if which < 2 { which == 1 } else { formats.is_big(id) }
+            let fast = if which >= 2 { which == 3 } else { formats.is_fast(id) }
+            editor.set_format(formats.wide(big, fast))
+        })
+    }
+}
+
+// Style `i` of `card.styles()`.
+fn style_at(i: int) -> string {
+    return "{{card.styles()[i]}}"
+}
+
+fn AddText(i: int) -> Node {
+    return Chip("+ {{card.style_label(style_at(i))}}", never, fn() { editor.add_text(style_at(i)) })
+}
+
+// Row `which` of the sound settings: 0 loudness, 1 noise, 2 ducking.
+fn sound_on(which: int) -> bool {
+    let a = editor.audio_now()
+    return if which == 0 { a.norm } else if which == 1 { a.denoise } else { a.duck }
+}
+
+fn flip_sound(which: int) {
+    let a = editor.audio_now()
+    editor.set_audio(
+        if which == 0 { !a.norm } else { a.norm },
+        if which == 1 { !a.denoise } else { a.denoise },
+        if which == 2 { !a.duck } else { a.duck },
+    )
+}
+
+fn SoundSwitch(text: string, which: int) -> Node {
+    return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 8, width = pct(100))) {
+        zeus.Text(text, style = Style(font = 13, color = SOFT, grow = 1, shrink = 1))
+        Chip(if sound_on(which) { "On" } else { "Off" }, fn() -> bool { return sound_on(which) }, fn() {
+            flip_sound(which)
+        })
+    }
+}
+
+// --- a main clip ---------------------------------------------------------------------
+
+fn ClipPanel() -> Node {
+    return zeus.Box(
+        style = Style(direction = Direction.Column, gap = 22, width = pct(100)),
+        visible = showing(editor.LANE_MAIN),
+    ) {
+        Section("Zoom (Z)", fn() {
+            ChipRow(fn() {
+                ZoomChip(100, "None")
+                ZoomChip(150, "1.5×")
+                ZoomChip(200, "2×")
+                ZoomChip(300, "3×")
+            })
+            zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = pct(100)), visible = editor.zoom_now() > 100) {
+                zeus.Text("Click the picture to aim it.", style = Style(font = 11, color = FAINT, wrap = true))
+                ChipRow(fn() {
+                    Chip("Remove this zoom", never, fn() { editor.clear_zoom(false) })
+                    Chip("Remove all", never, fn() { editor.clear_zoom(true) })
+                })
+            }
+        })
+        Section("Fill (F)", fn() {
+            ChipRow(fn() {
+                Chip("Crop to fill", fn() -> bool { return !editor.fit_now() }, fn() {
+                    if editor.fit_now() {
+                        editor.toggle_fit()
+                    }
+                })
+                Chip("Show all", fn() -> bool { return editor.fit_now() }, fn() {
+                    if !editor.fit_now() {
+                        editor.toggle_fit()
+                    }
+                })
+            })
+        })
+        Section("Speed (< >)", fn() {
+            ChipRow(fn() {
+                for k in 0..cuts.speeds().length {
+                    SpeedChip(cuts.speeds()[k])
+                }
+            })
+        })
+        Section("Volume", fn() {
+            ChipRow(fn() {
+                GainChip(0, 100)
+                GainChip(50, 100)
+                GainChip(100, 100)
+                GainChip(150, 100)
+            })
+        })
+        Section("Colour", fn() {
+            Stepper("Brightness", 0, 5)
+            Stepper("Contrast", 1, 5)
+            Stepper("Saturation", 2, 10)
+        })
+        Action(logo.LOGO, "Use as picture-in-picture (U)", fn() { editor.lift() })
+    }
+}
+
+fn SpeedChip(pct: int) -> Node {
+    return Chip(timecode.rate_label(pct), fn() -> bool { return editor.speed_now() == pct }, fn() {
+        editor.set_speed(pct)
+    })
+}
+
+fn ZoomChip(scale: int, text: string) -> Node {
+    return Chip(text, fn() -> bool { return editor.zoom_now() == scale }, fn() {
+        editor.zoom_key(scale)
+    })
+}
+
+fn color_value(which: int) -> int {
+    let c = editor.color_now()
+    return if which == 0 { c.bright } else if which == 1 { c.contrast } else { c.sat }
+}
+
+fn Stepper(text: string, which: int, step: int) -> Node {
+    return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 6, width = pct(100))) {
+        zeus.Text(text, style = Style(font = 13, color = SOFT, grow = 1))
+        Chip("−", never, fn() { editor.adjust_color(which, -step) })
+        zeus.Text(
+            fn() -> string { return "{{color_value(which)}}" },
+            style = Style(font = 12, color = WHITE, width = px(34)),
+        )
+        Chip("+", never, fn() { editor.adjust_color(which, step) })
+    }
+}
+
+fn gain_text(g: int) -> string {
+    return if g == 0 { "Mute" } else { "{{g}}%" }
+}
+
+fn GainChip(g: int, fallback: int) -> Node {
+    return Chip(gain_text(g), fn() -> bool { return editor.chosen_int("gain", fallback) == g }, fn() {
+        editor.set_chosen_fx("gain", if g == fallback { "" } else { "{{g}}" })
+    })
+}
+
+// --- text and captions -------------------------------------------------------------------
+
+fn TextPanel() -> Node {
+    return zeus.Box(
+        style = Style(direction = Direction.Column, gap = 22, width = pct(100)),
+        visible = showing(editor.LANE_TEXT),
+    ) {
+        CaptionSteps()
+        Section("Words (a new line starts a smaller line)", fn() {
+            zui.TextArea(editor.text_draft, "Words", on_edit = fn() { editor.edit_text() })
+        })
+        Section("Style", fn() {
+            ChipRow(fn() {
+                for i in 0..card.styles().length {
+                    StyleChip(i)
+                }
+            })
+        })
+        Section("Comes in", fn() {
+            ChipRow(fn() {
+                EntranceChip(0, "Fade")
+                EntranceChip(1, "Slide")
+                EntranceChip(2, "Cut")
+            })
+        })
+        Section("Where", fn() {
+            ChipRow(fn() {
+                PlaceChip("Top", 0)
+                PlaceChip("Middle", 1)
+                PlaceChip("Lower left", 2)
+                PlaceChip("Bottom", 3)
+            })
+        })
+    }
+}
+
+// Proofreading captions: which one this is, and the way to the next.
+fn CaptionSteps() -> Node {
+    return zeus.Box(
+        style = Style(direction = Direction.Column, gap = 8, width = pct(100)),
+        visible = editor.caption_chosen(),
+    ) {
+        zeus.Text(fn() -> string { return editor.caption_position() }, style = Style(font = 12, color = SOFT))
+        ChipRow(fn() {
+            Chip("◀ Previous", never, fn() { editor.step_caption(-1) })
+            Chip("Next ▶", never, fn() { editor.step_caption(1) })
+            Chip("Remove all captions", never, fn() { editor.remove_captions() })
+        })
+    }
+}
+
+fn StyleChip(i: int) -> Node {
+    return Chip(card.style_label(style_at(i)), fn() -> bool { return card.style(editor.chosen_fx()) == style_at(i) }, fn() {
+        editor.set_chosen_fx("st", style_at(i))
+    })
+}
+
+fn entrance_at(i: int) -> string {
+    return if i == 0 { "fade" } else if i == 1 { "slide" } else { "none" }
+}
+
+fn EntranceChip(i: int, text: string) -> Node {
+    return Chip(text, fn() -> bool { return card.entrance(editor.chosen_fx()) == entrance_at(i) }, fn() {
+        editor.set_chosen_fx("in", entrance_at(i))
+    })
+}
+
+fn text_pos_at(i: int) -> string {
+    return if i == 0 { "500:180" } else if i == 1 { "500:450" } else if i == 2 { "290:820" } else { "500:870" }
+}
+
+fn PlaceChip(text: string, i: int) -> Node {
+    return Chip(text, fn() -> bool { return editor.chosen_is("pos", text_pos_at(i), false) }, fn() {
+        editor.set_chosen_fx("pos", text_pos_at(i))
+    })
+}
+
+// --- picture-in-picture -------------------------------------------------------------------
+
+fn OverlayPanel() -> Node {
+    return zeus.Box(
+        style = Style(direction = Direction.Column, gap = 22, width = pct(100)),
+        visible = showing(editor.LANE_OVERLAY),
+    ) {
+        Section("Mask", fn() {
+            ChipRow(fn() {
+                MaskChip(0, "Circle")
+                MaskChip(1, "Rounded")
+                MaskChip(2, "Square corners")
+            })
+        })
+        Section("Size", fn() {
+            ChipRow(fn() {
+                SizeChip(200, "Small")
+                SizeChip(300, "Medium")
+                SizeChip(420, "Large")
+            })
+        })
+        Section("Corner", fn() {
+            ChipRow(fn() {
+                PipCorner("↖", 0)
+                PipCorner("↗", 1)
+                PipCorner("↙", 2)
+                PipCorner("↘", 3)
+            })
+        })
+        Section("Volume", fn() {
+            ChipRow(fn() {
+                GainChip(0, 100)
+                GainChip(50, 100)
+                GainChip(100, 100)
+            })
+        })
+        Action(logo.LOGO, "Back to the main track (U)", fn() { editor.lift() })
+    }
+}
+
+fn mask_at(i: int) -> string {
+    return if i == 0 { "circle" } else if i == 1 { "round" } else { "rect" }
+}
+
+fn MaskChip(i: int, text: string) -> Node {
+    return Chip(text, fn() -> bool { return editor.chosen_is("shape", mask_at(i), i == 1) }, fn() {
+        editor.set_chosen_fx("shape", mask_at(i))
+    })
+}
+
+fn SizeChip(size: int, text: string) -> Node {
+    return Chip(text, fn() -> bool { return editor.chosen_int("size", 300) == size }, fn() {
+        editor.set_chosen_fx("size", "{{size}}")
+    })
+}
+
+fn corner_at(i: int) -> string {
+    return if i == 0 { "180:240" } else if i == 1 { "820:240" } else if i == 2 { "180:760" } else { "820:760" }
+}
+
+fn PipCorner(text: string, i: int) -> Node {
+    return Chip(text, fn() -> bool { return editor.chosen_is("pos", corner_at(i), i == 3) }, fn() {
+        editor.set_chosen_fx("pos", corner_at(i))
+    })
+}
+
+// --- voice and music ------------------------------------------------------------------
+
+fn sound_chosen() -> bool {
+    return showing(editor.LANE_VOICE) || showing(editor.LANE_MUSIC)
+}
+
+fn SoundPanel() -> Node {
+    return zeus.Box(
+        style = Style(direction = Direction.Column, gap = 22, width = pct(100)),
+        visible = sound_chosen(),
+    ) {
+        Section("Volume", fn() {
+            ChipRow(fn() {
+                LaneGain(0)
+                LaneGain(25)
+                LaneGain(35)
+                LaneGain(50)
+                LaneGain(100)
+                LaneGain(150)
+            })
+        })
+        Action(zui.IC_MIC, "Swap between voice and music (M)", fn() { editor.swap_sound_lane() })
+    }
+}
+
+fn lane_gain_default() -> int {
+    return if editor.sel_lane.get() == editor.LANE_MUSIC { 35 } else { 100 }
+}
+
+fn LaneGain(g: int) -> Node {
+    return Chip(gain_text(g), fn() -> bool { return editor.chosen_int("gain", lane_gain_default()) == g }, fn() {
+        editor.set_chosen_fx("gain", if g == lane_gain_default() { "" } else { "{{g}}" })
+    })
+}

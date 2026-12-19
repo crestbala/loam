@@ -1,0 +1,102 @@
+// Headless timing of the editor's updates with a caption-heavy project: how
+// long one change takes from the action to a painted frame. A plain project
+// takes about 1 ms; 400 captions (a long talk) should stay near a frame.
+//
+//   mkdir -p /tmp/ve-bench/work
+//   ./bin/loamc examples/zeus/visual-editor/tests/bench.loam -o /tmp/ve-bench/bench
+//   TMPDIR=/tmp/ve-bench/work/ ZEUS_HEADLESS=1 MAYA_HEADLESS=1 /tmp/ve-bench/bench
+//
+// Compile without ZEUS_HEADLESS (that builds at -O0); run with it (no
+// window). Headless, the macOS draw table paints into no context and logs
+// each op, so painting counts for more here than in the app. BENCH_CAPTIONS=0
+// gives the baseline; BENCH_PROFILE=edit or =playhead loops one case for
+// `sample`. It must run in its own TMPDIR: the editor clears its work dir at
+// start.
+
+import "std:fmt"
+import "std:sys"
+import "std:async"
+import "zeus"
+import "../app_routes.loam" as approutes
+import "../edit/store.loam" as editor
+import "../lib/captions.loam" as captions
+import "../lib/cuts.loam" as cuts
+import "../lib/probe.loam" as probe
+
+// How many captions, unless BENCH_CAPTIONS says (0 gives the baseline).
+const CAPTIONS: int = 400
+const DIR: string = "/tmp/ve-bench"
+
+fn frame() {
+    zeus.pump_frame()
+}
+
+// Run `action` then paint, `rounds` times; print the mean ms per round.
+fn time(name: &string, rounds: int, action: fn(int)) {
+    let started = async.now_ms()
+    for round in 0..rounds {
+        action(round)
+        frame()
+    }
+    let spent = int(async.now_ms() - started)
+    fmt.println("{{name}}: {{spent / rounds}} ms per update ({{rounds}} rounds)")
+}
+
+fn main() {
+    if !sys.env("TMPDIR").starts_with(DIR) {
+        fmt.println("run with TMPDIR={{DIR}}/work/ (the editor clears its work dir at start)")
+        return
+    }
+    let clip = "{{DIR}}/talk.mp4"
+    if !probe.exists(clip) {
+        sys.exec("{{probe.PATH_FIX}}ffmpeg -v error -y -f lavfi -i testsrc=size=320x180:rate=30:duration=60 -f lavfi -i sine=duration=60 -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac {{clip}}")
+    }
+    editor.start()
+    zeus.window("visual-editor-bench", 1440, 900)
+    zeus.root(approutes.app())
+    frame()
+    editor.import_file(clip, "talk.mp4")
+    frame()
+    frame()
+    let wanted = sys.env("BENCH_CAPTIONS")
+    let caption_count = if wanted == "" { CAPTIONS } else { probe.digits(wanted) }
+    let mut caps = []Caption {}
+    let each = 60000 / (if caption_count > 0 { caption_count } else { 1 })
+    for i in 0..caption_count {
+        push(caps, Caption { from: i * each, to: i * each + each - 20, text: "caption number {{i}} words here" })
+    }
+    let started = async.now_ms()
+    editor.commit(captions.apply(editor.edl.peek(), &caps))
+    frame()
+    fmt.println("captions land: {{int(async.now_ms() - started)}} ms")
+    frame()
+
+    let profile_rounds = if sys.env("BENCH_PROFILE") == "edit" { 600 } else { 10 }
+    time("sound switch (nothing chosen)", profile_rounds, fn(round: int) {
+        let a = editor.audio_now()
+        editor.set_audio(a.norm, !a.denoise, a.duck)
+    })
+    let playhead_rounds = if sys.env("BENCH_PROFILE") == "playhead" { 3000 } else { 30 }
+    time("playhead step", playhead_rounds, fn(round: int) {
+        editor.seek_to(1000 + round % 300 * 150)
+    })
+    if caption_count > 30 {
+        editor.choose_on(editor.LANE_TEXT, 10)
+        frame()
+        time("caption style", 10, fn(round: int) {
+            editor.set_chosen_fx("st", if round % 2 == 0 { "title" } else { "cap" })
+        })
+        time("choose another caption", 10, fn(round: int) {
+            editor.choose_on(editor.LANE_TEXT, 20 + round)
+        })
+    }
+    editor.choose(0)
+    frame()
+    time("clip zoom", 10, fn(round: int) {
+        editor.zoom_key(if round % 2 == 0 { 200 } else { 100 })
+    })
+    time("timeline zoom", 10, fn(round: int) {
+        editor.zoom(if round % 2 == 0 { 1 } else { -1 })
+    })
+    sys.exec("rm -rf {{DIR}}")
+}

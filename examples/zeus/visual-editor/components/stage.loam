@@ -1,0 +1,572 @@
+// The preview: the export's frame at its shape (16:9, 9:16, 1:1, 4:5), with
+// the main picture zoomed and cropped as the export will, the overlay
+// picture, and the text cards (the same images the export burns in). Over
+// it float the empty state, the export menu, a line of feedback, progress and
+// the shortcut sheet.
+//
+// A press on the picture aims the zoom where the picture is zoomed in, else
+// moves the crop (`editor.aim`).
+
+import "zeus"
+import "zui"
+import "std:str"
+import "../edit/store.loam" as editor
+import "../edit/keys.loam" as keys
+import "../lib/lanes.loam" as lanes
+import "../lib/card.loam" as card
+import "../lib/formats.loam" as formats
+import "../lib/geometry.loam" as geometry
+import "../lib/names.loam" as names
+import "../lib/probe.loam" as probe
+import "../lib/render.loam" as render
+import "../lib/timecode.loam" as timecode
+import "logo.loam"
+import { WHITE, SOFT, FAINT, PANEL, LINE, ACCENT, BLACK, BUTTON_HOVER } "../theme.loam"
+import { Pill, Centered } "kit.loam"
+
+// Room kept around the frame, in dp.
+const MARGIN: int = 20
+// The busy bar sweeps; it has no value.
+let sweep = zeus.signal(-1)
+
+fn Stage() -> Node {
+    zeus.on_mount(fn() {
+        zeus.on_resize(editor.stage_ref, fn() { editor.measure() })
+        zeus.on_drag(editor.frame_ref, fn() {
+            let m = zeus.current_mouse()
+            if m.first {
+                editor.aim(m.x, m.y)
+            }
+        })
+    })
+    return zeus.Box(
+        ref = editor.stage_ref,
+        style = Style(
+            grow = 1,
+            shrink = 1,
+            height = pct(100),
+            overflow = Overflow.Hidden,
+            background = "#0B0C0F",
+            direction = Direction.Column,
+            justify = Align.Center,
+        ),
+        label = "Preview",
+    ) {
+        Frame()
+        Empty()
+        ExportMenu()
+        Progress()
+        Busy()
+        Notice()
+        Help()
+    }
+}
+
+// --- the frame ------------------------------------------------------------------
+
+// The frame's size in dp: the preset's shape, as large as the stage allows.
+fn frame_w() -> int {
+    let pr = editor.preset()
+    let aw = editor.stage_w.get() - MARGIN * 2
+    let ah = editor.stage_h.get() - MARGIN * 2
+    if aw <= 0 || ah <= 0 {
+        return 0
+    }
+    let by_h = ah * pr.w / pr.h
+    return if by_h < aw { by_h } else { aw }
+}
+
+fn frame_h() -> int {
+    let pr = editor.preset()
+    return frame_w() * pr.h / pr.w
+}
+
+fn Frame() -> Node {
+    return zeus.Box(
+        ref = editor.frame_ref,
+        style = Style(
+            position = pos_absolute(),
+            left = (editor.stage_w.get() - frame_w()) / 2,
+            top = (editor.stage_h.get() - frame_h()) / 2,
+            width = px(frame_w()),
+            height = px(frame_h()),
+            overflow = Overflow.Hidden,
+            background = BLACK,
+            cursor = "crosshair",
+        ),
+        visible = editor.editable.get(),
+        label = "Frame",
+    ) {
+        Picture()
+        zui.Each(editor.overlay_slots, fn(k: int, id: int) -> Node {
+            return Overlay(k)
+        })
+        zui.Each(editor.text_slots, fn(k: int, id: int) -> Node {
+            return TextCard(k)
+        })
+        Shape()
+    }
+}
+
+// Where the main picture sits in the frame now: its zoom and crop at the
+// playhead, from the same geometry the export uses.
+fn picture_place() -> PicturePlace {
+    let i = editor.cut_index_at(editor.head.get())
+    let fw = frame_w()
+    let fh = frame_h()
+    if i < 0 || fw <= 0 {
+        return PicturePlace { x: 0, y: 0, w: fw, h: fh }
+    }
+    let c = editor.cut(i)
+    let info = probe.info(c.src)
+    if info.w <= 0 || info.h <= 0 {
+        return PicturePlace { x: 0, y: 0, w: fw, h: fh }
+    }
+    let pr = editor.preset()
+    let t = editor.source_time(i, editor.head.get())
+    let v = geometry.view(c.fx, info.w, info.h, pr.w, pr.h, pr.aspect, t)
+    return geometry.place(v, info.w, info.h, fw, fh)
+}
+
+// The host paints the current frame into this `Image` (`media:<slot>`); a
+// still shows its file.
+fn Picture() -> Node {
+    return zeus.Box(style = Style(
+        position = pos_absolute(),
+        left = picture_place().x,
+        top = picture_place().y,
+    )) {
+        zui.Image(
+            fn() -> string { return editor.picture_src() },
+            fit = Fit.Contain,
+            label = "Video",
+            style = Style(width = px(picture_place().w), height = px(picture_place().h)),
+        )
+    }
+}
+
+// Overlay item `k` (a facecam, an image), boxed and masked as exported,
+// while the playhead is over it.
+fn overlay_box(k: int) -> Spot {
+    let it = editor.item_on(editor.LANE_OVERLAY, k)
+    let pr = editor.preset()
+    let b = render.pip_box(it, &probe.info(it.src), pr)
+    let fw = frame_w()
+    return Spot { x: b.x * fw / pr.w, y: b.y * fw / pr.w, w: b.w * fw / pr.w, h: b.h * fw / pr.w }
+}
+
+fn overlay_on(k: int) -> bool {
+    let it = editor.item_on(editor.LANE_OVERLAY, k)
+    let h = editor.head.get()
+    return h >= it.at && h < lanes.end(&it)
+}
+
+fn overlay_radius(k: int) -> int {
+    let it = editor.item_on(editor.LANE_OVERLAY, k)
+    let shape = render.pip_shape(it.fx)
+    let b = overlay_box(k)
+    let short = if b.w < b.h { b.w } else { b.h }
+    return if shape == "circle" { short / 2 } else if shape == "round" { short / 8 } else { 0 }
+}
+
+fn Overlay(k: int) -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            left = overlay_box(k).x,
+            top = overlay_box(k).y,
+            width = px(overlay_box(k).w),
+            height = px(overlay_box(k).h),
+            radius = overlay_radius(k),
+            overflow = Overflow.Hidden,
+            background = "#1B1E26",
+            borderWidth = if editor.is_chosen(editor.LANE_OVERLAY, k) { 2 } else { 0 },
+            borderColor = ACCENT,
+        ),
+        visible = overlay_on(k),
+        label = "Overlay {{k + 1}}",
+    ) {
+        zui.Image(
+            fn() -> string { return editor.overlay_src(k) },
+            fit = Fit.Cover,
+            // The image op rounds by its own radius, not its parent's clip.
+            style = Style(width = px(overlay_box(k).w), height = px(overlay_box(k).h), radius = overlay_radius(k)),
+        )
+    }
+}
+
+// Text cards' keys and preview files, worked out once per edit and frame
+// size. A card's layout (`card.place` measures its words with the font) is
+// worked out only once it is on screen, and kept while its key holds: an
+// edit elsewhere (a sound switch, a zoom, one caption's words) re-lays out
+// nothing else. With hundreds of captions, laying out every card on every
+// edit made each change take tenths of a second.
+let mut cards_version: int = -1
+let mut cards_w: int = 0
+let mut cards_h: int = 0
+// What each card shows at this size: its words, options, frame and shape.
+let mut card_keys: []string = []string {}
+let mut card_spots: []Spot = []Spot {}
+let mut card_placed: []bool = []bool {}
+let mut card_paths: []string = []string {}
+
+fn cards_fresh() {
+    let fw = frame_w() * 2
+    let fh = frame_h() * 2
+    let n = editor.lane_len(editor.LANE_TEXT)
+    if cards_version == editor.edit_version && cards_w == fw && cards_h == fh && card_keys.length == n {
+        return
+    }
+    cards_version = editor.edit_version
+    cards_w = fw
+    cards_h = fh
+    let mut keys = []string {}
+    let mut spots = []Spot {}
+    let mut placed = []bool {}
+    let mut paths = []string {}
+    let aspect = editor.preset().aspect
+    let dir = probe.work_dir()
+    for k in 0..n {
+        let it = editor.item_on(editor.LANE_TEXT, k)
+        let key = names.key("{{it.src}}|{{it.fx}}|{{fw}}x{{fh}}|{{aspect}}")
+        // The same card is at the same place in the lane, or one along
+        // when a card before it came or went.
+        let before = laid_out_as(&key, k)
+        if before >= 0 {
+            let p = &card_spots[before]
+            push(spots, Spot { x: p.x, y: p.y, w: p.w, h: p.h })
+            push(placed, true)
+        } else {
+            push(spots, Spot { x: 0, y: 0, w: 0, h: 0 })
+            push(placed, false)
+        }
+        push(paths, "{{dir}}/card-{{key}}.png")
+        push(keys, key)
+    }
+    card_keys = keys
+    card_spots = spots
+    card_placed = placed
+    card_paths = paths
+}
+
+// The index of a card already laid out with `key`, near `k`, or -1.
+fn laid_out_as(key: &string, k: int) -> int {
+    for j in k - 1..k + 2 {
+        if j >= 0 && j < card_keys.length && card_placed[j] && card_keys[j] == key {
+            return j
+        }
+    }
+    return -1
+}
+
+// Text item `k`'s card, drawn by the export's own card code at this frame's
+// size (twice, for a sharp picture), cached by what it shows.
+fn card_file(k: int) -> string {
+    if !text_on(k) {
+        return ""
+    }
+    cards_fresh()
+    if k >= card_paths.length || cards_w <= 0 {
+        return ""
+    }
+    let path = "{{card_paths[k]}}"
+    if !probe.exists(path) {
+        let it = editor.item_on(editor.LANE_TEXT, k)
+        card.render_png(it, cards_w, cards_h, editor.preset().aspect, path)
+    }
+    return path
+}
+
+// Where text item `k`'s card sits in the frame, while it is on screen.
+fn text_place(k: int) -> Spot {
+    if !text_on(k) {
+        return Spot { x: 0, y: 0, w: 0, h: 0 }
+    }
+    cards_fresh()
+    if k >= card_spots.length || cards_w <= 0 {
+        return Spot { x: 0, y: 0, w: 0, h: 0 }
+    }
+    if !card_placed[k] {
+        let it = editor.item_on(editor.LANE_TEXT, k)
+        let p = card.place(it, cards_w, cards_h, editor.preset().aspect)
+        card_spots[k] = Spot { x: p.x / 2, y: p.y / 2, w: p.w / 2, h: p.h / 2 }
+        card_placed[k] = true
+    }
+    let p = &card_spots[k]
+    return Spot { x: p.x, y: p.y, w: p.w, h: p.h }
+}
+
+// How far into its fade or slide a card is at the playhead: 0..100.
+fn text_in(k: int) -> int {
+    if !text_on(k) {
+        return 0
+    }
+    let it = editor.item_on(editor.LANE_TEXT, k)
+    let h = editor.head.get()
+    if card.entrance(it.fx) == "none" {
+        return 100
+    }
+    let e = card.ease_ms(lanes.length(&it))
+    if e <= 0 {
+        return 100
+    }
+    let from_start = (h - it.at) * 100 / e
+    let to_end = (lanes.end(&it) - h) * 100 / e
+    let v = if from_start < to_end { from_start } else { to_end }
+    return if v > 100 { 100 } else if v < 0 { 0 } else { v }
+}
+
+fn text_on(k: int) -> bool {
+    return editor.text_covers(k, editor.head.get())
+}
+
+fn text_shift(k: int) -> int {
+    if !text_on(k) {
+        return 0
+    }
+    let it = editor.item_on(editor.LANE_TEXT, k)
+    if card.entrance(it.fx) != "slide" || lanes.end(&it) - editor.head.get() < card.ease_ms(lanes.length(&it)) {
+        return 0
+    }
+    let left = 100 - text_in(k)
+    return -(frame_w() / 12) * left * left * left / 1000000
+}
+
+fn TextCard(k: int) -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            left = text_place(k).x + text_shift(k),
+            top = text_place(k).y,
+            opacity = text_in(k),
+            borderWidth = if editor.is_chosen(editor.LANE_TEXT, k) { 1 } else { 0 },
+            borderColor = ACCENT,
+        ),
+        visible = text_on(k),
+    ) {
+        zui.Image(
+            fn() -> string { return card_file(k) },
+            fit = Fit.Contain,
+            style = Style(width = px(text_place(k).w), height = px(text_place(k).h)),
+        )
+    }
+}
+
+// The frame's shape, in its corner.
+fn Shape() -> Node {
+    return zeus.Box(style = Style(
+        position = pos_absolute(),
+        top = 8,
+        left = 8,
+        paddingX = 6,
+        paddingY = 2,
+        radius = 4,
+        background = "#000000",
+        opacity = 60,
+    )) {
+        zeus.Text(
+            fn() -> string {
+                let z = editor.zoom_now()
+                let zoom = if z > 100 { " · zoom {{timecode.rate_label(z)}}" } else { "" }
+                return "{{formats.aspect_label(editor.preset().aspect)}}{{zoom}}"
+            },
+            style = Style(font = 11, color = SOFT),
+        )
+    }
+}
+
+// --- floating ---------------------------------------------------------------------
+
+// Nothing yet: the mark, the name, and the one action.
+fn Empty() -> Node {
+    return zeus.Box(
+        style = Style(direction = Direction.Column, gap = 12),
+        visible = !editor.editable.get(),
+    ) {
+        Centered(fn() { zui.Icon(logo.LOGO, 44, ACCENT) })
+        Centered(fn() {
+            zeus.Text("Visual Editor", style = Style(font = 20, color = WHITE))
+        })
+        zeus.Box(style = Style(height = px(4)))
+        Centered(fn() { Pill(zui.IC_FOLDER_PLUS, "Add videos", true, fn() { editor.pick() }) })
+        Centered(fn() {
+            zeus.Text("or drop a recording or a .vep project here", style = Style(font = 12, color = FAINT))
+        })
+    }
+}
+
+// Export choices: each preset, both shapes, or a thumbnail of this frame.
+fn ExportMenu() -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            bottom = 12,
+            right = 12,
+            direction = Direction.Column,
+            gap = 6,
+            padding = 12,
+            radius = 12,
+            background = PANEL,
+            borderWidth = 1,
+            borderColor = LINE,
+            elevation = Elevation.Overlay,
+            width = px(260),
+        ),
+        visible = editor.export_menu.get(),
+        enter = Enter.Fade,
+    ) {
+        zeus.Text("Export as", style = Style(font = 11, color = FAINT))
+        for i in 0..formats.presets().length {
+            ExportChoice("{{formats.presets()[i].id}}", "{{formats.presets()[i].label}}")
+        }
+        zeus.Box(style = Style(height = px(1), background = LINE))
+        ExportChoice("both", "16:9 and 9:16, one after the other")
+        ExportChoice("thumb", "Thumbnail of this frame (JPEG)")
+    }
+}
+
+// One line of the menu; the project's own preset is marked with a dot.
+fn ExportChoice(id: string, text: string) -> Node {
+    // The click takes `id`; the dot reads its own copy.
+    let marked_id = "{{id}}"
+    return zeus.Box(
+        style = Style(direction = Direction.Row, align = Align.Center, gap = 8, paddingY = 6, paddingX = 10, radius = 8, cursor = "pointer"),
+        hoverStyle = Style(background = BUTTON_HOVER),
+        role = "button",
+        label = "Export {{text}}",
+        on_click = fn() {
+            if id == "both" {
+                editor.export_both()
+            } else if id == "thumb" {
+                editor.export_menu.set(false)
+                editor.export_thumbnail()
+            } else {
+                editor.export_as(id)
+            }
+        },
+    ) {
+        zeus.Text(text, style = Style(font = 13, color = WHITE, grow = 1))
+        zeus.Box(style = Style(width = px(6), height = px(6), radius = 3, background = ACCENT), visible = editor.preset().id == marked_id)
+    }
+}
+
+// A dim sheet over everything with a line and a bar.
+fn Sheet(visible_now: bool, build: fn()) -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = 0,
+            left = 0,
+            right = 0,
+            bottom = 0,
+            direction = Direction.Column,
+            justify = Align.Center,
+            background = BLACK,
+            opacity = 80,
+        ),
+        visible = visible_now,
+        enter = Enter.Fade,
+    ) {
+        Centered(fn() {
+            zeus.Box(style = Style(direction = Direction.Column, gap = 12, width = px(300))) {
+                build()
+            }
+        })
+    }
+}
+
+// Export progress: a bar and a percentage.
+fn Progress() -> Node {
+    return Sheet(editor.exporting.get() >= 0, fn() {
+        zeus.Text(
+            "Exporting {{editor.export_label.get()}} · {{editor.exporting.get()}}%",
+            style = Style(font = 14, color = WHITE),
+        )
+        zeus.Box(style = Style(height = px(4), radius = 2, background = LINE)) {
+            zeus.Box(style = Style(
+                height = px(4),
+                radius = 2,
+                background = ACCENT,
+                width = pct(editor.exporting.get()),
+            ))
+        }
+    })
+}
+
+// A slow helper at work.
+fn Busy() -> Node {
+    return Sheet(editor.busy.get() != "", fn() {
+        zeus.Text(editor.busy.get(), style = Style(font = 14, color = WHITE))
+        zui.Progress(sweep, indeterminate = true)
+        Centered(fn() { Pill(zui.IC_STOP, "Cancel", false, fn() { editor.cancel_job() }) })
+    })
+}
+
+// The last action's result, with Show in Finder once a file is written.
+fn Notice() -> Node {
+    return zeus.Box(
+        style = Style(position = pos_absolute(), top = 16, left = 0, right = 0),
+        visible = editor.status.get() != "",
+        enter = Enter.Fade,
+    ) {
+        Centered(fn() {
+            zeus.Box(style = Style(
+                direction = Direction.Row,
+                align = Align.Center,
+                gap = 12,
+                paddingY = 8,
+                paddingX = 16,
+                radius = 999,
+                background = PANEL,
+                borderWidth = 1,
+                borderColor = LINE,
+                maxWidth = 640,
+            )) {
+                zeus.Text(
+                    editor.status.get(),
+                    style = Style(font = 13, color = SOFT, ellipsis = true),
+                )
+                zeus.Box(
+                    style = Style(cursor = "pointer"),
+                    visible = editor.saved.get() != "",
+                    role = "button",
+                    label = "Show in Finder",
+                    on_click = fn() { editor.reveal() },
+                ) {
+                    zeus.Text("Show in Finder", style = Style(font = 13, color = ACCENT))
+                }
+            }
+        })
+    }
+}
+
+// Every shortcut; `H` or Esc closes it.
+fn Help() -> Node {
+    return zeus.Box(
+        style = Style(
+            position = pos_absolute(),
+            top = 16,
+            right = 16,
+            direction = Direction.Column,
+            gap = 6,
+            padding = 16,
+            radius = 12,
+            background = PANEL,
+            borderWidth = 1,
+            borderColor = LINE,
+            elevation = Elevation.Overlay,
+        ),
+        visible = editor.help.get(),
+        enter = Enter.Fade,
+    ) {
+        for i in 0..keys.rows().length / 2 {
+            zeus.Box(style = Style(direction = Direction.Row, gap = 16, width = px(360))) {
+                zeus.Text(
+                    "{{keys.rows()[i * 2]}}",
+                    style = Style(font = 12, color = ACCENT, width = px(110)),
+                )
+                zeus.Text("{{keys.rows()[i * 2 + 1]}}", style = Style(font = 12, color = SOFT))
+            }
+        }
+    }
+}

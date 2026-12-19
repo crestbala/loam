@@ -1,0 +1,504 @@
+// Headless end-to-end: the real screen, driven the way a person drives it —
+// keys, clicks and drags in, painted text and store state out. No window:
+// the runtime's null players stand in for AVFoundation. The clips are real
+// (made by ffmpeg), because import reads them with ffprobe, silence cut runs
+// silencedetect and Export writes real files. A small script stands in for
+// whisper.cpp, so captions and filler cuts run without a model.
+//
+//   ZEUS_HEADLESS=1 ./bin/loamc examples/zeus/visual-editor/tests/e2e.loam -o /tmp/ve-e2e && /tmp/ve-e2e
+//
+// (or `sh examples/zeus/visual-editor/tests/run.sh`)
+
+import "std:fmt"
+import "std:str"
+import "std:sys"
+import "zeus"
+import "../app_routes.loam" as approutes
+import "../edit/store.loam" as editor
+import "../lib/cuts.loam" as cuts
+import "../lib/lanes.loam" as lanes
+import "../lib/fx.loam" as fx
+import "../lib/names.loam" as names
+import "../lib/probe.loam" as probe
+import "../lib/project.loam" as project
+
+const RIGHT: int = 1001
+const UP: int = 1002
+const DOWN: int = 1003
+const SPACE: int = 32
+const DELETE: int = 127
+
+// Where the test clips live.
+const DIR: string = "/tmp/visual-editor-e2e"
+
+fn fail(what: &string) {
+    fmt.println("FAIL {{what}}")
+    sys.exit(1)
+}
+
+fn check(what: &string, ok: bool) {
+    if !ok {
+        fail(what)
+    }
+}
+
+fn step(name: &string) {
+    fmt.println("ok   {{name}}")
+}
+
+// A few frames: one for the poller, one for effects, one to paint.
+fn frames() {
+    for i in 0..3 {
+        zeus.pump_frame()
+    }
+}
+
+fn press(key: int) {
+    zeus.engine_key_ev(key, 0)
+    frames()
+}
+
+fn click(label: &string) {
+    if zeus.engine_click_text(label) == 0 {
+        fail("nothing to click labelled '{{label}}'")
+    }
+    frames()
+}
+
+fn shows(label: &string) {
+    check("'{{label}}' is not on screen", zeus.text_visible(label))
+}
+
+fn hides(label: &string) {
+    check("'{{label}}' is still on screen", !zeus.text_visible(label))
+}
+
+fn count() -> int {
+    return cuts.count(editor.edl.peek())
+}
+
+fn lane_count(lane: &string) -> int {
+    return lanes.count(editor.edl.peek(), lane)
+}
+
+// Pump frames until `done()` or about `limit` × 0.1 s.
+fn wait(limit: int, done: fn() -> bool) {
+    let mut tries = 0
+    while !done() && tries < limit {
+        sys.exec("sleep 0.1")
+        zeus.pump_frame()
+        tries += 1
+    }
+    frames()
+}
+
+// The y of the middle of `lane` on screen.
+fn lane_y(lane: int) -> int {
+    return zeus.rect(editor.track_ref).y + editor.lane_top(lane) + editor.lane_h(lane) / 2
+}
+
+fn make_clips() {
+    let q = "-v error -y -f lavfi"
+    let video = "-c:v libx264 -pix_fmt yuv420p"
+    sys.exec("rm -rf {{DIR}}; mkdir -p {{DIR}}")
+    let fix = probe.PATH_FIX
+    sys.exec("{{fix}}ffmpeg {{q}} -i testsrc=size=320x180:rate=30:duration=4 -f lavfi -i sine=duration=4 -shortest {{video}} -c:a aac {{DIR}}/a.mp4")
+    sys.exec("{{fix}}ffmpeg {{q}} -i testsrc2=size=160x240:rate=25:duration=3 {{video}} {{DIR}}/b.mp4")
+    sys.exec("{{fix}}ffmpeg {{q}} -i smptebars=size=320x240 -frames:v 1 {{DIR}}/still.png")
+    sys.exec("{{fix}}ffmpeg {{q}} -i sine=frequency=220:duration=6 {{DIR}}/song.mp3")
+    sys.exec("{{fix}}ffmpeg {{q}} -i sine=frequency=500:duration=2 {{DIR}}/mic.wav")
+    // Talk, two seconds of silence, talk: what silence cut is for.
+    let talk = "aevalsrc='if(between(t,1.5,3.5),0,0.5*sin(2*PI*300*t))':s=48000:d=5"
+    sys.exec("{{fix}}ffmpeg {{q}} -i testsrc=size=320x180:rate=30:duration=5 -f lavfi -i \"{{talk}}\" -shortest {{video}} -c:a aac {{DIR}}/talk.mp4")
+    // whisper.cpp's stand-in: the JSON a real run writes, beside `-of`.
+    let words = "{\"transcription\":[{\"offsets\":{\"from\":0,\"to\":400},\"text\":\" So\"},{\"offsets\":{\"from\":400,\"to\":900},\"text\":\" um,\"},{\"offsets\":{\"from\":900,\"to\":1300},\"text\":\" today\"},{\"offsets\":{\"from\":1300,\"to\":1600},\"text\":\" we\"},{\"offsets\":{\"from\":1600,\"to\":2200},\"text\":\" ship.\"}]}"
+    let fake = "#!/bin/sh\nof=''\nwhile [ $# -gt 0 ]; do [ \"$1\" = -of ] && of=\"$2\"; shift; done\ncat > \"$of.json\" <<'J'\n{{words}}\nJ\n"
+    sys.write_file("{{DIR}}/whisper", fake)
+    sys.exec("chmod +x {{DIR}}/whisper; touch {{DIR}}/model.bin")
+}
+
+fn main() {
+    check("ffmpeg and ffprobe are needed for this test", probe.available())
+    make_clips()
+    // What an earlier run left: launch clears it all but recordings.
+    let work = probe.work_dir()
+    sys.exec("touch {{work}}/autosave.vep {{work}}/poster-old.jpg {{work}}/card-old.png {{work}}/voice-1.m4a; mkdir -p {{work}}/job-1.wav.parts")
+    editor.start()
+    check("old cache cleared", !probe.exists("{{work}}/autosave.vep") && !probe.exists("{{work}}/poster-old.jpg") && !probe.exists("{{work}}/card-old.png") && !probe.exists("{{work}}/job-1.wav.parts"))
+    check("recordings kept", probe.exists("{{work}}/voice-1.m4a"))
+    sys.remove_path("{{work}}/voice-1.m4a")
+    zeus.window("visual-editor-e2e", 1280, 860)
+    zeus.root(approutes.app())
+    frames()
+
+    // Nothing yet: the welcome.
+    shows("Add videos")
+    check("no cuts", count() == 0)
+    step("empty state")
+
+    // A dropped file lands on the track as one whole cut.
+    zeus.media_dropped("a.mp4", "{{DIR}}/a.mp4")
+    frames()
+    check("one cut", count() == 1)
+    check("whole file", editor.total() == 4000)
+    shows("a.mp4")
+    hides("Add videos")
+    shows("Project")
+    // Only the main track takes room until another lane holds something.
+    check("empty lanes hidden", editor.lane_h(editor.LANE_TEXT) == 0 && editor.lane_h(editor.LANE_VOICE) == 0 && editor.lane_h(editor.LANE_MUSIC) == 0)
+    check("one row of track", editor.track_h() == editor.RULER_H + editor.VIDEO_H)
+    // The clip's sound is drawn as a waveform in the background.
+    wait(50, fn() -> bool { return editor.wave_src("{{DIR}}/a.mp4") != "" })
+    check("waveform drawn", editor.wave_src("{{DIR}}/a.mp4") != "")
+    step("add a video")
+
+    // → moves the playhead 1 s; S cuts there.
+    press(RIGHT)
+    check("playhead at 1 s", editor.head.peek() == 1000)
+    shows("0:01.00 / 0:04")
+    press(115 /* s */ )
+    check("split in two", count() == 2)
+    check("total unchanged by a split", editor.total() == 4000)
+    step("move and split")
+
+    // Delete takes the cut under the playhead; undo and redo walk it back.
+    press(DELETE)
+    check("cut deleted", count() == 1)
+    check("shorter", editor.total() == 1000)
+    click("Undo (⌘Z)")
+    check("delete undone", count() == 2 && editor.total() == 4000)
+    click("Redo (⇧⌘Z)")
+    check("delete redone", count() == 1 && editor.total() == 1000)
+    click("Undo (⌘Z)")
+    step("delete, undo, redo")
+
+    // A second clip joins the end; [ moves the cut under the playhead earlier.
+    zeus.media_dropped("b.mp4", "{{DIR}}/b.mp4")
+    frames()
+    check("three cuts", count() == 3)
+    check("7 s in all", editor.total() == 7000)
+    editor.seek_to(5000)
+    press(91 /* [ */ )
+    check("moved earlier", cuts.cut_at(editor.edl.peek(), 1).src == "{{DIR}}/b.mp4")
+    press(93 /* ] */ )
+    check("moved back", cuts.cut_at(editor.edl.peek(), 2).src == "{{DIR}}/b.mp4")
+    step("reorder")
+
+    // ↑ ↓ jump between edit points.
+    editor.seek_to(500)
+    press(DOWN)
+    check("next edit point at 1 s", editor.head.peek() == 1000)
+    press(DOWN)
+    check("next edit point at 4 s", editor.head.peek() == 4000)
+    press(UP)
+    check("back to 1 s", editor.head.peek() == 1000)
+    step("edit points")
+
+    // I and O trim the cut under the playhead.
+    editor.seek_to(500)
+    press(105 /* i */ )
+    check("starts at 0.5 s", cuts.cut_at(editor.edl.peek(), 0).from == 500)
+    check("timeline closed up", editor.total() == 6500)
+    editor.seek_to(200)
+    press(111 /* o */ )
+    check("ends at 0.7 s", cuts.cut_at(editor.edl.peek(), 0).to == 700)
+    step("trim keys")
+
+    // Dragging a cut's edge trims it, and the whole drag is one undo step.
+    editor.seek_to(0)
+    frames()
+    let r = zeus.rect(editor.track_ref)
+    check("track measured", r.w > 100 && editor.track_w.peek() == r.w)
+    let before = cuts.cut_at(editor.edl.peek(), 1)
+    let edge = r.x + editor.x_of(cuts.start_of(editor.edl.peek(), 1) + cuts.length(&before))
+    let y = lane_y(editor.LANE_MAIN)
+    editor.snap_on.set(false)
+    zeus.engine_click(edge, y)
+    zeus.engine_drag(edge - 10, y)
+    zeus.engine_drag(edge - 20, y)
+    zeus.engine_mouseup()
+    frames()
+    check("edge dragged shorter", cuts.cut_at(editor.edl.peek(), 1).to < before.to)
+    click("Undo (⌘Z)")
+    check("one undo undoes the drag", cuts.cut_at(editor.edl.peek(), 1).to == before.to)
+    editor.snap_on.set(true)
+    step("drag an edge")
+
+    // Dragging on the ruler scrubs.
+    zeus.engine_click(r.x + r.w / 2, r.y + 10)
+    zeus.engine_mouseup()
+    frames()
+    check("scrubbed", editor.head.peek() > 0)
+    step("scrub")
+
+    // Zoom narrows the window, then fits it again.
+    let all = editor.span()
+    click("Zoom in (+)")
+    check("zoomed in", editor.span() < all)
+    click("Zoom out (-)")
+    check("fit again", editor.view_span.peek() == 0)
+    step("timeline zoom")
+
+    // Speed: the chosen clip's inspector lists the speeds; 4× quarters the
+    // cut's time, and < steps back down to 2×.
+    editor.seek_to(cuts.start_of(editor.edl.peek(), 2) + 100)
+    editor.choose(2)
+    frames()
+    let long = editor.total()
+    let one = cuts.length(&cuts.cut_at(editor.edl.peek(), 2))
+    shows("Speed (< >)")
+    click("4×")
+    check("4x", cuts.cut_at(editor.edl.peek(), 2).speed == 400)
+    check("a quarter as long", editor.total() == long - one + cuts.length(&cuts.cut_at(editor.edl.peek(), 2)))
+    zeus.engine_key_ev(44 /* , */ , 1 /* shift: < */ )
+    frames()
+    check("2x after <", cuts.cut_at(editor.edl.peek(), 2).speed == 200)
+    editor.choose_on(editor.LANE_NONE, -1)
+    step("speed")
+
+    // J K L: forward, faster, stop, backwards.
+    editor.seek_to(1000)
+    press(108 /* l */ )
+    check("playing forward", editor.playing.peek() && editor.shuttle.peek() == 100)
+    press(108 /* l */ )
+    check("twice as fast", editor.shuttle.peek() == 200)
+    press(107 /* k */ )
+    check("stopped", !editor.playing.peek() && editor.shuttle.peek() == 0)
+    editor.seek_to(2000)
+    press(106 /* j */ )
+    check("backwards", editor.shuttle.peek() == -100)
+    wait(4, fn() -> bool { return false })
+    check("the playhead went back", editor.head.peek() < 2000)
+    press(107 /* k */ )
+    step("J K L shuttle")
+
+    // R records from the playhead (a generated tone stands in for the
+    // microphone); R again stops, and the take lands on the voice lane.
+    editor.record_from("-re -f lavfi -i sine=frequency=300")
+    editor.seek_to(0)
+    check("no voice lane yet", editor.lane_h(editor.LANE_VOICE) == 0)
+    press(114 /* r */ )
+    check("recording", editor.recording.peek())
+    check("the voice lane opens for the take", editor.lane_h(editor.LANE_VOICE) == editor.VOICE_H)
+    for i in 0..6 {
+        sys.exec("sleep 0.25")
+        zeus.pump_frame()
+    }
+    press(114 /* r */ )
+    check("stopped recording", !editor.recording.peek())
+    wait(50, fn() -> bool { return lanes.count(editor.edl.peek(), lanes.VOICE) > 0 })
+    check("one voice", lane_count(lanes.VOICE) == 1)
+    let take = lanes.item_at(editor.edl.peek(), lanes.VOICE, 0)
+    check("take at the playhead", take.at == 0)
+    check("take {{lanes.length(&take)}} ms long", lanes.length(&take) > 800 && lanes.length(&take) < 3000)
+    step("record a voice")
+
+    // A press on the voice lane chooses the take; Delete removes it, undo
+    // brings it back.
+    zeus.engine_click(r.x + editor.x_of(take.at) + 30, lane_y(editor.LANE_VOICE))
+    zeus.engine_mouseup()
+    frames()
+    check("voice chosen", editor.sel_lane.peek() == editor.LANE_VOICE && editor.selected.peek() == 0)
+    shows("Swap between voice and music (M)")
+    click("Remove (Delete)")
+    check("voice deleted", lane_count(lanes.VOICE) == 0)
+    check("cuts untouched", count() == 3)
+    click("Undo (⌘Z)")
+    check("voice back", lane_count(lanes.VOICE) == 1)
+    step("choose and delete a voice")
+
+    // Pictures join the main track as stills; WAV goes to voice, MP3 to music.
+    let before_still = editor.total()
+    zeus.media_dropped("still.png", "{{DIR}}/still.png")
+    frames()
+    check("a still", count() == 4 && cuts.is_still(&cuts.cut_at(editor.edl.peek(), 3)))
+    check("five seconds", editor.total() == before_still + cuts.STILL_MS)
+    editor.seek_to(0)
+    zeus.media_dropped("song.mp3", "{{DIR}}/song.mp3")
+    zeus.media_dropped("mic.wav", "{{DIR}}/mic.wav")
+    frames()
+    frames()
+    check("music lane", lane_count(lanes.MUSIC) == 1)
+    check("voice lane", lane_count(lanes.VOICE) == 2)
+    step("import pictures and sound")
+
+    // M moves the chosen sound to the other lane.
+    editor.choose_on(editor.LANE_MUSIC, 0)
+    press(109 /* m */ )
+    check("music moved to voice", lane_count(lanes.MUSIC) == 0 && lane_count(lanes.VOICE) == 3)
+    click("Undo (⌘Z)")
+    check("and back", lane_count(lanes.MUSIC) == 1)
+    step("swap sound lanes")
+
+    // U lifts a clip onto the overlay lane at the playhead (picture-in-picture).
+    editor.seek_to(0)
+    editor.choose(1)
+    let lifted = cuts.cut_at(editor.edl.peek(), 1)
+    press(117 /* u */ )
+    check("one overlay", lane_count(lanes.OVERLAY) == 1)
+    check("main track one shorter", count() == 3)
+    let pip = lanes.item_at(editor.edl.peek(), lanes.OVERLAY, 0)
+    check("over the start", pip.at == 0 && pip.src == lifted.src)
+    check("overlay chosen", editor.sel_lane.peek() == editor.LANE_OVERLAY)
+    shows("Mask")
+    click("Circle")
+    check("circle mask", fx.get(lanes.item_at(editor.edl.peek(), lanes.OVERLAY, 0).fx, "shape") == "circle")
+    click("↖")
+    check("top left", fx.get(lanes.item_at(editor.edl.peek(), lanes.OVERLAY, 0).fx, "pos") == "180:240")
+    step("picture-in-picture")
+
+    // T adds a title at the playhead; the inspector edits its words and style.
+    editor.seek_to(300)
+    press(116 /* t */ )
+    check("a title", lane_count(lanes.TEXT) == 1)
+    check("title chosen", editor.sel_lane.peek() == editor.LANE_TEXT)
+    shows("Comes in")
+    editor.text_draft.set("Zoom into the code\nPart two")
+    editor.edit_text()
+    editor.text_draft.set("Zoom into the parser\nPart two")
+    editor.edit_text()
+    let words = lanes.unescape(lanes.item_at(editor.edl.peek(), lanes.TEXT, 0).src)
+    check("words kept: {{words}}", words == "Zoom into the parser\nPart two")
+    click("Lower third")
+    check("lower third", fx.get(lanes.item_at(editor.edl.peek(), lanes.TEXT, 0).fx, "st") == "lower")
+    click("Slide")
+    click("Undo (⌘Z)")
+    click("Undo (⌘Z)")
+    click("Undo (⌘Z)")
+    check("typing is one undo step", lane_count(lanes.TEXT) == 1 && lanes.unescape(lanes.item_at(editor.edl.peek(), lanes.TEXT, 0).src) == "Title")
+    click("Redo (⇧⌘Z)")
+    frames()
+    step("titles")
+
+    // Dragging the title's body moves it, and it snaps to the playhead.
+    let card = lanes.item_at(editor.edl.peek(), lanes.TEXT, 0)
+    editor.seek_to(2000)
+    let tx = r.x + editor.x_of(card.at) + 30
+    let ty = lane_y(editor.LANE_TEXT)
+    let near_head = r.x + editor.x_of(2000) + 30 + 3
+    zeus.engine_click(tx, ty)
+    zeus.engine_drag(tx + 20, ty)
+    zeus.engine_drag(near_head, ty)
+    zeus.engine_mouseup()
+    frames()
+    check("title snapped to the playhead", lanes.item_at(editor.edl.peek(), lanes.TEXT, 0).at == 2000)
+    step("move and snap")
+
+    // Z sets a zoom keyframe at the playhead; a press on the picture aims it.
+    editor.choose_on(editor.LANE_NONE, -1)
+    editor.seek_to(100)
+    press(122 /* z */ )
+    let main_fx = cuts.cut_at(editor.edl.peek(), 0).fx
+    check("a zoom key", fx.keys(main_fx).length == 1 && fx.keys(main_fx)[0].s == 200)
+    shows("Zoom (Z)")
+    shows("Click the picture to aim it.")
+    let fr = zeus.rect(editor.frame_ref)
+    check("frame measured", fr.w > 100 && fr.h > 50)
+    zeus.engine_click(fr.x + fr.w / 4, fr.y + fr.h / 4)
+    zeus.engine_mouseup()
+    frames()
+    let aimed = fx.keys(cuts.cut_at(editor.edl.peek(), 0).fx)[0]
+    check("aimed up-left: {{aimed.x}} {{aimed.y}}", aimed.x < 500 && aimed.y < 500 && aimed.s == 200)
+    step("zoom keyframes")
+
+    // The format: 16:9 picks its size and rate; 9:16 reshapes the preview;
+    // F fits instead of cropping.
+    editor.choose_on(editor.LANE_NONE, -1)
+    frames()
+    click("4K")
+    click("60 fps")
+    check("4K 60", project.format_id(editor.edl.peek()) == "yt4k_60")
+    click("1080p")
+    click("30 fps")
+    check("1080p 30", project.format_id(editor.edl.peek()) == "yt1080")
+    click("9:16")
+    hides("60 fps")
+    check("vertical", project.format_id(editor.edl.peek()) == "vertical")
+    frames()
+    let tall = zeus.rect(editor.frame_ref)
+    check("tall frame {{tall.w}}x{{tall.h}}", tall.h > tall.w)
+    press(102 /* f */ )
+    check("fit in 9:16", fx.frame(cuts.cut_at(editor.edl.peek(), 0).fx, "t").fit)
+    check("16:9 still crops", !fx.frame(cuts.cut_at(editor.edl.peek(), 0).fx, "w").fit)
+    step("format and reframe")
+
+    // Nothing is written until the project is saved; ⌘S writes `<first clip>.vep`
+    // beside the footage, and every edit after keeps it up to date.
+    check("no hidden autosave", !probe.exists("{{work}}/autosave.vep"))
+    zeus.engine_key_ev(115 /* s */ , 8 /* cmd */ )
+    frames()
+    let saved_to = "{{DIR}}/a.vep"
+    check("saved", project.load(saved_to) == editor.edl.peek())
+    press(116 /* t */ )
+    wait(20, fn() -> bool { return project.load("/tmp/visual-editor-e2e/a.vep") == editor.edl.peek() })
+    check("kept up to date", project.load(saved_to) == editor.edl.peek())
+    step("save project")
+
+    // A new project with a pause in the talking: Cut silences closes it up.
+    editor.commit(project.set_format(cuts.append("", "{{DIR}}/talk.mp4", 5000), "yt1080"))
+    editor.choose_on(editor.LANE_NONE, -1)
+    editor.seek_to(0)
+    frames()
+    click("Cut silences")
+    check("busy", editor.busy.peek() != "")
+    wait(150, fn() -> bool { return editor.busy.peek() == "" })
+    let cut_ms = editor.total()
+    check("silence cut: {{cut_ms}} ms left of 5000", cut_ms > 3000 && cut_ms < 3500)
+    check("two cuts", count() == 2)
+    step("cut silences")
+
+    // Captions from whisper's words (the stand-in), then the filler cut.
+    editor.use_whisper("{{DIR}}/whisper", "{{DIR}}/model.bin")
+    click("Auto captions")
+    wait(150, fn() -> bool { return editor.busy.peek() == "" })
+    check("captions: {{lane_count(lanes.TEXT)}}", lane_count(lanes.TEXT) == 1)
+    let cap = lanes.item_at(editor.edl.peek(), lanes.TEXT, 0)
+    check("caption words", lanes.unescape(cap.src) == "So today we ship.")
+    check("caption style", fx.get(cap.fx, "st") == "cap")
+    let with_um = editor.total()
+    click("Cut filler words (um, uh)")
+    wait(150, fn() -> bool { return editor.busy.peek() == "" })
+    check("um cut: {{editor.total()}}", editor.total() == with_um - 500)
+    step("captions and fillers")
+
+    // Export: the menu lists the presets; 16:9 then 9:16 in one go.
+    click("Export")
+    shows("Export as")
+    click("Export 16:9 and 9:16, one after the other")
+    check("exporting", editor.exporting.peek() >= 0)
+    wait(400, fn() -> bool { return editor.exporting.peek() < 0 })
+    check("export finished", editor.exporting.peek() < 0)
+    let tall_out = editor.saved.peek()
+    check("vertical file: {{tall_out}}", tall_out.ends_with("-vertical.mp4"))
+    let wide_out = str.replace_all(tall_out, "-vertical.mp4", "-yt1080.mp4")
+    let size_wide = probe.info(wide_out)
+    let size_tall = probe.info(tall_out)
+    check("1920x1080: {{size_wide.w}}x{{size_wide.h}}", size_wide.w == 1920 && size_wide.h == 1080)
+    check("1080x1920: {{size_tall.w}}x{{size_tall.h}}", size_tall.w == 1080 && size_tall.h == 1920)
+    let want = editor.total()
+    check("exported {{size_wide.ms}} ms, wanted about {{want}}", size_wide.ms > want - 200 && size_wide.ms < want + 200)
+    shows("Show in Finder")
+    step("export presets")
+
+    // A thumbnail of the frame at the playhead.
+    editor.seek_to(500)
+    click("Export")
+    click("Thumbnail of this frame (JPEG)")
+    wait(200, fn() -> bool { return editor.exporting.peek() < 0 })
+    check("thumbnail: {{editor.saved.peek()}}", editor.saved.peek().ends_with("-thumb.jpg") && probe.info(editor.saved.peek()).w == 1920)
+    step("thumbnail")
+
+    // H opens the sheet and Esc closes it.
+    press(104 /* h */ )
+    shows("Back / stop / forward (again: faster)")
+    press(27)
+    hides("Back / stop / forward (again: faster)")
+    step("help")
+
+    let a_poster = names.poster_path(probe.work_dir(), "{{DIR}}/a.mp4")
+    let b_poster = names.poster_path(probe.work_dir(), "{{DIR}}/b.mp4")
+    let t_poster = names.poster_path(probe.work_dir(), "{{DIR}}/talk.mp4")
+    let made = "{{str.shell_quote(take.src)}} {{str.shell_quote(a_poster)}} {{str.shell_quote(b_poster)}} {{str.shell_quote(t_poster)}}"
+    sys.exec("rm -rf {{DIR}} {{made}} {{str.shell_quote(probe.work_dir())}}/card-*.png")
+    fmt.println("visual-editor e2e: all steps passed")
+}

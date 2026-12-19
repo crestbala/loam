@@ -1,0 +1,382 @@
+// The edit, kept as plain text so one string is the whole project: undo
+// snapshots, autosave and tests all read the same thing. Pure: no signals,
+// no host.
+//
+// This file owns the main track. A main cut line is
+// `<from> <to> <full> <speed> <fx> <path>`: `from..to` (ms) is the part of the
+// file that plays, `full` the file's whole length (the limit a trim cannot
+// pass; 0 for a still image, which has none), `speed` a percentage (200 plays
+// twice as fast and takes half the time), `fx` its effects (`fx.loam`, `-` for
+// none). Cuts play one after another in line order: the main track is
+// magnetic, so removing a cut closes the gap.
+//
+// Every other line belongs to someone else and is kept as it is: the project
+// header (`project.loam`) and the placed lanes (`lanes.loam`).
+
+import "std:str"
+import "std:conv"
+import "std:result"
+import "std:list"
+
+// A cut shorter than this on the timeline cannot be made or kept.
+const MIN_MS: int = 100
+// How long a still image lasts when it is added.
+const STILL_MS: int = 5000
+// The speeds a cut can take, in percent.
+fn speeds() -> []int {
+    return []int { 25, 50, 100, 150, 200, 400 }
+}
+
+struct Cut {
+    from: int,
+    to: int,
+    full: int,
+    speed: int,
+    fx: string,
+    src: string,
+}
+
+fn copy(c: &Cut) -> Cut {
+    return Cut { from: c.from, to: c.to, full: c.full, speed: c.speed, fx: "{{c.fx}}", src: "{{c.src}}" }
+}
+
+fn no_cut() -> Cut {
+    return Cut { from: 0, to: 0, full: 0, speed: 100, fx: "-", src: "" }
+}
+
+// A still image: it can be trimmed to any length.
+fn is_still(c: &Cut) -> bool {
+    return c.full == 0
+}
+
+// How long cut `c` lasts on the timeline.
+fn length(c: &Cut) -> int {
+    return int(i64(c.to - c.from) * i64(100) / i64(c.speed))
+}
+
+fn read_ms(s: &string) -> int {
+    let r = conv.parse_int(s)
+    if r.tag == result.ResultTag.Err {
+        return 0
+    }
+    return r.val
+}
+
+// The first `n` space-separated fields of `line` and then the rest (a path,
+// which may hold spaces); fewer than `n + 1` pieces when the line is short.
+fn fields(line: &string, n: int) -> []string {
+    let mut out = []string {}
+    let mut at = 0
+    for i in 0..n {
+        let gap = str.index_from(line, " ", at)
+        if gap < 0 {
+            return out
+        }
+        push(out, line.slice(at, gap))
+        at = gap + 1
+    }
+    push(out, line.slice_from(at))
+    return out
+}
+
+// A main cut's line starts with its `from`, a number.
+fn is_cut_line(line: &string) -> bool {
+    return line.length > 0 && str.is_digit(line[0])
+}
+
+// The cut on `line`; a zero-length cut when the line is malformed.
+fn parse_line(line: &string) -> Cut {
+    let f = fields(line, 5)
+    if f.length < 6 {
+        return no_cut()
+    }
+    let speed = read_ms(f[3])
+    return Cut {
+        from: read_ms(f[0]),
+        to: read_ms(f[1]),
+        full: read_ms(f[2]),
+        speed: if speed > 0 { speed } else { 100 },
+        fx: if f[4] == "" { "-" } else { "{{f[4]}}" },
+        src: "{{f[5]}}",
+    }
+}
+
+fn parse(edl: &string) -> []Cut {
+    let mut cuts = []Cut {}
+    let rows = str.lines(edl)
+    for i in 0..rows.length {
+        if is_cut_line(rows[i]) {
+            push(cuts, parse_line(rows[i]))
+        }
+    }
+    return cuts
+}
+
+// Every line that is not a main cut, as it is.
+fn other_lines(edl: &string) -> string {
+    let mut out = ""
+    let rows = str.lines(edl)
+    for i in 0..rows.length {
+        if !is_cut_line(rows[i]) && !str.is_blank(rows[i]) {
+            out = "{{out}}{{rows[i]}}\n"
+        }
+    }
+    return out
+}
+
+fn line(c: &Cut) -> string {
+    return "{{c.from}} {{c.to}} {{c.full}} {{c.speed}} {{c.fx}} {{c.src}}\n"
+}
+
+// `cuts` as text, with `edl`'s other lines kept after them.
+fn format(cuts: &[]Cut, edl: &string) -> string {
+    let mut out = ""
+    for i in 0..cuts.length {
+        out = "{{out}}{{line(&cuts[i])}}"
+    }
+    return "{{out}}{{other_lines(edl)}}"
+}
+
+fn count(edl: &string) -> int {
+    return parse(edl).length
+}
+
+// Where cut `i` starts on the timeline, in ms.
+fn start_of(edl: &string, i: int) -> int {
+    let cuts = parse(edl)
+    let mut at = 0
+    for k in 0..i {
+        if k < cuts.length {
+            at = at + length(&cuts[k])
+        }
+    }
+    return at
+}
+
+// The whole timeline's length in ms.
+fn total(edl: &string) -> int {
+    let cuts = parse(edl)
+    return start_of(edl, cuts.length)
+}
+
+// Every cut's start and the end, in order: the edit points.
+fn bounds(edl: &string) -> []int {
+    let cuts = parse(edl)
+    let mut out = []int { 0 }
+    let mut at = 0
+    for i in 0..cuts.length {
+        at = at + length(&cuts[i])
+        push(out, at)
+    }
+    return out
+}
+
+// The cut playing at timeline time `t`; the last cut for a time at or past
+// the end; -1 when there are no cuts.
+fn locate(edl: &string, t: int) -> int {
+    let cuts = parse(edl)
+    let mut end = 0
+    for i in 0..cuts.length {
+        end = end + length(&cuts[i])
+        if t < end {
+            return i
+        }
+    }
+    return cuts.length - 1
+}
+
+// The cut `i` as a value (a zero cut when `i` is out of range).
+fn cut_at(edl: &string, i: int) -> Cut {
+    let cuts = parse(edl)
+    if i < 0 || i >= cuts.length {
+        return no_cut()
+    }
+    return copy(&cuts[i])
+}
+
+// Put a whole file at the end, at normal speed.
+fn append(edl: &string, src: &string, full_ms: int) -> string {
+    if full_ms < MIN_MS {
+        return "{{edl}}"
+    }
+    let mut cuts = parse(edl)
+    push(cuts, Cut { from: 0, to: full_ms, full: full_ms, speed: 100, fx: "-", src: "{{src}}" })
+    return format(cuts, edl)
+}
+
+// Put a still image at the end for `STILL_MS`.
+fn append_still(edl: &string, src: &string) -> string {
+    let mut cuts = parse(edl)
+    push(cuts, Cut { from: 0, to: STILL_MS, full: 0, speed: 100, fx: "-", src: "{{src}}" })
+    return format(cuts, edl)
+}
+
+// `edl` with cut `i` replaced by `with` (one cut or several).
+fn replace(edl: &string, i: int, with: []Cut) -> string {
+    let cuts = parse(edl)
+    let mut out = []Cut {}
+    let mut extra = with
+    for k in 0..cuts.length {
+        if k == i {
+            while extra.length > 0 {
+                push(out, list.remove_at(&mut extra, 0))
+            }
+        } else {
+            push(out, copy(&cuts[k]))
+        }
+    }
+    return format(out, edl)
+}
+
+fn with_range(c: &Cut, from: int, to: int) -> Cut {
+    return Cut { from: from, to: to, full: c.full, speed: c.speed, fx: "{{c.fx}}", src: "{{c.src}}" }
+}
+
+// Cut the cut under timeline time `t` in two there. A time too close to
+// either end of that cut leaves the edit as it is.
+fn split(edl: &string, t: int) -> string {
+    let i = locate(edl, t)
+    if i < 0 {
+        return "{{edl}}"
+    }
+    let c = cut_at(edl, i)
+    let inside = t - start_of(edl, i)
+    if inside < MIN_MS || length(&c) - inside < MIN_MS {
+        return "{{edl}}"
+    }
+    let at = source_at(edl, i, t)
+    let mut two = []Cut {}
+    push(two, with_range(&c, c.from, at))
+    push(two, with_range(&c, at, c.to))
+    return replace(edl, i, two)
+}
+
+// Give cut `i` the source range `from..to`, held inside the file and at
+// least `MIN_MS` long on the timeline.
+fn trim(edl: &string, i: int, from: int, to: int) -> string {
+    let c = cut_at(edl, i)
+    if i < 0 || i >= count(edl) {
+        return "{{edl}}"
+    }
+    let next = with_range(
+        &c,
+        if from < 0 { 0 } else { from },
+        if !is_still(&c) && to > c.full { c.full } else { to },
+    )
+    if next.to <= next.from || length(&next) < MIN_MS {
+        return "{{edl}}"
+    }
+    let mut one = []Cut {}
+    push(one, next)
+    return replace(edl, i, one)
+}
+
+// Play cut `i` at `speed` percent. A speed that would leave the cut shorter
+// than `MIN_MS` leaves the edit as it is.
+fn set_speed(edl: &string, i: int, speed: int) -> string {
+    let c = cut_at(edl, i)
+    if i < 0 || i >= count(edl) || speed <= 0 {
+        return "{{edl}}"
+    }
+    let next = Cut { from: c.from, to: c.to, full: c.full, speed: speed, fx: "{{c.fx}}", src: "{{c.src}}" }
+    if length(&next) < MIN_MS {
+        return "{{edl}}"
+    }
+    let mut one = []Cut {}
+    push(one, next)
+    return replace(edl, i, one)
+}
+
+// Give cut `i` the effects `fx`.
+fn set_fx(edl: &string, i: int, fx: &string) -> string {
+    let c = cut_at(edl, i)
+    if i < 0 || i >= count(edl) {
+        return "{{edl}}"
+    }
+    let mut one = []Cut {}
+    push(one, Cut { from: c.from, to: c.to, full: c.full, speed: c.speed, fx: "{{fx}}", src: "{{c.src}}" })
+    return replace(edl, i, one)
+}
+
+// Leave cut `i` out.
+fn remove(edl: &string, i: int) -> string {
+    return replace(edl, i, []Cut {})
+}
+
+// Take timeline `t0..t1` out of the main track: cuts inside go, cuts across
+// either end are shortened, the rest close up. Pieces shorter than a frame
+// are dropped.
+fn remove_span(edl: &string, t0: int, t1: int) -> string {
+    if t1 <= t0 {
+        return "{{edl}}"
+    }
+    let cuts = parse(edl)
+    let mut out = []Cut {}
+    let mut at = 0
+    for i in 0..cuts.length {
+        let c = &cuts[i]
+        let len = length(c)
+        let s = at
+        let e = at + len
+        at = e
+        if e <= t0 || s >= t1 {
+            push(out, copy(c))
+            continue
+        }
+        if t0 > s {
+            let keep = with_range(c, c.from, c.from + int(i64(t0 - s) * i64(c.speed) / i64(100)))
+            if length(&keep) >= 33 {
+                push(out, keep)
+            }
+        }
+        if t1 < e {
+            let keep = with_range(c, c.from + int(i64(t1 - s) * i64(c.speed) / i64(100)), c.to)
+            if length(&keep) >= 33 {
+                push(out, keep)
+            }
+        }
+    }
+    return format(out, edl)
+}
+
+// Swap cut `i` with its neighbour: `step` is -1 (earlier) or 1 (later). The
+// edit is unchanged at either end.
+fn move(edl: &string, i: int, step: int) -> string {
+    let cuts = parse(edl)
+    let j = i + step
+    if i < 0 || i >= cuts.length || j < 0 || j >= cuts.length {
+        return "{{edl}}"
+    }
+    let mut out = []Cut {}
+    for k in 0..cuts.length {
+        let take = if k == i { j } else if k == j { i } else { k }
+        push(out, copy(&cuts[take]))
+    }
+    return format(out, edl)
+}
+
+// Timeline time of source position `pos` while cut `i` plays.
+fn head_at(edl: &string, i: int, pos: int) -> int {
+    let c = cut_at(edl, i)
+    let into = if pos < c.from { 0 } else { pos - c.from }
+    return start_of(edl, i) + int(i64(into) * i64(100) / i64(c.speed))
+}
+
+// The source position at timeline time `t`, which is in cut `i`.
+fn source_at(edl: &string, i: int, t: int) -> int {
+    let c = cut_at(edl, i)
+    return c.from + int(i64(t - start_of(edl, i)) * i64(c.speed) / i64(100))
+}
+
+// True once source position `pos` has reached the end of cut `i`.
+fn ended(edl: &string, i: int, pos: int) -> bool {
+    return pos >= cut_at(edl, i).to
+}
+
+// True when cut `i + 1` continues cut `i` (same file, same speed, no gap),
+// so playback runs on through the join without loading anything.
+fn continues(edl: &string, i: int) -> bool {
+    let a = cut_at(edl, i)
+    let b = cut_at(edl, i + 1)
+    return b.to > 0 && a.src == b.src && a.to == b.from && a.speed == b.speed && !is_still(&a)
+}

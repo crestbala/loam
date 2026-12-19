@@ -1,0 +1,11 @@
+// A multi-line import list may end in a comma, the way `loam-fmt` writes a
+// list too long for one line.
+import "std:fmt"
+import {
+    LIMIT,
+    twice as double,
+} "../mod/named.loam"
+
+fn main() {
+    fmt.println(double(LIMIT))
+}

@@ -1,0 +1,2207 @@
+// The editor's state and every action on it. Views read these signals and
+// call these fns; nothing else talks to the host players or starts jobs.
+//
+// The edit is one string (`lib/cuts.loam`, `lib/lanes.loam`,
+// `lib/project.loam`): every change is a pure string → string step, so undo
+// is a stack of strings and saving writes the string.
+//
+// Preview is four host players: the main track, and one each for the voice,
+// overlay and music lanes. The main player plays the file under the playhead
+// at its cut's speed (times the J/L shuttle) and, at a cut's end, loads the
+// next cut's file. Still images and reverse shuttle run on our own clock.
+// The lane players follow the playhead.
+
+import "zeus"
+import "std:async"
+import "std:str"
+import "std:sys"
+import "std:list"
+import "../lib/cuts.loam" as cuts
+import "../lib/lanes.loam" as lanes
+import "../lib/fx.loam" as fx
+import "../lib/card.loam" as card
+import "../lib/formats.loam" as formats
+import "../lib/geometry.loam" as geometry
+import "../lib/project.loam" as project
+import "../lib/names.loam" as names
+import "../lib/probe.loam" as probe
+import "../lib/recorder.loam" as recorder
+import "../lib/render.loam" as render
+import "../lib/silence.loam" as silence
+import "../lib/captions.loam" as captions
+import "../lib/job.loam" as job
+
+const SKIP_MS: int = 1000
+const FRAME_MS: int = 33
+// The timeline never shows less than this much.
+const MIN_SPAN_MS: int = 2000
+
+// The lanes, as the timeline stacks them top to bottom after the ruler.
+const LANE_NONE: int = -1
+const LANE_TEXT: int = 0
+const LANE_OVERLAY: int = 1
+const LANE_MAIN: int = 2
+const LANE_VOICE: int = 3
+const LANE_MUSIC: int = 4
+
+// A lane's letter in the edit (`lanes.loam`); "" for the main track.
+fn lane_key(lane: int) -> string {
+    if lane == LANE_TEXT {
+        return "{{lanes.TEXT}}"
+    }
+    if lane == LANE_OVERLAY {
+        return "{{lanes.OVERLAY}}"
+    }
+    if lane == LANE_VOICE {
+        return "{{lanes.VOICE}}"
+    }
+    if lane == LANE_MUSIC {
+        return "{{lanes.MUSIC}}"
+    }
+    return ""
+}
+
+let host = zeus.media_player(1)
+let voice_host = zeus.media_player(2)
+let pip_host = zeus.media_player(3)
+let music_host = zeus.media_player(4)
+
+// The edit, and the playhead on its timeline, in ms.
+let edl = zeus.signal("")
+let head = zeus.signal(0)
+// The playhead moves; `shuttle` is how: percent of normal speed, negative
+// backwards (J/K/L).
+let playing = zeus.signal(false)
+let shuttle = zeus.signal(0)
+// What is chosen: a lane and an item on it (a cut on the main track).
+let sel_lane = zeus.signal(LANE_NONE)
+let selected = zeus.signal(-1)
+// Menus and sheets over the preview.
+let export_menu = zeus.signal(false)
+let help = zeus.signal(false)
+// The microphone is recording; `rec_ms` is how long so far.
+let recording = zeus.signal(false)
+let rec_ms = zeus.signal(0)
+// Edges snap to edit points, the playhead and other items.
+let snap_on = zeus.signal(true)
+// Bumped when a waveform made in the background lands, so the clips that
+// show it look again.
+let wave_version = zeus.signal(0)
+// Waveforms still being drawn (their files appear when done).
+let mut waves_waiting: []string = []string {}
+
+// The timeline's window: where it starts and how much it shows (0 = all of it).
+let view_from = zeus.signal(0)
+let view_span = zeus.signal(0)
+let track_ref = zeus.ref()
+let stage_ref = zeus.ref()
+let frame_ref = zeus.ref()
+let track_w = zeus.signal(0)
+let stage_w = zeus.signal(0)
+let stage_h = zeus.signal(0)
+
+let can_undo = zeus.signal(false)
+let can_redo = zeus.signal(false)
+// There is something to cut; one slot per item on each lane (the lanes' lists).
+let editable = zeus.signal(false)
+let slots = zeus.signal([]int {})
+let text_slots = zeus.signal([]int {})
+let overlay_slots = zeus.signal([]int {})
+let voice_slots = zeus.signal([]int {})
+let music_slots = zeus.signal([]int {})
+// A line of feedback for the last action, cleared after a moment.
+let status = zeus.signal("")
+// Export progress 0..100; -1 when no export runs. `saved` is the last file written.
+let exporting = zeus.signal(-1)
+let export_label = zeus.signal("")
+let saved = zeus.signal("")
+// A slow helper at work (silences, captions), described; "" when idle.
+let busy = zeus.signal("")
+// The chosen text item's words, as the inspector edits them.
+let text_draft = zeus.signal("")
+
+let mut started: bool = false
+let mut past: []string = []string {}
+let mut future: []string = []string {}
+// What the main player holds: the file open, the cut it plays, and a seek
+// (source ms) waiting for the file to be ready.
+let mut shown_src: string = ""
+let mut cur: int = 0
+let mut want_seek: int = -1
+let mut last_tick: i64 = i64(0)
+let mut last_pick: int = 0
+let mut status_timer: int = 0
+// The lane players (voice, overlay, music): the file open, playing or not,
+// and the item they hold.
+let mut lane_src: []string = []string { "", "", "" }
+let mut lane_on: []bool = []bool { false, false, false }
+// Recording: ffmpeg's input, the file, where on the timeline it began, and a
+// stopped recording still being closed.
+let mut rec_input: string = recorder.MIC
+let mut rec_out: string = ""
+let mut rec_at: int = 0
+let mut rec_closing: bool = false
+// Export: the file being written and the presets still to do.
+let mut export_out: string = ""
+let mut export_queue: []string = []string {}
+let mut export_still: bool = false
+// The slow helper running: what it is, its files, and the edit it started from.
+let mut job_kind: string = ""
+let mut job_base: string = ""
+let mut job_edit: string = ""
+// Typing into a text item is one undo step per item.
+let mut typing_item: int = -1
+// The project file you saved (⌘S or opened), and its pending write.
+let mut project_path: string = ""
+let mut save_timer: int = 0
+// Whisper, unless a test supplies its own.
+let mut whisper_tool: string = ""
+let mut whisper_model: string = ""
+
+fn start() {
+    if started {
+        return
+    }
+    started = true
+    last_pick = zeus.media_picks()
+    clear_cache()
+    async.add_step(fn() { poll() })
+    async.interval(250, fn() { poll() })
+}
+
+// A copy of the edit, safe to hold while signals change.
+fn text() -> string {
+    return "{{edl.peek()}}"
+}
+
+fn say(line: string) {
+    say_for(line, 3500)
+}
+
+// A line that asks for something (install this, check that) stays longer.
+fn warn(line: string) {
+    say_for(line, 9000)
+}
+
+fn say_for(line: string, ms: int) {
+    status.set(line)
+    if status_timer != 0 {
+        async.cancel(status_timer)
+    }
+    status_timer = async.after(ms, fn() {
+        status.set("")
+        status_timer = 0
+    })
+}
+
+fn total() -> int {
+    if watch() {
+        parse_edit()
+    }
+    return p_starts[p_starts.length - 1]
+}
+
+fn has_cuts() -> bool {
+    return cuts.count(edl.peek()) > 0
+}
+
+fn preset() -> Preset {
+    if watch() {
+        parse_edit()
+    }
+    return formats.preset(p_format)
+}
+
+// --- the edit, parsed once per change -------------------------------------------
+//
+// Views read cuts and lane items through these, so a frame costs a lookup per
+// item instead of a parse of the whole edit per prop (with a few hundred
+// captions that was seconds per frame). `edit_version` moves on every change.
+
+let mut edit_version: int = 0
+let mut parsed_version: int = -1
+let mut p_cuts: []Cut = []Cut {}
+// Where each cut starts; the last entry is the end of the edit.
+let mut p_starts: []int = []int { 0 }
+let mut p_text: []Item = []Item {}
+let mut p_overlay: []Item = []Item {}
+let mut p_voice: []Item = []Item {}
+let mut p_music: []Item = []Item {}
+let mut p_format: string = "yt1080"
+
+// Every change to the edit goes through here.
+fn set_edit(next: string) {
+    // The version moves first: setting the signal re-runs the views at once,
+    // and they must not take the old parse for this edit.
+    edit_version = edit_version + 1
+    edl.set(next)
+}
+
+fn parse_edit() {
+    if parsed_version == edit_version {
+        return
+    }
+    let list = text()
+    p_cuts = cuts.parse(list)
+    let mut starts = []int { 0 }
+    let mut at = 0
+    for i in 0..p_cuts.length {
+        at = at + cuts.length(&p_cuts[i])
+        push(starts, at)
+    }
+    p_starts = starts
+    p_text = lanes.items(list, lanes.TEXT)
+    p_overlay = lanes.items(list, lanes.OVERLAY)
+    p_voice = lanes.items(list, lanes.VOICE)
+    p_music = lanes.items(list, lanes.MUSIC)
+    p_format = project.format_id(list)
+    parsed_version = edit_version
+}
+
+// Read the edit so the calling view or effect follows it.
+fn watch() -> bool {
+    return edl.get().length >= 0
+}
+
+fn cut_count() -> int {
+    if watch() {
+        parse_edit()
+    }
+    return p_cuts.length
+}
+
+// Main cut `i` (a zero cut when out of range).
+fn cut(i: int) -> Cut {
+    if watch() {
+        parse_edit()
+    }
+    if i < 0 || i >= p_cuts.length {
+        return cuts.no_cut()
+    }
+    return cuts.copy(&p_cuts[i])
+}
+
+fn cut_start(i: int) -> int {
+    if watch() {
+        parse_edit()
+    }
+    return p_starts[clamp(i, 0, p_starts.length - 1)]
+}
+
+// The cut playing at timeline time `t` (the last one past the end; -1: none).
+fn cut_index_at(t: int) -> int {
+    if watch() {
+        parse_edit()
+    }
+    for i in 0..p_cuts.length {
+        if t < p_starts[i + 1] {
+            return i
+        }
+    }
+    return p_cuts.length - 1
+}
+
+// The source time in cut `i` at timeline time `t`.
+fn source_time(i: int, t: int) -> int {
+    let c = cut(i)
+    return c.from + int(i64(t - cut_start(i)) * i64(c.speed) / i64(100))
+}
+
+fn lane_len(lane: int) -> int {
+    if watch() {
+        parse_edit()
+    }
+    return if lane == LANE_TEXT {
+        p_text.length
+    } else if lane == LANE_OVERLAY {
+        p_overlay.length
+    } else if lane == LANE_VOICE {
+        p_voice.length
+    } else if lane == LANE_MUSIC {
+        p_music.length
+    } else {
+        0
+    }
+}
+
+// Item `k` on `lane` (none when out of range).
+fn item_on(lane: int, k: int) -> Item {
+    if k < 0 || k >= lane_len(lane) {
+        return lanes.none()
+    }
+    if lane == LANE_TEXT {
+        return lanes.copy(&p_text[k])
+    }
+    if lane == LANE_OVERLAY {
+        return lanes.copy(&p_overlay[k])
+    }
+    if lane == LANE_VOICE {
+        return lanes.copy(&p_voice[k])
+    }
+    return lanes.copy(&p_music[k])
+}
+
+// Whether text item `k` is on screen at timeline time `t`. The playhead
+// asks this of every caption on every frame of playback, so it reads the
+// parsed item in place instead of copying its words.
+fn text_covers(k: int, t: int) -> bool {
+    if k < 0 || k >= lane_len(LANE_TEXT) {
+        return false
+    }
+    let it = &p_text[k]
+    return t >= it.at && t < lanes.end(it)
+}
+
+// The item on `lane` under timeline time `t` (latest to start), or -1.
+fn item_under(lane: int, t: int) -> int {
+    let n = lane_len(lane)
+    let mut found = -1
+    for k in 0..n {
+        let it = item_on(lane, k)
+        if t >= it.at && t < lanes.end(&it) {
+            found = k
+        }
+    }
+    return found
+}
+
+// --- polling ----------------------------------------------------------------
+
+fn poll() {
+    poll_pick()
+    poll_export()
+    poll_job()
+    poll_record()
+    poll_waves()
+    measure()
+    let st = zeus.media_state(host)
+    if want_seek >= 0 && st != zeus.MEDIA_LOADING && st != zeus.MEDIA_EMPTY {
+        zeus.media_seek(host, want_seek)
+        want_seek = -1
+        if playing.peek() && shuttle.peek() > 0 {
+            zeus.media_play(host)
+        }
+    }
+    let now = async.now_ms()
+    let dt = int(now - last_tick)
+    last_tick = now
+    if playing.peek() && want_seek < 0 {
+        advance(if dt > 250 { 250 } else { dt })
+    }
+}
+
+// Start a background waveform for every source in the edit that has sound
+// and none yet, and a poster frame for every video on the main track.
+fn prepare_media() {
+    let list = text()
+    let dir = probe.work_dir()
+    let mut seen: []string = []string {}
+    for i in 0..cuts.count(list) {
+        let c = cuts.cut_at(list, i)
+        if !cuts.is_still(&c) && !list_has(&seen, &c.src) {
+            push(seen, "{{c.src}}")
+            probe.poster(c.src, names.poster_path(dir, c.src))
+        }
+    }
+    for lane in 0..5 {
+        if lane != LANE_MAIN && lane != LANE_TEXT {
+            let all = lanes.items(list, lane_key(lane))
+            for k in 0..all.length {
+                if !list_has(&seen, &all[k].src) {
+                    push(seen, "{{all[k].src}}")
+                }
+            }
+        }
+    }
+    for i in 0..seen.length {
+        let wave = names.wave_path(dir, seen[i])
+        if !probe.exists(wave) && !list_has(&waves_waiting, &wave) && probe.info(seen[i]).audio {
+            probe.start_wave(seen[i], wave, probe.info(seen[i]).ms)
+            push(waves_waiting, wave)
+        }
+    }
+}
+
+fn list_has(all: &[]string, value: &string) -> bool {
+    for i in 0..all.length {
+        if all[i] == value {
+            return true
+        }
+    }
+    return false
+}
+
+// A waveform that finished drawing since the last look.
+fn poll_waves() {
+    if waves_waiting.length == 0 {
+        return
+    }
+    let mut still: []string = []string {}
+    let mut landed = false
+    for i in 0..waves_waiting.length {
+        if probe.exists(waves_waiting[i]) {
+            landed = true
+        } else {
+            push(still, "{{waves_waiting[i]}}")
+        }
+    }
+    if landed {
+        waves_waiting = still
+        wave_version.set(wave_version.peek() + 1)
+    }
+}
+
+// The waveform picture for `src`, once it is drawn ("" before).
+fn wave_src(src: &string) -> string {
+    let version = wave_version.get()
+    if src == "" {
+        return ""
+    }
+    let wave = names.wave_path(probe.work_dir(), src)
+    return if version >= 0 && probe.exists(wave) { wave } else { "" }
+}
+
+fn put_int(s: Signal<int>, v: int) {
+    if s.peek() != v {
+        s.set(v)
+    }
+}
+
+// Copy the laid-out sizes the views convert pixels with.
+fn measure() {
+    put_int(track_w, zeus.rect(track_ref).w)
+    put_int(stage_w, zeus.rect(stage_ref).w)
+    put_int(stage_h, zeus.rect(stage_ref).h)
+}
+
+// One step of playback, `dt` ms after the last.
+fn advance(dt: int) {
+    let list = text()
+    let rate = shuttle.peek()
+    if rate < 0 {
+        // Backwards: our own clock, seeking as it goes.
+        let t = head.peek() + dt * rate / 100
+        if t <= 0 {
+            seek_to(0)
+            pause()
+            return
+        }
+        head.set(t)
+        preview_at(t)
+        keep_in_view()
+        quiet_lanes()
+        return
+    }
+    let c = cut(cur)
+    if cuts.is_still(&c) {
+        // A still has no player clock: time is ours.
+        let t = head.peek() + dt * rate / 100
+        let end = cut_start(cur + 1)
+        if t < end {
+            head.set(t)
+            keep_in_view()
+            sync_lanes(&list)
+            return
+        }
+        next_cut(&list)
+        return
+    }
+    let pos = zeus.media_position(host)
+    if pos < c.to {
+        let into = if pos < c.from { 0 } else { pos - c.from }
+        put_int(head, cut_start(cur) + int(i64(into) * i64(100) / i64(c.speed)))
+        keep_in_view()
+        sync_lanes(&list)
+        return
+    }
+    next_cut(&list)
+}
+
+// The playing cut is over: the next takes over, or playback stops at the end.
+fn next_cut(list: &string) {
+    if cur + 1 >= cuts.count(list) {
+        if recording.peek() {
+            stop_recording()
+        }
+        pause()
+        head.set(cuts.total(list))
+        return
+    }
+    let continues = cuts.continues(list, cur)
+    cur = cur + 1
+    if !continues {
+        open_cut(list, cur, cuts.start_of(list, cur))
+    }
+}
+
+// --- the main player ----------------------------------------------------------
+
+// Put the preview at timeline time `t`.
+fn preview_at(t: int) {
+    let list = text()
+    let i = cuts.locate(list, t)
+    if i < 0 {
+        zeus.media_close(host)
+        shown_src = ""
+        return
+    }
+    cur = i
+    open_cut(list, i, t)
+}
+
+// The host plays at the cut's speed times the shuttle (forward only).
+fn host_rate(c: &Cut) -> int {
+    let s = shuttle.peek()
+    return c.speed * (if s > 0 { s } else { 100 }) / 100
+}
+
+// Show cut `i` at timeline time `t`: reopen only when the file differs.
+// A still is shown by the picture itself; the player rests.
+fn open_cut(list: &string, i: int, t: int) {
+    let c = cuts.cut_at(list, i)
+    if cuts.is_still(&c) {
+        zeus.media_pause(host)
+        shown_src = ""
+        return
+    }
+    let at = cuts.source_at(list, i, t)
+    if c.src == shown_src {
+        zeus.media_rate(host, host_rate(&c))
+        zeus.media_seek(host, at)
+        if playing.peek() && shuttle.peek() > 0 {
+            zeus.media_play(host)
+        }
+        return
+    }
+    shown_src = "{{c.src}}"
+    want_seek = at
+    if !zeus.media_open(host, c.src) {
+        want_seek = -1
+        shown_src = ""
+        pause()
+        say("Could not open {{names.file_name(c.src)}}")
+        return
+    }
+    zeus.media_rate(host, host_rate(&c))
+    zeus.media_volume(host, 80)
+    // A recording hears the room, not the preview.
+    zeus.media_mute(host, recording.peek())
+}
+
+// What the picture shows: the main player, or a still's file.
+fn picture_src() -> string {
+    let i = cut_index_at(head.get())
+    let c = cut(i)
+    if i >= 0 && cuts.is_still(&c) {
+        return "{{c.src}}"
+    }
+    return zeus.media_src(host)
+}
+
+// --- the lane players ------------------------------------------------------------
+
+fn lane_player(slot: int) -> Player {
+    return if slot == 0 { voice_host } else if slot == 1 { pip_host } else { music_host }
+}
+
+fn lane_of_slot(slot: int) -> string {
+    return if slot == 0 { "{{lanes.VOICE}}" } else if slot == 1 { "{{lanes.OVERLAY}}" } else { "{{lanes.MUSIC}}" }
+}
+
+// Each lane player plays the item under the playhead and stays quiet between
+// items. Sound stays off while recording a new voice.
+fn sync_lanes(list: &string) {
+    for slot in 0..3 {
+        sync_lane(list, slot, playing.peek() && shuttle.peek() > 0)
+    }
+}
+
+// Lane `slot`'s player to the playhead: open the item's file, seek, and play
+// when `run`.
+fn sync_lane(list: &string, slot: int, run: bool) {
+    let p = lane_player(slot)
+    let lane = if slot == 0 { LANE_VOICE } else if slot == 1 { LANE_OVERLAY } else { LANE_MUSIC }
+    let k = item_under(lane, head.peek())
+    let it = item_on(lane, k)
+    let usable = k >= 0 && probe.kind_of(it.src) != "image" && !(recording.peek() && slot != 1)
+    if !usable {
+        if lane_on[slot] {
+            zeus.media_pause(p)
+            lane_on[slot] = false
+        }
+        return
+    }
+    if it.src != lane_src[slot] {
+        lane_src[slot] = "{{it.src}}"
+        lane_on[slot] = false
+        zeus.media_open(p, it.src)
+        zeus.media_volume(p, fx.get_int(it.fx, "gain", if slot == 2 { 35 } else { 100 }))
+        return
+    }
+    let st = zeus.media_state(p)
+    if st == zeus.MEDIA_LOADING || st == zeus.MEDIA_EMPTY {
+        return
+    }
+    if run && !lane_on[slot] {
+        zeus.media_seek(p, it.from + head.peek() - it.at)
+        zeus.media_rate(p, shuttle.peek())
+        zeus.media_play(p)
+        lane_on[slot] = true
+    } else if !run {
+        zeus.media_seek(p, it.from + head.peek() - it.at)
+    }
+}
+
+fn quiet_lanes() {
+    for slot in 0..3 {
+        if lane_on[slot] {
+            zeus.media_pause(lane_player(slot))
+            lane_on[slot] = false
+        }
+    }
+}
+
+// The overlay picture under the playhead: its player, or an image's file.
+fn overlay_src(k: int) -> string {
+    let it = item_on(LANE_OVERLAY, k)
+    if probe.kind_of(it.src) == "image" {
+        return "{{it.src}}"
+    }
+    return zeus.media_src(pip_host)
+}
+
+// --- transport ------------------------------------------------------------------
+
+fn play_at(rate: int) {
+    if !has_cuts() {
+        return
+    }
+    if rate > 0 && head.peek() >= total() {
+        seek_to(0)
+    }
+    shuttle.set(rate)
+    playing.set(rate != 0)
+    last_tick = async.now_ms()
+    let c = cuts.cut_at(edl.peek(), cur)
+    quiet_lanes()
+    if rate > 0 {
+        zeus.media_rate(host, host_rate(&c))
+        if want_seek < 0 && !cuts.is_still(&c) {
+            zeus.media_play(host)
+        }
+    } else {
+        zeus.media_pause(host)
+    }
+}
+
+fn play() {
+    play_at(100)
+}
+
+fn pause() {
+    playing.set(false)
+    shuttle.set(0)
+    zeus.media_pause(host)
+    quiet_lanes()
+}
+
+fn toggle() {
+    if recording.peek() {
+        stop_recording()
+    } else if !has_cuts() {
+        pick()
+    } else if playing.peek() {
+        pause()
+    } else {
+        play()
+    }
+}
+
+// L: forward, faster each press (1×, 2×, 4×). J: the same backwards. K: stop.
+fn shuttle_forward() {
+    let s = shuttle.peek()
+    play_at(if s <= 0 { 100 } else if s < 400 { s * 2 } else { 400 })
+}
+
+fn shuttle_back() {
+    let s = shuttle.peek()
+    play_at(if s >= 0 { -100 } else if s > -400 { s * 2 } else { -400 })
+}
+
+fn seek_to(ms: int) {
+    let t = clamp(ms, 0, total())
+    head.set(t)
+    preview_at(t)
+    keep_in_view()
+    quiet_lanes()
+    let list = text()
+    for slot in 0..3 {
+        sync_lane(&list, slot, false)
+    }
+}
+
+fn skip(delta: int) {
+    seek_to(head.peek() + delta)
+}
+
+// `,` / `.`: one frame, paused.
+fn step_frame(dir: int) {
+    pause()
+    seek_to(head.peek() + dir * 1000 / preset().fps)
+}
+
+// ↑ / ↓: the previous / next edit point on any lane.
+fn jump_edit(dir: int) {
+    let pts = lanes.snap_points(edl.peek(), -1, "", -1)
+    let h = head.peek()
+    let mut best = if dir > 0 { total() } else { 0 }
+    for i in 0..pts.length {
+        let p = pts[i]
+        if dir > 0 && p > h + 1 && p < best {
+            best = p
+        }
+        if dir < 0 && p < h - 1 && p > best {
+            best = p
+        }
+    }
+    seek_to(best)
+}
+
+fn clamp(v: int, lo: int, hi: int) -> int {
+    if v < lo {
+        return lo
+    }
+    if v > hi {
+        return hi
+    }
+    return v
+}
+
+// --- importing --------------------------------------------------------------
+
+fn pick() {
+    if zeus.media_can_pick_file() {
+        zeus.media_pick_file()
+    } else {
+        zeus.media_pick()
+    }
+}
+
+// The picker and drag-and-drop both land here.
+fn poll_pick() {
+    let n = zeus.media_picks()
+    if n == last_pick {
+        return
+    }
+    last_pick = n
+    let path = zeus.media_picked_src()
+    if path == "" {
+        return
+    }
+    import_file(path, zeus.media_picked_name())
+}
+
+// Videos and images join the main track; WAV (a microphone's file) lands on
+// the voice lane and other sound on the music lane, at the playhead; a
+// `.vep` opens as the project.
+fn import_file(path: &string, name: &string) {
+    let kind = probe.kind_of(path)
+    if kind == "project" {
+        open_project(path)
+        return
+    }
+    if !probe.available() {
+        say("Visual Editor needs ffmpeg: brew install ffmpeg")
+        return
+    }
+    let info = probe.info(path)
+    let was_empty = !has_cuts()
+    if kind == "image" || (kind == "" && info.video && info.ms == 0) {
+        commit(cuts.append_still(edl.peek(), path))
+    } else if info.video && info.ms >= cuts.MIN_MS {
+        commit(cuts.append(edl.peek(), path, info.ms))
+        prepare_media()
+    } else if info.audio && info.ms >= cuts.MIN_MS {
+        let lane = if path.ends_with(".wav") || path.ends_with(".WAV") { lanes.VOICE } else { lanes.MUSIC }
+        let at = if was_empty { 0 } else { head.peek() }
+        commit(lanes.add(edl.peek(), Item { lane: "{{lane}}", at: at, from: 0, to: info.ms, full: info.ms, fx: "-", src: "{{path}}" }))
+        prepare_media()
+        let lane_name = if lane == lanes.VOICE { "voice" } else { "music" }
+        say("Added {{name}} to the {{lane_name}} lane")
+        return
+    } else {
+        say("{{name}} is not a video, picture or sound")
+        return
+    }
+    if was_empty {
+        seek_to(0)
+    }
+    say("Added {{name}}")
+}
+
+// --- editing ----------------------------------------------------------------
+
+// Bring the button states and the lanes' lists up to date with the edit.
+fn refresh() {
+    can_undo.set(past.length > 0)
+    can_redo.set(future.length > 0)
+    let list = text()
+    let n = cuts.count(list)
+    editable.set(n > 0)
+    fit_slots(slots, n)
+    fit_slots(text_slots, lanes.count(list, lanes.TEXT))
+    fit_slots(overlay_slots, lanes.count(list, lanes.OVERLAY))
+    fit_slots(voice_slots, lanes.count(list, lanes.VOICE))
+    fit_slots(music_slots, lanes.count(list, lanes.MUSIC))
+}
+
+fn fit_slots(s: Signal<[]int>, n: int) {
+    if s.peek().length != n {
+        s.set(count_up(n))
+    }
+}
+
+// `[0, 1, … n-1]`.
+fn count_up(n: int) -> []int {
+    let mut ids = []int {}
+    for i in 0..n {
+        push(ids, i)
+    }
+    return ids
+}
+
+// Choose item `i` on `lane` (or nothing with LANE_NONE / -1).
+fn choose_on(lane: int, i: int) {
+    sel_lane.set(if i < 0 { LANE_NONE } else { lane })
+    selected.set(if lane == LANE_NONE { -1 } else { i })
+    typing_item = -1
+    if lane == LANE_TEXT && i >= 0 {
+        text_draft.set(lanes.unescape(lanes.item_at(edl.peek(), lanes.TEXT, i).src))
+    }
+}
+
+// Choose main cut `i` (or nothing with -1).
+fn choose(i: int) {
+    choose_on(LANE_MAIN, i)
+}
+
+fn is_chosen(lane: int, i: int) -> bool {
+    return sel_lane.get() == lane && selected.get() == i
+}
+
+// Make `next` the edit, as one undo step.
+fn commit(next: &string) {
+    if next == edl.peek() {
+        return
+    }
+    push(past, "{{edl.peek()}}")
+    future = []string {}
+    set_edit("{{next}}")
+    refresh()
+    autosave()
+}
+
+// Reshape the last undo step (the moves of a drag, typing).
+fn reshape(next: &string) {
+    if next != edl.peek() {
+        set_edit("{{next}}")
+        refresh()
+        autosave()
+    }
+}
+
+// After an edit, the preview and playhead follow the new cuts.
+fn settle() {
+    let t = clamp(head.peek(), 0, total())
+    head.set(t)
+    preview_at(t)
+    keep_in_view()
+}
+
+fn undo() {
+    if past.length == 0 {
+        return
+    }
+    push(future, "{{edl.peek()}}")
+    set_edit(pop(past))
+    choose_on(LANE_NONE, -1)
+    refresh()
+    settle()
+    autosave()
+}
+
+fn redo() {
+    if future.length == 0 {
+        return
+    }
+    push(past, "{{edl.peek()}}")
+    set_edit(pop(future))
+    choose_on(LANE_NONE, -1)
+    refresh()
+    settle()
+    autosave()
+}
+
+// The main cut an action applies to: the chosen one, else the one under the
+// playhead.
+fn target() -> int {
+    let s = selected.peek()
+    if sel_lane.peek() == LANE_MAIN && s >= 0 && s < cuts.count(edl.peek()) {
+        return s
+    }
+    return cuts.locate(edl.peek(), head.peek())
+}
+
+// The chosen lane item: its lane letter, or "" when the choice is not on a lane.
+fn chosen_lane_key() -> string {
+    let l = sel_lane.peek()
+    if l == LANE_NONE || l == LANE_MAIN || selected.peek() < 0 {
+        return ""
+    }
+    return lane_key(l)
+}
+
+// S: split the chosen lane item at the playhead, else the main track.
+fn split() {
+    let key = chosen_lane_key()
+    if key != "" {
+        commit(lanes.split(edl.peek(), key, selected.peek(), head.peek()))
+        return
+    }
+    commit(cuts.split(edl.peek(), head.peek()))
+    choose(-1)
+    settle()
+}
+
+// Delete: a lane item leaves a gap; a main cut closes up and takes what sits
+// over it on the following lanes.
+fn delete_cut() {
+    let key = chosen_lane_key()
+    if key != "" {
+        commit(lanes.remove(edl.peek(), key, selected.peek()))
+        choose_on(LANE_NONE, -1)
+        quiet_lanes()
+        return
+    }
+    delete_main()
+}
+
+// ⇧Delete: like Delete, but a lane item's neighbours close the gap.
+fn ripple_delete() {
+    let key = chosen_lane_key()
+    if key != "" {
+        commit(lanes.ripple_remove(edl.peek(), key, selected.peek()))
+        choose_on(LANE_NONE, -1)
+        quiet_lanes()
+        return
+    }
+    delete_main()
+}
+
+fn delete_main() {
+    let i = target()
+    if i < 0 {
+        return
+    }
+    let list = text()
+    let s = cuts.start_of(list, i)
+    commit(lanes.remove_span(list, s, s + cuts.length(&cuts.cut_at(list, i))))
+    choose(-1)
+    settle()
+}
+
+// `step` -1 / 1: the cut trades places with its neighbour and stays chosen.
+fn move_cut(step: int) {
+    let i = target()
+    if i < 0 {
+        return
+    }
+    let next = cuts.move(edl.peek(), i, step)
+    if next == edl.peek() {
+        return
+    }
+    commit(next)
+    choose(i + step)
+    settle()
+}
+
+// `i`: the cut under the playhead starts here (what is cut off closes up).
+fn trim_in() {
+    let list = text()
+    let i = cuts.locate(list, head.peek())
+    if i < 0 {
+        return
+    }
+    let s = cuts.start_of(list, i)
+    if head.peek() - s < 1 || cuts.length(&cuts.cut_at(list, i)) - (head.peek() - s) < cuts.MIN_MS {
+        return
+    }
+    commit(lanes.remove_span(list, s, head.peek()))
+    head.set(s)
+    settle()
+}
+
+// `o`: the cut under the playhead ends here.
+fn trim_out() {
+    let list = text()
+    let i = cuts.locate(list, head.peek())
+    if i < 0 {
+        return
+    }
+    let s = cuts.start_of(list, i)
+    let e = s + cuts.length(&cuts.cut_at(list, i))
+    if head.peek() - s < cuts.MIN_MS {
+        return
+    }
+    commit(lanes.remove_span(list, head.peek(), e))
+    settle()
+}
+
+// U: lift the main cut onto the overlay lane at the playhead (a facecam over
+// a screen recording); on the overlay lane, drop it back to the main track's end.
+fn lift() {
+    let list = text()
+    if sel_lane.peek() == LANE_OVERLAY && selected.peek() >= 0 {
+        let it = lanes.item_at(list, lanes.OVERLAY, selected.peek())
+        let back = lanes.remove(list, lanes.OVERLAY, selected.peek())
+        let mut cs = cuts.parse(back)
+        let still = probe.kind_of(it.src) == "image"
+        push(cs, Cut { from: it.from, to: it.to, full: if still { 0 } else { it.full }, speed: 100, fx: "-", src: "{{it.src}}" })
+        commit(cuts.format(cs, back))
+        choose(cuts.count(edl.peek()) - 1)
+        say("Moved to the main track")
+        return
+    }
+    let i = target()
+    if i < 0 || cuts.count(list) < 2 {
+        say("Add the main video first, then lift a second one over it")
+        return
+    }
+    let c = cuts.cut_at(list, i)
+    let s = cuts.start_of(list, i)
+    let len = cuts.length(&c)
+    let rest = lanes.remove_span(list, s, s + len)
+    let at = clamp(head.peek(), 0, cuts.total(rest))
+    let to = c.from + len
+    let full = if cuts.is_still(&c) { 0 } else { c.full }
+    commit(lanes.add(rest, Item { lane: "{{lanes.OVERLAY}}", at: at, from: c.from, to: to, full: full, fx: "shape=round", src: "{{c.src}}" }))
+    choose_on(LANE_OVERLAY, lanes.index_of(edl.peek(), lanes.OVERLAY, at, c.src))
+    settle()
+    say("Lifted onto the overlay lane")
+}
+
+// M: the chosen sound moves between the voice and music lanes.
+fn swap_sound_lane() {
+    let l = sel_lane.peek()
+    if (l != LANE_VOICE && l != LANE_MUSIC) || selected.peek() < 0 {
+        return
+    }
+    let from = lane_key(l)
+    let to_lane = if l == LANE_VOICE { LANE_MUSIC } else { LANE_VOICE }
+    let mut it = lanes.item_at(edl.peek(), from, selected.peek())
+    let at = it.at
+    let src = "{{it.src}}"
+    it.lane = lane_key(to_lane)
+    commit(lanes.add(lanes.remove(edl.peek(), from, selected.peek()), it))
+    choose_on(to_lane, lanes.index_of(edl.peek(), lane_key(to_lane), at, src))
+}
+
+// T: a title at the playhead, chosen for typing.
+fn add_text(style: &string) {
+    if !has_cuts() {
+        return
+    }
+    let words = if style == "lower" { "Your Name\nWhat you do" } else if style == "code" { "let answer = 42" } else { "Title" }
+    let at = clamp(head.peek(), 0, total())
+    let len = if style == "cap" { 2000 } else { 4000 }
+    commit(lanes.add(edl.peek(), lanes.text_item(at, len, style, words)))
+    choose_on(LANE_TEXT, lanes.index_of(edl.peek(), lanes.TEXT, at, lanes.escape(words)))
+}
+
+// The inspector's text box changed: the chosen text item takes the words.
+// Consecutive typing into one item is one undo step.
+fn edit_text() {
+    if sel_lane.peek() != LANE_TEXT || selected.peek() < 0 {
+        return
+    }
+    let k = selected.peek()
+    let next = lanes.set_src(edl.peek(), lanes.TEXT, k, lanes.escape(text_draft.peek()))
+    if typing_item == k {
+        reshape(next)
+    } else {
+        commit(next)
+        typing_item = k
+    }
+}
+
+// The chosen item's effects (main cut or lane item).
+fn chosen_fx() -> string {
+    let l = sel_lane.get()
+    let i = selected.get()
+    if l == LANE_MAIN && i >= 0 {
+        return cut(i).fx
+    }
+    if l != LANE_NONE && i >= 0 {
+        return item_on(l, i).fx
+    }
+    return "-"
+}
+
+// Set `key` to `value` in the chosen item's effects, as one undo step.
+fn set_chosen_fx(key: &string, value: &string) {
+    let l = sel_lane.peek()
+    let i = selected.peek()
+    if l == LANE_NONE || i < 0 {
+        return
+    }
+    let list = text()
+    if l == LANE_MAIN {
+        commit(cuts.set_fx(list, i, fx.set(cuts.cut_at(list, i).fx, key, value)))
+    } else {
+        let lk = lane_key(l)
+        commit(lanes.set_fx(list, lk, i, fx.set(lanes.item_at(list, lk, i).fx, key, value)))
+    }
+}
+
+// --- zoom and reframe -------------------------------------------------------------
+
+// The main cut under the playhead and the source time there.
+fn cut_here() -> int {
+    return cuts.locate(edl.peek(), head.peek())
+}
+
+// Z / the zoom chips: a keyframe at the playhead at `scale` percent, aimed
+// where the zoom already points there.
+fn zoom_key(scale: int) {
+    let list = text()
+    let i = cut_here()
+    if i < 0 {
+        return
+    }
+    let c = cuts.cut_at(list, i)
+    let t = cuts.source_at(list, i, head.peek())
+    let now = fx.zoom_at(c.fx, t)
+    let near = FRAME_MS * c.speed / 100
+    commit(cuts.set_fx(list, i, fx.put_key(c.fx, Key { t: t, s: scale, x: now.x, y: now.y }, near)))
+    choose(i)
+}
+
+// Take out the zoom keyframe at the playhead, or all of the cut's.
+fn clear_zoom(all: bool) {
+    let list = text()
+    let i = cut_here()
+    if i < 0 {
+        return
+    }
+    let c = cuts.cut_at(list, i)
+    let next = if all { fx.set(c.fx, "z", "") } else { fx.drop_key(c.fx, cuts.source_at(list, i, head.peek()), FRAME_MS * 3) }
+    commit(cuts.set_fx(list, i, next))
+}
+
+// The zoom at the playhead, in percent (100 = none).
+fn zoom_now() -> int {
+    let i = cut_index_at(head.get())
+    if i < 0 {
+        return 100
+    }
+    return fx.zoom_at(cut(i).fx, source_time(i, head.get())).s
+}
+
+// F: the cut under the playhead shows whole (over a blur) or crops, in this format.
+fn toggle_fit() {
+    let list = text()
+    let i = cut_here()
+    if i < 0 {
+        return
+    }
+    let c = cuts.cut_at(list, i)
+    let aspect = project.preset(list).aspect
+    let f = fx.frame(c.fx, aspect)
+    commit(cuts.set_fx(list, i, fx.set_frame(c.fx, aspect, &Frame { fit: !f.fit, x: f.x, y: f.y })))
+    choose(i)
+}
+
+fn fit_now() -> bool {
+    let i = cut_index_at(head.get())
+    if i < 0 {
+        return false
+    }
+    return fx.frame(cut(i).fx, preset().aspect).fit
+}
+
+// A press on the picture at (x, y) dp: where the picture is zoomed in at the
+// playhead, aim the zoom there; otherwise move the crop so that point is
+// centred.
+fn aim(x: int, y: int) {
+    let list = text()
+    let i = cut_here()
+    let r = zeus.rect(frame_ref)
+    if i < 0 || r.w <= 0 || r.h <= 0 {
+        return
+    }
+    let c = cuts.cut_at(list, i)
+    let info = probe.info(c.src)
+    if info.w <= 0 {
+        return
+    }
+    let pr = project.preset(list)
+    let t = cuts.source_at(list, i, head.peek())
+    let v = geometry.view(c.fx, info.w, info.h, pr.w, pr.h, pr.aspect, t)
+    // The source point under the press.
+    let sx = v.x + int(i64(x - r.x) * i64(v.w) / i64(r.w))
+    let sy = v.y + int(i64(y - r.y) * i64(v.h) / i64(r.h))
+    let now = fx.zoom_at(c.fx, t)
+    if now.s > 100 {
+        let k = Key { t: t, s: now.s, x: clamp(sx * 1000 / info.w, 0, 1000), y: clamp(sy * 1000 / info.h, 0, 1000) }
+        commit(cuts.set_fx(list, i, fx.put_key(c.fx, k, FRAME_MS * c.speed / 100)))
+    } else {
+        // The zoomed region the crop moves inside.
+        let z = fx.zoom_at(c.fx, t)
+        let zw = info.w * 100 / (if z.s < 100 { 100 } else { z.s })
+        let zh = info.h * 100 / (if z.s < 100 { 100 } else { z.s })
+        let zx = geometry.clamp(info.w * z.x / 1000 - zw / 2, 0, info.w - zw)
+        let zy = geometry.clamp(info.h * z.y / 1000 - zh / 2, 0, info.h - zh)
+        let f = fx.frame(c.fx, pr.aspect)
+        let fx_x = geometry.focus_for(sx, v.w, zx, zw)
+        let fx_y = geometry.focus_for(sy, v.h, zy, zh)
+        commit(cuts.set_fx(list, i, fx.set_frame(c.fx, pr.aspect, &Frame { fit: f.fit, x: fx_x, y: fx_y })))
+    }
+    choose(i)
+}
+
+// --- project settings -----------------------------------------------------------------
+
+fn set_format(id: &string) {
+    commit(project.set_format(edl.peek(), id))
+    export_menu.set(false)
+}
+
+fn set_audio(norm: bool, denoise: bool, duck: bool) {
+    commit(project.set_audio(edl.peek(), &Audio { norm: norm, denoise: denoise, duck: duck }))
+}
+
+fn audio_now() -> Audio {
+    return project.audio(edl.get())
+}
+
+// --- saving -----------------------------------------------------------------------
+
+// Nothing is kept behind your back: the app starts empty every time, and an
+// edit is written only to a project you saved (⌘S), soon after each burst of
+// edits.
+fn autosave() {
+    if project_path == "" {
+        return
+    }
+    if save_timer != 0 {
+        async.cancel(save_timer)
+    }
+    save_timer = async.after(400, fn() {
+        save_timer = 0
+        save_now()
+    })
+}
+
+fn save_now() {
+    let named = "{{project_path}}"
+    if named != "" {
+        project.save(named, text())
+    }
+}
+
+// What earlier runs left in the work dir (poster frames, preview cards, job
+// files, an old autosave) goes at launch. Voice recordings stay: they are
+// yours, and a saved project may play them.
+fn clear_cache() {
+    let dir = probe.work_dir()
+    let entries = sys.list_dir(dir)
+    for i in 0..entries.length {
+        if !(entries[i].starts_with("voice-") && entries[i].ends_with(".m4a")) {
+            let path = "{{dir}}/{{entries[i]}}"
+            sys.exec("rm -rf {{str.shell_quote(path)}}")
+        }
+    }
+}
+
+fn open_project(path: &string) {
+    let e = project.load(path)
+    if e == "" {
+        say("{{names.file_name(path)}} is not a Visual Editor project")
+        return
+    }
+    commit(e)
+    prepare_media()
+    project_path = "{{path}}"
+    choose_on(LANE_NONE, -1)
+    seek_to(0)
+    say("Opened {{names.file_name(path)}}")
+}
+
+// ⌘S: the project beside the first clip (`<name>.vep`); from then on it is
+// kept up to date with every edit.
+fn save_project() {
+    if !has_cuts() {
+        return
+    }
+    if project_path == "" {
+        project_path = free_path(cuts.cut_at(edl.peek(), 0).src, "", ".vep")
+    }
+    save_now()
+    say("Saved {{names.file_name(project_path)}}")
+}
+
+// --- dragging on the track ----------------------------------------------------
+
+const DRAG_SCRUB: int = 0
+const DRAG_LEFT: int = 1
+const DRAG_RIGHT: int = 2
+const DRAG_MOVE: int = 3
+// The lanes' heights, top to bottom: the ruler (only scrubs), then each lane.
+const RULER_H: int = 24
+const TEXT_H: int = 28
+const OVERLAY_H: int = 34
+const VIDEO_H: int = 60
+const VOICE_H: int = 30
+const MUSIC_H: int = 30
+// How close the pointer must be to an edge to take it, in dp.
+const GRAB_PX: int = 7
+
+// Whether `lane` takes room on the timeline: the main track always, the
+// others while they hold something (the voice lane also while recording).
+// Reads signals, so a lane appears and goes with its first and last item.
+fn lane_shown(lane: int) -> bool {
+    if lane == LANE_MAIN {
+        return true
+    }
+    if lane == LANE_TEXT {
+        return text_slots.get().length > 0
+    }
+    if lane == LANE_OVERLAY {
+        return overlay_slots.get().length > 0
+    }
+    if lane == LANE_VOICE {
+        return voice_slots.get().length > 0 || recording.get()
+    }
+    return music_slots.get().length > 0
+}
+
+fn lane_full_h(lane: int) -> int {
+    return if lane == LANE_TEXT {
+        TEXT_H
+    } else if lane == LANE_OVERLAY {
+        OVERLAY_H
+    } else if lane == LANE_MAIN {
+        VIDEO_H
+    } else if lane == LANE_VOICE {
+        VOICE_H
+    } else {
+        MUSIC_H
+    }
+}
+
+// The height `lane` takes now: 0 while it is hidden.
+fn lane_h(lane: int) -> int {
+    return if lane_shown(lane) { lane_full_h(lane) } else { 0 }
+}
+
+// The top of `lane` inside the track: below the ruler and the shown lanes
+// above it (text, overlay, main, voice, music, top to bottom).
+fn lane_top(lane: int) -> int {
+    let mut top = RULER_H
+    for above in 0..lane {
+        top = top + lane_h(above)
+    }
+    return top
+}
+
+fn track_h() -> int {
+    return lane_top(LANE_MUSIC) + lane_h(LANE_MUSIC)
+}
+
+// The lane at `y` dp inside the track, or LANE_NONE on the ruler.
+fn lane_at(y: int) -> int {
+    for l in 0..5 {
+        if y >= lane_top(l) && y < lane_top(l) + lane_h(l) {
+            return l
+        }
+    }
+    return LANE_NONE
+}
+
+let mut drag_kind: int = 0
+let mut drag_lane: int = 0
+let mut drag_item: int = 0
+// The edit when the drag began, and where in the item the press landed.
+let mut drag_base: string = ""
+let mut drag_grip: int = 0
+
+fn near(a: int, b: int) -> bool {
+    return a - b <= GRAB_PX && b - a <= GRAB_PX
+}
+
+// Decide what a press at (x, y) starts: an edge drag on a cut's or item's
+// edge, a move on a lane item's body, otherwise a scrub.
+fn grab(x: int, y: int) {
+    drag_kind = DRAG_SCRUB
+    let r = zeus.rect(track_ref)
+    let lane = lane_at(y - r.y)
+    let list = text()
+    drag_base = "{{list}}"
+    if lane == LANE_MAIN {
+        for j in 0..cuts.count(list) {
+            // Both sides of a join come from the same x, so a press on it
+            // takes the earlier cut's end however the pixels round.
+            let left = r.x + x_of(cuts.start_of(list, j))
+            let right = r.x + x_of(cuts.start_of(list, j + 1))
+            if x <= right && near(x, right) {
+                start_drag(DRAG_RIGHT, lane, j, 0)
+                return
+            }
+            if x >= left && near(x, left) {
+                start_drag(DRAG_LEFT, lane, j, 0)
+                return
+            }
+        }
+        return
+    }
+    if lane == LANE_NONE {
+        return
+    }
+    let key = lane_key(lane)
+    let all = lanes.items(list, key)
+    let t = ms_at(x)
+    for k in 0..all.length {
+        let left = r.x + x_of(all[k].at)
+        let right = r.x + x_of(lanes.end(&all[k]))
+        if x <= right && near(x, right) {
+            start_drag(DRAG_RIGHT, lane, k, 0)
+            return
+        }
+        if x >= left && near(x, left) {
+            start_drag(DRAG_LEFT, lane, k, 0)
+            return
+        }
+    }
+    let k = lanes.under(list, key, t)
+    if k >= 0 {
+        start_drag(DRAG_MOVE, lane, k, t - lanes.item_at(list, key, k).at)
+    }
+}
+
+fn start_drag(kind: int, lane: int, item: int, grip: int) {
+    drag_kind = kind
+    drag_lane = lane
+    drag_item = item
+    drag_grip = grip
+    choose_on(lane, item)
+}
+
+// The track's drag: `first` is the press.
+fn track_drag() {
+    let m = zeus.current_mouse()
+    if m.first {
+        grab(m.x, m.y)
+    }
+    let raw = ms_at(m.x)
+    if drag_kind == DRAG_SCRUB {
+        if m.first {
+            pick_lane(m.y, raw)
+        }
+        head.set(raw)
+        preview_at(raw)
+        quiet_lanes()
+        return
+    }
+    let next = drag_result(raw)
+    if next == edl.peek() {
+        return
+    }
+    if m.first {
+        commit(next)
+    } else {
+        reshape(next)
+    }
+}
+
+// Snap `t` to the edit points within 8 dp, unless snapping is off.
+fn snapped(t: int, skip_lane: &string, skip: int) -> int {
+    if !snap_on.peek() {
+        return t
+    }
+    let tol = if track_w.peek() > 0 { span() * 8 / track_w.peek() } else { 0 }
+    let h = head.peek()
+    let base = "{{drag_base}}"
+    return lanes.snap(t, lanes.snap_points(base, h, skip_lane, skip), tol)
+}
+
+// The edit the drag makes from its base, the pointer at timeline time `t`.
+fn drag_result(t: int) -> string {
+    let base = "{{drag_base}}"
+    if drag_lane == LANE_MAIN {
+        let i = drag_item
+        let c = cuts.cut_at(base, i)
+        let s = cuts.start_of(base, i)
+        let old_end = s + cuts.length(&c)
+        let at = snapped(t, "", -1)
+        let into = c.from + int(i64(at - s) * i64(c.speed) / i64(100))
+        let left = drag_kind == DRAG_LEFT
+        let trimmed = if left { cuts.trim(base, i, into, c.to) } else { cuts.trim(base, i, c.from, into) }
+        if trimmed == base {
+            return text()
+        }
+        let new_end = s + cuts.length(&cuts.cut_at(trimmed, i))
+        let edge = if left { s } else { new_end }
+        head.set(edge)
+        preview_at(edge)
+        // Whatever sat after the cut moves with its end.
+        return lanes.shift_from(trimmed, old_end, new_end - old_end)
+    }
+    let key = lane_key(drag_lane)
+    let it = lanes.item_at(base, key, drag_item)
+    let mut out = "{{base}}"
+    if drag_kind == DRAG_MOVE {
+        let len = lanes.length(&it)
+        let start = t - drag_grip
+        let by_start = snapped(start, key, drag_item)
+        let by_end = snapped(start + len, key, drag_item) - len
+        let at = if by_start != start { by_start } else { by_end }
+        out = lanes.move_to(base, key, drag_item, if at < 0 { 0 } else { at })
+        selected.set(lanes.index_of(out, key, if at < 0 { 0 } else { at }, it.src))
+        return out
+    }
+    let at = snapped(t, key, drag_item)
+    if drag_kind == DRAG_LEFT {
+        out = lanes.trim(base, key, drag_item, it.from + (at - it.at), it.to)
+    } else {
+        out = lanes.trim(base, key, drag_item, it.from, it.from + (at - it.at))
+    }
+    let moved = lanes.item_at(out, key, drag_item)
+    let found = lanes.index_of(out, key, moved.at, it.src)
+    selected.set(if found >= 0 { found } else { drag_item })
+    return out
+}
+
+// A press chooses what is under it on its lane, nothing on the ruler or past
+// the end.
+fn pick_lane(y: int, t: int) {
+    let lane = lane_at(y - zeus.rect(track_ref).y)
+    choose_on(LANE_NONE, -1)
+    if lane == LANE_MAIN && t < total() {
+        choose(cuts.locate(edl.peek(), t))
+    } else if lane != LANE_NONE && lane != LANE_MAIN {
+        let k = lanes.under(edl.peek(), lane_key(lane), t)
+        if k >= 0 {
+            choose_on(lane, k)
+        }
+    }
+}
+
+// N: snapping on or off, said on screen (nothing else shows it).
+fn toggle_snap() {
+    snap_on.set(!snap_on.peek())
+    say(if snap_on.peek() { "Snapping on" } else { "Snapping off" })
+}
+
+// --- speed ------------------------------------------------------------------
+
+// The speed of the cut an action would change, in percent (100 with none).
+fn speed_now() -> int {
+    let s = selected.get()
+    let i = if sel_lane.get() == LANE_MAIN && s >= 0 { s } else { cut_index_at(head.get()) }
+    return if i < 0 { 100 } else { cut(i).speed }
+}
+
+fn set_speed(pct: int) {
+    let i = target()
+    if i < 0 {
+        return
+    }
+    let list = text()
+    let c = cuts.cut_at(list, i)
+    let s = cuts.start_of(list, i)
+    let old_end = s + cuts.length(&c)
+    let next = cuts.set_speed(list, i, pct)
+    let new_end = s + cuts.length(&cuts.cut_at(next, i))
+    commit(lanes.shift_from(next, old_end, new_end - old_end))
+    choose(i)
+    head.set(s)
+    settle()
+}
+
+// `<` / `>`: the next speed down or up.
+fn step_speed(dir: int) {
+    let all = cuts.speeds()
+    let now = speed_now()
+    for k in 0..all.length {
+        let j = k + dir
+        if all[k] == now && j >= 0 && j < all.length {
+            set_speed(all[j])
+            return
+        }
+    }
+}
+
+// --- voice recording --------------------------------------------------------
+
+// Record from the playhead on: the preview plays, muted, under the voice.
+fn start_recording() {
+    if !has_cuts() {
+        say("Add a video first, then record over it")
+        return
+    }
+    if !probe.available() {
+        say("Recording needs ffmpeg: brew install ffmpeg")
+        return
+    }
+    if rec_closing {
+        return
+    }
+    pause()
+    if head.peek() >= total() {
+        seek_to(0)
+    }
+    rec_at = head.peek()
+    rec_out = "{{probe.work_dir()}}/voice-{{async.now_ms()}}.m4a"
+    recorder.start(rec_input, rec_out)
+    recording.set(true)
+    rec_ms.set(0)
+    choose_on(LANE_NONE, -1)
+    zeus.media_mute(host, true)
+    play()
+}
+
+fn stop_recording() {
+    recorder.stop(rec_out)
+    recording.set(false)
+    rec_closing = true
+    pause()
+    zeus.media_mute(host, false)
+}
+
+fn toggle_recording() {
+    if recording.peek() {
+        stop_recording()
+    } else {
+        start_recording()
+    }
+}
+
+// Tests record a generated tone instead of the microphone.
+fn record_from(input: string) {
+    rec_input = input
+}
+
+fn poll_record() {
+    if recording.peek() {
+        put_int(rec_ms, head.peek() - rec_at)
+    }
+    if !rec_closing || !recorder.finished(rec_out) {
+        return
+    }
+    rec_closing = false
+    let ms = probe.duration_ms(rec_out)
+    if ms < cuts.MIN_MS {
+        say("Nothing was recorded: check the microphone")
+        return
+    }
+    commit(lanes.add(edl.peek(), Item { lane: "{{lanes.VOICE}}", at: rec_at, from: 0, to: ms, full: ms, fx: "-", src: "{{rec_out}}" }))
+    prepare_media()
+    say("Voice added")
+}
+
+// --- silence cut, captions, fillers ------------------------------------------------
+
+// Tests stand in a fake whisper.
+fn use_whisper(tool: string, model: string) {
+    whisper_tool = tool
+    whisper_model = model
+}
+
+// Start a slow helper. The voice bus is written to `@WAV@` first; `@BASE@`
+// is the job's own file name without extension.
+fn run_job(kind: &string, what: &string, script: &string) {
+    if busy.peek() != "" || !has_cuts() {
+        return
+    }
+    if !probe.available() {
+        warn("This needs ffmpeg: brew install ffmpeg")
+        return
+    }
+    pause()
+    job_kind = "{{kind}}"
+    job_base = "{{probe.work_dir()}}/job-{{async.now_ms()}}"
+    job_edit = text()
+    let wav = "{{job_base}}.wav"
+    let voice = render.voice_command(job_edit, wav)
+    let rest = str.replace_all(str.replace_all(script, "@WAV@", wav), "@BASE@", job_base)
+    job.start("{{voice}} && {{rest}}", job_base)
+    busy.set("{{what}}")
+}
+
+// What to do once the speech model is here: "captions" or "fillers".
+let mut after_model: string = ""
+
+// Fetch the speech model (once), then carry on with `then`.
+fn fetch_model(then: &string) {
+    if busy.peek() != "" {
+        return
+    }
+    after_model = "{{then}}"
+    job_kind = "model"
+    job_base = "{{probe.work_dir()}}/job-{{async.now_ms()}}"
+    job.start(captions.download_command(captions.own_model()), job_base)
+    busy.set("Downloading the speech model (142 MB, only once)…")
+}
+
+// How much of the model has arrived, in percent.
+fn model_progress() -> int {
+    let part = str.shell_quote("{{captions.own_model()}}.part")
+    let bytes = probe.digits(str.trim(sys.exec("stat -f%z {{part}} 2>/dev/null")))
+    return clamp(int(i64(bytes) * i64(100) / i64(captions.MODEL_BYTES)), 0, 99)
+}
+
+// Cut the quiet gaps out of the voice.
+fn cut_silences() {
+    run_job("silence", "Finding silences…", silence.command("@WAV@", "@BASE@.txt"))
+}
+
+fn whisper_ready() -> bool {
+    if whisper_tool == "" {
+        whisper_tool = captions.find_tool()
+    }
+    if whisper_model == "" {
+        whisper_model = captions.find_model()
+    }
+    if whisper_tool == "" {
+        warn("Captions run whisper.cpp on this Mac: brew install whisper-cpp, then try again")
+        return false
+    }
+    return whisper_model != ""
+}
+
+// Transcribe the voice into caption cards on the text lane.
+fn auto_captions() {
+    if !has_cuts() {
+        return
+    }
+    if whisper_ready() {
+        run_job("captions", "Writing captions…", captions.command(whisper_tool, whisper_model, "@WAV@", "@BASE@"))
+    } else if whisper_tool != "" {
+        fetch_model("captions")
+    }
+}
+
+// Transcribe, then cut the um and uh sounds.
+fn cut_fillers() {
+    if !has_cuts() {
+        return
+    }
+    if whisper_ready() {
+        run_job("fillers", "Finding filler words…", captions.command(whisper_tool, whisper_model, "@WAV@", "@BASE@"))
+    } else if whisper_tool != "" {
+        fetch_model("fillers")
+    }
+}
+
+fn poll_job() {
+    if job_kind == "" {
+        return
+    }
+    let r = job.check(job_base)
+    if r == job.PENDING {
+        if job_kind == "model" {
+            busy.set("Downloading the speech model (142 MB, only once)… {{model_progress()}}%")
+        } else if job_kind == "captions" || job_kind == "fillers" {
+            let pct = job.percent(job_base)
+            let what = if job_kind == "captions" { "Writing captions" } else { "Finding filler words" }
+            busy.set(if pct < 0 { "{{what}}…" } else { "{{what}}… {{pct}}%" })
+        }
+        return
+    }
+    let kind = "{{job_kind}}"
+    job_kind = ""
+    busy.set("")
+    if kind == "model" {
+        if r == job.FAILED {
+            warn("Could not download the speech model: {{job.error(job_base)}}")
+            return
+        }
+        whisper_model = captions.own_model()
+        if after_model == "fillers" {
+            cut_fillers()
+        } else {
+            auto_captions()
+        }
+        return
+    }
+    if r == job.FAILED {
+        warn("That did not work: {{job.error(job_base)}}")
+        tidy_job()
+        return
+    }
+    if edl.peek() != job_edit {
+        say("The edit changed meanwhile: run it again")
+        tidy_job()
+        return
+    }
+    let list = text()
+    if kind == "silence" {
+        let gaps = silence.parse(sys.read_file("{{job_base}}.txt"), cuts.total(list))
+        let spans = silence.plan(gaps, cuts.total(list), silence.PAD_MS, 200)
+        if spans.length == 0 {
+            say("No silences to cut")
+        } else {
+            commit(silence.apply(list, spans))
+            settle()
+            say("Cut {{spans.length}} silences: {{silence.removed_ms(spans) / 1000}} s shorter (⌘Z undoes it)")
+        }
+    } else {
+        let words = captions.parse(sys.read_file("{{job_base}}.json"))
+        if kind == "captions" {
+            let tall = project.preset(list).aspect == "t"
+            let caps = captions.group(words, if tall { 26 } else { 40 }, 3000)
+            commit(captions.apply(list, caps))
+            say(if caps.length == 0 { "No speech found" } else { "{{caps.length}} captions added: click one to fix its words" })
+        } else {
+            let spans = captions.fillers(words)
+            if spans.length == 0 {
+                say("No filler words found")
+            } else {
+                commit(silence.apply(list, spans))
+                settle()
+                say("Cut {{spans.length}} filler words (⌘Z undoes it)")
+            }
+        }
+    }
+    tidy_job()
+}
+
+// The busy sheet's Cancel: stop the helper, keep the edit as it was.
+fn cancel_job() {
+    if job_kind == "" {
+        return
+    }
+    job.stop(job_base)
+    if job_kind == "model" {
+        sys.remove_path("{{captions.own_model()}}.part")
+    }
+    job_kind = ""
+    busy.set("")
+    tidy_job()
+    say("Stopped")
+}
+
+fn tidy_job() {
+    sys.exec("rm -rf {{str.shell_quote(job_base)}}.wav {{str.shell_quote(job_base)}}.wav.parts {{str.shell_quote(job_base)}}.txt {{str.shell_quote(job_base)}}.json")
+}
+
+// --- the timeline's window --------------------------------------------------
+
+// How many ms the timeline shows: the whole edit with a little room, or the
+// zoomed span.
+fn span() -> int {
+    if view_span.get() > 0 {
+        return view_span.get()
+    }
+    let t = total()
+    return if t + t / 20 < MIN_SPAN_MS { MIN_SPAN_MS } else { t + t / 20 }
+}
+
+fn first_ms() -> int {
+    return if view_span.get() > 0 { view_from.get() } else { 0 }
+}
+
+// A length in ms as dp on the track.
+fn px_of(ms: int) -> int {
+    if track_w.get() <= 0 {
+        return 0
+    }
+    return int(i64(ms) * i64(track_w.get()) / i64(span()))
+}
+
+// Where timeline time `ms` sits on the track, in dp from its left edge.
+fn x_of(ms: int) -> int {
+    return px_of(ms - first_ms())
+}
+
+// Timeline time under screen x (the pointer's x, in dp).
+fn ms_at(x: int) -> int {
+    let r = zeus.rect(track_ref)
+    if r.w <= 0 {
+        return 0
+    }
+    return clamp(first_ms() + int(i64(x - r.x) * i64(span()) / i64(r.w)), 0, total())
+}
+
+// `dir` 1 zooms in on the playhead, -1 out; zooming out past everything
+// shows the whole edit again.
+fn zoom(dir: int) {
+    let s = span()
+    let next = if dir > 0 { s / 2 } else { s * 2 }
+    if next < MIN_SPAN_MS / 4 {
+        return
+    }
+    if dir < 0 && next >= total() + total() / 20 {
+        view_span.set(0)
+        view_from.set(0)
+        return
+    }
+    let h = head.peek()
+    let at = clamp(h - (h - first_ms()) * next / s, 0, total())
+    view_span.set(next)
+    view_from.set(at)
+}
+
+// While zoomed, keep the playhead on screen.
+fn keep_in_view() {
+    if view_span.peek() == 0 {
+        return
+    }
+    let h = head.peek()
+    let from = view_from.peek()
+    let s = view_span.peek()
+    if h < from || h > from + s {
+        view_from.set(clamp(h - s / 10, 0, total()))
+    }
+}
+
+// --- export -----------------------------------------------------------------
+
+// `<first clip without extension><suffix><ext>`, numbered when taken.
+fn free_path(first_src: &string, suffix: &string, ext: &string) -> string {
+    let dot = str.last_index_of_byte(first_src, 46 /* . */ )
+    let slash = str.last_index_of_byte(first_src, 47 /* / */ )
+    let base = if dot > slash { first_src.slice(0, dot) } else { "{{first_src}}" }
+    let mut out = "{{base}}{{suffix}}{{ext}}"
+    let mut n = 2
+    while sys.exists(out) == 1 {
+        out = "{{base}}{{suffix}}-{{n}}{{ext}}"
+        n = n + 1
+    }
+    return out
+}
+
+fn can_export() -> bool {
+    if exporting.peek() >= 0 || busy.peek() != "" {
+        return false
+    }
+    if !has_cuts() {
+        say("Nothing to export")
+        return false
+    }
+    if !probe.available() {
+        say("Export needs ffmpeg: brew install ffmpeg")
+        return false
+    }
+    return true
+}
+
+// Export at the project's format (⌘E), or at preset `id`.
+fn export() {
+    export_as(project.format_id(edl.peek()))
+}
+
+fn export_as(id: &string) {
+    export_menu.set(false)
+    if !can_export() {
+        return
+    }
+    export_queue = []string {}
+    start_export(id)
+}
+
+// One project, both shapes: 16:9 for YouTube, then 9:16 for Shorts / LinkedIn.
+fn export_both() {
+    export_menu.set(false)
+    if !can_export() {
+        return
+    }
+    export_queue = []string { "vertical" }
+    start_export("yt1080")
+}
+
+fn start_export(id: &string) {
+    pause()
+    let pr = formats.preset(id)
+    export_still = false
+    export_out = free_path(cuts.cut_at(edl.peek(), 0).src, "-{{pr.id}}", ".mp4")
+    export_label.set("{{pr.label}}")
+    render.start(edl.peek(), export_out, &pr, false)
+    exporting.set(0)
+    saved.set("")
+}
+
+// The frame at the playhead, as the export would draw it, as a JPEG.
+fn export_thumbnail() {
+    if !can_export() {
+        return
+    }
+    pause()
+    let list = text()
+    let t = clamp(head.peek(), 0, cuts.total(list) - FRAME_MS)
+    let one = lanes.remove_span(lanes.remove_span(list, t + FRAME_MS * 2, cuts.total(list)), 0, t)
+    let pr = project.preset(list)
+    export_still = true
+    export_queue = []string {}
+    export_out = free_path(cuts.cut_at(list, 0).src, "-thumb", ".jpg")
+    export_label.set("Thumbnail")
+    render.start(one, export_out, &pr, true)
+    exporting.set(0)
+    saved.set("")
+}
+
+fn poll_export() {
+    if exporting.peek() < 0 {
+        return
+    }
+    let ms = total()
+    if !export_still {
+        put_int(
+            exporting,
+            clamp(render.progress(export_out) * 100 / (if ms > 0 { ms } else { 1 }), 0, 99),
+        )
+    }
+    let r = render.check(export_out)
+    if r == render.DONE {
+        saved.set("{{export_out}}")
+        if export_queue.length > 0 {
+            let next = list.remove_at(&mut export_queue, 0)
+            start_export(next)
+            return
+        }
+        exporting.set(-1)
+        say("Saved {{names.file_name(export_out)}}")
+    } else if r == render.FAILED {
+        exporting.set(-1)
+        export_queue = []string {}
+        let why = render.error(export_out)
+        say(if why == "" { "Export failed: check the files still exist" } else { "Export failed: {{why}}" })
+    }
+}
+
+// Show the last export in Finder.
+fn reveal() {
+    if saved.peek() != "" {
+        sys.exec("open -R {{str.shell_quote(saved.peek())}}")
+    }
+}
+
+// Esc closes what is open, else lets go of what is chosen.
+fn escape() {
+    if help.peek() {
+        help.set(false)
+    } else if export_menu.peek() {
+        export_menu.set(false)
+    } else {
+        choose_on(LANE_NONE, -1)
+    }
+}
+
+// --- the inspector's reads and steps -------------------------------------------------
+
+// `key` of the chosen item's effects, as an int (`fallback` when unset).
+fn chosen_int(key: &string, fallback: int) -> int {
+    return fx.get_int(chosen_fx(), key, fallback)
+}
+
+fn chosen_is(key: &string, value: &string, by_default: bool) -> bool {
+    let v = fx.get(chosen_fx(), key)
+    return if v == "" { by_default } else { v == value }
+}
+
+fn color_now() -> Color {
+    return fx.color(chosen_fx())
+}
+
+// Nudge the chosen cut's brightness (0), contrast (1) or saturation (2).
+fn adjust_color(which: int, delta: int) {
+    if sel_lane.peek() != LANE_MAIN || selected.peek() < 0 {
+        return
+    }
+    let list = text()
+    let i = selected.peek()
+    let c = cuts.cut_at(list, i)
+    let mut col = fx.color(c.fx)
+    if which == 0 {
+        col.bright = clamp(col.bright + delta, -100, 100)
+    } else if which == 1 {
+        col.contrast = clamp(col.contrast + delta, 0, 300)
+    } else {
+        col.sat = clamp(col.sat + delta, 0, 300)
+    }
+    commit(cuts.set_fx(list, i, fx.set_color(c.fx, &col)))
+}
+
+// What the inspector is about, in a few words.
+fn chosen_title() -> string {
+    let l = sel_lane.get()
+    let i = selected.get()
+    if l == LANE_NONE || i < 0 {
+        return "Project"
+    }
+    if l == LANE_MAIN {
+        let name = names.file_name(cut(i).src)
+        return "Clip · {{name}}"
+    }
+    let it = item_on(l, i)
+    if l == LANE_TEXT {
+        return card.style_label(card.style(it.fx))
+    }
+    let kind = if l == LANE_OVERLAY { "Overlay" } else if l == LANE_VOICE { "Voice" } else { "Music" }
+    return "{{kind}} · {{names.file_name(it.src)}}"
+}
+
+// --- captions, one by one ------------------------------------------------------------
+
+fn is_caption(k: int) -> bool {
+    return card.style(item_on(LANE_TEXT, k).fx) == "cap"
+}
+
+// The chosen text item is a caption.
+fn caption_chosen() -> bool {
+    return sel_lane.get() == LANE_TEXT && selected.get() >= 0 && is_caption(selected.get())
+}
+
+// Previous / next caption: chosen, and the playhead on it, ready to fix.
+fn step_caption(dir: int) {
+    let n = lane_len(LANE_TEXT)
+    let from = if sel_lane.peek() == LANE_TEXT { selected.peek() } else { -1 }
+    let mut k = from + dir
+    while k >= 0 && k < n {
+        if is_caption(k) {
+            choose_on(LANE_TEXT, k)
+            seek_to(item_on(LANE_TEXT, k).at)
+            return
+        }
+        k = k + dir
+    }
+    say(if dir > 0 { "That was the last caption" } else { "That was the first caption" })
+}
+
+fn caption_count() -> int {
+    let mut n = 0
+    for k in 0..lane_len(LANE_TEXT) {
+        if is_caption(k) {
+            n = n + 1
+        }
+    }
+    return n
+}
+
+fn remove_captions() {
+    commit(captions.apply(edl.peek(), []Caption {}))
+    choose_on(LANE_NONE, -1)
+    say("Captions removed (⌘Z brings them back)")
+}
+
+// Which caption of how many the chosen one is, for the inspector.
+fn caption_position() -> string {
+    let k = selected.get()
+    let mut at = 0
+    for j in 0..lane_len(LANE_TEXT) {
+        if is_caption(j) && j <= k {
+            at = at + 1
+        }
+    }
+    return "Caption {{at}} of {{caption_count()}}"
+}
