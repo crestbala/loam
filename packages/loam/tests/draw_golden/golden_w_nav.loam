@@ -22,7 +22,7 @@ fn main() {
             zui.Pagination(cur, 5)
             zui.Pagination(far, 20)
             zui.Steps(step, []string { "Account", "Plan", "Review" })
-            zui.TableOfContents(toc, []string { "Intro", "Usage", "API" }, style = Style(maxWidth = 420))
+            zui.TableOfContents(toc, []string { "Intro", "Usage", "API" }, style = Style(width = grow(0, 420)))
             zui.Timeline([]TimelineItem { TimelineItem(title = "Shipped", body = "First build", time = "Mar"),
                                           TimelineItem(title = "Today", body = "Refresh", time = "Now") })
         }

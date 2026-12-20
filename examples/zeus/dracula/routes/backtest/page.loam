@@ -13,11 +13,11 @@ fn spec() -> []TableCol {
     push(h, TableCol { title: "Fill", width: 0 })
     push(h, TableCol { title: "Side", width: 48 })
     push(h, TableCol { title: "Code", width: 64 })
-    push(h, TableCol { title: "NAV", width: 0, align: Align.End })
-    push(h, TableCol { title: "Gross", width: 0, align: Align.End })
-    push(h, TableCol { title: "Stamp", width: 0, align: Align.End })
-    push(h, TableCol { title: "STT", width: 0, align: Align.End })
-    push(h, TableCol { title: "Load", width: 0, align: Align.End })
+    push(h, TableCol { title: "NAV", width: 0, align: AlignX.Right })
+    push(h, TableCol { title: "Gross", width: 0, align: AlignX.Right })
+    push(h, TableCol { title: "Stamp", width: 0, align: AlignX.Right })
+    push(h, TableCol { title: "STT", width: 0, align: AlignX.Right })
+    push(h, TableCol { title: "Load", width: 0, align: AlignX.Right })
     return h
 }
 
@@ -52,7 +52,7 @@ fn paint_result(v_in: BacktestView) {
                 260,
                 fit = true,
                 decimals = decimals,
-                labelEvery = 0,
+                label_every = 0,
                 dots = false,
             )
         }

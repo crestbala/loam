@@ -45,7 +45,7 @@ drifting).
 - **Done:** one pointer model in paint order (floaters first, window space,
   clips, occlusion, passthrough).
 - **Done:** floating boxes (`Style.floating`, 9×9 attach points, root /
-  parent / anchor), per-side and between-children borders, `textAlign`, and
+  parent / anchor), per-side and between-children borders, `text_align`, and
   pointer queries (`engine_hit`, `pointer_over`, `screen_x/y`).
 - **Done:** scrollbar polish. Eased fade-in and fade-out with an 800 ms
   linger, a re-show during fade-out that continues from the live alpha, a
@@ -165,8 +165,8 @@ planned, because six cannot hold 176 fields at that size: layout owns three.
 | Table | Record | Fields | Holds |
 |---|---|---|---|
 | `tree` | `TreeRec` | 22 | parent / kids / frag, kind, show, dirty bits, exit flag, boundary, scoped scheme and density, list window |
-| `lay` | `LayRec` | 29 | sizing, min / max, percent, aspect, padding, border width, dir, justify, align, wrap, reverse, gap, overflow |
-| `pin` | `PinRec` | 27 | margins, align-self, position and pins, grid cell and columns, safe area, z, anchor, floating |
+| `lay` | `LayRec` | 30 | sizing, size flags (grow, percent), min / max, percent, aspect, padding, border width, dir, align x / y, wrap, reverse, gap, overflow |
+| `pin` | `PinRec` | 28 | margins, position and pins, grid cell and columns, safe area, z, anchor, floating |
 | `box` | `BoxRec` | 14 | layout output: `x y w h`, natural and content extents, text size, wrap scratch, measure stamp |
 | `look` | `LookRec` | 27 | colors, radii, per-side borders, elevation, opacity, text, font, cursor, spin / pulse |
 | `scrl` | `ScrlRec` | 10 | scroll offsets, wheel targets, velocity, scrollbar stamps |

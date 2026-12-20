@@ -21,8 +21,8 @@ fn Playlist() -> Node {
             radius = 16,
             background = GLASS,
             opacity = 94,
-            borderWidth = 1,
-            borderColor = "#2C303B",
+            border_width = 1,
+            border_color = "#2C303B",
             elevation = Elevation.Overlay,
         ),
         visible = player.list_open.get(),
@@ -31,20 +31,21 @@ fn Playlist() -> Node {
     ) {
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
-            paddingY = 4,
-            paddingX = 8,
+            align_y = AlignY.Center,
+            padding_y = 4,
+            padding_x = 8,
+            width = grow(),
         )) {
             zeus.Text("Playlist", style = Style(font = 14, color = WHITE))
             zui.Grow()
             zeus.Text("{{player.pl_srcs.get().length}} items", style = Style(font = 11, color = FAINT))
         }
-        zui.Scroll(style = Style(grow = 1)) {
+        zui.Scroll(style = Style(width = grow(), height = grow())) {
             zui.Each(player.pl_names, fn(i: int, name: string) -> Node {
                 return Row(i, name)
             })
         }
-        zeus.Box(style = Style(direction = Direction.Row, gap = 8, paddingTop = 6)) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 8, padding_top = 6, width = grow())) {
             Pill(icons.FOLDER, "Add file", false, fn() { player.pick() })
             Pill(icons.GLOBE, "URL", false, fn() { player.url_open.set(true) })
         }
@@ -55,41 +56,42 @@ fn Row(i: int, name: &string) -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 10,
             height = px(40),
-            paddingY = 0,
-            paddingX = 8,
+            padding_y = 0,
+            padding_x = 8,
             radius = 10,
             cursor = "pointer",
             background = if player.cur.get() == i { "#FFFFFF" } else { GLASS },
             opacity = if player.cur.get() == i { 10 } else { 0 },
+            width = grow(),
         ),
-        hoverStyle = Style(background = "#FFFFFF", opacity = 7),
+        hover_style = Style(background = "#FFFFFF", opacity = 7),
         role = "button",
         label = name,
         on_click = fn() { player.play_index(i) },
     ) {
-        zeus.Box(style = Style(width = px(22), height = px(22), justify = Align.Center)) {
+        zeus.Box(style = Style(width = px(22), height = px(22), align_y = AlignY.Center)) {
             Glyph(fn() -> bool { return player.cur.get() == i }, icons.PLAY, 14, ACCENT, 22)
             zeus.Box(
-                style = Style(direction = Direction.Row, justify = Align.Center, width = px(22)),
+                style = Style(direction = Direction.Row, align_x = AlignX.Center, width = px(22)),
                 visible = player.cur.get() != i,
             ) {
                 zeus.Text("{{i + 1}}", style = Style(font = 12, color = FAINT))
             }
         }
-        zeus.Text(name, style = Style(font = 13, color = WHITE, ellipsis = true, grow = 1))
+        zeus.Text(name, style = Style(font = 13, color = WHITE, ellipsis = true, width = grow()))
         zeus.Box(
             style = Style(
                 width = px(26),
                 height = px(26),
                 radius = 13,
-                align = Align.Center,
-                justify = Align.Center,
+                align_x = AlignX.Center,
+                align_y = AlignY.Center,
                 cursor = "pointer",
             ),
-            hoverStyle = Style(background = "#FFFFFF", opacity = 14),
+            hover_style = Style(background = "#FFFFFF", opacity = 14),
             role = "button",
             label = "Remove {{name}}",
             on_click = fn() { player.remove_at(i) },

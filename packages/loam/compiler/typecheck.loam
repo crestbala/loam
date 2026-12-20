@@ -2359,7 +2359,7 @@ fn check_state_style(field: &string, value: int) {
     if value == NONE {
         return
     }
-    if field != "hoverStyle" && field != "pressStyle" && field != "focusStyle" && field != "disabledStyle" {
+    if field != "hover_style" && field != "press_style" && field != "focus_style" && field != "disabled_style" {
         return
     }
     let v = ast.full(value)
@@ -2379,10 +2379,10 @@ fn check_state_style(field: &string, value: int) {
     let ks = &ast.NODES[lit].kids
     for k in 0..ks.length {
         let key = &ast.LIT_NAMES[ast.init_name(lit, k)]
-        let ok = key == "background" || key == "color" || key == "opacity" || key == "borderWidth" ||
-            key == "borderColor" || key == "elevation"
+        let ok = key == "background" || key == "color" || key == "opacity" || key == "border_width" ||
+            key == "border_color" || key == "elevation"
         if !ok {
-            err(ast.INFO[ks[k]].loc, "'{{key}}' in {{field}}: a state style takes paint keys only (background, color, opacity, borderWidth, borderColor, elevation), so hover and press never reflow")
+            err(ast.INFO[ks[k]].loc, "'{{key}}' in {{field}}: a state style takes paint keys only (background, color, opacity, border_width, border_color, elevation), so hover and press never reflow")
         }
     }
 }

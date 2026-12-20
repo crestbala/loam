@@ -27,7 +27,7 @@ fn TwoRoots(i: int, s: string) -> Node {
 fn Counter(name: string) -> Node {
     arm_builds = arm_builds + 1
     let c = zeus.signal(0)
-    return zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
+    return zeus.Box(style = Style(direction = Direction.Row, gap = 4, width = grow())) {
         zeus.Text(name)
         zui.Button("inc-{{name}}", on_click = fn() -> c.set(c.get() + 1), style = Style(width = px(60)))
         zeus.Text("{{name}}={{c.get()}}")

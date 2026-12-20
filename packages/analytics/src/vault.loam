@@ -254,8 +254,7 @@ fn SignIn() -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Column,
         gap = 16,
-        width = pct(100),
-        maxWidth = SIGN_IN_W,
+        width = grow(0, SIGN_IN_W),
     )) {
         zui.Heading("Vault")
         zui.FormField("Email") {
@@ -299,18 +298,18 @@ fn Dashboard(chart_w: int) -> Node {
     return zeus.Box(style = Style(direction = Direction.Column, gap = 32, width = pct(100))) {
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 16,
             wrap = true,
             width = pct(100),
         )) {
             zui.Heading("Site analytics")
-            zeus.Box(style = Style(grow = 1))
+            zeus.Box(style = Style(width = grow()))
             zui.Segmented(which_site, site_options())
             zui.Segmented(range, []string { "7 days", "30 days", "90 days" })
             zui.Button("Sign out", look = zeus.Look.Ghost, on_click = sign_out)
         }
-        zui.Grid(config = GridConfig(columns = 3, autoColumns = 220, gap = Space.Sm)) {
+        zui.Grid(config = GridConfig(columns = 3, auto_columns = 220, gap = Space.Sm)) {
             zui.Stat("Unique visitors", "{{report.get().visitors}}", zeus.Tint.Ink)
             zui.Stat("Page views", "{{report.get().page_views}}", zeus.Tint.Ink)
             zui.Stat("Unique page visits", "{{report.get().unique_page_visits}}", zeus.Tint.Ink)
@@ -320,7 +319,7 @@ fn Dashboard(chart_w: int) -> Node {
         }
         zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = pct(100))) {
             zui.Title("Traffic by day")
-            zui.LineChartOf(traffic, chart_w, CHART_H, labelEvery = 0, dots = false)
+            zui.LineChartOf(traffic, chart_w, CHART_H, label_every = 0, dots = false)
         }
         zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = pct(100))) {
             zui.Title("How long visits last")

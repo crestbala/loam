@@ -10,14 +10,13 @@ import "std:result"
 import "store.loam" as store
 import "../view/tree_types.loam" as tree_types
 import "formats:json" as json
-import "fixed.loam" as fixed_layout
 
 // Indent for one level of depth, in pixels.
 const INDENT_PX: int = 16
 
 fn TreePane() -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column, grow = 1, gap = Space.Sm)) {
-        fixed_layout.fixed(TreeToolbar())
+    return zeus.Box(style = Style(direction = Direction.Column, width = grow(), height = grow(), gap = Space.Sm)) {
+        TreeToolbar()
         TreeBody()
     }
 }
@@ -40,9 +39,9 @@ fn TreeToolbar() -> Node {
 
 // The rows under a scroll, with the same spacers as the grid.
 fn TreeBody() -> Node {
-    return zui.Card() {
-        zui.Scroll(style = Style(grow = 1, shrink = 1), bind = result.some(store.scroll)) {
-            zeus.Box(style = Style(direction = Direction.Column)) {
+    return zui.Card(style = Style(height = grow())) {
+        zui.Scroll(style = Style(width = grow(), height = grow()), bind = result.some(store.scroll)) {
+            zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
                 TreeSpacer(store.grid_top)
                 zeus.Each(store.tree_rows, fn(i: int, row: TreeRow) -> Node {
                     return TreeRowView(row)
@@ -84,7 +83,7 @@ fn TreeRowView(row: TreeRow) -> Node {
         key_label = ""
     }
     return zeus.Box(
-        style = Style(direction = Direction.Row, height = px(store.ROW_H), align = Align.Center),
+        style = Style(direction = Direction.Row, height = px(store.ROW_H), align_y = AlignY.Center),
         on_click = fn() { store.tree_toggle(at) },
     ) {
         zeus.Box(style = Style(width = px(row.depth * INDENT_PX))) {}

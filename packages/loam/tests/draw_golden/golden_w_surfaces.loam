@@ -26,8 +26,14 @@ fn main() {
                     zui.Note("Footer")
                 }
             }
-            zui.Comp(style = Style(direction = Direction.Row, gap = 8, padding = 12,
-                                   radius = 10, background = colors.raised())) {
+            zui.Comp(style = Style(
+                                   direction = Direction.Row,
+                                   gap = 8,
+                                   padding = 12,
+                                   radius = 10,
+                                   background = colors.raised(),
+                                   width = grow(),
+                               )) {
                 zui.Pip(zeus.accent(), 8)
                 zui.Body("Comp")
             }
@@ -50,7 +56,7 @@ fn main() {
             }
             zui.Row(Space.Md) {
                 zui.SkeletonAvatar()
-                zeus.Box(style = Style(grow = 1)) {
+                zeus.Box(style = Style(width = grow())) {
                     zui.SkeletonText(2)
                 }
             }

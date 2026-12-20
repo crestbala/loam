@@ -47,17 +47,17 @@ fn main() {
     let foot_op = zeus.signal(100)
     let fl_op = zeus.signal(100)
     zeus.root(zeus.Box(style = Style(direction = Direction.Column, gap = 6, padding = 8)) {
-        let head = zeus.Box(style = Style(height = px(30), background = "#102030")) {
+        let head = zeus.Box(style = Style(height = px(30), background = "#102030", width = grow())) {
             zeus.Text("header")
         }
         zeus.styled(head, || { zeus.set_prop_int(head, zeus.SET.Opacity, top_op.get()) })
-        zeus.Box(style = Style(height = px(60), direction = Direction.Column, gap = 2)) {
+        zeus.Box(style = Style(height = px(60), direction = Direction.Column, gap = 2, width = grow())) {
             zeus.Text("body")
             // Elevation 0 paints no shadow; 2 does: the op list grows.
             let card = zeus.Box(style = Style(width = px(90), height = px(24), background = "#ff0000"))
             zeus.styled(card, || { zeus.set_prop_int(card, zeus.SET.Elevation, elev.get()) })
         }
-        let foot = zeus.Box(style = Style(height = px(30), background = "#304050")) {
+        let foot = zeus.Box(style = Style(height = px(30), background = "#304050", width = grow())) {
             zeus.Text("footer")
         }
         zeus.styled(foot, || { zeus.set_prop_int(foot, zeus.SET.Opacity, foot_op.get()) })
@@ -65,7 +65,7 @@ fn main() {
         let fl = zeus.Box(style = Style(width = px(60),
                                         height = px(18),
                                         position = zeus.pos_absolute(),
-                                        zIndex = 1,
+                                        z_index = 1,
                                         background = "#00ff00"))
         zeus.styled(fl, || { zeus.set_prop_int(fl, zeus.SET.Opacity, fl_op.get()) })
     })

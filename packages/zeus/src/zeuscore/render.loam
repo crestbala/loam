@@ -254,7 +254,7 @@ fn paint_between(id: int) {
     }
 }
 
-// `textAlign` shift for a single line `tw` wide in content width `inner`.
+// `text_align` shift for a single line `tw` wide in content width `inner`.
 fn align_dx(id: int, inner: int, tw: int) -> int {
     let al = int(nodes.look[id].t_align)
     if al == 0 || inner <= tw {

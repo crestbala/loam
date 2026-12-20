@@ -28,7 +28,7 @@ fn main() {
     zeus.root(zeus.Box(style = Style(padding = 10)) {
         // Two explicit boxes in a row: a width write on the first moves the
         // second, so the first cannot be its own boundary.
-        zeus.Box(style = Style(direction = Direction.Row)) {
+        zeus.Box(style = Style(direction = Direction.Row, width = grow())) {
             let a = zeus.Box(style = Style(width = px(40), height = px(20), background = "#0000ff"))
             zeus.styled(a, || { zeus.set_prop_int(a, zeus.SET.Width, first.get()) })
             let b = zeus.Box(style = Style(width = px(40), height = px(20), background = "#00ffff"))

@@ -24,14 +24,14 @@ fn main() {
     let status = zeus.signal("ready")
     let top = zeus.raw_scroll()
     zeus.slot(top, fn() {
-        zeus.Box(style = Style(direction = zeus.Direction.Column, gap = 2)) {
+        zeus.Box(style = Style(direction = zeus.Direction.Column, gap = 2, width = grow())) {
             zeus.Text("{{status.get()}}")
             // 250 rows of 12 nodes: the row, 3 cells with a label each, a
             // wrapped note in a fixed box, and a column of two labels.
             for i in 0..250 {
-                zeus.Box(style = Style(direction = zeus.Direction.Row, gap = 4)) {
+                zeus.Box(style = Style(direction = zeus.Direction.Row, gap = 4, width = grow())) {
                     for k in 0..3 {
-                        zeus.Box(style = Style(grow = 1, padding = 2)) {
+                        zeus.Box(style = Style(padding = 2, width = grow())) {
                             zeus.Text("cell {{i}}.{{k}}")
                         }
                     }
@@ -54,7 +54,7 @@ fn main() {
             }
             // Top up past 5000 with plain leaves (today: 5083 nodes, 1 visit each).
             for i in 0..1500 {
-                zeus.Box(style = Style(height = px(2)))
+                zeus.Box(style = Style(height = px(2), width = grow()))
             }
         }
     })

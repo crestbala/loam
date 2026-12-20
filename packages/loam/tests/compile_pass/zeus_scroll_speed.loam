@@ -28,7 +28,7 @@ fn main() {
     zeus.window("speed", 400, 400)
     let top = zeus.signal(0)
     let list = zui.Scroll(bind = top, style = Style(width = px(400), height = px(400))) {
-        zeus.Box(style = Style(height = px(40000)))
+        zeus.Box(style = Style(height = px(40000), width = grow()))
     }
     zeus.root(list)
     zeus.pump_frame()

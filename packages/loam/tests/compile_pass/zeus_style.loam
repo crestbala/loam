@@ -36,12 +36,12 @@ fn main() {
     let mut text_id = 0
     let mut merged_id = 0
     zeus.root(zeus.Box(style = Style(direction = Direction.Column)) {
-        let s = zeus.Box(style = merge(Style(padding = 4), Style(gap = 8, paddingY = 6, paddingX = 10,
-                                                    marginLeft = -16,
+        let s = zeus.Box(style = merge(Style(padding = 4), Style(gap = 8, padding_y = 6, padding_x = 10,
+                                                    margin_left = -16,
                                                     radius = 5, width = px(120),
                                                     background = "#112233")))
         static_id = s.id
-        let w = zeus.Box(style = merge(Style(background = "#ff0000"), Style(background = "#00ff00")))
+        let w = zeus.Box(style = merge(Style(background = "#ff0000", width = grow()), Style(background = "#00ff00", width = grow())))
         wins_id = w.id
         let l = zeus.Box(style = Style(width = px(50),
                                        background = if on.get() { "#0000ff" } else { "#ffffff" }))
@@ -50,11 +50,11 @@ fn main() {
         pct_id = p.id
         let t = zeus.Text("hi", style = Style(color = "#123456", font = 20))
         text_id = t.id
-        let m = zeus.Box(style = merge(Style(paddingY = 8, paddingX = 12, background = "#000000"), Style(paddingTop = 0)))
+        let m = zeus.Box(style = merge(Style(padding_y = 8, padding_x = 12, background = "#000000", width = grow()), Style(padding_top = 0)))
         merged_id = m.id
         zui.Match(arm, fn(a: int) {
             if a == 0 {
-                zeus.Box(style = Style(opacity = if on.get() { 50 } else { 100 }))
+                zeus.Box(style = Style(opacity = if on.get() { 50 } else { 100 }, width = grow()))
             }
         })
     })

@@ -13,97 +13,215 @@ import "imagesize.loam"
 import "metrics.loam"
 import "runtime.loam"
 
-fn flex_grow_shrink(id: int, extra: int, row: int) -> int {
-    let nk = nodes.tree[id].kids.length
-    if extra == 0 {
+// Larger than any box: the cap of an axis with no `max`.
+let NO_CAP: int = 536870912
+
+// 1 when `c` takes a share of the free space along its parent's direction.
+fn grows(c: int, row: int) -> int {
+    if arena.skip_flow(c) != 0 || nodes.axis_frozen(c, row) != 0 {
         return 0
     }
+    return nodes.grows_along(c, row)
+}
+
+// 1 when `c` may give up size along its parent's direction: a growing child,
+// or in a row a truncating label (paint draws the ellipsis).
+fn may_narrow(c: int, row: int) -> int {
+    if grows(c, row) != 0 {
+        return 1
+    }
+    if row != 0 && arena.skip_flow(c) == 0 && nodes.axis_frozen(c, 1) == 0 {
+        return if int(nodes.look[c].ellipsis) != 0 { 1 } else { 0 }
+    }
+    return 0
+}
+
+// The least `c` may be along the axis. Across a row that is its `min` and
+// never less than its content's least width (`min_content_w`); down a
+// column it is its `min`, else 0, since what does not fit there scrolls.
+fn floor_along(c: int, row: int) -> int {
+    if row != 0 {
+        return geometry.max2(nodes.lay[c].min_w, min_content_w(c))
+    }
+    return geometry.max2(nodes.lay[c].min_h, 0)
+}
+
+// The least width `c` takes without clipping its content. A fixed width is
+// itself. A label is its longest word, a number its whole text, and an
+// ellipsizing label only its padding. A growing leaf
+// can go to its `min`; any other leaf keeps its content width. A row holds
+// its children side by side, a column or a wrapping row its widest child,
+// and a box that clips sideways only its padding.
+fn min_content_w(c: int) -> int {
+    if arena.skip_flow(c) != 0 {
+        return 0
+    }
+    if nodes.lay[c].explicit_width >= 0 {
+        return arena.clamp_w(c, nodes.lay[c].explicit_width)
+    }
+    let own = geometry.max2(nodes.lay[c].min_w, 0)
+    let pad = nodes.box_pad_x(c)
+    let nk = nodes.tree[c].kids.length
+    let mut least = 0
+    if int(nodes.tree[c].kind) == 3 {
+        if int(nodes.look[c].ellipsis) != 0 {
+            least = pad
+        } else if nodes.has_bound_num(c) != 0 {
+            least = nodes.box[c].inner_width
+        } else {
+            let mut word_w = 0
+            let mut lines_h = 0
+            metrics.measure_wrap(nodes.look[c].text, i32(nodes.look[c].font), 1, &mut word_w, &mut lines_h)
+            least = word_w + pad
+        }
+    } else if nk == 0 {
+        least = if nodes.grows_on(c, nodes.SizeFlag.GrowW) != 0 { own } else { nodes.box[c].inner_width }
+    } else if int(nodes.lay[c].overflow) != 0 {
+        least = pad
+    } else {
+        let side_by_side = int(nodes.lay[c].dir) == 0 && int(nodes.lay[c].wrap) == 0
+        let mut flow = 0
+        for i in 0..nk {
+            let k = nodes.tree[c].kids[i]
+            if arena.skip_flow(k) == 0 {
+                let kw = min_content_w(k) + nodes.pin[k].m_l + nodes.pin[k].m_r
+                if side_by_side {
+                    least = least + kw + (if flow > 0 { nodes.gap_x(c) } else { 0 })
+                } else {
+                    least = geometry.max2(least, kw)
+                }
+                flow = flow + 1
+            }
+        }
+        least = least + pad
+    }
+    least = geometry.max2(least, own)
+    let cap = nodes.lay[c].max_w
+    return if cap >= 0 { geometry.min2(least, cap) } else { least }
+}
+
+// The most `c` may be along the axis: its `max`, else no cap.
+fn cap_along(c: int, row: int) -> int {
+    let m = if row != 0 { nodes.lay[c].max_w } else { nodes.lay[c].max_h }
+    return if m < 0 { NO_CAP } else { m }
+}
+
+// Give the free space (`extra` > 0) to the growing children or take an
+// overflow (`extra` < 0) from the children that may narrow. Returns what is
+// left over: free space nobody could take, or overflow nobody could give.
+fn flex_grow_shrink(id: int, extra: int, row: int) -> int {
     if extra > 0 {
-        let mut growsum = 0
+        return share_free(id, extra, row)
+    }
+    if extra < 0 {
+        return -take_overflow(id, -extra, row)
+    }
+    return 0
+}
+
+// Smallest first: the smallest growing children rise together to the next
+// size up (or their `max`), so growing children end equal when there is room.
+fn share_free(id: int, extra_in: int, row: int) -> int {
+    let nk = nodes.tree[id].kids.length
+    let mut extra = extra_in
+    while extra > 0 {
+        let mut low = -1
+        let mut next = -1
         for i in 0..nk {
             let c = nodes.tree[id].kids[i]
-            if arena.skip_flow(c) == 0 {
-                if nodes.axis_frozen(c, row) == 0 {
-                    if nodes.lay[c].grow > 0 {
-                        growsum = growsum + nodes.lay[c].grow
-                    }
+            let s = arena.size_buffer[i]
+            if grows(c, row) != 0 && s < cap_along(c, row) {
+                if low < 0 || s < low {
+                    next = low
+                    low = s
+                } else if s > low && (next < 0 || s < next) {
+                    next = s
                 }
             }
         }
-        if growsum <= 0 {
+        if low < 0 {
             return extra
         }
-        let mut left = extra
-        let mut last = -1
+        let mut n = 0
         for i in 0..nk {
             let c = nodes.tree[id].kids[i]
-            if arena.skip_flow(c) == 0 {
-                if nodes.axis_frozen(c, row) == 0 {
-                    if nodes.lay[c].grow > 0 {
-                        let add = extra * nodes.lay[c].grow / growsum
-                        arena.size_buffer[i] = arena.size_buffer[i] + add
-                        left = left - add
-                        last = i
-                    }
-                }
+            if grows(c, row) != 0 && arena.size_buffer[i] == low && low < cap_along(c, row) {
+                n = n + 1
             }
         }
-        if last >= 0 {
-            arena.size_buffer[last] = arena.size_buffer[last] + left
-            return 0
+        let mut step = extra / n
+        if next >= 0 && next - low < step {
+            step = next - low
         }
-        return extra
+        // Fewer pixels than children: one each, in order, until they run out.
+        let mut odd = if step == 0 { extra } else { 0 }
+        for i in 0..nk {
+            let c = nodes.tree[id].kids[i]
+            if grows(c, row) != 0 && arena.size_buffer[i] == low && low < cap_along(c, row) {
+                let mut add = if step == 0 { if odd > 0 { 1 } else { 0 } } else { step }
+                add = geometry.min2(add, cap_along(c, row) - low)
+                arena.size_buffer[i] = low + add
+                extra = extra - add
+                odd = odd - add
+            }
+        }
     }
-    // Shrink in proportion to shrink × size, the CSS rule: a large child gives up most
-    // of the overflow and a small one keeps its own, instead of an equal share each.
-    // A child that reaches 0 leaves the pass, and the next pass shares what it could
-    // not take among the rest. Each pass that makes progress takes at least 1 px, so
-    // the loop ends; what no child can take is returned as overflow.
-    let need = -extra
-    let mut left = need
-    let mut progress = true
-    while progress && left > 0 {
-        let mut weight: i64 = 0
-        for i in 0..nk {
-            let c = nodes.tree[id].kids[i]
-            if arena.skip_flow(c) == 0 {
-                if nodes.axis_frozen(c, row) == 0 {
-                    if nodes.lay[c].shrink > 0 {
-                        if arena.size_buffer[i] > 0 {
-                            weight = weight + i64(nodes.lay[c].shrink) * i64(arena.size_buffer[i])
-                        }
-                    }
-                }
-            }
-        }
-        if weight <= 0 {
-            break
-        }
-        let pass_left = left
-        for i in 0..nk {
-            let c = nodes.tree[id].kids[i]
-            if arena.skip_flow(c) == 0 {
-                if nodes.axis_frozen(c, row) == 0 {
-                    if nodes.lay[c].shrink > 0 {
-                        if arena.size_buffer[i] > 0 {
-                            let mine = i64(nodes.lay[c].shrink) * i64(arena.size_buffer[i])
-                            // 64-bit: a tall child times a long overflow passes int.
-                            let cut = int(i64(pass_left) * mine / weight)
-                            if cut >= arena.size_buffer[i] {
-                                left = left - arena.size_buffer[i]
-                                arena.size_buffer[i] = 0
-                            } else {
-                                arena.size_buffer[i] = arena.size_buffer[i] - cut
-                                left = left - cut
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        progress = left < pass_left
+    return 0
+}
+
+// Largest first: the largest children that may narrow come down together to
+// the next size (or their `min`). Returns the overflow none could give.
+fn take_overflow(id: int, need_in: int, row: int) -> int {
+    let nk = nodes.tree[id].kids.length
+    let mut need = need_in
+    // Each child's floor, worked out once: a content floor walks the subtree.
+    let mut floors = []int {}
+    for i in 0..nk {
+        let c = nodes.tree[id].kids[i]
+        push(floors, if may_narrow(c, row) != 0 { floor_along(c, row) } else { 0 })
     }
-    return -left
+    while need > 0 {
+        let mut high = -1
+        let mut next = -1
+        for i in 0..nk {
+            let c = nodes.tree[id].kids[i]
+            let s = arena.size_buffer[i]
+            if may_narrow(c, row) != 0 && s > floors[i] {
+                if s > high {
+                    next = high
+                    high = s
+                } else if s < high && s > next {
+                    next = s
+                }
+            }
+        }
+        if high < 0 {
+            return need
+        }
+        let mut n = 0
+        for i in 0..nk {
+            let c = nodes.tree[id].kids[i]
+            if may_narrow(c, row) != 0 && arena.size_buffer[i] == high && high > floors[i] {
+                n = n + 1
+            }
+        }
+        let mut step = need / n
+        if next >= 0 && high - next < step {
+            step = high - next
+        }
+        let mut odd = if step == 0 { need } else { 0 }
+        for i in 0..nk {
+            let c = nodes.tree[id].kids[i]
+            if may_narrow(c, row) != 0 && arena.size_buffer[i] == high && high > floors[i] {
+                let mut cut = if step == 0 { if odd > 0 { 1 } else { 0 } } else { step }
+                cut = geometry.min2(cut, high - floors[i])
+                arena.size_buffer[i] = high - cut
+                need = need - cut
+                odd = odd - cut
+            }
+        }
+    }
+    return 0
 }
 
 fn apply_input_wrap(id: int) {
@@ -203,7 +321,7 @@ fn grow_to_children(id: int) {
     }
 }
 
-fn stretch_cross(p: int, c: int, row: int) -> int {
+fn stretch_cross(c: int, row: int) -> int {
     if row != 0 {
         if nodes.has_h(c) != 0 {
             return 0
@@ -213,11 +331,7 @@ fn stretch_cross(p: int, c: int, row: int) -> int {
             return 0
         }
     }
-    let al = nodes.child_align(p, c)
-    if al == 6 {
-        return 1
-    }
-    return 0
+    return nodes.grows_across(c, row)
 }
 
 fn measure_text(id: int) {
@@ -430,8 +544,9 @@ fn layout_flex_row(id: int) {
     }
     let mut extra = inner_width - fixed
     if extra < 0 {
-        // Rows shrink before they wrap: flexible children (grow = 1) narrow
-        // to keep the row on one line. What they cannot absorb still wraps.
+        // Rows shrink before they wrap: growing children and ellipsis labels
+        // narrow, largest first, down to their min. A row they cannot fit
+        // wraps.
         extra = row_flex_absorb(id, nk, extra)
         if extra < 0 {
             layout_flex_row_wrap(id)
@@ -443,26 +558,8 @@ fn layout_flex_row(id: int) {
         nodes.box[nodes.tree[id].kids[i]].aw = arena.size_buffer[i]
     }
     let mut ox = 0
-    let mut between = 0
-    if extra > 0 {
-        if nflow > 0 {
-            let mode = int(nodes.lay[id].justify)
-            if mode == 1 {
-                ox = extra / 2
-            } else if mode == 2 {
-                ox = extra
-            } else if mode == 3 {
-                if nflow > 1 {
-                    between = extra / (nflow - 1)
-                }
-            } else if mode == 4 {
-                between = extra / nflow
-                ox = between / 2
-            } else if mode == 5 {
-                between = extra / (nflow + 1)
-                ox = between
-            }
-        }
+    if extra > 0 && nflow > 0 {
+        ox = geometry.cross_origin(nodes.main_align(id, 1), 0, extra, 0)
     }
     let x0 = arena.content_x(id)
     let y0 = arena.content_y(id)
@@ -474,10 +571,10 @@ fn layout_flex_row(id: int) {
         }
         let c = nodes.tree[id].kids[i]
         if arena.skip_flow(c) == 0 {
-            let al = nodes.child_align(id, c)
+            let al = nodes.cross_align(id, 1)
             let aw = nodes.box[c].aw
             let mut ch = arena.sized_h(c, inner_height, aw)
-            if stretch_cross(id, c, 1) != 0 {
+            if stretch_cross(c, 1) != 0 {
                 ch = geometry.max2(inner_height - nodes.pin[c].m_t - nodes.pin[c].m_b, 0)
             }
             let cy = geometry.cross_origin(
@@ -487,7 +584,7 @@ fn layout_flex_row(id: int) {
                 ch + nodes.pin[c].m_t + nodes.pin[c].m_b,
             ) + nodes.pin[c].m_t
             layout_node(c, cx + nodes.pin[c].m_l, cy, aw, ch)
-            cx = cx + nodes.box[c].w + nodes.pin[c].m_l + nodes.pin[c].m_r + gx + between
+            cx = cx + nodes.box[c].w + nodes.pin[c].m_l + nodes.pin[c].m_r + gx
         }
     }
     grow_to_children(id)
@@ -517,13 +614,11 @@ fn row_child_w(id: int, c: int, inner_width: int) -> int {
 // gaps: `n` children at `100 / n` percent fill exactly one line, where a
 // plain share of the width plus the gaps between them would overflow it and
 // wrap every cell onto its own line (the reason CSS grids reach for
-// `calc(50% - gap / 2)`). An explicit `pct(100)` is a full line; the
-// default 100 every node starts with still sizes to the content, as in any
-// row. Everything else sizes as in any row.
+// `calc(50% - gap / 2)`); `pct(100)` is a full line. Everything else sizes
+// as in any row.
 fn wrap_child_w(id: int, c: int, inner_width: int) -> int {
     let pc = int(nodes.lay[c].w_pct)
-    let full = pc == 100 && int(nodes.lay[c].w_pct_set) != 0
-    if nodes.lay[c].explicit_width < 0 && pc > 0 && (pc < 100 || full) {
+    if nodes.lay[c].explicit_width < 0 && pc > 0 {
         let gx = nodes.gap_x(id)
         let avail = inner_width - nodes.pin[c].m_l - nodes.pin[c].m_r
         let w = (inner_width + gx) * pc / 100 - gx
@@ -532,80 +627,27 @@ fn wrap_child_w(id: int, c: int, inner_width: int) -> int {
     return row_child_w(id, c, inner_width)
 }
 
-// A row child may give up main-axis width to keep the row on one line:
-// flexible children (no explicit width) that are allowed to shrink. These
-// are exactly the children `grow = 1` marks as elastic (with `shrink = 1`
-// where the widget default of 0 would refuse to narrow).
-fn row_can_absorb(c: int) -> int {
-    if nodes.axis_frozen(c, 1) != 0 {
-        return 0
+// Absorb a main-axis deficit (`extra < 0`) by narrowing the children that may
+// narrow, never below their `min`. Returns the deficit unchanged when they
+// cannot take it all: the caller wraps the row instead.
+fn row_flex_absorb(id: int, nk: int, extra: int) -> int {
+    if row_absorb_room(id, nk) < -extra {
+        return extra
     }
-    // A truncating label narrows to whatever the row has left instead of
-    // overflowing or pushing its siblings onto a second line; paint then
-    // draws the ellipsis.
-    if int(nodes.look[c].ellipsis) != 0 {
-        return 1
-    }
-    if nodes.lay[c].grow <= 0 {
-        return 0
-    }
-    if nodes.lay[c].shrink <= 0 {
-        return 0
-    }
-    return 1
+    return -take_overflow(id, -extra, 1)
 }
 
-// Absorb a main-axis deficit (`extra < 0`) by narrowing flexible children,
-// never below `min_w`. Returns the leftover deficit (still negative) when
-// the children cannot take it all — the caller wraps those instead.
-fn row_flex_absorb(id: int, nk: int, extra: int) -> int {
-    let need = -extra
-    let mut cap = 0
+// How far a row's children that may narrow can give, from the widths in
+// `arena.size_buffer`.
+fn row_absorb_room(id: int, nk: int) -> int {
+    let mut room = 0
     for i in 0..nk {
         let c = nodes.tree[id].kids[i]
-        if arena.skip_flow(c) == 0 {
-            if row_can_absorb(c) != 0 {
-                let mut floor = 0
-                if nodes.lay[c].min_w >= 0 {
-                    floor = nodes.lay[c].min_w
-                }
-                let room = arena.size_buffer[i] - floor
-                if room > 0 {
-                    cap = cap + room
-                }
-            }
+        if may_narrow(c, 1) != 0 {
+            room = room + geometry.max2(arena.size_buffer[i] - floor_along(c, 1), 0)
         }
     }
-    if cap <= 0 {
-        return extra
-    }
-    if cap < need {
-        return extra
-    }
-    let mut left = need
-    let mut last = -1
-    for i in 0..nk {
-        let c = nodes.tree[id].kids[i]
-        if arena.skip_flow(c) == 0 {
-            if row_can_absorb(c) != 0 {
-                let mut floor = 0
-                if nodes.lay[c].min_w >= 0 {
-                    floor = nodes.lay[c].min_w
-                }
-                let room = arena.size_buffer[i] - floor
-                if room > 0 {
-                    let cut = need * room / cap
-                    arena.size_buffer[i] = arena.size_buffer[i] - cut
-                    left = left - cut
-                    last = i
-                }
-            }
-        }
-    }
-    if last >= 0 {
-        arena.size_buffer[last] = arena.size_buffer[last] - left
-    }
-    return 0
+    return room
 }
 
 // Height a row needs when children wrap at `outer_w` (includes padding).
@@ -636,15 +678,8 @@ fn wrap_row_h(id: int, outer_w: int) -> int {
             if mh > line_h {
                 line_h = mh
             }
-            if row_can_absorb(c) != 0 {
-                let mut floor = 0
-                if nodes.lay[c].min_w >= 0 {
-                    floor = nodes.lay[c].min_w
-                }
-                let room = cw - floor
-                if room > 0 {
-                    cap = cap + room
-                }
+            if may_narrow(c, 1) != 0 {
+                cap = cap + geometry.max2(cw - floor_along(c, 1), 0)
             }
         }
     }
@@ -773,8 +808,8 @@ fn layout_flex_row_wrap(id: int) {
             first = 0
             let lh = nodes.box[c].ah
             let mut ch = arena.sized_h(c, inner_height, cw)
-            let al = nodes.child_align(id, c)
-            if stretch_cross(id, c, 1) != 0 {
+            let al = nodes.cross_align(id, 1)
+            if stretch_cross(c, 1) != 0 {
                 ch = geometry.max2(lh - nodes.pin[c].m_t - nodes.pin[c].m_b, 0)
             }
             let cy = geometry.cross_origin(
@@ -824,7 +859,7 @@ fn layout_flex_col(id: int) {
                     cw = arena.clamp_w(c, nodes.box[c].inner_width)
                 }
             } else {
-                if stretch_cross(id, c, 0) != 0 {
+                if stretch_cross(c, 0) != 0 {
                     cw = arena.clamp_w(c, avail)
                 }
                 cw = geometry.fit_avail(cw, avail)
@@ -851,26 +886,8 @@ fn layout_flex_col(id: int) {
         nodes.box[nodes.tree[id].kids[i]].ah = arena.size_buffer[i]
     }
     let mut oy = 0
-    let mut between = 0
-    if extra > 0 {
-        if nflow > 0 {
-            let mode = int(nodes.lay[id].justify)
-            if mode == 1 {
-                oy = extra / 2
-            } else if mode == 2 {
-                oy = extra
-            } else if mode == 3 {
-                if nflow > 1 {
-                    between = extra / (nflow - 1)
-                }
-            } else if mode == 4 {
-                between = extra / nflow
-                oy = between / 2
-            } else if mode == 5 {
-                between = extra / (nflow + 1)
-                oy = between
-            }
-        }
+    if extra > 0 && nflow > 0 {
+        oy = geometry.cross_origin(nodes.main_align(id, 0), 0, extra, 0)
     }
     let x0 = arena.content_x(id)
     let y0 = arena.content_y(id)
@@ -882,7 +899,7 @@ fn layout_flex_col(id: int) {
         }
         let c = nodes.tree[id].kids[i]
         if arena.skip_flow(c) == 0 {
-            let al = nodes.child_align(id, c)
+            let al = nodes.cross_align(id, 0)
             let avail = inner_width - nodes.pin[c].m_l - nodes.pin[c].m_r
             let mut cw = arena.sized_w(c, inner_width, 0)
             if nodes.scrolls_x(id) != 0 {
@@ -890,7 +907,7 @@ fn layout_flex_col(id: int) {
                     cw = arena.clamp_w(c, nodes.box[c].inner_width)
                 }
             } else {
-                if stretch_cross(id, c, 0) != 0 {
+                if stretch_cross(c, 0) != 0 {
                     cw = arena.clamp_w(c, avail)
                 }
                 cw = geometry.fit_avail(cw, avail)
@@ -902,11 +919,11 @@ fn layout_flex_col(id: int) {
                 cw + nodes.pin[c].m_l + nodes.pin[c].m_r,
             ) + nodes.pin[c].m_l
             layout_node(c, cx, cy + nodes.pin[c].m_t, cw, nodes.box[c].ah)
-            cy = cy + nodes.box[c].h + nodes.pin[c].m_t + nodes.pin[c].m_b + gy + between
+            cy = cy + nodes.box[c].h + nodes.pin[c].m_t + nodes.pin[c].m_b + gy
         }
     }
     if nflow > 0 {
-        let content = cy - gy - between - nodes.box[id].y + i32(nodes.lay[id].pad_b) +
+        let content = cy - gy - nodes.box[id].y + i32(nodes.lay[id].pad_b) +
             i32(nodes.lay[id].border_w)
         if int(nodes.tree[id].kind) == 11 {
             nodes.box[id].ext_h = geometry.max2(content, nodes.box[id].h)

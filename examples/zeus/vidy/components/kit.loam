@@ -6,13 +6,13 @@ import "zui"
 import { WHITE, GLASS, ACCENT } "../theme.loam"
 
 // Centre `build`'s content horizontally. Column children stretch to the
-// column's width, so `align = Center` has nothing to centre; a row sizes its
-// children to their content and `justify` centres them.
+// column's width, so a column's `align_x` has nothing to centre; a row sizes
+// its children to their content and `align_x` centres them.
 fn Centered(build: fn()) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        justify = Align.Center,
-        align = Align.Center,
+        align_x = AlignX.Center,
+        align_y = AlignY.Center,
         width = pct(100),
     )) {
         build()
@@ -32,8 +32,8 @@ fn Glyph(shown: Signal<bool>, icon: string, size: int, tint: &string, box: int) 
             width = px(box),
             height = px(box),
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
         ),
         visible = shown.get(),
     ) {
@@ -44,7 +44,7 @@ fn Glyph(shown: Signal<bool>, icon: string, size: int, tint: &string, box: int) 
 // `build`, shown only while `shown` holds.
 fn When(shown: Signal<bool>, build: fn()) -> Node {
     return zeus.Box(
-        style = Style(direction = Direction.Row, align = Align.Center),
+        style = Style(direction = Direction.Row, align_y = AlignY.Center),
         visible = shown.get(),
     ) {
         build()
@@ -57,15 +57,15 @@ fn Pill(icon: string, text: &string, primary: bool, run: fn()) -> Node {
         style = Style(
             direction = Direction.Row,
             gap = 8,
-            align = Align.Center,
-            paddingY = 11,
-            paddingX = 18,
+            align_y = AlignY.Center,
+            padding_y = 11,
+            padding_x = 18,
             radius = 999,
             cursor = "pointer",
             background = if primary { ACCENT } else { "#23262F" },
         ),
-        hoverStyle = Style(background = if primary { "#FF5A73" } else { "#2E323D" }),
-        pressScale = true,
+        hover_style = Style(background = if primary { "#FF5A73" } else { "#2E323D" }),
+        press_scale = true,
         role = "button",
         label = text,
         on_click = run,
@@ -84,12 +84,12 @@ fn Round(icon: string, label: &string, run: fn()) -> Node {
             radius = 18,
             background = GLASS,
             opacity = 72,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             cursor = "pointer",
         ),
-        hoverStyle = Style(background = "#2B2F3A", opacity = 90),
-        pressScale = true,
+        hover_style = Style(background = "#2B2F3A", opacity = 90),
+        press_scale = true,
         role = "button",
         label = label,
         on_click = run,

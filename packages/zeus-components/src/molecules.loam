@@ -32,8 +32,8 @@ struct ButtonProps {
     // `enabled = form_valid.get()` dims and disables reactively.
     enabled: bool = true,
     // `true` silences the gray hover wash.
-    // Set `hoverOff = false` to let the button wash on hover.
-    hoverOff: bool = false,
+    // Set `hover_off = false` to let the button wash on hover.
+    hover_off: bool = false,
     // Leading icon markup (`IC_PLUS`, ...). Sized to the `Size` token and
     // tinted like the label. Themed chrome only.
     icon: string = "",
@@ -78,11 +78,11 @@ fn Button(p: ButtonProps) -> Node {
         style = p.style,
         enabled = p.enabled,
         on_click = p.on_click,
-        hoverOff = p.hoverOff,
+        hover_off = p.hover_off,
         role = "button",
         label = p.label.get(),
         press = press,
-        hoverFade = !p.hoverOff,
+        hover_fade = !p.hover_off,
         keys = p.keys,
     )
 }
@@ -195,17 +195,17 @@ fn IconButton(markup: string, look: int, size: int, label: string, p: IconButton
     // Read before the box takes the style.
     let icon_ink = text_color(style_of(p.style), button_color(look))
     let on = p.enabled
-    // `hoverFade`: the square stays a hover target without a handler.
+    // `hover_fade`: the square stays a hover target without a handler.
     let button = Box(
         style = Style(
             width = px(control_h(size)),
             height = px(control_h(size)),
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
             radius = RAD_CONTROL,
-            borderWidth = button_border_width(look),
-            borderColor = opt_color(button_border_color(look)),
+            border_width = button_border_width(look),
+            border_color = opt_color(button_border_color(look)),
             background = opt_color(button_background(look)),
             cursor = if on.get() { "pointer" } else { "default" },
             opacity = if on.get() { 100 } else { 40 },
@@ -214,10 +214,10 @@ fn IconButton(markup: string, look: int, size: int, label: string, p: IconButton
         on_click = p.on_click,
         role = "button",
         label = label,
-        hoverOff = false,
+        hover_off = false,
         press = true,
-        pressScale = true,
-        hoverFade = true,
+        press_scale = true,
+        hover_fade = true,
         keys = p.keys,
     ) {
         Icon("{{markup}}", control_icon(size), icon_ink)
@@ -285,7 +285,7 @@ fn SwitchTrack(
         on_click = flip,
         role = "switch",
         label = label,
-        hoverOff = true,
+        hover_off = true,
     )
 }
 
@@ -365,15 +365,15 @@ fn Slider(value: Signal<int>, p: SliderProps) -> Node {
     return Component(
         raw_slider(),
         bind = pos,
-        // Fills a column; `grow` takes the free width in a row,
-        // where a bare 100% would be the (empty) content width.
-        style = Style(width = pct(100), grow = 1, height = px(SLIDER_THUMB + Space.Exxxs), radius = RAD_NONE, cursor = "pointer"),
+        // Takes the free width: the room left in a row, the whole width in
+        // a column.
+        style = Style(radius = RAD_NONE, cursor = "pointer", width = grow(), height = px(SLIDER_THUMB + Space.Exxxs)),
         restyle = p.style,
         role = "slider",
         label = p.label,
         enabled = !p.disabled,
         keys = keys_concat(p.keys, keys),
-        hoverOff = true,
+        hover_off = true,
     )
 }
 
@@ -488,13 +488,14 @@ fn AlertView(title: Signal<string>, body: Signal<string>, kind: int, p: AlertPro
         style = Style(
             direction = Direction.Row,
             gap = Space.Xs,
-            align = Align.Start,
-            paddingY = Space.Xs,
-            paddingX = Space.Sm,
+            align_y = AlignY.Top,
+            padding_y = Space.Xs,
+            padding_x = Space.Sm,
             radius = RAD_LG,
-            borderWidth = HAIRLINE,
-            borderColor = alert_edge(kind),
+            border_width = HAIRLINE,
+            border_color = alert_edge(kind),
             background = plate(),
+            width = grow(),
         ),
         restyle = p.style,
         role = "alert",
@@ -502,19 +503,19 @@ fn AlertView(title: Signal<string>, body: Signal<string>, kind: int, p: AlertPro
         keys = p.keys,
     ) {
         alert_icon(kind)
-        Column(4) {
+        Column(Space.Exxxs) {
             if result.is_some(p.dismiss) {
-                Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center)) {
+                Box(style = Style(direction = Direction.Row, gap = Space.Exs, align_y = AlignY.Center, width = grow())) {
                     Text(
                         title,
-                        style = Style(grow = 1, font = FONT_BODY, color = alert_title_tint(kind)),
+                        style = Style(font = FONT_BODY, color = alert_title_tint(kind), width = grow()),
                     )
                     Box(
                         style = Style(
                             width = px(28),
                             height = px(28),
-                            align = Align.Center,
-                            justify = Align.Center,
+                            align_x = AlignX.Center,
+                            align_y = AlignY.Center,
                             radius = RAD_MD,
                             cursor = "pointer",
                         ),
@@ -581,9 +582,8 @@ fn InputClear(value: Signal<string>, field: Ref) -> Node {
         style = Style(
             width = px(20),
             height = px(20),
-            shrink = 0,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             radius = RAD_SM,
             cursor = "pointer",
         ),
@@ -605,31 +605,31 @@ struct FieldChromeProps {
     width: int = -1,
     cursor: string = "text",
     // Side padding in dp; -1 takes the size's own (`control_pad_x`).
-    padX: int = -1,
-    // End-side padding in dp; -1 matches `padX`.
-    padEnd: int = -1,
+    pad_x: int = -1,
+    // End-side padding in dp; -1 matches `pad_x`.
+    pad_end: int = -1,
     gap: int = 4,
     // `Z_FIELD` keeps a field under its own open list; -1 is flow order.
-    zIndex: int = -1,
+    z_index: int = -1,
 }
 
 // The frame every single-line field shares (`TextInput`, `Select`,
 // `Combobox`, …): a `control_h(size)` rectangle with eased corners and a
 // hairline on the plate, so a field and a `Button` of one size line up.
 fn field_chrome(size: int, p: FieldChromeProps) -> Style {
-    let pad = px_or_default(p.padX, control_pad_x(size))
+    let pad = px_or_default(p.pad_x, control_pad_x(size))
     return Style(
-        width = len_px(p.width),
+        width = if p.width >= 0 { px(p.width) } else { grow() },
         height = px(control_h(size)),
         direction = Direction.Row,
         gap = p.gap,
-        align = Align.Center,
-        paddingLeft = pad,
-        paddingRight = px_or_default(p.padEnd, pad),
-        zIndex = opt_dim(p.zIndex),
+        align_y = AlignY.Center,
+        padding_left = pad,
+        padding_right = px_or_default(p.pad_end, pad),
+        z_index = opt_dim(p.z_index),
         radius = RAD_CONTROL,
-        borderWidth = HAIRLINE,
-        borderColor = invalid_edge(p.invalid),
+        border_width = HAIRLINE,
+        border_color = invalid_edge(p.invalid),
         background = plate(),
         cursor = p.cursor,
     )
@@ -660,7 +660,7 @@ fn TextInput(value: Signal<string>, placeholder: string, p: TextInputProps) -> N
             ref = field,
             bind = value,
             placeholder = "{{placeholder}}",
-            style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
+            style = Style(font = control_font(p.size), padding = 0, color = ink(), width = grow()),
             restyle = text_keys_of(shared_style(field_style)),
             label = field_name(p.label, placeholder),
             on_key_down = fn() {
@@ -698,15 +698,16 @@ fn TextArea(value: Signal<string>, placeholder: string, p: TextAreaProps) -> Nod
         style = Style(
             direction = Direction.Row,
             gap = Space.Exxxs,
-            align = Align.Start,
-            minHeight = 96,
-            paddingY = Space.Exs,
-            paddingX = Space.Xs,
+            align_y = AlignY.Top,
+            padding_y = Space.Exs,
+            padding_x = Space.Xs,
             radius = RAD_MD,
-            borderWidth = HAIRLINE,
-            borderColor = invalid_edge(p.invalid),
+            border_width = HAIRLINE,
+            border_color = invalid_edge(p.invalid),
             background = plate(),
             cursor = "text",
+            width = grow(),
+            height = fit(96),
         ),
         restyle = p.style,
         on_click = fn() { focus(field) },
@@ -717,7 +718,7 @@ fn TextArea(value: Signal<string>, placeholder: string, p: TextAreaProps) -> Nod
             ref = field,
             bind = value,
             placeholder = "{{placeholder}}",
-            style = Style(grow = 1, font = FONT_BODY, padding = 0, color = ink()),
+            style = Style(font = FONT_BODY, padding = 0, color = ink(), width = grow()),
             multiline = true,
             label = field_name(p.label, placeholder),
             on_key_up = p.on_edit,
@@ -748,8 +749,8 @@ struct FormFieldProps {
 // `TextInput`).
 fn FormField(label: string, p: FormFieldProps) -> Node {
     let has_help = p.description.length > 0
-    return Box(style = Style(direction = Direction.Column, gap = Space.Exs), restyle = p.style) {
-        Box(style = Style(direction = Direction.Row, gap = GAP_HAIR, align = Align.Center)) {
+    return Box(style = Style(direction = Direction.Column, gap = Space.Exs, width = grow()), restyle = p.style) {
+        Box(style = Style(direction = Direction.Row, gap = GAP_HAIR, align_y = AlignY.Center, width = grow())) {
             Label(label)
             if p.required {
                 Text("*", style = Style(font = FONT_BODY, color = danger()), label = "required")
@@ -854,7 +855,7 @@ fn Checkbox(label: string, on: Signal<bool>, p: CheckboxProps) -> Node {
         style = Style(
             direction = Direction.Row,
             gap = Space.Exs,
-            align = Align.Center,
+            align_y = AlignY.Center,
             cursor = "pointer",
         ),
         restyle = p.style,
@@ -867,11 +868,11 @@ fn Checkbox(label: string, on: Signal<bool>, p: CheckboxProps) -> Node {
         Box(style = Style(
             width = px(CHECK),
             height = px(CHECK),
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             radius = RAD_CHECK,
-            borderWidth = HAIRLINE,
-            borderColor = accent(),
+            border_width = HAIRLINE,
+            border_color = accent(),
             background = if on.get() || checkbox_mixed(has_mix, mix) { accent() } else { plate() },
         )) {
             // The mark pops in with the state; it is inset 2dp inside the
@@ -904,7 +905,7 @@ struct UserProps {
 fn User(initials: string, name: string, role: string, p: UserProps) -> Node {
     return Row(Space.Xs) {
         Avatar(initials, AvatarSize.Lg, src = p.src, status = p.status)
-        Column(2) {
+        Column(GAP_HAIR) {
             Text(name, style = Style(font = FONT_BODY, color = ink()))
             Text(role, style = Style(font = FONT_CAPTION, color = mute()))
         }
@@ -915,11 +916,11 @@ fn User(initials: string, name: string, role: string, p: UserProps) -> Node {
 fn Breadcrumbs(items: []string) -> Node {
     let n = items.length
     let items_rows = signal(items)
-    return Row(6) {
+    return Row(GAP_SNUG) {
         Each(items_rows, fn(i, s) {
             // One root per crumb: the chevron rides with the item after it, in
-            // a row with the same gap as the trail.
-            return Row(6) {
+            // a row as wide as its content, with the same gap as the trail.
+            return Box(style = Style(direction = Direction.Row, gap = GAP_SNUG, align_y = AlignY.Center)) {
                 if i > 0 {
                     Icon(IC_CHEV_RIGHT, 14, mute())
                 }
@@ -948,22 +949,22 @@ fn TrayItem(
     size: int,
     radio: bool,
     underline: bool,
-    inTray: bool
+    in_tray: bool
 ) -> Node {
     // In a tray the tray's one indicator marks the selection. On its own a
     // trigger has to mark itself.
-    let solo = !inTray
+    let solo = !in_tray
     return Box(
         style = Style(
             height = px(if underline { control_h(size) } else { tray_item_h(size) }),
             direction = Direction.Row,
             gap = Space.Exxs,
-            align = Align.Center,
-            paddingX = Space.Xs,
+            align_y = AlignY.Center,
+            padding_x = Space.Xs,
             radius = RAD_CONTROL,
             background = if solo && selected.get() == index && !underline { plate() } else { "" },
-            borderColor = ink(),
-            borderBottom = if solo && selected.get() == index && underline { 2 } else { 0 },
+            border_color = ink(),
+            border_bottom = if solo && selected.get() == index && underline { 2 } else { 0 },
             cursor = "pointer",
         ),
         on_click = fn() -> selected.set(index),
@@ -1040,17 +1041,17 @@ fn IndicatorTray(
     // A row wrapper, so the tray hugs its triggers instead of stretching. One
     // indicator on the tray moves between them; the triggers carry no fill.
     let labels_rows = signal(labels)
-    return Row(0) {
+    return Box(style = Style(direction = Direction.Row)) {
         let tray = Box(style = Style(
             direction = Direction.Row,
             gap = GAP_HAIR,
-            align = Align.Center,
+            align_y = AlignY.Center,
             padding = if underline { 0 } else { Space.Exxxs },
             radius = RAD_CONTROL,
             background = if underline { "" } else { raised() },
             color = if underline { ink() } else { plate() },
-            borderColor = rule(),
-            borderBottom = if underline { 1 } else { 0 },
+            border_color = rule(),
+            border_bottom = if underline { 1 } else { 0 },
         )) {
             Each(labels_rows, fn(i, lab) {
                 return TrayItem(lab, selected, i, n, size, radio, underline, true)
@@ -1082,21 +1083,22 @@ fn SelectRow(value: Signal<int>, size: int, active: Signal<int>, index: int, lab
 
     // view
     return Box(
-        hoverStyle = Style(background = raised()),
+        hover_style = Style(background = raised()),
         style = Style(
             direction = Direction.Row,
             gap = Space.Exxxs,
-            align = Align.Center,
-            paddingY = GAP_SNUG,
-            paddingX = Space.Exs,
+            align_y = AlignY.Center,
+            padding_y = GAP_SNUG,
+            padding_x = Space.Exs,
             radius = RAD_SM,
             background = row_fill(active.get() == index),
             cursor = "pointer",
+            width = grow(),
         ),
         on_click = pick,
         role = "listitem",
         label = label,
-        hoverOff = false,
+        hover_off = false,
     ) {
         Text(label, style = Style(font = control_font(size), color = ink(), ellipsis = true))
         Grow()
@@ -1113,7 +1115,7 @@ struct PanelProps {
     width: int = -1,
     gap: int = PANEL_GAP,
     padding: int = 4,
-    zIndex: int = Z_POPUP,
+    z_index: int = Z_POPUP,
     cursor: string = "",
 }
 
@@ -1126,15 +1128,14 @@ fn floating_panel(min_w: int, p: PanelProps) -> Style {
     return Style(
         direction = Direction.Column,
         gap = p.gap,
-        width = len_px(p.width),
-        minWidth = min_w,
+        width = if p.width >= 0 { px(p.width) } else { fit(min_w) },
         padding = p.padding,
         position = pos_absolute(),
-        zIndex = p.zIndex,
+        z_index = p.z_index,
         elevation = FLOAT_LIFT,
         radius = RAD_LG,
-        borderWidth = HAIRLINE,
-        borderColor = rule(),
+        border_width = HAIRLINE,
+        border_color = rule(),
         background = plate(),
         cursor = opt_color(p.cursor),
     )
@@ -1244,11 +1245,11 @@ fn SelectOf(value: Signal<int>, items: Signal<[]string>, p: SelectProps) -> Node
     // view. The scrim comes first so the trigger and menu draw over it; an
     // outside click lands on it and closes. The open menu holds focus, so the
     // arrows and Enter reach it.
-    return Box(style = Style(direction = Direction.Column, alignSelf = Align.Start)) {
+    return Box(style = Style(direction = Direction.Column)) {
         // Its own closure: `close` went to the Escape binding.
         Overlay(
             on_click = fn() { active.set(-1) },
-            style = Style(display = shown(active.get() >= 0), zIndex = Z_SCRIM),
+            style = Style(display = shown(active.get() >= 0), z_index = Z_SCRIM),
         )
         Box(
             ref = trigger,
@@ -1256,7 +1257,7 @@ fn SelectOf(value: Signal<int>, items: Signal<[]string>, p: SelectProps) -> Node
                 size,
                 invalid = p.invalid,
                 width = w,
-                zIndex = Z_FIELD,
+                z_index = Z_FIELD,
                 cursor = "pointer",
             ),
             restyle = p.style,
@@ -1264,7 +1265,7 @@ fn SelectOf(value: Signal<int>, items: Signal<[]string>, p: SelectProps) -> Node
             role = "combobox",
             label = p.label,
             enabled = !p.disabled,
-            hoverOff = false,
+            hover_off = false,
             press = true,
         ) {
             Each(items, fn(i, lab) {
@@ -1318,7 +1319,7 @@ fn Radio(label: string, value: Signal<int>, index: int, p: RadioProps) -> Node {
         style = Style(
             direction = Direction.Row,
             gap = Space.Exs,
-            align = Align.Center,
+            align_y = AlignY.Center,
             cursor = "pointer",
         ),
         restyle = p.style,
@@ -1334,11 +1335,11 @@ fn Radio(label: string, value: Signal<int>, index: int, p: RadioProps) -> Node {
         Box(style = Style(
             width = px(CHECK),
             height = px(CHECK),
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             radius = RAD_FULL,
-            borderWidth = HAIRLINE,
-            borderColor = accent(),
+            border_width = HAIRLINE,
+            border_color = accent(),
             background = plate(),
         )) {
             Box(style = Style(
@@ -1359,7 +1360,7 @@ fn Radio(label: string, value: Signal<int>, index: int, p: RadioProps) -> Node {
 fn RadioGroup(value: Signal<int>, labels: []string) -> Node {
     let n = labels.length
     let labels_rows = signal(labels)
-    return Column(Space.Exs) {
+    return Box(style = Style(direction = Direction.Column, gap = Space.Exs)) {
         Each(labels_rows, fn(i, lab) {
             return Radio(lab, value, i, count = n)
         })
@@ -1380,9 +1381,9 @@ fn Toggle(label: string, on: Signal<bool>, p: ToggleProps) -> Node {
             height = px(control_h(size)),
             direction = Direction.Row,
             gap = Space.Exxs,
-            align = Align.Center,
-            justify = Align.Center,
-            paddingX = Space.Xs,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
+            padding_x = Space.Xs,
             radius = RAD_CONTROL,
             cursor = "pointer",
             background = if on.get() { raised() } else { plate() },
@@ -1391,8 +1392,8 @@ fn Toggle(label: string, on: Signal<bool>, p: ToggleProps) -> Node {
         role = "button",
         label = label,
         checked = on.get(),
-        hoverOff = false,
-        hoverFade = true,
+        hover_off = false,
+        hover_fade = true,
         press = true,
     ) {
         Text(
@@ -1409,7 +1410,7 @@ fn ToggleGroup(value: Signal<int>, labels: []string, p: ToggleProps) -> Node {
     let size = p.size
     let n = labels.length
     let labels_rows = signal(labels)
-    return Row(4) {
+    return Box(style = Style(direction = Direction.Row, gap = Space.Exxxs, align_y = AlignY.Center)) {
         Each(labels_rows, fn(i, lab) {
             return ToggleItem(lab, value, i, n, size)
         })
@@ -1432,12 +1433,12 @@ fn ToggleItem(
         style = Style(
             height = px(control_h(size)),
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
-            paddingX = Space.Xs,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
+            padding_x = Space.Xs,
             radius = RAD_CONTROL,
-            borderWidth = HAIRLINE,
-            borderColor = rule(),
+            border_width = HAIRLINE,
+            border_color = rule(),
             cursor = "pointer",
             background = if value.get() == index { raised() } else { plate() },
         ),
@@ -1447,8 +1448,8 @@ fn ToggleItem(
         checked = value.get() == index,
         keys = keys,
         roving = value.get() == index,
-        hoverOff = false,
-        hoverFade = true,
+        hover_off = false,
+        hover_fade = true,
         press = true,
     ) {
         Text(
@@ -1480,7 +1481,7 @@ struct CollapsibleProps {
 fn Collapsible(p: CollapsibleProps) -> Node {
     let open = p.open
     // A bare disclosure by default; a surface comes from the caller's style.
-    return Box(style = Style(direction = Direction.Column, radius = RAD_LG), restyle = p.style) {
+    return Box(style = Style(direction = Direction.Column, radius = RAD_LG, width = grow()), restyle = p.style) {
         DisclosureHead(
             p.title,
             fn() -> bool { return open.get() },
@@ -1513,24 +1514,25 @@ fn DisclosureHead(
         style = Style(
             direction = Direction.Row,
             gap = Space.Sm,
-            align = Align.Center,
-            minHeight = 48,
-            paddingY = Space.Xs,
-            paddingX = Space.Sm,
+            align_y = AlignY.Center,
+            padding_y = Space.Xs,
+            padding_x = Space.Sm,
             cursor = "pointer",
+            width = grow(),
+            height = fit(48),
         ),
         ref = p.ref,
         on_click = toggle,
         keys = p.keys,
         role = "button",
         label = title.get(),
-        hoverOff = false,
+        hover_off = false,
         press = true,
     ) {
         if p.icon.length > 0 {
             Icon(p.icon, 16, mute())
         }
-        Text(title, style = Style(grow = 1, font = FONT_BODY, color = ink()))
+        Text(title, style = Style(font = FONT_BODY, color = ink(), width = grow()))
         Icon(
             IC_CHEV_DOWN,
             16,
@@ -1550,10 +1552,11 @@ fn DisclosureBody(open: Signal<bool>, p: DisclosureBodyProps) -> Node {
     return Box(
         style = Style(
             direction = Direction.Column,
-            paddingTop = GAP_HAIR,
-            paddingRight = Space.Sm,
-            paddingBottom = Space.Sm,
-            paddingLeft = Space.Sm,
+            padding_top = GAP_HAIR,
+            padding_right = Space.Sm,
+            padding_bottom = Space.Sm,
+            padding_left = Space.Sm,
+            width = grow(),
         ),
         visible = open.get(),
         enter = ENTER_REVEAL,
@@ -1587,11 +1590,11 @@ fn page_style(size: int, current: bool, live: bool) -> Style {
         width = px(control_h(size)),
         height = px(control_h(size)),
         direction = Direction.Row,
-        align = Align.Center,
-        justify = Align.Center,
+        align_y = AlignY.Center,
+        align_x = AlignX.Center,
         radius = RAD_CONTROL,
-        borderWidth = if current { HAIRLINE } else { 0 },
-        borderColor = rule(),
+        border_width = if current { HAIRLINE } else { 0 },
+        border_color = rule(),
         background = if current { plate() } else { "" },
         cursor = if live { "pointer" } else { "" },
     )
@@ -1657,7 +1660,7 @@ fn Pagination(current_value: Signal<int>, pages: int, p: PaginationProps) -> Nod
 
     // view
     return Box(
-        style = Style(direction = Direction.Row, gap = Space.Exxxs, align = Align.Center),
+        style = Style(direction = Direction.Row, gap = Space.Exxxs, align_y = AlignY.Center, width = grow()),
         role = "navigation",
         label = "Pagination",
         keys = keys,
@@ -1667,8 +1670,8 @@ fn Pagination(current_value: Signal<int>, pages: int, p: PaginationProps) -> Nod
                 width = px(control_h(size)),
                 height = px(control_h(size)),
                 direction = Direction.Row,
-                align = Align.Center,
-                justify = Align.Center,
+                align_y = AlignY.Center,
+                align_x = AlignX.Center,
                 radius = RAD_CONTROL,
                 cursor = "pointer",
             ),
@@ -1694,8 +1697,8 @@ fn Pagination(current_value: Signal<int>, pages: int, p: PaginationProps) -> Nod
                 width = px(control_h(size)),
                 height = px(control_h(size)),
                 direction = Direction.Row,
-                align = Align.Center,
-                justify = Align.Center,
+                align_y = AlignY.Center,
+                align_x = AlignX.Center,
                 radius = RAD_CONTROL,
                 cursor = "pointer",
             ),
@@ -1727,23 +1730,21 @@ fn BtnLook(p: ButtonProps) -> Node {
     // view. Disabled: the muted fill is the styling, the shared overlay turns
     // hover / press / activation off, and a lighter 70% replaces the 40% dim
     // `enabled` would apply. While loading, a spinner takes the icon slot and
-    // the button is inert at 70%. Chrome hover is explicit (`hoverFade`): a
+    // the button is inert at 70%. Chrome hover is explicit (`hover_fade`): a
     // themed button stays a hover target even with no click handler. The
     // caller's `color` / `font` reach the label and icon.
-    // `width = pct(-1)` is content width. A button in a column otherwise
-    // fills the column; a caller's `width` still wins (`restyle`).
+    // A caller's `width` wins over the content width (`restyle`).
     return Box(
         style = Style(
-            width = pct(-1),
             height = px(control_h(size)),
             direction = Direction.Row,
             gap = control_gap(size),
-            align = Align.Center,
-            justify = Align.Center,
-            paddingX = control_pad_x(size),
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
+            padding_x = control_pad_x(size),
             radius = RAD_CONTROL,
-            borderWidth = button_border_width(look),
-            borderColor = opt_color("{{edge}}"),
+            border_width = button_border_width(look),
+            border_color = opt_color("{{edge}}"),
             background = opt_color("{{fill}}"),
             color = "{{ink_c}}",
             opacity = if !on || (busy && ls.get()) { 70 } else { 100 },
@@ -1753,10 +1754,10 @@ fn BtnLook(p: ButtonProps) -> Node {
         on_click = p.on_click,
         role = "button",
         label = p.label.get(),
-        hoverOff = p.hoverOff,
+        hover_off = p.hover_off,
         press = true,
-        pressScale = true,
-        hoverFade = !p.hoverOff,
+        press_scale = true,
+        hover_fade = !p.hover_off,
         keys = p.keys,
         enabled = on,
         loading = busy && ls.get(),
@@ -1852,16 +1853,16 @@ fn GroupSegment(
             height = px(control_h(size)),
             direction = Direction.Row,
             gap = control_gap(size),
-            align = Align.Center,
-            justify = Align.Center,
-            paddingX = control_pad_x(size),
-            marginLeft = seam,
-            radiusTopLeft = slot_radius(index == 0),
-            radiusBottomLeft = slot_radius(index == 0),
-            radiusTopRight = slot_radius(index == count - 1),
-            radiusBottomRight = slot_radius(index == count - 1),
-            borderWidth = button_border_width(look),
-            borderColor = opt_color(button_border_color(look)),
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
+            padding_x = control_pad_x(size),
+            margin_left = seam,
+            radius_top_left = slot_radius(index == 0),
+            radius_bottom_left = slot_radius(index == 0),
+            radius_top_right = slot_radius(index == count - 1),
+            radius_bottom_right = slot_radius(index == count - 1),
+            border_width = button_border_width(look),
+            border_color = opt_color(button_border_color(look)),
             background = opt_color(button_background(look)),
             cursor = "pointer",
         ),
@@ -1870,8 +1871,8 @@ fn GroupSegment(
         label = label,
         enabled = enabled,
         press = true,
-        pressScale = true,
-        hoverFade = true,
+        press_scale = true,
+        hover_fade = true,
     ) {
         Text(label, style = Style(font = control_font(size), color = button_color(look)))
         if trail.length > 0 {
@@ -1899,21 +1900,19 @@ fn ButtonGroup(labels: []string, p: ButtonGroupProps) -> Node {
     // Every segment runs the one `on_click`, by id.
     let pick = share_pick(p.on_click)
     let labels_rows = signal(labels)
-    return Row(0) {
-        Box(style = Style(direction = Direction.Row, align = Align.Center), role = "group", label = p.label) {
-            Each(labels_rows, fn(i, lab) {
-                return GroupSegment(
-                    lab,
-                    i,
-                    n,
-                    p.look,
-                    p.size,
-                    fn() -> emit_with(shared_pick(pick), i),
-                    !p.disabled,
-                    "",
-                )
-            })
-        }
+    return Box(style = Style(direction = Direction.Row, align_y = AlignY.Center), role = "group", label = p.label) {
+        Each(labels_rows, fn(i, lab) {
+            return GroupSegment(
+                lab,
+                i,
+                n,
+                p.look,
+                p.size,
+                fn() -> emit_with(shared_pick(pick), i),
+                !p.disabled,
+                "",
+            )
+        })
     }
 }
 
@@ -1923,14 +1922,14 @@ struct CopyButtonProps {
     size: int = Size.Md,
     // Accessible name before and after the copy.
     label: string = "Copy",
-    copiedLabel: string = "Copied",
+    copied_label: string = "Copied",
     // How long the check stays, in ms.
-    holdMs: int = 1500,
+    hold_ms: int = 1500,
     style: Option<fn() -> Style> = none,
 }
 
 // Square icon button that puts `text()` on the clipboard; the icon swaps to
-// a check for `holdMs` and the accessible name to `copiedLabel`.
+// a check for `hold_ms` and the accessible name to `copied_label`.
 fn CopyButton(text: Signal<string>, p: CopyButtonProps) -> Node {
     let copied = signal(false)
     let look = p.look
@@ -1938,28 +1937,28 @@ fn CopyButton(text: Signal<string>, p: CopyButtonProps) -> Node {
     fn copy() {
         copy_text(text.get())
         copied.set(true)
-        let timer = async.after(p.holdMs, fn() { copied.set(false) })
+        let timer = async.after(p.hold_ms, fn() { copied.set(false) })
     }
     return Box(
         style = Style(
             width = px(control_h(size)),
             height = px(control_h(size)),
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
             radius = RAD_CONTROL,
-            borderWidth = button_border_width(look),
-            borderColor = opt_color(button_border_color(look)),
+            border_width = button_border_width(look),
+            border_color = opt_color(button_border_color(look)),
             background = opt_color(button_background(look)),
             cursor = "pointer",
         ),
         restyle = p.style,
         on_click = copy,
         role = "button",
-        label = if copied.get() { p.copiedLabel } else { p.label },
+        label = if copied.get() { p.copied_label } else { p.label },
         press = true,
-        pressScale = true,
-        hoverFade = true,
+        press_scale = true,
+        hover_fade = true,
     ) {
         Icon(
             IC_COPY,
@@ -2015,8 +2014,8 @@ fn StepButton(markup: string, label: string, size: int, on_click: fn(), enabled:
         enabled = enabled,
         focusable = false,
         press = true,
-        pressScale = true,
-        hoverFade = true,
+        press_scale = true,
+        hover_fade = true,
     ) {
         Icon(markup, control_icon(size), ink())
     }
@@ -2077,7 +2076,7 @@ fn NumberInput(value: Signal<int>, p: NumberInputProps) -> Node {
 
     // view
     return Box(
-        style = field_chrome(p.size, invalid = p.invalid, padX = Space.Exxxs, gap = GAP_HAIR),
+        style = field_chrome(p.size, invalid = p.invalid, pad_x = Space.Exxxs, gap = GAP_HAIR),
         restyle = p.style,
         on_click = fn() { focus(field) },
         focusable = false,
@@ -2094,7 +2093,7 @@ fn NumberInput(value: Signal<int>, p: NumberInputProps) -> Node {
         Input(
             ref = field,
             bind = text,
-            style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
+            style = Style(font = control_font(p.size), padding = 0, color = ink(), width = grow()),
             label = p.label,
             on_key_down = fn() { number_key(value, text, lo, hi, step) },
         )
@@ -2125,33 +2124,30 @@ fn Stepper(value: Signal<int>, p: NumberInputProps) -> Node {
         key_bind("right", "stepper.right", fn() { stepper_bump(value, lo, hi, step) }),
         key_bind("left", "stepper.left", fn() { stepper_bump(value, lo, hi, -step) }),
     }
-    // The row wrapper lets the control hug its content in a column.
-    return Row(0) {
-        Box(
-            style = Style(
-                height = px(control_h(p.size)),
-                direction = Direction.Row,
-                gap = Space.Exxxs,
-                align = Align.Center,
-                paddingX = Space.Exxxs,
-                radius = RAD_CONTROL,
-                borderWidth = HAIRLINE,
-                borderColor = rule(),
-                background = plate(),
-            ),
-            restyle = p.style,
-            role = "spinbutton",
-            label = if p.label.length > 0 { "{{p.label}} {{value.get()}}" } else { "{{value.get()}}" },
-            keys = keys,
-            enabled = !p.disabled,
-        ) {
-            StepButton(IC_MINUS, "Decrease", p.size, fn() { stepper_bump(value, lo, hi, -step) }, value.get() > lo)
-            Text(
-                "{{value.get()}}",
-                style = Style(minWidth = 24, font = control_font(p.size), color = ink()),
-            )
-            StepButton(IC_PLUS, "Increase", p.size, fn() { stepper_bump(value, lo, hi, step) }, value.get() < hi)
-        }
+    return Box(
+        style = Style(
+            height = px(control_h(p.size)),
+            direction = Direction.Row,
+            gap = Space.Exxxs,
+            align_y = AlignY.Center,
+            padding_x = Space.Exxxs,
+            radius = RAD_CONTROL,
+            border_width = HAIRLINE,
+            border_color = rule(),
+            background = plate(),
+        ),
+        restyle = p.style,
+        role = "spinbutton",
+        label = if p.label.length > 0 { "{{p.label}} {{value.get()}}" } else { "{{value.get()}}" },
+        keys = keys,
+        enabled = !p.disabled,
+    ) {
+        StepButton(IC_MINUS, "Decrease", p.size, fn() { stepper_bump(value, lo, hi, -step) }, value.get() > lo)
+        Text(
+            "{{value.get()}}",
+            style = Style(font = control_font(p.size), color = ink(), width = fit(24)),
+        )
+        StepButton(IC_PLUS, "Increase", p.size, fn() { stepper_bump(value, lo, hi, step) }, value.get() < hi)
     }
 }
 
@@ -2202,7 +2198,7 @@ fn SearchInput(value: Signal<string>, p: SearchInputProps) -> Node {
             ref = field,
             bind = value,
             placeholder = "{{p.placeholder}}",
-            style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
+            style = Style(font = control_font(p.size), padding = 0, color = ink(), width = grow()),
             label = field_name(p.label, p.placeholder),
             on_key_down = key,
         )
@@ -2237,7 +2233,7 @@ fn PasswordInput(value: Signal<string>, p: PasswordInputProps) -> Node {
 
     // view. The field is masked until the eye reveals it.
     return Box(
-        style = field_chrome(p.size, invalid = p.invalid, padEnd = 6),
+        style = field_chrome(p.size, invalid = p.invalid, pad_end = 6),
         restyle = p.style,
         on_click = fn() { focus(field) },
         focusable = false,
@@ -2247,7 +2243,7 @@ fn PasswordInput(value: Signal<string>, p: PasswordInputProps) -> Node {
             ref = field,
             bind = value,
             placeholder = "{{p.placeholder}}",
-            style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
+            style = Style(font = control_font(p.size), padding = 0, color = ink(), width = grow()),
             secure = !reveal.get(),
             label = field_name(p.label, p.placeholder),
             on_key_down = fn() {
@@ -2262,7 +2258,7 @@ fn PasswordInput(value: Signal<string>, p: PasswordInputProps) -> Node {
             role = "button",
             label = if reveal.get() { "Hide password" } else { "Show password" },
             checked = reveal.get(),
-            hoverFade = true,
+            hover_fade = true,
         ) {
             Icon(IC_EYE, control_icon(p.size), dim(), style = Style(display = shown(!reveal.get())))
             Icon(
@@ -2311,7 +2307,7 @@ fn InputGroup(value: Signal<string>, placeholder: string, p: InputGroupProps) ->
             Box(style = Style(
                 width = px(HAIRLINE),
                 height = px(control_h(p.size) / 2),
-                marginX = Space.Exxxs,
+                margin_x = Space.Exxxs,
                 background = rule(),
             ))
         }
@@ -2319,14 +2315,14 @@ fn InputGroup(value: Signal<string>, placeholder: string, p: InputGroupProps) ->
             ref = field,
             bind = value,
             placeholder = "{{placeholder}}",
-            style = Style(grow = 1, font = control_font(p.size), padding = 0, color = ink()),
+            style = Style(font = control_font(p.size), padding = 0, color = ink(), width = grow()),
             label = field_name(p.label, placeholder),
         )
         if p.suffix.length > 0 {
             Box(style = Style(
                 width = px(HAIRLINE),
                 height = px(control_h(p.size) / 2),
-                marginX = Space.Exxxs,
+                margin_x = Space.Exxxs,
                 background = rule(),
             ))
             Text(p.suffix, style = Style(font = control_font(p.size), color = mute()))
@@ -2338,13 +2334,13 @@ fn InputGroup(value: Signal<string>, placeholder: string, p: InputGroupProps) ->
 struct CheckboxGroupProps {
     // Label of a select-all box above the options; empty = none. It is
     // mixed while some but not all are checked.
-    allLabel: string = "",
+    all_label: string = "",
     size: int = Size.Md,
     disabled: bool = false,
 }
 
 // A column of checkboxes, one per label, each bound to the caller's signal
-// at the same index. `allLabel` adds a select-all row that checks or clears
+// at the same index. `all_label` adds a select-all row that checks or clears
 // them all.
 fn CheckboxGroup(labels: []string, checked: []Signal<bool>, p: CheckboxGroupProps) -> Node {
     let n = if labels.length < checked.length { labels.length } else { checked.length }
@@ -2352,7 +2348,7 @@ fn CheckboxGroup(labels: []string, checked: []Signal<bool>, p: CheckboxGroupProp
     let mixed = signal(false)
     let items = signal(checked)
     let labs = signal(labels)
-    if p.allLabel.length > 0 {
+    if p.all_label.length > 0 {
         // Children → select-all: all on, some on (mixed), or none.
         effect(|| {
             let mut c = 0
@@ -2385,14 +2381,15 @@ fn CheckboxGroup(labels: []string, checked: []Signal<bool>, p: CheckboxGroupProp
             }
         })
     }
-    return Box(style = Style(direction = Direction.Column, gap = Space.Exs), role = "group") {
-        if p.allLabel.length > 0 {
-            Checkbox("{{p.allLabel}}", all, indeterminate = mixed, size = p.size, disabled = p.disabled)
+    return Box(style = Style(direction = Direction.Column, gap = Space.Exs, width = grow()), role = "group") {
+        if p.all_label.length > 0 {
+            Checkbox("{{p.all_label}}", all, indeterminate = mixed, size = p.size, disabled = p.disabled)
         }
         Box(style = Style(
             direction = Direction.Column,
             gap = Space.Exs,
-            paddingLeft = if p.allLabel.length > 0 { 24 } else { 0 },
+            padding_left = if p.all_label.length > 0 { 24 } else { 0 },
+            width = grow(),
         )) {
             for i in 0..n {
                 Checkbox("{{labs.peek()[i]}}", items.peek()[i], size = p.size, disabled = p.disabled)
@@ -2456,7 +2453,7 @@ fn RangeSlider(lo: Signal<int>, hi: Signal<int>, p: RangeSliderProps) -> Node {
     // view
     return Box(
         ref = track,
-        style = Style(width = pct(100), grow = 1, height = px(20), cursor = "pointer"),
+        style = Style(width = grow(), cursor = "pointer", height = px(20)),
         restyle = p.style,
         on_resize = fn(r: Rect) {
             tw.set(r.w)
@@ -2570,8 +2567,8 @@ fn RangeThumb(g: RangeGeom, low: bool, label: string, left: Signal<int>, page: i
             width = px(SLIDER_THUMB),
             height = px(SLIDER_THUMB),
             radius = RAD_FULL,
-            borderWidth = RING_W,
-            borderColor = accent(),
+            border_width = RING_W,
+            border_color = accent(),
             background = plate(),
         ),
         role = "slider",
@@ -2612,12 +2609,13 @@ fn Banner(message: Signal<string>, p: BannerProps) -> Node {
         style = Style(
             direction = Direction.Row,
             gap = Space.Xs,
-            align = Align.Center,
-            paddingY = Space.Xs,
-            paddingX = Space.Sm,
+            align_y = AlignY.Center,
+            padding_y = Space.Xs,
+            padding_x = Space.Sm,
             background = tint_bg(p.tint),
-            borderWidth = HAIRLINE,
-            borderColor = tint_line(p.tint),
+            border_width = HAIRLINE,
+            border_color = tint_line(p.tint),
+            width = grow(),
         ),
         restyle = p.style,
         role = "status",
@@ -2626,7 +2624,7 @@ fn Banner(message: Signal<string>, p: BannerProps) -> Node {
         Icon(tint_icon(p.tint), IconSize.Md, tint_ink(p.tint))
         Text(
             message,
-            style = Style(grow = 1, wrap = true, font = FONT_CONTROL, color = tint_ink(p.tint)),
+            style = Style(wrap = true, font = FONT_CONTROL, color = tint_ink(p.tint), width = grow()),
         )
         p.children()
         if has_x {
@@ -2635,7 +2633,7 @@ fn Banner(message: Signal<string>, p: BannerProps) -> Node {
                 on_click = fn() { open.set(false) },
                 role = "button",
                 label = "Dismiss",
-                hoverFade = true,
+                hover_fade = true,
             ) {
                 Icon(IC_X, IconSize.Md, tint_ink(p.tint))
             }
@@ -2660,19 +2658,20 @@ fn Callout(title: Signal<string>, body: Signal<string>, p: CalloutProps) -> Node
         style = Style(
             direction = Direction.Row,
             gap = Space.Xs,
-            align = Align.Start,
-            paddingY = Space.Xs,
-            paddingX = Space.Sm,
+            align_y = AlignY.Top,
+            padding_y = Space.Xs,
+            padding_x = Space.Sm,
             radius = RAD_MD,
-            borderWidth = HAIRLINE,
-            borderColor = tint_line(p.tint),
+            border_width = HAIRLINE,
+            border_color = tint_line(p.tint),
             background = tint_bg(p.tint),
+            width = grow(),
         ),
         restyle = p.style,
         role = "note",
     ) {
         Icon(str_or_default(p.icon, tint_icon(p.tint)), IconSize.Md, tint_ink(p.tint))
-        Box(style = Style(direction = Direction.Column, gap = Space.Exxxs, grow = 1)) {
+        Box(style = Style(direction = Direction.Column, gap = Space.Exxxs, width = grow())) {
             Text(title, style = Style(font = FONT_BODY, color = tint_ink(p.tint)))
             Text(body, style = Style(wrap = true, font = FONT_CONTROL, color = ink()))
             p.children()
@@ -2686,9 +2685,10 @@ fn InlineMessage(text: Signal<string>, kind: int) -> Node {
     return Box(
         style = Style(
             direction = Direction.Row,
-            gap = 6,
-            align = Align.Center,
+            gap = GAP_SNUG,
+            align_y = AlignY.Center,
             display = shown(text.get().length > 0),
+            width = grow(),
         ),
         role = if kind == Tint.Danger { "alert" } else { "status" },
     ) {
@@ -2706,20 +2706,20 @@ struct DescItem {
 // Options for `DescriptionList`.
 struct DescriptionListProps {
     // Width of the term column.
-    termWidth: int = 160,
+    term_width: int = 160,
     // Hairlines between rows.
     divided: bool = true,
 }
 
 // Term / detail pairs (an order summary, a profile). The term column is
-// `termWidth` wide; on a narrow width the detail wraps under its term.
+// `term_width` wide; on a narrow width the detail wraps under its term.
 fn DescriptionList(items: []DescItem, p: DescriptionListProps) -> Node {
     let n = items.length
     let items_rows = signal(items)
-    return Box(style = Style(direction = Direction.Column), role = "list") {
+    return Box(style = Style(direction = Direction.Column, width = grow()), role = "list") {
         Each(items_rows, fn(i, it) {
             return Box(
-                style = Style(direction = Direction.Column),
+                style = Style(direction = Direction.Column, width = grow()),
                 role = "listitem",
                 label = "{{it.term}}: {{it.detail}}",
             ) {
@@ -2727,15 +2727,15 @@ fn DescriptionList(items: []DescItem, p: DescriptionListProps) -> Node {
                     direction = Direction.Row,
                     wrap = true,
                     gap = Space.Exxxs,
-                    align = Align.Start,
-                    paddingY = Space.Xs,
-                    paddingX = 0,
+                    align_y = AlignY.Top,
+                    padding_y = Space.Xs,
+                    padding_x = 0,
+                    width = grow(),
                 )) {
                     Text(
                         it.term,
                         style = Style(
-                            width = px(p.termWidth),
-                            shrink = 0,
+                            width = px(p.term_width),
                             font = FONT_CONTROL,
                             color = mute(),
                         ),
@@ -2743,11 +2743,10 @@ fn DescriptionList(items: []DescItem, p: DescriptionListProps) -> Node {
                     Text(
                         it.detail,
                         style = Style(
-                            grow = 1,
-                            minWidth = 160,
                             wrap = true,
                             font = FONT_BODY,
                             color = ink(),
+                            width = grow(160),
                         ),
                     )
                 }
@@ -2787,7 +2786,8 @@ fn Steps(current: Signal<int>, labels: []string, p: StepsProps) -> Node {
         style = Style(
             direction = if p.vertical { Direction.Column } else { Direction.Row },
             gap = Space.Exs,
-            align = if p.vertical { Align.Stretch } else { Align.Center },
+            align_y = if p.vertical { AlignY.Top } else { AlignY.Center },
+            width = grow(),
         ),
         role = "list",
         label = "Step {{current.get() + 1}} of {{n}}",
@@ -2830,26 +2830,30 @@ fn StepItem(
     let clickable = result.is_some(pick)
     let last = index == count - 1
     return Box(
-        style = Style(direction = Direction.Row, gap = Space.Exs, align = if vertical {
-            Align.Stretch
-        } else {
-            Align.Center
-        }),
+        style = Style(
+            direction = Direction.Row,
+            gap = Space.Exs,
+            align_y = if vertical { AlignY.Top } else { AlignY.Center },
+        ),
         role = "listitem",
         label = "{{label}}{{step_state(index < current.get(), index == current.get())}}",
     ) {
-        Box(style = Style(direction = Direction.Column, gap = Space.Exxxs, align = Align.Center)) {
+        Box(style = Style(
+            direction = Direction.Column,
+            gap = Space.Exxxs,
+            align_x = AlignX.Center,
+            height = if vertical { grow() } else { fit() },
+        )) {
             Box(
                 style = Style(
                     width = px(24),
                     height = px(24),
-                    shrink = 0,
                     direction = Direction.Row,
-                    align = Align.Center,
-                    justify = Align.Center,
+                    align_y = AlignY.Center,
+                    align_x = AlignX.Center,
                     radius = RAD_CONTROL,
-                    borderWidth = if index < current.get() { 0 } else { 2 },
-                    borderColor = if index == current.get() { accent() } else { rule() },
+                    border_width = if index < current.get() { 0 } else { 2 },
+                    border_color = if index == current.get() { accent() } else { rule() },
                     background = if index < current.get() { accent() } else { plate() },
                     cursor = if clickable && index < current.get() { "pointer" } else { "" },
                 ),
@@ -2873,18 +2877,18 @@ fn StepItem(
             }
             if vertical && !last {
                 Box(style = Style(
-                    width = px(RING_W),
-                    grow = 1,
-                    minHeight = Space.Sm,
                     radius = RAD_NONE,
                     background = if index < current.get() { accent() } else { rule() },
+                    width = px(RING_W),
+                    height = grow(Space.Sm),
                 ))
             }
         }
         Box(style = Style(
             direction = Direction.Column,
             gap = GAP_HAIR,
-            paddingBottom = if vertical && !last { Space.Sm } else { 0 },
+            height = if vertical { grow() } else { fit() },
+            padding_bottom = if vertical && !last { Space.Sm } else { 0 },
         )) {
             Text(
                 label,
@@ -2902,7 +2906,6 @@ fn StepItem(
             Box(style = Style(
                 width = px(Space.Xxl),
                 height = px(RING_W),
-                shrink = 0,
                 radius = RAD_NONE,
                 background = if index < current.get() { accent() } else { rule() },
             ))
@@ -3065,7 +3068,7 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
     }
     let size = p.size
     return Box(
-        style = Style(direction = Direction.Column, alignSelf = Align.Start),
+        style = Style(direction = Direction.Column, width = grow()),
         restyle = p.style,
         role = "group",
         label = p.label,
@@ -3074,17 +3077,18 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
         Box(
             ref = field,
             style = Style(
-                minHeight = control_h(size),
                 direction = Direction.Row,
                 wrap = true,
                 gap = Space.Exxxs,
-                align = Align.Center,
-                paddingX = control_pad_x(size),
+                align_y = AlignY.Center,
+                padding_x = control_pad_x(size),
                 radius = RAD_CONTROL,
-                borderWidth = HAIRLINE,
-                borderColor = invalid_edge(p.invalid),
+                border_width = HAIRLINE,
+                border_color = invalid_edge(p.invalid),
                 background = plate(),
                 cursor = "text",
+                width = grow(),
+                height = fit(control_h(size)),
             ),
             on_click = fn() { open.set(true); focus(input) },
             focusable = false,
@@ -3098,11 +3102,10 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
                 placeholder = "{{p.placeholder}}",
                 label = p.placeholder,
                 style = Style(
-                    grow = 1,
-                    minWidth = 48,
                     font = control_font(size),
                     padding = 0,
                     color = ink(),
+                    width = grow(48),
                 ),
                 on_key_down = key,
                 on_click = fn() { open.set(true) },
@@ -3119,13 +3122,14 @@ fn MultiSelect(selected: Signal<[]string>, options: []string, p: MultiSelectProp
                 return Box(
                     style = Style(
                         direction = Direction.Row,
-                        align = Align.Center,
-                        paddingY = 6,
-                        paddingX = Space.Exs,
+                        align_y = AlignY.Center,
+                        padding_y = 6,
+                        padding_x = Space.Exs,
                         radius = RAD_SM,
                         cursor = "pointer",
+                        width = grow(),
                     ),
-                    hoverStyle = Style(background = raised()),
+                    hover_style = Style(background = raised()),
                     on_click = fn() { multi_add(selected, query, chosen) },
                     role = "option",
                     label = s,
@@ -3171,16 +3175,17 @@ fn TagInput(tags: Signal<[]string>, p: TagInputProps) -> Node {
     }
     return Box(
         style = Style(
-            minHeight = control_h(size),
             direction = Direction.Row,
             wrap = true,
             gap = Space.Exxxs,
-            align = Align.Center,
-            paddingX = control_pad_x(size),
+            align_y = AlignY.Center,
+            padding_x = control_pad_x(size),
             radius = RAD_CONTROL,
-            borderWidth = HAIRLINE,
-            borderColor = if p.invalid { danger_edge() } else { rule() },
+            border_width = HAIRLINE,
+            border_color = if p.invalid { danger_edge() } else { rule() },
             background = plate(),
+            width = grow(),
+            height = fit(control_h(size)),
         ),
         restyle = p.style,
         role = "group",
@@ -3197,11 +3202,10 @@ fn TagInput(tags: Signal<[]string>, p: TagInputProps) -> Node {
             placeholder = "{{p.placeholder}}",
             label = p.placeholder,
             style = Style(
-                grow = 1,
-                minWidth = 80,
                 font = control_font(size),
                 padding = 0,
                 color = ink(),
+                width = grow(80),
             ),
             on_key_down = key,
         )
@@ -3228,12 +3232,11 @@ fn PinCell(value: Signal<string>, index: int, masked: bool, size: int, invalid: 
     return Box(style = Style(
         width = px(h),
         height = px(h),
-        shrink = 0,
-        align = Align.Center,
-        justify = Align.Center,
+        align_x = AlignX.Center,
+        align_y = AlignY.Center,
         radius = RAD_MD,
-        borderWidth = HAIRLINE,
-        borderColor = if invalid {
+        border_width = HAIRLINE,
+        border_color = if invalid {
             danger_edge()
         } else if value.get().length == index {
             accent()
@@ -3268,7 +3271,8 @@ fn PinInput(value: Signal<string>, p: PinInputProps) -> Node {
             position = Position.Relative,
             direction = Direction.Row,
             gap = Space.Exs,
-            align = Align.Center,
+            align_y = AlignY.Center,
+            width = grow(),
         ),
         restyle = p.style,
         enabled = !p.disabled,
@@ -3300,7 +3304,7 @@ struct RatingProps {
     max: int = 5,
     // `value` counts half-stars (7 is three and a half) instead of whole stars.
     half: bool = false,
-    readOnly: bool = false,
+    read_only: bool = false,
     disabled: bool = false,
     label: string = "Rating",
     style: Option<fn() -> Style> = none,
@@ -3334,9 +3338,8 @@ fn RatingStar(value: Signal<int>, index: int, half: bool, read_only: bool, cap: 
         style = Style(
             width = px(20),
             height = px(20),
-            shrink = 0,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             cursor = if read_only { "" } else { "pointer" },
         ),
         on_click = pick,
@@ -3364,12 +3367,12 @@ fn RatingStar(value: Signal<int>, index: int, half: bool, read_only: bool, cap: 
 }
 
 // A row of stars. `value` is the pick: whole stars, or half-stars when `half`.
-// Left / right nudge it while the row is focused. `readOnly` draws it with no keys.
+// Left / right nudge it while the row is focused. `read_only` draws it with no keys.
 fn Rating(value: Signal<int>, p: RatingProps) -> Node {
     let max = if p.max > 0 { p.max } else { 5 }
     let half = p.half
     let cap = if half { max * 2 } else { max }
-    let read_only = p.readOnly || p.disabled
+    let read_only = p.read_only || p.disabled
     let rate_keys = []KeyBind {
         key_bind("right", "rate.up", fn() { rating_put(value, cap, peek(value) + 1) }),
         key_bind("left", "rate.down", fn() { rating_put(value, cap, peek(value) - 1) }),
@@ -3377,7 +3380,7 @@ fn Rating(value: Signal<int>, p: RatingProps) -> Node {
         key_bind("end", "rate.max", fn() { rating_put(value, cap, cap) }),
     }
     return Box(
-        style = Style(direction = Direction.Row, gap = GAP_HAIR, align = Align.Center),
+        style = Style(direction = Direction.Row, gap = GAP_HAIR, align_y = AlignY.Center, width = grow()),
         restyle = p.style,
         role = "slider",
         label = "{{p.label}} {{value.get()}}",
@@ -3401,12 +3404,11 @@ fn choice_mark(on: Signal<bool>, radio: bool) -> Node {
     return Box(style = Style(
         width = px(CHECK),
         height = px(CHECK),
-        shrink = 0,
-        align = Align.Center,
-        justify = Align.Center,
+        align_x = AlignX.Center,
+        align_y = AlignY.Center,
         radius = if radio { RAD_FULL } else { RAD_CHECK },
-        borderWidth = HAIRLINE,
-        borderColor = if on.get() { accent() } else { rule() },
+        border_width = HAIRLINE,
+        border_color = if on.get() { accent() } else { rule() },
         background = if on.get() && !radio { accent() } else { plate() },
     )) {
         Icon(IC_CHECK, 12, on_ink(), style = Style(display = shown(on.get() && !radio)))
@@ -3430,10 +3432,11 @@ fn CheckboxCard(title: string, body: string, on: Signal<bool>, p: ChoiceCardProp
             padding = Space.Sm,
             radius = RAD_LG,
             cursor = "pointer",
-            borderWidth = HAIRLINE,
-            borderColor = if on.get() { accent() } else { rule() },
+            border_width = HAIRLINE,
+            border_color = if on.get() { accent() } else { rule() },
             background = if on.get() { wash() } else { plate() },
             opacity = if p.disabled { 60 } else { 100 },
+            width = grow(),
         ),
         restyle = p.style,
         on_click = fn() {
@@ -3446,7 +3449,7 @@ fn CheckboxCard(title: string, body: string, on: Signal<bool>, p: ChoiceCardProp
         checked = on.get(),
         enabled = !p.disabled,
     ) {
-        Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center)) {
+        Box(style = Style(direction = Direction.Row, gap = Space.Exs, align_y = AlignY.Center, width = grow())) {
             choice_mark(on, false)
             Text(title, style = Style(font = FONT_BODY, color = ink()))
         }
@@ -3472,9 +3475,10 @@ fn RadioCard(
             padding = Space.Sm,
             radius = RAD_LG,
             cursor = "pointer",
-            borderWidth = HAIRLINE,
-            borderColor = if value.get() == index { accent() } else { rule() },
+            border_width = HAIRLINE,
+            border_color = if value.get() == index { accent() } else { rule() },
             background = if value.get() == index { wash() } else { plate() },
+            width = grow(),
         ),
         restyle = p.style,
         on_click = fn() {
@@ -3487,7 +3491,7 @@ fn RadioCard(
         checked = value.get() == index,
         enabled = !p.disabled,
     ) {
-        Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center)) {
+        Box(style = Style(direction = Direction.Row, gap = Space.Exs, align_y = AlignY.Center, width = grow())) {
             choice_mark(value.get() == index, true)
             Text(title, style = Style(font = FONT_BODY, color = ink()))
         }
@@ -3507,7 +3511,7 @@ struct ListProps {
 // A vertical list. Rows are `ListItem`.
 fn List(p: ListProps) -> Node {
     return Box(
-        style = Style(direction = Direction.Column),
+        style = Style(direction = Direction.Column, width = grow()),
         restyle = p.style,
         role = "list",
         label = p.label,
@@ -3538,14 +3542,15 @@ struct ListItemProps {
 fn ListItem(title: Signal<string>, p: ListItemProps) -> Node {
     return Box(
         style = Style(
-            minHeight = control_h(p.size),
             direction = Direction.Row,
             gap = Space.Exs,
-            align = Align.Center,
-            paddingX = Space.Exs,
+            align_y = AlignY.Center,
+            padding_x = Space.Exs,
             radius = RAD_MD,
             background = if p.picked.get() { raised() } else { "" },
             cursor = if p.disabled { "" } else { "pointer" },
+            width = grow(),
+            height = fit(control_h(p.size)),
         ),
         restyle = p.style,
         on_click = p.on_click,
@@ -3561,7 +3566,7 @@ fn ListItem(title: Signal<string>, p: ListItemProps) -> Node {
         }
         Text(
             title,
-            style = Style(grow = 1, ellipsis = true, font = control_font(p.size), color = ink()),
+            style = Style(ellipsis = true, font = control_font(p.size), color = ink(), width = grow()),
         )
         Text(
             p.trailing,
@@ -3588,7 +3593,7 @@ fn ListBox(value: Signal<int>, labels: []string, p: ListBoxProps) -> Node {
     let size = p.size
     let labels_rows = signal(labels)
     return Box(
-        style = Style(direction = Direction.Column, gap = GAP_HAIR),
+        style = Style(direction = Direction.Column, gap = GAP_HAIR, width = grow()),
         restyle = p.style,
         role = "listbox",
         label = p.label,
@@ -3619,43 +3624,44 @@ struct TimelineItem {
 fn Timeline(items: []TimelineItem) -> Node {
     let n = items.length
     let items_rows = signal(items)
-    return Box(style = Style(direction = Direction.Column), role = "list") {
+    return Box(style = Style(direction = Direction.Column, width = grow()), role = "list") {
         Each(items_rows, fn(i, it) {
             return Box(
-                style = Style(direction = Direction.Row, gap = Space.Xs, align = Align.Stretch),
+                style = Style(direction = Direction.Row, gap = Space.Xs, width = grow()),
                 role = "listitem",
                 label = it.title,
             ) {
                 Box(style = Style(
                     direction = Direction.Column,
-                    align = Align.Center,
+                    align_x = AlignX.Center,
                     width = px(16),
+                    height = grow(),
                 )) {
                     Box(style = Style(
                         width = px(DOT),
                         height = px(DOT),
-                        shrink = 0,
                         radius = RAD_FULL,
                         background = if i == n - 1 { accent() } else { mute() },
                     ))
                     if i < n - 1 {
                         Box(style = Style(
                             width = px(2),
-                            grow = 1,
-                            minHeight = 24,
                             background = rule(),
+                            height = grow(24),
                         ))
                     }
                 }
                 Box(style = Style(
                     direction = Direction.Column,
                     gap = GAP_HAIR,
-                    paddingBottom = if i < n - 1 { Space.Sm } else { 0 },
+                    height = grow(),
+                    padding_bottom = if i < n - 1 { Space.Sm } else { 0 },
                 )) {
                     Box(style = Style(
                         direction = Direction.Row,
                         gap = Space.Exs,
-                        align = Align.Center,
+                        align_y = AlignY.Center,
+                        width = grow(),
                     )) {
                         Text(it.title, style = Style(font = FONT_BODY, color = ink()))
                         if it.time.length > 0 {
@@ -3680,7 +3686,7 @@ fn TrendIndicator(delta: Signal<string>, trend: int) -> Node {
         style = Style(
             direction = Direction.Row,
             gap = GAP_HAIR,
-            align = Align.Center,
+            align_y = AlignY.Center,
             display = shown(delta.get().length > 0),
         ),
         role = "status",
@@ -3724,9 +3730,10 @@ fn EmptyState(p: EmptyStateProps) -> Node {
         style = Style(
             direction = Direction.Column,
             gap = Space.Xs,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             padding = Space.Xl,
+            width = grow(),
         ),
         restyle = p.style,
     ) {
@@ -3734,19 +3741,18 @@ fn EmptyState(p: EmptyStateProps) -> Node {
             Box(style = Style(
                 width = px(RING),
                 height = px(RING),
-                shrink = 0,
-                align = Align.Center,
-                justify = Align.Center,
+                align_x = AlignX.Center,
+                align_y = AlignY.Center,
                 radius = RAD_LG,
                 background = raised(),
             )) {
                 Icon(p.icon, IconSize.Xxl, dim())
             }
         }
-        Text(p.title, style = Style(width = pct(-1), font = FONT_TITLE, color = ink()))
+        Text(p.title, style = Style(font = FONT_TITLE, color = ink()))
         Text(
             p.body,
-            style = Style(wrap = true, maxWidth = PROSE_W, font = FONT_BODY, color = mute()),
+            style = Style(wrap = true, font = FONT_BODY, color = mute(), width = fit(0, PROSE_W)),
         )
         p.children()
     }
@@ -3786,7 +3792,7 @@ fn LoadMore(p: LoadMoreProps) -> Node {
     let has_done = result.is_some(p.done)
     let done = result.some_or(p.done, no_flag_signal())
     return Box(
-        style = Style(direction = Direction.Column, align = Align.Center, gap = Space.Exs),
+        style = Style(direction = Direction.Column, align_x = AlignX.Center, gap = Space.Exs, width = grow()),
         restyle = p.style,
     ) {
         Text(
@@ -3797,7 +3803,7 @@ fn LoadMore(p: LoadMoreProps) -> Node {
                 display = shown(has_done && done.get()),
             ),
         )
-        Box(style = Style(align = Align.Center, display = shown(!(has_done && done.get())))) {
+        Box(style = Style(align_x = AlignX.Center, display = shown(!(has_done && done.get())), width = grow())) {
             Button("Load more", look = Look.Outline, loading = p.loading, on_click = p.on_load)
         }
     }
@@ -3821,11 +3827,12 @@ struct TocProps {
 fn TocRow(current: Signal<int>, index: int, label: string) -> Node {
     return Box(
         style = Style(
-            paddingY = Space.Exxxs,
-            paddingX = Space.Exs,
+            padding_y = Space.Exxxs,
+            padding_x = Space.Exs,
             radius = RAD_SM,
             cursor = "pointer",
             background = if current.get() == index { raised() } else { "" },
+            width = grow(),
         ),
         on_click = fn() { current.set(index) },
         role = "link",
@@ -3864,7 +3871,7 @@ fn TableOfContents(current: Signal<int>, labels: []string, p: TocProps) -> Node 
     }
     let labels_rows = signal(labels)
     return Box(
-        style = Style(direction = Direction.Column, gap = GAP_HAIR),
+        style = Style(direction = Direction.Column, gap = GAP_HAIR, width = grow()),
         restyle = p.style,
         role = "navigation",
         label = "Contents",

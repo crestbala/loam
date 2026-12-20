@@ -29,8 +29,8 @@ fn TitleBar() -> Node {
             left = -zeus.titlebar().lead,
             right = -titlebar_trail(),
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
         )) {
             zeus.Text("Visual Editor", style = Style(font = 13, color = theme.SOFT))
         }

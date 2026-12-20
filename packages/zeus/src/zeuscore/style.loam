@@ -2,13 +2,13 @@
 //
 // Every key is an `Option`: an absent key leaves the element's own value, and
 // a present one wins, so a negative margin or a zero radius is an ordinary
-// value rather than an "unset" sentinel. Keys are camelCase and follow the
+// value rather than an "unset" sentinel. Keys are snake_case and follow the
 // CSS property they stand for. Every spacing and shape key is one plain
 // number — a `Space` step, a named constant, or a literal — never a struct:
-// a CSS shorthand becomes its longhand keys (`paddingY`, `paddingX`).
+// a CSS shorthand becomes its longhand keys (`padding_y`, `padding_x`).
 //
 // ```
-// Box(style = Style(gap = Space.Exs, paddingY = Space.Exs, paddingX = Space.Xs,
+// Box(style = Style(gap = Space.Exs, padding_y = Space.Exs, padding_x = Space.Xs,
 //                   radius = 6,
 //                   background = if on.get() { accent() } else { plate() }))
 // ```
@@ -79,7 +79,7 @@ enum TextAlign {
 
 // A floating box: out of flow, placed by joining
 // point `at` on itself to point `on` of its target, then moved by
-// (`x`, `y`). It paints and hit-tests above the page in `zIndex` order and
+// (`x`, `y`). It paints and hit-tests above the page in `z_index` order and
 // follows its target through every scroll without a layout.
 struct Float {
     to: int = 1,
@@ -88,8 +88,8 @@ struct Float {
     x: int = 0,
     y: int = 0,
     // Grow the box by this many dp on each axis.
-    expandW: int = 0,
-    expandH: int = 0,
+    expand_w: int = 0,
+    expand_h: int = 0,
     // Jump to the opposite side when the preferred one leaves the window.
     flip: bool = false,
     // Clip to whatever clips its parent (a scroller's viewport), as an
@@ -120,12 +120,18 @@ fn float_anchor(at: int, on: int, x: int, y: int) -> Float {
 enum LenUnit {
     Px = 0,
     Pct = 1,
+    Grow = 2,
+    Fit = 3,
 }
 
-// A length: `px(240)` or `pct(50)`.
+// How an element is sized on one axis: `fit()` its content (the default),
+// `grow()` to fill its parent, a fixed `px(240)`, or `pct(50)` of the parent.
+// `fit` and `grow` take an optional `min` and `max`; -1 is none.
 struct Len {
     unit: int = 0,
     v: int = 0,
+    min: int = -1,
+    max: int = -1,
 }
 
 // `aspect-ratio`: `ratio(16, 9)`.
@@ -144,45 +150,38 @@ struct Style {
     // `flex-wrap` on a container; text wrapping on a label.
     wrap: Option<bool> = none,
     gap: Option<int> = none,
-    rowGap: Option<int> = none,
-    columnGap: Option<int> = none,
-    // `align-items`: an `Align` code.
-    align: Option<int> = none,
-    // `justify-content`: an `Align` code.
-    justify: Option<int> = none,
-    alignSelf: Option<int> = none,
-    grow: Option<int> = none,
-    shrink: Option<int> = none,
+    row_gap: Option<int> = none,
+    column_gap: Option<int> = none,
+    // Where the children sit on each axis, in a row or a column alike:
+    // `AlignX.Left / Center / Right`, `AlignY.Top / Center / Bottom`.
+    align_x: Option<int> = none,
+    align_y: Option<int> = none,
 
     // grid child
     // `grid-column: span n`.
     span: Option<int> = none,
 
-    // box
+    // box: `fit()` (the default), `grow()`, `px(n)` or `pct(n)` per axis
     width: Option<Len> = none,
     height: Option<Len> = none,
-    minWidth: Option<int> = none,
-    maxWidth: Option<int> = none,
-    minHeight: Option<int> = none,
-    maxHeight: Option<int> = none,
     aspect: Option<Ratio> = none,
     // Padding and margin: plain lengths, a `Space` step or a number. The
     // shorthand lands first, then the axis, then the side, as in CSS:
-    // `padding = Space.Sm, paddingTop = 0`.
+    // `padding = Space.Sm, padding_top = 0`.
     padding: Option<int> = none,
-    paddingX: Option<int> = none,
-    paddingY: Option<int> = none,
-    paddingTop: Option<int> = none,
-    paddingRight: Option<int> = none,
-    paddingBottom: Option<int> = none,
-    paddingLeft: Option<int> = none,
+    padding_x: Option<int> = none,
+    padding_y: Option<int> = none,
+    padding_top: Option<int> = none,
+    padding_right: Option<int> = none,
+    padding_bottom: Option<int> = none,
+    padding_left: Option<int> = none,
     margin: Option<int> = none,
-    marginX: Option<int> = none,
-    marginY: Option<int> = none,
-    marginTop: Option<int> = none,
-    marginRight: Option<int> = none,
-    marginBottom: Option<int> = none,
-    marginLeft: Option<int> = none,
+    margin_x: Option<int> = none,
+    margin_y: Option<int> = none,
+    margin_top: Option<int> = none,
+    margin_right: Option<int> = none,
+    margin_bottom: Option<int> = none,
+    margin_left: Option<int> = none,
 
     // position
     position: Option<int> = none,
@@ -191,7 +190,7 @@ struct Style {
     right: Option<int> = none,
     bottom: Option<int> = none,
     left: Option<int> = none,
-    zIndex: Option<int> = none,
+    z_index: Option<int> = none,
     overflow: Option<int> = none,
     // Out of flow, attached to a target by points (`Float`).
     floating: Option<Float> = none,
@@ -203,22 +202,22 @@ struct Style {
     opacity: Option<int> = none,
     // Corner radius; a corner key overrides it for that corner alone.
     radius: Option<int> = none,
-    radiusTopLeft: Option<int> = none,
-    radiusTopRight: Option<int> = none,
-    radiusBottomRight: Option<int> = none,
-    radiusBottomLeft: Option<int> = none,
+    radius_top_left: Option<int> = none,
+    radius_top_right: Option<int> = none,
+    radius_bottom_right: Option<int> = none,
+    radius_bottom_left: Option<int> = none,
     // Border width in px and color (role token or hex); either may be left
-    // out, so `borderColor = rule()` recolors without changing the width.
-    borderWidth: Option<int> = none,
-    borderColor: Option<string> = none,
+    // out, so `border_color = rule()` recolors without changing the width.
+    border_width: Option<int> = none,
+    border_color: Option<string> = none,
     // Per-side widths, drawn inside the box over the padding (no layout
     // space). Unset sides draw nothing.
-    borderTop: Option<int> = none,
-    borderRight: Option<int> = none,
-    borderBottom: Option<int> = none,
-    borderLeft: Option<int> = none,
+    border_top: Option<int> = none,
+    border_right: Option<int> = none,
+    border_bottom: Option<int> = none,
+    border_left: Option<int> = none,
     // A rule of this width between flow children, centred in the gap.
-    borderBetween: Option<int> = none,
+    border_between: Option<int> = none,
     // Shadow level 0..4.
     elevation: Option<int> = none,
 
@@ -228,8 +227,8 @@ struct Style {
     // Scale percent about the centre (100 = identity). Paint only.
     scale: Option<int> = none,
     // Paint offset in dp, along x and y.
-    shiftX: Option<int> = none,
-    shiftY: Option<int> = none,
+    shift_x: Option<int> = none,
+    shift_y: Option<int> = none,
     // How `opacity`, `rotate`, `scale` and the shifts ease when they change
     // (`Motion.*`: a time or a spring). The first value lands at once,
     // never animated.
@@ -240,7 +239,7 @@ struct Style {
     // `text-overflow: ellipsis`.
     ellipsis: Option<bool> = none,
     // `TextAlign.*` for a single-line label in a wider box.
-    textAlign: Option<int> = none,
+    text_align: Option<int> = none,
 
     // interaction
     // CSS cursor name: `"pointer"`, `"text"`, … (`""` = arrow).
@@ -254,9 +253,24 @@ fn px(v: int) -> Len {
     return Len { unit: LenUnit.Px, v: v }
 }
 
-// A length in percent of the parent.
-fn pct(v: int) -> Len {
-    return Len { unit: LenUnit.Pct, v: v }
+// A length in percent of the parent. `max` caps it, in px (`-1`: no cap):
+// `pct(92, 440)` is 92% of the parent and never wider than 440.
+fn pct(v: int, max: int = -1) -> Len {
+    return Len { unit: LenUnit.Pct, v: v, max: max }
+}
+
+// Fill the parent on this axis, between `min` and `max` (-1: no cap): the
+// free space along the parent's direction goes to the smallest growing
+// children first; across it, the parent's whole inner size. A growing axis
+// gives up size first when its line overflows, down to `min`.
+fn grow(min: int = 0, max: int = -1) -> Len {
+    return Len { unit: LenUnit.Grow, min: min, max: max }
+}
+
+// Size to the content on this axis, between `min` and `max` (-1: no cap).
+// Every axis fits unless it says otherwise.
+fn fit(min: int = 0, max: int = -1) -> Len {
+    return Len { unit: LenUnit.Fit, min: min, max: max }
 }
 
 // `aspect-ratio: w / h`.
@@ -287,8 +301,8 @@ fn paint_only(s: Style) -> Style {
         background = s.background,
         color = s.color,
         opacity = s.opacity,
-        borderWidth = s.borderWidth,
-        borderColor = s.borderColor,
+        border_width = s.border_width,
+        border_color = s.border_color,
         elevation = s.elevation,
     )
 }
@@ -303,78 +317,71 @@ fn paint_only(s: Style) -> Style {
 // component's own style named.
 fn merge(a: Style, b: Style) -> Style {
     let pad = result.is_some(b.padding)
-    let pad_x = pad || result.is_some(b.paddingX)
-    let pad_y = pad || result.is_some(b.paddingY)
+    let pad_x = pad || result.is_some(b.padding_x)
+    let pad_y = pad || result.is_some(b.padding_y)
     let mar = result.is_some(b.margin)
-    let mar_x = mar || result.is_some(b.marginX)
-    let mar_y = mar || result.is_some(b.marginY)
+    let mar_x = mar || result.is_some(b.margin_x)
+    let mar_y = mar || result.is_some(b.margin_y)
     let rad = result.is_some(b.radius)
     return Style(
         display = pick(a.display, b.display),
         direction = pick(a.direction, b.direction),
         wrap = pick(a.wrap, b.wrap),
         gap = pick(a.gap, b.gap),
-        rowGap = pick(a.rowGap, b.rowGap),
-        columnGap = pick(a.columnGap, b.columnGap),
-        align = pick(a.align, b.align),
-        justify = pick(a.justify, b.justify),
-        alignSelf = pick(a.alignSelf, b.alignSelf),
-        grow = pick(a.grow, b.grow),
-        shrink = pick(a.shrink, b.shrink),
+        row_gap = pick(a.row_gap, b.row_gap),
+        column_gap = pick(a.column_gap, b.column_gap),
+        align_x = pick(a.align_x, b.align_x),
+        align_y = pick(a.align_y, b.align_y),
         span = pick(a.span, b.span),
         width = pick(a.width, b.width),
         height = pick(a.height, b.height),
-        minWidth = pick(a.minWidth, b.minWidth),
-        maxWidth = pick(a.maxWidth, b.maxWidth),
-        minHeight = pick(a.minHeight, b.minHeight),
-        maxHeight = pick(a.maxHeight, b.maxHeight),
         aspect = pick(a.aspect, b.aspect),
         padding = pick(a.padding, b.padding),
-        paddingX = pick(under(a.paddingX, pad), b.paddingX),
-        paddingY = pick(under(a.paddingY, pad), b.paddingY),
-        paddingTop = pick(under(a.paddingTop, pad_y), b.paddingTop),
-        paddingRight = pick(under(a.paddingRight, pad_x), b.paddingRight),
-        paddingBottom = pick(under(a.paddingBottom, pad_y), b.paddingBottom),
-        paddingLeft = pick(under(a.paddingLeft, pad_x), b.paddingLeft),
+        padding_x = pick(under(a.padding_x, pad), b.padding_x),
+        padding_y = pick(under(a.padding_y, pad), b.padding_y),
+        padding_top = pick(under(a.padding_top, pad_y), b.padding_top),
+        padding_right = pick(under(a.padding_right, pad_x), b.padding_right),
+        padding_bottom = pick(under(a.padding_bottom, pad_y), b.padding_bottom),
+        padding_left = pick(under(a.padding_left, pad_x), b.padding_left),
         margin = pick(a.margin, b.margin),
-        marginX = pick(under(a.marginX, mar), b.marginX),
-        marginY = pick(under(a.marginY, mar), b.marginY),
-        marginTop = pick(under(a.marginTop, mar_y), b.marginTop),
-        marginRight = pick(under(a.marginRight, mar_x), b.marginRight),
-        marginBottom = pick(under(a.marginBottom, mar_y), b.marginBottom),
-        marginLeft = pick(under(a.marginLeft, mar_x), b.marginLeft),
+        margin_x = pick(under(a.margin_x, mar), b.margin_x),
+        margin_y = pick(under(a.margin_y, mar), b.margin_y),
+        margin_top = pick(under(a.margin_top, mar_y), b.margin_top),
+        margin_right = pick(under(a.margin_right, mar_x), b.margin_right),
+        margin_bottom = pick(under(a.margin_bottom, mar_y), b.margin_bottom),
+        margin_left = pick(under(a.margin_left, mar_x), b.margin_left),
         position = pick(a.position, b.position),
         top = pick(a.top, b.top),
         right = pick(a.right, b.right),
         bottom = pick(a.bottom, b.bottom),
         left = pick(a.left, b.left),
-        zIndex = pick(a.zIndex, b.zIndex),
+        z_index = pick(a.z_index, b.z_index),
         overflow = pick(a.overflow, b.overflow),
         floating = pick(a.floating, b.floating),
         background = pick(a.background, b.background),
         color = pick(a.color, b.color),
         opacity = pick(a.opacity, b.opacity),
         radius = pick(a.radius, b.radius),
-        radiusTopLeft = pick(under(a.radiusTopLeft, rad), b.radiusTopLeft),
-        radiusTopRight = pick(under(a.radiusTopRight, rad), b.radiusTopRight),
-        radiusBottomRight = pick(under(a.radiusBottomRight, rad), b.radiusBottomRight),
-        radiusBottomLeft = pick(under(a.radiusBottomLeft, rad), b.radiusBottomLeft),
-        borderWidth = pick(a.borderWidth, b.borderWidth),
-        borderColor = pick(a.borderColor, b.borderColor),
-        borderTop = pick(a.borderTop, b.borderTop),
-        borderRight = pick(a.borderRight, b.borderRight),
-        borderBottom = pick(a.borderBottom, b.borderBottom),
-        borderLeft = pick(a.borderLeft, b.borderLeft),
-        borderBetween = pick(a.borderBetween, b.borderBetween),
+        radius_top_left = pick(under(a.radius_top_left, rad), b.radius_top_left),
+        radius_top_right = pick(under(a.radius_top_right, rad), b.radius_top_right),
+        radius_bottom_right = pick(under(a.radius_bottom_right, rad), b.radius_bottom_right),
+        radius_bottom_left = pick(under(a.radius_bottom_left, rad), b.radius_bottom_left),
+        border_width = pick(a.border_width, b.border_width),
+        border_color = pick(a.border_color, b.border_color),
+        border_top = pick(a.border_top, b.border_top),
+        border_right = pick(a.border_right, b.border_right),
+        border_bottom = pick(a.border_bottom, b.border_bottom),
+        border_left = pick(a.border_left, b.border_left),
+        border_between = pick(a.border_between, b.border_between),
         elevation = pick(a.elevation, b.elevation),
         rotate = pick(a.rotate, b.rotate),
         scale = pick(a.scale, b.scale),
-        shiftX = pick(a.shiftX, b.shiftX),
-        shiftY = pick(a.shiftY, b.shiftY),
+        shift_x = pick(a.shift_x, b.shift_x),
+        shift_y = pick(a.shift_y, b.shift_y),
         transition = pick(a.transition, b.transition),
         font = pick(a.font, b.font),
         ellipsis = pick(a.ellipsis, b.ellipsis),
-        textAlign = pick(a.textAlign, b.textAlign),
+        text_align = pick(a.text_align, b.text_align),
         cursor = pick(a.cursor, b.cursor),
     )
 }
@@ -446,14 +453,6 @@ fn opt_when(on: bool, v: int) -> Option<int> {
         return result.none(0)
     }
     return result.some(v)
-}
-
-// A pixel length where any negative is unset.
-fn len_px(v: int) -> Option<Len> {
-    if v < 0 {
-        return result.none(Len {})
-    }
-    return result.some(px(v))
 }
 
 // A color or name where `""` is unset.

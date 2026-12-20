@@ -102,9 +102,9 @@ fn RamChip() -> Node {
         height = px(26),
         direction = Direction.Row,
         gap = Space.Exxs,
-        align = Align.Center,
-        paddingY = 4,
-        paddingX = 10,
+        align_y = AlignY.Center,
+        padding_y = 4,
+        padding_x = 10,
         radius = spacing.RAD_FULL,
         background = colors.raised(),
     )) {
@@ -154,8 +154,9 @@ fn HitRow(i: int, h: Hit) -> Node {
         height = px(HIT_H),
         direction = Direction.Column,
         gap = 2,
-        justify = Align.Center,
-        paddingX = Space.Exs,
+        align_y = AlignY.Center,
+        padding_x = Space.Exs,
+        width = grow(),
     )) {
         zeus.Text(h.label, style = Style(font = spacing.FONT_CONTROL, color = zeus.ink()))
         zeus.Text(h.snippet, style = Style(font = spacing.FONT_CAPTION, color = colors.dim()))
@@ -166,8 +167,9 @@ fn AnsRow(i: int, s: string) -> Node {
     return zeus.Box(style = Style(
         height = px(20),
         direction = Direction.Row,
-        align = Align.Center,
-        paddingX = Space.Exs,
+        align_y = AlignY.Center,
+        padding_x = Space.Exs,
+        width = grow(),
     )) {
         zeus.Text(s, style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
     }
@@ -315,8 +317,9 @@ fn StepAsk(
         zeus.Box(style = Style(
             height = px(LIST_H),
             radius = 8,
-            borderWidth = 1,
-            borderColor = colors.rule(),
+            border_width = 1,
+            border_color = colors.rule(),
+            width = grow(),
         )) {
             zui.VirtualList(hits, HIT_H, HitRow)
         }
@@ -406,8 +409,9 @@ fn StepModel(
         zeus.Box(style = Style(
             height = px(200),
             radius = 8,
-            borderWidth = 1,
-            borderColor = colors.rule(),
+            border_width = 1,
+            border_color = colors.rule(),
+            width = grow(),
         )) {
             zui.VirtualList(ans, 20, AnsRow)
         }

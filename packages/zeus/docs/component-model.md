@@ -37,7 +37,7 @@ fn Counter(p: CounterProps) -> Node {
 
     // tree — the whole tree, nothing else
     return Row(keys = keys, focusable = true,
-               style = Style(gap = 8, align = Align.Center)) {
+               style = Style(gap = 8, align_y = AlignY.Center)) {
         Button(label = "-", on_click = fn() -> add(-1))
         Text("{{count.get()}}", style = Style(
             font = FONT_TITLE,
@@ -52,7 +52,7 @@ What changes:
 | Today | Target |
 |---|---|
 | `let n = Box(...)` + `ui_push(n.id)` + `ui_pop()`, `slot(n, ...)`, trailing blocks — three ways to nest | Only trailing blocks, under one `return`ed element |
-| `arena.nodes[id].a11y_role = ...`, `focusable(n)`, `grow(n, 1)`, `marginLeft(n, -px)` after the build | Everything is a prop on the element. Components never touch the arena |
+| `arena.nodes[id].a11y_role = ...`, `focusable(n)`, `set_grow(n, 1)`, `margin_left(n, -px)` after the build | Everything is a prop on the element. Components never touch the arena |
 | A flat 91-field `BoxProps`, re-declared in parts by 39 `*Props` structs | Element props (`ref`, `role`, `label`, `keys`, …), one shared `Style`, handlers `on_*` |
 | `-1` / `""` sentinels and 96 `px_or_default` / `str_or_default` calls | `Option<T>` fields and one `merge(base, over)` |
 | 58 `foo__set: bool` companions | `Option<fn()>` — `__set` goes away from the language |
@@ -61,7 +61,7 @@ What changes:
 | `show: bool` (read once) vs `visible: Signal<int>` vs `If(sig)` vs `show_eq/ne/ge/le` | `Show(when = ...)` and `Style(display = ...)`, both reactive |
 | `slot_into` redirect to place the trailing block above a footer | Named slots: `header = || { }`, `footer = || { }` |
 | `AlertDestructive`, `AlertWarning`, … as separate functions | `Alert(tone = Tone.Danger)` |
-| snake_case for everything (`align_direction`, `padding_x`, `a11y_role`) | camelCase for props and style keys; snake_case only for handlers (`on_click`) and functions |
+| Mixed spellings (`align_direction`, `a11y_role`, a few camelCase keys) | snake_case everywhere: props, style keys, handlers and functions |
 
 ---
 
@@ -110,7 +110,7 @@ Every component then declares its own subset by hand. `ButtonProps`,
 to `TextInput` one at a time (`molecules.loam:627`), and forgetting one silently
 drops it.
 
-Naming is not consistent either. `padding_x` sits next to `marginX`,
+Naming is not consistent either. `padding_x` sits next to `margin_x`,
 `set_padding` next to `margin`, `align_direction` (a field) next to `DIRECTION`
 (the enum) and `flex_row()` (a fn). There is `a11y_role` and also
 `arena.nodes[...].a11y_role`.
@@ -122,7 +122,7 @@ own look under the caller's with `px_or_default(p.radius, RAD_MD)`, which
 appears 96 times. Two real costs:
 
 - **A negative value cannot be a prop.** `Card` bleeds its media strip with
-  `marginLeft(strip, -px)` *after* the build. The comment there says so: "Props
+  `margin_left(strip, -px)` *after* the build. The comment there says so: "Props
   drop negatives (-1 = unset), so the bleed is set directly" (`atoms.loam:2988`).
 - **The cascade lives inside each recipe.** Every component re-implements
   "caller wins, else mine" field by field.
@@ -153,7 +153,7 @@ arena.nodes[btn.id].focusable = 0              // input_clear
 arena.nodes[n.id].slot_into = body.id          // Card footer, atoms.loam:3023
 ```
 
-On top of these, every call like `grow(head, 1)`, `width_pct(panel, 92)`,
+On top of these, every call like `set_grow(head, 1)`, `width_pct(panel, 92)`,
 `focusable(close)`, `enter_fade(card)` or `z_index(scrim, Z_SCRIM)` is a style
 or behaviour applied out of line, away from the element it changes.
 
@@ -361,11 +361,11 @@ on_cleanup(|| { release() })                  // when the component is freed
   data fetching, resource cleanup, state or prop changes that must re-render
   (sync, timers, filters), and performance. Never for style, ref, or
   animation work, and never put an `effect` inside `on_mount`. Motion is a
-  style key: `opacity`, `rotate`, `shiftX`, `shiftY`, and `transition` (ms,
+  style key: `opacity`, `rotate`, `shift_x`, `shift_y`, and `transition` (ms,
   `Motion.*`). The first value paints at once; a later change eases.
   Behaviour is a prop the engine applies once the element is mounted:
   `anchor = Anchor(to = ref, place = Place.*, gap = n)`, `autofocus`,
-  `trap`, `secure` (also on `Input`), `passThrough`, `on_resize`, `on_drag`,
+  `trap`, `secure` (also on `Input`), `pass_through`, `on_resize`, `on_drag`,
   `on_context_menu`, `on_hover`. A floating panel shows with `visible`, not
   a `display` key. An event handler may still read a ref (`rect`, `focus`);
   that read is the event, not a lifecycle hook.
@@ -408,7 +408,7 @@ fn install_keys(node: Node, keys: []KeyBind) -> Node   // element layer only
   `Button(label = "Save", on_click = save, keys = []KeyBind { chord_click("cmd+s") })`.
 - A component's own bindings and its caller's are **concatenated**:
   `keys_concat(own, p.keys)`. Both sets stay active.
-- Popover / Menu / Drawer's close chord is the plain prop `closeKey`
+- Popover / Menu / Drawer's close chord is the plain prop `close_key`
   (default `"escape"`). It configures the component's own binding, so it is
   not a `KeyBind`.
 - Because a component's bindings are now a list, devtools and a
@@ -426,11 +426,11 @@ fn install_keys(node: Node, keys: []KeyBind) -> Node   // element layer only
 
 ```loam
 return Column(role = "dialog", ref = panel, keys = keys, focusable = true,
-       style = Style(gap = 16, padding = 24, maxWidth = px(DIALOG_W),
-                     width = pct(92), background = plate(),
-                     borderWidth = HAIRLINE, borderColor = rule(), radius = RAD_LG,
+       style = Style(gap = 16, padding = 24, width = pct(92, DIALOG_W),
+                     background = plate(),
+                     border_width = HAIRLINE, border_color = rule(), radius = RAD_LG,
                      elevation = 4)) {
-    Row(style = Style(gap = 8, align = Align.Center)) {
+    Row(style = Style(gap = 8, align_y = AlignY.Center)) {
         Title(p.title)
         Grow()
         if p.closable {                                  // build-time branch
@@ -480,7 +480,7 @@ Box(
     focusable = true, disabled = !valid.get(),
     keys = keys,                                         // key bindings
     style = Style(gap = 16, padding = 24),        // style
-    hoverStyle = Style(background = raised()),           // state styles
+    hover_style = Style(background = raised()),           // state styles
     on_click = close,                                    // handlers
 ) { ...children... }
 ```
@@ -501,10 +501,10 @@ is its `style`. `Text`, `Input`, `Image`, `Icon`, `Grid`, `Overlay`, `Scroll` an
 | `enabled` | `bool` | dims to 40% and disables (a style `opacity` still wins) |
 | `loading` | `Option<fn() -> bool>` | `loading(n, b)` |
 | `focusable`, `roving` | `Option<fn() -> bool>` | `focusable(n)`, `arena.nodes[..].focusable`, `roving_focus` |
-| `hoverOff`, `hoverFade`, `pressScale`, `lift`, `press` | `bool` / `int` | `hover_off`, `hover_fade`, `press_scale`, `hover_lift` — interim until the state styles (§4.6) |
+| `hover_off`, `hover_fade`, `press_scale`, `lift`, `press` | `bool` / `int` | `hover_off`, `hover_fade`, `press_scale`, `hover_lift` — interim until the state styles (§4.6) |
 | `enter` | `int` (`Enter.Fade + Enter.Reveal`) | `enter_fade(n)`, `enter_reveal(n)` |
 | `visible`, `bind`, `text`, `edit` | `Option<…>` | the signal and text plumbing of elements |
-| `multiline`, `fit`, `lazy`, `safe`, `rowHeight`, `rebuild` | data | element-kind specifics (input, image, safe area, list hosts) |
+| `multiline`, `fit`, `lazy`, `safe`, `row_height`, `rebuild` | data | element-kind specifics (input, image, safe area, list hosts) |
 | `on_click`, `on_mouse_down`, `on_mouse_up`, `on_hover`, `on_key_down`, `on_key_up`, `on_key_press` | `Option<fn()>` (`on_hover: Option<fn(bool)>`) | the `on_*` + `on_*__set` pairs |
 
 A component's props struct holds **only its own data** plus three shared fields:
@@ -529,21 +529,21 @@ which is `no_style()` when absent. Optional fields default to a bare `none`
 Collapsible, Combobox, Accordion, Popover, Menu, Drawer, HoverCard, Toast).
 Data that only looks like style stays data: a floater's `gap` (the anchor
 offset), `Drawer`'s `radius` (the sheet's inner edge), `TableCol.width`,
-`Spinner`'s `size` / `color`, `Card`'s `mediaHeight`.
+`Spinner`'s `size` / `color`, `Card`'s `media_height`.
 
 ### 4.2 Naming
 
 | Kind | Case | Examples |
 |---|---|---|
 | Components / elements | PascalCase | `Box`, `Tabs`, `DatePicker` |
-| Props and style keys | camelCase | `maxWidth`, `zIndex`, `hoverStyle`, `focusable` |
+| Props and style keys | snake_case | `z_index`, `padding_x`, `hover_style`, `focusable` |
 | Handlers (props that take a fn the component calls) | snake_case, `on_` prefix | `on_click`, `on_change`, `on_open_change` |
 | Functions, helpers, signals, locals | snake_case | `button_height`, `place_indicator`, `open` |
-| Enums / members | PascalCase | `Display.None`, `Direction.Row`, `Align.Center`, `Tone.Danger`, `Look.Solid`, `Size.Md`, `Space.Sm`, `Place.PlaceBelow`, `Motion.Base` (*landed in phase 7*; the engine-internal `SET` and `ROLE` keep their names) |
+| Enums / members | PascalCase | `Display.None`, `Direction.Row`, `AlignX.Center`, `Tone.Danger`, `Look.Solid`, `Size.Md`, `Space.Sm`, `Place.PlaceBelow`, `Motion.Base` (*landed in phase 7*; the engine-internal `SET` and `ROLE` keep their names) |
 | Constants | SCREAMING | `RAD_MD`, `FONT_BODY` |
 
-So at a call site, the snake_case names are exactly the ones that run code:
-`Button(label = "Save", size = Size.Sm, on_click = save)`.
+Every name a call site writes is snake_case; the `on_` prefix marks the ones
+that run code: `Button(label = "Save", size = Size.Sm, on_click = save)`.
 
 ### 4.3 `Style`: the CSS subset
 
@@ -551,55 +551,49 @@ So at a call site, the snake_case names are exactly the ones that run code:
 
 One struct, every key `Option<T>`. An absent key leaves the element's own value
 and a present key wins, so a negative margin or a zero radius is an ordinary
-value, not an "unset" sentinel. There are 33 keys, grouped as CSS groups them,
-and only properties the engine actually implements are included:
+value, not an "unset" sentinel. Keys are grouped as CSS groups them, and only
+properties the engine actually implements are included:
 
 ```loam
 struct Style {
-    // display and flex  (display, flex-direction, flex-wrap, gap, align-items,
-    //                    justify-content, align-self, flex-grow, flex-shrink)
+    // display and flex  (display, flex-direction, flex-wrap, gap, child
+    //                    alignment per axis)
     display: Option<int>,        // Display.Flex | Display.None (hidden, out of layout)
     direction: Option<int>,      // Direction.Row | Direction.Column
     wrap: Option<bool>,          // flex-wrap on a container, text wrap on a label
     gap: Option<int>,
-    rowGap: Option<int>,
-    columnGap: Option<int>,
-    align: Option<int>,          // align-items: Align.*
-    justify: Option<int>,        // justify-content: Align.*
-    alignSelf: Option<int>,
-    grow: Option<int>,
-    shrink: Option<int>,
+    row_gap: Option<int>,
+    column_gap: Option<int>,
+    align_x: Option<int>,         // AlignX.Left | Center | Right, in a row or a column
+    align_y: Option<int>,         // AlignY.Top | Center | Bottom, in a row or a column
 
     // grid child  (grid-column: span n)
     span: Option<int>,
 
-    // box  (width, height, min/max, aspect-ratio, padding, margin)
-    width: Option<Len>,          // px(240) | pct(50)
+    // box  (width, height, aspect-ratio, padding, margin). Min and max are
+    // the arguments of grow(min, max) and fit(min, max), not separate keys.
+    width: Option<Len>,          // px(240) | pct(50) | grow() | fit()
     height: Option<Len>,
-    minWidth: Option<int>,
-    maxWidth: Option<int>,
-    minHeight: Option<int>,
-    maxHeight: Option<int>,
     aspect: Option<Ratio>,
-    padding: Option<int>,        // Space.Sm | 16; then paddingX / paddingY,
-                                 // then paddingTop / Right / Bottom / Left
+    padding: Option<int>,        // Space.Sm | 16; then padding_x / padding_y,
+                                 // then padding_top / Right / Bottom / Left
     margin: Option<int>,         // same seven keys; negatives allowed (a bleed)
 
     // position  (position, top/right/bottom/left, z-index, overflow)
     position: Option<int>,       // Position.Relative | Position.Absolute
     top: Option<int>,            // and right, bottom, left
-    zIndex: Option<int>,
+    z_index: Option<int>,
     overflow: Option<int>,       // Overflow.Visible | Hidden | Scroll | Auto
 
     // paint  (background, color, opacity, border-radius, border, box-shadow)
     background: Option<string>,  // role token or hex; "" clears it
     color: Option<string>,       // inherited by text
     opacity: Option<int>,        // percent
-    radius: Option<int>,         // RAD_MD | 4; radiusTopLeft .. radiusBottomLeft override one corner
-    borderWidth: Option<int>,
-    borderColor: Option<string>,
-    borderTop: Option<int>,      // and Right, Bottom, Left: paint-only side rules
-    borderBetween: Option<int>,  // a rule centred in each gap
+    radius: Option<int>,         // RAD_MD | 4; radius_top_left .. radius_bottom_left override one corner
+    border_width: Option<int>,
+    border_color: Option<string>,
+    border_top: Option<int>,      // and Right, Bottom, Left: paint-only side rules
+    border_between: Option<int>,  // a rule centred in each gap
     elevation: Option<int>,      // 0..4, the shadow scale
 
     // text  (font-size, text-overflow)
@@ -617,11 +611,11 @@ shorthand becomes its longhand keys, applied shorthand → axis → side:
 
 ```loam
 padding = Space.Sm                                // padding: 16px
-paddingY = Space.Exs, paddingX = Space.Xs         // padding: 8px 12px
-padding = Space.Sm, paddingTop = 0                // all sides, then one
+padding_y = Space.Exs, padding_x = Space.Xs         // padding: 8px 12px
+padding = Space.Sm, padding_top = 0                // all sides, then one
 radius = RAD_LG                                   // every corner
-radiusTopLeft = RAD_LG, radiusTopRight = RAD_LG   // top pair only
-borderWidth = HAIRLINE, borderColor = rule()      // border: 1px solid <color>
+radius_top_left = RAD_LG, radius_top_right = RAD_LG   // top pair only
+border_width = HAIRLINE, border_color = rule()      // border: 1px solid <color>
 top = 0, left = 0                                 // a pinned element
 ```
 
@@ -635,9 +629,9 @@ the style module.
 
 What is folded in, and what is dropped:
 
-- `padding_x` / `padding_top` … → camelCase `paddingX` / `paddingTop` …, each a plain number. Same for `margin`; `top/right/bottom/left` stay as they are.
-- `radius_top` / `radius_bottom` → the corner keys `radiusTopLeft` … `radiusBottomLeft`.
-- `border` + `border_color` → `borderWidth` + `borderColor`.
+- `padding_x` / `padding_top` … stay snake_case, each a plain number. Same for `margin`; `top/right/bottom/left` stay as they are.
+- `radius_top` / `radius_bottom` → the corner keys `radius_top_left` … `radius_bottom_left`.
+- `border` + `border_color` → `border_width` + `border_color`.
 - `spacing` (an alias of `gap`) is dropped. `gap` is the only spelling.
 - `show` / `visible` → `display = Display.None` (reactive) or `Show`.
 - `align_direction` → `direction`. `Row` / `Column` set it for you.
@@ -657,8 +651,8 @@ labels with `text_part(style_of(p.style))` (and `text_color(...)` for an icon),
 which is how `Button(style = Style(color = ...))` recolors both its label and
 its icon.
 
-**Border** is two plain keys: `borderColor = rule()` recolors without changing
-the width; `borderWidth = 1, borderColor = rule()` sets both.
+**Border** is two plain keys: `border_color = rule()` recolors without changing
+the width; `border_width = 1, border_color = rule()` sets both.
 
 ### 4.4 Reactive style, fine-grained
 
@@ -667,7 +661,7 @@ the width; `borderWidth = 1, borderColor = rule()` sets both.
 
 ```loam
 Box(style = Style(background = if active() { plate() } else { raised() },
-                  paddingY = 5, paddingX = 12))
+                  padding_y = 5, padding_x = 12))
 ```
 
 The element runs the thunk in **one** effect (`install_style` in
@@ -715,7 +709,7 @@ value that varies (`invalid_edge(invalid) -> Border`).
 
 ### 4.6 State styles
 
-`hoverStyle` / `pressStyle` / `focusStyle` / `disabledStyle` are `Style`
+`hover_style` / `press_style` / `focus_style` / `disabled_style` are `Style`
 overlays merged over `style` while the state holds (in that order; later
 wins).
 
@@ -737,9 +731,9 @@ wasm stack in myapp. How it works:
   border, elevation). A layout key is dropped at run time, so hover never
   reflows. The compile-time warning is not done.
 - An element with state styles is a hover target, and it paints no default
-  hover wash or press overlay. Its overlays are its feedback. `pressStyle`
+  hover wash or press overlay. Its overlays are its feedback. `press_style`
   turns on press tracking.
-- The interim props (`hoverOff`, `hoverFade`, `pressScale`, `lift`,
+- The interim props (`hover_off`, `hover_fade`, `press_scale`, `lift`,
   `press`) remain. The themed recipes (`Button`, `Card`) still use them and
   are not moved yet, because doing so changes the draw goldens.
 
@@ -840,7 +834,7 @@ struct TabProps {
 fn Tab(p: TabProps) -> Node {
     return Row(role = "tab", label = p.label, focusable = p.active,
         on_click = p.on_click,
-        style = Style(gap = 4, align = Align.Center, paddingY = 5, paddingX = 12,
+        style = Style(gap = 4, align_y = AlignY.Center, padding_y = 5, padding_x = 12,
                       radius = RAD_MD, cursor = "pointer",
                       color = if p.active.get() { ink() } else { mute() })) {
         Text(p.label, style = Style(font = FONT_BODY, ellipsis = true))
@@ -875,7 +869,7 @@ fn Tabs(p: TabsProps) -> Node {
 
     // tree. The caller's style layers over the recipe. Nothing is measured.
     return Row(role = "tablist", keys = keys,
-        style = Style(gap = 2, padding = 4, align = Align.Center,
+        style = Style(gap = 2, padding = 4, align_y = AlignY.Center,
                       background = raised(), radius = RAD_LG),
         restyle = p.style) {
         Each(signal(p.labels), fn(i, label) {
@@ -916,10 +910,10 @@ fn Checkbox(p: CheckboxProps) -> Node {
     // tree
     return Row(role = "checkbox", label = p.label, focusable = true, keys = keys,
         on_click = toggle,
-        style = Style(gap = 8, align = Align.Center, cursor = "pointer")) {
+        style = Style(gap = 8, align_y = AlignY.Center, cursor = "pointer")) {
         Box(style = Style(width = px(16), height = px(16), radius = RAD_SM,
-                          borderWidth = HAIRLINE, borderColor = accent(),
-                          align = Align.Center, justify = Align.Center,
+                          border_width = HAIRLINE, border_color = accent(),
+                          align_x = AlignX.Center, align_y = AlignY.Center,
                           background = if on.get() { accent() } else { plate() })) {
             Show(when = on.get()) {
                 Icon(IC_CHECK, size = 16, style = Style(color = on_ink()))
@@ -945,7 +939,7 @@ fn NavLink(label: string, href: string, deep: int = 0) -> Node {
     }
     return zeus.Box(
         style = Style(height = px(36), direction = Direction.Row, gap = Space.Exxs,
-                      align = Align.Center, paddingX = 12,
+                      align_y = AlignY.Center, padding_x = 12,
                       radius = spacing.RAD_MD, cursor = "pointer",
                       background = if active() { colors.raised() } else { "" }),
         on_click = fn() -> router.navigate(href),
@@ -1033,14 +1027,14 @@ Behaviours that need the arena reach components in two forms (*landed in
 phase 4*, `zeusbase.loam`):
 
 - **Element props** for node flags: `ref`, `focusable`, `roving` (a roving tab
-  stop that takes focus as it becomes true), `hoverFade`, `pressScale`, `lift`,
+  stop that takes focus as it becomes true), `hover_fade`, `press_scale`, `lift`,
   `enter` (`Enter.Fade + Enter.Reveal`), `label` (reactive a11y name), `loading`,
   `on_hover`. The interaction-flag props are interim until the state styles
   (§4.6) replace them.
 - **Declarative behaviour**, applied by the engine once the element is
   mounted, and again when the state they read changes: `restyle` (the
   caller's style, over `style`), `anchor`, `autofocus`, `trap`, `secure`,
-  `passThrough`, `on_resize`, `on_drag`, `on_context_menu`. A component
+  `pass_through`, `on_resize`, `on_drag`, `on_context_menu`. A component
   passes these on the element. It does not `on_mount` an `anchor`, a drag
   hook, or a focus trap.
 - **Ref verbs** an event handler may still call: `focus(r)`, `rect(r)`,
@@ -1210,9 +1204,9 @@ extraction in `zeus-components/README.md` did.
      element props; `Component` sets only element defaults (a column for
      containers, 40% when disabled) and the style does the rest;
    - 7.4 renames: `a11y_role` / `a11y_label` → `role` / `label`, `row_h` →
-     `rowHeight`, `hover_off` → `hoverOff`, `media_height` → `mediaHeight`,
-     `is_separated` → `isSeparated`, `label_every` → `labelEvery`,
-     `auto_columns` → `autoColumns`, `RouterProps.not_found` → `notFound`, and
+     `row_height`, `hover_off` → `hover_off`, `media_height` → `media_height`,
+     `is_separated` → `is_separated`, `label_every` → `label_every`,
+     `auto_columns` → `auto_columns`, `RouterProps.not_found` → `not_found`, and
      the twelve SCREAMING enums (`DIRECTION` → `Direction`, `ALIGN` → `Align`,
      `ALERT` → `Tone`, `LOOK`, `SIZE`, `TINT`, `SPACE`, `PLACE`, `SIDE`,
      `MOTION`, `IMAGE_FIT` → `Fit`, `TREND`);
@@ -1242,7 +1236,7 @@ last caller moves, so no step is a flag day.
 - [ ] Root style is `merge(base, style_of(p.style))`. Keys are `keys_concat(own, p.keys)`.
 - [ ] Booleans are `bool` / `Signal<bool>`.
 - [ ] Reactive props are `Signal<T>` and read with `.get()` (`{{label.get()}}`, never `{{label()}}`).
-- [ ] Reactive visuals go in `style` (and `hoverStyle` & co. for interaction states), reactive presence in `Show` / `Match` / `Each`.
+- [ ] Reactive visuals go in `style` (and `hover_style` & co. for interaction states), reactive presence in `Show` / `Match` / `Each`.
 - [ ] No `ui_push`, `ui_pop`, `slot(`, `arena.`, `intern_`, `prop_int`, `raw_`.
 - [ ] A handle, when needed, is a `ref()`, used in `on_mount` / `effect` through ref verbs.
 - [ ] Extra regions are named `fn()` slots. The trailing block is `children`.
@@ -1262,13 +1256,13 @@ Checked against the code on this branch, after the R4 / C4 / C12 / C17 /
    redesign, not a mechanical step, so the backtest screens (§5.4) were done
    first.
 2. **Themed recipes on state styles.** `Button`, `Card`, `Collapsible` and
-   the menu rows still use `hoverFade` / `pressScale` / `lift` / `press`.
-   Moving them to `hoverStyle` / `pressStyle` changes the draw goldens, so it
+   the menu rows still use `hover_fade` / `press_scale` / `lift` / `press`.
+   Moving them to `hover_style` / `press_style` changes the draw goldens, so it
    needs the goldens re-recorded and checked by eye. After that, the interim
    props can go.
 3. **Compile-time check for layout keys in a state style.** They are dropped
    at run time (`paint_only`). A warning would need the checker to see a
-   `Style(...)` literal passed to `hoverStyle`.
+   `Style(...)` literal passed to `hover_style`.
 4. **`BoxProps` size.** It is passed by value on every element call, and the
    wasm stack is the limit (four inline `Style`s overflowed it). Keep new
    fields small (thunks, handles), or pass `BoxProps` by reference in

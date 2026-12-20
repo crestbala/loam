@@ -32,21 +32,20 @@ fn Piece() -> Node {
                 fn() {
                     zeus.Box(style = Style(
                         direction = Direction.Row,
-                        align = Align.Center,
+                        align_y = AlignY.Center,
                         gap = 10,
-                        grow = 1,
-                        minWidth = 0,
+                        width = grow(),
                     )) {
                         zui.Switch(controls.tempo_auto, label = "Follow the recordings")
                         zeus.Box(
                             visible = !controls.tempo_auto.get(),
-                            style = Style(direction = Direction.Row, grow = 1),
+                            style = Style(direction = Direction.Row, width = grow()),
                         ) {
                             kit.Slider(controls.tempo, 60, 170, "Tempo", false)
                         }
                         zeus.Box(
                             visible = controls.tempo_auto.get(),
-                            style = Style(direction = Direction.Row, grow = 1),
+                            style = Style(direction = Direction.Row, width = grow()),
                         ) {
                             zeus.Text(
                                 "Follows the recordings",
@@ -69,11 +68,12 @@ fn Piece() -> Node {
             zeus.Box(style = Style(
                 direction = Direction.Row,
                 gap = 8,
-                align = Align.Center,
-                paddingY = 8,
-                paddingX = 10,
+                align_y = AlignY.Center,
+                padding_y = 8,
+                padding_x = 10,
                 radius = 10,
                 background = theme.TILE,
+                width = grow(),
             )) {
                 zui.Icon(kit.IC_VOICE_OFF, 14, if controls.voices.get() == sound.VOICES_REMOVE {
                     theme.OK

@@ -32,7 +32,7 @@ fn main() {
     let sort = zeus.signal(0)
     let mut spec = []TableCol {}
     push(spec, TableCol { title: "Label", width: 0, sortable: true })
-    push(spec, TableCol { title: "Value", width: 80, align: zeus.Align.End, sortable: true })
+    push(spec, TableCol { title: "Value", width: 80, align: zeus.AlignX.Right, sortable: true })
 
     // Mixed case strings and numbers
     let mut data = []Item {}

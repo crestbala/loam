@@ -7,34 +7,6 @@ fn max2(a: int, b: int) -> int {
     return b
 }
 
-fn flex_start() -> int {
-    return 0
-}
-
-fn flex_center() -> int {
-    return 1
-}
-
-fn flex_end() -> int {
-    return 2
-}
-
-fn flex_between() -> int {
-    return 3
-}
-
-fn flex_around() -> int {
-    return 4
-}
-
-fn flex_evenly() -> int {
-    return 5
-}
-
-fn flex_stretch() -> int {
-    return 6
-}
-
 fn pos_relative() -> int {
     return 0
 }

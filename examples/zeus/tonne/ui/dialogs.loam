@@ -55,7 +55,7 @@ fn ExportDialog() -> Node {
                 zeus.Text("Format: JSON (.json), one array of the rows", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
             }
             zeus.Text("Columns", style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
-            zeus.Box(style = Style(direction = Direction.Column, gap = Space.Xs, maxHeight = 240)) {
+            zeus.Box(style = Style(direction = Direction.Column, gap = Space.Xs, height = fit(0, 240))) {
                 zeus.Each(store.column_names, fn(i: int, name: string) -> Node {
                     return zui.Checkbox("{{name}}", store.export_pick[i], size = zeus.Size.Sm)
                 })
@@ -81,7 +81,7 @@ fn ExportDialog() -> Node {
 // field, Open, and the reason when there is one.
 fn OpenPanel() -> Node {
     return zui.Card() {
-        zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm, padding = Space.Xs)) {
+        zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm, padding = Space.Xs, width = grow())) {
             zeus.Text("Open a file", style = Style(font = spacing.FONT_TITLE, color = zeus.ink()))
             zui.Row(Space.Sm) {
                 zui.TextInput(
@@ -89,7 +89,7 @@ fn OpenPanel() -> Node {
                     "/path/to/file.csv",
                     size = zeus.Size.Sm,
                     label = "File path",
-                    style = Style(grow = 1),
+                    style = Style(width = grow()),
                     on_submit = result.some(fn(text: string) { open_typed_path() }),
                 )
                 zui.Button("Choose file…", look = zeus.Look.Solid, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
@@ -123,7 +123,7 @@ fn LineTreeDialog() -> Node {
                 font = spacing.FONT_CAPTION,
                 color = colors.mute(),
             ))
-            zeus.Box(style = Style(direction = Direction.Column, maxHeight = 360)) {
+            zeus.Box(style = Style(direction = Direction.Column, height = fit(0, 360))) {
                 zeus.Each(store.line_rows, fn(i: int, row: TreeRow) -> Node {
                     return LineRowView(row)
                 })
@@ -156,7 +156,7 @@ fn LineRowView(row: TreeRow) -> Node {
         key_label = "{{row.key}}:"
     }
     return zeus.Box(
-        style = Style(direction = Direction.Row, height = px(store.ROW_H), align = Align.Center),
+        style = Style(direction = Direction.Row, height = px(store.ROW_H), align_y = AlignY.Center),
         on_click = fn() { store.line_toggle(at) },
     ) {
         zeus.Box(style = Style(width = px(row.depth * 16))) {}

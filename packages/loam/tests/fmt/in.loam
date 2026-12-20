@@ -52,7 +52,7 @@ fn after() {
 // Width: a group that does not fit breaks one item a line with a trailing
 // comma; a `fn` parameter list takes none; a trailing block stays on the line.
 fn wide(first_argument: Signal<string>, second_argument: Signal<[]int>, third: Option<Signal<T>>) -> Node {
-    return Box(style = Style(direction = Direction.Row, gap = Space.Sm, align = Align.Center), label = "Row") {
+    return Box(style = Style(direction = Direction.Row, gap = Space.Sm, align_y = AlignY.Center), label = "Row") {
         Text(first_argument)
     }
 }

@@ -44,10 +44,11 @@ fn Activity(title: &string, meta: &string) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
         gap = Space.Sm,
-        align = Align.Center,
+        align_y = AlignY.Center,
         padding = 2,
+        width = grow(),
     )) {
-        zeus.Text(title, style = Style(grow = 1, font = spacing.FONT_BODY, color = zeus.ink()))
+        zeus.Text(title, style = Style(font = spacing.FONT_BODY, color = zeus.ink(), width = grow()))
         zeus.Text(meta, style = Style(font = spacing.FONT_CAPTION, color = colors.mute()))
     }
 }

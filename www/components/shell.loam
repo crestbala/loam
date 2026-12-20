@@ -78,13 +78,13 @@ fn NavLink(label: &string, href: &string) -> Node {
         style = Style(
             height = px(32),
             direction = Direction.Row,
-            align = Align.Center,
-            paddingX = 10,
+            align_y = AlignY.Center,
+            padding_x = 10,
             radius = 6,
             cursor = "pointer",
             background = if nav_active(path, href) { colors.raised() } else { "" },
         ),
-        hoverStyle = fn() -> Style {
+        hover_style = fn() -> Style {
             return Style(background = colors.raised())
         },
         on_click = fn() -> go(to),
@@ -107,7 +107,7 @@ fn Brand() -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 10,
             cursor = "pointer",
         ),
@@ -121,8 +121,8 @@ fn Brand() -> Node {
             height = px(26),
             radius = 7,
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
             background = zeus.accent(),
         )) {
             zeus.Text("L", style = Style(font = spacing.FONT_TITLE, color = colors.on_accent()))
@@ -135,11 +135,11 @@ fn Topbar() -> Node {
     return zeus.Box(style = Style(direction = Direction.Column, gap = 0, width = pct(100))) {
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 4,
             wrap = true,
             width = pct(100),
-            paddingBottom = 14,
+            padding_bottom = 14,
         )) {
             zui.Show(when = !wide()) {
                 zui.IconButton(
@@ -152,10 +152,10 @@ fn Topbar() -> Node {
             }
             Brand()
             zui.Show(when = router.pending().get()) {
-                zui.Spinner(label = "Loading page", style = Style(marginLeft = 8))
+                zui.Spinner(label = "Loading page", style = Style(margin_left = 8))
             }
             zui.Show(when = wide()) {
-                zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 4, paddingLeft = 20)) {
+                zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 4, padding_left = 20)) {
                     NavLink("Language", "/language")
                     NavLink("Types", "/types")
                     NavLink("Zeus", "/zeus")
@@ -165,7 +165,7 @@ fn Topbar() -> Node {
                 }
             }
             zui.Grow()
-            zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 8)) {
+            zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 8)) {
                 zeus.Text("Dark", style = Style(font = spacing.FONT_CONTROL, color = colors.mute()))
                 zui.ThemeSwitch()
                 zui.IconButton(
@@ -189,13 +189,13 @@ fn SideLink(label: &string, href: &string) -> Node {
             width = pct(100),
             height = px(30),
             direction = Direction.Row,
-            align = Align.Center,
-            paddingX = 10,
+            align_y = AlignY.Center,
+            padding_x = 10,
             radius = 6,
             cursor = "pointer",
             background = if path.get() == href { colors.raised() } else { "" },
         ),
-        hoverStyle = fn() -> Style {
+        hover_style = fn() -> Style {
             return Style(background = colors.raised())
         },
         on_click = fn() -> go(to),
@@ -227,14 +227,14 @@ fn Group(title: &string, href: &string) -> Node {
             width = pct(100),
             height = px(30),
             direction = Direction.Row,
-            align = Align.Center,
-            paddingX = 10,
-            marginTop = 12,
+            align_y = AlignY.Center,
+            padding_x = 10,
+            margin_top = 12,
             radius = 6,
             cursor = "pointer",
             background = if active() { colors.raised() } else { "" },
         ),
-        hoverStyle = fn() -> Style {
+        hover_style = fn() -> Style {
             return Style(background = colors.raised())
         },
         on_click = fn() -> go(to),
@@ -249,7 +249,6 @@ fn Group(title: &string, href: &string) -> Node {
 fn Sidebar() -> Node {
     return zeus.Box(style = Style(
         width = px(200),
-        shrink = 0,
         direction = Direction.Column,
         gap = 2,
     )) {
@@ -289,11 +288,10 @@ fn MenuDrawer() -> Node {
         zeus.Box(style = Style(
             direction = Direction.Column,
             gap = 8,
-            width = pct(100),
-            grow = 1,
-            minHeight = 0,
+            width = grow(),
+            height = grow(),
         )) {
-            zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, width = pct(100))) {
+            zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, width = pct(100))) {
                 Brand()
                 zui.Grow()
                 zui.IconButton(
@@ -305,7 +303,7 @@ fn MenuDrawer() -> Node {
                 )
             }
             zui.Separator()
-            zui.Scroll(style = Style(direction = Direction.Column, grow = 1, minHeight = 0, width = pct(100))) {
+            zui.Scroll(style = Style(direction = Direction.Column, width = grow(), height = grow())) {
                 SideLink("Home", "/")
                 Sidebar()
             }
@@ -318,12 +316,12 @@ fn Footer() -> Node {
         direction = Direction.Column,
         gap = 14,
         width = pct(100),
-        marginTop = 64,
+        margin_top = 64,
     )) {
         zui.Separator()
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 16,
             wrap = true,
             width = pct(100),
@@ -338,7 +336,7 @@ fn Footer() -> Node {
                 external = true,
                 font = spacing.FONT_CONTROL,
             )
-            zeus.Box(style = Style(grow = 1))
+            zeus.Box(style = Style(width = grow()))
             zui.IconButton(
                 DOOR_ICON,
                 zeus.Look.Ghost,

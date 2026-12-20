@@ -55,7 +55,7 @@ fn main() {
     zeus.window("tall bar", 320, 200)
     zeus.root(zui.Scroll(style = Style(width = pct(100), height = px(200)), bind = result.some(offset)) {
         zeus.Text("top")
-        zeus.Box(style = Style(height = px(TALL)))
+        zeus.Box(style = Style(height = px(TALL), width = grow()))
     })
     zeus.pump_frame()
     zeus.engine_step_dt(16)

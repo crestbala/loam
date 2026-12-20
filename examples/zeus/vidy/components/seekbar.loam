@@ -19,9 +19,9 @@ fn SeekBar() -> Node {
             zeus.untrack(fn() { player.hover_bar(zeus.pointer_x()) })
         }
     })
-    return zeus.Box(style = Style(direction = Direction.Column)) {
+    return zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
         // Time under the pointer, riding above the bar.
-        zeus.Box(style = Style(height = px(0))) {
+        zeus.Box(style = Style(height = px(0), width = grow())) {
             zeus.Box(
                 style = Style(
                     position = pos_absolute(),
@@ -33,8 +33,8 @@ fn SeekBar() -> Node {
                     background = "#000000",
                     opacity = 85,
                     direction = Direction.Row,
-                    align = Align.Center,
-                    justify = Align.Center,
+                    align_y = AlignY.Center,
+                    align_x = AlignX.Center,
                 ),
                 visible = player.bar_hover.get() != 0 && player.dur.get() > 0,
             ) {

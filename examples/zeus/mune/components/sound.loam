@@ -21,7 +21,7 @@ fn Sound() -> Node {
         fn() {
             StyleLine()
             kit.Heading("INSTRUMENTS")
-            zeus.Box(style = Style(direction = Direction.Column, gap = 2)) {
+            zeus.Box(style = Style(direction = Direction.Column, gap = 2, width = grow())) {
                 Instrument(
                     "Recordings",
                     theme.C_REC,
@@ -79,7 +79,7 @@ fn Sound() -> Node {
             }
             kit.Heading("EFFECTS")
             zui.Grid(config = GridConfig(columns = 2, gap = Space.Lg)) {
-                zeus.Box(style = Style(direction = Direction.Column, gap = 2, minWidth = 0)) {
+                zeus.Box(style = Style(direction = Direction.Column, gap = 2)) {
                     Effect(
                         "Echo",
                         controls.echo,
@@ -105,7 +105,7 @@ fn Sound() -> Node {
                         sound.mod_names(),
                     )
                 }
-                zeus.Box(style = Style(direction = Direction.Column, gap = 2, minWidth = 0)) {
+                zeus.Box(style = Style(direction = Direction.Column, gap = 2)) {
                     Effect("Lo-fi", controls.lofi, false, false, controls.space, []string {})
                     Effect("Warmth", controls.warmth, false, false, controls.space, []string {})
                     Effect("Width", controls.width, false, false, controls.space, []string {})
@@ -113,15 +113,16 @@ fn Sound() -> Node {
             }
             zeus.Box(style = Style(
                 direction = Direction.Row,
-                align = Align.Center,
+                align_y = AlignY.Center,
                 gap = 10,
-                minHeight = 32,
+                width = grow(),
+                height = fit(32),
             )) {
                 zui.Switch(controls.pump, size = zeus.Size.Sm, label = "Sidechain pump")
                 zeus.Text("Pump", style = Style(font = 13, color = theme.MUTE))
                 zeus.Text(
                     "Pads and bass breathe with the kick",
-                    style = Style(font = 11, color = theme.FAINT, ellipsis = true, shrink = 1),
+                    style = Style(font = 11, color = theme.FAINT, ellipsis = true),
                 )
             }
         },
@@ -144,7 +145,7 @@ fn StyleLine() -> Node {
             pick.set(v)
         }
     })
-    return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 10)) {
+    return zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 10, width = grow())) {
         zeus.Text("Style", style = Style(font = 13, color = theme.MUTE, width = px(84)))
         kit.Choice(pick, styles.names(), "Sound style", 180)
         zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
@@ -195,30 +196,29 @@ fn Instrument(
     let tone_list = zeus.signal(tones)
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 10,
-        minHeight = 32,
         opacity = if on.get() { 100 } else { 55 },
+        width = grow(),
+        height = fit(32),
     )) {
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 8,
             width = px(84),
         )) {
             zeus.Box(style = Style(width = px(3), height = px(14), radius = 2, background = color))
             zeus.Text(
                 name,
-                style = Style(font = 13, color = theme.INK, ellipsis = true, shrink = 1),
+                style = Style(font = 13, color = theme.INK, ellipsis = true),
             )
         }
         zui.Switch(on, size = zeus.Size.Sm, label = "{{name}}")
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
-            grow = 1,
-            shrink = 1,
-            minWidth = 0,
+            align_y = AlignY.Center,
+            width = grow(),
         )) {
             kit.Slider(level, 0, 100, "{{name}} level", !on.get())
         }
@@ -244,10 +244,10 @@ fn Effect(
     let pick_list = zeus.signal(picks)
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 10,
-        minHeight = 32,
-        minWidth = 0,
+        width = grow(),
+        height = fit(32),
     )) {
         zeus.Text(
             name,
@@ -255,10 +255,8 @@ fn Effect(
         )
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
-            grow = 1,
-            shrink = 1,
-            minWidth = 0,
+            align_y = AlignY.Center,
+            width = grow(),
         )) {
             kit.Slider(amount, 0, 100, "{{name}}", off)
         }
@@ -271,7 +269,7 @@ fn Effect(
 
 // The value at the end of a slider, right-aligned in a fixed column.
 fn Readout(text: Signal<string>) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Row, justify = Align.End, width = px(26))) {
+    return zeus.Box(style = Style(direction = Direction.Row, align_x = AlignX.Right, width = px(26))) {
         zeus.Text(text.get(), style = Style(font = 11, color = theme.FAINT))
     }
 }

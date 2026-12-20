@@ -1,9 +1,9 @@
-// A state style is paint-only: `height` in `hoverStyle` would reflow on hover.
+// A state style is paint-only: `height` in `hover_style` would reflow on hover.
 import "zeus"
 
 fn main() {
     zeus.snapshot(100, 60, fn() -> Node {
         return zeus.Box(style = Style(height = px(20)),
-                        hoverStyle = Style(background = "#ff0000", height = px(40)))
+                        hover_style = Style(background = "#ff0000", height = px(40)))
     })
 }

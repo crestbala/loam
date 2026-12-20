@@ -14,7 +14,7 @@ fn expect(ok: bool, what: string) {
 
 fn RowOf(i: int, s: string) -> Node {
     let h = if i % 2 == 1 { 40 } else { 20 }
-    return zeus.Box(style = Style(height = px(h))) {
+    return zeus.Box(style = Style(height = px(h), width = grow())) {
         zeus.Text(s)
     }
 }

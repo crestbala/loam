@@ -8,15 +8,16 @@ fn Layout(build: fn()) -> Node {
     theme.install()
     return zeus.Box(style = Style(
         direction = Direction.Column,
-        align = Align.Center,
+        align_x = AlignX.Center,
         padding = 20,
         background = zeus.paper(),
+        width = grow(),
+        height = grow(),
     )) {
         zeus.Box(style = Style(
             direction = Direction.Column,
             gap = Space.Md,
-            width = pct(100),
-            maxWidth = 920,
+            width = grow(0, 920),
         )) {
             views.Header()
             build()

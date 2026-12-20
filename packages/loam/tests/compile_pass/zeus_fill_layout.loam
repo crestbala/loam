@@ -17,9 +17,9 @@ fn must(ok: bool, what: string) {
 
 // A column of `rows` rows of 100 px: `rows * 100` px tall in all.
 fn Rows(rows: int) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column)) {
+    return zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
         for i in 0..rows {
-            zeus.Box(style = Style(height = px(100)))
+            zeus.Box(style = Style(height = px(100), width = grow()))
         }
     }
 }
@@ -28,11 +28,11 @@ fn Rows(rows: int) -> Node {
 fn body_height(rows: int) -> int {
     zeus.window("fill-layout", 400, 300)
     let mut body_id = 0
-    let column = zeus.Box(style = Style(direction = Direction.Column, grow = 1)) {
-        zeus.Box(style = Style(direction = Direction.Column)) {
+    let column = zeus.Box(style = Style(direction = Direction.Column)) {
+        zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
             zeus.Text("title")
         }
-        let body = zui.Scroll(style = Style(grow = 1, shrink = 1)) {
+        let body = zui.Scroll(style = Style(width = grow(), height = grow())) {
             Rows(rows)
         }
         body_id = body.id
@@ -43,17 +43,17 @@ fn body_height(rows: int) -> int {
     return zeus.node_height(body_id)
 }
 
-// Two siblings that can both shrink: the large one takes the overflow, the title stays.
+// A growing sibling takes the overflow; the title, sized by its content, stays.
 fn share_overflow() {
     zeus.window("fill-layout", 400, 300)
     let mut title_id = 0
     let mut big_id = 0
-    let column = zeus.Box(style = Style(direction = Direction.Column, grow = 1)) {
-        let title = zeus.Box(style = Style(direction = Direction.Column, shrink = 1)) {
+    let column = zeus.Box(style = Style(direction = Direction.Column)) {
+        let title = zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
             zeus.Text("title")
         }
         title_id = title.id
-        let big = zeus.Box(style = Style(direction = Direction.Column, shrink = 1)) {
+        let big = zeus.Box(style = Style(direction = Direction.Column, width = grow(), height = grow())) {
             Rows(1000)
         }
         big_id = big.id
@@ -65,15 +65,15 @@ fn share_overflow() {
     must(zeus.node_height(big_id) >= 250, "the large sibling keeps the room the title leaves")
 }
 
-// A box sized by its own content (no shrink, no grow) is as tall as its content, so a
+// A box sized by its own content (no grow) is as tall as its content, so a
 // parent that holds it measures the real height. This keeps the growth rule honest.
 fn content_sized() {
     zeus.window("fill-layout", 400, 300)
     let mut box_id = 0
-    let column = zeus.Box(style = Style(direction = Direction.Column, grow = 1)) {
-        let auto = zeus.Box(style = Style(direction = Direction.Column)) {
+    let column = zeus.Box(style = Style(direction = Direction.Column)) {
+        let auto = zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
             for i in 0..50 {
-                zeus.Box(style = Style(height = px(100)))
+                zeus.Box(style = Style(height = px(100), width = grow()))
             }
         }
         box_id = auto.id

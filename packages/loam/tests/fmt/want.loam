@@ -51,7 +51,7 @@ fn wide(
     third: Option<Signal<T>>
 ) -> Node {
     return Box(
-        style = Style(direction = Direction.Row, gap = Space.Sm, align = Align.Center),
+        style = Style(direction = Direction.Row, gap = Space.Sm, align_y = AlignY.Center),
         label = "Row",
     ) {
         Text(first_argument)

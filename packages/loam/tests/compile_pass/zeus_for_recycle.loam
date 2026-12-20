@@ -12,7 +12,7 @@ fn Row(i: int, s: string) -> Node {
     // Row-owned state: created on every rebuild. If it is not freed when the
     // row is dropped, `sigs` grows by one per rebuild forever.
     let hot = zeus.signal(0)
-    return zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
+    return zeus.Box(style = Style(direction = Direction.Row, gap = 4, width = grow())) {
         zeus.Text("{{s}}")
         zui.Button("up", on_click = fn() -> hot.set(hot.get() + 1), style = Style(width = px(40)))
     }

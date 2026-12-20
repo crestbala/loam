@@ -34,11 +34,11 @@ text 52 544 10165284 13 Name is required.
 fill 256 617 48 48 15725044 6
 svg 264 625 32 32 5528165
 text 210 677 1382429 18 Nothing queued
-text 120 711 3685702 14 New jobs show up here.
+text 192 711 3685702 14 New jobs show up here.
 fill 256 817 48 48 15725044 6
 svg 264 825 32 32 5528165
 text 195 877 1382429 18 Could not refresh
-text 120 911 3685702 14 The last request did not finish.
+text 152 911 3685702 14 The last request did not finish.
 fill 228 941 104 36 1513239 4
 text 244 950 16777215 14 Try again
 fill 227 1033 106 36 16777215 4

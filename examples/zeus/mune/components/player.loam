@@ -22,23 +22,22 @@ const PATH_COLS: int = 60
 fn PlayerBar() -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 18,
-        paddingY = 14,
-        paddingX = 22,
+        padding_y = 14,
+        padding_x = 22,
         background = theme.PANEL,
-        borderWidth = 1,
-        borderColor = theme.LINE,
+        border_width = 1,
+        border_color = theme.LINE,
+        width = grow(),
     )) {
         PlayButton()
         zeus.Box(style = Style(
             direction = Direction.Column,
             gap = 6,
-            grow = 1,
-            shrink = 1,
-            minWidth = 0,
+            width = grow(),
         )) {
-            zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 10)) {
+            zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 10, width = grow())) {
                 zeus.Text(
                     fn() -> string {
                         let l = store.take_line.get()
@@ -47,7 +46,7 @@ fn PlayerBar() -> Node {
                         }
                         return "{{l}}"
                     },
-                    style = Style(font = 13, color = theme.INK, grow = 1, ellipsis = true),
+                    style = Style(font = 13, color = theme.INK, ellipsis = true, width = grow()),
                 )
                 zeus.Text(
                     fn() -> string {
@@ -73,8 +72,8 @@ fn PlayButton() -> Node {
             width = px(52),
             height = px(52),
             radius = 26,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             cursor = "pointer",
             background = if store.has_take() { theme.ACCENT } else { theme.TILE_HI },
         ),
@@ -82,12 +81,12 @@ fn PlayButton() -> Node {
         label = if store.playing.get() { "Pause" } else { "Play" },
         on_click = fn() { store.toggle_play() },
     ) {
-        zeus.Box(visible = store.playing.get(), style = Style(direction = Direction.Row)) {
+        zeus.Box(visible = store.playing.get(), style = Style(direction = Direction.Row, width = grow())) {
             zui.Icon(kit.IC_PAUSE, 22, theme.ON_ACCENT)
         }
         zeus.Box(
             visible = !store.playing.get(),
-            style = Style(direction = Direction.Row, paddingLeft = 3),
+            style = Style(direction = Direction.Row, padding_left = 3, width = grow()),
         ) {
             zui.Icon(kit.IC_PLAY, 22, if store.has_take() { theme.ON_ACCENT } else { theme.FAINT })
         }
@@ -102,15 +101,16 @@ fn Waveform() -> Node {
     })
     return zeus.Box(
         ref = wave_ref,
-        style = Style(direction = Direction.Column, gap = 4, cursor = "pointer"),
+        style = Style(direction = Direction.Column, gap = 4, cursor = "pointer", width = grow()),
         role = "slider",
         label = "Seek",
     ) {
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 2,
             height = px(46),
+            width = grow(),
         )) {
             for k in 0..store.WAVE_BARS {
                 Bar(k)
@@ -121,6 +121,7 @@ fn Waveform() -> Node {
             height = px(4),
             radius = 2,
             background = theme.TILE,
+            width = grow(),
         )) {
             for k in 0..MAX_SECTIONS {
                 SectionMark(k)
@@ -131,10 +132,10 @@ fn Waveform() -> Node {
 
 fn Bar(k: int) -> Node {
     return zeus.Box(style = Style(
-        grow = 1,
         height = px(bar_height(k)),
         radius = 1,
         background = bar_color(k),
+        width = grow(),
     ))
 }
 
@@ -161,7 +162,8 @@ fn SectionMark(k: int) -> Node {
     return zeus.Box(
         visible = mark_share(k) > 0,
         style = Style(
-            grow = mark_share(k),
+            // Each share is per mille; the last mark grows over the rounding.
+            width = if mark_share(k + 1) > 0 { pct(mark_share(k) / 10) } else { grow() },
             height = px(4),
             radius = 2,
             background = theme.section_color(mark_kind(k)),
@@ -186,10 +188,10 @@ fn mark_share(k: int) -> int {
 // tall as the energy of the phrase heard there. Before the first take it
 // shows the arc the chain will aim for, faint.
 fn EnergyArc() -> Node {
-    return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 10)) {
+    return zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 10, width = grow())) {
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 5,
             width = px(78),
         )) {
@@ -198,11 +200,10 @@ fn EnergyArc() -> Node {
         }
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.End,
+            align_y = AlignY.Bottom,
             gap = 2,
             height = px(18),
-            grow = 1,
-            minWidth = 0,
+            width = grow(),
         )) {
             for k in 0..PATH_COLS {
                 PathCol(k)
@@ -213,7 +214,6 @@ fn EnergyArc() -> Node {
 
 fn PathCol(k: int) -> Node {
     return zeus.Box(style = Style(
-        grow = 1,
         height = px(2 + path_value(k) * 16 / 1000),
         radius = 1,
         background = if store.path_heard.get().length > 0 && path_value(k) >= 0 {
@@ -221,6 +221,7 @@ fn PathCol(k: int) -> Node {
         } else {
             theme.TILE_HI
         },
+        width = grow(),
     ))
 }
 
@@ -255,25 +256,26 @@ fn seek_to(x: int) {
 fn StatusLine() -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 10,
         height = px(20),
+        width = grow(),
     )) {
         zeus.Box(
             visible = store.busy(),
-            style = Style(direction = Direction.Row, align = Align.Center, gap = 10, grow = 1),
+            style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 10, width = grow()),
         ) {
             zeus.Box(style = Style(direction = Direction.Row, width = px(160))) {
                 zui.Progress(store.progress, size = zeus.Size.Sm, style = Style(width = px(160)))
             }
             zeus.Text(
                 store.status.get(),
-                style = Style(font = 12, color = theme.MUTE, ellipsis = true, grow = 1),
+                style = Style(font = 12, color = theme.MUTE, ellipsis = true, width = grow()),
             )
         }
         zeus.Box(
             visible = !store.busy(),
-            style = Style(direction = Direction.Row, align = Align.Center, gap = 8, grow = 1),
+            style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 8, width = grow()),
         ) {
             zeus.Text(
                 fn() -> string {
@@ -291,14 +293,19 @@ fn StatusLine() -> Node {
                     }
                     return "Add recordings, pick a style, and Generate."
                 },
-                style = Style(font = 12, ellipsis = true, grow = 1, color = if store.error.get(
+                style = Style(
+                font = 12,
+                ellipsis = true,
+                color = if store.error.get(
                 ).length > 0 {
                     theme.WARN
                 } else if store.saved.get().length > 0 {
                     theme.OK
                 } else {
                     theme.FAINT
-                }),
+                },
+                width = grow(),
+            ),
             )
         }
     }
@@ -307,11 +314,11 @@ fn StatusLine() -> Node {
 // `zui.Button` reads `enabled` when it builds, so each action is two
 // buttons, an enabled and a disabled one, and only one is shown.
 fn Gate(on: Signal<bool>, live: fn(), dead: fn()) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Row, grow = 1)) {
-        zeus.Box(visible = on.get(), style = Style(direction = Direction.Row, grow = 1)) {
+    return zeus.Box(style = Style(direction = Direction.Row, width = grow())) {
+        zeus.Box(visible = on.get(), style = Style(direction = Direction.Row, width = grow())) {
             live()
         }
-        zeus.Box(visible = !on.get(), style = Style(direction = Direction.Row, grow = 1)) {
+        zeus.Box(visible = !on.get(), style = Style(direction = Direction.Row, width = grow())) {
             dead()
         }
     }
@@ -319,7 +326,7 @@ fn Gate(on: Signal<bool>, live: fn(), dead: fn()) -> Node {
 
 fn Actions() -> Node {
     return zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = px(330))) {
-        zeus.Box(style = Style(direction = Direction.Row, gap = 8)) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 8, width = grow())) {
             Gate(
                 fn() -> bool { return store.can_generate() },
                 fn() {
@@ -363,17 +370,17 @@ fn Actions() -> Node {
                 )
             }
         }
-        zeus.Box(style = Style(direction = Direction.Row, gap = 8, align = Align.Center)) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 8, align_y = AlignY.Center, width = grow())) {
             zui.TextInput(
                 store.title,
                 "Name this piece",
                 size = zeus.Size.Sm,
                 label = "Name",
-                style = Style(grow = 1),
+                style = Style(width = grow()),
             )
             kit.Choice(store.export_fmt, store.format_names(), "Export format", 92)
         }
-        zeus.Box(style = Style(direction = Direction.Row, gap = 8, align = Align.Center)) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 8, align_y = AlignY.Center, width = grow())) {
             zeus.Box(style = Style(direction = Direction.Row, width = px(96))) {
                 Gate(
                     fn() -> bool { return store.has_take() && !store.saving.get() },
@@ -401,7 +408,7 @@ fn Actions() -> Node {
             }
             zeus.Text(
                 "to ~/Documents/Mune",
-                style = Style(font = 11, color = theme.FAINT, grow = 1),
+                style = Style(font = 11, color = theme.FAINT, width = grow()),
             )
             zui.Button(
                 label = "Show",

@@ -16,8 +16,8 @@ fn NavLink(label: &string, href: &string, deep: int = 0) -> Node {
             height = px(36),
             direction = Direction.Row,
             gap = Space.Exxs,
-            align = Align.Center,
-            paddingX = 12,
+            align_y = AlignY.Center,
+            padding_x = 12,
             radius = spacing.RAD_MD,
             cursor = "pointer",
             background = if lit(path.get(), href, deep) { colors.raised() } else { "" },
@@ -60,7 +60,7 @@ fn Navbar() -> Node {
             height = px(spacing.BAR),
             direction = Direction.Row,
             gap = Space.Md,
-            align = Align.Center,
+            align_y = AlignY.Center,
         )) {
             zeus.Box(style = Style(
                 width = px(22),

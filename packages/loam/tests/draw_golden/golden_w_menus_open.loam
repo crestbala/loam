@@ -37,8 +37,14 @@ fn main() {
             }
             zui.ContextMenu(items = []MenuRow { MenuRow(label = "Rename"),
                                                 MenuRow(label = "Delete", danger = true) }) {
-                zeus.Box(style = Style(height = px(72), align = zeus.Align.Center, justify = zeus.Align.Center,
-                                       borderWidth = spacing.HAIRLINE, borderColor = colors.rule())) {
+                zeus.Box(style = Style(
+                                       height = px(72),
+                                       align_x = zeus.AlignX.Center,
+                                       align_y = zeus.AlignY.Center,
+                                       border_width = spacing.HAIRLINE,
+                                       border_color = colors.rule(),
+                                       width = grow(),
+                                   )) {
                     zui.Note("Right-click here")
                 }
             }

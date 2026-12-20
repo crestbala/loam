@@ -14,7 +14,7 @@ fn main() {
             let rows = []MenuRow {
                 MenuRow(label = "Rename"),
                 MenuRow(label = "Duplicate"),
-                MenuRow(label = "Delete", isSeparated = true, danger = true),
+                MenuRow(label = "Delete", is_separated = true, danger = true),
             }
             zui.Menu(active = active,
                       items = rows,

@@ -47,7 +47,7 @@ fn main() {
     zeus.snapshot(400, 200, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
             zui.Each(todos, Row)
-            zeus.Box(style = Style(direction = Direction.Row, gap = 8)) {
+            zeus.Box(style = Style(direction = Direction.Row, gap = 8, width = grow())) {
                 zui.Each(zeus.signal([]string { "left", "right" }), fn(i, s) {
                     zeus.Text(s)
                 })

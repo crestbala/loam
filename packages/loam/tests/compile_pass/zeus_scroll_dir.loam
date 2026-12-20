@@ -27,8 +27,8 @@ fn scrollable() -> int {
     zeus.window("scroll-dir", 320, 180)
     let top = zeus.raw_scroll()
     zeus.slot(top, fn() {
-        zeus.Box(style = Style(direction = Direction.Column)) {
-            zeus.Box(style = Style(height = px(3000)))
+        zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
+            zeus.Box(style = Style(height = px(3000), width = grow()))
         }
     })
     zeus.root(top)

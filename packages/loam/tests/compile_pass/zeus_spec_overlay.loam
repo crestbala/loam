@@ -17,7 +17,7 @@ fn main() {
     let open = zeus.signal(1)
     zeus.snapshot(200, 160, fn() -> Node {
         zui.Scroll() {
-            zeus.Box(style = Style(height = px(400))) {
+            zeus.Box(style = Style(height = px(400), width = grow())) {
                 zeus.Text("pad")
             }
             zeus.Box() {

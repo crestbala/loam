@@ -19,7 +19,7 @@ fn main() {
                 zui.Body("Six")
                 zui.Body("Seven")
             }
-            zui.Scroll(style = Style(height = px(120))) {
+            zui.Scroll(style = Style(height = px(120), width = grow())) {
                 for i in 0..20 {
                     zui.Body("Row {{i}}")
                 }

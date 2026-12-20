@@ -97,13 +97,13 @@ fn status_color(state: int) -> string {
 fn StatusPill(state: Signal<int>, line: Signal<int>) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 6,
         height = px(24),
-        paddingX = 10,
+        padding_x = 10,
         radius = 12,
-        borderWidth = 1,
-        borderColor = colors.rule(),
+        border_width = 1,
+        border_color = colors.rule(),
     )) {
         zeus.Box(style = Style(
             width = px(7),
@@ -122,7 +122,7 @@ fn StatusPill(state: Signal<int>, line: Signal<int>) -> Node {
 
 fn OutLine(line: string, tone: &string) -> Node {
     let shown = if line.length == 0 { " " } else { line }
-    return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, minHeight = 20)) {
+    return zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, height = fit(20))) {
         zeus.Text(shown, style = Style(font = highlight.CODE_FONT, color = tone))
     }
 }
@@ -187,7 +187,7 @@ fn Playground() -> Node {
         zui.Column(Space.Xs) {
             zeus.Box(style = Style(
                 direction = Direction.Row,
-                align = Align.Center,
+                align_y = AlignY.Center,
                 gap = Space.Sm,
                 wrap = true,
                 width = pct(100),
@@ -204,9 +204,10 @@ fn Playground() -> Node {
             editor.CodeEditor(src, fn() -> playground_run(pg))
             zeus.Box(style = Style(
                 direction = Direction.Row,
-                align = Align.Center,
+                align_y = AlignY.Center,
                 gap = Space.Sm,
                 wrap = true,
+                width = grow(),
             )) {
                 zui.KbdCombo("cmd+enter")
                 zui.Note("run")
@@ -227,12 +228,12 @@ fn Playground() -> Node {
             radius = 10,
             width = pct(100),
             background = colors.plate(),
-            borderWidth = 1,
-            borderColor = colors.rule(),
+            border_width = 1,
+            border_color = colors.rule(),
         )) {
             zeus.Box(style = Style(
                 direction = Direction.Row,
-                align = Align.Center,
+                align_y = AlignY.Center,
                 gap = Space.Sm,
                 width = pct(100),
             )) {
@@ -261,9 +262,9 @@ fn Playground() -> Node {
             zui.Show(when = err.get().length > 0) {
                 zeus.Box(style = Style(
                     direction = Direction.Row,
-                    align = Align.Center,
-                    minHeight = 20,
+                    align_y = AlignY.Center,
                     gap = Space.Xs,
+                    height = fit(20),
                 )) {
                     zeus.Text(
                         fn() -> string {

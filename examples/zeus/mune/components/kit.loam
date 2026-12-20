@@ -29,10 +29,11 @@ fn Panel(title: &string, caption: Signal<string>, body: fn()) -> Node {
         padding = 16,
         radius = 14,
         background = theme.PANEL,
-        borderWidth = 1,
-        borderColor = theme.LINE,
+        border_width = 1,
+        border_color = theme.LINE,
+        width = grow(),
     )) {
-        zeus.Box(style = Style(direction = Direction.Column, gap = 3)) {
+        zeus.Box(style = Style(direction = Direction.Column, gap = 3, width = grow())) {
             zeus.Text(title, style = Style(font = 15, color = theme.INK))
             zeus.Text(caption.get(), style = Style(font = 12, color = theme.FAINT, wrap = true))
         }
@@ -42,7 +43,7 @@ fn Panel(title: &string, caption: Signal<string>, body: fn()) -> Node {
 
 // A small heading inside a panel: "INSTRUMENTS".
 fn Heading(text: &string) -> Node {
-    return zeus.Text(text, style = Style(font = 11, color = theme.FAINT, paddingTop = 4))
+    return zeus.Text(text, style = Style(font = 11, color = theme.FAINT, padding_top = 4))
 }
 
 // Label at the left, the control in the middle, a readout at the right.
@@ -50,21 +51,20 @@ fn Heading(text: &string) -> Node {
 fn Row(label: &string, value: Signal<string>, control: fn()) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 12,
-        minHeight = 34,
+        width = grow(),
+        height = fit(34),
     )) {
         zeus.Text(label, style = Style(font = 13, color = theme.MUTE, width = px(76)))
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
-            grow = 1,
-            shrink = 1,
-            minWidth = 0,
+            align_y = AlignY.Center,
+            width = grow(),
         )) {
             control()
         }
-        zeus.Box(style = Style(direction = Direction.Row, justify = Align.End, width = px(52))) {
+        zeus.Box(style = Style(direction = Direction.Row, align_x = AlignX.Right, width = px(52))) {
             zeus.Text(value.get(), style = Style(font = 12, color = theme.FAINT))
         }
     }
@@ -183,15 +183,15 @@ fn ThemeToggle() -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
             gap = 6,
             height = px(28),
             width = px(76),
             radius = 14,
             background = theme.TILE,
-            borderWidth = 1,
-            borderColor = theme.LINE,
+            border_width = 1,
+            border_color = theme.LINE,
             cursor = "pointer",
         ),
         role = "button",

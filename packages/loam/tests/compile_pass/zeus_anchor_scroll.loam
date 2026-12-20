@@ -22,8 +22,8 @@ fn main() {
     let mut trig = 0
     let top = zeus.raw_scroll()
     zeus.slot(top, fn() {
-        zeus.Box(style = Style(direction = zeus.Direction.Column)) {
-            zeus.Box(style = Style(height = px(400)))
+        zeus.Box(style = Style(direction = zeus.Direction.Column, width = grow())) {
+            zeus.Box(style = Style(height = px(400), width = grow()))
             let rows = []MenuRow { MenuRow(label = "Rename") }
             let m = zui.Menu(active = open,
 items = rows,
@@ -33,7 +33,7 @@ trigger = || {
                 trig = trigger.id
             })
             panel = zeus.child_at(m, 2).id
-            zeus.Box(style = Style(height = px(800)))
+            zeus.Box(style = Style(height = px(800), width = grow()))
         }
     })
     zeus.root(top)

@@ -187,6 +187,7 @@ fn LogPanel(p: LogPanelProps) -> Node {
             height = px(p.height),
             padding = Space.Exs,
             gap = 2,
+            width = grow(),
         ),
     ) {
         zeus.Text("log")

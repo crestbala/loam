@@ -42,7 +42,7 @@ fn main() {
     zeus.root(zeus.Box(style = Style(direction = zeus.Direction.Column)) {
         zui.Input(bind = draft, placeholder = "type")
         zui.Each(items, fn(i, r) {
-            zeus.Box(style = Style(direction = zeus.Direction.Row, gap = 4)) {
+            zeus.Box(style = Style(direction = zeus.Direction.Row, gap = 4, width = grow())) {
                 zeus.Text(r.name)
                 zui.Button(label = "Edit")
             }

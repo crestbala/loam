@@ -58,7 +58,8 @@ fn Show(p: ShowProps) -> Node {
     let style = p.style
     let lazy = p.lazy
     let body = p.children
-    return Box(
+    return Component(
+        size_through(raw_box()),
         style = merge(Style(direction = Direction.Column), style_of(style)),
         visible = on.get() == 1,
     ) {
@@ -127,7 +128,7 @@ fn Scope(p: ScopeProps) -> Node {
     if pal > 0 {
         theme.set_palette(host.id, pal)
     }
-    Component(host, style = merge(Style(direction = Direction.Column), style_of(p.style)))
+    Component(size_through(host), style = merge(Style(direction = Direction.Column), style_of(p.style)))
     ui_push(host.id)
     p.children()
     ui_pop()
@@ -927,7 +928,7 @@ fn kfor_wrap(parent: int, before: int) -> int {
     }
     let w = raw_box()
     // Appended to the open build parent, after the row's nodes.
-    Component(w, style = Style(direction = Direction.Column))
+    Component(size_through(w), style = Style(direction = Direction.Column))
     let kids = &nodes.tree[parent].kids
     let last = kids.length - 1
     let mut keep = []int {}
@@ -989,7 +990,7 @@ fn Match<T>(on: Signal<T>, build: fn(T) -> Node) -> Node {
     lists.bind_host(on.id, node_id)
     lists.host_push(node_id)
     match_build(node_id, on, &build)
-    return Component(n, style = Style(direction = Direction.Column), rebuild = || {
+    return Component(size_through(n), style = Style(direction = Direction.Column), rebuild = || {
         match_refresh(node_id, on, &build)
     })
 }
@@ -1106,7 +1107,7 @@ fn MatchBy<T>(on: Signal<T>, arm: fn(&T) -> string, build: fn(Signal<T>) -> Node
     lists.bind_host(on.id, node_id)
     lists.host_push(node_id)
     match_by_refresh(node_id, on, &arm, &build)
-    return Component(n, style = Style(direction = Direction.Column), rebuild = || {
+    return Component(size_through(n), style = Style(direction = Direction.Column), rebuild = || {
         match_by_refresh(node_id, on, &arm, &build)
     })
 }
@@ -1210,7 +1211,7 @@ fn MatchKeep<T>(on: Signal<T>, key: fn(&T) -> string, build: fn(T) -> Node) -> N
     lists.bind_host(on.id, node_id)
     lists.host_push(node_id)
     match_keep_refresh(node_id, on, &key, &build)
-    return Component(n, style = Style(direction = Direction.Column), rebuild = || {
+    return Component(size_through(n), style = Style(direction = Direction.Column), rebuild = || {
         match_keep_refresh(node_id, on, &key, &build)
     })
 }
@@ -1237,7 +1238,7 @@ fn match_keep_refresh<T>(node_id: int, on: Signal<T>, key: &fn(&T) -> string, bu
         ui_push(a.id)
         build(v)
         ui_pop()
-        Component(a, style = Style(direction = Direction.Column))
+        Component(size_through(a), style = Style(direction = Direction.Column))
         ui_pop()
         signals.scope_end(previous)
         signals.adopt_records(node_id, a.id, s_mark)
@@ -1299,7 +1300,7 @@ fn Boundary(build: fn() -> Node, fallback: fn(string) -> Node) -> Node {
     // Attach the host before building into it (the position among its
     // siblings is the same either way): if a wasm trap cuts the enclosing build
     // short, the host is still in the tree to show its fallback.
-    Component(host, style = Style(direction = Direction.Column), rebuild = || {
+    Component(size_through(host), style = Style(direction = Direction.Column), rebuild = || {
         boundary_refresh(hid, &fallback)
     })
     let seq = tree.boundary_next_seq()
@@ -1494,7 +1495,7 @@ fn VirtualList<T>(items: Signal<[]T>, row_h: int, build: fn(int, T) -> Node) -> 
     let node_id = n.id
     lists.bind_host(items.id, node_id)
     virtual_refresh(node_id, items, &build, row_h)
-    let c = Component(n, style = Style(grow = 1), role = "list", rowHeight = row_h, rebuild = || {
+    let c = Component(n, style = Style(width = grow(), height = grow()), role = "list", row_height = row_h, rebuild = || {
         virtual_refresh(node_id, items, &build, row_h)
     })
     // A windowed list reads its own box and scroll, and its bound signals.
@@ -1519,7 +1520,7 @@ fn VirtualListKeyed<T>(
     let node_id = n.id
     lists.bind_host(items.id, node_id)
     virtual_refresh_keyed(node_id, items, &key, &build, row_h)
-    let c = Component(n, style = Style(grow = 1), role = "list", rowHeight = row_h, rebuild = || {
+    let c = Component(n, style = Style(width = grow(), height = grow()), role = "list", row_height = row_h, rebuild = || {
         virtual_refresh_keyed(node_id, items, &key, &build, row_h)
     })
     // A windowed list reads its own box and scroll, and its bound signals.
@@ -1543,9 +1544,9 @@ fn VirtualListVar<T>(
     virt_refresh_var(node_id, items, &build, fallback, heights)
     let c = Component(
         n,
-        style = Style(grow = 1),
+        style = Style(width = grow(), height = grow()),
         role = "list",
-        rowHeight = fallback,
+        row_height = fallback,
         rebuild = || { virt_refresh_var(node_id, items, &build, fallback, heights) },
     )
     // A windowed list reads its own box and scroll, and its bound signals.

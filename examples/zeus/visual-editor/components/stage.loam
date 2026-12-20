@@ -42,13 +42,12 @@ fn Stage() -> Node {
     return zeus.Box(
         ref = editor.stage_ref,
         style = Style(
-            grow = 1,
-            shrink = 1,
             height = pct(100),
             overflow = Overflow.Hidden,
             background = "#0B0C0F",
             direction = Direction.Column,
-            justify = Align.Center,
+            align_y = AlignY.Center,
+            width = grow(),
         ),
         label = "Preview",
     ) {
@@ -180,8 +179,8 @@ fn Overlay(k: int) -> Node {
             radius = overlay_radius(k),
             overflow = Overflow.Hidden,
             background = "#1B1E26",
-            borderWidth = if editor.is_chosen(editor.LANE_OVERLAY, k) { 2 } else { 0 },
-            borderColor = ACCENT,
+            border_width = if editor.is_chosen(editor.LANE_OVERLAY, k) { 2 } else { 0 },
+            border_color = ACCENT,
         ),
         visible = overlay_on(k),
         label = "Overlay {{k + 1}}",
@@ -339,8 +338,8 @@ fn TextCard(k: int) -> Node {
             left = text_place(k).x + text_shift(k),
             top = text_place(k).y,
             opacity = text_in(k),
-            borderWidth = if editor.is_chosen(editor.LANE_TEXT, k) { 1 } else { 0 },
-            borderColor = ACCENT,
+            border_width = if editor.is_chosen(editor.LANE_TEXT, k) { 1 } else { 0 },
+            border_color = ACCENT,
         ),
         visible = text_on(k),
     ) {
@@ -358,8 +357,8 @@ fn Shape() -> Node {
         position = pos_absolute(),
         top = 8,
         left = 8,
-        paddingX = 6,
-        paddingY = 2,
+        padding_x = 6,
+        padding_y = 2,
         radius = 4,
         background = "#000000",
         opacity = 60,
@@ -380,14 +379,14 @@ fn Shape() -> Node {
 // Nothing yet: the mark, the name, and the one action.
 fn Empty() -> Node {
     return zeus.Box(
-        style = Style(direction = Direction.Column, gap = 12),
+        style = Style(direction = Direction.Column, gap = 12, width = grow()),
         visible = !editor.editable.get(),
     ) {
         Centered(fn() { zui.Icon(logo.LOGO, 44, ACCENT) })
         Centered(fn() {
             zeus.Text("Visual Editor", style = Style(font = 20, color = WHITE))
         })
-        zeus.Box(style = Style(height = px(4)))
+        zeus.Box(style = Style(height = px(4), width = grow()))
         Centered(fn() { Pill(zui.IC_FOLDER_PLUS, "Add videos", true, fn() { editor.pick() }) })
         Centered(fn() {
             zeus.Text("or drop a recording or a .vep project here", style = Style(font = 12, color = FAINT))
@@ -407,8 +406,8 @@ fn ExportMenu() -> Node {
             padding = 12,
             radius = 12,
             background = PANEL,
-            borderWidth = 1,
-            borderColor = LINE,
+            border_width = 1,
+            border_color = LINE,
             elevation = Elevation.Overlay,
             width = px(260),
         ),
@@ -419,7 +418,7 @@ fn ExportMenu() -> Node {
         for i in 0..formats.presets().length {
             ExportChoice("{{formats.presets()[i].id}}", "{{formats.presets()[i].label}}")
         }
-        zeus.Box(style = Style(height = px(1), background = LINE))
+        zeus.Box(style = Style(height = px(1), background = LINE, width = grow()))
         ExportChoice("both", "16:9 and 9:16, one after the other")
         ExportChoice("thumb", "Thumbnail of this frame (JPEG)")
     }
@@ -430,8 +429,8 @@ fn ExportChoice(id: string, text: string) -> Node {
     // The click takes `id`; the dot reads its own copy.
     let marked_id = "{{id}}"
     return zeus.Box(
-        style = Style(direction = Direction.Row, align = Align.Center, gap = 8, paddingY = 6, paddingX = 10, radius = 8, cursor = "pointer"),
-        hoverStyle = Style(background = BUTTON_HOVER),
+        style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 8, padding_y = 6, padding_x = 10, radius = 8, cursor = "pointer", width = grow()),
+        hover_style = Style(background = BUTTON_HOVER),
         role = "button",
         label = "Export {{text}}",
         on_click = fn() {
@@ -445,7 +444,7 @@ fn ExportChoice(id: string, text: string) -> Node {
             }
         },
     ) {
-        zeus.Text(text, style = Style(font = 13, color = WHITE, grow = 1))
+        zeus.Text(text, style = Style(font = 13, color = WHITE, width = grow()))
         zeus.Box(style = Style(width = px(6), height = px(6), radius = 3, background = ACCENT), visible = editor.preset().id == marked_id)
     }
 }
@@ -460,7 +459,7 @@ fn Sheet(visible_now: bool, build: fn()) -> Node {
             right = 0,
             bottom = 0,
             direction = Direction.Column,
-            justify = Align.Center,
+            align_y = AlignY.Center,
             background = BLACK,
             opacity = 80,
         ),
@@ -512,15 +511,15 @@ fn Notice() -> Node {
         Centered(fn() {
             zeus.Box(style = Style(
                 direction = Direction.Row,
-                align = Align.Center,
+                align_y = AlignY.Center,
                 gap = 12,
-                paddingY = 8,
-                paddingX = 16,
+                padding_y = 8,
+                padding_x = 16,
                 radius = 999,
                 background = PANEL,
-                borderWidth = 1,
-                borderColor = LINE,
-                maxWidth = 640,
+                border_width = 1,
+                border_color = LINE,
+                width = fit(0, 640),
             )) {
                 zeus.Text(
                     editor.status.get(),
@@ -552,8 +551,8 @@ fn Help() -> Node {
             padding = 16,
             radius = 12,
             background = PANEL,
-            borderWidth = 1,
-            borderColor = LINE,
+            border_width = 1,
+            border_color = LINE,
             elevation = Elevation.Overlay,
         ),
         visible = editor.help.get(),

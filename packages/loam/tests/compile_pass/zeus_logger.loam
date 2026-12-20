@@ -47,7 +47,7 @@ fn bad_index(n: int) -> int {
 }
 
 fn Home(p: Params) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column)) {
+    return zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
         zui.Button("Go", on_click = fn() -> router.navigate("/next"))
         zui.Button("Open", on_click = fn() -> open.set(true))
         zui.Button(

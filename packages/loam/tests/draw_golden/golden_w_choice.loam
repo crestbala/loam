@@ -27,7 +27,7 @@ fn main() {
                 zui.Switch(off)
                 zui.ThemeSwitch()
             }
-            zui.CheckboxGroup([]string { "Alpha", "Beta" }, []Signal<bool> { a, b }, allLabel = "All")
+            zui.CheckboxGroup([]string { "Alpha", "Beta" }, []Signal<bool> { a, b }, all_label = "All")
             zui.RowWrap(Space.Sm) {
                 zui.CheckboxCard("Pro", "Unlimited projects", on)
                 zui.RadioCard("Monthly", "Billed each month", pick, 0)
@@ -43,7 +43,7 @@ fn main() {
             zui.Segmented(pick, []string { "A", "B", "C" })
             zui.Tabs(tab, []string { "One", "Two", "Three" })
             zui.ListBox(pick, []string { "First", "Second", "Third" }, label = "Order",
-                        style = Style(maxWidth = 420))
+                        style = Style(width = grow(0, 420)))
         }
     })
 }

@@ -26,7 +26,7 @@ fn main() {
     let mut trig_id = 0
     let tree = zui.Page() {
         // Push the trigger near the bottom so the popover must flip above.
-        zeus.Box(style = Style(height = px(220)))
+        zeus.Box(style = Style(height = px(220), width = grow()))
         // One trigger, two floaters: the tooltip's trigger is the popover,
         // whose trigger is the button.
         zui.Tooltip(text = "Open the menu", delay = 0, trigger = || {

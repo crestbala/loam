@@ -7,8 +7,8 @@ import "zui"
 
 fn DashboardLayout() -> Node {
     return Column(0) {
-        zeus.Box(style = Style(direction = Direction.Row, gap = 16, align = Align.Center)) {
-            zeus.Box(style = Style(grow = 1, padding = 12, background = "#313244")) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 16, align_y = AlignY.Center, width = grow())) {
+            zeus.Box(style = Style(padding = 12, background = "#313244", width = grow())) {
                 zeus.Text("Flexible Left Panel")
             }
             zeus.Box(style = Style(width = px(150), padding = 12, background = "#45475a")) {

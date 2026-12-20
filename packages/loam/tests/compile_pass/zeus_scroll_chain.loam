@@ -27,18 +27,18 @@ fn scroller_of(id: int) -> int {
 fn main() {
     zeus.snapshot(240, 240, fn() -> Node {
         zui.Scroll(style = Style(height = px(240))) {
-            zeus.Box(style = Style(height = px(80))) {
+            zeus.Box(style = Style(height = px(80), width = grow())) {
                 zeus.Text("page-top")
             }
-            zui.Scroll(style = Style(height = px(80))) {
-                zeus.Box(style = Style(height = px(400))) {
+            zui.Scroll(style = Style(height = px(80), width = grow())) {
+                zeus.Box(style = Style(height = px(400), width = grow())) {
                     zeus.Text("inner-top")
-                    zeus.Box(style = Style(height = px(360))) {
+                    zeus.Box(style = Style(height = px(360), width = grow())) {
                         zeus.Text("inner-bot")
                     }
                 }
             }
-            zeus.Box(style = Style(height = px(200))) {
+            zeus.Box(style = Style(height = px(200), width = grow())) {
                 zeus.Text("page-bot")
             }
         }

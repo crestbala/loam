@@ -21,12 +21,12 @@ fn main() {
     zeus.snapshot(480, 320, fn() -> Node {
         zui.Page() {
             // Fixed-width buttons: row gap 8.
-            zeus.Box(style = Style(direction = Direction.Row, gap = 8)) {
+            zeus.Box(style = Style(direction = Direction.Row, gap = 8, width = grow())) {
                 zui.Button("a", style = Style(width = px(80), height = px(28)), on_click = fn() {})
                 zui.Button("b", style = Style(width = px(120), height = px(28)), on_click = fn() {})
             }
             // Right-aligned row pins its trailing child to the content edge.
-            zeus.Box(style = Style(width = px(416), direction = Direction.Row, justify = Align.End)) {
+            zeus.Box(style = Style(width = px(416), direction = Direction.Row, align_x = AlignX.Right)) {
                 zui.Button("c", style = Style(width = px(60), height = px(24)), on_click = fn() {})
             }
             // 2x2 grid of fixed cells: columns then rows at gap 8.
@@ -39,7 +39,7 @@ fn main() {
             // Responsive grid: a 130 dp floor at gap 8 has room for three
             // cells across the 416 point content width, but `columns = 2` is
             // the cap, so two 204 wide cells and the rest wrap.
-            zui.Grid(config = colors.GridConfig(columns = 2, autoColumns = 130, gap = 8)) {
+            zui.Grid(config = colors.GridConfig(columns = 2, auto_columns = 130, gap = 8)) {
                 zui.Button("a1", style = Style(height = px(20)), on_click = fn() {})
                 zui.Button("a2", style = Style(height = px(20)), on_click = fn() {})
                 zui.Button("a3", style = Style(height = px(20)), on_click = fn() {})
@@ -47,7 +47,7 @@ fn main() {
             }
             // Same floor, no cap, half the width: the floor alone decides and
             // 200 points leaves a single column.
-            zui.Grid(config = colors.GridConfig(autoColumns = 130, gap = 8), style = Style(width = px(200))) {
+            zui.Grid(config = colors.GridConfig(auto_columns = 130, gap = 8), style = Style(width = px(200))) {
                 zui.Button("b1", style = Style(height = px(20)), on_click = fn() {})
                 zui.Button("b2", style = Style(height = px(20)), on_click = fn() {})
             }

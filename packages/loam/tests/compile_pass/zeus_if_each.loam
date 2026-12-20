@@ -15,7 +15,7 @@ fn main() {
     let open = zeus.signal(1)
     let items = zeus.signal([]string { "a.loam", "b.loam" })
     zeus.snapshot(240, 160, fn() -> Node {
-        zeus.Box(style = Style(direction = Direction.Column, wrap = true, minWidth = 40)) {
+        zeus.Box(style = Style(direction = Direction.Column, wrap = true, width = fit(40))) {
             Files(items)
             zui.Show(when = open.get() == 1) {
                 zeus.Text("shown")

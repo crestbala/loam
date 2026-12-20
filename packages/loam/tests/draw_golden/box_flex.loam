@@ -1,29 +1,38 @@
 // BOX golden: every node's `id x y w h` after layout (`zeus.dump_boxes`), for
 // the flex cases a layout rewrite must reproduce. Rows and columns with gap,
-// padding and margins; grow and shrink; fixed, percent and fit sizes with min
-// and max; main and cross alignment and alignSelf; a wrapping row; wrapped
-// text in a fixed-width column; aspect ratio. Keep this file free of prints:
-// stdout is the golden.
+// padding and margins; grow, and an overflow taken back from a grower down
+// to its min; fixed, percent and fit sizes with min and max; alignment on x
+// and y; grow across a row; a wrapping row; wrapped text in a fixed-width
+// column; aspect ratio. Keep this file free of prints: stdout is the golden.
 
 import "zeus"
 
 fn main() {
     zeus.window("box", 480, 640)
     zeus.root(zeus.Box(style = Style(direction = Direction.Column, padding = 10, gap = 6)) {
-        zeus.Box(style = Style(direction = Direction.Row, gap = 4, height = px(40))) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 4, height = px(40), width = grow())) {
             zeus.Box(style = Style(width = px(50)))
-            zeus.Box(style = Style(grow = 1))
-            zeus.Box(style = Style(grow = 2, maxWidth = 120))
+            zeus.Box(style = Style(width = grow()))
+            zeus.Box(style = Style(width = grow(0, 120)))
             zeus.Box(style = Style(width = pct(20)))
         }
-        zeus.Box(style = Style(direction = Direction.Row, justify = Align.Center, align = Align.End,
-                               height = px(50), paddingTop = 2, paddingRight = 4, paddingBottom = 6, paddingLeft = 8)) {
+        zeus.Box(style = Style(
+                               direction = Direction.Row,
+                               align_x = AlignX.Center,
+                               align_y = AlignY.Bottom,
+                               height = px(50),
+                               padding_top = 2,
+                               padding_right = 4,
+                               padding_bottom = 6,
+                               padding_left = 8,
+                               width = grow(),
+                           )) {
             zeus.Box(style = Style(width = px(30), height = px(20)))
-            zeus.Box(style = Style(width = px(30), height = px(30), alignSelf = Align.Start))
+            zeus.Box(style = Style(width = px(30), height = grow()))
             zeus.Text("label")
         }
-        zeus.Box(style = Style(direction = Direction.Row, justify = Align.Between)) {
-            zeus.Text("left")
+        zeus.Box(style = Style(direction = Direction.Row, width = grow())) {
+            zeus.Text("left", style = Style(width = grow()))
             zeus.Text("right")
         }
         zeus.Box(style = Style(direction = Direction.Row, wrap = true, gap = 5, width = px(200))) {
@@ -35,11 +44,11 @@ fn main() {
             zeus.Text("wrapped text that needs more than one line here", style = Style(wrap = true))
         }
         zeus.Box(style = Style(direction = Direction.Row, width = px(200))) {
-            zeus.Box(style = Style(width = px(150), shrink = 1, minWidth = 80))
-            zeus.Box(style = Style(width = px(150), shrink = 1))
+            zeus.Box(style = Style(width = grow(40)))
+            zeus.Box(style = Style(width = px(150)))
         }
         zeus.Box(style = Style(width = px(160), aspect = ratio(16, 9)))
-        zeus.Box(style = Style(marginY = 4, marginX = 20, minHeight = 24, maxWidth = 300)) {
+        zeus.Box(style = Style(margin_y = 4, margin_x = 20, width = grow(0, 300), height = fit(24))) {
             zeus.Text("margins and min height")
         }
     })
