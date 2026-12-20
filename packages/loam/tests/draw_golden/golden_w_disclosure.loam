@@ -20,11 +20,11 @@ fn main() {
             }
             zui.Accordion(open, items = rows)
             zui.Collapsible(open = shut, title = "Closed options",
-                            style = Style(borderWidth = spacing.HAIRLINE, borderColor = colors.rule())) {
+                            style = Style(border_width = spacing.HAIRLINE, border_color = colors.rule(), width = grow())) {
                 zui.Body("Hidden body.")
             }
             zui.Collapsible(open = shown, title = "Open options",
-                            style = Style(borderWidth = spacing.HAIRLINE, borderColor = colors.rule())) {
+                            style = Style(border_width = spacing.HAIRLINE, border_color = colors.rule(), width = grow())) {
                 zui.Body("Visible body.")
             }
         }

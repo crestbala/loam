@@ -56,7 +56,7 @@ fn loaded(v: Signal<StockView>) -> Node {
     let chart = stocks.chart()
     let stats = stocks.stats()
     return zui.Column(0) {
-        zeus.Box(style = Style(display = zeus.shown(v.get().name.length > 0))) {
+        zeus.Box(style = Style(display = zeus.shown(v.get().name.length > 0), width = grow())) {
             zui.Title("{{v.get().name}}")
         }
         zui.Row(8) {
@@ -83,7 +83,7 @@ fn loaded(v: Signal<StockView>) -> Node {
                 300,
                 fit = true,
                 decimals = v.peek().decimals,
-                labelEvery = 0,
+                label_every = 0,
                 dots = false,
             )
         }

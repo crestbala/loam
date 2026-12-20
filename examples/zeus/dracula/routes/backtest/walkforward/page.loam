@@ -12,10 +12,10 @@ fn spec() -> []TableCol {
     push(h, TableCol { title: "Train", width: 0 })
     push(h, TableCol { title: "Test", width: 0 })
     push(h, TableCol { title: "Frozen", width: 0 })
-    push(h, TableCol { title: "In sample", width: 0, align: Align.End })
-    push(h, TableCol { title: "Out of sample", width: 0, align: Align.End })
-    push(h, TableCol { title: "Buy and hold", width: 0, align: Align.End })
-    push(h, TableCol { title: "Monthly SIP", width: 0, align: Align.End })
+    push(h, TableCol { title: "In sample", width: 0, align: AlignX.Right })
+    push(h, TableCol { title: "Out of sample", width: 0, align: AlignX.Right })
+    push(h, TableCol { title: "Buy and hold", width: 0, align: AlignX.Right })
+    push(h, TableCol { title: "Monthly SIP", width: 0, align: AlignX.Right })
     return h
 }
 

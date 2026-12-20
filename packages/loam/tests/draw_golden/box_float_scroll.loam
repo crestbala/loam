@@ -16,7 +16,7 @@ fn main() {
     let pop = zeus.ref()
     let top = zeus.raw_scroll()
     zeus.slot(top, fn() {
-        zeus.Box(style = Style(direction = Direction.Column, gap = 10, padding = 12)) {
+        zeus.Box(style = Style(direction = Direction.Column, gap = 10, padding = 12, width = grow())) {
             zeus.Box(style = Style(width = px(120), height = px(60))) {
                 zeus.Box(style = Style(width = px(10), height = px(10),
                                        floating = float_parent(Attach.CenterCenter, Attach.RightTop, 0, 0)))
@@ -27,7 +27,7 @@ fn main() {
             zeus.Box(ref = pop, style = Style(width = px(80), height = px(40),
                                               floating = float_anchor(Attach.LeftTop, Attach.LeftBottom, 0, 4)))
             for i in 0..20 {
-                zeus.Box(style = Style(height = px(30)))
+                zeus.Box(style = Style(height = px(30), width = grow()))
             }
         }
     })

@@ -21,15 +21,15 @@ fn Popover(which: int, title: &string, right: int, build: fn()) -> Node {
             radius = 14,
             background = GLASS,
             opacity = 94,
-            borderWidth = 1,
-            borderColor = "#2C303B",
+            border_width = 1,
+            border_color = "#2C303B",
             elevation = Elevation.Overlay,
         ),
         visible = player.menu.get() == which && player.controls.get(),
         enter = Enter.Fade + Enter.Reveal,
         on_click = fn() { player.wake() },
     ) {
-        zeus.Text(title, style = Style(font = 11, color = FAINT, paddingLeft = 10, paddingY = 6))
+        zeus.Text(title, style = Style(font = 11, color = FAINT, padding_left = 10, padding_y = 6))
         build()
     }
 }
@@ -39,15 +39,16 @@ fn Choice(text: &string, picked: Signal<bool>, run: fn()) -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 8,
             height = px(32),
-            paddingY = 0,
-            paddingX = 10,
+            padding_y = 0,
+            padding_x = 10,
             radius = 8,
             cursor = "pointer",
+            width = grow(),
         ),
-        hoverStyle = Style(background = "#FFFFFF", opacity = 10),
+        hover_style = Style(background = "#FFFFFF", opacity = 10),
         role = "menuitemradio",
         label = text,
         checked = picked.get(),

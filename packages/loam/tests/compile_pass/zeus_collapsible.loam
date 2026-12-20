@@ -21,7 +21,7 @@ fn main() {
     let open = zeus.signal(false)
     let tree = zui.Page() {
         zui.Collapsible(open = open, title = "Details",
-                        style = Style(borderWidth = spacing.HAIRLINE, borderColor = colors.rule())) {
+                        style = Style(border_width = spacing.HAIRLINE, border_color = colors.rule(), width = grow())) {
             zeus.Text("Hidden body", style = Style(font = spacing.FONT_BODY, color = zeus.ink()))
         }
     }

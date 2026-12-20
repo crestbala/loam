@@ -23,8 +23,8 @@ struct TagProps {
 }
 
 fn Tag(p: TagProps) -> Node {
-    return zeus.Box(style = Style(paddingY = 4, paddingX = 12, radius = 8,
-                                  borderWidth = 1, borderColor = zeus.ink())) {
+    return zeus.Box(style = Style(padding_y = 4, padding_x = 12, radius = 8,
+                                  border_width = 1, border_color = zeus.ink())) {
         zeus.Text(p.label, style = Style(font = 12))
     }
 }

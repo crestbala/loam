@@ -55,7 +55,7 @@ fn Counter(p: CounterProps) -> Node {
     }
 
     // view
-    return zeus.Box(ref = body, keys = keys, style = Style(direction = Direction.Row, gap = 4)) {
+    return zeus.Box(ref = body, keys = keys, style = Style(direction = Direction.Row, gap = 4, width = grow())) {
         zeus.Text("{{p.label}} {{count.get()}}")
         zui.Button(label = "+", on_click = || { add(1) })
     }

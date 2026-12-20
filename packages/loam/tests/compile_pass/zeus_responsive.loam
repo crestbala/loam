@@ -32,7 +32,7 @@ fn Screen() -> Node {
             }
         })
     })
-    return zeus.Box(ref = shell, style = Style(direction = Direction.Row, width = pct(100), grow = 1)) {
+    return zeus.Box(ref = shell, style = Style(direction = Direction.Row, width = grow(), height = grow())) {
         zui.Show(when = wide.get() == 1) {
             zeus.Box(style = Style(direction = Direction.Column, width = px(180), padding = 8, gap = 4,
                                    background = "#eeeeee")) {
@@ -41,33 +41,33 @@ fn Screen() -> Node {
                 }
             }
         }
-        zeus.Box(style = Style(direction = Direction.Column, grow = 1, shrink = 1, padding = 12, gap = 8)) {
-            zeus.Box(style = Style(direction = Direction.Row, gap = 8, wrap = true)) {
+        zeus.Box(style = Style(direction = Direction.Column, padding = 12, gap = 8, width = grow())) {
+            zeus.Box(style = Style(direction = Direction.Row, gap = 8, wrap = true, width = grow())) {
                 for i in 0..9 {
                     zui.Button(label = "Action {{i}}")
                 }
             }
             zeus.Text("A paragraph long enough to wrap onto several lines at every width the window takes, so wrapped text height follows the width.", style = Style(wrap = true))
-            zeus.Box(style = Style(direction = Direction.Row, gap = 8)) {
+            zeus.Box(style = Style(direction = Direction.Row, gap = 8, width = grow())) {
                 zeus.Box(style = Style(width = pct(30), height = px(24), background = "#ccccff"))
-                zeus.Box(style = Style(grow = 1, height = px(24), background = "#ccffcc")) {
+                zeus.Box(style = Style(height = px(24), background = "#ccffcc", width = grow())) {
                     zeus.Text("a label that truncates when the row gets narrow", style = Style(ellipsis = true))
                 }
                 zeus.Box(style = Style(width = px(60), height = px(24), background = "#ffcccc"))
             }
-            zui.Grid(config = GridConfig(columns = 6, gap = 8, autoColumns = 140)) {
+            zui.Grid(config = GridConfig(columns = 6, gap = 8, auto_columns = 140)) {
                 for i in 0..14 {
                     zeus.Box(style = Style(padding = 6, background = "#f4f4f4")) {
                         zeus.Text("card {{i}} with some text", style = Style(wrap = true))
                     }
                 }
             }
-            zui.Scroll(style = Style(height = px(200))) {
-                zeus.Box(style = Style(direction = Direction.Column, gap = 2)) {
+            zui.Scroll(style = Style(height = px(200), width = grow())) {
+                zeus.Box(style = Style(direction = Direction.Column, gap = 2, width = grow())) {
                     for i in 0..40 {
-                        zeus.Box(style = Style(direction = Direction.Row, gap = 6)) {
+                        zeus.Box(style = Style(direction = Direction.Row, gap = 6, width = grow())) {
                             zeus.Text("row {{i}}")
-                            zeus.Text("detail that may wrap at narrow widths", style = Style(wrap = true, grow = 1, shrink = 1))
+                            zeus.Text("detail that may wrap at narrow widths", style = Style(wrap = true, width = grow()))
                         }
                     }
                 }

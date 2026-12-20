@@ -26,8 +26,8 @@ fn Help() -> Node {
             left = 0,
             right = 0,
             bottom = 0,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             background = "#000000",
             opacity = 60,
         ),
@@ -39,43 +39,45 @@ fn Help() -> Node {
             style = Style(
                 direction = Direction.Column,
                 gap = 18,
-                paddingTop = 20,
-                paddingBottom = 22,
-                paddingLeft = 26,
-                paddingRight = 22,
+                padding_top = 20,
+                padding_bottom = 22,
+                padding_left = 26,
+                padding_right = 22,
                 width = px(if two_columns() { 720 } else { 400 }),
-                maxHeight = player.stage_h.get() - 40,
                 radius = 20,
                 background = GLASS,
-                borderWidth = 1,
-                borderColor = "#2C303B",
+                border_width = 1,
+                border_color = "#2C303B",
                 elevation = Elevation.Modal,
+                height = fit(0, player.stage_h.get() - 40),
             ),
             enter = Enter.Fade + Enter.Reveal,
             on_click = fn() { player.wake() },
         ) {
             zeus.Box(style = Style(
                 direction = if two_columns() { Direction.Row } else { Direction.Column },
-                align = Align.Center,
+                align_x = if two_columns() { AlignX.Left } else { AlignX.Center },
+                align_y = if two_columns() { AlignY.Center } else { AlignY.Top },
+                width = grow(),
             )) {
                 zeus.Box(style = Style(
                     width = px(34),
                     height = px(34),
                     radius = 10,
                     background = ACCENT,
-                    align = Align.Center,
-                    justify = Align.Center,
+                    align_x = AlignX.Center,
+                    align_y = AlignY.Center,
                 )) {
                     zui.Icon(icons.KEYBOARD, 18, WHITE)
                 }
                 zeus.Text(
                     "Keyboard & gestures",
-                    style = Style(font = 17, color = WHITE, marginLeft = 12),
+                    style = Style(font = 17, color = WHITE, margin_left = 12),
                 )
                 zui.Grow()
                 Round(icons.CLOSE, "Close", fn() { player.help.set(false) })
             }
-            zui.Scroll(style = Style(grow = 1)) {
+            zui.Scroll(style = Style(height = grow())) {
                 zeus.Box(style = Style(
                     direction = if two_columns() { Direction.Row } else { Direction.Column },
                     gap = if two_columns() { 36 } else { 18 },
@@ -123,8 +125,8 @@ fn Section(title: &string, first: bool) -> Node {
         style = Style(
             font = 11,
             color = ACCENT,
-            marginTop = if first { 0 } else { 14 },
-            marginBottom = 4,
+            margin_top = if first { 0 } else { 14 },
+            margin_bottom = 4,
         ),
     )
 }
@@ -135,13 +137,14 @@ fn Shortcut(keys: &string, what: &string) -> Node {
     let caps = if range { str.split(keys, "~") } else { str.split(keys, "|") }
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 14,
         height = px(32),
+        width = grow(),
     )) {
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 5,
             width = px(KEYS_W),
         )) {
@@ -152,7 +155,7 @@ fn Shortcut(keys: &string, what: &string) -> Node {
                 Keycap(caps[i])
             }
         }
-        zeus.Text(what, style = Style(font = 13, color = SOFT, grow = 1, ellipsis = true))
+        zeus.Text(what, style = Style(font = 13, color = SOFT, ellipsis = true, width = grow()))
     }
 }
 
@@ -160,16 +163,16 @@ fn Shortcut(keys: &string, what: &string) -> Node {
 fn Keycap(label: &string) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        justify = Align.Center,
-        align = Align.Center,
-        minWidth = 26,
+        align_x = AlignX.Center,
+        align_y = AlignY.Center,
         height = px(24),
-        paddingY = 0,
-        paddingX = 8,
+        padding_y = 0,
+        padding_x = 8,
         radius = 6,
         background = "#2A2E39",
-        borderWidth = 1,
-        borderColor = "#3B404D",
+        border_width = 1,
+        border_color = "#3B404D",
+        width = fit(26),
     )) {
         zeus.Text(label, style = Style(font = 12, color = WHITE))
     }

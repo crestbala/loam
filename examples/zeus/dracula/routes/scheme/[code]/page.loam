@@ -117,7 +117,7 @@ fn loaded(code: string, v: Signal<SchemeView>) -> Node {
                 300,
                 fit = true,
                 decimals = v.peek().decimals,
-                labelEvery = 0,
+                label_every = 0,
                 dots = false,
             )
         }

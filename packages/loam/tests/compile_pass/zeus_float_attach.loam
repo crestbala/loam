@@ -3,7 +3,7 @@
 // window, or an anchor node), plus an offset. It follows its target through a
 // scroll with no layout, `clip` keeps it inside its parent's clip, and
 // `passthrough` lets the pointer reach what lies beneath. Also per-side
-// / between-children borders and single-line `textAlign`.
+// / between-children borders and single-line `text_align`.
 import "std:fmt"
 import "std:sys"
 import "zeus"
@@ -48,8 +48,8 @@ fn main() {
     let under_clicks = zeus.signal(0)
     let top = zeus.raw_scroll()
     zeus.slot(top, fn() {
-        zeus.Box(style = Style(direction = zeus.Direction.Column)) {
-            zeus.Box(style = Style(height = px(50)))
+        zeus.Box(style = Style(direction = zeus.Direction.Column, width = grow())) {
+            zeus.Box(style = Style(height = px(50), width = grow()))
             // A badge on the parent's top-right corner, centred on it.
             let h = zeus.Box(style = Style(width = px(100), height = px(40), background = "#dddddd")) {
                 let b = zeus.Box(style = Style(width = px(10), height = px(10), background = "#ff0000",
@@ -75,15 +75,15 @@ fn main() {
             }
             // Borders: a top / left side and rules between three children.
             let cd = zeus.Box(style = Style(direction = zeus.Direction.Row, gap = 10, width = px(200), height = px(30),
-                                            borderColor = "#123456", borderTop = 2, borderRight = 0, borderBottom = 0, borderLeft = 3, borderBetween = 2)) {
+                                            border_color = "#123456", border_top = 2, border_right = 0, border_bottom = 0, border_left = 3, border_between = 2)) {
                 zeus.Box(style = Style(width = px(40), height = px(30)))
                 zeus.Box(style = Style(width = px(40), height = px(30)))
                 zeus.Box(style = Style(width = px(40), height = px(30)))
             }
             card = cd.id
-            let lb = zeus.Text("mid", style = Style(width = px(200), textAlign = TextAlign.Center))
+            let lb = zeus.Text("mid", style = Style(width = px(200), text_align = TextAlign.Center))
             label = lb.id
-            zeus.Box(style = Style(height = px(900)))
+            zeus.Box(style = Style(height = px(900), width = grow()))
         }
         // A FAB pinned 16dp in from the window's bottom-right.
         let f = zeus.Box(style = Style(width = px(40), height = px(40), background = "#0000ff",

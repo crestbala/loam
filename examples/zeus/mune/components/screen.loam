@@ -20,14 +20,15 @@ fn Home() -> Node {
         background = theme.PAPER,
     )) {
         Header()
-        zui.Scroll(style = Style(grow = 1, shrink = 1)) {
+        zui.Scroll(style = Style(width = grow(), height = grow())) {
             zeus.Box(style = Style(
                 direction = Direction.Row,
                 gap = 18,
-                paddingX = 22,
-                paddingTop = 4,
-                paddingBottom = 22,
-                align = Align.Start,
+                padding_x = 22,
+                padding_top = 4,
+                padding_bottom = 22,
+                align_y = AlignY.Top,
+                width = grow(),
             )) {
                 zeus.Box(style = Style(direction = Direction.Column, gap = 18, width = px(400))) {
                     recordings.Recordings()
@@ -36,9 +37,7 @@ fn Home() -> Node {
                 zeus.Box(style = Style(
                     direction = Direction.Column,
                     gap = 18,
-                    grow = 1,
-                    shrink = 1,
-                    minWidth = 0,
+                    width = grow(),
                 )) {
                     sound.Sound()
                 }
@@ -51,18 +50,19 @@ fn Home() -> Node {
 fn Header() -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 12,
-        paddingY = 16,
-        paddingX = 22,
+        padding_y = 16,
+        padding_x = 22,
+        width = grow(),
     )) {
         zeus.Box(style = Style(
             width = px(36),
             height = px(36),
             radius = 10,
             background = theme.ACCENT,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         )) {
             zui.Icon(kit.IC_NOTE, 18, theme.ON_ACCENT)
         }
@@ -76,11 +76,11 @@ fn Header() -> Node {
         zui.Grow()
         zeus.Box(style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 6,
             height = px(28),
-            paddingY = 0,
-            paddingX = 12,
+            padding_y = 0,
+            padding_x = 12,
             radius = 14,
             background = theme.TILE,
         )) {

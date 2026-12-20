@@ -28,41 +28,40 @@ fn Layout(build: fn()) -> Node {
         zeus.scroll_to(zeus.node_handle(id), 0)
     })
     return zui.Page() {
-        zeus.Box(
-            ref = column,
-            on_resize = fn(r: Rect) {
-                if r.w > 0 && r.w != width.peek() {
-                    width.set(r.w)
-                }
-            },
-            style = Style(
-                direction = Direction.Column,
-                width = pct(100),
-                maxWidth = 1160,
-                alignSelf = Align.Center,
-            ),
-        ) {
-            shell.Topbar()
-            zeus.Box(style = Style(
-                direction = Direction.Row,
-                gap = 48,
-                align = Align.Start,
-                width = pct(100),
-                paddingTop = 32,
-            )) {
-                zui.Show(when = shell.wide()) {
-                    shell.Sidebar()
-                }
-                zeus.Box(style = Style(
-                    grow = 1,
-                    minWidth = 0,
-                    maxWidth = 840,
+        // Centres the capped column on the page.
+        zeus.Box(style = Style(direction = Direction.Column, align_x = AlignX.Center, width = grow())) {
+            zeus.Box(
+                ref = column,
+                on_resize = fn(r: Rect) {
+                    if r.w > 0 && r.w != width.peek() {
+                        width.set(r.w)
+                    }
+                },
+                style = Style(
                     direction = Direction.Column,
+                    width = grow(0, 1160),
+                ),
+            ) {
+                shell.Topbar()
+                zeus.Box(style = Style(
+                    direction = Direction.Row,
+                    gap = 48,
+                    align_y = AlignY.Top,
+                    width = pct(100),
+                    padding_top = 32,
                 )) {
-                    build()
+                    zui.Show(when = shell.wide()) {
+                        shell.Sidebar()
+                    }
+                    zeus.Box(style = Style(
+                        direction = Direction.Column,
+                        width = grow(0, 840),
+                    )) {
+                        build()
+                    }
                 }
+                shell.Footer()
             }
-            shell.Footer()
         }
         shell.MenuDrawer()
     }

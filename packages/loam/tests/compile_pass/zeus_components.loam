@@ -26,7 +26,7 @@ fn main() {
             zui.Field("Name", zeus.signal(""), "Ada")
             zui.User("AP", "Ada", "Op")
             Picks(sel)
-            zeus.Box(safe = true, style = Style(wrap = true, minWidth = 40)) {
+            zeus.Box(safe = true, style = Style(wrap = true, width = grow(40))) {
                 zui.Note("safe")
             }
             zui.BarChartOf(data, 260, 120)

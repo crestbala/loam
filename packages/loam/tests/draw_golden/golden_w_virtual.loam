@@ -10,7 +10,7 @@ import "zui"
 fn square_cols() -> []TableCol {
     let mut cols = []TableCol {}
     push(cols, TableCol { title: "Row", width: 0 })
-    push(cols, TableCol { title: "Square", width: 96, align: Align.End })
+    push(cols, TableCol { title: "Square", width: 96, align: AlignX.Right })
     return cols
 }
 
@@ -22,7 +22,7 @@ fn main() {
     let rows = zeus.signal(data)
     zeus.snapshot(420, 360, fn() -> Node {
         zui.Page() {
-            zeus.Box(style = Style(height = px(220))) {
+            zeus.Box(style = Style(height = px(220), width = grow())) {
                 zui.VirtualTable(rows, square_cols(), 28, fn(i: int, v: int) -> Node {
                     return zui.TableRow([]string { "row {{v}}", "{{v * v}}" })
                 })

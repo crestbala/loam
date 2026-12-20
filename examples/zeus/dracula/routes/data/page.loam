@@ -9,7 +9,7 @@ import "../../components/ui.loam" as ui
 
 fn reject_spec() -> []TableCol {
     let mut h = []TableCol {}
-    push(h, TableCol { title: "File line", width: 80, align: Align.End })
+    push(h, TableCol { title: "File line", width: 80, align: AlignX.Right })
     push(h, TableCol { title: "Code", width: 80 })
     push(h, TableCol { title: "Date", width: 100 })
     push(h, TableCol { title: "Reason", width: 0 })
@@ -74,7 +74,7 @@ fn paint_ready() {
 
 fn stock_reject_spec() -> []TableCol {
     let mut h = []TableCol {}
-    push(h, TableCol { title: "File line", width: 80, align: Align.End })
+    push(h, TableCol { title: "File line", width: 80, align: AlignX.Right })
     push(h, TableCol { title: "Symbol", width: 120 })
     push(h, TableCol { title: "Date", width: 100 })
     push(h, TableCol { title: "Reason", width: 0 })

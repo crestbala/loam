@@ -32,24 +32,24 @@ fn main() {
     let tree = zeus.Box(style = Style(direction = zeus.Direction.Column)) {
         let host = zeus.Box(style = Style(width = px(200),
                                           height = px(80),
-                                          paddingTop = zeus.Space.Sm, paddingLeft = zeus.Space.Xs)) {
+                                          padding_top = zeus.Space.Sm, padding_left = zeus.Space.Xs)) {
             let kid = zeus.Box(style = Style(width = px(10), height = px(10)))
             pad_kid = kid.id
         }
         pad_host = host.id
         let ch = zeus.Box(style = Style(width = px(80),
                                         height = px(40),
-                                        paddingTop = zeus.Space.Exs, paddingRight = zeus.Space.Md, paddingBottom = zeus.Space.Md, paddingLeft = zeus.Space.Md)) {
+                                        padding_top = zeus.Space.Exs, padding_right = zeus.Space.Md, padding_bottom = zeus.Space.Md, padding_left = zeus.Space.Md)) {
             let kid = zeus.Box(style = Style(width = px(4), height = px(4)))
             cas_kid = kid.id
         }
         cas_host = ch.id
         let mh = zeus.Box(style = Style(width = px(200), height = px(40))) {
-            let kid = zeus.Box(style = Style(width = px(10), height = px(10), marginLeft = zeus.Space.Sm))
+            let kid = zeus.Box(style = Style(width = px(10), height = px(10), margin_left = zeus.Space.Sm))
             mar_kid = kid.id
         }
         mar_host = mh.id
-        zeus.Box(style = Style(height = px(20), direction = zeus.Direction.Row, gap = zeus.Space.Sm)) {
+        zeus.Box(style = Style(height = px(20), direction = zeus.Direction.Row, gap = zeus.Space.Sm, width = grow())) {
             let a = zeus.Box(style = Style(width = px(20), height = px(10)))
             let b = zeus.Box(style = Style(width = px(20), height = px(10)))
             row_a = a.id
@@ -64,13 +64,13 @@ fn main() {
         zeus.Box(style = Style(width = px(40),
                                direction = zeus.Direction.Column,
                                gap = zeus.Space.Xs,
-                               rowGap = zeus.Space.Lg)) {
+                               row_gap = zeus.Space.Lg)) {
             let a = zeus.Box(style = Style(width = px(10), height = px(10)))
             let b = zeus.Box(style = Style(width = px(10), height = px(10)))
             axis_a = a.id
             axis_b = b.id
         }
-        let cp = zui.Comp(style = Style(width = px(80), height = px(30), paddingLeft = zeus.Space.Sm)) {
+        let cp = zui.Comp(style = Style(width = px(80), height = px(30), padding_left = zeus.Space.Sm)) {
             let kid = zeus.Box(style = Style(width = px(8), height = px(8)))
             comp_kid = kid.id
         }

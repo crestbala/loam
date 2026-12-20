@@ -28,13 +28,13 @@ fn main() {
             zeus.Text("Body 13", style = Style(font = 13, color = "#111111"))
             zeus.Text("Body 17", style = Style(font = 17, color = "#111111"))
             // A 1px hairline border (must land on one crisp device row).
-            zeus.Box(style = Style(width = px(200), height = px(24), borderWidth = 1, borderColor = "#cccccc"))
+            zeus.Box(style = Style(width = px(200), height = px(24), border_width = 1, border_color = "#cccccc"))
             // Rounded card with a drop shadow (elevation 2 clears its rect).
             zeus.Box(style = Style(width = px(200),
                                    height = px(40),
                                    elevation = 2,
                                    radius = 10,
-                                   borderWidth = 1, borderColor = "#e4e4e7",
+                                   border_width = 1, border_color = "#e4e4e7",
                                    background = "#f4f4f5"))
             // Vertical gradient: `bg` down to `bg2`.
             zeus.set_background_end(

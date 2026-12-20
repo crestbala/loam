@@ -299,9 +299,8 @@ stock widgets read, so text fields, switches, and buttons match the cards.
 
 ### Layout note
 
-A box with `grow = 1` must not also set `width = px(0)`: the zero is taken
-as a fixed width and the box never grows. Leave the width unset and let
-`grow` share the row.
+One length per axis. `width = grow()` fills; `width = px(0)` is a fixed
+zero and does not grow. Leave the axis unset to fit the content.
 
 ## Tests
 

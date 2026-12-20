@@ -74,7 +74,7 @@
 //         zeus.Box(style = Style(padding = Space.Sm, gap = Space.Exs)) {
 //             zeus.Text("Count", style = Style(font = 22))
 //             zeus.Text("{{n.get()}}", style = Style(font = 28))
-//             zeus.Box(style = Style(direction = Direction.Row, gap = Space.Exs)) {
+//             zeus.Box(style = Style(direction = Direction.Row, gap = Space.Exs, width = grow())) {
 //                 zui.Button("-", look = zeus.Look.Ghost, size = zeus.Size.Md,
 //                             on_click = fn() -> n.set(n.get() - 1))
 //                 zui.Button("+", look = zeus.Look.Solid, size = zeus.Size.Md,
@@ -155,7 +155,7 @@ let mut view_builds: int = 0
 // scale (`ZEUS_BACKING_SCALE`), never by shrinking the window.
 // The root is a vertical scroller: children keep their intrinsic height and
 // a bar appears when they overflow. A full-bleed `VirtualList` inside should
-// `grow = 1` so it is the scrolling pane — nested momentum chaining is not
+// grow (`height = grow()`) so it is the scrolling pane — nested momentum chaining is not
 // this function.
 // An app whose screen must fill the window (a table, a split pane, a tool
 // shell) cannot sit under this page scroller: its children are laid out at
@@ -920,7 +920,7 @@ fn engine_grab(px: int, py: int) -> int {
 }
 
 // The node a press at (`px`, `py`) would land on, without pressing: floaters
-// first, top `zIndex` first, then the page — the order paint stacks them.
+// first, top `z_index` first, then the page — the order paint stacks them.
 // Anchored popups that share a z-index and sit near each other break that
 // tie by open order: the one opened later is on top. A popup far from them
 // keeps tree order. 0 when nothing hit-testable is there.

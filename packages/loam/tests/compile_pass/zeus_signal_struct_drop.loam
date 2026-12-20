@@ -43,7 +43,7 @@ fn rss_mb() -> int {
 
 fn Row(i: int, s: string) -> Node {
     let r = zeus.signal(rec(i))
-    return zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
+    return zeus.Box(style = Style(direction = Direction.Row, gap = 4, width = grow())) {
         zeus.Text("{{s}} {{r.get().xs.length}}")
     }
 }

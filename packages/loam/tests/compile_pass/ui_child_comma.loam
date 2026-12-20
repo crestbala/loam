@@ -5,7 +5,7 @@ import "zeus"
 
 fn Kids() -> Node {
     return zeus.Box(
-        style = Style(direction = Direction.Column, gap = 8, padding = 12)
+        style = Style(direction = Direction.Column, gap = 8, padding = 12, width = grow())
     ) {
         zeus.Text("a"),
         zeus.Text("b"),

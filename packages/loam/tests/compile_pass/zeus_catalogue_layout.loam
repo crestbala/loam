@@ -74,7 +74,7 @@ fn main() {
                 zui.NavItem("Inbox", zeus.IC_INFO, nav, 0, rail)
             }
         }
-        zeus.Box(style = Style(position = Position.Relative, height = px(40))) {
+        zeus.Box(style = Style(position = Position.Relative, height = px(40), width = grow())) {
             zui.ScrollShadow(false, fn() -> bool { return shade.get() })
         }
     })

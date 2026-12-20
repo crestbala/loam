@@ -899,14 +899,36 @@ fn root(node: Node) -> Node {
 // --- style ---
 // Field writers used by `Box` / `apply_int`. Not app-facing.
 
-fn grow(node: Node, weight: int) -> Node {
-    nodes.lay[node.id].grow = weight
+// Stop growing on the axis `bit` names (`SizeFlag.GrowW` / `GrowH`): a
+// fixed or percent size took its place.
+fn grow_axis_off(node: Node, bit: int) -> Node {
+    nodes.set_size_flag(node.id, bit, false)
     touched(node.id, 1)
     return node
 }
-fn shrink(node: Node, weight: int) -> Node {
-    nodes.lay[node.id].shrink = weight
+
+// Mark a box that only hosts reactive content: layout sees through it, so
+// it grows on an axis when a child does (`SizeFlag.Wrapper`).
+fn size_through(node: Node) -> Node {
+    nodes.set_size_flag(node.id, SizeFlag.Wrapper, true)
     touched(node.id, 1)
+    return node
+}
+
+// Size the axis `bit` names (`SizeFlag.GrowW` / `GrowH`) by its content
+// (`grows` 0: `fit()`) or fill the parent on it (`grows` 1: `grow()`).
+// Either drops a fixed or percent size.
+fn fit_or_grow(node: Node, bit: int, grows: int) -> Node {
+    let id = node.id
+    if bit == SizeFlag.GrowW {
+        nodes.lay[id].explicit_width = -1
+        nodes.lay[id].w_pct = -1
+    } else {
+        nodes.lay[id].explicit_height = -1
+        nodes.lay[id].h_pct = -1
+    }
+    nodes.set_size_flag(id, bit, grows != 0)
+    touched(id, 1)
     return node
 }
 
@@ -969,34 +991,34 @@ fn margin(node: Node, all: int) -> Node {
     touched(node.id, 1)
     return node
 }
-fn marginX(node: Node, px: int) -> Node {
+fn margin_x(node: Node, px: int) -> Node {
     nodes.pin[node.id].m_l = px
     nodes.pin[node.id].m_r = px
     touched(node.id, 1)
     return node
 }
-fn marginY(node: Node, py: int) -> Node {
+fn margin_y(node: Node, py: int) -> Node {
     nodes.pin[node.id].m_t = py
     nodes.pin[node.id].m_b = py
     touched(node.id, 1)
     return node
 }
-fn marginTop(node: Node, px: int) -> Node {
+fn margin_top(node: Node, px: int) -> Node {
     nodes.pin[node.id].m_t = px
     touched(node.id, 1)
     return node
 }
-fn marginRight(node: Node, px: int) -> Node {
+fn margin_right(node: Node, px: int) -> Node {
     nodes.pin[node.id].m_r = px
     touched(node.id, 1)
     return node
 }
-fn marginBottom(node: Node, px: int) -> Node {
+fn margin_bottom(node: Node, px: int) -> Node {
     nodes.pin[node.id].m_b = px
     touched(node.id, 1)
     return node
 }
-fn marginLeft(node: Node, px: int) -> Node {
+fn margin_left(node: Node, px: int) -> Node {
     nodes.pin[node.id].m_l = px
     touched(node.id, 1)
     return node
@@ -1039,37 +1061,30 @@ fn set_spacing_col(node: Node, g: int) -> Node {
     return node
 }
 
-// Default node width is 100% of the parent. `.set_width(px)` pins a pixel width
-// and clears the percentage. `.set_width(-1)` restores the 100% default.
+// `.set_width(px)` pins a pixel width and clears a percentage.
+// `.set_width(-1)` goes back to fitting the content.
 fn set_width(node: Node, px: int) -> Node {
-    if px < 0 {
-        nodes.lay[node.id].explicit_width = -1
-        nodes.lay[node.id].w_pct = 100
-    } else {
-        nodes.lay[node.id].explicit_width = px
-        nodes.lay[node.id].w_pct = -1
-    }
-    nodes.lay[node.id].w_pct_set = 0
-    touched(node.id, 1)
+    nodes.lay[node.id].explicit_width = if px < 0 { -1 } else { px }
+    nodes.lay[node.id].w_pct = -1
+    grow_axis_off(node, SizeFlag.GrowW)
     return node
 }
 // Pin a pixel height, clearing any percentage. The chaining form of the
 // `height` prop, for code that already holds a `Node` (recipes, engine
 // paths) and cannot go back through a props struct.
 fn set_height(node: Node, px: int) -> Node {
-    nodes.lay[node.id].explicit_height = px
-    touched(node.id, 1)
+    nodes.lay[node.id].explicit_height = if px < 0 { -1 } else { px }
+    nodes.lay[node.id].h_pct = -1
+    grow_axis_off(node, SizeFlag.GrowH)
     return node
 }
 
-// Zero basis: the node's measured content no longer sets its row slot width;
-// `grow` then divides the whole free line evenly. This is the table recipe —
-// header labels and row cells all use `set_flex_basis_zero(...).grow(1)`, so every column
-// boundary comes from the row width alone, not from text lengths. Cells that
-// must keep a fixed pixel width use `.set_width(px)` instead.
+// Zero basis for a `width = grow()` node: its content no longer sets its
+// share of the row, so growing cells split the free line evenly. This is the
+// table recipe — every column boundary comes from the row width alone, not
+// from text lengths. Cells that must keep a fixed width use `px` instead.
 fn set_flex_basis_zero(node: Node) -> Node {
-    nodes.lay[node.id].w_pct = 0
-    nodes.lay[node.id].w_pct_set = 0
+    nodes.set_size_flag(node.id, SizeFlag.BasisZero, true)
     touched(node.id, 1)
     return node
 }
@@ -1084,13 +1099,13 @@ fn size_px(node: Node, px: int) -> Node {
 fn width_pct(node: Node, percent_value: int) -> Node {
     nodes.lay[node.id].explicit_width = -1
     nodes.lay[node.id].w_pct = i8(percent_value)
-    nodes.lay[node.id].w_pct_set = 1
-    touched(node.id, 1)
+    grow_axis_off(node, SizeFlag.GrowW)
     return node
 }
 fn height_pct(node: Node, percent_value: int) -> Node {
+    nodes.lay[node.id].explicit_height = -1
     nodes.lay[node.id].h_pct = i8(percent_value)
-    touched(node.id, 1)
+    grow_axis_off(node, SizeFlag.GrowH)
     return node
 }
 // Floor the width. Min/max bounds are how a flexible child stays readable
@@ -1125,7 +1140,7 @@ fn set_max_height(node: Node, px: int) -> Node {
 // many as the content allows, capped by `columns`. `px < 0` turns it off and
 // restores the fixed `columns`.
 // /
-// Reached from `GridConfig.autoColumns`; public so a caller building a node
+// Reached from `GridConfig.auto_columns`; public so a caller building a node
 // by hand can set it.
 fn set_auto_columns(node: Node, px: int) -> Node {
     // Both fields move together, so `grid_auto != 0` never leaves a stale
@@ -1191,27 +1206,12 @@ fn flex_wrap(node: Node) -> Node {
     touched(node.id, 1)
     return node
 }
-fn align_self(node: Node, mode: int) -> Node {
-    nodes.pin[node.id].align_self = i8(mode)
-    touched(node.id, 1)
-    return node
-}
 fn span(node: Node, columns: int) -> Node {
     nodes.pin[node.id].span = u16(columns)
     touched(node.id, 1)
     return node
 }
 
-fn justify(node: Node, mode: int) -> Node {
-    nodes.lay[node.id].justify = u8(mode)
-    touched(node.id, 1)
-    return node
-}
-fn align(node: Node, mode: int) -> Node {
-    nodes.lay[node.id].align = u8(mode)
-    touched(node.id, 1)
-    return node
-}
 
 fn position(node: Node, mode: int) -> Node {
     nodes.pin[node.id].pos = u8(mode)
@@ -1838,29 +1838,8 @@ fn keys_page(node: Node, sig: Signal<int>) -> Node {
     ).on_key_add("page.prev", sig, -1)
 }
 
-// --- flex constants (public; implemented in geometry) ---
+// --- position and overflow constants (public; implemented in geometry) ---
 
-fn flex_start() -> int {
-    return geometry.flex_start()
-}
-fn flex_center() -> int {
-    return geometry.flex_center()
-}
-fn flex_end() -> int {
-    return geometry.flex_end()
-}
-fn flex_between() -> int {
-    return geometry.flex_between()
-}
-fn flex_around() -> int {
-    return geometry.flex_around()
-}
-fn flex_evenly() -> int {
-    return geometry.flex_evenly()
-}
-fn flex_stretch() -> int {
-    return geometry.flex_stretch()
-}
 fn pos_relative() -> int {
     return geometry.pos_relative()
 }
@@ -1884,7 +1863,10 @@ fn rgb(r: int, g: int, b: int) -> int {
 }
 
 fn center(node: Node) -> Node {
-    return node.justify(flex_center()).align(flex_center())
+    nodes.lay[node.id].align_x = 1
+    nodes.lay[node.id].align_y = 1
+    touched(node.id, 1)
+    return node
 }
 
 fn appearance() -> Signal<int> {
@@ -2096,7 +2078,7 @@ fn apply_int(node_id: int, setter: int, v: int) {
 
 // `apply_int` without the unset rule: `v` is always a real value. The
 // `style` prop writes through here, since an `Option` key already says
-// whether it was set, so `marginLeft = -16` is a bleed, not a skip.
+// whether it was set, so `margin_left = -16` is a bleed, not a skip.
 fn apply_int_value(node_id: int, setter: int, v: int) {
     if anim.anim_bind_on() != 0 {
         if setter_tweens_layout(setter) {
@@ -2152,22 +2134,22 @@ fn apply_int_value(node_id: int, setter: int, v: int) {
             margin(n, scaled(v))
             break
         case SET.MarginX:
-            marginX(n, scaled(v))
+            margin_x(n, scaled(v))
             break
         case SET.MarginY:
-            marginY(n, scaled(v))
+            margin_y(n, scaled(v))
             break
         case SET.MarginTop:
-            marginTop(n, scaled(v))
+            margin_top(n, scaled(v))
             break
         case SET.MarginRight:
-            marginRight(n, scaled(v))
+            margin_right(n, scaled(v))
             break
         case SET.MarginBottom:
-            marginBottom(n, scaled(v))
+            margin_bottom(n, scaled(v))
             break
         case SET.MarginLeft:
-            marginLeft(n, scaled(v))
+            margin_left(n, scaled(v))
             break
         case SET.Spacing:
             set_spacing(n, scaled(v))
@@ -2190,14 +2172,19 @@ fn apply_int_value(node_id: int, setter: int, v: int) {
         case SET.Border:
             nodes.lay[node_id].border_w = u16(v)
             break
-        case SET.Grow:
-            grow(n, v)
+        case SET.AlignX:
+            nodes.lay[node_id].align_x = u8(v)
+            touched(node_id, 1)
             break
-        case SET.AlignItems:
-            align(n, v)
+        case SET.AlignY:
+            nodes.lay[node_id].align_y = u8(v)
+            touched(node_id, 1)
             break
-        case SET.Justify:
-            justify(n, v)
+        case SET.GrowX:
+            fit_or_grow(n, SizeFlag.GrowW, v)
+            break
+        case SET.GrowY:
+            fit_or_grow(n, SizeFlag.GrowH, v)
             break
         case SET.Font:
             font(n, scaled(v))
@@ -2273,9 +2260,6 @@ fn apply_int_value(node_id: int, setter: int, v: int) {
         case SET.ZIndex:
             nodes.pin[node_id].z_index = i16(v)
             break
-        case SET.Shrink:
-            shrink(n, v)
-            break
         case SET.ShowOn:
             switch v {
                 case 0, 1:
@@ -2284,9 +2268,6 @@ fn apply_int_value(node_id: int, setter: int, v: int) {
                 default:
                     break
             }
-            break
-        case SET.AlignSelf:
-            align_self(n, v)
             break
         case SET.Span:
             span(n, v)
@@ -2298,7 +2279,6 @@ fn apply_int_value(node_id: int, setter: int, v: int) {
             width_pct(n, v)
             break
         case SET.HeightPct:
-            nodes.lay[node_id].explicit_height = -1
             height_pct(n, v)
             break
         case SET.Ellipsis:
@@ -2413,12 +2393,12 @@ fn apply_holds(node_id: int, setter: int, v: int) -> bool {
             return nodes.look[node_id].border_c == v
         case SET.ZIndex:
             return int(nodes.pin[node_id].z_index) == v
-        case SET.Grow:
-            return nodes.lay[node_id].grow == v
         case SET.Font:
             return v > 0 && int(nodes.look[node_id].font) == scaled(v)
         case SET.Height:
-            return v >= 0 && nodes.lay[node_id].explicit_height == scaled(v)
+            return v >= 0 &&
+                nodes.lay[node_id].explicit_height == scaled(v) &&
+                int(nodes.lay[node_id].h_pct) == -1
         case SET.Width:
             return v >= 0 &&
                 nodes.lay[node_id].explicit_width == scaled(v) &&
@@ -2709,7 +2689,7 @@ struct BoxProps {
     focusable: Option<fn() -> bool> = none,
     // A custom text editor: focusable, and while focused it receives typed,
     // pasted, and IME text as `KEY_TEXT` key events (`current_key().text`).
-    captureText: bool = false,
+    capture_text: bool = false,
     // Roving tab stop (one per tab list / radio group): focusable only while
     // true, and it takes focus when it becomes true while focus is already in
     // the group (arrow keys); a pick made from outside leaves focus alone.
@@ -2717,7 +2697,7 @@ struct BoxProps {
     // With `roving`: take focus whenever the pick lands here, from anywhere.
     // For popups whose opening moves focus in (menu items), where the pick
     // only changes through the user (open, hover, keys).
-    rovingGrab: bool = false,
+    roving_grab: bool = false,
     // The on / off state assistive tech announces: checked for a checkbox,
     // radio or switch, selected for a tab, pressed for a toggle button. A
     // thunk, so `checked = on.get()` follows state. Semantics only — it
@@ -2730,16 +2710,16 @@ struct BoxProps {
     // hover wash or press overlay.
     // Thunks, like `style`: an overlay that reads a signal follows it, and a
     // thunk keeps `BoxProps` small (it is passed by value on every element).
-    hoverStyle: Option<fn() -> Style> = none,
-    pressStyle: Option<fn() -> Style> = none,
-    focusStyle: Option<fn() -> Style> = none,
-    disabledStyle: Option<fn() -> Style> = none,
+    hover_style: Option<fn() -> Style> = none,
+    press_style: Option<fn() -> Style> = none,
+    focus_style: Option<fn() -> Style> = none,
+    disabled_style: Option<fn() -> Style> = none,
     // Interaction chrome for elements without state styles: no hover wash
-    // (`hoverOff`, the default), wash on hover (`hoverFade`), scale on press
-    // (`pressScale`), rise on hover (`lift`, 0..4), press feedback (`press`).
-    hoverOff: bool = true,
-    hoverFade: bool = false,
-    pressScale: bool = false,
+    // (`hover_off`, the default), wash on hover (`hover_fade`), scale on press
+    // (`press_scale`), rise on hover (`lift`, 0..4), press feedback (`press`).
+    hover_off: bool = true,
+    hover_fade: bool = false,
+    press_scale: bool = false,
     lift: int = -1,
     press: bool = false,
     // Entrance motion when the element appears: `Enter.Fade`,
@@ -2762,7 +2742,7 @@ struct BoxProps {
     // Keep the element inside the host's safe area (notch, home indicator).
     safe: bool = false,
     // List hosts: fixed row height, and the hook that rebuilds the rows.
-    rowHeight: int = 0,
+    row_height: int = 0,
     rebuild: Option<fn()> = none,
     on_click: Option<fn()> = none,
     on_mouse_down: Option<fn()> = none,
@@ -2791,7 +2771,7 @@ struct BoxProps {
     // Text input: mask what it draws (one bullet per character) while true.
     secure: Option<fn() -> bool> = none,
     // Take no hits and never occlude hover (a tooltip over its trigger).
-    passThrough: bool = false,
+    pass_through: bool = false,
     // Runs with the new box after any layout that changed its size, the
     // first one included, before that frame paints.
     on_resize: Option<fn(Rect)> = none,
@@ -3106,7 +3086,7 @@ fn layered_style(base_style: Option<fn() -> Style>, over_style: Option<fn() -> S
  // owner: the caller passes the fields, not the whole `BoxProps`.
 fn install_mounted(
     node: Node,
-    passThrough: bool,
+    pass_through: bool,
     on_resize: Option<fn(Rect)>,
     on_drag: Option<fn()>,
     on_context_menu: Option<fn()>,
@@ -3116,7 +3096,7 @@ fn install_mounted(
     secure: Option<fn() -> bool>
 ) {
     let node_id = node.id
-    if passThrough {
+    if pass_through {
         nodes.ui[node_id].ptr_pass = u8(1)
     }
     if on_resize.tag == OptionTag.Some {
@@ -3187,13 +3167,13 @@ fn install_mounted(
  // to its single owner: the caller passes the fields.
 fn install_behaviour(
     node: Node,
-    captureText: bool,
+    capture_text: bool,
     focusable: Option<fn() -> bool>,
     roving: Option<fn() -> bool>,
-    rovingGrab: bool,
+    roving_grab: bool,
     checked: Option<fn() -> bool>,
-    hoverFade: bool,
-    pressScale: bool,
+    hover_fade: bool,
+    press_scale: bool,
     lift: int,
     enter: int,
     label: Option<fn() -> string>,
@@ -3202,7 +3182,7 @@ fn install_behaviour(
     loading: Option<fn() -> bool>
 ) {
     let node_id = node.id
-    if captureText {
+    if capture_text {
         capture_text(node)
     }
     if focusable.tag == OptionTag.Some {
@@ -3213,7 +3193,7 @@ fn install_behaviour(
     }
     if roving.tag == OptionTag.Some {
         let r = roving.val
-        let grab = rovingGrab
+        let grab = roving_grab
         node_effect(node, || {
             if r() {
                 set_focusable(node_id, 1)
@@ -3238,10 +3218,10 @@ fn install_behaviour(
             }
         })
     }
-    if hoverFade {
+    if hover_fade {
         hover_fade(node)
     }
-    if pressScale {
+    if press_scale {
         press_scale(node)
     }
     if lift >= 0 {
@@ -3590,7 +3570,7 @@ fn install_style(node: Node, style: fn() -> Style) {
 }
 
 // --- state styles -------------------------------------------------------------
-// `hoverStyle` & co. are merged over the base style by the same effect, which
+// `hover_style` & co. are merged over the base style by the same effect, which
 // also reads the node's interaction mask (`focus.state_sync` writes it once a
 // frame when hover / press / focus / disabled moved). A key only an overlay
 // sets is restored, when the overlay lets go, to the value the node had under
@@ -3690,10 +3670,10 @@ fn state_restore(id: int, a: &Style, b: &Style, rest: PaintRest) {
     if result.is_some(a.opacity) && !result.is_some(b.opacity) {
         apply_int_value(id, SET.Opacity, rest.opacity)
     }
-    if result.is_some(a.borderWidth) && !result.is_some(b.borderWidth) {
+    if result.is_some(a.border_width) && !result.is_some(b.border_width) {
         apply_int_value(id, SET.Border, rest.border_w)
     }
-    if result.is_some(a.borderColor) && !result.is_some(b.borderColor) {
+    if result.is_some(a.border_color) && !result.is_some(b.border_color) {
         apply_int_value(id, SET.BorderColor, rest.border_c)
     }
     if result.is_some(a.elevation) && !result.is_some(b.elevation) {
@@ -3721,27 +3701,13 @@ fn style_apply(id: int, a: &Style, b: &Style) {
     }
     st_bool(id, SET.WrapFlag, a.wrap, b.wrap)
     st_int(id, SET.Spacing, a.gap, b.gap)
-    st_int(id, SET.GapRow, a.rowGap, b.rowGap)
-    st_int(id, SET.GapCol, a.columnGap, b.columnGap)
-    st_int(id, SET.AlignItems, a.align, b.align)
-    st_int(id, SET.Justify, a.justify, b.justify)
-    st_int(id, SET.AlignSelf, a.alignSelf, b.alignSelf)
-    st_int(id, SET.Grow, a.grow, b.grow)
-    st_int(id, SET.Shrink, a.shrink, b.shrink)
-    // Anything that grows may also shrink, unless the style says otherwise:
-    // keeps a growing child from overflowing its row.
-    if !result.is_some(b.shrink) && result.is_some(b.grow) && b.grow.val > 0 {
-        if !result.is_some(a.grow) || a.grow.val != b.grow.val {
-            apply_int_value(id, SET.Shrink, 1)
-        }
-    }
+    st_int(id, SET.GapRow, a.row_gap, b.row_gap)
+    st_int(id, SET.GapCol, a.column_gap, b.column_gap)
+    st_int(id, SET.AlignX, a.align_x, b.align_x)
+    st_int(id, SET.AlignY, a.align_y, b.align_y)
     st_int(id, SET.Span, a.span, b.span)
     st_len(id, SET.Width, SET.WidthPct, a.width, b.width)
     st_len(id, SET.Height, SET.HeightPct, a.height, b.height)
-    st_int(id, SET.MinWidth, a.minWidth, b.minWidth)
-    st_int(id, SET.MaxWidth, a.maxWidth, b.maxWidth)
-    st_int(id, SET.MinHeight, a.minHeight, b.minHeight)
-    st_int(id, SET.MaxHeight, a.maxHeight, b.maxHeight)
     st_ratio(id, a.aspect, b.aspect)
     st_padding(id, a, b)
     st_margin(id, a, b)
@@ -3750,7 +3716,7 @@ fn style_apply(id: int, a: &Style, b: &Style) {
     st_int(id, SET.Right, a.right, b.right)
     st_int(id, SET.Bottom, a.bottom, b.bottom)
     st_int(id, SET.Left, a.left, b.left)
-    st_int(id, SET.ZIndex, a.zIndex, b.zIndex)
+    st_int(id, SET.ZIndex, a.z_index, b.z_index)
     st_int(id, SET.Overflow, a.overflow, b.overflow)
     st_float(id, a.floating, b.floating)
     st_str(id, SET.Background, a.background, b.background)
@@ -3761,33 +3727,33 @@ fn style_apply(id: int, a: &Style, b: &Style) {
         st_int(id, SET.Opacity, a.opacity, b.opacity)
     }
     st_int(id, SET.Radius, a.radius, b.radius)
-    st_int(id, SET.CornerTL, a.radiusTopLeft, b.radiusTopLeft)
-    st_int(id, SET.CornerTR, a.radiusTopRight, b.radiusTopRight)
-    st_int(id, SET.CornerBR, a.radiusBottomRight, b.radiusBottomRight)
-    st_int(id, SET.CornerBL, a.radiusBottomLeft, b.radiusBottomLeft)
+    st_int(id, SET.CornerTL, a.radius_top_left, b.radius_top_left)
+    st_int(id, SET.CornerTR, a.radius_top_right, b.radius_top_right)
+    st_int(id, SET.CornerBR, a.radius_bottom_right, b.radius_bottom_right)
+    st_int(id, SET.CornerBL, a.radius_bottom_left, b.radius_bottom_left)
     // Only boxes and buttons carry a border width (it insets their content).
     if kind == 1 || kind == 4 {
-        st_int(id, SET.Border, a.borderWidth, b.borderWidth)
+        st_int(id, SET.Border, a.border_width, b.border_width)
     }
-    st_str(id, SET.BorderColor, a.borderColor, b.borderColor)
+    st_str(id, SET.BorderColor, a.border_color, b.border_color)
     // Side borders and rules between children: paint only.
-    st_int(id, SET.BorderTop, a.borderTop, b.borderTop)
-    st_int(id, SET.BorderRight, a.borderRight, b.borderRight)
-    st_int(id, SET.BorderBottom, a.borderBottom, b.borderBottom)
-    st_int(id, SET.BorderLeft, a.borderLeft, b.borderLeft)
-    st_int(id, SET.BorderBetween, a.borderBetween, b.borderBetween)
+    st_int(id, SET.BorderTop, a.border_top, b.border_top)
+    st_int(id, SET.BorderRight, a.border_right, b.border_right)
+    st_int(id, SET.BorderBottom, a.border_bottom, b.border_bottom)
+    st_int(id, SET.BorderLeft, a.border_left, b.border_left)
+    st_int(id, SET.BorderBetween, a.border_between, b.border_between)
     st_int(id, SET.Elevation, a.elevation, b.elevation)
     let ms = if result.is_some(b.transition) { b.transition.val } else { 0 }
     st_motion(id, APROP_ROTATE, a.rotate, b.rotate, ms)
-    st_motion(id, APROP_SHIFT_X, a.shiftX, b.shiftX, ms)
-    st_motion(id, APROP_SHIFT_Y, a.shiftY, b.shiftY, ms)
+    st_motion(id, APROP_SHIFT_X, a.shift_x, b.shift_x, ms)
+    st_motion(id, APROP_SHIFT_Y, a.shift_y, b.shift_y, ms)
     st_motion(id, APROP_SCALE, a.scale, b.scale, ms)
     // An image keeps its fit in the font slot.
     if kind != 14 {
         st_int(id, SET.Font, a.font, b.font)
     }
     st_bool(id, SET.Ellipsis, a.ellipsis, b.ellipsis)
-    st_int(id, SET.TextAlign, a.textAlign, b.textAlign)
+    st_int(id, SET.TextAlign, a.text_align, b.text_align)
     st_str(id, SET.Cursor, a.cursor, b.cursor)
 }
 
@@ -3867,20 +3833,28 @@ fn st_str(id: int, setter: int, a: &Option<string>, b: &Option<string>) {
     }
 }
 
-// `px` pins the length and clears a percentage; `pct` does the reverse.
+// `px` pins the length and clears a percentage; `pct` does the reverse;
+// `grow` and `fit` clear both. The axis's `min` / `max` come from `grow` and
+// `fit`; a fixed or percent length has none.
 fn st_len(id: int, px_setter: int, pct_setter: int, a: Option<Len>, b: Option<Len>) {
     if !result.is_some(b) {
         return
     }
-    if result.is_some(a) && a.val.unit == b.val.unit && a.val.v == b.val.v {
+    if result.is_some(a) && a.val.unit == b.val.unit && a.val.v == b.val.v &&
+        a.val.min == b.val.min && a.val.max == b.val.max {
+        return
+    }
+    let width = px_setter == SET.Width
+    apply_int_value(id, if width { SET.MinWidth } else { SET.MinHeight }, b.val.min)
+    apply_int_value(id, if width { SET.MaxWidth } else { SET.MaxHeight }, b.val.max)
+    if b.val.unit == LenUnit.Grow || b.val.unit == LenUnit.Fit {
+        let setter = if width { SET.GrowX } else { SET.GrowY }
+        apply_int_value(id, setter, if b.val.unit == LenUnit.Grow { 1 } else { 0 })
         return
     }
     if b.val.unit == LenUnit.Pct {
         apply_int_value(id, pct_setter, b.val.v)
         return
-    }
-    if px_setter == SET.Height {
-        apply_int_value(id, SET.HeightPct, -1)
     }
     apply_int_value(id, px_setter, b.val.v)
 }
@@ -3914,19 +3888,19 @@ fn st_padding(id: int, a: &Style, b: &Style) {
         SET.PaddingBottom,
         SET.PaddingLeft,
         a.padding,
-        a.paddingX,
-        a.paddingY,
-        a.paddingTop,
-        a.paddingRight,
-        a.paddingBottom,
-        a.paddingLeft,
+        a.padding_x,
+        a.padding_y,
+        a.padding_top,
+        a.padding_right,
+        a.padding_bottom,
+        a.padding_left,
         b.padding,
-        b.paddingX,
-        b.paddingY,
-        b.paddingTop,
-        b.paddingRight,
-        b.paddingBottom,
-        b.paddingLeft,
+        b.padding_x,
+        b.padding_y,
+        b.padding_top,
+        b.padding_right,
+        b.padding_bottom,
+        b.padding_left,
     )
 }
 
@@ -3941,24 +3915,24 @@ fn st_margin(id: int, a: &Style, b: &Style) {
         SET.MarginBottom,
         SET.MarginLeft,
         a.margin,
-        a.marginX,
-        a.marginY,
-        a.marginTop,
-        a.marginRight,
-        a.marginBottom,
-        a.marginLeft,
+        a.margin_x,
+        a.margin_y,
+        a.margin_top,
+        a.margin_right,
+        a.margin_bottom,
+        a.margin_left,
         b.margin,
-        b.marginX,
-        b.marginY,
-        b.marginTop,
-        b.marginRight,
-        b.marginBottom,
-        b.marginLeft,
+        b.margin_x,
+        b.margin_y,
+        b.margin_top,
+        b.margin_right,
+        b.margin_bottom,
+        b.margin_left,
     )
 }
 
 // Padding or margin. The keys overlap (`padding` writes the sides that
-// `paddingTop` writes), so when any of them changed every present one is
+// `padding_top` writes), so when any of them changed every present one is
 // written again, shorthand first, then axis, then side: a side key keeps
 // winning when the shorthand under it moves.
 fn st_box(
@@ -4026,8 +4000,8 @@ fn st_float(id: int, a: Option<Float>, b: Option<Float>) {
             o.on != f.on ||
             o.x != f.x ||
             o.y != f.y ||
-            o.expandW != f.expandW ||
-            o.expandH != f.expandH ||
+            o.expand_w != f.expand_w ||
+            o.expand_h != f.expand_h ||
             o.flip != f.flip ||
             o.clip != f.clip ||
             o.passthrough != f.passthrough
@@ -4039,8 +4013,8 @@ fn st_float(id: int, a: Option<Float>, b: Option<Float>) {
     apply_int_value(id, SET.FloatPoints, pts)
     apply_int_value(id, SET.FloatX, f.x)
     apply_int_value(id, SET.FloatY, f.y)
-    apply_int_value(id, SET.FloatExpandW, f.expandW)
-    apply_int_value(id, SET.FloatExpandH, f.expandH)
+    apply_int_value(id, SET.FloatExpandW, f.expand_w)
+    apply_int_value(id, SET.FloatExpandH, f.expand_h)
     apply_int_value(id, SET.FloatClip, if f.clip { 1 } else { 0 })
     apply_int_value(id, SET.PointerPass, if f.passthrough { 1 } else { 0 })
     if f.to != FloatTo.None {
@@ -4055,7 +4029,6 @@ fn st_float(id: int, a: Option<Float>, b: Option<Float>) {
 fn Component(node: Node, p: BoxProps) -> Node {
     arena.ensure()
     arena.component_runs = arena.component_runs + 1
-    shrink(node, 0)
     let k = int(nodes.tree[node.id].kind)
     // Containers lay out as a column unless their style says otherwise.
     if k == 1 || k == 9 || k == 11 {
@@ -4107,11 +4080,11 @@ fn Component(node: Node, p: BoxProps) -> Node {
         nodes.ui[node.id].kpress_fn = intern_fn(p.on_key_press.val)
         nodes.ui[node.id].focusable = 1
     }
-    // `hoverOff` is a plain bool field, so interning a thunk here only to
+    // `hover_off` is a plain bool field, so interning a thunk here only to
     // invoke it on the next line allocated a closure env capturing the whole
     // BoxProps (624 B) on every Component — and the env outlives the interned
     // copy, so it leaked once per node build. Read the field directly.
-    if p.hoverOff {
+    if p.hover_off {
         hover_off(node)
     }
     if result.is_some(p.bind) {
@@ -4166,8 +4139,8 @@ fn Component(node: Node, p: BoxProps) -> Node {
             })
         }
     }
-    if p.rowHeight != 0 {
-        nodes.tree[node.id].row_h = p.rowHeight
+    if p.row_height != 0 {
+        nodes.tree[node.id].row_h = p.row_height
     }
     if p.rebuild.tag == OptionTag.Some {
         lists.set_list_fn(node.id, intern_fn(p.rebuild.val))
@@ -4219,10 +4192,10 @@ fn Component(node: Node, p: BoxProps) -> Node {
         }
     }
     let states = StateStyles {
-        hover: p.hoverStyle,
-        press: p.pressStyle,
-        focus: p.focusStyle,
-        disabled: p.disabledStyle,
+        hover: p.hover_style,
+        press: p.press_style,
+        focus: p.focus_style,
+        disabled: p.disabled_style,
     }
     let styled_at_all = p.style.tag == OptionTag.Some || p.restyle.tag == OptionTag.Some
     let style = layered_style(p.style, p.restyle)
@@ -4236,13 +4209,13 @@ fn Component(node: Node, p: BoxProps) -> Node {
     }
     install_behaviour(
         node,
-        p.captureText,
+        p.capture_text,
         p.focusable,
         p.roving,
-        p.rovingGrab,
+        p.roving_grab,
         p.checked,
-        p.hoverFade,
-        p.pressScale,
+        p.hover_fade,
+        p.press_scale,
         p.lift,
         p.enter,
         p.label,
@@ -4252,7 +4225,7 @@ fn Component(node: Node, p: BoxProps) -> Node {
     )
     install_mounted(
         node,
-        p.passThrough,
+        p.pass_through,
         p.on_resize,
         p.on_drag,
         p.on_context_menu,

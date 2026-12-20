@@ -43,11 +43,12 @@ fn main() {
     zeus.window(&title, 1100, 900)
     // On the web the screen is a column of at most `WEB_PAGE_WIDTH`, centred in the page.
     zeus.run(shell.Layout(fn() {
-        zui.Scroll(style = Style(grow = 1, shrink = 1)) {
+        zui.Scroll(style = Style(width = grow(), height = grow())) {
             zeus.Box(style = Style(
                 direction = Direction.Column,
-                grow = 1,
-                align = if table.web_host() { Align.Center } else { Align.Stretch },
+                align_x = if table.web_host() { AlignX.Center } else { AlignX.Left },
+                width = grow(),
+                height = grow(),
             )) {
                 screen.Screen()
             }

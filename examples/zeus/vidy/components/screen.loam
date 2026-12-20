@@ -15,15 +15,9 @@ import { UrlDialog } "url_dialog.loam"
 
 // The whole window.
 fn Player() -> Node {
-    // The router hosts the page in two plain column boxes (its `Match` and
-    // `Boundary`) that size to their content; a player has none, so it asks
-    // every ancestor to stretch and the stage gets the full window.
+    // The router's `Match` and `Boundary` hosts are see-through, so a stage
+    // that grows on both axes gets the whole window under the title bar.
     zeus.on_mount(fn() {
-        let mut n = zeus.parent_of(zeus.ref_node(player.stage_ref))
-        while n.id > 0 {
-            zeus.grow(n, 1)
-            n = zeus.parent_of(n)
-        }
         // Size-derived layout (the ratio modes' picture box, the narrow-window
         // breakpoints) follows a resize in the same frame, not a poll later.
         zeus.on_resize(player.stage_ref, fn() { player.measure_stage() })
@@ -31,14 +25,13 @@ fn Player() -> Node {
     return zeus.Box(
         ref = player.stage_ref,
         style = Style(
-            grow = 1,
-            width = pct(100),
-            height = pct(100),
+            width = grow(),
             overflow = Overflow.Hidden,
             background = "#000000",
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             cursor = if player.controls.get() || !player.playing() { "default" } else { "none" },
+            height = grow(),
         ),
         keys = shortcuts.keymap(),
         label = "Video player",

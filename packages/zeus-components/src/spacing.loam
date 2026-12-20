@@ -6,7 +6,7 @@
 // ─── the rule ─────────────────────────────────────────────────────────────
 // Essentialism, applied to chrome: every metric a component draws comes from
 // one of four scales — space, type, radius, stroke — and nothing else. A raw
-// number in a recipe (`gap = 6`, `radius = 3`, `font = 26`, `borderWidth = 2`)
+// number in a recipe (`gap = 6`, `radius = 3`, `font = 26`, `border_width = 2`)
 // is drift: it is a value nobody can retune, that repeats a neighbour with a
 // different spelling, and that no reader can point at a scale for. The scales
 // below are deliberately short. When a component wants a value that is not on

@@ -33,7 +33,7 @@ fn main() {
             zui.Chip("ok", zeus.Tint.Ok)
             zui.Chip("round", zeus.Tint.Mute, style = Style(radius = 4))
             zui.Badge("tag", zeus.Tint.Ok, style = Style(radius = 2))
-            zui.Comp(style = Style(padding = 8, radius = 6, background = "#111")) {
+            zui.Comp(style = Style(padding = 8, radius = 6, background = "#111", width = grow())) {
                 zeus.Text("comp", style = Style(color = "#fff"))
             }
             zui.Alert("Heads", "Restyled.", style = Style(radius = 4))

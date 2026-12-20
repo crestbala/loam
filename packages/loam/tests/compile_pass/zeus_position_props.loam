@@ -25,7 +25,7 @@ fn main() {
         let host = zeus.Box(style = Style(width = px(300),
                                           height = px(150),
                                           padding = 10,
-                                          borderWidth = 0,
+                                          border_width = 0,
                                           background = "#ffffff"),
                             label = "host") {
             zeus.Text("flow", style = Style(color = "#000000"))
@@ -33,7 +33,7 @@ fn main() {
                 style = Style(width = px(60),
                               height = px(20),
                               position = zeus.pos_absolute(),
-                              zIndex = 3,
+                              z_index = 3,
                               top = 40, left = 30,
                               background = "#ff0000"),
                 label = "pinned"

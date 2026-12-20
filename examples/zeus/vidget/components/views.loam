@@ -19,8 +19,8 @@ fn Header() -> Node {
             height = px(28),
             radius = 8,
             background = zeus.accent(),
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         )) {
             zui.Icon(IC_DOWNLOAD, 16, colors.on_accent())
         }
@@ -54,7 +54,7 @@ fn LinkBar() -> Node {
                 "Paste a video, stream (.m3u8 / .mpd) or page link",
                 size = zeus.Size.Lg,
                 label = "Video URL",
-                style = Style(grow = 1),
+                style = Style(width = grow()),
                 keys = []KeyBind {
                     zeus.key_bind("enter", "vidget.download", fn() { store.download() })
                 },
@@ -146,8 +146,8 @@ fn PreviewBody() -> Node {
             radius = 8,
             background = colors.raised(),
             overflow = Overflow.Hidden,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         )) {
             zui.Show(when = store.p_thumb.get() != "") {
                 zui.Image(
@@ -182,7 +182,7 @@ fn PreviewBody() -> Node {
                     font = spacing.FONT_BODY,
                     color = colors.mute(),
                     wrap = true,
-                    maxHeight = 60,
+                    height = fit(0, 60),
                 ),
             )
         }
@@ -223,8 +223,8 @@ fn JobRow(item: Signal<Row>) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Column,
         gap = 6,
-        paddingY = 10,
-        paddingX = 0,
+        padding_y = 10,
+        padding_x = 0,
     )) {
         zui.Row(Space.Exxs) {
             zeus.Text(
@@ -232,8 +232,8 @@ fn JobRow(item: Signal<Row>) -> Node {
                 style = Style(
                     font = spacing.FONT_BODY,
                     color = zeus.ink(),
-                    grow = 1,
                     ellipsis = true,
+                    width = grow(),
                 ),
             )
             zui.Show(when = store.is_running(item.get().state)) {
@@ -279,8 +279,8 @@ fn JobRow(item: Signal<Row>) -> Node {
                 style = Style(
                     font = spacing.FONT_CAPTION,
                     color = colors.mute(),
-                    grow = 1,
                     ellipsis = true,
+                    width = grow(),
                 ),
             )
         }

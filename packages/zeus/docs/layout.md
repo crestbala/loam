@@ -41,8 +41,8 @@ popup open at 0 full layouts and ~50 draw ops a frame
 ## Responsive layout
 
 A layout depends only on the current window size, never on how the window got
-there. The tools are percent sizes, `grow` / `shrink`, wrapping rows and text,
-auto-column grids (`GridConfig.autoColumns`), `ellipsis`, `on_resize`
+there. The tools are percent sizes, `grow()` and `fit()`, wrapping rows and text,
+auto-column grids (`GridConfig.auto_columns`), `ellipsis`, `on_resize`
 breakpoints, and `view` apps that read `zeus.window_size()`. Every layout cache
 is keyed so that a resize cannot leave a stale box:
 
@@ -64,35 +64,38 @@ release flags.
 | Feature | Zeus |
 |---|---|
 | element identity | `let r = ref()` + `Box(ref = r)`; a node is its `id` |
-| layout direction | `Style(direction = Direction.Row / Column)` |
-| padding, child gap | `padding = Space.Sm` / `paddingX` / `paddingY` / `paddingTop` …, `gap` (`rowGap`, `columnGap`) |
-| child alignment | `justify` / `align` (main / cross axis, `Align.*`), `alignSelf` |
+| layout direction | `Style(direction = Direction.Row / Column)`; a container is a column unless its style says otherwise |
+| padding, child gap | `padding = Space.Sm` / `padding_x` / `padding_y` / `padding_top` …, `gap` (`row_gap`, `column_gap`) |
+| child alignment | `align_x = AlignX.Left / Center / Right`, `align_y = AlignY.Top / Center / Bottom`: per axis, the same in a row and a column |
+| fill the parent on an axis | `width = grow()` / `height = grow()`: a share of the free space along the parent's direction, the whole inner size across it |
+| size to content on an axis | `width = fit()` / `height = fit()` |
+| space between children | `gap`, or a child with `width = grow()` (a row) / `height = grow()` (a column) |
 | fixed size | `width = px(n)` |
-| percent size | `width = pct(p)` |
-| fit to content (min / max) | the default; `minWidth`, `maxWidth` |
-| grow to fill (min / max) | `grow = 1` (+ `shrink`, `minWidth`, `maxWidth`) |
+| percent size | `width = pct(p)` or `width = pct(p, max)` (`-1` max means no cap) |
+| fit to content (min / max) | the default; `width = fit(min, max)` / `height = fit(min, max)` (`-1` max means no cap) |
+| grow to fill (min / max) | `width = grow(min, max)` / `height = grow(min, max)`: free space along the parent's direction goes to the smallest growing children first, and a growing child gives an overflow back largest first, never below its `min` |
 | aspect ratio | `aspect = ratio(16, 9)` |
-| background, corner radius | `background`, `radius = ..` / `radiusTopLeft` … `radiusBottomLeft` |
-| per-side border | `borderColor = c, borderTop = t, borderRight = r, borderBottom = b, borderLeft = l` — paint only, takes no space |
-| rules between children | `borderBetween = n` — a rule centred in each gap |
-| uniform CSS border (insets content) | `borderWidth = w, borderColor = c` |
+| background, corner radius | `background`, `radius = ..` / `radius_top_left` … `radius_bottom_left` |
+| per-side border | `border_color = c, border_top = t, border_right = r, border_bottom = b, border_left = l` — paint only, takes no space |
+| rules between children | `border_between = n` — a rule centred in each gap |
+| uniform CSS border (insets content) | `border_width = w, border_color = c` |
 | scroll container | `zeus.Scroll` / `raw_scroll`; `overflow = Overflow.Hidden` to clip without scrolling |
 | scroll offset | the scroller's `scroll_x` / `scroll_y` (`zui.scroll_to`, `bind`) |
 | float on the parent | `floating = float_parent(at, on, x, y)` |
 | float on the window | `floating = float_root(at, on, x, y)` |
 | float on another element | `floating = float_anchor(at, on, x, y)` + `zeus.float_on(r, target)` in `on_mount` |
 | attach points | `Float.at` / `Float.on`, `Attach.LeftTop` … `Attach.RightBottom` |
-| float offset, expand | `Float.x`, `Float.y`, `Float.expandW`, `Float.expandH` |
-| float stacking | `zIndex` (any floating box is a floater; `zIndex` orders them) |
+| float offset, expand | `Float.x`, `Float.y`, `Float.expand_w`, `Float.expand_h` |
+| float stacking | `z_index` (any floating box is a floater; `z_index` orders them) |
 | pointer passthrough | `Float(passthrough = true)`, or `zeus.pointer_through(r)` |
 | clip a float to its parent | `Float(clip = true)` |
 | flip to stay on screen | `Float(flip = true)` (on by default in `float_anchor`) |
 | font size, text color | `font`, `color` |
 | text wrapping | `wrap = true` / default; `ellipsis = true` truncates |
-| text alignment | `textAlign = TextAlign.Left / Center / Right` (single-line labels) |
+| text alignment | `text_align = TextAlign.Left / Center / Right` (single-line labels) |
 | image / vector | `zeus.Image`, `zeus.Svg` |
 | is the pointer over a node | `zeus.pointer_over(id)` |
-| hover state / handler | `zeus.hover(node, sig)`, `hoverStyle`, `watch_hover(r, sig)` |
+| hover state / handler | `zeus.hover(node, sig)`, `hover_style`, `watch_hover(r, sig)` |
 | on-screen box of a node | `zeus.screen_x(id)`, `screen_y(id)`, `node_width(id)`, `node_height(id)` |
 | top element under the pointer | `zeus.engine_hit(x, y)`; `zeus.is_under(id, top)` |
 | scroll input (drag, momentum) | built in: wheel, smooth wheel, pan with momentum, thumb drag, nested chaining |
@@ -100,7 +103,7 @@ release flags.
 | debug view | `zeus:devtools` |
 
 Not covered yet: `letterSpacing` and `lineHeight` need each host's text
-renderer to take them (Canvas2D, Core Text, Android), and `textAlign` applies
+renderer to take them (Canvas2D, Core Text, Android), and `text_align` applies
 to single-line labels only — wrapped text is laid out by the host.
 
 ## Floating boxes
@@ -127,8 +130,8 @@ A floating box:
   against the window for `FloatTo.Root`);
 - is placed in window coordinates after layout, so it follows its target
   through every scroll with no re-layout;
-- paints above the page, in `zIndex` order, unclipped unless `clip = true`;
-- takes the pointer first, also in `zIndex` order, and occludes hover beneath
+- paints above the page, in `z_index` order, unclipped unless `clip = true`;
+- takes the pointer first, also in `z_index` order, and occludes hover beneath
   it unless `passthrough = true`.
 
 `zeus.anchor(r, target, Place.*, gap)` (menus, selects, popovers) is the same
@@ -151,7 +154,7 @@ Hit-testing, hover, cursor and wheel routing all follow the same rules, which
 are the paint rules:
 
 1. **Floaters first.** Overlays, anchored popups, floating boxes and z-indexed
-   nodes are tested top `zIndex` first. The tree walk skips them, so a popup is
+   nodes are tested top `z_index` first. The tree walk skips them, so a popup is
    never hit at the position it would have had in flow.
 2. **Window space.** A floater placed in window coordinates is tested in
    window coordinates. Scroll offsets apply only to what a scroller paints.

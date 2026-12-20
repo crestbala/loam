@@ -16,7 +16,7 @@ fn UrlDialog() -> Node {
                     zeus.key_bind("enter", "vidy.url_open", fn() { player.open_url() })
                 },
             )
-            zeus.Box(style = Style(direction = Direction.Row, gap = 8)) {
+            zeus.Box(style = Style(direction = Direction.Row, gap = 8, width = grow())) {
                 zui.Grow()
                 zui.Button("Cancel", look = zeus.Look.Ghost, on_click = fn() {
                     player.url_open.set(false)

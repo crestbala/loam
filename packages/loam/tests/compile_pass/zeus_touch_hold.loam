@@ -16,7 +16,7 @@ fn expect(ok: bool, what: string) {
 
 fn page() -> Node {
     return zui.Scroll(style = Style(height = px(240))) {
-        zeus.Box(style = Style(height = px(4000))) {
+        zeus.Box(style = Style(height = px(4000), width = grow())) {
             zeus.Text("top")
         }
     }

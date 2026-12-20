@@ -21,7 +21,7 @@ fn member_spec() -> []TableCol {
     return []TableCol {
         TableCol { title: "Name", width: 0, sortable: true },
         TableCol { title: "Role", width: 0, sortable: true },
-        TableCol { title: "Qty", width: 64, align: Align.End, sortable: true },
+        TableCol { title: "Qty", width: 64, align: AlignX.Right, sortable: true },
     }
 }
 
@@ -42,7 +42,7 @@ fn main() {
     let tree = zeus.signal(seed)
     zeus.snapshot(560, 1000, fn() -> Node {
         zui.Page() {
-            zui.List(label = "Settings", style = Style(maxWidth = 420)) {
+            zui.List(label = "Settings", style = Style(width = grow(0, 420))) {
                 zui.ListItem("Account", icon = zeus.IC_INFO, trailing = fn() -> string { return "ada@zeus.dev" },
                              picked = fn() -> bool { return picked_row.get() == 0 })
                 zui.ListItem("Copies", icon = zeus.IC_COPY, trailing = fn() -> string { return "3" },
@@ -59,7 +59,7 @@ fn main() {
                 zui.Table(member_spec(), rows, member_cells, sort = sort, zebra = true)
             }
             zui.TableCols(member_spec())
-            zui.Tree(tree, tree_sel, tree_open, style = Style(maxWidth = 420))
+            zui.Tree(tree, tree_sel, tree_open, style = Style(width = grow(0, 420)))
         }
     })
 }

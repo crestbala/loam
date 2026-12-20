@@ -12,7 +12,6 @@ import "toolbar.loam" as toolbar
 import "grid.loam" as grid
 import "dialogs.loam" as dialogs
 import "tree_pane.loam" as tree_pane
-import "fixed.loam" as fixed_layout
 import "../view/table.loam" as table
 
 // The width of the page on the web, in pixels. The native window fills its width.
@@ -22,11 +21,11 @@ fn Screen() -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Column,
-            grow = 1,
             gap = Space.Sm,
             padding = Space.Md,
             background = zeus.paper(),
-            maxWidth = if table.web_host() { WEB_PAGE_WIDTH } else { -1 },
+            width = grow(0, if table.web_host() { WEB_PAGE_WIDTH } else { -1 }),
+            height = grow(),
         ),
         keys = []KeyBind {
             zeus.key_bind_global("ctrl+g", "tonne.goto", fn() { store.goto_open.set(true) }),
@@ -40,10 +39,10 @@ fn Screen() -> Node {
             zeus.key_bind_global("ctrl+shift+tab", "tonne.prev_tab", fn() { store.cycle_tab(-1) }),
         },
     ) {
-        fixed_layout.fixed(Header())
+        Header()
         // What Tonne does, under the title, whether or not a file is open.
-        fixed_layout.fixed(Intro())
-        fixed_layout.fixed(TabBar())
+        Intro()
+        TabBar()
         zui.Show(when = store.pane_kind.get() == 0, style = fill_style()) {
             dialogs.OpenPanel()
         }
@@ -61,7 +60,7 @@ fn Screen() -> Node {
 
 // What Tonne does: the lines under the title on the open screen.
 fn Intro() -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
+    return zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm, width = grow())) {
         zeus.Text(
             "Tonne is a read-only viewer for files too big for Excel or a text editor. It reads only the rows on screen and never changes the file.",
             style = Style(font = text_size.SMALL, color = colors.mute()),
@@ -112,17 +111,17 @@ fn Header() -> Node {
 // window and the status line stays on screen.
 fn fill_style() -> fn() -> Style {
     return fn() -> Style {
-        return Style(direction = Direction.Column, grow = 1, shrink = 1, gap = Space.Sm)
+        return Style(direction = Direction.Column, width = grow(), height = grow(), gap = Space.Sm)
     }
 }
 
 // The toolbar, the grid, and the status line under them.
 fn TablePane() -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column, grow = 1, shrink = 1, gap = Space.Sm)) {
-        fixed_layout.fixed(toolbar.Toolbar())
+    return zeus.Box(style = Style(direction = Direction.Column, width = grow(), height = grow(), gap = Space.Sm)) {
+        toolbar.Toolbar()
         // The status line sits above the grid: the grid takes the rest of the window, so
         // a line below it would be pushed off screen.
-        fixed_layout.fixed(StatusBar())
+        StatusBar()
         grid.Grid()
     }
 }
@@ -173,19 +172,20 @@ fn TabBar() -> Node {
         zeus.Box(style = Style(
             direction = Direction.Row,
             wrap = true,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = Space.Xs,
             background = colors.wash(),
-            borderBottom = 1,
-            borderColor = colors.rule(),
+            border_bottom = 1,
+            border_color = colors.rule(),
+            width = grow(),
         )) {
             zeus.Each(store.tab_titles, fn(i: int, name: string) -> Node {
                 return TabItem(i, name)
             })
             // Opens another file in a new tab (the same as Open and Ctrl+O).
             zeus.Box(
-                style = Style(width = px(30), height = px(30), direction = Direction.Row, align = Align.Center, justify = Align.Center, radius = 4),
-                hoverStyle = fn() -> Style { return Style(background = colors.raised()) },
+                style = Style(width = px(30), height = px(30), direction = Direction.Row, align_y = AlignY.Center, align_x = AlignX.Center, radius = 4),
+                hover_style = fn() -> Style { return Style(background = colors.raised()) },
                 on_click = fn() { store.open_panel() },
             ) {
                 zeus.Text("+", style = Style(font = spacing.FONT_CONTROL, color = colors.mute()))
@@ -200,13 +200,13 @@ fn TabItem(i: int, name: string) -> Node {
     return zeus.Box(
         style = fn() -> Style { return tab_style(i) },
         // Hover shows the tab can be clicked. The active tab keeps its colour.
-        hoverStyle = fn() -> Style { return tab_hover_style(i) },
+        hover_style = fn() -> Style { return tab_hover_style(i) },
         on_click = fn() { store.switch_tab(i) },
     ) {
         zeus.Text("{{name}}", style = fn() -> Style { return tab_label_style(i) })
         zeus.Box(
-            style = Style(width = px(18), height = px(18), direction = Direction.Row, align = Align.Center, justify = Align.Center, radius = 4),
-            hoverStyle = fn() -> Style { return Style(background = colors.raised()) },
+            style = Style(width = px(18), height = px(18), direction = Direction.Row, align_y = AlignY.Center, align_x = AlignX.Center, radius = 4),
+            hover_style = fn() -> Style { return Style(background = colors.raised()) },
             on_click = fn() { store.close_tab(i) },
         ) {
             zeus.Text("×", style = Style(font = spacing.FONT_CONTROL, color = colors.mute()))
@@ -220,24 +220,24 @@ fn tab_style(i: int) -> Style {
     if store.tab_active.get() == i {
         return Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = Space.Xs,
             padding = Space.Xs,
             background = zeus.paper(),
-            borderBottom = 2,
-            borderColor = zeus.accent(),
+            border_bottom = 2,
+            border_color = zeus.accent(),
         )
     }
     // The bar's own background and rule: a restyle keeps a property the new style leaves out,
     // so a tab that stops being active sets both, or it keeps the active tab's paper and accent.
     return Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = Space.Xs,
         padding = Space.Xs,
         background = colors.wash(),
-        borderBottom = 2,
-        borderColor = colors.rule(),
+        border_bottom = 2,
+        border_color = colors.rule(),
     )
 }
 

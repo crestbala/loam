@@ -68,7 +68,7 @@ comes from one of four scales, and a raw number in a component is a bug — the
 | **space** | `Space.Exxxs` 4 · `Space.Exs` 8 · `Space.Xs` 12 · `Space.Sm` 16 · `Space.Md` 20 · `Space.Lg` 24 · `Space.Xl` 32, plus the two steps the enum omits: `GAP_HAIR` 2 and `GAP_SNUG` 6 | `gap =`, every `padding*` / `margin*` |
 | **type** | `FONT_OVERLINE` 10 · `FONT_CAPTION` 12 · `FONT_CONTROL` 13 · `FONT_BODY` 14 · `FONT_TITLE` 18 · `FONT_HEADING` 22 · `FONT_DISPLAY` 32 | `font =` |
 | **radius** | `RAD_SM` 2 · `RAD_MD` 4 · `RAD_LG` 6 · `RAD_XL` 8 · `RAD_FULL` (a circle, clamped by the host to half the short side) · `RAD_NONE` 0 | `radius =` |
-| **stroke** | `HAIRLINE` 1 · `RING_W` 2 | `borderWidth =` |
+| **stroke** | `HAIRLINE` 1 · `RING_W` 2 | `border_width =` |
 
 Three rules fall out of it:
 
@@ -193,10 +193,10 @@ accessible name; empty falls back to the placeholder).
   percent is a plain share of the width.
 - **Placeholders paint at half alpha** (`scene.paint_input`), so an empty
   field's hint never reads as a typed value.
-- **Width defaults to 100% in a column.** A label that must centre in a
-  centred column sets `width = pct(-1)` (content width), as `Gauge`,
-  `ProgressRing`, `Empty`, and `EmptyState` do; a track that must fill a row
-  adds `grow = 1`, as `Progress` and `Slider` do.
+- **Width fits content.** A column child fills the column only with
+  `width = grow()`, and a track that must fill a row uses the same, as
+  `Progress` and `Slider` do. A label that must stay content-sized leaves
+  the width unset.
 
 ## Host hooks the components rely on
 

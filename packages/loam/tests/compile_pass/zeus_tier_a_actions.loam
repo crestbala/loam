@@ -41,11 +41,11 @@ fn main() {
         zui.DropdownMenu("Sort", items = []MenuRow { MenuRow(label = "Newest"),
                                                          MenuRow(label = "Oldest") },
                          on_select = fn(i: int) { dropped.set(i) })
-        zui.CopyButton("sk-123", holdMs = 20)
+        zui.CopyButton("sk-123", hold_ms = 20)
         zui.ContextMenu(items = []MenuRow { MenuRow(label = "Rename"),
                                                 MenuRow(label = "Delete", danger = true) },
                         on_select = fn(i: int) { ctx.set(i) }) {
-            zeus.Box(style = Style(height = px(80))) {
+            zeus.Box(style = Style(height = px(80), width = grow())) {
                 zeus.Text("Right-click me")
             }
         }
@@ -77,7 +77,7 @@ fn main() {
     tap("Oldest")
     must(dropped.get() == 1, "dropdown pick")
 
-    // CopyButton: clipboard, then the check for `holdMs`.
+    // CopyButton: clipboard, then the check for `hold_ms`.
     tap("Copy")
     must(fmt.eq(zeus.clipboard_last(), "sk-123"), "copied to the clipboard")
     must(zeus.text_visible("Copied"), "label swaps to Copied")

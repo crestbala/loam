@@ -1,4 +1,4 @@
-// State styles: `hoverStyle` / `pressStyle` / `focusStyle` / `disabledStyle`
+// State styles: `hover_style` / `press_style` / `focus_style` / `disabled_style`
 // are paint-only overlays merged over `style` while the state holds. A key
 // only the overlay sets goes back to the base value when the state ends, and
 // a layout key in an overlay is ignored (hover never reflows). A literal
@@ -33,14 +33,14 @@ fn main() {
         return zeus.Box(style = Style(direction = Direction.Column, gap = 8, padding = 8)) {
             zeus.Box(label = "btn",
                      style = Style(width = px(100), height = px(40), background = "#0000ff"),
-                     hoverStyle = hover_look(),
-                     pressStyle = Style(background = "#00ff00"),
-                     focusStyle = Style(borderWidth = 2, borderColor = "#ff0000"),
+                     hover_style = hover_look(),
+                     press_style = Style(background = "#00ff00"),
+                     focus_style = Style(border_width = 2, border_color = "#ff0000"),
                      on_click = fn() -> clicks.set(clicks.get() + 1))
             zeus.Box(label = "off", enabled = false,
                      style = Style(width = px(100), height = px(40), background = "#0000ff"),
-                     disabledStyle = Style(background = "#808080"),
-                     hoverStyle = Style(background = "#ff0000"))
+                     disabled_style = Style(background = "#808080"),
+                     hover_style = Style(background = "#ff0000"))
         }
     })
     let btn = zeus.engine_find_text("btn")

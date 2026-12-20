@@ -55,7 +55,7 @@ fn main() {
         }
         // After the rows, so showing it moves nothing else.
         zui.Show(when = tab.get() == 1) {
-            zeus.Box(style = Style(height = px(20), background = "#ff0000")) {
+            zeus.Box(style = Style(height = px(20), background = "#ff0000", width = grow())) {
                 zeus.Text("tab one")
             }
         }

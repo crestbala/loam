@@ -27,12 +27,12 @@ fn RowOf(i: int, s: string) -> Node {
 }
 
 fn PersonRow(i: int, p: Person) -> Node {
-    return zeus.Box(style = Style(height = px(36), direction = Direction.Row)) {
+    return zeus.Box(style = Style(height = px(36), direction = Direction.Row, width = grow())) {
         // Zero basis + grow: cells split the row evenly, so columns stay
         // under the header no matter how long the strings are.
-        zeus.set_flex_basis_zero(zeus.Text(p.name, style = Style(grow = 1)))
-        zeus.set_flex_basis_zero(zeus.Text(p.role, style = Style(grow = 1)))
-        zeus.set_flex_basis_zero(zeus.Text(p.status, style = Style(grow = 1)))
+        zeus.set_flex_basis_zero(zeus.Text(p.name, style = Style(width = grow())))
+        zeus.set_flex_basis_zero(zeus.Text(p.role, style = Style(width = grow())))
+        zeus.set_flex_basis_zero(zeus.Text(p.status, style = Style(width = grow())))
     }
 }
 
@@ -65,7 +65,7 @@ fn main() {
     zeus.snapshot(240, 240, fn() -> Node {
         zeus.Box(style = Style(direction = Direction.Column)) {
             zui.VirtualList(items, 36, RowOf)
-            zeus.Box(style = Style(height = px(200))) {
+            zeus.Box(style = Style(height = px(200), width = grow())) {
                 zui.VirtualTable(rows, people_cols(), 36, PersonRow)
             }
         }

@@ -2,10 +2,10 @@ import "zeus"
 
 fn main() {
     zeus.App("Tuple", fn() -> Node {
-        return zeus.Box(style = Style(direction = Direction.Column, padding = 8)) {
+        return zeus.Box(style = Style(direction = Direction.Column, padding = 8, width = grow())) {
             zeus.Text("a")
             zeus.Text("b")
-            zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
+            zeus.Box(style = Style(direction = Direction.Row, gap = 4, width = grow())) {
                 zeus.Text("c")
                 zeus.Text("d")
             }

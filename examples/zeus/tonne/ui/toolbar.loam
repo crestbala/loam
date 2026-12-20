@@ -63,7 +63,7 @@ fn Toolbar() -> Node {
                 shortcut = "cmd+f",
                 label = "Find in rows",
                 on_submit = result.some(fn(text: string) { store.step_match(1) }),
-                style = Style(grow = 1),
+                style = Style(width = grow()),
             )
             zui.Button("Regex", look = regex_look(), size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {
                 store.toggle_regex()
@@ -137,7 +137,7 @@ fn FilterBar() -> Node {
                 "Value",
                 size = zeus.Size.Sm,
                 label = "Filter value",
-                style = Style(grow = 1),
+                style = Style(width = grow()),
                 on_submit = result.some(fn(text: string) { store.add_condition() }),
             )
             zui.Button("Add filter", look = zeus.Look.Solid, size = zeus.Size.Sm, style = text_size.small_font(), on_click = fn() {

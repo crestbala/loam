@@ -958,7 +958,7 @@ fn empty_view() -> Node {
 
 // 2D grid configuration.
 struct GridConfig {
-    // Column count. In auto mode (see `autoColumns`) it is instead the cap
+    // Column count. In auto mode (see `auto_columns`) it is instead the cap
     // on the count, and `0` means no cap — the width alone decides.
     // `GridConfig {}`, like any count `< 1`, is a single column.
     columns: int = 0,
@@ -967,7 +967,7 @@ struct GridConfig {
     // The narrowest a cell may be, in points like `gap`. This is what makes
     // the grid responsive: the count becomes how many cells at least this
     // wide fit the width the grid is given, capped by `columns` and by the
-    // child count. With `gap = Space.Xs` and `autoColumns = 220`, a grid with 1000
+    // child count. With `gap = Space.Xs` and `auto_columns = 220`, a grid with 1000
     // points of content width fits four cells (and `columns = 3` takes it back
     // to three), 620 points fits two, 420 fits one. The gap is part of the
     // cell, because `cols` cells leave `cols - 1` gaps.
@@ -979,7 +979,7 @@ struct GridConfig {
     // /
     // A constant, not a signal: a cell width is a layout parameter, so
     // re-resolving it every frame would buy nothing.
-    autoColumns: int = -1,
+    auto_columns: int = -1,
 }
 
 // Control density (`Density.*`), one global knob next to `appearance()`.

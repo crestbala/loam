@@ -60,10 +60,10 @@ fn clamp(v: int) -> int {
 
 fn Bar(sig: Signal<int>) -> Node {
     return zeus.Box(style = Style(
-        height = px(BAR_H),
-        grow = 1,
         radius = 2,
         background = colors.rule(),
+        width = grow(),
+        height = px(BAR_H),
     )) {
         // Scale 2 → max 200px at 100, so the fill never overflows the row
         // (an overflowing flex child pushes the trailing buttons to a new
@@ -114,7 +114,7 @@ fn CountCard(count: Signal<int>, open: Signal<bool>) -> Node {
             zeus.Box(style = Style(
                 width = px(64),
                 direction = Direction.Row,
-                justify = Align.Center,
+                align_x = AlignX.Center,
             )) {
                 zeus.Text("{{count.get()}}", style = Style(font = 16, color = zeus.ink()))
             }
@@ -141,7 +141,7 @@ fn Load(load: Signal<int>) -> Node {
         zeus.Text("Load", style = Style(font = spacing.FONT_BODY, color = colors.dim()))
         Bar(load)
         // Fixed-width slot so the trailing buttons do not shift with the digits.
-        zeus.Box(style = Style(width = px(44), direction = Direction.Row, justify = Align.End)) {
+        zeus.Box(style = Style(width = px(44), direction = Direction.Row, align_x = AlignX.Right)) {
             zeus.Text(
                 "{{load.get()}}%",
                 style = Style(font = spacing.FONT_BODY, color = colors.mute()),
@@ -167,10 +167,11 @@ fn FeedRow(i: int, s: string) -> Node {
         height = px(ROW_H),
         direction = Direction.Row,
         gap = Space.Exs,
-        align = Align.Center,
-        paddingX = Space.Exs,
+        align_y = AlignY.Center,
+        padding_x = Space.Exs,
+        width = grow(),
     )) {
-        zeus.Text(s, style = Style(grow = 1, font = spacing.FONT_BODY, color = zeus.ink()))
+        zeus.Text(s, style = Style(font = spacing.FONT_BODY, color = zeus.ink(), width = grow()))
     }
 }
 
@@ -179,20 +180,21 @@ fn JobRow(i: int, r: Job) -> Node {
         height = px(ROW_H),
         direction = Direction.Row,
         gap = Space.Sm,
-        align = Align.Center,
-        paddingX = Space.Exs,
+        align_y = AlignY.Center,
+        padding_x = Space.Exs,
+        width = grow(),
     )) {
         zeus.set_flex_basis_zero(zeus.Text(
             r.name,
-            style = Style(grow = 1, font = spacing.FONT_BODY, color = zeus.ink()),
+            style = Style(font = spacing.FONT_BODY, color = zeus.ink(), width = grow()),
         ))
         zeus.set_flex_basis_zero(zeus.Text(
             r.role,
-            style = Style(grow = 1, font = spacing.FONT_BODY, color = colors.mute()),
+            style = Style(font = spacing.FONT_BODY, color = colors.mute(), width = grow()),
         ))
         zeus.set_flex_basis_zero(zeus.Text(
             r.status,
-            style = Style(grow = 1, font = spacing.FONT_BODY, color = colors.dim()),
+            style = Style(font = spacing.FONT_BODY, color = colors.dim(), width = grow()),
         ))
     }
 }
@@ -221,8 +223,9 @@ fn FeedCard(feed: Signal<[]string>) -> Node {
         zeus.Box(style = Style(
             height = px(LIST_H),
             radius = 8,
-            borderWidth = 1,
-            borderColor = colors.rule(),
+            border_width = 1,
+            border_color = colors.rule(),
+            width = grow(),
         )) {
             let list = zui.VirtualList(feed, ROW_H, FeedRow)
             list_id.set(list.id)
@@ -242,8 +245,9 @@ fn JobsCard(jobs: Signal<[]Job>) -> Node {
         zeus.Box(style = Style(
             height = px(LIST_H),
             radius = 8,
-            borderWidth = 1,
-            borderColor = colors.rule(),
+            border_width = 1,
+            border_color = colors.rule(),
+            width = grow(),
         )) {
             zui.VirtualTable(jobs, &cols, ROW_H, JobRow)
         }
@@ -265,8 +269,8 @@ fn Dialog(open: Signal<bool>) -> Node {
                 gap = Space.Md,
                 padding = Space.Xl,
                 radius = 16,
-                borderWidth = 1,
-                borderColor = colors.rule(),
+                border_width = 1,
+                border_color = colors.rule(),
                 background = colors.plate(),
             ),
             on_click = fn() { return },
@@ -330,9 +334,10 @@ fn Screen(
     return zeus.Box(style = Style(
         direction = Direction.Column,
         gap = Space.Exs,
-        grow = 1,
         padding = spacing.PAGE_PAD,
         background = colors.paper(),
+        width = grow(),
+        height = grow(),
     )) {
         Header(title, chip)
         zui.Alert("RPC", "Count is Counter.Hello. Cards are Counter.Stats.")

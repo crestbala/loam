@@ -14,18 +14,18 @@ fn main() {
                 zeus.Box(style = Style(height = px(20 + i * 4)))
             }
         }
-        zui.Grid(config = GridConfig(columns = 4, autoColumns = 100, gap = 8)) {
+        zui.Grid(config = GridConfig(columns = 4, auto_columns = 100, gap = 8)) {
             for i in 0..6 {
                 zeus.Text("cell {{i}}")
             }
         }
-        zeus.Box(style = Style(height = px(140))) {
+        zeus.Box(style = Style(height = px(140), width = grow())) {
             zeus.Box(style = Style(width = px(40), height = px(30), position = zeus.pos_absolute(),
                                    top = 5, left = 5))
             zeus.Box(style = Style(width = px(40), height = px(30), position = zeus.pos_absolute(),
                                    right = 5, bottom = 5))
             zeus.Box(style = Style(position = zeus.pos_absolute(), top = 40, left = 60, right = 60, bottom = 40,
-                                   zIndex = 3))
+                                   z_index = 3))
             zeus.Text("in flow")
         }
     })

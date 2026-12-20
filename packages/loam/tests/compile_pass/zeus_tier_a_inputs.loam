@@ -70,7 +70,7 @@ fn main() {
         zui.PasswordInput(pw, placeholder = "Secret")
         zui.InputGroup(url, "site", prefix = "https://", suffix = ".com")
         zui.CheckboxGroup([]string { "Alpha", "Beta", "Gamma" },
-                          []Signal<bool> { a, b, c }, allLabel = "All")
+                          []Signal<bool> { a, b, c }, all_label = "All")
         zui.RangeSlider(lo, hi, label = "Price")
     })
     zeus.pump_frame()

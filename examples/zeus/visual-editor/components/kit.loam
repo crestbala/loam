@@ -5,13 +5,13 @@ import "zui"
 import { WHITE, SOFT, FAINT, ACCENT, ON_ACCENT, BUTTON_HOVER, CHIP, LINE } "../theme.loam"
 
 // Centre `build`'s content horizontally. Column children stretch to the
-// column's width, so `align = Center` has nothing to centre; a row sizes its
-// children to their content and `justify` centres them.
+// column's width, so a column's `align_x` has nothing to centre; a row sizes
+// its children to their content and `align_x` centres them.
 fn Centered(build: fn()) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        justify = Align.Center,
-        align = Align.Center,
+        align_x = AlignX.Center,
+        align_y = AlignY.Center,
         width = pct(100),
     )) {
         build()
@@ -24,14 +24,14 @@ fn Pill(icon: string, text: &string, primary: bool, run: fn()) -> Node {
         style = Style(
             direction = Direction.Row,
             gap = 8,
-            align = Align.Center,
-            paddingY = 8,
-            paddingX = 14,
+            align_y = AlignY.Center,
+            padding_y = 8,
+            padding_x = 14,
             radius = 999,
             cursor = "pointer",
             background = if primary { ACCENT } else { BUTTON_HOVER },
         ),
-        pressScale = true,
+        press_scale = true,
         role = "button",
         label = text,
         on_click = run,
@@ -48,15 +48,15 @@ fn Chip(text: &string, on: fn() -> bool, run: fn()) -> Node {
     zeus.effect(fn() { lit.set(on()) })
     return zeus.Box(
         style = Style(
-            paddingY = 5,
-            paddingX = 10,
+            padding_y = 5,
+            padding_x = 10,
             radius = 999,
             cursor = "pointer",
             background = if lit.get() { ACCENT } else { CHIP },
-            borderWidth = 1,
-            borderColor = if lit.get() { ACCENT } else { LINE },
+            border_width = 1,
+            border_color = if lit.get() { ACCENT } else { LINE },
         ),
-        hoverStyle = Style(background = if lit.get() { ACCENT } else { BUTTON_HOVER }),
+        hover_style = Style(background = if lit.get() { ACCENT } else { BUTTON_HOVER }),
         role = "button",
         label = text,
         on_click = run,
@@ -90,16 +90,16 @@ fn Action(icon: string, text: &string, run: fn()) -> Node {
         style = Style(
             direction = Direction.Row,
             gap = 10,
-            align = Align.Center,
-            paddingY = 8,
-            paddingX = 12,
+            align_y = AlignY.Center,
+            padding_y = 8,
+            padding_x = 12,
             radius = 8,
             cursor = "pointer",
             background = CHIP,
             width = pct(100),
         ),
-        hoverStyle = Style(background = BUTTON_HOVER),
-        pressScale = true,
+        hover_style = Style(background = BUTTON_HOVER),
+        press_scale = true,
         role = "button",
         label = text,
         on_click = run,

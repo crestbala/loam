@@ -24,7 +24,7 @@ struct LeafProps {
 
 // A component: a fn whose tail returns an element with a trailing block.
 fn Leaf(p: LeafProps) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column, gap = 2)) {
+    return zeus.Box(style = Style(direction = Direction.Column, gap = 2, width = grow())) {
         zeus.Text(p.text)
     }
 }

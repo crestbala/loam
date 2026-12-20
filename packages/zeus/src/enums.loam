@@ -104,15 +104,20 @@ enum Direction {
     Column = 1,
 }
 
-// Cross-axis and main-axis alignment. Same codes the layout solver uses.
-enum Align {
-    Start = 0,
+// Where a box places its children along x and along y, the same in a row
+// and in a column. A child fills an axis with `width = grow()` /
+// `height = grow()`; space between children comes from `gap` or a growing
+// spacer. Same codes the layout solver uses.
+enum AlignX {
+    Left = 0,
     Center = 1,
-    End = 2,
-    Between = 3,
-    Around = 4,
-    Evenly = 5,
-    Stretch = 6,
+    Right = 2,
+}
+
+enum AlignY {
+    Top = 0,
+    Center = 1,
+    Bottom = 2,
 }
 
 // How `Image` maps the bitmap into its layout box: Stretch (default, may
@@ -201,9 +206,8 @@ enum SET {
     Spacing = 6,
     Radius = 7,
     Border = 8,
-    Grow = 9,
-    AlignItems = 10,
-    Justify = 11,
+    AlignX = 10,
+    AlignY = 11,
     Font = 12,
     Opacity = 13,
     Direction = 14,
@@ -222,7 +226,6 @@ enum SET {
     Right = 27,
     Bottom = 28,
     ZIndex = 29,
-    Shrink = 30,
     ShowOn = 31,
     SvgFit = 32,
     SvgLazy = 33,
@@ -243,7 +246,8 @@ enum SET {
     RadiusTop = 48,
     RadiusBottom = 49,
     // Written by the `style` prop (`Style` keys with no older prop).
-    AlignSelf = 50,
+    // Width and height by `grow()` (1) or `fit()` (0).
+    GrowX = 50,
     Span = 51,
     Overflow = 52,
     WidthPct = 53,
@@ -266,12 +270,13 @@ enum SET {
     PointerPass = 68,
     Flip = 69,
     TextAlign = 70,
-    // Side borders and rules (`borderTop` … / `borderBetween`): paint only.
+    // Side borders and rules (`border_top` … / `border_between`): paint only.
     BorderTop = 71,
     BorderRight = 72,
     BorderBottom = 73,
     BorderLeft = 74,
     BorderBetween = 75,
+    GrowY = 76,
     Text = 100,
     A11yLabel = 101,
     A11yRole = 102,

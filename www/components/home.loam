@@ -46,12 +46,12 @@ fn Tile(title: &string, body: &string, href: &string) -> Node {
             radius = 10,
             width = pct(tile_pct()),
             background = colors.plate(),
-            borderWidth = 1,
-            borderColor = colors.rule(),
+            border_width = 1,
+            border_color = colors.rule(),
             cursor = if linked { "pointer" } else { "" },
         ),
-        hoverStyle = fn() -> Style {
-            return Style(borderColor = if linked { zeus.accent() } else { colors.rule() })
+        hover_style = fn() -> Style {
+            return Style(border_color = if linked { zeus.accent() } else { colors.rule() })
         },
         on_click = fn() {
             if linked {

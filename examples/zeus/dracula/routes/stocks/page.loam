@@ -9,7 +9,7 @@ fn spec() -> []TableCol {
     let mut h = []TableCol {}
     push(h, TableCol { title: "Company", width: 0 })
     push(h, TableCol { title: "Symbol", width: 120 })
-    push(h, TableCol { title: "Last close", width: 110, align: Align.End })
+    push(h, TableCol { title: "Last close", width: 110, align: AlignX.Right })
     push(h, TableCol { title: "As of", width: 110 })
     return h
 }

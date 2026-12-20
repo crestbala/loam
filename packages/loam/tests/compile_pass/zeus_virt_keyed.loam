@@ -26,7 +26,7 @@ fn ItemKey(it: &Item) -> string {
 }
 
 fn ItemRow(i: int, it: Item) -> Node {
-    return zeus.Box(style = Style(height = px(20), direction = Direction.Row)) {
+    return zeus.Box(style = Style(height = px(20), direction = Direction.Row, width = grow())) {
         zeus.Text("item {{it.id}}")
     }
 }

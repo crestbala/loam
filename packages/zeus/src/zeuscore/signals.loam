@@ -82,7 +82,7 @@ fn sig_slot_ensure(id: int) {
     if id < 0 {
         return
     }
-    sigcells.grow(id)
+    sigcells.ensure_slot(id)
     while id >= arena.sigs.length {
         push(arena.sigs, 0)
     }

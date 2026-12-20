@@ -19,7 +19,7 @@ fn expect(ok: bool, what: string) {
 }
 
 fn ProfileForm(config: FormConfig, username: Signal<string>) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column, gap = 12)) {
+    return zeus.Box(style = Style(direction = Direction.Column, gap = 12, width = grow())) {
         zui.Input(bind = username, placeholder = config.placeholder)
         if username.get().length < config.min_length {
             zeus.Text("Username must be at least {{config.min_length}} characters!",

@@ -26,8 +26,8 @@ fn Demo(build: fn()) -> Node {
         radius = 10,
         width = pct(100),
         background = colors.plate(),
-        borderWidth = 1,
-        borderColor = colors.rule(),
+        border_width = 1,
+        border_color = colors.rule(),
     )) {
         build()
     }
@@ -117,7 +117,7 @@ fn Widgets() -> Node {
                     },
                     style = Style(font = spacing.FONT_BODY, color = colors.mute()),
                 )
-                zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 10)) {
+                zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 10, width = grow())) {
                     zui.Switch(notify, label = "Email me when a build finishes")
                     zeus.Text(
                         "Email me when a build finishes",

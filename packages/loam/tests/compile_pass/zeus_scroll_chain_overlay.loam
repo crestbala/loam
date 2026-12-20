@@ -29,12 +29,12 @@ fn scroller_of(id: int) -> int {
 fn main() {
     zeus.snapshot(320, 240, fn() -> Node {
         zui.Scroll(style = Style(height = px(240))) {
-            zeus.Box(style = Style(height = px(800))) {
+            zeus.Box(style = Style(height = px(800), width = grow())) {
                 zeus.Text("page-top")
             }
             zui.Drawer(open, side = Side.SideStart, size = 200) {
-                zui.Scroll(style = Style(height = px(100))) {
-                    zeus.Box(style = Style(height = px(400))) {
+                zui.Scroll(style = Style(height = px(100), width = grow())) {
+                    zeus.Box(style = Style(height = px(400), width = grow())) {
                         zeus.Text("list-top")
                     }
                 }

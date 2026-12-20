@@ -311,11 +311,11 @@ track pool: `animate_scale` / `animate_x` / `animate_y` / `animate_rotate` /
 state only — `paint_node` wraps the node in a `save` / `xform` / `restore` — so a
 transform never runs the layout pass. `motion_scale` / `motion_rot` / … read the
 current value for tests. Components do not call those. They set `Style.opacity`,
-`Style.rotate`, `Style.shiftX`, and `Style.shiftY`, with `Style.transition` as
+`Style.rotate`, `Style.shift_x`, and `Style.shift_y`, with `Style.transition` as
 the duration in ms (`Motion.Fast` / `Motion.Base` / `Motion.Slow`). The first
 value paints at once, so a golden's first frame is settled; a later change
 eases. A checkbox mark fades with `opacity`, a disclosure chevron turns with
-`rotate`, and a drawer rests `shiftX` / `shiftY` past its edge and slides in
+`rotate`, and a drawer rests `shift_x` / `shift_y` past its edge and slides in
 as that offset goes to 0. Continuous indicators are clock-driven, not tracks: a
 `Spinner` paints its rotation from the frame clock (deterministic on the first
 frame, settled under reduced motion), so nothing is scheduled or allocated per
@@ -398,7 +398,7 @@ is 92% of the window capped at 440dp.
 signal: the spinner takes the icon slot, the button dims to 70% and goes
 inert), and a disabled fill swap (`enabled = false` paints a muted plate and
 ink instead of the accent at 40%). A press darkens on the wash. Scale is
-opt-in (`pressScale`): 96% while the pointer is down, back to 100% on the
+opt-in (`press_scale`): 96% while the pointer is down, back to 100% on the
 same short curve, with no overshoot. Disabled
 and loading nodes swallow pointer clicks and Enter / Space in the engine
 (`is_inert`), so no handler has to guard itself.
@@ -441,7 +441,7 @@ white card with no shadow. Hover washes the knob; it does not grow.
 **Table**: `TableRow` / `TableRowCols` take `zebra` (every second body row,
 counted among `row` siblings), `hover`, and `on_click`; `TableRowCols`
 lays cells out by the same `[]TableCol` spec as `TableCols`, so fixed widths
-and `align` (`Align.End` for numbers) match the header. `TableCols(cols,
+and `align` (`AlignX.Right` for numbers) match the header. `TableCols(cols,
 sort = sig)` makes `sortable` columns buttons that cycle none → asc → desc
 (`i + 1` / `-(i + 1)` / 0) and marks the sorted one with an arrow. The
 header only writes the signal. `Table(spec, rows, cells, sort = sig)` takes
@@ -466,7 +466,7 @@ header, a `media` image strip
 that bleeds to the card edge, and a `footer` thunk under a hairline. A card
 with a footer sets `slot_into` so the caller's trailing block lands in an
 inner body column above the footer while the returned node is still the
-shell (`grow(card, 1)` keeps working).
+shell (`width = grow()` on that shell still fills the parent).
 
 **Skeleton** shimmers with a directional band: two gradient halves (fill →
 plate → fill) sweep left to right on the frame clock, clipped to the box,

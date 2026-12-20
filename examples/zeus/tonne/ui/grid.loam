@@ -14,11 +14,12 @@ import "formats:log" as log
 fn Grid() -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Column,
+        width = grow(),
         height = px(store.TABLE_H),
         background = zeus.paper(),
         radius = 8,
-        borderWidth = 1,
-        borderColor = colors.rule(),
+        border_width = 1,
+        border_color = colors.rule(),
     )) {
         Header()
         Body()
@@ -28,14 +29,15 @@ fn Grid() -> Node {
 // The column titles of the visible page, with the row-number column first. Fixed height:
 // it does not shrink, so the body takes the rest of the grid.
 fn Header() -> Node {
-    return zui.Show(when = !store.is_lines(), style = fn() -> Style { return Style(shrink = 0) }) {
+    return zui.Show(when = !store.is_lines(), style = fn() -> Style { return Style() }) {
         zeus.Box(style = Style(
         direction = Direction.Row,
         height = px(30),
-        align = Align.Center,
+        align_y = AlignY.Center,
         background = colors.raised(),
-        borderBottom = 1,
-        borderColor = colors.rule(),
+        border_bottom = 1,
+        border_color = colors.rule(),
+        width = grow(),
     )) {
         // The level edge's 4 pixels, so the header lines up with the rows.
         zeus.Box(style = Style(width = px(4))) {}
@@ -43,7 +45,7 @@ fn Header() -> Node {
             zeus.Text("#", style = Style(font = spacing.FONT_CAPTION, color = colors.dim()))
         }
         zeus.Each(store.grid_names, fn(i: int, name: string) -> Node {
-            return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center)) {
+            return zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center)) {
                 zeus.Box(
                     style = fn() -> Style { return Style(width = px(store.page_width(i) - 6), padding = Space.Xs) },
                     on_click = fn() { store.sort_click(store.col_page.get() * store.cols_per_page() + i) },
@@ -68,8 +70,8 @@ fn Header() -> Node {
 // The rows under the scroll. Two spacers stand in for the rows above and below
 // the window, so the scroll bar spans the whole file.
 fn Body() -> Node {
-    let body = zui.Scroll(style = Style(grow = 1, shrink = 1), bind = result.some(store.scroll)) {
-        zeus.Box(style = Style(direction = Direction.Column)) {
+    let body = zui.Scroll(style = Style(width = grow(), height = grow()), bind = result.some(store.scroll)) {
+        zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
             Spacer(store.grid_top)
             zeus.Each(store.grid, fn(i: int, row: GridRow) -> Node {
                 return RowView(row)
@@ -101,10 +103,11 @@ fn RowView(row: GridRow) -> Node {
     let current_cell = row.current_cell
     return zeus.Box(style = Style(
         direction = Direction.Row,
+        width = grow(),
         height = px(store.ROW_H),
-        align = Align.Center,
-        borderBottom = 1,
-        borderColor = colors.wash(),
+        align_y = AlignY.Center,
+        border_bottom = 1,
+        border_color = colors.wash(),
     )) {
         level_marker(row.level)
         zeus.Box(style = Style(width = px(store.NUM_W), padding = Space.Xs)) {
@@ -154,7 +157,7 @@ fn level_marker(level: int) -> Node {
 fn cell_style(c: int, hit: bool, current: bool) -> Style {
     let fill = cell_fill(hit, current)
     if store.doc.cols == 1 {
-        return Style(grow = 1, padding = Space.Xs, background = fill)
+        return Style(width = grow(), padding = Space.Xs, background = fill)
     }
     return Style(width = px(store.page_width(c)), padding = Space.Xs, background = fill)
 }

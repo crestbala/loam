@@ -71,13 +71,13 @@ fn scroller_of(id: int) -> int {
 fn main() {
     zeus.window("nested bars", 320, 180)
     zeus.root(zui.Scroll(style = Style(width = pct(100), height = px(180))) {
-        zeus.Box(style = Style(height = px(20)))
+        zeus.Box(style = Style(height = px(20), width = grow()))
         zui.Scroll(style = Style(width = pct(100), height = px(100))) {
-            zeus.Box(style = Style(height = px(600))) {
+            zeus.Box(style = Style(height = px(600), width = grow())) {
                 zeus.Text("inner")
             }
         }
-        zeus.Box(style = Style(height = px(900)))
+        zeus.Box(style = Style(height = px(900), width = grow()))
     })
     zeus.pump_frame()
     zeus.engine_step_dt(16)

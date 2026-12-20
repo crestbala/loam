@@ -30,7 +30,7 @@ fn main() {
     let items = zeus.signal(rows)
     let label = zeus.signal("a")
     let mut list_id = 0
-    zeus.root(zeus.Box(style = Style(direction = Direction.Column, grow = 1)) {
+    zeus.root(zeus.Box(style = Style(direction = Direction.Column)) {
         zeus.Text("{{label.get()}}")
         let l = zui.VirtualList(items, 20, fn(i: int, v: int) -> Node {
             return zeus.Text("row {{v}}")

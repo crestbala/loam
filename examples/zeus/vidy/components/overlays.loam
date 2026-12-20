@@ -47,14 +47,14 @@ fn Empty() -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Column,
-            align = Align.Center,
+            align_x = AlignX.Center,
             gap = 18,
             position = pos_absolute(),
             top = 0,
             left = 0,
             right = 0,
             bottom = 0,
-            justify = Align.Center,
+            align_y = AlignY.Center,
         ),
         visible = player.src.get() == "",
         enter = Enter.Fade,
@@ -64,8 +64,8 @@ fn Empty() -> Node {
             height = px(84),
             radius = 26,
             background = ACCENT,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             elevation = Elevation.Floating,
         )) {
             zui.Icon(icons.LOGO, 46, WHITE)
@@ -76,9 +76,9 @@ fn Empty() -> Node {
         })
         zeus.Box(style = Style(
             direction = Direction.Row,
-            justify = Align.Center,
+            align_x = AlignX.Center,
             gap = 10,
-            marginTop = 6,
+            margin_top = 6,
             width = pct(100),
         )) {
             Pill(icons.FOLDER, "Open file", true, fn() { player.pick() })
@@ -87,15 +87,15 @@ fn Empty() -> Node {
         Centered(fn() {
             zeus.Text(
                 "MP4 · MOV · M4V · WebM · MKV · AVI · HLS · MP3 · M4A · WAV · FLAC",
-                style = Style(font = 11, color = "#5D6272", marginTop = 10),
+                style = Style(font = 11, color = "#5D6272", margin_top = 10),
             )
         })
         zeus.Box(
             style = Style(
                 direction = Direction.Row,
-                justify = Align.Center,
+                align_x = AlignX.Center,
                 gap = 6,
-                align = Align.Center,
+                align_y = AlignY.Center,
                 width = pct(100),
                 cursor = "pointer",
             ),
@@ -116,8 +116,8 @@ fn Busy() -> Node {
             left = 0,
             right = 0,
             bottom = 0,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         ),
         visible = player.src.get() != "" &&
             player.error.get() == "" &&
@@ -143,8 +143,8 @@ fn CenterPlay() -> Node {
             left = 0,
             right = 0,
             bottom = 0,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         ),
         visible = player.src.get() != "" &&
             player.error.get() == "" &&
@@ -159,14 +159,14 @@ fn CenterPlay() -> Node {
                 radius = 38,
                 background = GLASS,
                 opacity = 70,
-                align = Align.Center,
-                justify = Align.Center,
+                align_x = AlignX.Center,
+                align_y = AlignY.Center,
                 cursor = "pointer",
-                borderWidth = 1,
-                borderColor = "#3A3E4A",
+                border_width = 1,
+                border_color = "#3A3E4A",
             ),
-            hoverStyle = Style(background = ACCENT, opacity = 92),
-            pressScale = true,
+            hover_style = Style(background = ACCENT, opacity = 92),
+            press_scale = true,
             role = "button",
             label = "Play",
             on_click = fn() { player.toggle() },
@@ -198,7 +198,7 @@ fn Osd() -> Node {
             left = 0,
             right = 0,
             direction = Direction.Row,
-            justify = Align.Center,
+            align_x = AlignX.Center,
         ),
         visible = player.osd.get() != "",
         enter = Enter.Fade,
@@ -206,14 +206,14 @@ fn Osd() -> Node {
         zeus.Box(style = Style(
             direction = Direction.Row,
             gap = 8,
-            align = Align.Center,
-            paddingY = 9,
-            paddingX = 16,
+            align_y = AlignY.Center,
+            padding_y = 9,
+            padding_x = 16,
             radius = 999,
             background = GLASS,
             opacity = 82,
-            borderWidth = 1,
-            borderColor = "#30343F",
+            border_width = 1,
+            border_color = "#30343F",
         )) {
             zeus.Box(visible = player.osd_icon.get() == "vol") {
                 zui.Icon(icons.VOL_HIGH, 18, WHITE)
@@ -233,8 +233,8 @@ fn TapBubble(side: int) -> Node {
             left = opt_when(side < 0, 0),
             right = opt_when(side >= 0, 0),
             width = pct(33),
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             background = "#FFFFFF",
             opacity = 7,
         ),
@@ -243,12 +243,12 @@ fn TapBubble(side: int) -> Node {
     ) {
         zeus.Box(style = Style(
             direction = Direction.Column,
-            align = Align.Center,
+            align_x = AlignX.Center,
             gap = 6,
             width = px(92),
             height = px(92),
             radius = 46,
-            justify = Align.Center,
+            align_y = AlignY.Center,
             background = GLASS,
             opacity = 60,
         )) {
@@ -266,23 +266,23 @@ fn ErrorCard() -> Node {
             left = 0,
             right = 0,
             bottom = 0,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         ),
         visible = player.error.get() != "",
     ) {
         zeus.Box(
             style = Style(
                 direction = Direction.Column,
-                align = Align.Center,
+                align_x = AlignX.Center,
                 gap = 12,
-                paddingY = 26,
-                paddingX = 30,
+                padding_y = 26,
+                padding_x = 30,
                 radius = 18,
                 background = GLASS,
                 width = px(440),
-                borderWidth = 1,
-                borderColor = "#2C303B",
+                border_width = 1,
+                border_color = "#2C303B",
             ),
             on_click = fn() { player.wake() },
         ) {
@@ -296,9 +296,9 @@ fn ErrorCard() -> Node {
             Centered(fn() { zeus.Text(player.error.get(), style = Style(font = 13, color = SOFT)) })
             zeus.Box(style = Style(
                 direction = Direction.Row,
-                justify = Align.Center,
+                align_x = AlignX.Center,
                 gap = 10,
-                marginTop = 6,
+                margin_top = 6,
                 width = pct(100),
             )) {
                 Pill(icons.FOLDER, "Open another", true, fn() { player.pick() })

@@ -30,16 +30,16 @@ fn Inspector() -> Node {
             width = px(WIDTH),
             direction = Direction.Column,
             background = PANEL,
-            borderLeft = 1,
-            borderColor = LINE,
+            border_left = 1,
+            border_color = LINE,
             overflow = Overflow.Hidden,
         ),
         visible = editor.editable.get(),
         label = "Inspector",
     ) {
         Header()
-        zui.Scroll(style = Style(grow = 1, shrink = 1, width = pct(100))) {
-            zeus.Box(style = Style(direction = Direction.Column, gap = 22, paddingX = 16, paddingTop = 4, paddingBottom = 20, width = pct(100))) {
+        zui.Scroll(style = Style(width = pct(100), height = grow())) {
+            zeus.Box(style = Style(direction = Direction.Column, gap = 22, padding_x = 16, padding_top = 4, padding_bottom = 20, width = pct(100))) {
                 ProjectPanel()
                 ClipPanel()
                 TextPanel()
@@ -63,14 +63,14 @@ fn showing(lane: int) -> bool {
 fn Header() -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 2,
         width = pct(100),
         height = px(48),
-        paddingLeft = 16,
-        paddingRight = 8,
+        padding_left = 16,
+        padding_right = 8,
     )) {
-        zeus.Text(editor.chosen_title(), style = Style(font = 14, color = WHITE, ellipsis = true, grow = 1, shrink = 1))
+        zeus.Text(editor.chosen_title(), style = Style(font = 14, color = WHITE, ellipsis = true, width = grow()))
         zeus.Box(style = Style(direction = Direction.Row, gap = 2), visible = !nothing_chosen()) {
             zui.IconButton(zui.IC_TRASH, zeus.Look.Ghost, zeus.Size.Sm, "Remove (Delete)", on_click = fn() { editor.delete_cut() })
             zui.IconButton(zeus.IC_X, zeus.Look.Ghost, zeus.Size.Sm, "Done (Esc)", on_click = fn() { editor.choose_on(editor.LANE_NONE, -1) })
@@ -174,8 +174,8 @@ fn flip_sound(which: int) {
 }
 
 fn SoundSwitch(text: string, which: int) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 8, width = pct(100))) {
-        zeus.Text(text, style = Style(font = 13, color = SOFT, grow = 1, shrink = 1))
+    return zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 8, width = pct(100))) {
+        zeus.Text(text, style = Style(font = 13, color = SOFT, width = grow()))
         Chip(if sound_on(which) { "On" } else { "Off" }, fn() -> bool { return sound_on(which) }, fn() {
             flip_sound(which)
         })
@@ -260,8 +260,8 @@ fn color_value(which: int) -> int {
 }
 
 fn Stepper(text: string, which: int, step: int) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 6, width = pct(100))) {
-        zeus.Text(text, style = Style(font = 13, color = SOFT, grow = 1))
+    return zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 6, width = pct(100))) {
+        zeus.Text(text, style = Style(font = 13, color = SOFT, width = grow()))
         Chip("−", never, fn() { editor.adjust_color(which, -step) })
         zeus.Text(
             fn() -> string { return "{{color_value(which)}}" },

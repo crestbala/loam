@@ -37,14 +37,14 @@ fn main() {
                                      padding = 8,
                                      background = "#ffffff")) {
         // Body text at the three sizes the baseline calls out, at 2x.
-        zeus.Box(style = Style(direction = Direction.Row, gap = 4)) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 4, width = grow())) {
             zeus.Text("AC", style = Style(font = 11, color = "#111111"))
             zeus.Text("AC", style = Style(font = 13, color = "#111111"))
             zeus.Text("AC", style = Style(font = 17, color = "#111111"))
         }
         // A stroke-only SVG icon: parsed and rasterized in Loam from the
         // markup, no host svg reader. `currentColor` is the op's fg here.
-        zeus.Box(style = Style(direction = Direction.Row, gap = 6)) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 6, width = grow())) {
             zeus.Icon("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='10' fill='none' stroke='currentColor' stroke-width='1.5'/><path fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M12 16v-4'/><path fill='none' stroke='currentColor' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M12 8h.01'/></svg>",
                       16, "#111111")
             // Greedy word wrap, three lines at this width.
@@ -53,13 +53,13 @@ fn main() {
             }
         }
         // A 1px hairline border: it must land on exactly two device rows.
-        zeus.Box(style = Style(width = px(144), height = px(20), borderWidth = 1, borderColor = "#cccccc"))
+        zeus.Box(style = Style(width = px(144), height = px(20), border_width = 1, border_color = "#cccccc"))
         // Rounded card with a border and a drop shadow.
         zeus.Box(style = Style(width = px(144),
                                height = px(28),
                                elevation = 2,
                                radius = 8,
-                               borderWidth = 1, borderColor = "#e4e4e7",
+                               border_width = 1, border_color = "#e4e4e7",
                                background = "#f4f4f5"))
         // Vertical gradient, `bg` down to `bg2`.
         zeus.set_background_end(

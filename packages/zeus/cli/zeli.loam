@@ -1487,7 +1487,7 @@ fn generate(appdir: &string) -> string {
        a root not-found overrides the router's default. */
     let mut props = ""
     if nf_root != "" {
-        props = cat(cat(" RouterProps { notFound: fn() { ", nf_root), ".NotFound() } }")
+        props = cat(cat(" RouterProps { not_found: fn() { ", nf_root), ".NotFound() } }")
     }
     let router = cat(cat("router.Router(routes(),", props), ")")
     let root_lay = index_of(lay_rel, "")

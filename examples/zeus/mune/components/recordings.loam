@@ -15,7 +15,7 @@ fn Recordings() -> Node {
         },
         fn() {
             DropZone()
-            zeus.Box(style = Style(direction = Direction.Column, gap = 8)) {
+            zeus.Box(style = Style(direction = Direction.Column, gap = 8, width = grow())) {
                 zeus.EachKeyed(store.paths, fn(path) -> "{{path}}", fn(
                     at: Signal<int>,
                     path: Signal<string>
@@ -23,12 +23,12 @@ fn Recordings() -> Node {
                     return RecordingRow(at)
                 })
             }
-            zeus.Box(style = Style(direction = Direction.Row, gap = 8, align = Align.Center)) {
+            zeus.Box(style = Style(direction = Direction.Row, gap = 8, align_y = AlignY.Center, width = grow())) {
                 zui.TextInput(
                     store.path_text,
                     "Paste a file path",
                     size = zeus.Size.Sm,
-                    style = Style(grow = 1),
+                    style = Style(width = grow()),
                 )
                 zui.Button(
                     label = "Add path",
@@ -46,15 +46,16 @@ fn DropZone() -> Node {
     return zeus.Box(
         style = Style(
             direction = Direction.Column,
-            align = Align.Center,
+            align_x = AlignX.Center,
             gap = 8,
-            paddingY = 20,
-            paddingX = 16,
+            padding_y = 20,
+            padding_x = 16,
             radius = 12,
             background = theme.TILE,
-            borderWidth = 1,
-            borderColor = theme.LINE,
+            border_width = 1,
+            border_color = theme.LINE,
             cursor = "pointer",
+            width = grow(),
         ),
         role = "button",
         label = "Choose recordings",
@@ -65,8 +66,8 @@ fn DropZone() -> Node {
             height = px(40),
             radius = 20,
             background = theme.ACCENT_SOFT,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         )) {
             zui.Icon(kit.IC_UPLOAD, 20, theme.ACCENT)
         }
@@ -77,11 +78,11 @@ fn DropZone() -> Node {
                 }
                 return "Add more recordings"
             },
-            style = Style(font = 14, color = theme.INK),
+            style = Style(font = 14, color = theme.INK, width = grow()),
         )
         zeus.Text(
             "Choose recordings in Finder, or drop audio files on the window.",
-            style = Style(font = 12, color = theme.FAINT, wrap = true),
+            style = Style(font = 12, color = theme.FAINT, wrap = true, width = grow()),
         )
     }
 }
@@ -90,28 +91,27 @@ fn RecordingRow(at: Signal<int>) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
         gap = 10,
-        align = Align.Center,
-        paddingY = 8,
-        paddingX = 10,
+        align_y = AlignY.Center,
+        padding_y = 8,
+        padding_x = 10,
         radius = 10,
         background = theme.TILE,
+        width = grow(),
     )) {
         zeus.Box(style = Style(
             width = px(32),
             height = px(32),
             radius = 8,
             background = theme.TILE_HI,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         )) {
             zui.Icon(kit.IC_WAVE, 16, role_tint(at.get()))
         }
         zeus.Box(style = Style(
             direction = Direction.Column,
             gap = 2,
-            grow = 1,
-            shrink = 1,
-            minWidth = 0,
+            width = grow(),
         )) {
             zeus.Text(
                 store.name_at(at.get()),
@@ -132,11 +132,11 @@ fn RecordingRow(at: Signal<int>) -> Node {
             visible = store.role_label(at.get()).length > 0,
             style = Style(
                 direction = Direction.Row,
-                align = Align.Center,
+                align_y = AlignY.Center,
                 gap = 6,
                 height = px(26),
-                paddingY = 0,
-                paddingX = 10,
+                padding_y = 0,
+                padding_x = 10,
                 radius = 13,
                 background = theme.TILE_HI,
                 cursor = "pointer",
@@ -153,8 +153,8 @@ fn RecordingRow(at: Signal<int>) -> Node {
                 width = px(26),
                 height = px(26),
                 radius = 13,
-                align = Align.Center,
-                justify = Align.Center,
+                align_x = AlignX.Center,
+                align_y = AlignY.Center,
                 cursor = "pointer",
             ),
             role = "button",

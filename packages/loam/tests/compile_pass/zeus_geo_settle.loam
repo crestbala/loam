@@ -30,7 +30,7 @@ fn main() {
         zui.Show(when = page_w.get() >= 500) {
             zeus.Box(style = Style(width = px(240), height = px(20)))
         }
-        zeus.Box(style = Style(direction = Direction.Column, grow = 1, minWidth = 0)) {
+        zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
             zeus.Box(
                 style = Style(width = pct(100), height = px(20)),
                 on_resize = fn(r: Rect) -> seen.set(r.w),

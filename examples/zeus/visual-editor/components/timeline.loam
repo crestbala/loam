@@ -50,12 +50,12 @@ fn Timeline() -> Node {
     return zeus.Box(
         style = Style(
             width = pct(100),
-            paddingX = 16,
-            paddingTop = 8,
-            paddingBottom = 12,
+            padding_x = 16,
+            padding_top = 8,
+            padding_bottom = 12,
             background = PANEL,
-            borderTop = 1,
-            borderColor = LINE,
+            border_top = 1,
+            border_color = LINE,
         ),
         // Nothing to show before the first video: the welcome has the room.
         visible = editor.editable.get(),
@@ -65,11 +65,10 @@ fn Timeline() -> Node {
         zeus.Box(
             ref = editor.track_ref,
             style = Style(
-                grow = 1,
-                shrink = 1,
                 height = px(editor.track_h()),
                 overflow = Overflow.Hidden,
                 cursor = "pointer",
+                width = grow(),
             ),
             role = "slider",
             label = "Timeline",
@@ -109,6 +108,7 @@ fn LaneNames() -> Node {
             top = -4,
             left = -6,
             direction = Direction.Row,
+            width = grow(),
         )) {
             ZoomButton(zui.IC_ZOOM_OUT, "Zoom out (-)", -1)
             ZoomButton(zui.IC_ZOOM_IN, "Zoom in (+)", 1)
@@ -134,7 +134,7 @@ fn LaneName(lane: int, name: string, icon: string) -> Node {
             right = 0,
             height = px(editor.lane_h(lane)),
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 6,
         ),
         visible = editor.lane_shown(lane),
@@ -234,8 +234,8 @@ fn Clip(i: int) -> Node {
             gap = 10,
             overflow = Overflow.Hidden,
             background = if editor.is_chosen(editor.LANE_MAIN, i) { CLIP_CHOSEN } else { CLIP },
-            borderWidth = if editor.is_chosen(editor.LANE_MAIN, i) { 2 } else { 0 },
-            borderColor = ACCENT,
+            border_width = if editor.is_chosen(editor.LANE_MAIN, i) { 2 } else { 0 },
+            border_color = ACCENT,
         ),
         label = names.file_name(cut(i).src),
     ) {
@@ -254,10 +254,10 @@ fn Clip(i: int) -> Node {
             fit = Fit.Cover,
             style = Style(width = px(72), height = px(editor.VIDEO_H - 4)),
         )
-        zeus.Box(style = Style(direction = Direction.Row, gap = 6, align = Align.Center, paddingTop = 5, height = px(22), shrink = 1)) {
+        zeus.Box(style = Style(direction = Direction.Row, gap = 6, align_y = AlignY.Center, padding_top = 5, height = px(22))) {
             zeus.Text(
                 names.file_name(cut(i).src),
-                style = Style(font = 12, color = WHITE, ellipsis = true, shrink = 1),
+                style = Style(font = 12, color = WHITE, ellipsis = true),
             )
             zeus.Text(
                 timecode.clock(cuts.length(&cut(i))),
@@ -270,7 +270,7 @@ fn Clip(i: int) -> Node {
 }
 
 fn Badge(text: string, on: bool) -> Node {
-    return zeus.Box(style = Style(paddingX = 5, radius = 4, background = ACCENT), visible = on) {
+    return zeus.Box(style = Style(padding_x = 5, radius = 4, background = ACCENT), visible = on) {
         zeus.Text(text, style = Style(font = 10, color = ON_ACCENT))
     }
 }
@@ -345,14 +345,14 @@ fn LaneItem(lane: int, k: int) -> Node {
             width = px(editor.px_of(lanes.length(&item(lane, k))) - 2),
             height = px(editor.lane_h(lane) - 4),
             radius = 5,
-            paddingX = 6,
+            padding_x = 6,
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = 5,
             overflow = Overflow.Hidden,
             background = item_color(lane, k),
-            borderWidth = if editor.is_chosen(lane, k) { 2 } else { 0 },
-            borderColor = ACCENT,
+            border_width = if editor.is_chosen(lane, k) { 2 } else { 0 },
+            border_color = ACCENT,
         ),
         visible = item_in_view(lane, k),
         label = item_label(lane, k),
@@ -367,11 +367,11 @@ fn LaneItem(lane: int, k: int) -> Node {
             )
         }
         zeus.Box(
-            style = Style(direction = Direction.Row, align = Align.Center, gap = 5, shrink = 1),
+            style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 5),
             visible = item_roomy(lane, k),
         ) {
             zui.Icon(item_icon(lane), 12, SOFT)
-            zeus.Text(item_label(lane, k), style = Style(font = 11, color = WHITE, ellipsis = true, shrink = 1))
+            zeus.Text(item_label(lane, k), style = Style(font = 11, color = WHITE, ellipsis = true))
         }
     }
 }
@@ -403,11 +403,11 @@ fn Playhead() -> Node {
             left = editor.x_of(editor.head.get()) - 5,
             width = px(10),
             direction = Direction.Column,
-            align = Align.Center,
+            align_x = AlignX.Center,
         ),
         visible = editor.editable.get(),
     ) {
         zeus.Box(style = Style(width = px(10), height = px(10), radius = 3, background = ACCENT))
-        zeus.Box(style = Style(width = px(2), grow = 1, background = ACCENT))
+        zeus.Box(style = Style(width = px(2), background = ACCENT, height = grow()))
     }
 }

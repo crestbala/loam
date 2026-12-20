@@ -1119,33 +1119,24 @@ fn clamp_h(id: int, h: int) -> int {
     return geometry.max2(v, 0)
 }
 
-// Default w_pct is 100: fill the parent in a column. In a row the same
-// default means content width so siblings sit side by side; `.set_width(px)` and
-// any width_pct other than 100 still win. A raster image never grows past
-// its decoded source size, so a widthless `Image` fills the container up to
-// the source width (web `max-width: 100%`) — that is how an uploaded photo
-// resizes to the device width without a caller-set `max_width`.
+// A width from the node's sizing: a fixed width, a percent of `avail`, or
+// the content (`fit()`, and `grow()` before its share is added). A raster
+// image never grows past its decoded source size (web `max-width: 100%`), and
+// one whose size is not known yet fills a column until it decodes.
 fn sized_w(c: int, avail: int, row: int) -> int {
-    let mut w = nodes.box[c].inner_width
+    let inner = nodes.box[c].inner_width
+    let mut w = inner
     if nodes.lay[c].explicit_width >= 0 {
         w = nodes.lay[c].explicit_width
     } else if int(nodes.lay[c].w_pct) >= 0 {
-        if row != 0 {
-            if int(nodes.lay[c].w_pct) == 100 {
-                w = nodes.box[c].inner_width
-            } else {
-                w = avail * int(nodes.lay[c].w_pct) / 100
-            }
-        } else {
-            w = avail * int(nodes.lay[c].w_pct) / 100
-            if int(nodes.tree[c].kind) == 14 {
-                if nodes.box[c].inner_width > 0 {
-                    if w > nodes.box[c].inner_width {
-                        w = nodes.box[c].inner_width
-                    }
-                }
-            }
+        w = avail * int(nodes.lay[c].w_pct) / 100
+        if int(nodes.tree[c].kind) == 14 && inner > 0 && w > inner {
+            w = inner
         }
+    } else if (i32(nodes.lay[c].size_flags) & nodes.SizeFlag.BasisZero) != 0 {
+        w = 0
+    } else if int(nodes.tree[c].kind) == 14 && row == 0 && inner == 0 {
+        w = avail
     }
     return clamp_w(c, w)
 }

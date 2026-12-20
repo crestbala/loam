@@ -31,9 +31,9 @@ fn RamChip() -> Node {
         height = px(26),
         direction = Direction.Row,
         gap = Space.Exxs,
-        align = Align.Center,
-        paddingY = 4,
-        paddingX = 10,
+        align_y = AlignY.Center,
+        padding_y = 4,
+        padding_x = 10,
         radius = spacing.RAD_CONTROL,
         background = colors.raised(),
     )) {
@@ -50,7 +50,7 @@ fn Navbar(page: Signal<int>) -> Node {
             height = px(spacing.BAR),
             direction = Direction.Row,
             gap = Space.Md,
-            align = Align.Center,
+            align_y = AlignY.Center,
         )) {
             zeus.Box(style = Style(
                 width = px(22),
@@ -108,8 +108,8 @@ fn AccentDots() -> Node {
                     top = -3,
                     left = -3,
                     radius = spacing.RAD_FULL,
-                    borderWidth = 2,
-                    borderColor = zeus.ink(),
+                    border_width = 2,
+                    border_color = zeus.ink(),
                     display = if which.get() == i { Display.Flex } else { Display.None },
                 ))
             }
@@ -197,7 +197,7 @@ fn Customize() -> Node {
                     "Styled",
                     look = zeus.Look.Solid,
                     size = zeus.Size.Md,
-                    style = Style(paddingX = 20, radius = 999),
+                    style = Style(padding_x = 20, radius = 999),
                 )
                 zui.IconButton(zeus.IC_CHECK, zeus.Look.Soft, zeus.Size.Md, "Save")
                 zui.Chip("pill", zeus.Tint.Ok, style = Style(radius = 6))
@@ -208,7 +208,7 @@ fn Customize() -> Node {
             zui.Comp(style = Style(
                 direction = Direction.Row,
                 gap = 8,
-                align = Align.Center,
+                align_y = AlignY.Center,
                 padding = 12,
                 radius = 10,
                 background = colors.raised(),
@@ -219,7 +219,7 @@ fn Customize() -> Node {
                     style = Style(font = spacing.FONT_BODY, color = zeus.ink()),
                 )
             }
-            zui.Badge("custom", zeus.Tint.Mute, style = Style(paddingX = 8, radius = 2))
+            zui.Badge("custom", zeus.Tint.Mute, style = Style(padding_x = 8, radius = 2))
             zui.Alert(
                 "Styled alert",
                 "Same recipe, different radius.",
@@ -511,10 +511,11 @@ fn Upload() -> Node {
                 zeus.Box(style = Style(
                     height = px(200),
                     direction = Direction.Row,
-                    align = Align.Center,
-                    justify = Align.Center,
+                    align_y = AlignY.Center,
+                    align_x = AlignX.Center,
                     radius = 8,
                     background = colors.raised(),
+                    width = grow(),
                 )) {
                     zeus.Text(
                         "No image yet",
@@ -592,7 +593,7 @@ fn Data() -> Node {
         let mut spec = []TableCol {}
         push(spec, TableCol { title: "Name", width: 0, sortable: true })
         push(spec, TableCol { title: "Role", width: 0, sortable: true })
-        push(spec, TableCol { title: "Qty", width: 64, align: Align.End, sortable: true })
+        push(spec, TableCol { title: "Qty", width: 64, align: AlignX.Right, sortable: true })
         let mut members = []Member {}
         push(members, Member { name: "Ada", role: "Operator", qty: 12 })
         push(members, Member { name: "Bea", role: "Editor", qty: 7 })
@@ -692,14 +693,14 @@ fn Catalogue() -> Node {
                 which,
                 []string { "First", "Second", "Third" },
                 label = "Order",
-                style = Style(maxWidth = 420),
+                style = Style(width = grow(0, 420)),
             )
             zui.Steps(nav, []string { "Account", "Plan", "Review" })
             zui.Timeline([]TimelineItem {
                 TimelineItem(title = "Shipped", body = "First public build", time = "Mar"),
                 TimelineItem(title = "Today", body = "Gallery refresh", time = "Now")
             })
-            zui.TableOfContents(toc, []string { "Intro", "Usage" }, style = Style(maxWidth = 420))
+            zui.TableOfContents(toc, []string { "Intro", "Usage" }, style = Style(width = grow(0, 420)))
         }
         zui.Card() {
             zui.Note("gauge, usage, kpi")
@@ -746,8 +747,8 @@ fn Catalogue() -> Node {
                 style = Style(
                     radius = spacing.RAD_MD,
                     overflow = zeus.Overflow.Hidden,
-                    borderWidth = spacing.HAIRLINE,
-                    borderColor = colors.rule(),
+                    border_width = spacing.HAIRLINE,
+                    border_color = colors.rule(),
                 ),
             ) {
                 zui.MasterDetail(
@@ -755,8 +756,8 @@ fn Catalogue() -> Node {
                     style = Style(
                         radius = spacing.RAD_SM,
                         overflow = zeus.Overflow.Hidden,
-                        borderWidth = spacing.HAIRLINE,
-                        borderColor = colors.rule(),
+                        border_width = spacing.HAIRLINE,
+                        border_color = colors.rule(),
                     ),
                 ) {
                     zui.Body("The open project.")
@@ -764,21 +765,21 @@ fn Catalogue() -> Node {
             }
             zui.SplitPane(
                 first = fn() {
-                    zeus.Box(style = Style(padding = 12)) { zui.Body("Source") }
+                    zeus.Box(style = Style(padding = 12, width = grow())) { zui.Body("Source") }
                 },
                 initial = 180,
                 size = 96,
                 style = Style(
                     radius = spacing.RAD_MD,
                     overflow = zeus.Overflow.Hidden,
-                    borderWidth = spacing.HAIRLINE,
-                    borderColor = colors.rule(),
+                    border_width = spacing.HAIRLINE,
+                    border_color = colors.rule(),
                 ),
             ) {
-                zeus.Box(style = Style(padding = 12)) { zui.Body("Preview") }
+                zeus.Box(style = Style(padding = 12, width = grow())) { zui.Body("Preview") }
             }
             zui.Note("tree, scroll fades, notifications, commands")
-            zui.Tree(tree, tree_sel, tree_open, style = Style(maxWidth = 420))
+            zui.Tree(tree, tree_sel, tree_open, style = Style(width = grow(0, 420)))
             zui.ScrollArea(height = 72) {
                 zui.Body("One")
                 zui.Body("Two")
@@ -860,10 +861,10 @@ fn Primitives() -> Node {
             zui.CheckboxGroup(
                 []string { "Alpha", "Beta", "Gamma" },
                 []Signal<bool> { a, b, c },
-                allLabel = "All",
+                all_label = "All",
             )
             zui.Note("list, description list")
-            zui.List(label = "Settings", style = Style(maxWidth = 420)) {
+            zui.List(label = "Settings", style = Style(width = grow(0, 420))) {
                 zui.ListItem(
                     "Account",
                     icon = zeus.IC_INFO,
@@ -911,7 +912,7 @@ fn Primitives() -> Node {
             }
             zui.Row(Space.Md) {
                 zui.SkeletonAvatar()
-                zeus.Box(style = Style(grow = 1)) {
+                zeus.Box(style = Style(width = grow())) {
                     zui.SkeletonText(2)
                 }
             }
@@ -928,11 +929,12 @@ fn Primitives() -> Node {
             ) {
                 zeus.Box(style = Style(
                     height = px(72),
-                    align = zeus.Align.Center,
-                    justify = zeus.Align.Center,
+                    align_x = zeus.AlignX.Center,
+                    align_y = zeus.AlignY.Center,
                     radius = spacing.RAD_MD,
-                    borderWidth = spacing.HAIRLINE,
-                    borderColor = colors.rule(),
+                    border_width = spacing.HAIRLINE,
+                    border_color = colors.rule(),
+                    width = grow(),
                 )) {
                     zui.Note("Right-click here")
                 }
@@ -1177,7 +1179,7 @@ fn Disclosure() -> Node {
         zui.Collapsible(
             open = more,
             title = "Advanced options",
-            style = Style(borderWidth = spacing.HAIRLINE, borderColor = colors.rule()),
+            style = Style(border_width = spacing.HAIRLINE, border_color = colors.rule(), width = grow()),
         ) {
             zui.Body("A bare disclosure: a header row, a chevron, and a body that fades in.")
         }
@@ -1204,7 +1206,7 @@ fn Menus() -> Node {
                 label = "File",
                 items = []MenuRow {
                     MenuRow(label = "{{menu_labels[0]}}"),
-                    MenuRow(label = "{{menu_labels[1]}}", isSeparated = true),
+                    MenuRow(label = "{{menu_labels[1]}}", is_separated = true),
                     MenuRow(label = "{{menu_labels[2]}}"),
                 },
                 on_select = fn(i: int) -> active_label.set("{{menu_labels[i]}}"),
@@ -1213,16 +1215,16 @@ fn Menus() -> Node {
                         style = Style(
                             direction = zeus.Direction.Row,
                             gap = 4,
-                            align = zeus.Align.Center,
-                            paddingY = 8,
-                            paddingX = 12,
+                            align_y = zeus.AlignY.Center,
+                            padding_y = 8,
+                            padding_x = 12,
                             radius = spacing.RAD_MD,
-                            borderWidth = spacing.HAIRLINE,
-                            borderColor = colors.rule(),
+                            border_width = spacing.HAIRLINE,
+                            border_color = colors.rule(),
                             background = colors.plate(),
                             cursor = "pointer",
                         ),
-                        hoverOff = false,
+                        hover_off = false,
                         press = true,
                         role = "button",
                         label = "Open menu",
@@ -1286,7 +1288,7 @@ fn StateField(text: string, edge: &string, off: int, bad: int) -> Node {
     let f = zui.TextInput(
         value,
         "",
-        style = Style(width = px(200), font = spacing.FONT_CONTROL, borderColor = edge),
+        style = Style(width = px(200), font = spacing.FONT_CONTROL, border_color = edge),
     )
     if off != 0 {
         zeus.disabled(f, true)

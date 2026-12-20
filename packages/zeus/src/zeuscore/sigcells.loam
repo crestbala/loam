@@ -67,7 +67,7 @@ let mut cells: []SigCell = []SigCell {}
 fn payload_drop(kind: int, esz: int, hook: int, off: int) {}
 
 // Make sure slot `id` exists.
-fn grow(id: int) {
+fn ensure_slot(id: int) {
     if id < cells.length {
         return
     }
@@ -91,7 +91,7 @@ fn bind_at(id: int, n: int, key: i64, kind: int, esz: int, hook: int) -> int {
     if id < 0 || n < 0 {
         return -1
     }
-    grow(id)
+    ensure_slot(id)
     let mut c = cells[id]
     if c.key != key && c.key != 0 {
         wrong_type()

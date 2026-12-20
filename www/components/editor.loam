@@ -823,7 +823,7 @@ fn caret_left(st: EdState, index: int) -> int {
 fn LineRow(st: EdState, index: int) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         height = px(LH),
         width = pct(100),
     )) {
@@ -866,8 +866,8 @@ fn GutterRow(st: EdState, index: int) -> Node {
     let n = index + 1
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
-        justify = Align.End,
+        align_y = AlignY.Center,
+        align_x = AlignX.Right,
         height = px(LH),
         width = pct(100),
     )) {
@@ -906,7 +906,7 @@ fn CodeEditor(src: Signal<string>, run: fn()) -> Node {
     })
     return zeus.Box(
         ref = ed,
-        captureText = true,
+        capture_text = true,
         role = "textbox",
         label = "Program editor",
         on_key_down = fn() {
@@ -924,30 +924,29 @@ fn CodeEditor(src: Signal<string>, run: fn()) -> Node {
             }
             st.caret.set(at)
         },
-        focusStyle = fn() -> Style {
-            return Style(borderColor = zeus.accent())
+        focus_style = fn() -> Style {
+            return Style(border_color = zeus.accent())
         },
         style = Style(
             direction = Direction.Row,
-            align = Align.Start,
+            align_y = AlignY.Top,
             radius = 10,
             background = colors.raised(),
             width = pct(100),
-            minHeight = 260,
-            borderWidth = 1,
-            borderColor = colors.rule(),
+            border_width = 1,
+            border_color = colors.rule(),
             cursor = "text",
             overflow = Overflow.Hidden,
+            height = fit(260),
         ),
     ) {
         zeus.Box(style = Style(
             direction = Direction.Column,
             width = px(GUTTER),
-            shrink = 0,
-            paddingY = PAD_Y,
-            paddingRight = 4,
-            borderRight = 1,
-            borderColor = colors.rule(),
+            padding_y = PAD_Y,
+            padding_right = 4,
+            border_right = 1,
+            border_color = colors.rule(),
         )) {
             zui.Each(
                 zeus.computed(fn() -> []int {
@@ -962,10 +961,9 @@ fn CodeEditor(src: Signal<string>, run: fn()) -> Node {
             ref = code,
             style = Style(
                 direction = Direction.Column,
-                grow = 1,
-                minWidth = 0,
-                paddingX = PAD_X,
-                paddingY = PAD_Y,
+                padding_x = PAD_X,
+                padding_y = PAD_Y,
+                width = grow(),
             ),
         ) {
             zui.Each(

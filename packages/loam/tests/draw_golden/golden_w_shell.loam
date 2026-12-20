@@ -21,16 +21,16 @@ fn main() {
                     }
                 }
             }, header = fn() { zui.Note("Header") },
-               style = Style(height = px(240), borderWidth = spacing.HAIRLINE, borderColor = colors.rule())) {
+               style = Style(height = px(240), border_width = spacing.HAIRLINE, border_color = colors.rule(), width = grow())) {
                 zui.MasterDetail(master = fn() { zui.Body("Projects") }) {
                     zui.Body("The open project.")
                 }
             }
             zui.SplitPane(first = fn() {
-                zeus.Box(style = Style(padding = 12)) { zui.Body("Source") }
+                zeus.Box(style = Style(padding = 12, width = grow())) { zui.Body("Source") }
             }, initial = 180, size = 96,
-               style = Style(borderWidth = spacing.HAIRLINE, borderColor = colors.rule())) {
-                zeus.Box(style = Style(padding = 12)) { zui.Body("Preview") }
+               style = Style(border_width = spacing.HAIRLINE, border_color = colors.rule(), width = grow())) {
+                zeus.Box(style = Style(padding = 12, width = grow())) { zui.Body("Preview") }
             }
         }
     })

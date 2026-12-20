@@ -7,10 +7,10 @@ import "../../components/ui.loam" as ui
 
 fn spec() -> []TableCol {
     let mut h = []TableCol {}
-    push(h, TableCol { title: "Rank", width: 48, align: Align.End })
+    push(h, TableCol { title: "Rank", width: 48, align: AlignX.Right })
     push(h, TableCol { title: "Scheme", width: 0 })
     push(h, TableCol { title: "Code", width: 72 })
-    push(h, TableCol { title: "12-month momentum", width: 150, align: Align.End })
+    push(h, TableCol { title: "12-month momentum", width: 150, align: AlignX.Right })
     push(h, TableCol { title: "Status", width: 170 })
     return h
 }

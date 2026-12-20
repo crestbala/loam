@@ -135,7 +135,7 @@ struct LoaderEntry {
 // Per-router fallbacks. Both default to a plain `Text`, so `RouterProps {}`
 // works out of the box.
 struct RouterProps {
-    notFound: fn() -> Node = RouterDefaultNotFound,
+    not_found: fn() -> Node = RouterDefaultNotFound,
     error: fn(string) -> Node = RouterDefaultError,
 }
 
@@ -660,7 +660,7 @@ fn Router(routes: []Route, p: RouterProps) -> Node {
     // host fetches only on web.
     input.set_href_preload(preload)
     cur_routes = routes
-    router_not_found = p.notFound
+    router_not_found = p.not_found
     router_error = p.error
     resolve(cur_path.get())
     if initial_loads_done == 0 {

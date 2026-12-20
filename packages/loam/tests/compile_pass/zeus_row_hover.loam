@@ -3,7 +3,7 @@
 // `highlight()` (a solid `raised()` fill) while mouse hover fell through to the
 // engine's faint generic wash — so the two paths looked different.
 //
-// Each row now carries `hoverStyle = Style(background = raised())`, so the
+// Each row now carries `hover_style = Style(background = raised())`, so the
 // pointer and the keyboard agree. The test drives each widget twice — once by
 // keyboard, once by mouse — and asserts `node_background_rgb` (the resolved
 // fill) is identical both ways.
@@ -59,7 +59,7 @@ fn main() {
         zui.Menu(active = active,
                  items = []MenuRow {
                      MenuRow(label = "Rename"),
-                     MenuRow(label = "Duplicate", isSeparated = true),
+                     MenuRow(label = "Duplicate", is_separated = true),
                      MenuRow(label = "Delete"),
                  },
                  label = "File",

@@ -449,7 +449,7 @@ fn DataDisplay() -> Node {
             "Loading and empty",
             "Skeletons hold the layout while data arrives. An empty state tells the user what to do next.",
             fn() {
-                zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, gap = 10)) {
+                zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, gap = 10, width = grow())) {
                     zui.Switch(loading, label = "Show loading state")
                     zeus.Text(
                         "Show loading state",
@@ -486,7 +486,7 @@ fn action_rows() -> []MenuRow {
     return []MenuRow {
         MenuRow(label = "Duplicate"),
         MenuRow(label = "Archive"),
-        MenuRow(label = "Delete", isSeparated = true, danger = true),
+        MenuRow(label = "Delete", is_separated = true, danger = true),
     }
 }
 
@@ -686,12 +686,12 @@ fn Overlays() -> Node {
                     zeus.Box(style = Style(
                         height = px(72),
                         width = pct(100),
-                        align = Align.Center,
-                        justify = Align.Center,
+                        align_y = AlignY.Center,
+                        align_x = AlignX.Center,
                         direction = Direction.Row,
                         radius = spacing.RAD_MD,
-                        borderWidth = spacing.HAIRLINE,
-                        borderColor = colors.rule(),
+                        border_width = spacing.HAIRLINE,
+                        border_color = colors.rule(),
                     )) {
                         Readout(fn() -> string {
                             return "Right-click here"

@@ -79,15 +79,15 @@ struct ImageProps {
 }
 
 // 2D grid. Fixed: `config = GridConfig(columns = 3, gap = Space.Xs, padding = Space.Sm)`.
-// Responsive: `autoColumns` is the narrowest a cell may be, in points like
-// `gap`. `GridConfig(columns = 3, autoColumns = 220, gap = Space.Xs)` fits as many
+// Responsive: `auto_columns` is the narrowest a cell may be, in points like
+// `gap`. `GridConfig(columns = 3, auto_columns = 220, gap = Space.Xs)` fits as many
 // 220 point cells as the width allows — three at most, the `columns` cap —
-// and `autoColumns = 0` instead sizes a cell to the widest child.
+// and `auto_columns = 0` instead sizes a cell to the widest child.
 fn Grid(p: GridProps) -> Node {
     let cfg = p.config
     return Component(
-        set_auto_columns(raw_grid(cfg.columns, cfg.gap), cfg.autoColumns),
-        style = Style(padding = opt_dim(cfg.padding)),
+        set_auto_columns(raw_grid(cfg.columns, cfg.gap), cfg.auto_columns),
+        style = Style(padding = opt_dim(cfg.padding), width = grow()),
         restyle = p.style,
         keys = p.keys,
     )
@@ -136,11 +136,12 @@ fn TitleBar(p: TitleBarProps) -> Node {
     return Box(
         style = Style(
             direction = Direction.Row,
-            align = Align.Center,
+            align_y = AlignY.Center,
             gap = Space.Exs,
             height = px(titlebar().height),
-            paddingLeft = titlebar().lead,
-            paddingRight = if titlebar().trail > 12 { titlebar().trail } else { 12 },
+            padding_left = titlebar().lead,
+            padding_right = if titlebar().trail > 12 { titlebar().trail } else { 12 },
+            width = grow(),
         ),
         restyle = p.style,
         visible = titlebar().height > 0,
@@ -216,7 +217,8 @@ fn Row(spacing: int) -> Node {
     return Box(style = Style(
         direction = Direction.Row,
         gap = opt_dim(spacing),
-        align = Align.Center,
+        align_y = AlignY.Center,
+        width = grow(),
     ))
 }
 
@@ -227,21 +229,22 @@ fn RowWrap(spacing: int) -> Node {
         direction = Direction.Row,
         wrap = true,
         gap = opt_dim(spacing),
-        align = Align.Center,
+        align_y = AlignY.Center,
+        width = grow(),
     ))
 }
 
 fn Column(spacing: int) -> Node {
-    return Box(style = Style(direction = Direction.Column, gap = opt_dim(spacing)))
+    return Box(style = Style(direction = Direction.Column, gap = opt_dim(spacing), width = grow()))
 }
 
 fn Grow() -> Node {
-    return Box(style = Style(grow = 1))
+    return Box(style = Style(width = grow(), height = grow()))
 }
 
 // Horizontal hairline. Kept as `Divider` for older callers.
 fn Separator() -> Node {
-    return Box(style = Style(height = px(1), background = rule()))
+    return Box(style = Style(height = px(1), background = rule(), width = grow()))
 }
 
 // Legacy name for `Separator`.
@@ -323,14 +326,14 @@ fn Chip(label: Signal<string>, kind: int, p: ChipProps) -> Node {
             height = px(chip_h()),
             direction = Direction.Row,
             gap = GAP_HAIR,
-            align = Align.Center,
-            paddingTop = PAD_PILL_Y,
-            paddingRight = if removable { Space.Exxxs } else { PAD_PILL_X },
-            paddingBottom = PAD_PILL_Y,
-            paddingLeft = PAD_PILL_X,
+            align_y = AlignY.Center,
+            padding_top = PAD_PILL_Y,
+            padding_right = if removable { Space.Exxxs } else { PAD_PILL_X },
+            padding_bottom = PAD_PILL_Y,
+            padding_left = PAD_PILL_X,
             radius = RAD_CONTROL,
-            borderWidth = HAIRLINE,
-            borderColor = rule(),
+            border_width = HAIRLINE,
+            border_color = rule(),
             background = raised(),
         ),
         restyle = shared_style(chip_style),
@@ -350,7 +353,7 @@ fn Chip(label: Signal<string>, kind: int, p: ChipProps) -> Node {
                 on_click = shared_handler(remove),
                 role = "button",
                 label = "Remove {{label.get()}}",
-                hoverFade = true,
+                hover_fade = true,
             ) {
                 Icon(IC_X, 12, mute())
             }
@@ -446,12 +449,12 @@ fn Badge(label: Signal<string>, kind: int, p: BadgeProps) -> Node {
             height = px(badge_h(p.size)),
             direction = Direction.Row,
             gap = GAP_HAIR,
-            align = Align.Center,
-            justify = Align.Center,
-            paddingX = PAD_PILL_X,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
+            padding_x = PAD_PILL_X,
             radius = RAD_CONTROL,
-            borderWidth = badge_border_width(kind),
-            borderColor = opt_color(badge_border_color(kind)),
+            border_width = badge_border_width(kind),
+            border_color = opt_color(badge_border_color(kind)),
             background = opt_color(badge_background(kind)),
         ),
         restyle = shared_style(bst),
@@ -476,12 +479,12 @@ fn BadgeCount(count: Signal<int>, kind: int, max: int = 99) -> Node {
             display = shown(count.get() != 0),
             height = px(badge_h(Size.Sm)),
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
-            minWidth = badge_h(Size.Sm),
-            paddingX = Space.Exxxs,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
+            padding_x = Space.Exxxs,
             radius = RAD_CONTROL,
             background = opt_color(badge_background(kind)),
+            width = fit(badge_h(Size.Sm)),
         ),
         role = "status",
     ) {
@@ -503,12 +506,12 @@ fn Kbd(key: Signal<string>) {
     Box(style = Style(
         height = px(20),
         direction = Direction.Row,
-        align = Align.Center,
-        justify = Align.Center,
-        paddingX = PAD_KBD_X,
+        align_y = AlignY.Center,
+        align_x = AlignX.Center,
+        padding_x = PAD_KBD_X,
         radius = RAD_MD,
-        borderWidth = HAIRLINE,
-        borderColor = rule(),
+        border_width = HAIRLINE,
+        border_color = rule(),
         background = raised(),
     )) {
         Text(key, style = Style(font = FONT_OVERLINE, color = mute()))
@@ -549,9 +552,9 @@ fn Progress(value: Signal<int>, p: ProgressProps) -> Node {
 // a view frame, and an early return would leave the frame open.
 fn ProgressLabeled(value: Signal<int>, p: ProgressProps) -> Node {
     let sweep = p.indeterminate
-    return Box(style = Style(direction = Direction.Column, gap = GAP_SNUG)) {
-        Box(style = Style(direction = Direction.Row, align = Align.Center)) {
-            Text(p.label, style = Style(grow = 1, font = FONT_CONTROL, color = ink()))
+    return Box(style = Style(direction = Direction.Column, gap = GAP_SNUG, width = grow())) {
+        Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, width = grow())) {
+            Text(p.label, style = Style(font = FONT_CONTROL, color = ink(), width = grow()))
             Text(
                 if sweep || value.get() < 0 { "" } else { "{{value.get()}}%" },
                 style = Style(font = FONT_CONTROL, color = mute()),
@@ -564,12 +567,12 @@ fn ProgressLabeled(value: Signal<int>, p: ProgressProps) -> Node {
 // The native track `Progress` draws. It eases each new value itself; an
 // indeterminate bar is bound to -1, which sweeps.
 fn ProgressTrack(value: Signal<int>, p: ProgressProps) -> Node {
-    // Fills a column; `grow` takes the free width in a row, where a bare
-    // 100% would be the (empty) content width.
+    // Takes the free width: the room left in a row, the whole width in a
+    // column.
     return Component(
         raw_progress(),
         bind = if p.indeterminate { signal(-1) } else { value },
-        style = Style(width = pct(100), grow = 1, height = px(progress_h(p.size)), radius = RAD_SM),
+        style = Style(width = grow(), height = px(progress_h(p.size)), radius = RAD_SM),
         restyle = p.style,
         label = p.label,
         role = "progressbar",
@@ -612,6 +615,7 @@ fn Surface() -> Node {
         padding = Space.Md,
         radius = RAD_LG,
         background = raised(),
+        width = grow(),
     ))
 }
 
@@ -648,8 +652,8 @@ fn Avatar(initials: string, size: int, p: AvatarProps) -> Node {
             width = px(size),
             height = px(size),
             direction = Direction.Row,
-            align = Align.Center,
-            justify = Align.Center,
+            align_y = AlignY.Center,
+            align_x = AlignX.Center,
             radius = size / 2,
             background = raised(),
         ),
@@ -678,8 +682,8 @@ fn Avatar(initials: string, size: int, p: AvatarProps) -> Node {
                     right = 0,
                     bottom = 0,
                     radius = avatar_dot(size) / 2,
-                    borderWidth = RING_W,
-                    borderColor = plate(),
+                    border_width = RING_W,
+                    border_color = plate(),
                     background = tint_of(p.status),
                 ),
                 role = "status",
@@ -693,7 +697,7 @@ fn Avatar(initials: string, size: int, p: AvatarProps) -> Node {
 // keeps neighbours apart.
 fn AvatarGroup(labels: []string, size: int = AvatarSize.Md) -> Node {
     let items = signal(labels)
-    return Row(0) {
+    return Box(style = Style(direction = Direction.Row)) {
         Each(items, fn(i, label) {
             return Avatar(label, size, style = avatar_overlap(i, size))
         })
@@ -705,13 +709,13 @@ fn AvatarGroup(labels: []string, size: int = AvatarSize.Md) -> Node {
 // wears the ring, since faces share one fill and would otherwise merge.
 fn avatar_overlap(i: int, size: int) -> Style {
     if i == 0 {
-        return Style(zIndex = 1, borderWidth = RING_W, borderColor = plate())
+        return Style(z_index = 1, border_width = RING_W, border_color = plate())
     }
     return Style(
-        marginLeft = -(size / 4),
-        zIndex = i + 1,
-        borderWidth = RING_W,
-        borderColor = plate(),
+        margin_left = -(size / 4),
+        z_index = i + 1,
+        border_width = RING_W,
+        border_color = plate(),
     )
 }
 
@@ -794,7 +798,7 @@ fn Sparkline(vals: Signal<[]int>, w: int, h: int, tint: string) -> Node {
 // Stat card: small muted label over a big tinted value. `delta` + `trend`
 // add an arrow-and-caption row; `spark` a sparkline beside the value.
 fn Stat(label: Signal<string>, value: Signal<string>, kind: int, p: StatProps) -> Node {
-    return Card(style = Style(grow = 1)) {
+    return Card(style = Style(width = grow())) {
         Text(label, style = Style(font = FONT_CONTROL, color = mute()))
         Row(Space.Xs) {
             Text(value, style = Style(font = FONT_HEADING, color = tint_of(kind)))
@@ -805,7 +809,7 @@ fn Stat(label: Signal<string>, value: Signal<string>, kind: int, p: StatProps) -
         }
         if p.delta.get().length > 0 {
             Box(
-                style = Style(direction = Direction.Row, gap = GAP_HAIR, align = Align.Center),
+                style = Style(direction = Direction.Row, gap = GAP_HAIR, align_y = AlignY.Center, width = grow()),
                 role = "status",
             ) {
                 if p.trend == Trend.Up {
@@ -821,11 +825,10 @@ fn Stat(label: Signal<string>, value: Signal<string>, kind: int, p: StatProps) -
 }
 
 fn StatCount(label: string, sig: Signal<int>, kind: int) -> Node {
-    let c = Card() {
+    return Card(style = Style(width = grow())) {
         Text(label, style = Style(font = FONT_CONTROL, color = mute()))
         Text("{{sig.get()}}", style = Style(font = FONT_HEADING, color = tint_of(kind)))
     }
-    return grow(c, 1)
 }
 
 // Step an exclusive-pick signal by `delta` if this row is the one that
@@ -1035,16 +1038,17 @@ fn Empty(p: EmptyProps) -> Node {
         style = Style(
             direction = Direction.Column,
             gap = Space.Xs,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
             padding = Space.Xl,
+            width = grow(),
         ),
         restyle = p.style,
     ) {
         if p.icon.length > 0 {
             Icon(p.icon, 28, dim())
         }
-        Text(p.title, style = Style(width = pct(-1), font = FONT_TITLE, color = ink()))
+        Text(p.title, style = Style(font = FONT_TITLE, color = ink()))
         Text(p.body, style = Style(width = pct(-1), font = FONT_BODY, color = mute()))
         p.children()
     }
@@ -1081,7 +1085,7 @@ enum Place {
 struct MenuRow {
     label: string = "",
     // Paint a separator above this row.
-    isSeparated: bool = false,
+    is_separated: bool = false,
     // Destructive command: painted in the danger ink.
     danger: bool = false,
 }
@@ -1124,9 +1128,8 @@ fn icon_square_style(side: int) -> Style {
     return Style(
         width = px(side),
         height = px(side),
-        shrink = 0,
-        align = Align.Center,
-        justify = Align.Center,
+        align_x = AlignX.Center,
+        align_y = AlignY.Center,
         radius = RAD_CONTROL,
         cursor = "pointer",
     )
@@ -1868,7 +1871,7 @@ struct LineChartProps {
     // Implied decimals when a value prints: 12037 with 2 reads `120.37`.
     decimals: int = 0,
     // Draw every k-th x label. 0 picks about eight across the plot.
-    labelEvery: int = 1,
+    label_every: int = 1,
     // false = the line alone, no dot per point.
     dots: bool = true,
 }
@@ -2003,7 +2006,7 @@ fn chart_faxes(gw: Signal<int>, h: int, sp: Signal<[]int>, dec: int) {
             width = px(CHART_GUTTER - 6),
             height = px(12),
             direction = Direction.Row,
-            justify = Align.End,
+            align_x = AlignX.Right,
             position = pos_absolute(),
             top = CHART_TOP + k * plot_h / 4 - 6,
             left = 0,
@@ -2062,7 +2065,7 @@ fn chart_xlab_extra(labels: &[]string) -> int {
     return (m - 6) * 5
 }
 
-// Label stride for `LineChartProps.labelEvery`: 0 is about eight labels.
+// Label stride for `LineChartProps.label_every`: 0 is about eight labels.
 fn chart_every(every: int, n: int) -> int {
     if every > 0 {
         return every
@@ -2203,7 +2206,7 @@ fn chart_axes(gw: Signal<int>, h: int, maxv: Signal<int>) {
             width = px(CHART_GUTTER - 6),
             height = px(12),
             direction = Direction.Row,
-            justify = Align.End,
+            align_x = AlignX.Right,
             position = pos_absolute(),
             top = CHART_TOP + k * plot_h / 4 - 6,
             left = 0,
@@ -2300,13 +2303,13 @@ fn chart_tooltip(
             direction = Direction.Column,
             gap = Space.Exxxs,
             position = pos_absolute(),
-            zIndex = 8,
-            paddingY = GAP_SNUG,
-            paddingX = PAD_PILL_X,
+            z_index = 8,
+            padding_y = GAP_SNUG,
+            padding_x = PAD_PILL_X,
             top = 0,
             radius = RAD_LG,
-            borderWidth = HAIRLINE,
-            borderColor = chart_edge(),
+            border_width = HAIRLINE,
+            border_color = chart_edge(),
             background = plate(),
         ),
         on_click = fn() { return },
@@ -2489,12 +2492,13 @@ fn chart_legend(d: Signal<ChartData>) {
         direction = Direction.Row,
         wrap = true,
         gap = Space.Sm,
-        justify = Align.Center,
+        align_x = AlignX.Center,
+        width = grow(),
     )) {
         // The names stay in `d`: each row reads its own in place.
         Each(select(fn() -> int { return d.get().names.length }), fn(j, _k) {
             let name = "{{d.get().names[j]}}"
-            return Row(Space.Exxs) {
+            return Box(style = Style(direction = Direction.Row, gap = Space.Exxs, align_y = AlignY.Center)) {
                 Box(style = Style(
                     width = px(8),
                     height = px(8),
@@ -2706,7 +2710,7 @@ fn chart_lines(d: Signal<ChartData>, n: int, s: int, gw: Signal<int>, h: int, p:
     let fit = p.fit
     // [lo, hi] of the y axis, following the values.
     let sp = computed(fn() -> []int { return chart_span(d.get().vals, s, n, fit) })
-    let every = chart_every(p.labelEvery, n)
+    let every = chart_every(p.label_every, n)
     // Shared hovered mark: zones, cursor, tooltip, and the marks read it.
     let act = signal(0)
     // Each column's tooltip anchor: its highest drawn point.
@@ -3017,10 +3021,10 @@ struct CardProps {
     // Thunks, so a signal read inside updates the header in place.
     title: Signal<string> = "",
     subtitle: Signal<string> = "",
-    // Media strip above everything: an image `src` at `mediaHeight` dp,
+    // Media strip above everything: an image `src` at `media_height` dp,
     // bleeding to the card edge under the top corners.
     media: string = "",
-    mediaHeight: int = 160,
+    media_height: int = 160,
     // Footer row under the body, separated by a hairline; built by this
     // thunk (actions, a caption). Omit for none.
     footer: Option<fn()> = none,
@@ -3041,8 +3045,8 @@ fn Card(p: CardProps) -> Node {
     let has_header = p.title.get().length > 0 || p.subtitle.get().length > 0
     let user = style_of(p.style)
     let bleed = result.some_or(
-        user.paddingLeft,
-        result.some_or(user.paddingX, result.some_or(user.padding, Space.Md)),
+        user.padding_left,
+        result.some_or(user.padding_x, result.some_or(user.padding, Space.Md)),
     )
     let r = result.some_or(user.radius, RAD_XL)
     let lift = if p.lift > 0 { p.lift } else { -1 }
@@ -3053,23 +3057,24 @@ fn Card(p: CardProps) -> Node {
             direction = Direction.Column,
             gap = Space.Xs,
             elevation = p.elevation,
-            paddingTop = if p.media.length > 0 { 0 } else { 16 },
-            paddingRight = Space.Md,
-            paddingBottom = Space.Sm,
-            paddingLeft = Space.Md,
+            padding_top = if p.media.length > 0 { 0 } else { 16 },
+            padding_right = Space.Md,
+            padding_bottom = Space.Sm,
+            padding_left = Space.Md,
             radius = RAD_XL,
-            borderWidth = HAIRLINE,
-            borderColor = rule(),
+            border_width = HAIRLINE,
+            border_color = rule(),
             background = plate(),
             cursor = opt_color(if interactive { "pointer" } else { "" }),
+            width = grow(),
         ),
         restyle = p.style,
         visible = p.visible,
         bind = p.bind,
         on_click = p.on_click,
         role = if interactive { "button" } else { "" },
-        hoverOff = !interactive,
-        hoverFade = interactive,
+        hover_off = !interactive,
+        hover_fade = interactive,
         lift = lift,
         press = interactive,
         keys = p.keys,
@@ -3077,14 +3082,15 @@ fn Card(p: CardProps) -> Node {
         if p.media.length > 0 {
             Box(
                 style = Style(
-                    height = px(p.mediaHeight),
+                    height = px(p.media_height),
                     radius = r,
-                    marginX = -bleed,
+                    margin_x = -bleed,
                     overflow = Overflow.Hidden,
+                    width = grow(),
                 ),
                 role = "img",
             ) {
-                Image(p.media, style = Style(height = px(p.mediaHeight), grow = 1), fit = Fit.Cover)
+                Image(p.media, style = Style(width = grow(), height = grow()), fit = Fit.Cover)
             }
         }
         if has_header {
@@ -3092,7 +3098,7 @@ fn Card(p: CardProps) -> Node {
         }
         if result.is_some(p.footer) {
             // The body sits in its own column so the footer follows it.
-            Box(style = Style(direction = Direction.Column, gap = Space.Xs)) {
+            Box(style = Style(direction = Direction.Column, gap = Space.Xs, width = grow())) {
                 p.children()
             }
             CardFooter() {
@@ -3114,8 +3120,8 @@ struct CardHeaderProps {
 // an optional trailing `action`. `Card(title = …)` builds one; compose it
 // yourself for a header with an action.
 fn CardHeader(title: Signal<string>, description: Signal<string>, p: CardHeaderProps) -> Node {
-    return Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Start)) {
-        Box(style = Style(direction = Direction.Column, gap = GAP_HAIR, grow = 1), role = "heading") {
+    return Box(style = Style(direction = Direction.Row, gap = Space.Exs, align_y = AlignY.Top, width = grow())) {
+        Box(style = Style(direction = Direction.Column, gap = GAP_HAIR, width = grow()), role = "heading") {
             if title.get().length > 0 {
                 Text(title, style = Style(font = FONT_TITLE, color = ink()))
             }
@@ -3134,9 +3140,9 @@ struct CardFooterProps {
 }
 
 fn CardFooter(p: CardFooterProps) -> Node {
-    return Box(style = Style(direction = Direction.Column, gap = Space.Xs), role = "contentinfo") {
+    return Box(style = Style(direction = Direction.Column, gap = Space.Xs, width = grow()), role = "contentinfo") {
         Separator()
-        Box(style = Style(direction = Direction.Row, gap = Space.Exs, align = Align.Center)) {
+        Box(style = Style(direction = Direction.Row, gap = Space.Exs, align_y = AlignY.Center, width = grow())) {
             p.children()
         }
     }
@@ -3263,12 +3269,12 @@ fn Tag(label: Signal<string>, p: TagProps) -> Node {
             height = px(badge_h(p.size)),
             direction = Direction.Row,
             gap = Space.Exxxs,
-            align = Align.Center,
-            paddingLeft = Space.Exs,
-            paddingRight = if removable { 2 } else { 8 },
+            align_y = AlignY.Center,
+            padding_left = Space.Exs,
+            padding_right = if removable { 2 } else { 8 },
             radius = RAD_SM,
-            borderWidth = HAIRLINE,
-            borderColor = tint_line(p.tint),
+            border_width = HAIRLINE,
+            border_color = tint_line(p.tint),
             background = tint_bg(p.tint),
         ),
         restyle = shared_style(chip_style),
@@ -3283,16 +3289,15 @@ fn Tag(label: Signal<string>, p: TagProps) -> Node {
                 style = Style(
                     width = px(16),
                     height = px(16),
-                    shrink = 0,
-                    align = Align.Center,
-                    justify = Align.Center,
+                    align_x = AlignX.Center,
+                    align_y = AlignY.Center,
                     radius = RAD_SM,
                     cursor = "pointer",
                 ),
                 on_click = shared_handler(remove),
                 role = "button",
                 label = "Remove {{label.get()}}",
-                hoverFade = true,
+                hover_fade = true,
             ) {
                 Icon(IC_X, IconSize.Xs, tint_ink(p.tint))
             }
@@ -3303,7 +3308,7 @@ fn Tag(label: Signal<string>, p: TagProps) -> Node {
 // Status dot + label, no chrome: "● Online" in a table cell or a header.
 fn DotBadge(label: Signal<string>, kind: int) -> Node {
     return Box(
-        style = Style(direction = Direction.Row, gap = GAP_SNUG, align = Align.Center),
+        style = Style(direction = Direction.Row, gap = GAP_SNUG, align_y = AlignY.Center),
         role = "status",
         label = label.get(),
     ) {
@@ -3325,49 +3330,46 @@ struct LinkProps {
 // is the caller's `on_click` (a router `go`, `open_url`, ...).
 fn Link(label: Signal<string>, on_click: fn(), p: LinkProps) -> Node {
     let hot = signal(false)
-    return Row(0) {
-        Box(
-            style = Style(
-                direction = Direction.Row,
-                gap = GAP_HAIR,
-                align = Align.Center,
-                cursor = "pointer",
-            ),
-            restyle = p.style,
-            on_click = on_click,
-            on_hover = fn(on: bool) { hot.set(on) },
-            role = "link",
-            label = label.get(),
-        ) {
-            Box(style = Style(direction = Direction.Column)) {
-                Text(label, style = Style(font = p.font, color = accent()))
-                // The underline is a 1px rule under the text, shown on hover.
-                Box(style = Style(
-                    height = px(HAIRLINE),
-                    background = accent(),
-                    opacity = if hot.get() { 100 } else { 0 },
-                    transition = MOTION_HOVER,
-                ))
-            }
-            if p.external {
-                Icon(IC_EXTERNAL, p.font - 2, accent())
-            }
+    return Box(
+        style = Style(
+            direction = Direction.Row,
+            gap = GAP_HAIR,
+            align_y = AlignY.Center,
+            cursor = "pointer",
+        ),
+        restyle = p.style,
+        on_click = on_click,
+        on_hover = fn(on: bool) { hot.set(on) },
+        role = "link",
+        label = label.get(),
+    ) {
+        Box(style = Style(direction = Direction.Column)) {
+            Text(label, style = Style(font = p.font, color = accent()))
+            // The underline is a 1px rule under the text, shown on hover.
+            Box(style = Style(
+                height = px(HAIRLINE),
+                background = accent(),
+                opacity = if hot.get() { 100 } else { 0 },
+                transition = MOTION_HOVER,
+                width = grow(),
+            ))
+        }
+        if p.external {
+            Icon(IC_EXTERNAL, p.font - 2, accent())
         }
     }
 }
 
 // Inline code: mono-ish caption type on a raised wash.
 fn Code(text: Signal<string>) -> Node {
-    return Row(0) {
-        Box(style = Style(
-            direction = Direction.Row,
-            paddingX = PAD_KBD_X,
-            paddingY = HAIRLINE,
-            radius = RAD_MD,
-            background = raised(),
-        )) {
-            Text(text, style = Style(font = FONT_CONTROL, color = ink()))
-        }
+    return Box(style = Style(
+        direction = Direction.Row,
+        padding_x = PAD_KBD_X,
+        padding_y = HAIRLINE,
+        radius = RAD_MD,
+        background = raised(),
+    )) {
+        Text(text, style = Style(font = FONT_CONTROL, color = ink()))
     }
 }
 
@@ -3379,9 +3381,9 @@ struct BlockquoteProps {
 }
 
 fn Blockquote(p: BlockquoteProps) -> Node {
-    return Box(style = Style(direction = Direction.Row, gap = Space.Xs, align = Align.Start)) {
-        Box(style = Style(width = px(3), shrink = 0, radius = RAD_SM, background = hard()))
-        Box(style = Style(direction = Direction.Column, gap = GAP_SNUG, grow = 1)) {
+    return Box(style = Style(direction = Direction.Row, gap = Space.Xs, align_y = AlignY.Top, width = grow())) {
+        Box(style = Style(width = px(3), radius = RAD_SM, background = hard()))
+        Box(style = Style(direction = Direction.Column, gap = GAP_SNUG, width = grow())) {
             p.children()
             if p.cite.length > 0 {
                 Text("— {{p.cite}}", style = Style(font = FONT_CAPTION, color = mute()))
@@ -3407,7 +3409,7 @@ fn KbdCombo(spec: &string, p: KbdComboProps) -> Node {
     let glyphs = combo_text(&parts, true, "")
     let part_rows = signal(parts)
     return Box(
-        style = Style(direction = Direction.Row, gap = Space.Exxxs, align = Align.Center),
+        style = Style(direction = Direction.Row, gap = Space.Exxxs, align_y = AlignY.Center),
         role = "group",
         label = spoken,
     ) {
@@ -3418,7 +3420,7 @@ fn KbdCombo(spec: &string, p: KbdComboProps) -> Node {
                 return Box(style = Style(
                     direction = Direction.Row,
                     gap = Space.Exxxs,
-                    align = Align.Center,
+                    align_y = AlignY.Center,
                 )) {
                     if i > 0 {
                         Text("+", style = Style(font = FONT_OVERLINE, color = mute()))
@@ -3526,9 +3528,8 @@ fn ProgressRing(value: Signal<int>, p: ProgressRingProps) -> Node {
         style = Style(
             width = px(d),
             height = px(d),
-            shrink = 0,
-            align = Align.Center,
-            justify = Align.Center,
+            align_x = AlignX.Center,
+            align_y = AlignY.Center,
         ),
         role = "progressbar",
         label = "{{value.get()}}%",
@@ -3546,12 +3547,9 @@ fn ProgressRing(value: Signal<int>, p: ProgressRingProps) -> Node {
         )
         RingArc(value, d, str_or_default(p.color, accent()))
         if p.label {
-            // Content width, so the ring's centring applies; a full-width
-            // label would paint from the ring's left edge.
             Text(
                 "{{value.get()}}%",
                 style = Style(
-                    width = pct(-1),
                     font = if d >= 48 { FONT_CONTROL } else { 10 },
                     color = ink(),
                 ),
@@ -3636,7 +3634,7 @@ fn clamp_pct(v: int) -> int {
 // shorter, like a paragraph's ragged end. Fills its parent's width.
 fn SkeletonText(lines: int = 3) -> Node {
     return Box(
-        style = Style(direction = Direction.Column, gap = Space.Exs),
+        style = Style(direction = Direction.Column, gap = Space.Exs, width = grow()),
         role = "progressbar",
         label = "Loading",
     ) {
@@ -3664,16 +3662,17 @@ fn SkeletonCard() -> Node {
             gap = Space.Sm,
             padding = Space.Md,
             radius = RAD_XL,
-            borderWidth = HAIRLINE,
-            borderColor = rule(),
+            border_width = HAIRLINE,
+            border_color = rule(),
             background = plate(),
+            width = grow(),
         ),
         role = "progressbar",
         label = "Loading",
     ) {
-        Box(style = Style(direction = Direction.Row, gap = Space.Xs, align = Align.Center)) {
+        Box(style = Style(direction = Direction.Row, gap = Space.Xs, align_y = AlignY.Center, width = grow())) {
             SkeletonAvatar(AvatarSize.Lg)
-            Box(style = Style(direction = Direction.Column, gap = Space.Exs, grow = 1)) {
+            Box(style = Style(direction = Direction.Column, gap = Space.Exs, width = grow())) {
                 pulse(Box(style = Style(
                     width = pct(50),
                     height = px(12),
@@ -3707,7 +3706,7 @@ fn str_slice(s: &string, from: int, to: int) -> string {
 
 // One band of an edge fade, strongest where `opacity` is highest.
 fn fade_strip(opacity: int) -> Node {
-    return Box(style = Style(height = px(8), background = plate(), opacity = opacity))
+    return Box(style = Style(height = px(8), background = plate(), opacity = opacity, width = grow()))
 }
 
 // Edge fade over a scroller. `top` hugs the top edge; otherwise the bottom.
@@ -3722,7 +3721,7 @@ fn ScrollShadow(top: bool, on: Signal<bool>) -> Node {
             right = 0,
             height = px(24),
             direction = Direction.Column,
-            zIndex = 2,
+            z_index = 2,
             display = shown(on.get()),
         ),
         role = "presentation",
@@ -3755,7 +3754,7 @@ fn ScrollArea(p: ScrollAreaProps) -> Node {
         on_resize = fn(r: Rect) { vh.set(r.h) },
     ) {
         Scroll(bind = y, style = Style(width = pct(100), height = px(h))) {
-            Box(style = Style(direction = Direction.Column, gap = Space.Exs), on_resize = fn(
+            Box(style = Style(direction = Direction.Column, gap = Space.Exs, width = grow()), on_resize = fn(
                 r: Rect
             ) { ch.set(r.h) }) {
                 p.children()
@@ -3778,16 +3777,15 @@ struct ContainerProps {
 // Centres a column and caps its width. A page measure, not a card.
 fn Container(p: ContainerProps) -> Node {
     let w = if p.width > 0 { p.width } else { CONTAINER_MD }
-    return Box(
-        style = Style(
-            width = pct(100),
-            maxWidth = w,
-            alignSelf = Align.Center,
-            direction = Direction.Column,
-        ),
-        restyle = p.style,
-    ) {
-        p.children()
+    let style = p.style
+    let children = p.children
+    return Box(style = Style(direction = Direction.Column, align_x = AlignX.Center, width = grow())) {
+        Box(
+            style = Style(direction = Direction.Column, width = grow(0, w)),
+            restyle = style,
+        ) {
+            children()
+        }
     }
 }
 
@@ -3823,7 +3821,7 @@ struct SimpleGridProps {
 // so the cells share the row and wrap onto the next.
 fn SimpleGrid(p: SimpleGridProps) -> Node {
     return Box(
-        style = Style(direction = Direction.Row, wrap = true, gap = p.gap, align = Align.Stretch),
+        style = Style(direction = Direction.Row, wrap = true, gap = p.gap, width = grow()),
         restyle = p.style,
     ) {
         p.children()
@@ -3840,7 +3838,7 @@ struct GridCellProps {
 fn GridCell(columns: int, p: GridCellProps) -> Node {
     let cols = if columns > 0 { columns } else { 1 }
     return Box(
-        style = Style(width = pct(100 / cols), direction = Direction.Column),
+        style = Style(width = pct(100 / cols), height = grow(), direction = Direction.Column),
         restyle = p.style,
     ) {
         p.children()
@@ -3859,7 +3857,7 @@ struct GaugeProps {
 // A `ProgressRing` with a caption: one reading (a score, a capacity).
 fn Gauge(value: Signal<int>, p: GaugeProps) -> Node {
     return Box(
-        style = Style(direction = Direction.Column, gap = GAP_SNUG, align = Align.Center),
+        style = Style(direction = Direction.Column, gap = GAP_SNUG, align_x = AlignX.Center),
         restyle = p.style,
     ) {
         ProgressRing(value, size = p.size, label = true)
@@ -3891,7 +3889,7 @@ fn UsageBar(value: Signal<int>, p: UsageBarProps) -> Node {
         role = "progressbar",
         label = fn() -> string { return "{{p.label.get()}} {{clamp_pct(value.get())}}%" },
     ) {
-        Box(style = Style(direction = Direction.Row, align = Align.Center)) {
+        Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, width = grow())) {
             Text(p.label, style = Style(font = FONT_CONTROL, color = mute()))
             Grow()
             Text(

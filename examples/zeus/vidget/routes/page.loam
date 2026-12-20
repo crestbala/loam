@@ -5,7 +5,7 @@ import "zeus:router"
 import "../components/views.loam" as views
 
 fn Page(p: Params) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm)) {
+    return zeus.Box(style = Style(direction = Direction.Column, gap = Space.Sm, width = grow())) {
         views.LinkBar()
         views.PreviewDialog()
         views.Downloads()

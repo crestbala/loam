@@ -2573,7 +2573,7 @@ fn ig_arena_lint() {
     push(files, "molecules")
     push(allow, "SwitchTrack ThemeSwitch Switch Slider Input Button")
     push(files, "organisms")
-    push(allow, "LineChart Comp BarChart AreaChart LineChartOf BarChartOf AreaChartOf DonutChart DonutChartOf donut_slice")
+    push(allow, "LineChart Comp BarChart AreaChart LineChartOf BarChartOf AreaChartOf DonutChart DonutChartOf donut_slice table_cell_host")
     push(files, "colors")
     push(allow, "")
     let ll = tmpf("arena_lint_lib.log")
@@ -2601,9 +2601,9 @@ fn ig_arena_lint() {
  // lint: a grep for the offending spelling, an allow-list for the styles that
  // are genuinely geometry rather than chrome, and a failure that names the line.
  //
- // What counts as drift: a literal on `gap` / `rowGap` / `columnGap`, any
+ // What counts as drift: a literal on `gap` / `row_gap` / `column_gap`, any
  // padding side, any margin side, `radius` (and its per-corner keys), `font`, or
- // `borderWidth` / `borderTop` / … . A zero is allowed — `padding = 0`,
+ // `border_width` / `border_top` / … . A zero is allowed — `padding = 0`,
  // `gap = 0`, `radius = 0` are resets, and a reset is a statement, not a size.
  // A caller's own `style` prop (`radius = 4` in a doc comment) is fine: the grep
  // skips comment lines, the way the arena lint already does.
@@ -2613,7 +2613,7 @@ fn ig_design_lint() {
     let log = tmpf("design_lint.log")
     // A raw number (not zero) on a chrome key. `px(...)`/`pct(...)` delimiters
     // and named tokens never match because the pattern wants `= <digits>`.
-    let re = "(^|[,(][[:space:]]*)(gap|rowGap|columnGap|padding|paddingX|paddingY|paddingTop|paddingRight|paddingBottom|paddingLeft|margin|marginX|marginY|marginTop|marginRight|marginBottom|marginLeft|radius|radiusTopLeft|radiusTopRight|radiusBottomRight|radiusBottomLeft|font|borderWidth|borderTop|borderRight|borderBottom|borderLeft|borderBetween)[[:space:]]*=[[:space:]]*[1-9][0-9]*([,)]|$)"
+    let re = "(^|[,(][[:space:]]*)(gap|row_gap|column_gap|padding|padding_x|padding_y|padding_top|padding_right|padding_bottom|padding_left|margin|margin_x|margin_y|margin_top|margin_right|margin_bottom|margin_left|radius|radius_top_left|radius_top_right|radius_bottom_right|radius_bottom_left|font|border_width|border_top|border_right|border_bottom|border_left|border_between)[[:space:]]*=[[:space:]]*[1-9][0-9]*([,)]|$)"
     sh("grep -nE {{shq(re)}} {{lib}}/atoms.loam {{lib}}/molecules.loam {{lib}}/organisms.loam | grep -vE ':[0-9]+:[[:space:]]*(//|/[*])' > {{shq(log)}}")
     if is_nonempty(log) {
         bad("design lint (a raw number on a chrome key; use the token in spacing.loam)", log)

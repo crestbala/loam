@@ -209,7 +209,7 @@ fn SpanNode(span: &string) -> Node {
 }
 
 fn Line(line: string) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Row, align = Align.Center, height = px(20))) {
+    return zeus.Box(style = Style(direction = Direction.Row, align_y = AlignY.Center, height = px(20), width = grow())) {
         zui.Each(
             zeus.computed(fn() -> []string {
                 return spans(line)
@@ -229,12 +229,12 @@ fn Block(lines: []string) -> Node {
 fn BlockOf(items: Signal<[]string>) -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Column,
-        paddingX = 16,
-        paddingY = 12,
+        padding_x = 16,
+        padding_y = 12,
         radius = 10,
         background = colors.raised(),
-        borderWidth = 1,
-        borderColor = colors.rule(),
+        border_width = 1,
+        border_color = colors.rule(),
         width = pct(100),
         overflow = Overflow.Hidden,
     )) {

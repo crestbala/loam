@@ -29,7 +29,7 @@ fn main() {
         zui.Dialog(open, title = "Modal") {
             zeus.Text("Body")
         }
-        zeus.Box(style = Style(height = px(3000)))
+        zeus.Box(style = Style(height = px(3000), width = grow()))
     }
     zeus.root(list)
     zeus.pump_frame()

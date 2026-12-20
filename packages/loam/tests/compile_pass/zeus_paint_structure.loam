@@ -53,9 +53,9 @@ fn main() {
     let tab = zeus.signal(0)
     zeus.root(zeus.Box(style = Style(direction = Direction.Column, gap = 4, padding = 8)) {
         zeus.Text("header")
-        zeus.Box(style = Style(direction = Direction.Column, gap = 2, background = "#eeeeee")) {
+        zeus.Box(style = Style(direction = Direction.Column, gap = 2, background = "#eeeeee", width = grow())) {
             zui.Each(items, fn(i: int, s: string) -> Node {
-                return zeus.Box(style = Style(height = px(18), background = "#3366cc")) {
+                return zeus.Box(style = Style(height = px(18), background = "#3366cc", width = grow())) {
                     zeus.Text(s)
                 }
             })
@@ -64,7 +64,7 @@ fn main() {
             if t == 0 {
                 zeus.Text("tab zero")
             } else {
-                zeus.Box(style = Style(height = px(30), background = "#cc3366")) {
+                zeus.Box(style = Style(height = px(30), background = "#cc3366", width = grow())) {
                     zeus.Text("tab one")
                 }
             }

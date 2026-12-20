@@ -68,7 +68,7 @@ fn main() {
     let mut trig_id = 0
     let sc = zui.Scroll(style = Style(width = px(360), height = px(460))) {
         zui.Page() {
-            Box(style = Style(height = px(300))) {}
+            Box(style = Style(height = px(300), width = grow())) {}
             zui.Select(value, []string { "Small", "Medium", "Large" })
             zui.Combobox(query, []string { "Apple", "Apricot", "Banana" },
                          style = Style(width = px(200)))
@@ -85,7 +85,7 @@ fn main() {
             },
                      place = zui.Place.PlaceBelow,
                      style = Style(width = px(180)))
-            Box(style = Style(height = px(900))) {}
+            Box(style = Style(height = px(900), width = grow())) {}
         }
     }
     zeus.root(sc)

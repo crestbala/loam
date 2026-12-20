@@ -15,14 +15,14 @@ import { Pill } "kit.loam"
 fn Toolbar() -> Node {
     return zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
+        align_y = AlignY.Center,
         gap = 6,
         width = pct(100),
         height = px(56),
-        paddingX = 16,
+        padding_x = 16,
         background = PANEL,
-        borderTop = 1,
-        borderColor = LINE,
+        border_top = 1,
+        border_color = LINE,
     )) {
         Side(false, fn() {
             Tool(zui.IC_UNDO, "Undo (⌘Z)", editor.can_undo, fn() { editor.undo() })
@@ -67,10 +67,10 @@ fn Tool(icon: string, label: string, on: Signal<bool>, run: fn()) -> Node {
 fn Side(end: bool, build: fn()) -> Node {
     return zeus.set_flex_basis_zero(zeus.Box(style = Style(
         direction = Direction.Row,
-        align = Align.Center,
-        justify = if end { Align.End } else { Align.Start },
+        align_y = AlignY.Center,
+        align_x = if end { AlignX.Right } else { AlignX.Left },
         gap = 4,
-        grow = 1,
+        width = grow(),
     )) {
         build()
     })
@@ -78,7 +78,7 @@ fn Side(end: bool, build: fn()) -> Node {
 
 // The playhead and the length; while recording, how long the take is.
 fn Clock() -> Node {
-    return zeus.Box(style = Style(direction = Direction.Row, paddingRight = 8)) {
+    return zeus.Box(style = Style(direction = Direction.Row, padding_right = 8)) {
         zeus.Text(
             fn() -> string {
                 if editor.recording.get() {
@@ -96,7 +96,7 @@ fn Clock() -> Node {
 // Play ↔ pause: a white disc. Only one of the two is shown, and both are the
 // same size, so swapping never moves anything.
 fn PlayButton() -> Node {
-    return zeus.Box(style = Style(direction = Direction.Row, marginX = 6)) {
+    return zeus.Box(style = Style(direction = Direction.Row, margin_x = 6)) {
         zeus.Box(visible = !editor.playing.get()) {
             Disc(zui.IC_PLAY, "Play (Space)")
         }
@@ -129,7 +129,7 @@ fn RecordButton() -> Node {
                 zeus.Size.Md,
                 "Stop recording (R)",
                 on_click = fn() { editor.toggle_recording() },
-                style = Style(radius = 999, background = RECORD, color = WHITE),
+                style = Style(radius = 999, background = RECORD, color = WHITE, width = grow()),
             )
         }
     }

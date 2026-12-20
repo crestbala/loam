@@ -28,8 +28,8 @@ fn main() {
     let mut trig = 0
     let top = zeus.raw_scroll()
     zeus.slot(top, fn() {
-        zeus.Box(style = Style(direction = zeus.Direction.Column)) {
-            zeus.Box(style = Style(height = px(140)))
+        zeus.Box(style = Style(direction = zeus.Direction.Column, width = grow())) {
+            zeus.Box(style = Style(height = px(140), width = grow()))
             // The menu's trigger is the box; the popover's trigger is the
             // menu, which hugs the same box.
             let p = zui.Popover(open = tall,
@@ -45,10 +45,10 @@ trigger = || {
                 })
                 panel = zeus.child_at(m, 2).id
             }) {
-                zeus.Box(style = Style(height = px(140)))
+                zeus.Box(style = Style(height = px(140), width = grow()))
             }
             pop = zeus.child_at(p, 2).id
-            zeus.Box(style = Style(height = px(800)))
+            zeus.Box(style = Style(height = px(800), width = grow()))
         }
     })
     zeus.root(top)

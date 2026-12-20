@@ -13,7 +13,7 @@ struct HelloResp {
 }
 
 fn Panel(initial: int) -> Node {
-    return zeus.Box(style = Style(direction = Direction.Column)) {
+    return zeus.Box(style = Style(direction = Direction.Column, width = grow())) {
         zeus.Text("{{initial}}", style = Style(font = 18))
     }
 }
