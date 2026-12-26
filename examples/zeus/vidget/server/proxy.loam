@@ -1,0 +1,218 @@
+// Proxy settings for probe and download. The tools speak an HTTP proxy:
+// curl `-x`, aria2c `--all-proxy`, ffmpeg `http_proxy`. A SOCKS5 endpoint
+// (the usual local port of a VPN app) is reached through `socksbridge.py`,
+// which listens on localhost and dials that SOCKS server. Kinds match
+// `api.proxy_*`: 0 off, 1 HTTP, 2 SOCKS5, 3 the macOS system proxy,
+// 4 a VPN. An empty host is a macOS VPN service; a host is WireGuard.
+
+import "std:async"
+import "std:str"
+import "std:sys"
+import "values.loam"
+
+fn kind_off() -> int {
+    return 0
+}
+
+fn kind_http() -> int {
+    return 1
+}
+
+fn kind_socks() -> int {
+    return 2
+}
+
+fn kind_system() -> int {
+    return 3
+}
+
+fn kind_wg() -> int {
+    return 4
+}
+
+struct Proxy {
+    kind: int,
+    host: string,
+    port: int,
+    user: string,
+    pass: string,
+}
+
+fn off() -> Proxy {
+    return Proxy { kind: kind_off(), host: "", port: 0, user: "", pass: "" }
+}
+
+fn usable(p: &Proxy) -> bool {
+    if p.host == "" || p.port <= 0 || p.port >= 65536 {
+        return false
+    }
+    if p.kind == kind_http() || p.kind == kind_socks() {
+        return true
+    }
+    // WireGuard needs the interface private key and the peer public key.
+    return p.kind == kind_wg() && p.user != "" && p.pass != ""
+}
+
+fn hex_byte(n: int) -> string {
+    let digits = "0123456789ABCDEF"
+    let hi = n / 16
+    let lo = n % 16
+    return "{{str.slice(digits, hi, hi + 1)}}{{str.slice(digits, lo, lo + 1)}}"
+}
+
+// Percent-encode a user or password so `@` and `:` survive inside a proxy URL.
+fn encode_userinfo(s: &string) -> string {
+    let mut out = ""
+    for i in 0..s.length {
+        let c = s[i]
+        let ok = (c >= 48 && c <= 57) ||
+            (c >= 65 && c <= 90) ||
+            (c >= 97 && c <= 122) ||
+            c == 45 ||
+            c == 46 ||
+            c == 95 ||
+            c == 126
+        if ok {
+            out = "{{out}}{{str.slice(s, i, i + 1)}}"
+        } else if c >= 0 && c < 256 {
+            out = "{{out}}%{{hex_byte(c)}}"
+        }
+    }
+    return out
+}
+
+// `http://host:port`, with userinfo when the proxy requires it.
+fn http_url(p: &Proxy) -> string {
+    if !usable(p) || p.kind != kind_http() {
+        return ""
+    }
+    if p.user != "" {
+        return "http://{{encode_userinfo(p.user)}}:{{encode_userinfo(p.pass)}}@{{p.host}}:{{p.port}}"
+    }
+    return "http://{{p.host}}:{{p.port}}"
+}
+
+// What the header shows. No password. A macOS VPN has no endpoint to print.
+fn summary(p: &Proxy) -> string {
+    if p.kind == kind_wg() && p.host == "" {
+        return "vpn"
+    }
+    if !usable(p) {
+        return "off"
+    }
+    if p.kind == kind_wg() {
+        return "vpn {{p.host}}:{{p.port}}"
+    }
+    let scheme = if p.kind == kind_socks() { "socks5" } else { "http" }
+    if p.user != "" {
+        return "{{scheme}}://{{p.user}}@{{p.host}}:{{p.port}}"
+    }
+    return "{{scheme}}://{{p.host}}:{{p.port}}"
+}
+
+// `http://host:port`, `socks5://host:1080`, `socks5h://user:pass@host:1080`.
+fn parse_url(s: &string) -> Proxy {
+    let t = str.trim(s)
+    if t == "" {
+        return off()
+    }
+    let mut kind = kind_http()
+    let mut rest = "{{t}}"
+    let sep = str.index_of(t, "://")
+    if sep >= 0 {
+        let scheme = str.to_lower(str.slice(t, 0, sep))
+        rest = str.slice(t, sep + 3, t.length)
+        if scheme == "socks5" || scheme == "socks5h" || scheme == "socks" {
+            kind = kind_socks()
+        }
+    }
+    let mut user = ""
+    let mut pass = ""
+    let mut hostport = "{{rest}}"
+    let mut at = -1
+    for i in 0..rest.length {
+        if rest[i] == 64 {
+            at = i
+        }
+    }
+    if at >= 0 {
+        let info = str.slice(rest, 0, at)
+        hostport = str.slice(rest, at + 1, rest.length)
+        let colon = str.index_of(info, ":")
+        if colon >= 0 {
+            user = str.slice(info, 0, colon)
+            pass = str.slice(info, colon + 1, info.length)
+        } else {
+            user = "{{info}}"
+        }
+    }
+    let mut host = "{{hostport}}"
+    let mut port = if kind == kind_socks() { 1080 } else { 8080 }
+    let mut colon = -1
+    for i in 0..hostport.length {
+        if hostport[i] == 58 {
+            colon = i
+        }
+    }
+    if colon > 0 {
+        host = str.slice(hostport, 0, colon)
+        let n = values.to_int(str.slice(hostport, colon + 1, hostport.length))
+        if n > 0 {
+            port = n
+        }
+    }
+    return Proxy { kind: kind, host: host, port: port, user: user, pass: pass }
+}
+
+// The value after `Key :` in a `scutil --proxy` dump.
+fn scutil_field(dump: &string, key: &string) -> string {
+    let ls = str.lines(dump)
+    let want = "{{key}} :"
+    for i in 0..ls.length {
+        let l = str.trim(ls[i])
+        if str.starts_with(l, want) {
+            return str.trim(str.slice(l, want.length, l.length))
+        }
+    }
+    return ""
+}
+
+let mut sys_at: i64 = i64(0)
+let mut sys_cached: Proxy = Proxy { kind: 0, host: "", port: 0, user: "", pass: "" }
+
+// The proxy macOS has enabled: SOCKS if on, else HTTPS, else HTTP.
+// Cached for a few seconds so the job list does not spawn `scutil` on every tick.
+fn system_proxy() -> Proxy {
+    let now = async.now_ms()
+    if sys_at != i64(0) && int(now - sys_at) < 5000 {
+        return Proxy {
+            kind: sys_cached.kind, host: "{{sys_cached.host}}", port: sys_cached.port, user: "", pass: "",
+        }
+    }
+    let dump = sys.exec("/usr/sbin/scutil --proxy 2>/dev/null")
+    let mut p = off()
+    if scutil_field(dump, "SOCKSEnable") == "1" {
+        let host = scutil_field(dump, "SOCKSProxy")
+        let port = values.to_int(scutil_field(dump, "SOCKSPort"))
+        if host != "" && port > 0 {
+            p = Proxy { kind: kind_socks(), host: host, port: port, user: "", pass: "" }
+        }
+    }
+    if p.kind == kind_off() && scutil_field(dump, "HTTPSEnable") == "1" {
+        let host = scutil_field(dump, "HTTPSProxy")
+        let port = values.to_int(scutil_field(dump, "HTTPSPort"))
+        if host != "" && port > 0 {
+            p = Proxy { kind: kind_http(), host: host, port: port, user: "", pass: "" }
+        }
+    }
+    if p.kind == kind_off() && scutil_field(dump, "HTTPEnable") == "1" {
+        let host = scutil_field(dump, "HTTPProxy")
+        let port = values.to_int(scutil_field(dump, "HTTPPort"))
+        if host != "" && port > 0 {
+            p = Proxy { kind: kind_http(), host: host, port: port, user: "", pass: "" }
+        }
+    }
+    sys_cached = Proxy { kind: p.kind, host: "{{p.host}}", port: p.port, user: "", pass: "" }
+    sys_at = now
+    return p
+}
